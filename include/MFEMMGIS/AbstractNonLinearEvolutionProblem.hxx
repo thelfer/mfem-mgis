@@ -133,7 +133,6 @@ namespace mfem_mgis {
      * computed at the last iteration of the previous time step.
      *
      * \note At the first time step, the elastic operator is used.
-     * \warning not implemented yet: the elastic operator is always used.
      */
     LAST_ITERATE_OPERATOR
   };
