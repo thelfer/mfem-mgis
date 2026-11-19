@@ -6,6 +6,7 @@
  */
 
 #include <utility>
+#include<optional>
 #include "mfem/linalg/solvers.hpp"
 #include "mfem/linalg/petsc.hpp"
 #include "mfem/config/config.hpp"
@@ -56,6 +57,48 @@ namespace mfem_mgis::internals {
     //! \brief if the unknowns are ordered by nodes
     const bool ordered_by_nodes;
   };  // end of struct SystemHypreBoomerAMG
+
+  #if MFEM_HYPRE_VERSION >= 21900
+  /*!
+   * \brief HypreILU preconditioner which keeps its options
+   *
+   * `HypreILU::SetOperator` destroys and recreates the underlying hypre
+   * object (`ResetILUPrecond`) and restores the default options, so the
+   * options (print level, level of fill) are lost whenever a new operator
+   * is set. They are applied again after each call to `SetOperator`.
+   */
+  struct ConfiguredHypreILU final : public mfem::HypreILU {
+    /*!
+     * \brief constructor
+     * \param[in] l: print level, if any
+     * \param[in] f: level of fill, if any
+     */
+    ConfiguredHypreILU(const std::optional<int> l, const std::optional<int> f)
+        : print_level(l), level_of_fill(f) {
+      this->applyOptions();
+    }
+    //! \brief set the operator and restore the options
+    void SetOperator(const mfem::Operator& op) override {
+      mfem::HypreILU::SetOperator(op);
+      this->applyOptions();
+    }
+   private:
+    //! \brief apply the options to the underlying hypre object
+    void applyOptions() {
+      if (isValid(this->print_level)) {
+        this->SetPrintLevel(*(this->print_level));
+      }
+      if (isValid(this->level_of_fill)) {
+        this->SetLevelOfFill(*(this->level_of_fill));
+      }
+    }
+    //! \brief print level
+    const std::optional<int> print_level;
+    //! \brief level of fill
+    const std::optional<int> level_of_fill;
+  };  // end of struct ConfiguredHypreILU
+
+#endif /* MFEM_HYPRE_VERSION >= 21900 */
 
 }  // end of namespace mfem_mgis::internals
 
@@ -157,24 +200,24 @@ namespace mfem_mgis {
                                                   "HypreILULevelOfFill"})) {
       return {};
     }
-    const auto verbose = contains(opts, Problem::SolverVerbosityLevel);
-    const auto levelOfFill = contains(opts, "HypreILULevelOfFill");
-    auto ilu = std::make_unique<mfem::HypreILU>();
-    if (verbose) {
+    auto print_level = std::optional<int>{};
+    if (contains(opts, Problem::SolverVerbosityLevel)) {
       const auto olvl = get<int>(ctx, opts, Problem::SolverVerbosityLevel);
       if (isInvalid(olvl)) {
         return {};
       }
-      ilu->SetPrintLevel(*olvl);
+      print_level = *olvl;
     }
-    if (levelOfFill) {
+    auto level_of_fill = std::optional<int>{};
+    if (contains(opts, "HypreILULevelOfFill")) {
       const auto olvl = get<int>(ctx, opts, "HypreILULevelOfFill");
       if (isInvalid(olvl)) {
         return {};
       }
-      HYPRE_ILUSetLevelOfFill(*ilu, *olvl);
+      level_of_fill = *olvl;
     }
-    return ilu;
+    return std::make_unique<internals::ConfiguredHypreILU>(print_level,
+                                                           level_of_fill);
 #else  /*  HYPRE_OLD_VERSION */
     return ctx.registerErrorMessage(
         "Support for HypreILU is not available with this version of MFEM");
