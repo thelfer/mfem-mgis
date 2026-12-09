@@ -101,6 +101,8 @@ It is also possible to extract only portions of the mesh by defining either the 
 +------------------------------+--------------------------------------------------------------------------------------------+
 | ExecuteInitialPostProcessing | Export the results at the initial time of the simulation (default: ``true``)               |
 +------------------------------+--------------------------------------------------------------------------------------------+
+| HighOrderOutput              | Export the results using high-order elements (default: ``false``)                          |
++------------------------------+--------------------------------------------------------------------------------------------+
 
 Export Integration Point Results At Nodes
 ==========================================
@@ -123,6 +125,9 @@ Export Integration Point Results At Nodes
 The optional ``ExecuteInitialPostProcessing`` boolean parameter (``true`` by
 default) states if the results are exported at the initial time of the
 simulation.
+
+The optional ``HighOrderOutput`` boolean parameter states if the results are
+exported using high-order elements (``false`` by default).
 
 **Results**
 
