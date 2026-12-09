@@ -7,6 +7,7 @@
 
 #include <utility>
 #include "MGIS/Raise.hxx"
+#include "MGIS/Behaviour/Variable.hxx"
 #include "MFEMMGIS/BehaviourIntegratorFactory.hxx"
 #include "MFEMMGIS/BehaviourIntegratorBase.hxx"
 #include "MFEMMGIS/Parameters.hxx"
@@ -47,21 +48,35 @@ namespace mfem_mgis {
       "ReferenceThermodynamicForceAmplitude";
 
   /*!
-   * \brief extract the reference thermodynamic force amplitude from the given
-   * parameters
+   * \brief extract the reference thermodynamic force amplitudes from the
+   * given parameters
    * \param[in, out] ctx: execution context
    * \param[in] params: parameters
-   * \return the reference thermodynamic force amplitude if the parameter is
-   * set, an empty optional otherwise
+   * \param[in] b: behaviour supported by the behaviour integrator
+   * \return a map stating, for each thermodynamic force declared by the
+   * behaviour, its reference amplitude if the parameter is set, an empty
+   * optional otherwise
+   *
+   * The `ReferenceThermodynamicForceAmplitude` parameter must be a
+   * dictionary with a unique entry, whose value is a dictionary holding
+   * either:
+   * - the `Value` key, associated with a positive value, which can only be
+   *   used if the behaviour declares a unique thermodynamic force,
+   * - the `Values` key, associated with a dictionary mapping the name of
+   *   each thermodynamic force declared by the behaviour to its reference
+   *   amplitude.
+   *
+   * These two keys are mutually exclusive.
    *
    * \note an empty optional is also returned when an error occurs, in which
    * case an error message is registered in the execution context. This
    * function must therefore be called only if the
    * `ReferenceThermodynamicForceAmplitude` parameter is set.
    */
-  [[nodiscard]] static std::optional<real>
-  extractReferenceThermodynamicForceAmplitude(
-      Context& ctx, const Parameters& params) noexcept {
+  [[nodiscard]] static std::optional<std::map<std::string, real>>
+  extractReferenceThermodynamicForceAmplitudes(Context& ctx,
+                                               const Parameters& params,
+                                               const Behaviour& b) noexcept {
     const auto osubparams = extract(ctx, params,
                                     std::vector<std::string>{std::string{
                                         ReferenceThermodynamicForceAmplitude}});
@@ -76,35 +91,93 @@ namespace mfem_mgis {
             ctx, ofa->second,
             std::map<std::string, std::string>{
                 {"Value",
-                 "value of the reference thermodynamic force amplitude"}})) {
+                 "reference thermodynamic force amplitude, valid only if the "
+                 "behaviour declares a unique thermodynamic force"},
+                {"Values",
+                 "map stating, for each thermodynamic force declared by the "
+                 "behaviour, its reference amplitude"}})) {
       return {};
     }
-    const auto ov = get<real>(ctx, ofa->second, "Value");
-    if (isInvalid(ov)) {
-      return {};
+    const auto has_value = contains(ofa->second, "Value");
+    const auto has_values = contains(ofa->second, "Values");
+    if (has_value && has_values) {
+      return ctx.registerErrorMessage(
+          "the Value and Values parameters are mutually exclusive");
     }
-    if (*ov <= real{}) {
-      std::ignore = ctx.registerErrorMessage(
-          "the value of the reference thermodynamic force amplitude must be "
-          "positive");
-      return {};
+    if (!has_value && !has_values) {
+      return ctx.registerErrorMessage(
+          "either the Value or the Values parameter must be provided");
     }
-    return *ov;
-  }  // end of extractReferenceThermodynamicForceAmplitude
+    auto amplitudes = std::map<std::string, real>{};
+    if (has_value) {
+      const auto ov = get<real>(ctx, ofa->second, "Value");
+      if (isInvalid(ov)) {
+        return {};
+      }
+      if (*ov <= real{}) {
+        std::ignore = ctx.registerErrorMessage(
+            "the value of the reference thermodynamic force amplitude must be "
+            "positive");
+        return {};
+      }
+      if (b.thermodynamic_forces.size() != 1) {
+        return ctx.registerErrorMessage(
+            "the Value parameter can only be used if the behaviour declares a "
+            "unique thermodynamic force");
+      }
+      amplitudes[b.thermodynamic_forces.front().name] = *ov;
+    } else {
+      const auto ovalues = get<Parameters>(ctx, ofa->second, "Values");
+      if (isInvalid(ovalues)) {
+        return {};
+      }
+      for (const auto& [n, v] : *ovalues) {
+        std::ignore = v;
+        const auto ov = get<real>(ctx, *ovalues, n);
+        if (isInvalid(ov)) {
+          return {};
+        }
+        if (*ov <= real{}) {
+          std::ignore = ctx.registerErrorMessage(
+              "the reference amplitude of the thermodynamic force '" + n +
+              "' must be positive");
+          return {};
+        }
+        amplitudes[n] = *ov;
+      }
+      for (const auto& f : b.thermodynamic_forces) {
+        if (!amplitudes.contains(f.name)) {
+          return ctx.registerErrorMessage(
+              "no reference amplitude has been provided for the thermodynamic "
+              "force '" +
+              f.name + "'");
+        }
+      }
+      for (const auto& [n, v] : amplitudes) {
+        std::ignore = v;
+        if (!mgis::behaviour::contains(b.thermodynamic_forces, n)) {
+          return ctx.registerErrorMessage(
+              "the behaviour does not declare a thermodynamic force named '" +
+              n + "'");
+        }
+      }
+    }
+    return amplitudes;
+  }  // end of extractReferenceThermodynamicForceAmplitudes
 
   /*!
-   * \brief set the reference thermodynamic force amplitude of the given
-   * behaviour integrator if it is set
+   * \brief set the reference thermodynamic force amplitudes of the given
+   * behaviour integrator if they are set
    * \param[in, out] ctx: execution context
-   * \param[in] amplitude: reference thermodynamic force amplitude
+   * \param[in] amplitudes: reference thermodynamic force amplitudes
    * \param[in] bi: behaviour integrator
    * \return true on success
    */
-  [[nodiscard]] static bool setReferenceThermodynamicForceAmplitude(
+  [[nodiscard]] static bool setReferenceThermodynamicForceAmplitudes(
       Context& ctx,
-      const std::optional<real>& amplitude,
+      const std::optional<std::map<std::string, real>>& amplitudes,
       const std::unique_ptr<AbstractBehaviourIntegrator>& bi) noexcept {
-    if (!amplitude.has_value()) {
+    if (!amplitudes.has_value()) {
       return true;
     }
     if (bi == nullptr) {
@@ -116,9 +189,8 @@ namespace mfem_mgis {
           "the behaviour integrator does not support the " +
           std::string{ReferenceThermodynamicForceAmplitude} + " parameter");
     }
-    base->setReferenceThermodynamicForceAmplitude(*amplitude);
-    return true;
-  }  // end of setReferenceThermodynamicForceAmplitude
+    return base->setReferenceThermodynamicForceAmplitudes(ctx, *amplitudes);
+  }  // end of setReferenceThermodynamicForceAmplitudes
 
   /*!
    * \brief declare behaviour integrators valid for all modelling hypotheses
@@ -219,10 +291,11 @@ namespace mfem_mgis {
       const size_type m,
       std::unique_ptr<const Behaviour> b,
       const Parameters& params) noexcept {
-    std::optional<real> amplitude;
+    std::optional<std::map<std::string, real>> amplitudes;
     if (contains(params, ReferenceThermodynamicForceAmplitude)) {
-      amplitude = extractReferenceThermodynamicForceAmplitude(ctx, params);
-      if (isInvalid(amplitude)) {
+      amplitudes =
+          extractReferenceThermodynamicForceAmplitudes(ctx, params, *b);
+      if (isInvalid(amplitudes)) {
         return {};  // the error message has been registered
       }
     }
@@ -231,7 +304,7 @@ namespace mfem_mgis {
     if (isInvalid(bi)) {
       return {};
     }
-    if (!setReferenceThermodynamicForceAmplitude(ctx, amplitude, bi)) {
+    if (!setReferenceThermodynamicForceAmplitudes(ctx, amplitudes, bi)) {
       return {};
     }
     return bi;
@@ -376,10 +449,11 @@ namespace mfem_mgis {
       const size_type m,
       std::unique_ptr<const Behaviour> b,
       const Parameters& params) noexcept {
-    std::optional<real> amplitude;
+    std::optional<std::map<std::string, real>> amplitudes;
     if (contains(params, ReferenceThermodynamicForceAmplitude)) {
-      amplitude = extractReferenceThermodynamicForceAmplitude(ctx, params);
-      if (isInvalid(amplitude)) {
+      amplitudes =
+          extractReferenceThermodynamicForceAmplitudes(ctx, params, *b);
+      if (isInvalid(amplitudes)) {
         return {};  // the error message has been registered
       }
     }
@@ -388,7 +462,7 @@ namespace mfem_mgis {
     if (isInvalid(bi)) {
       return {};
     }
-    if (!setReferenceThermodynamicForceAmplitude(ctx, amplitude, bi)) {
+    if (!setReferenceThermodynamicForceAmplitudes(ctx, amplitudes, bi)) {
       return {};
     }
     return bi;
@@ -520,10 +594,11 @@ namespace mfem_mgis {
       const size_type m,
       std::unique_ptr<const Behaviour> b,
       const Parameters& params) noexcept {
-    std::optional<real> amplitude;
+    std::optional<std::map<std::string, real>> amplitudes;
     if (contains(params, ReferenceThermodynamicForceAmplitude)) {
-      amplitude = extractReferenceThermodynamicForceAmplitude(ctx, params);
-      if (isInvalid(amplitude)) {
+      amplitudes =
+          extractReferenceThermodynamicForceAmplitudes(ctx, params, *b);
+      if (isInvalid(amplitudes)) {
         return {};  // the error message has been registered
       }
     }
@@ -532,7 +607,7 @@ namespace mfem_mgis {
     if (isInvalid(bi)) {
       return {};
     }
-    if (!setReferenceThermodynamicForceAmplitude(ctx, amplitude, bi)) {
+    if (!setReferenceThermodynamicForceAmplitudes(ctx, amplitudes, bi)) {
       return {};
     }
     return bi;

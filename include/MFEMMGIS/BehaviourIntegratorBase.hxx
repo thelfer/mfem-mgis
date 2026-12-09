@@ -9,6 +9,7 @@
 #define LIB_MFEM_MGIS_BEHAVIOURINTEGRATORBASE_HXX
 
 #include <memory>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -62,16 +63,22 @@ namespace mfem_mgis {
         const mfem::FiniteElement& e,
         mfem::ElementTransformation& tr) noexcept override;
     /*!
-     * \brief set the reference thermodynamic force amplitude
+     * \brief set the reference thermodynamic force amplitudes
      *
-     * Once this value is set, the behaviour integrator is able to compute the
-     * reference elementary residual norm, see
-     * `canComputeReferenceElementaryResidualNorm`.
+     * Once these values are set, the behaviour integrator is able to compute
+     * the reference elementary residual norm, see
+     * `canComputeReferenceElementaryResidualNorm`. The given amplitudes must
+     * match the thermodynamic forces declared by the behaviour: each of them
+     * must be provided and no unknown thermodynamic force is accepted.
      *
-     * \param[in] amplitude: reference thermodynamic force amplitude, must be
+     * \param[in, out] ctx: execution context
+     * \param[in] amplitudes: map stating, for each thermodynamic force
+     * declared by the behaviour, its reference amplitude, which must be
      * positive
+     * \return true on success
      */
-    void setReferenceThermodynamicForceAmplitude(const real amplitude);
+    [[nodiscard]] bool setReferenceThermodynamicForceAmplitudes(
+        Context& ctx, const std::map<std::string, real>& amplitudes) noexcept;
     //! \brief destructor
     ~BehaviourIntegratorBase() override;
 
@@ -265,13 +272,17 @@ namespace mfem_mgis {
 
    private:
     /*!
-     * \brief reference thermodynamic force amplitude
+     * \brief reference thermodynamic force amplitudes
      *
-     * \note if this value is set, the behaviour integrator is able to compute
+     * Maps the name of each thermodynamic force declared by the behaviour to
+     * its reference amplitude.
+     *
+     * \note if this map is set, the behaviour integrator is able to compute
      * the reference elementary residual norm, see
      * `canComputeReferenceElementaryResidualNorm`.
      */
-    std::optional<real> reference_thermodynamic_force_amplitude;
+    std::optional<std::map<std::string, real>>
+        reference_thermodynamic_force_amplitudes;
   };  // end of struct BehaviourIntegratorBase
 
 }  // end of namespace mfem_mgis

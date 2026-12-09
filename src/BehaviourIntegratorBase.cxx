@@ -13,6 +13,7 @@
 #include "MGIS/Raise.hxx"
 #include "MGIS/Behaviour/Integrate.hxx"
 #include "MGIS/Behaviour/BehaviourDataView.hxx"
+#include "MGIS/Behaviour/Variable.hxx"
 #include "mfem/linalg/operator.hpp"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/MeshDiscretization.hxx"
@@ -850,13 +851,34 @@ namespace mfem_mgis {
 
   bool BehaviourIntegratorBase::canComputeReferenceElementaryResidualNorm()
       const noexcept {
-    return this->reference_thermodynamic_force_amplitude.has_value();
+    return this->reference_thermodynamic_force_amplitudes.has_value();
   }  // end of canComputeReferenceElementaryResidualNorm
 
-  void BehaviourIntegratorBase::setReferenceThermodynamicForceAmplitude(
-      const real amplitude) {
-    this->reference_thermodynamic_force_amplitude = amplitude;
-  }  // end of setReferenceThermodynamicForceAmplitude
+  bool BehaviourIntegratorBase::setReferenceThermodynamicForceAmplitudes(
+      Context& ctx, const std::map<std::string, real>& amplitudes) noexcept {
+    for (const auto& [n, amplitude] : amplitudes) {
+      if (amplitude <= real{}) {
+        return ctx.registerErrorMessage(
+            "the reference amplitude of the thermodynamic force '" + n +
+            "' must be positive");
+      }
+      if (!mgis::behaviour::contains(this->b.thermodynamic_forces, n)) {
+        return ctx.registerErrorMessage(
+            "the behaviour does not declare a thermodynamic force named '" + n +
+            "'");
+      }
+    }
+    for (const auto& f : this->b.thermodynamic_forces) {
+      if (!amplitudes.contains(f.name)) {
+        return ctx.registerErrorMessage(
+            "no reference amplitude has been provided for the thermodynamic "
+            "force '" +
+            f.name + "'");
+      }
+    }
+    this->reference_thermodynamic_force_amplitudes = amplitudes;
+    return true;
+  }  // end of setReferenceThermodynamicForceAmplitudes
 
   std::optional<real>
   BehaviourIntegratorBase::computeReferenceElementaryResidualNorm(
@@ -874,7 +896,44 @@ namespace mfem_mgis {
         static_cast<size_type>(this->s1.thermodynamic_forces_stride);
     const auto eoffset = static_cast<size_type>(qspace.getOffset(tr.ElementNo));
     const auto nq = static_cast<size_type>(ir.GetNPoints());
-    const auto amplitude = *(this->reference_thermodynamic_force_amplitude);
+    const auto& amplitudes = *(this->reference_thermodynamic_force_amplitudes);
+    // amplitude associated with each component of the thermodynamic forces
+    std::vector<real> component_amplitudes(stride);
+    auto offset = size_type{};
+    for (const auto& f : this->b.thermodynamic_forces) {
+      const auto ofsize =
+          mgis::behaviour::getVariableSize(ctx, f, this->b.hypothesis);
+      if (isInvalid(ofsize)) {
+        std::ignore = ctx.registerErrorMessage(
+            "the behaviour integrator is unable to compute the size of the "
+            "thermodynamic force '" +
+            f.name + "'");
+        return {};
+      }
+      const auto oamp = amplitudes.find(f.name);
+      if (oamp == amplitudes.end()) {
+        std::ignore = ctx.registerErrorMessage(
+            "no reference amplitude has been provided for the thermodynamic "
+            "force '" +
+            f.name + "'");
+        return {};
+      }
+      if (offset + *ofsize > stride) {
+        std::ignore = ctx.registerErrorMessage(
+            "the sum of the sizes of the thermodynamic forces exceeds the "
+            "stride of the thermodynamic forces");
+        return {};
+      }
+      for (auto i = size_type{}; i != *ofsize; ++i) {
+        component_amplitudes[offset++] = oamp->second;
+      }
+    }
+    if (offset != stride) {
+      std::ignore = ctx.registerErrorMessage(
+          "the sum of the sizes of the thermodynamic forces does not match "
+          "the stride of the thermodynamic forces");
+      return {};
+    }
     // save the thermodynamic forces at the integration points of the element
     std::vector<real> saved(nq * stride);
     for (auto q = size_type{}; q != nq; ++q) {
@@ -883,8 +942,8 @@ namespace mfem_mgis {
       std::copy(s.begin(), s.end(), saved.begin() + q * stride);
     }
     // reference load families: the k-th component of the thermodynamic forces
-    // is set to the reference thermodynamic force amplitude and the others
-    // are set to zero
+    // is set to the reference amplitude associated with this component and
+    // the others are set to zero
     auto elt_forces = mfem::Vector{};
     auto norm = real{};
     for (auto k = size_type{}; k != stride; ++k) {
@@ -892,7 +951,7 @@ namespace mfem_mgis {
         auto s = this->s1.thermodynamic_forces.subspan((eoffset + q) * stride,
                                                        stride);
         for (auto j = size_type{}; j != stride; ++j) {
-          s[j] = (k == j) ? amplitude : real{};
+          s[j] = (k == j) ? component_amplitudes[k] : real{};
         }
       }
       this->computeInnerForces(elt_forces, e, tr);

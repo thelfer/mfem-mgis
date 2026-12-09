@@ -106,6 +106,7 @@ struct ElementaryResidualConvergenceCriterionTest final
     run_direct_tests(oproblem->getImplementation<false>());
 #endif
     this->test6();
+    this->testValues();
     this->test7(problem);
     this->test8(problem);
     return this->result;
@@ -255,6 +256,91 @@ struct ElementaryResidualConvergenceCriterionTest final
     check(oproblem->getImplementation<false>());
 #endif
   }  // end of test6
+
+  /*!\
+   * \brief the Values parameter is accepted and the invalid values of the
+   * ReferenceThermodynamicForceAmplitude parameter are rejected
+   */
+  void testValues() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto or_die = ctx.getFatalFailureHandler();
+    auto oproblem = construct<NonLinearEvolutionProblem>(
+        ctx, Parameters{{"MeshFileName", params.mesh_file},
+                        {"FiniteElementFamily", "H1"},
+                        {"FiniteElementOrder", 1},
+                        {"UnknownsSize", 3},
+                        {"Hypothesis", "Tridimensional"},
+                        {"Parallel", bool(params.parallel)}});
+    TFEL_TESTS_ASSERT(isValid(oproblem));
+    auto& problem = *oproblem;
+    // the Values parameter can be used even if a unique thermodynamic force
+    // is declared
+    for (const size_type m : {1, 2}) {
+      problem.addBehaviourIntegrator(
+          ctx, "Mechanics", m, params.library, params.behaviour,
+          Parameters{
+              {"ReferenceThermodynamicForceAmplitude",
+               Parameters{{"Values", Parameters{{"FirstPiolaKirchhoffStress",
+                                                 reference_amplitude}}}}}}) |
+          or_die;
+      auto& mat = problem.getMaterial(ctx, m, 0) | or_die;
+      for (auto* s : {&mat.s0, &mat.s1}) {
+        mgis::behaviour::setExternalStateVariable(ctx, *s, "Temperature",
+                                                  293.15) |
+            or_die;
+        mgis::behaviour::setMaterialProperty(ctx, *s, "YoungModulus", 200e9) |
+            or_die;
+        mgis::behaviour::setMaterialProperty(ctx, *s, "PoissonRatio", 0.3) |
+            or_die;
+      }
+    }
+    const auto check = [&]<typename Impl>(Impl& impl) {
+      auto lctx = Context{};
+      ElementaryResidualConvergenceCriterion criterion(impl, {});
+      auto& fespace = impl.getFiniteElementSpace();
+      auto r = mfem::Vector(fespace.GetTrueVSize());
+      r = 0.;
+      TFEL_TESTS_CHECK(criterion.isSatisfied(lctx, r));
+    };
+#ifdef MFEM_USE_MPI
+    if (params.parallel == 1) {
+      check(problem.getImplementation<true>());
+    } else {
+      check(problem.getImplementation<false>());
+    }
+#else
+    check(problem.getImplementation<false>());
+#endif
+    // the Value and Values parameters are mutually exclusive
+    {
+      auto lctx = Context{};
+      TFEL_TESTS_CHECK(
+          !problem
+               .addBehaviourIntegrator(
+                   lctx, "Mechanics", 1, params.library, params.behaviour,
+                   Parameters{
+                       {"ReferenceThermodynamicForceAmplitude",
+                        Parameters{
+                            {"Value", reference_amplitude},
+                            {"Values", Parameters{{"FirstPiolaKirchhoffStress",
+                                                   reference_amplitude}}}}}})
+               .has_value());
+    }
+    // the thermodynamic forces must all be provided and no unknown
+    // thermodynamic force is accepted
+    {
+      auto lctx = Context{};
+      TFEL_TESTS_CHECK(
+          !problem
+               .addBehaviourIntegrator(
+                   lctx, "Mechanics", 1, params.library, params.behaviour,
+                   Parameters{{"ReferenceThermodynamicForceAmplitude",
+                               Parameters{{"Values",
+                                           Parameters{{"Unknown", 150e6}}}}}})
+               .has_value());
+    }
+  }  // end of testValues
 
   /*!
    * \brief the resolution converges when the elementary residual convergence

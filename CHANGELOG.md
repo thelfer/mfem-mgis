@@ -42,7 +42,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `canComputeReferenceElementaryResidualNorm` and
   `computeReferenceElementaryResidualNorm` methods of
   `AbstractBehaviourIntegrator`, used by the element-wise convergence
-  criterion to compute the per-element reference residuals
+  criterion to compute the per-element reference residuals. The
+  parameter holds either the `Value` key, valid only if the behaviour
+  declares a unique thermodynamic force, or the `Values` key, mapping
+  the name of each declared thermodynamic force to its reference
+  amplitude
 
 ### Changed
 
