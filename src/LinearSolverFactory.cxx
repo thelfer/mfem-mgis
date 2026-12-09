@@ -7,6 +7,7 @@
 
 #include <utility>
 #include<optional>
+#include <cstdlib>
 #include "mfem/linalg/solvers.hpp"
 #include "mfem/linalg/petsc.hpp"
 #include "mfem/config/config.hpp"
@@ -23,6 +24,7 @@
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/MPI.hxx"
 
 #ifdef MFEM_USE_MPI
 
@@ -728,6 +730,25 @@ namespace mfem_mgis {
           get_if<bool>(ctx, params, "PositiveDefinite", false);
       if (isInvalid(opositive_definite)) {
         return {};
+      }
+      {
+        const auto comm = fespace.GetComm();
+        const auto nb_mpi_processes = getMPISize(comm);
+        const auto is_main_process = isMPIMainProcess(comm);
+        const char* const omp_num_threads = std::getenv("OMP_NUM_THREADS");
+        if (omp_num_threads != nullptr && nb_mpi_processes > 1 &&
+            is_main_process) {
+          char* end = nullptr;
+          const long nb_omp_threads = std::strtol(omp_num_threads, &end, 10);
+          if (end != omp_num_threads && nb_omp_threads > 1) {
+            ctx.warning("The MUMPS solver is used with ", nb_mpi_processes,
+                        " MPI processes and OMP_NUM_THREADS=", nb_omp_threads,
+                        ". Using the MUMPS solver with more than one MPI "
+                        "process and OMP_NUM_THREADS greater than 1 may lead "
+                        "to an oversubscription of the computational "
+                        "resources. Consider setting OMP_NUM_THREADS to 1.");
+          }
+        }
       }
       s->SetPrintLevel(1);
       if (*osymmetric) {

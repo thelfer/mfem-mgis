@@ -22,6 +22,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   mesh discretization, and the same functions for the default communicator
 - `synchronize` gathers the error messages of a context on all the
   processes of a communicator or of a mesh discretization
+- the `MUMPSSolver` warns, on the main MPI process, when it is used with
+  more than one MPI process and `OMP_NUM_THREADS` greater than 1, because
+  this configuration may lead to an oversubscription of the computational
+  resources
 
 ### Changed
 
