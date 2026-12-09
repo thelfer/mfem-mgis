@@ -70,6 +70,29 @@ support:
 - isotropic and orthotropic behaviours,
 - plane strain, plane stress and tridimensional modeling hypotheses.
 
+Reference thermodynamic force amplitude
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The mechanical behaviour integrators accept an optional
+:code:`ReferenceThermodynamicForceAmplitude` parameter, which sets the
+amplitude of the reference thermodynamic forces used by the
+element-wise convergence criterion to compute the reference residuals
+associated with the elements, see
+:ref:`mfem_mgis_nonlinear_algorithms`, as follows:
+
+.. code:: c++
+
+  mechanics.addBehaviourIntegrator(ctx, "Mechanics", "beam", library,
+                                   behaviour,
+                                   {{"ReferenceThermodynamicForceAmplitude",
+                                     mfem_mgis::Parameters{{"Value",
+                                                            150e6}}}}) |
+      or_die;
+
+When this parameter is set, the behaviour integrator is able to compute
+the reference elementary residual norm, see
+:code:`AbstractBehaviourIntegrator::canComputeReferenceElementaryResidualNorm`.
+
 FBar formulations
 ^^^^^^^^^^^^^^^^^
 

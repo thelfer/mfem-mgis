@@ -61,14 +61,14 @@ namespace mfem_mgis {
     [[nodiscard]] bool isLinearSolverFailureDiscarded() const noexcept override;
     void setLinearSolver(LinearSolver &s) noexcept override;
     /*!
-     * \brief set the reference value for the norm of the residual.
+     * \brief set the global reference value for the norm of the residual.
      * \param[in, out] ctx: execution context
      * \param[in] v: value of the reference residual, must be positive
      * \return true on success
      */
-    [[nodiscard]] bool setReferenceResidualNorm(Context &ctx,
-                                                const real v) noexcept override;
-    void unsetReferenceResidualNorm() noexcept override;
+    [[nodiscard]] bool setGlobalResidualReferenceNorm(
+        Context &ctx, const real v) noexcept override;
+    void unsetGlobalResidualReferenceNorm() noexcept override;
     //! \return the reference residual norm if set, zero otherwise
     [[nodiscard]] real GetInitialNorm() const noexcept override;
     void setContext(Context &ctx) noexcept override;
@@ -117,13 +117,14 @@ namespace mfem_mgis {
      */
     mutable std::vector<Parameter> iterations_information;
     /*!
-     * \brief data containing the reference value for the norm of the residual.
+     * \brief data containing the global reference value for the norm of the
+     * residual.
      *
      * \note This value can be set before calling `Mult` when a prediction of
      * the solution is made. If this value is not set, it is set to the value of
      * the residual at the first iteration.
      */
-    mutable std::optional<real> reference_residual_norm;
+    mutable std::optional<real> global_residual_reference_norm;
     /*!
      * \brief convergence criterion driving the convergence of the iterations
      *

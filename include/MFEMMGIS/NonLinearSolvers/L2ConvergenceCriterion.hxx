@@ -32,8 +32,8 @@ namespace mfem_mgis {
    * where $\Vert \cdot \Vert_2$ denotes the L2 norm of the residual,
    * $\eta_{\mathrm{rel}}$ and $\eta_{\mathrm{abs}}$ are respectively the
    * relative and the absolute tolerances and $r_0$ is the reference residual.
-   * The reference residual can be set with `setReferenceResidualNorm`. If it
-   * is not set, the norm of the residual computed at the first call to
+   * The reference residual can be set with `setGlobalResidualReferenceNorm`. If
+   * it is not set, the norm of the residual computed at the first call to
    * `isSatisfied` is used.
    *
    * \note in parallel, the L2 norm of the residual is computed over the
@@ -85,15 +85,15 @@ namespace mfem_mgis {
      * \param[in] v: value of the reference residual, must be positive
      * \return true on success
      */
-    [[nodiscard]] bool setReferenceResidualNorm(Context& ctx,
-                                                const real v) noexcept override;
+    [[nodiscard]] bool setGlobalResidualReferenceNorm(
+        Context& ctx, const real v) noexcept override;
     //! \brief unset the reference residual norm
-    void unsetReferenceResidualNorm() noexcept override;
+    void unsetGlobalResidualReferenceNorm() noexcept override;
     /*!
      * \brief return the reference value for the norm of the residual
      * \return the reference value if it is set, an empty optional otherwise
      */
-    [[nodiscard]] std::optional<real> getReferenceResidualNorm()
+    [[nodiscard]] std::optional<real> getGlobalResidualReferenceNorm()
         const noexcept override;
     /*!
      * \brief check that the L2 norm of the residual does not exceed the
@@ -119,7 +119,7 @@ namespace mfem_mgis {
      * \note if this value is not set, it is set to the norm of the residual
      * computed at the first call to `isSatisfied`.
      */
-    mutable std::optional<real> reference_residual_norm;
+    mutable std::optional<real> global_residual_reference_norm;
 #ifdef MFEM_USE_MPI
     //! \brief MPI communicator of the finite element space of the non linear
     //! evolution problem

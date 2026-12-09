@@ -129,38 +129,39 @@ namespace mfem_mgis {
   }  // end of setLinearSolver
 
   real NonLinearSolverBase::GetInitialNorm() const noexcept {
-    if (this->reference_residual_norm.has_value()) {
-      return *(this->reference_residual_norm);
+    if (this->global_residual_reference_norm.has_value()) {
+      return *(this->global_residual_reference_norm);
     }
     return real{};
   }  // end of GetInitialNorm
 
-  bool NonLinearSolverBase::setReferenceResidualNorm(Context &ctx,
-                                                     const real v) noexcept {
+  bool NonLinearSolverBase::setGlobalResidualReferenceNorm(
+      Context &ctx, const real v) noexcept {
     if (this->convergence_criterion != nullptr) {
       // the criterion is responsible for checking the given value
-      if (!this->convergence_criterion->setReferenceResidualNorm(ctx, v)) {
+      if (!this->convergence_criterion->setGlobalResidualReferenceNorm(ctx,
+                                                                       v)) {
         return false;
       }
       // the value is mirrored to keep `GetInitialNorm` and the logging
       // consistent
-      this->reference_residual_norm = v;
+      this->global_residual_reference_norm = v;
       return true;
     }
     if (v <= 0) {
       return ctx.registerErrorMessage(
           "non positive value given for the reference norm of the residual");
     }
-    this->reference_residual_norm = v;
+    this->global_residual_reference_norm = v;
     return true;
-  }  // end of setReferenceResidualNorm
+  }  // end of setGlobalResidualReferenceNorm
 
-  void NonLinearSolverBase::unsetReferenceResidualNorm() noexcept {
+  void NonLinearSolverBase::unsetGlobalResidualReferenceNorm() noexcept {
     if (this->convergence_criterion != nullptr) {
-      this->convergence_criterion->unsetReferenceResidualNorm();
+      this->convergence_criterion->unsetGlobalResidualReferenceNorm();
     }
-    this->reference_residual_norm.reset();
-  }  // end of unsetReferenceResidualNorm
+    this->global_residual_reference_norm.reset();
+  }  // end of unsetGlobalResidualReferenceNorm
 
   void NonLinearSolverBase::setContext(Context &ctx) noexcept {
     this->ctx_ptr = &ctx;

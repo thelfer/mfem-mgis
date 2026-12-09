@@ -444,7 +444,7 @@ namespace mfem_mgis {
         return output;
       }
       if (!usePETSc()) {
-        if (!this->solver->setReferenceResidualNorm(ctx, *onorm)) {
+        if (!this->solver->setGlobalResidualReferenceNorm(ctx, *onorm)) {
           output.status = false;
           return output;
         }
@@ -472,7 +472,7 @@ namespace mfem_mgis {
       fill_output(*(this->solver));
       output.initial_residual_norm = this->solver->GetInitialNorm();
       output.iterations_information = this->solver->getIterationsInformation();
-      this->solver->unsetReferenceResidualNorm();
+      this->solver->unsetGlobalResidualReferenceNorm();
     }
     if (!output.status) {
       std::ignore = ctx.registerErrorMessage(

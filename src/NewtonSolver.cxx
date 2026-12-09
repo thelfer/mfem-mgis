@@ -117,17 +117,17 @@ namespace mfem_mgis {
       return;
     }
     auto norm = updateResidual();
-    if (!this->reference_residual_norm.has_value()) {
-      this->reference_residual_norm = norm;
+    if (!this->global_residual_reference_norm.has_value()) {
+      this->global_residual_reference_norm = norm;
     }
     // this data member is not used, but we define it by
     // consistency
-    this->initial_norm = *(this->reference_residual_norm);
+    this->initial_norm = *(this->global_residual_reference_norm);
     auto previous_norms =
         std::array<real, 2u>{this->initial_norm, this->initial_norm};
 
     const auto norm_goal =
-        std::max(rel_tol * (*(this->reference_residual_norm)), abs_tol);
+        std::max(rel_tol * (*(this->global_residual_reference_norm)), abs_tol);
     // the convergence criterion requires an execution context. `Mult` may be
     // called without one (see `setContext`), so a fallback context is created
     // when needed
@@ -148,9 +148,8 @@ namespace mfem_mgis {
       MFEM_ASSERT(mfem::IsFinite(norm), "norm = " << norm);
       if (shall_print) {
         log << "Newton iteration " << std::setw(2) << it
-            << " : ||r|| = " << norm
-            << ", ||r||/||r_0|| = " << norm / (*(this->reference_residual_norm))
-            << '\n';
+            << " : ||r|| = " << norm << ", ||r||/||r_0|| = "
+            << norm / (*(this->global_residual_reference_norm)) << '\n';
       }
       this->Monitor(it, norm, r, x);
       //

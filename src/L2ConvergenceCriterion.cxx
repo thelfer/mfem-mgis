@@ -72,24 +72,24 @@ namespace mfem_mgis {
     this->abs_tol = tolerances.abs_tol;
   }  // end of L2ConvergenceCriterion
 
-  bool L2ConvergenceCriterion::setReferenceResidualNorm(Context& ctx,
-                                                        const real v) noexcept {
+  bool L2ConvergenceCriterion::setGlobalResidualReferenceNorm(
+      Context& ctx, const real v) noexcept {
     if (v <= 0) {
       return ctx.registerErrorMessage(
           "non positive value given for the reference norm of the residual");
     }
-    this->reference_residual_norm = v;
+    this->global_residual_reference_norm = v;
     return true;
-  }  // end of setReferenceResidualNorm
+  }  // end of setGlobalResidualReferenceNorm
 
-  void L2ConvergenceCriterion::unsetReferenceResidualNorm() noexcept {
-    this->reference_residual_norm.reset();
-  }  // end of unsetReferenceResidualNorm
+  void L2ConvergenceCriterion::unsetGlobalResidualReferenceNorm() noexcept {
+    this->global_residual_reference_norm.reset();
+  }  // end of unsetGlobalResidualReferenceNorm
 
-  std::optional<real> L2ConvergenceCriterion::getReferenceResidualNorm()
+  std::optional<real> L2ConvergenceCriterion::getGlobalResidualReferenceNorm()
       const noexcept {
-    return this->reference_residual_norm;
-  }  // end of getReferenceResidualNorm
+    return this->global_residual_reference_norm;
+  }  // end of getGlobalResidualReferenceNorm
 
   bool L2ConvergenceCriterion::isSatisfied(
       Context&, const mfem::Vector& r) const noexcept {
@@ -102,12 +102,13 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
     const auto norm = std::sqrt(sq_norm);
     //
-    if (!this->reference_residual_norm.has_value()) {
-      this->reference_residual_norm = norm;
+    if (!this->global_residual_reference_norm.has_value()) {
+      this->global_residual_reference_norm = norm;
     }
     //
-    return norm <= std::max(this->rel_tol * (*(this->reference_residual_norm)),
-                            this->abs_tol);
+    return norm <=
+           std::max(this->rel_tol * (*(this->global_residual_reference_norm)),
+                    this->abs_tol);
   }  // end of isSatisfied
 
   L2ConvergenceCriterion::~L2ConvergenceCriterion() = default;

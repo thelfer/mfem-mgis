@@ -1,13 +1,13 @@
 /*!
  * \file   src/ElementaryResidualConvergenceCriterion.cxx
- * \brief  This file implements the `ElementaryResidualConvergenceCriterion` class
- * \author Thomas Helfer
- * \date   09/12/2026
+ * \brief  This file implements the `ElementaryResidualConvergenceCriterion`
+ * class \author Thomas Helfer \date   09/12/2026
  */
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <string>
 #include <type_traits>
 #include <vector>
 #include "mfem/fem/fespace.hpp"
@@ -18,10 +18,8 @@
 #include "MFEMMGIS/AbstractBehaviourIntegrator.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/MPI.hxx"
-#include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/Parameters.hxx"
-#include "MFEMMGIS/PartialQuadratureSpace.hxx"
 #include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 #include "MFEMMGIS/NonLinearSolvers/ElementaryResidualConvergenceCriterion.hxx"
 
@@ -60,139 +58,91 @@ namespace mfem_mgis {
                                   Problem::SolverAbsoluteTolerance, real{})};
     }
 
-    /*!
-     * \brief extract the behaviour integrators selection from the given
-     * parameters
-     * \param[in] params: parameters
-     * \return the selection of the behaviour integrators
-     * \throws std::runtime_error if a parameter is invalid
-     */
-    auto extractSelection(const Parameters& params) {
-      return getBehaviourIntegratorsSelection(may_throw, params);
-    }
-
   }  // end of anonymous namespace
 
 #ifdef MFEM_USE_MPI
 
-  ElementaryResidualConvergenceCriterion::ElementaryResidualConvergenceCriterion(
-      NonLinearEvolutionProblemImplementation<true>& p,
-      const Parameters& params)
+  ElementaryResidualConvergenceCriterion::
+      ElementaryResidualConvergenceCriterion(
+          NonLinearEvolutionProblemImplementation<true>& p,
+          const Parameters& params)
       : comm(p.getFiniteElementSpace().GetComm()) {
     const auto tolerances = extractTolerances(params);
     this->rel_tol = tolerances.rel_tol;
     this->abs_tol = tolerances.abs_tol;
-    const auto selection = extractSelection(params);
-    this->behaviour_integrator_index = selection.index;
-    this->all_behaviour_integrators = selection.all;
     this->is_parallel = true;
     this->parallel_problem = &p;
   }  // end of ElementaryResidualConvergenceCriterion
 
 #endif /* MFEM_USE_MPI */
 
-  ElementaryResidualConvergenceCriterion::ElementaryResidualConvergenceCriterion(
-      NonLinearEvolutionProblemImplementation<false>& p,
-      const Parameters& params) {
+  ElementaryResidualConvergenceCriterion::
+      ElementaryResidualConvergenceCriterion(
+          NonLinearEvolutionProblemImplementation<false>& p,
+          const Parameters& params) {
     const auto tolerances = extractTolerances(params);
     this->rel_tol = tolerances.rel_tol;
     this->abs_tol = tolerances.abs_tol;
-    const auto selection = extractSelection(params);
-    this->behaviour_integrator_index = selection.index;
-    this->all_behaviour_integrators = selection.all;
     this->is_parallel = false;
     this->sequential_problem = &p;
   }  // end of ElementaryResidualConvergenceCriterion
 
-  bool ElementaryResidualConvergenceCriterion::setReferenceResidualNorm(
-      Context& ctx, const real v) noexcept {
-    if (v <= 0) {
-      return ctx.registerErrorMessage(
-          "non positive value given for the reference norm of the residual");
-    }
-    this->reference_residual_norm = v;
-    // the reference residuals associated with the elements must be computed
-    // again
-    this->reference_residuals_are_valid = false;
+  bool ElementaryResidualConvergenceCriterion::setGlobalResidualReferenceNorm(
+      Context&, const real) noexcept {
+    // the reference residuals associated with the elements are computed from
+    // the reference thermodynamic force amplitude of the behaviour
+    // integrators, so the global reference residual norm is ignored
     return true;
-  }  // end of setReferenceResidualNorm
+  }  // end of setGlobalResidualReferenceNorm
 
-  void ElementaryResidualConvergenceCriterion::unsetReferenceResidualNorm() noexcept {
-    this->reference_residual_norm.reset();
-    this->reference_residuals_are_valid = false;
-  }  // end of unsetReferenceResidualNorm
+  void ElementaryResidualConvergenceCriterion::
+      unsetGlobalResidualReferenceNorm() noexcept {
+    // the global reference residual norm is ignored by this criterion
+  }  // end of unsetGlobalResidualReferenceNorm
 
   std::optional<real>
-  ElementaryResidualConvergenceCriterion::getReferenceResidualNorm() const noexcept {
-    return this->reference_residual_norm;
-  }  // end of getReferenceResidualNorm
+  ElementaryResidualConvergenceCriterion::getGlobalResidualReferenceNorm()
+      const noexcept {
+    // the global reference residual norm is ignored by this criterion
+    return {};
+  }  // end of getGlobalResidualReferenceNorm
 
   template <typename ProblemType>
   bool ElementaryResidualConvergenceCriterion::computeReferenceResiduals(
-      Context& ctx, const real r, ProblemType& p) const noexcept {
+      Context& ctx, ProblemType& p) const noexcept {
     auto& fes = p.getFiniteElementSpace();
     const auto nel = static_cast<size_type>(fes.GetNE());
     this->reference_residuals.assign(nel, real{});
-    const BehaviourIntegratorsSelection selection{
-        .index = this->behaviour_integrator_index,
-        .all = this->all_behaviour_integrators};
-    mfem::Vector elt_forces;
     for (auto e = size_type{}; e != nel; ++e) {
       const auto& fe = *(fes.GetFE(e));
       auto& tr = *(fes.GetElementTransformation(e));
-      const auto obis = getSelectedBehaviourIntegrators(
-          ctx, p, static_cast<size_type>(tr.Attribute), selection);
-      if (isInvalid(obis)) {
+      const auto m = static_cast<size_type>(tr.Attribute);
+      const auto on = p.getNumberOfBehaviourIntegrators(ctx, m);
+      if (isInvalid(on)) {
         return false;  // the error message has been registered
       }
-      auto& Rref = this->reference_residuals[e];
-      Rref = real{};
-      for (auto b = obis->first; b != obis->second; ++b) {
-        const auto obi = p.getBehaviourIntegrator(
-            ctx, static_cast<size_type>(tr.Attribute), b);
+      auto found = false;
+      for (auto b = size_type{}; b != *on; ++b) {
+        const auto obi = p.getBehaviourIntegrator(ctx, m, b);
         if (isInvalid(obi)) {
           return ctx.registerErrorMessage("invalid behaviour integrator");
         }
-        const auto om = obi->getMaterial(ctx);
-        if (isInvalid(om)) {
-          return ctx.registerErrorMessage("invalid material");
+        if (!obi->canComputeReferenceElementaryResidualNorm()) {
+          continue;
         }
-        const auto& ir = obi->getIntegrationRule(fe, tr);
-        const auto& qspace = om->getPartialQuadratureSpace();
-        auto& s1 = om->s1;
-        const auto stride =
-            static_cast<size_type>(s1.thermodynamic_forces_stride);
-        const auto eoffset =
-            static_cast<size_type>(qspace.getOffset(tr.ElementNo));
-        const auto nq = static_cast<size_type>(ir.GetNPoints());
-        // save the thermodynamic forces at the integration points of the
-        // element
-        std::vector<real> saved(nq * stride);
-        for (auto q = size_type{}; q != nq; ++q) {
-          const auto s =
-              s1.thermodynamic_forces.subspan((eoffset + q) * stride, stride);
-          std::copy(s.begin(), s.end(), saved.begin() + q * stride);
+        const auto onorm =
+            obi->computeReferenceElementaryResidualNorm(ctx, fe, tr);
+        if (isInvalid(onorm)) {
+          return false;  // the error message has been registered
         }
-        // reference load families: the k-th component of the thermodynamic
-        // forces is set to r and the others are set to zero
-        for (auto k = size_type{}; k != stride; ++k) {
-          for (auto q = size_type{}; q != nq; ++q) {
-            auto s =
-                s1.thermodynamic_forces.subspan((eoffset + q) * stride, stride);
-            for (auto j = size_type{}; j != stride; ++j) {
-              s[j] = (k == j) ? r : real{};
-            }
-          }
-          obi->computeInnerForces(elt_forces, fe, tr);
-          Rref += std::sqrt(mfem::InnerProduct(elt_forces, elt_forces));
-        }
-        // restore the thermodynamic forces
-        for (auto q = size_type{}; q != nq; ++q) {
-          auto s =
-              s1.thermodynamic_forces.subspan((eoffset + q) * stride, stride);
-          std::copy(saved.begin() + q * stride,
-                    saved.begin() + (q + 1) * stride, s.begin());
-        }
+        this->reference_residuals[e] += *onorm;
+        found = true;
+      }
+      if (!found) {
+        return ctx.registerErrorMessage(
+            "no behaviour integrator is able to compute the reference "
+            "elementary residual norm for the material " +
+            std::to_string(m));
       }
     }
     return true;
@@ -208,23 +158,6 @@ namespace mfem_mgis {
 #else  /* MFEM_USE_MPI */
     constexpr const bool is_par = false;
 #endif /* MFEM_USE_MPI */
-    // the reference residual norm is calibrated on the residual computed at
-    // the first call to isSatisfied if it is not set
-    if (!this->reference_residual_norm.has_value()) {
-      auto sq_norm = real{};
-      if constexpr (is_par) {
-#ifdef MFEM_USE_MPI
-        sq_norm = this->comm != MPI_COMM_NULL
-                      ? mfem::InnerProduct(this->comm, r, r)
-                      : mfem::InnerProduct(r, r);
-#endif /* MFEM_USE_MPI */
-      } else {
-        sq_norm = mfem::InnerProduct(r, r);
-      }
-      this->reference_residual_norm = std::sqrt(sq_norm);
-      this->reference_residuals_are_valid = false;
-    }
-    const auto r_ref = *(this->reference_residual_norm);
     // in parallel, the residual is gathered over all the processes so that the
     // restriction to the elements owned by the current process is exact
 #ifdef MFEM_USE_MPI
@@ -251,7 +184,7 @@ namespace mfem_mgis {
     // demand
     auto satisfied = true;
     if (!this->reference_residuals_are_valid) {
-      satisfied = this->computeReferenceResiduals(ctx, r_ref, p);
+      satisfied = this->computeReferenceResiduals(ctx, p);
       this->reference_residuals_are_valid = satisfied;
     }
     // element-wise check
@@ -303,6 +236,7 @@ namespace mfem_mgis {
     return this->isSatisfiedImpl(ctx, r, *(this->sequential_problem));
   }  // end of ElementaryResidualConvergenceCriterion::isSatisfied
 
-  ElementaryResidualConvergenceCriterion::~ElementaryResidualConvergenceCriterion() = default;
+  ElementaryResidualConvergenceCriterion::
+      ~ElementaryResidualConvergenceCriterion() = default;
 
 }  // end of namespace mfem_mgis

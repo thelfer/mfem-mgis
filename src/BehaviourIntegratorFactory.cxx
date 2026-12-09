@@ -8,6 +8,8 @@
 #include <utility>
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/BehaviourIntegratorFactory.hxx"
+#include "MFEMMGIS/BehaviourIntegratorBase.hxx"
+#include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/IsotropicTridimensionalStandardFiniteStrainMechanicsBehaviourIntegrator.hxx"
 #include "MFEMMGIS/IsotropicTridimensionalStandardSmallStrainMechanicsBehaviourIntegrator.hxx"
 #include "MFEMMGIS/IsotropicPlaneStrainStandardFiniteStrainMechanicsBehaviourIntegrator.hxx"
@@ -38,6 +40,87 @@
 namespace mfem_mgis {
 
   /*!
+   * \brief name of the parameter used to set the reference thermodynamic
+   * force amplitude of a behaviour integrator
+   */
+  static constexpr std::string_view ReferenceThermodynamicForceAmplitude =
+      "ReferenceThermodynamicForceAmplitude";
+
+  /*!
+   * \brief extract the reference thermodynamic force amplitude from the given
+   * parameters
+   * \param[in, out] ctx: execution context
+   * \param[in] params: parameters
+   * \return the reference thermodynamic force amplitude if the parameter is
+   * set, an empty optional otherwise
+   *
+   * \note an empty optional is also returned when an error occurs, in which
+   * case an error message is registered in the execution context. This
+   * function must therefore be called only if the
+   * `ReferenceThermodynamicForceAmplitude` parameter is set.
+   */
+  [[nodiscard]] static std::optional<real>
+  extractReferenceThermodynamicForceAmplitude(
+      Context& ctx, const Parameters& params) noexcept {
+    const auto osubparams = extract(ctx, params,
+                                    std::vector<std::string>{std::string{
+                                        ReferenceThermodynamicForceAmplitude}});
+    if (isInvalid(osubparams)) {
+      return {};
+    }
+    const auto ofa = extractFactoryArgument(ctx, *osubparams);
+    if (isInvalid(ofa)) {
+      return {};
+    }
+    if (!checkParameters(
+            ctx, ofa->second,
+            std::map<std::string, std::string>{
+                {"Value",
+                 "value of the reference thermodynamic force amplitude"}})) {
+      return {};
+    }
+    const auto ov = get<real>(ctx, ofa->second, "Value");
+    if (isInvalid(ov)) {
+      return {};
+    }
+    if (*ov <= real{}) {
+      std::ignore = ctx.registerErrorMessage(
+          "the value of the reference thermodynamic force amplitude must be "
+          "positive");
+      return {};
+    }
+    return *ov;
+  }  // end of extractReferenceThermodynamicForceAmplitude
+
+  /*!
+   * \brief set the reference thermodynamic force amplitude of the given
+   * behaviour integrator if it is set
+   * \param[in, out] ctx: execution context
+   * \param[in] amplitude: reference thermodynamic force amplitude
+   * \param[in] bi: behaviour integrator
+   * \return true on success
+   */
+  [[nodiscard]] static bool setReferenceThermodynamicForceAmplitude(
+      Context& ctx,
+      const std::optional<real>& amplitude,
+      const std::unique_ptr<AbstractBehaviourIntegrator>& bi) noexcept {
+    if (!amplitude.has_value()) {
+      return true;
+    }
+    if (bi == nullptr) {
+      return ctx.registerErrorMessage("invalid behaviour integrator");
+    }
+    auto* const base = dynamic_cast<BehaviourIntegratorBase*>(bi.get());
+    if (base == nullptr) {
+      return ctx.registerErrorMessage(
+          "the behaviour integrator does not support the " +
+          std::string{ReferenceThermodynamicForceAmplitude} + " parameter");
+    }
+    base->setReferenceThermodynamicForceAmplitude(*amplitude);
+    return true;
+  }  // end of setReferenceThermodynamicForceAmplitude
+
+  /*!
    * \brief declare behaviour integrators valid for all modelling hypotheses
    *
    * \tparam H: modelling hypothesis
@@ -47,7 +130,7 @@ namespace mfem_mgis {
   }  // end of fillWithDefaultBehaviourIntegrators
 
   [[nodiscard]] static std::unique_ptr<AbstractBehaviourIntegrator>
-  generateTridimensionalMechanicalBehaviourIntegrators(
+  generateTridimensionalMechanicalBehaviourIntegratorsImpl(
       Context& ctx,
       const FiniteElementDiscretization& fed,
       const size_type m,
@@ -56,7 +139,9 @@ namespace mfem_mgis {
     if (!checkParameters(
             ctx, params,
             std::map<std::string, std::string>{
-                {"Regularization", "Regularization method (optional)"}})) {
+                {"Regularization", "Regularization method (optional)"},
+                {"ReferenceThermodynamicForceAmplitude",
+                 "reference thermodynamic force amplitude (optional)"}})) {
       return {};
     }
     if (contains(params, "Regularization")) {
@@ -115,6 +200,41 @@ namespace mfem_mgis {
     // getMaterial can't fail here
     bi->getMaterial(ctx)->setMacroscopicGradients(F);
     return bi;
+  }  // end of generateTridimensionalMechanicalBehaviourIntegratorsImpl
+
+  /*!
+   * \brief declare behaviour integrators valid for the tridimensional
+   * hypothesis
+   * \param[in, out] ctx: execution context
+   * \param[in] fed: finite element discretization
+   * \param[in] m: material attribute
+   * \param[in] b: behaviour
+   * \param[in] params: parameters
+   * \return the generated behaviour integrator, a null pointer on failure
+   */
+  [[nodiscard]] static std::unique_ptr<AbstractBehaviourIntegrator>
+  generateTridimensionalMechanicalBehaviourIntegrators(
+      Context& ctx,
+      const FiniteElementDiscretization& fed,
+      const size_type m,
+      std::unique_ptr<const Behaviour> b,
+      const Parameters& params) noexcept {
+    std::optional<real> amplitude;
+    if (contains(params, ReferenceThermodynamicForceAmplitude)) {
+      amplitude = extractReferenceThermodynamicForceAmplitude(ctx, params);
+      if (isInvalid(amplitude)) {
+        return {};  // the error message has been registered
+      }
+    }
+    auto bi = generateTridimensionalMechanicalBehaviourIntegratorsImpl(
+        ctx, fed, m, std::move(b), params);
+    if (isInvalid(bi)) {
+      return {};
+    }
+    if (!setReferenceThermodynamicForceAmplitude(ctx, amplitude, bi)) {
+      return {};
+    }
+    return bi;
   }  // end of generateTridimensionalMechanicalBehaviourIntegrators
 
   /*!
@@ -167,7 +287,7 @@ namespace mfem_mgis {
   }  // end of buildFactory
 
   [[nodiscard]] static std::unique_ptr<AbstractBehaviourIntegrator>
-  generatePlaneStrainMechanicalBehaviourIntegrators(
+  generatePlaneStrainMechanicalBehaviourIntegratorsImpl(
       Context& ctx,
       const FiniteElementDiscretization& fed,
       const size_type m,
@@ -176,7 +296,9 @@ namespace mfem_mgis {
     if (!checkParameters(
             ctx, params,
             std::map<std::string, std::string>{
-                {"Regularization", "Regularization method (optional)"}})) {
+                {"Regularization", "Regularization method (optional)"},
+                {"ReferenceThermodynamicForceAmplitude",
+                 "reference thermodynamic force amplitude (optional)"}})) {
       return {};
     }
     if (contains(params, "Regularization")) {
@@ -235,6 +357,41 @@ namespace mfem_mgis {
     // getMaterial can't fail here
     bi->getMaterial(ctx)->setMacroscopicGradients(F);
     return bi;
+  }  // end of generatePlaneStrainMechanicalBehaviourIntegratorsImpl
+
+  /*!
+   * \brief declare behaviour integrators valid for the plane strain
+   * hypothesis
+   * \param[in, out] ctx: execution context
+   * \param[in] fed: finite element discretization
+   * \param[in] m: material attribute
+   * \param[in] b: behaviour
+   * \param[in] params: parameters
+   * \return the generated behaviour integrator, a null pointer on failure
+   */
+  [[nodiscard]] static std::unique_ptr<AbstractBehaviourIntegrator>
+  generatePlaneStrainMechanicalBehaviourIntegrators(
+      Context& ctx,
+      const FiniteElementDiscretization& fed,
+      const size_type m,
+      std::unique_ptr<const Behaviour> b,
+      const Parameters& params) noexcept {
+    std::optional<real> amplitude;
+    if (contains(params, ReferenceThermodynamicForceAmplitude)) {
+      amplitude = extractReferenceThermodynamicForceAmplitude(ctx, params);
+      if (isInvalid(amplitude)) {
+        return {};  // the error message has been registered
+      }
+    }
+    auto bi = generatePlaneStrainMechanicalBehaviourIntegratorsImpl(
+        ctx, fed, m, std::move(b), params);
+    if (isInvalid(bi)) {
+      return {};
+    }
+    if (!setReferenceThermodynamicForceAmplitude(ctx, amplitude, bi)) {
+      return {};
+    }
+    return bi;
   }  // end of generatePlaneStrainMechanicalBehaviourIntegrators
 
   /*!
@@ -284,7 +441,7 @@ namespace mfem_mgis {
   }  // end of buildFactory
 
   [[nodiscard]] static std::unique_ptr<AbstractBehaviourIntegrator>
-  generatePlaneStressMechanicalBehaviourIntegrators(
+  generatePlaneStressMechanicalBehaviourIntegratorsImpl(
       Context& ctx,
       const FiniteElementDiscretization& fed,
       const size_type m,
@@ -293,7 +450,9 @@ namespace mfem_mgis {
     if (!checkParameters(
             ctx, params,
             std::map<std::string, std::string>{
-                {"Regularization", "Regularization method (optional)"}})) {
+                {"Regularization", "Regularization method (optional)"},
+                {"ReferenceThermodynamicForceAmplitude",
+                 "reference thermodynamic force amplitude (optional)"}})) {
       return {};
     }
     if (contains(params, "Regularization")) {
@@ -341,6 +500,41 @@ namespace mfem_mgis {
     const auto F = std::array<real, 5u>{1, 1, 1, 0, 0};
     // getMaterial can't fail here
     bi->getMaterial(ctx)->setMacroscopicGradients(F);
+    return bi;
+  }  // end of generatePlaneStressMechanicalBehaviourIntegratorsImpl
+
+  /*!
+   * \brief declare behaviour integrators valid for the plane stress
+   * hypothesis
+   * \param[in, out] ctx: execution context
+   * \param[in] fed: finite element discretization
+   * \param[in] m: material attribute
+   * \param[in] b: behaviour
+   * \param[in] params: parameters
+   * \return the generated behaviour integrator, a null pointer on failure
+   */
+  [[nodiscard]] static std::unique_ptr<AbstractBehaviourIntegrator>
+  generatePlaneStressMechanicalBehaviourIntegrators(
+      Context& ctx,
+      const FiniteElementDiscretization& fed,
+      const size_type m,
+      std::unique_ptr<const Behaviour> b,
+      const Parameters& params) noexcept {
+    std::optional<real> amplitude;
+    if (contains(params, ReferenceThermodynamicForceAmplitude)) {
+      amplitude = extractReferenceThermodynamicForceAmplitude(ctx, params);
+      if (isInvalid(amplitude)) {
+        return {};  // the error message has been registered
+      }
+    }
+    auto bi = generatePlaneStressMechanicalBehaviourIntegratorsImpl(
+        ctx, fed, m, std::move(b), params);
+    if (isInvalid(bi)) {
+      return {};
+    }
+    if (!setReferenceThermodynamicForceAmplitude(ctx, amplitude, bi)) {
+      return {};
+    }
     return bi;
   }  // end of generatePlaneStressMechanicalBehaviourIntegrators
 

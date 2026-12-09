@@ -9,6 +9,7 @@
 #define LIB_MFEM_MGIS_BEHAVIOURINTEGRATORBASE_HXX
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -54,6 +55,23 @@ namespace mfem_mgis {
         std::string_view name,
         std::shared_ptr<const AbstractQPEvaluator> e,
         const TimeStepStage ts) noexcept override;
+    [[nodiscard]] bool canComputeReferenceElementaryResidualNorm()
+        const noexcept override;
+    [[nodiscard]] std::optional<real> computeReferenceElementaryResidualNorm(
+        Context& ctx,
+        const mfem::FiniteElement& e,
+        mfem::ElementTransformation& tr) noexcept override;
+    /*!
+     * \brief set the reference thermodynamic force amplitude
+     *
+     * Once this value is set, the behaviour integrator is able to compute the
+     * reference elementary residual norm, see
+     * `canComputeReferenceElementaryResidualNorm`.
+     *
+     * \param[in] amplitude: reference thermodynamic force amplitude, must be
+     * positive
+     */
+    void setReferenceThermodynamicForceAmplitude(const real amplitude);
     //! \brief destructor
     ~BehaviourIntegratorBase() override;
 
@@ -244,6 +262,16 @@ namespace mfem_mgis {
     } wks;  //!< workspace
     //! \brief time increment for the given time step
     real time_increment;
+
+   private:
+    /*!
+     * \brief reference thermodynamic force amplitude
+     *
+     * \note if this value is set, the behaviour integrator is able to compute
+     * the reference elementary residual norm, see
+     * `canComputeReferenceElementaryResidualNorm`.
+     */
+    std::optional<real> reference_thermodynamic_force_amplitude;
   };  // end of struct BehaviourIntegratorBase
 
 }  // end of namespace mfem_mgis

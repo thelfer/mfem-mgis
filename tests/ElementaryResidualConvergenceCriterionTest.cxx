@@ -27,6 +27,9 @@ namespace {
   //! \brief parameters of the test
   mfem_mgis::unit_tests::TestParameters params;
 
+  //! \brief reference thermodynamic force amplitude used in the tests
+  constexpr mfem_mgis::real reference_amplitude = 150e6;
+
 }  // end of anonymous namespace
 
 struct ElementaryResidualConvergenceCriterionTest final
@@ -51,8 +54,13 @@ struct ElementaryResidualConvergenceCriterionTest final
     // the mesh contains elements labelled with two different attributes, hence
     // two materials
     for (const size_type m : {1, 2}) {
-      problem.addBehaviourIntegrator(ctx, "Mechanics", m, params.library,
-                                     params.behaviour) |
+      // the behaviour integrators are able to compute the reference
+      // elementary residual norm because the reference thermodynamic force
+      // amplitude is set
+      problem.addBehaviourIntegrator(
+          ctx, "Mechanics", m, params.library, params.behaviour,
+          Parameters{{"ReferenceThermodynamicForceAmplitude",
+                      Parameters{{"Value", reference_amplitude}}}}) |
           or_die;
       auto& mat = problem.getMaterial(ctx, m, 0) | or_die;
       for (auto* s : {&mat.s0, &mat.s1}) {
@@ -87,7 +95,6 @@ struct ElementaryResidualConvergenceCriterionTest final
       this->test3(impl);
       this->test4(impl);
       this->test5(impl);
-      this->test6(impl);
     };
 #ifdef MFEM_USE_MPI
     if (params.parallel == 1) {
@@ -98,6 +105,7 @@ struct ElementaryResidualConvergenceCriterionTest final
 #else
     run_direct_tests(oproblem->getImplementation<false>());
 #endif
+    this->test6();
     this->test7(problem);
     this->test8(problem);
     return this->result;
@@ -105,7 +113,7 @@ struct ElementaryResidualConvergenceCriterionTest final
 
  private:
   /*!
-   * \brief a non positive reference residual norm is rejected
+   * \brief the global reference residual norm is ignored by the criterion
    * \tparam parallel: boolean stating if the computation is parallel
    * \param[in] problem: non linear evolution problem
    */
@@ -115,8 +123,14 @@ struct ElementaryResidualConvergenceCriterionTest final
     using namespace mfem_mgis;
     auto lctx = Context{};
     ElementaryResidualConvergenceCriterion criterion(problem, {});
-    TFEL_TESTS_CHECK(!criterion.setReferenceResidualNorm(lctx, -1.));
-    TFEL_TESTS_CHECK(!criterion.setReferenceResidualNorm(lctx, 0.));
+    // the reference residuals are computed from the reference thermodynamic
+    // force amplitude of the behaviour integrators, hence the global reference
+    // residual norm is ignored
+    TFEL_TESTS_CHECK(criterion.setGlobalResidualReferenceNorm(lctx, -1.));
+    TFEL_TESTS_CHECK(criterion.setGlobalResidualReferenceNorm(lctx, 1.));
+    TFEL_TESTS_CHECK(!criterion.getGlobalResidualReferenceNorm().has_value());
+    criterion.unsetGlobalResidualReferenceNorm();
+    TFEL_TESTS_CHECK(!criterion.getGlobalResidualReferenceNorm().has_value());
   }  // end of test1
 
   /*!
@@ -131,7 +145,6 @@ struct ElementaryResidualConvergenceCriterionTest final
     auto lctx = Context{};
     ElementaryResidualConvergenceCriterion criterion(
         problem, {{"RelativeTolerance", 1e-8}});
-    TFEL_TESTS_CHECK(criterion.setReferenceResidualNorm(lctx, 1.));
     auto& fespace = problem.getFiniteElementSpace();
     auto r = mfem::Vector(fespace.GetTrueVSize());
     r = 0.;
@@ -150,7 +163,6 @@ struct ElementaryResidualConvergenceCriterionTest final
     using namespace mfem_mgis;
     auto lctx = Context{};
     ElementaryResidualConvergenceCriterion criterion(problem, {});
-    TFEL_TESTS_CHECK(criterion.setReferenceResidualNorm(lctx, 1.));
     auto& fespace = problem.getFiniteElementSpace();
     auto r = mfem::Vector(fespace.GetTrueVSize());
     r = 0.;
@@ -172,7 +184,6 @@ struct ElementaryResidualConvergenceCriterionTest final
     auto lctx = Context{};
     ElementaryResidualConvergenceCriterion criterion(
         problem, {{"AbsoluteTolerance", 1e30}});
-    TFEL_TESTS_CHECK(criterion.setReferenceResidualNorm(lctx, 1.));
     auto& fespace = problem.getFiniteElementSpace();
     auto r = mfem::Vector(fespace.GetTrueVSize());
     r = 0.;
@@ -183,8 +194,7 @@ struct ElementaryResidualConvergenceCriterionTest final
   }  // end of test4
 
   /*!
-   * \brief the criterion calibrates itself on the first residual if no
-   * reference value is provided
+   * \brief the criterion does not calibrate itself on the residual
    * \tparam parallel: boolean stating if the computation is parallel
    * \param[in] problem: non linear evolution problem
    */
@@ -195,7 +205,6 @@ struct ElementaryResidualConvergenceCriterionTest final
     auto lctx = Context{};
     ElementaryResidualConvergenceCriterion criterion(
         problem, {{"RelativeTolerance", 1e30}});
-    TFEL_TESTS_CHECK(!criterion.getReferenceResidualNorm().has_value());
     auto& fespace = problem.getFiniteElementSpace();
     auto r = mfem::Vector(fespace.GetTrueVSize());
     r = 0.;
@@ -203,45 +212,48 @@ struct ElementaryResidualConvergenceCriterionTest final
       r[i] = 1.;
     }
     TFEL_TESTS_CHECK(criterion.isSatisfied(lctx, r));
-    // the criterion calibrates itself on the global norm of the residual, so
-    // that the reference value is the same on all the processes
-    auto expected = std::sqrt(real(r.Size()));
-#ifdef MFEM_USE_MPI
-    if constexpr (parallel) {
-      auto sq = real(r.Size());
-      MPI_Allreduce(MPI_IN_PLACE, &sq, 1, MPI_DOUBLE, MPI_SUM,
-                    fespace.GetComm());
-      expected = std::sqrt(sq);
-    }
-#endif /* MFEM_USE_MPI */
-    const auto orv = criterion.getReferenceResidualNorm();
-    TFEL_TESTS_CHECK(orv.has_value() &&
-                     std::abs(*orv - expected) <= 1e-12 * expected);
+    // the global reference residual norm is never set by the criterion
+    TFEL_TESTS_CHECK(!criterion.getGlobalResidualReferenceNorm().has_value());
   }  // end of test5
 
   /*!
-   * \brief the reference residuals are computed again when the reference
-   * residual norm changes
-   * \tparam parallel: boolean stating if the computation is parallel
-   * \param[in] problem: non linear evolution problem
+   * \brief the criterion is not satisfied if no behaviour integrator is able
+   * to compute the reference elementary residual norm
    */
-  template <bool parallel>
-  void test6(
-      mfem_mgis::NonLinearEvolutionProblemImplementation<parallel>& problem) {
+  void test6() {
     using namespace mfem_mgis;
-    auto lctx = Context{};
-    ElementaryResidualConvergenceCriterion criterion(
-        problem, {{"RelativeTolerance", 1.}});
-    TFEL_TESTS_CHECK(criterion.setReferenceResidualNorm(lctx, 1e12));
-    auto& fespace = problem.getFiniteElementSpace();
-    auto r = mfem::Vector(fespace.GetTrueVSize());
-    r = 0.;
-    for (auto i = 0; i != r.Size(); ++i) {
-      r[i] = 1.;
+    auto ctx = Context{};
+    auto or_die = ctx.getFatalFailureHandler();
+    auto oproblem = construct<NonLinearEvolutionProblem>(
+        ctx, Parameters{{"MeshFileName", params.mesh_file},
+                        {"FiniteElementFamily", "H1"},
+                        {"FiniteElementOrder", 1},
+                        {"UnknownsSize", 3},
+                        {"Hypothesis", "Tridimensional"},
+                        {"Parallel", bool(params.parallel)}});
+    TFEL_TESTS_ASSERT(isValid(oproblem));
+    // the behaviour integrator is declared without the reference thermodynamic
+    // force amplitude parameter
+    oproblem->addBehaviourIntegrator(ctx, "Mechanics", 1, params.library,
+                                     params.behaviour) |
+        or_die;
+    const auto check = [&]<typename Impl>(Impl& impl) {
+      auto lctx = Context{};
+      ElementaryResidualConvergenceCriterion criterion(impl, {});
+      auto& fespace = impl.getFiniteElementSpace();
+      auto r = mfem::Vector(fespace.GetTrueVSize());
+      r = 0.;
+      TFEL_TESTS_CHECK(!criterion.isSatisfied(lctx, r));
+    };
+#ifdef MFEM_USE_MPI
+    if (params.parallel == 1) {
+      check(oproblem->getImplementation<true>());
+    } else {
+      check(oproblem->getImplementation<false>());
     }
-    TFEL_TESTS_CHECK(criterion.isSatisfied(lctx, r));
-    TFEL_TESTS_CHECK(criterion.setReferenceResidualNorm(lctx, 1e-12));
-    TFEL_TESTS_CHECK(!criterion.isSatisfied(lctx, r));
+#else
+    check(oproblem->getImplementation<false>());
+#endif
   }  // end of test6
 
   /*!

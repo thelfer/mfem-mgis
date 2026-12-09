@@ -20,13 +20,13 @@ namespace mfem_mgis {
    *
    * \note the nonlinear solvers use such criteria to decide whether the
    * iterations shall be pursued. The parameters of a criterion are passed to
-   * its constructor, while the reference residual norm, which is used to
-   * scale the tolerance when a relative tolerance is considered, is set with
-   * `setReferenceResidualNorm`.
+   * its constructor, while the global reference residual norm, which is used
+   * to scale the tolerance when a relative tolerance is considered, is set
+   * with `setGlobalResidualReferenceNorm`.
    */
   struct MFEM_MGIS_EXPORT AbstractNonLinearSolverConvergenceCriterion {
     /*!
-     * \brief set the reference value for the norm of the residual
+     * \brief set the global reference value for the norm of the residual
      *
      * The reference value is the norm of the residual evaluated at the
      * predicted state, i.e. at the state predicted at the beginning of the
@@ -41,16 +41,21 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] v: value of the reference residual, must be positive
      * \return true on success
+     *
+     * \note some criteria do not rely on such a global value and ignore it.
      */
-    [[nodiscard]] virtual bool setReferenceResidualNorm(
+    [[nodiscard]] virtual bool setGlobalResidualReferenceNorm(
         Context& ctx, const real v) noexcept = 0;
-    //! \brief unset the reference residual norm
-    virtual void unsetReferenceResidualNorm() noexcept = 0;
+    //! \brief unset the global reference residual norm
+    virtual void unsetGlobalResidualReferenceNorm() noexcept = 0;
     /*!
-     * \brief return the reference value for the norm of the residual
+     * \brief return the global reference value for the norm of the residual
      * \return the reference value if it is set, an empty optional otherwise
+     *
+     * \note some criteria do not rely on such a global value and always
+     * return an empty optional.
      */
-    [[nodiscard]] virtual std::optional<real> getReferenceResidualNorm()
+    [[nodiscard]] virtual std::optional<real> getGlobalResidualReferenceNorm()
         const noexcept = 0;
     /*!
      * \brief return if the criterion is satisfied

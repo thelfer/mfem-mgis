@@ -5,10 +5,15 @@
  * \date   13/10/2020
  */
 
+#include <algorithm>
+#include <cmath>
+#include <tuple>
 #include <utility>
+#include <vector>
 #include "MGIS/Raise.hxx"
 #include "MGIS/Behaviour/Integrate.hxx"
 #include "MGIS/Behaviour/BehaviourDataView.hxx"
+#include "mfem/linalg/operator.hpp"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/MeshDiscretization.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
@@ -842,6 +847,66 @@ namespace mfem_mgis {
       const noexcept {
     return false;
   }  // end of requiresCurrentSolutionForJacobianAssembly
+
+  bool BehaviourIntegratorBase::canComputeReferenceElementaryResidualNorm()
+      const noexcept {
+    return this->reference_thermodynamic_force_amplitude.has_value();
+  }  // end of canComputeReferenceElementaryResidualNorm
+
+  void BehaviourIntegratorBase::setReferenceThermodynamicForceAmplitude(
+      const real amplitude) {
+    this->reference_thermodynamic_force_amplitude = amplitude;
+  }  // end of setReferenceThermodynamicForceAmplitude
+
+  std::optional<real>
+  BehaviourIntegratorBase::computeReferenceElementaryResidualNorm(
+      Context& ctx,
+      const mfem::FiniteElement& e,
+      mfem::ElementTransformation& tr) noexcept {
+    if (!this->canComputeReferenceElementaryResidualNorm()) {
+      std::ignore = ctx.registerErrorMessage(
+          "no reference thermodynamic force amplitude has been set");
+      return {};
+    }
+    const auto& ir = this->getIntegrationRule(e, tr);
+    const auto& qspace = this->getPartialQuadratureSpace();
+    const auto stride =
+        static_cast<size_type>(this->s1.thermodynamic_forces_stride);
+    const auto eoffset = static_cast<size_type>(qspace.getOffset(tr.ElementNo));
+    const auto nq = static_cast<size_type>(ir.GetNPoints());
+    const auto amplitude = *(this->reference_thermodynamic_force_amplitude);
+    // save the thermodynamic forces at the integration points of the element
+    std::vector<real> saved(nq * stride);
+    for (auto q = size_type{}; q != nq; ++q) {
+      const auto s =
+          this->s1.thermodynamic_forces.subspan((eoffset + q) * stride, stride);
+      std::copy(s.begin(), s.end(), saved.begin() + q * stride);
+    }
+    // reference load families: the k-th component of the thermodynamic forces
+    // is set to the reference thermodynamic force amplitude and the others
+    // are set to zero
+    auto elt_forces = mfem::Vector{};
+    auto norm = real{};
+    for (auto k = size_type{}; k != stride; ++k) {
+      for (auto q = size_type{}; q != nq; ++q) {
+        auto s = this->s1.thermodynamic_forces.subspan((eoffset + q) * stride,
+                                                       stride);
+        for (auto j = size_type{}; j != stride; ++j) {
+          s[j] = (k == j) ? amplitude : real{};
+        }
+      }
+      this->computeInnerForces(elt_forces, e, tr);
+      norm += std::sqrt(mfem::InnerProduct(elt_forces, elt_forces));
+    }
+    // restore the thermodynamic forces
+    for (auto q = size_type{}; q != nq; ++q) {
+      auto s =
+          this->s1.thermodynamic_forces.subspan((eoffset + q) * stride, stride);
+      std::copy(saved.begin() + q * stride, saved.begin() + (q + 1) * stride,
+                s.begin());
+    }
+    return norm;
+  }  // end of BehaviourIntegratorBase::computeReferenceElementaryResidualNorm
 
   BehaviourIntegratorBase::~BehaviourIntegratorBase() = default;
 
