@@ -25,40 +25,40 @@
 
 namespace mfem_mgis {
 
-  namespace {
-
-    using Problem = AbstractNonLinearEvolutionProblem;
-
-    //! \brief the tolerances of a convergence criterion
+  /*!
+   * \brief extract the tolerances from the given parameters
+   * \param[in] throwing: dummy attribute to state that this function may
+   * throw
+   * \param[in] params: parameters
+   * \return the relative and absolute tolerances
+   * \throws std::runtime_error if a parameter is invalid
+   */
+  [[nodiscard]] static auto extractTolerances(attributes::Throwing,
+                                              const Parameters& params) {
     struct Tolerances {
       //! \brief relative tolerance
       real rel_tol;
       //! \brief absolute tolerance
       real abs_tol;
     };
-
-    /*!
-     * \brief extract the tolerances from the given parameters
-     * \param[in] params: parameters
-     * \return the tolerances
-     * \throws std::runtime_error if a parameter is invalid
-     */
-    auto extractTolerances(const Parameters& params) {
-      auto validator =
-          ParametersValidator{}
-              .add<real>(Problem::SolverRelativeTolerance,
-                         "relative tolerance on the element-wise residual")
-              .add<real>(Problem::SolverAbsoluteTolerance,
-                         "absolute tolerance on the element-wise residual");
-      validator.validate(may_throw, params);
-      return Tolerances{
-          .rel_tol = get_if<real>(may_throw, params,
-                                  Problem::SolverRelativeTolerance, real{}),
-          .abs_tol = get_if<real>(may_throw, params,
-                                  Problem::SolverAbsoluteTolerance, real{})};
-    }
-
-  }  // end of anonymous namespace
+    auto validator =
+        ParametersValidator{}
+            .add<real>(
+                AbstractNonLinearEvolutionProblem::SolverRelativeTolerance,
+                "relative tolerance on the element-wise residual")
+            .add<real>(
+                AbstractNonLinearEvolutionProblem::SolverAbsoluteTolerance,
+                "absolute tolerance on the element-wise residual");
+    validator.validate(may_throw, params);
+    return Tolerances{
+        .rel_tol = get_if<real>(
+            may_throw, params,
+            AbstractNonLinearEvolutionProblem::SolverRelativeTolerance, real{}),
+        .abs_tol = get_if<real>(
+            may_throw, params,
+            AbstractNonLinearEvolutionProblem::SolverAbsoluteTolerance,
+            real{})};
+  }  // end of extractTolerances
 
 #ifdef MFEM_USE_MPI
 
@@ -67,7 +67,7 @@ namespace mfem_mgis {
           NonLinearEvolutionProblemImplementation<true>& p,
           const Parameters& params)
       : comm(p.getFiniteElementSpace().GetComm()) {
-    const auto tolerances = extractTolerances(params);
+    const auto tolerances = extractTolerances(may_throw, params);
     this->rel_tol = tolerances.rel_tol;
     this->abs_tol = tolerances.abs_tol;
     this->is_parallel = true;
@@ -80,7 +80,7 @@ namespace mfem_mgis {
       ElementaryResidualConvergenceCriterion(
           NonLinearEvolutionProblemImplementation<false>& p,
           const Parameters& params) {
-    const auto tolerances = extractTolerances(params);
+    const auto tolerances = extractTolerances(may_throw, params);
     this->rel_tol = tolerances.rel_tol;
     this->abs_tol = tolerances.abs_tol;
     this->is_parallel = false;
@@ -181,11 +181,13 @@ namespace mfem_mgis {
     }
 #endif /* MFEM_USE_MPI */
     // the reference residuals associated with the elements are computed on
-    // demand
+    // demand and then cached
     auto satisfied = true;
-    if (!this->reference_residuals_are_valid) {
+    if (this->reference_residuals.empty()) {
       satisfied = this->computeReferenceResiduals(ctx, p);
-      this->reference_residuals_are_valid = satisfied;
+      if (!satisfied) {
+        this->reference_residuals.clear();
+      }
     }
     // element-wise check
     if (satisfied) {

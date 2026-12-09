@@ -155,12 +155,14 @@ namespace mfem_mgis {
      * \brief reference residual associated with the elements owned by the
      * current process
      *
-     * \note this vector is indexed by the local element number and is computed
-     * at the first call to `isSatisfied`.
+     * \note this vector is indexed by the local element number. It is
+     * computed at the first call to `isSatisfied` and then cached, since
+     * the reference residuals do not depend on the residual. This member
+     * is mutable because `isSatisfied` is a const member function: filling
+     * the cache does not change the observable state of the criterion,
+     * which would return the same result without caching.
      */
     mutable std::vector<real> reference_residuals;
-    //! \brief states whether `reference_residuals` is up to date
-    mutable bool reference_residuals_are_valid = false;
     //! \brief states whether the computation is parallel
     bool is_parallel = false;
 #ifdef MFEM_USE_MPI
