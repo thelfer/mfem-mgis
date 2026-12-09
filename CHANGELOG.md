@@ -26,6 +26,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   more than one MPI process and `OMP_NUM_THREADS` greater than 1, because
   this configuration may lead to an oversubscription of the computational
   resources
+- `HighOrderOutput` parameter for the `ParaviewExportResults` and
+  `ParaviewExportIntegrationPointResultsAtNodes` post-processings, to export
+  the results using high-order elements (see
+  `mfem::ParaViewDataCollection::SetHighOrderOutput`)
 
 ### Changed
 
