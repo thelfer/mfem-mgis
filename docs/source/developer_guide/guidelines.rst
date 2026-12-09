@@ -95,6 +95,16 @@ Non-throwing Mode
   - ``OptionalReference<T>``: For functions that may return a reference or nothing.
   - ``InvalidResult``: A special type representing an invalid result.
 
+- When calling an ``MGIS`` function, always use the non-throwing overload,
+  i.e. the one that takes a ``Context``, whenever it is available:
+
+  .. code-block:: c++
+
+      // preferred
+      const auto ov = mgis::behaviour::getVariableSize(ctx, v, h);
+      // deprecated when the non-throwing overload exists
+      const auto s = mgis::behaviour::getVariableSize(v, h);
+
 Throwing Mode
 ~~~~~~~~~~~~~
 
