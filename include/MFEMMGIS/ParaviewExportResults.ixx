@@ -71,7 +71,10 @@ namespace mfem_mgis {
              "printed"},
             {"ExecuteInitialPostProcessing",
              "boolean stating if the results shall be exported at the "
-             "initial time of the simulation (optional, true by default)"}});
+             "initial time of the simulation (optional, true by default)"},
+            {"HighOrderOutput",
+             "boolean stating if the results shall be exported using "
+             "high-order elements (optional, false by default)"}});
     //
     auto or_raise = ctx.getThrowingFailureHandler();
     //
@@ -153,6 +156,10 @@ namespace mfem_mgis {
     }
     // setting the exporter
     this->exporter.SetDataFormat(mfem::VTKFormat::BINARY);
+    if (contains(params, "HighOrderOutput")) {
+      this->exporter.SetHighOrderOutput(
+          get<bool>(throwing, params, "HighOrderOutput"));
+    }
     if (this->submesh.get() != nullptr) {
       /** Update exporter */
       this->exporter.SetMesh(this->submesh.get());

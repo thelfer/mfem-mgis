@@ -31,7 +31,11 @@ namespace mfem_mgis {
     auto or_raise = ctx.getThrowingFailureHandler();
     checkParameters(throwing, params,
                     {"OutputFileName", "Materials", "Results",
-                     "ExecuteInitialPostProcessing"});
+                     "ExecuteInitialPostProcessing", "HighOrderOutput"});
+    if (contains(params, "HighOrderOutput")) {
+      this->exporter.SetHighOrderOutput(
+          get<bool>(throwing, params, "HighOrderOutput"));
+    }
     // if Materials exists, use it, otherwise, take all materials
     this->materials_identifiers = getMaterialsIdentifiers(throwing, p, params);
     const auto all_mids = p.getAssignedMaterialsIdentifiers();
