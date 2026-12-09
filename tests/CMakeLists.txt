@@ -383,7 +383,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   add_behaviour_integrators_selection_test()
 
   # ElementaryResidualConvergenceCriterionTest executable
-  add_test_executable(ElementaryResidualConvergenceCriterionTest)
+  add_tfel_test_executable(ElementaryResidualConvergenceCriterionTest)
 
   # Helper function for ElementaryResidualConvergenceCriterionTest
   function(add_elementary_residual_convergence_criterion_test)

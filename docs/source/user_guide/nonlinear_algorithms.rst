@@ -256,7 +256,7 @@ inequality given above. It accepts the following parameters:
    parameters.
 
 Element-wise norm of the residual (:cxx:`ElementaryResidualConvergenceCriterion`)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 The :cxx:`ElementaryResidualConvergenceCriterion` criterion, which is
 registered as ``ElementaryResidual``, checks that the residual is small
