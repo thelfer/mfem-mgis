@@ -382,6 +382,28 @@ if(MFEM_MGIS_HAVE_TFEL)
 
   add_behaviour_integrators_selection_test()
 
+  # ElementWiseConvergenceCriterionTest executable
+  add_test_executable(ElementWiseConvergenceCriterionTest)
+
+  # Helper function for ElementWiseConvergenceCriterionTest
+  function(add_element_wise_convergence_criterion_test)
+    set(test "ElementWiseConvergenceCriterionTest")
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/beam-tet.mesh"
+               "--library" "$<TARGET_FILE:BehaviourTest>"
+               "--behaviour" "SaintVenantKirchhoffElasticityV2")
+    add_test(NAME ${test} COMMAND ./ElementWiseConvergenceCriterionTest
+                                  ${params} "--parallel" "0")
+    set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
+    if(MFEM_USE_MPI)
+      add_test(NAME ${test}P
+               COMMAND mpirun -n 2 ./ElementWiseConvergenceCriterionTest
+                       ${params} "--parallel" "1")
+      set_property(TEST ${test}P PROPERTY DEPENDS BehaviourTest)
+    endif(MFEM_USE_MPI)
+  endfunction()
+
+  add_element_wise_convergence_criterion_test()
+
   # StateManagerTest executable
   add_tfel_test_executable(StateManagerTest)
 

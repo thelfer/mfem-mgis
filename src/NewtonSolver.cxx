@@ -7,6 +7,7 @@
 
 #include <array>
 #include <iomanip>
+#include <memory>
 #include <utility>
 #include "MFEMMGIS/Parameters.hxx"
 #include "MGIS/Raise.hxx"
@@ -14,6 +15,7 @@
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/IntegrationType.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
+#include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolverConvergenceCriterion.hxx"
 #include "MFEMMGIS/NonLinearSolvers/NewtonSolver.hxx"
 
 namespace mfem_mgis {
@@ -126,6 +128,14 @@ namespace mfem_mgis {
 
     const auto norm_goal =
         std::max(rel_tol * (*(this->reference_residual_norm)), abs_tol);
+    // the convergence criterion requires an execution context. `Mult` may be
+    // called without one (see `setContext`), so a fallback context is created
+    // when needed
+    auto fallback_ctx = std::unique_ptr<Context>{};
+    if ((this->convergence_criterion != nullptr) &&
+        (this->ctx_ptr == nullptr)) {
+      fallback_ctx = std::make_unique<Context>();
+    }
     auto it = size_type{};
 
     this->converged = 0;
@@ -144,7 +154,16 @@ namespace mfem_mgis {
       }
       this->Monitor(it, norm, r, x);
       //
-      if (norm <= norm_goal) {
+      auto is_converged = false;
+      if (this->convergence_criterion != nullptr) {
+        auto &criterion_ctx =
+            this->ctx_ptr != nullptr ? *(this->ctx_ptr) : *(fallback_ctx);
+        is_converged =
+            this->convergence_criterion->isSatisfied(criterion_ctx, r);
+      } else {
+        is_converged = norm <= norm_goal;
+      }
+      if (is_converged) {
         this->converged = 1;
         break;
       }

@@ -30,6 +30,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `ParaviewExportIntegrationPointResultsAtNodes` post-processings, to export
   the results using high-order elements (see
   `mfem::ParaViewDataCollection::SetHighOrderOutput`)
+- pluggable convergence criteria for the nonlinear solvers, selected
+  through the `ConvergenceCriterion` parameter of `setSolverParameters`.
+  The `L2ConvergenceCriterion` (`L2`) implements the previous default
+  check and the `ElementWiseConvergenceCriterion` (`ElementWise`) checks
+  that the residual is small enough in every element of the mesh, using
+  per-element reference residuals computed from the behaviour integrators
 
 ### Changed
 

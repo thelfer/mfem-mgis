@@ -14,6 +14,8 @@
 #include "MFEMMGIS/IntegrationType.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
+#include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolverConvergenceCriterion.hxx"
+#include "MFEMMGIS/NonLinearSolvers/NonLinearSolverConvergenceCriterionFactory.hxx"
 #include "MFEMMGIS/NonLinearSolvers/NonLinearSolverBase.hxx"
 
 namespace mfem_mgis {
@@ -40,6 +42,12 @@ namespace mfem_mgis {
       return p.integrate(
           u, IntegrationType::INTEGRATION_CONSISTENT_TANGENT_OPERATOR, {});
     });
+    this->convergence_criterion_generator =
+        [&p](Context &ctx, std::string_view n,
+             const Parameters &params) noexcept {
+          return NonLinearSolverConvergenceCriterionFactory::get().generate(
+              ctx, n, p, params);
+        };
   }  // end of NonLinearSolverBase
 
 #endif /* MFEM_USE_MPI */
@@ -56,12 +64,19 @@ namespace mfem_mgis {
       return p.integrate(
           u, IntegrationType::INTEGRATION_CONSISTENT_TANGENT_OPERATOR, {});
     });
+    this->convergence_criterion_generator =
+        [&p](Context &ctx, std::string_view n,
+             const Parameters &params) noexcept {
+          return NonLinearSolverConvergenceCriterionFactory::get().generate(
+              ctx, n, p, params);
+        };
   }  // end of NonLinearSolverBase
 
   bool NonLinearSolverBase::setSolverParameters(
       Context &ctx, const Parameters &params) noexcept {
     auto allowed_parameters = getIterativeSolverParametersList();
     allowed_parameters.push_back("DiscardLinearSolverFailure");
+    allowed_parameters.push_back("ConvergenceCriterion");
     if (!checkParameters(ctx, params, allowed_parameters)) {
       return false;
     }
@@ -79,6 +94,23 @@ namespace mfem_mgis {
         return false;
       }
       this->discardLinearSolverFailure = *ob;
+    }
+    if (contains(params, "ConvergenceCriterion")) {
+      const auto ocparams =
+          get<Parameters>(ctx, params, "ConvergenceCriterion");
+      if (isInvalid(ocparams)) {
+        return false;
+      }
+      const auto ofa = extractFactoryArgument(ctx, *ocparams);
+      if (isInvalid(ofa)) {
+        return false;
+      }
+      auto criterion =
+          this->convergence_criterion_generator(ctx, ofa->first, ofa->second);
+      if (isInvalid(criterion)) {
+        return false;  // the error message has been registered by the factory
+      }
+      this->convergence_criterion = std::move(criterion);
     }
     return true;
   }  // end of setSolverParameters
@@ -105,6 +137,16 @@ namespace mfem_mgis {
 
   bool NonLinearSolverBase::setReferenceResidualNorm(Context &ctx,
                                                      const real v) noexcept {
+    if (this->convergence_criterion != nullptr) {
+      // the criterion is responsible for checking the given value
+      if (!this->convergence_criterion->setReferenceResidualNorm(ctx, v)) {
+        return false;
+      }
+      // the value is mirrored to keep `GetInitialNorm` and the logging
+      // consistent
+      this->reference_residual_norm = v;
+      return true;
+    }
     if (v <= 0) {
       return ctx.registerErrorMessage(
           "non positive value given for the reference norm of the residual");
@@ -114,6 +156,9 @@ namespace mfem_mgis {
   }  // end of setReferenceResidualNorm
 
   void NonLinearSolverBase::unsetReferenceResidualNorm() noexcept {
+    if (this->convergence_criterion != nullptr) {
+      this->convergence_criterion->unsetReferenceResidualNorm();
+    }
     this->reference_residual_norm.reset();
   }  // end of unsetReferenceResidualNorm
 
