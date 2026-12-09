@@ -223,7 +223,7 @@ The convergence criterion can be changed by passing the
              {"AbsoluteTolerance", 0.},
              {"MaximumNumberOfIterations", 50},
              {"ConvergenceCriterion",
-              mfem_mgis::Parameters{{"ElementWise",
+              mfem_mgis::Parameters{{"ElementaryResidual",
                                      mfem_mgis::Parameters{{"RelativeTolerance",
                                                             1e-8}}}}}}) |
        or_die;
@@ -255,11 +255,11 @@ inequality given above. It accepts the following parameters:
    :param:`RelativeTolerance` and :param:`AbsoluteTolerance`
    parameters.
 
-Element-wise norm of the residual (:cxx:`ElementWiseConvergenceCriterion`)
+Element-wise norm of the residual (:cxx:`ElementaryResidualConvergenceCriterion`)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The :cxx:`ElementWiseConvergenceCriterion` criterion, which is
-registered as ``ElementWise``, checks that the residual is small
+The :cxx:`ElementaryResidualConvergenceCriterion` criterion, which is
+registered as ``ElementaryResidual``, checks that the residual is small
 enough in every element of the mesh. At each nonlinear iteration, the
 residual is restricted to each element :math:`e` owned by the current
 process and the criterion is satisfied when

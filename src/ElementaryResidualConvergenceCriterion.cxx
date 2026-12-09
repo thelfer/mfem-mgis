@@ -1,6 +1,6 @@
 /*!
- * \file   src/ElementWiseConvergenceCriterion.cxx
- * \brief  This file implements the `ElementWiseConvergenceCriterion` class
+ * \file   src/ElementaryResidualConvergenceCriterion.cxx
+ * \brief  This file implements the `ElementaryResidualConvergenceCriterion` class
  * \author Thomas Helfer
  * \date   09/12/2026
  */
@@ -23,7 +23,7 @@
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/PartialQuadratureSpace.hxx"
 #include "MFEMMGIS/Utilities/ParametersValidator.hxx"
-#include "MFEMMGIS/NonLinearSolvers/ElementWiseConvergenceCriterion.hxx"
+#include "MFEMMGIS/NonLinearSolvers/ElementaryResidualConvergenceCriterion.hxx"
 
 namespace mfem_mgis {
 
@@ -75,7 +75,7 @@ namespace mfem_mgis {
 
 #ifdef MFEM_USE_MPI
 
-  ElementWiseConvergenceCriterion::ElementWiseConvergenceCriterion(
+  ElementaryResidualConvergenceCriterion::ElementaryResidualConvergenceCriterion(
       NonLinearEvolutionProblemImplementation<true>& p,
       const Parameters& params)
       : comm(p.getFiniteElementSpace().GetComm()) {
@@ -87,11 +87,11 @@ namespace mfem_mgis {
     this->all_behaviour_integrators = selection.all;
     this->is_parallel = true;
     this->parallel_problem = &p;
-  }  // end of ElementWiseConvergenceCriterion
+  }  // end of ElementaryResidualConvergenceCriterion
 
 #endif /* MFEM_USE_MPI */
 
-  ElementWiseConvergenceCriterion::ElementWiseConvergenceCriterion(
+  ElementaryResidualConvergenceCriterion::ElementaryResidualConvergenceCriterion(
       NonLinearEvolutionProblemImplementation<false>& p,
       const Parameters& params) {
     const auto tolerances = extractTolerances(params);
@@ -102,9 +102,9 @@ namespace mfem_mgis {
     this->all_behaviour_integrators = selection.all;
     this->is_parallel = false;
     this->sequential_problem = &p;
-  }  // end of ElementWiseConvergenceCriterion
+  }  // end of ElementaryResidualConvergenceCriterion
 
-  bool ElementWiseConvergenceCriterion::setReferenceResidualNorm(
+  bool ElementaryResidualConvergenceCriterion::setReferenceResidualNorm(
       Context& ctx, const real v) noexcept {
     if (v <= 0) {
       return ctx.registerErrorMessage(
@@ -117,18 +117,18 @@ namespace mfem_mgis {
     return true;
   }  // end of setReferenceResidualNorm
 
-  void ElementWiseConvergenceCriterion::unsetReferenceResidualNorm() noexcept {
+  void ElementaryResidualConvergenceCriterion::unsetReferenceResidualNorm() noexcept {
     this->reference_residual_norm.reset();
     this->reference_residuals_are_valid = false;
   }  // end of unsetReferenceResidualNorm
 
   std::optional<real>
-  ElementWiseConvergenceCriterion::getReferenceResidualNorm() const noexcept {
+  ElementaryResidualConvergenceCriterion::getReferenceResidualNorm() const noexcept {
     return this->reference_residual_norm;
   }  // end of getReferenceResidualNorm
 
   template <typename ProblemType>
-  bool ElementWiseConvergenceCriterion::computeReferenceResiduals(
+  bool ElementaryResidualConvergenceCriterion::computeReferenceResiduals(
       Context& ctx, const real r, ProblemType& p) const noexcept {
     auto& fes = p.getFiniteElementSpace();
     const auto nel = static_cast<size_type>(fes.GetNE());
@@ -196,10 +196,10 @@ namespace mfem_mgis {
       }
     }
     return true;
-  }  // end of ElementWiseConvergenceCriterion::computeReferenceResiduals
+  }  // end of ElementaryResidualConvergenceCriterion::computeReferenceResiduals
 
   template <typename ProblemType>
-  bool ElementWiseConvergenceCriterion::isSatisfiedImpl(
+  bool ElementaryResidualConvergenceCriterion::isSatisfiedImpl(
       Context& ctx, const mfem::Vector& r, ProblemType& p) const noexcept {
 #ifdef MFEM_USE_MPI
     constexpr const bool is_par =
@@ -291,9 +291,9 @@ namespace mfem_mgis {
     }
 #endif /* MFEM_USE_MPI */
     return satisfied;
-  }  // end of ElementWiseConvergenceCriterion::isSatisfiedImpl
+  }  // end of ElementaryResidualConvergenceCriterion::isSatisfiedImpl
 
-  bool ElementWiseConvergenceCriterion::isSatisfied(
+  bool ElementaryResidualConvergenceCriterion::isSatisfied(
       Context& ctx, const mfem::Vector& r) const noexcept {
 #ifdef MFEM_USE_MPI
     if (this->is_parallel) {
@@ -301,8 +301,8 @@ namespace mfem_mgis {
     }
 #endif /* MFEM_USE_MPI */
     return this->isSatisfiedImpl(ctx, r, *(this->sequential_problem));
-  }  // end of ElementWiseConvergenceCriterion::isSatisfied
+  }  // end of ElementaryResidualConvergenceCriterion::isSatisfied
 
-  ElementWiseConvergenceCriterion::~ElementWiseConvergenceCriterion() = default;
+  ElementaryResidualConvergenceCriterion::~ElementaryResidualConvergenceCriterion() = default;
 
 }  // end of namespace mfem_mgis

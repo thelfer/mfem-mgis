@@ -487,8 +487,8 @@ The following criteria are available:
 
 - :cxx:`L2ConvergenceCriterion`, which is registered as ``L2``,
   implements the default check,
-- :cxx:`ElementWiseConvergenceCriterion`, which is registered as
-  ``ElementWise``, implements the element-wise convergence criterion
+- :cxx:`ElementaryResidualConvergenceCriterion`, which is registered as
+  ``ElementaryResidual``, implements the element-wise convergence criterion
   described below.
 
 Element-wise convergence criterion
@@ -535,7 +535,7 @@ The criterion is enabled by passing the following parameters to
              {"AbsoluteTolerance", 0.},
              {"MaximumNumberOfIterations", 50},
              {"ConvergenceCriterion",
-              mfem_mgis::Parameters{{"ElementWise",
+              mfem_mgis::Parameters{{"ElementaryResidual",
                                      mfem_mgis::Parameters{{"RelativeTolerance",
                                                             1e-8}}}}}}) |
        or_die;

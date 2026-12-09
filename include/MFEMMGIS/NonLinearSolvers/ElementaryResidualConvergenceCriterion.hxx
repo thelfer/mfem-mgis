@@ -1,12 +1,12 @@
 /*!
- * \file   MFEMMGIS/NonLinearSolvers/ElementWiseConvergenceCriterion.hxx
- * \brief  This file declares the `ElementWiseConvergenceCriterion` class
+ * \file   MFEMMGIS/NonLinearSolvers/ElementaryResidualConvergenceCriterion.hxx
+ * \brief  This file declares the `ElementaryResidualConvergenceCriterion` class
  * \author Thomas Helfer
  * \date   09/12/2026
  */
 
-#ifndef LIB_MFEMMGIS_NONLINEARSOLVERS_ELEMENTWISECONVERGENCECRITERION_HXX
-#define LIB_MFEMMGIS_NONLINEARSOLVERS_ELEMENTWISECONVERGENCECRITERION_HXX
+#ifndef LIB_MFEMMGIS_NONLINEARSOLVERS_ELEMENTARYRESIDUALCONVERGENCECRITERION_HXX
+#define LIB_MFEMMGIS_NONLINEARSOLVERS_ELEMENTARYRESIDUALCONVERGENCECRITERION_HXX
 
 #include <optional>
 #include <vector>
@@ -67,7 +67,7 @@ namespace mfem_mgis {
    *   compute the reference residuals, see
    *   `getBehaviourIntegratorsSelection`
    */
-  struct MFEM_MGIS_EXPORT ElementWiseConvergenceCriterion
+  struct MFEM_MGIS_EXPORT ElementaryResidualConvergenceCriterion
       : AbstractNonLinearSolverConvergenceCriterion {
 #ifdef MFEM_USE_MPI
     /*!
@@ -76,7 +76,7 @@ namespace mfem_mgis {
      * \param[in] params: parameters
      * \throws std::runtime_error if a parameter is invalid
      */
-    ElementWiseConvergenceCriterion(
+    ElementaryResidualConvergenceCriterion(
         NonLinearEvolutionProblemImplementation<true>& p,
         const Parameters& params);
 #endif /* MFEM_USE_MPI */
@@ -86,7 +86,7 @@ namespace mfem_mgis {
      * \param[in] params: parameters
      * \throws std::runtime_error if a parameter is invalid
      */
-    ElementWiseConvergenceCriterion(
+    ElementaryResidualConvergenceCriterion(
         NonLinearEvolutionProblemImplementation<false>& p,
         const Parameters& params);
     /*!
@@ -130,7 +130,7 @@ namespace mfem_mgis {
     [[nodiscard]] bool isSatisfied(
         Context& ctx, const mfem::Vector& r) const noexcept override;
     //! \brief destructor
-    ~ElementWiseConvergenceCriterion() noexcept override;
+    ~ElementaryResidualConvergenceCriterion() noexcept override;
 
    private:
     /*!
@@ -195,8 +195,8 @@ namespace mfem_mgis {
     //! \brief sequential non linear evolution problem
     NonLinearEvolutionProblemImplementation<false>* sequential_problem =
         nullptr;
-  };  // end of ElementWiseConvergenceCriterion
+  };  // end of ElementaryResidualConvergenceCriterion
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_NONLINEARSOLVERS_ELEMENTWISECONVERGENCECRITERION_HXX */
+#endif /* LIB_MFEMMGIS_NONLINEARSOLVERS_ELEMENTARYRESIDUALCONVERGENCECRITERION_HXX */

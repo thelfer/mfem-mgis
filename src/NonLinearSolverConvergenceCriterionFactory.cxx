@@ -6,7 +6,7 @@
  * \date   09/12/2026
  */
 
-#include "MFEMMGIS/NonLinearSolvers/ElementWiseConvergenceCriterion.hxx"
+#include "MFEMMGIS/NonLinearSolvers/ElementaryResidualConvergenceCriterion.hxx"
 #include "MFEMMGIS/NonLinearSolvers/L2ConvergenceCriterion.hxx"
 #include "MFEMMGIS/NonLinearSolvers/NonLinearSolverConvergenceCriterionFactory.hxx"
 
@@ -32,9 +32,9 @@ namespace mfem_mgis {
     this->add(ctx, "L2", std::move(g)) | or_die;
     auto g_elt =
         make_unique<StandardNonLinearSolverConvergenceCriterionGenerator<
-            ElementWiseConvergenceCriterion>>(ctx) |
+            ElementaryResidualConvergenceCriterion>>(ctx) |
         or_die;
-    this->add(ctx, "ElementWise", std::move(g_elt)) | or_die;
+    this->add(ctx, "ElementaryResidual", std::move(g_elt)) | or_die;
   }  // end of NonLinearSolverConvergenceCriterionFactory
 
   bool NonLinearSolverConvergenceCriterionFactory::add(

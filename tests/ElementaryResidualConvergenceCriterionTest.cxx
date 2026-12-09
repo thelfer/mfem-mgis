@@ -1,6 +1,6 @@
 /*!
- * \file   tests/ElementWiseConvergenceCriterionTest.cxx
- * \brief  Tests of the element-wise convergence criterion
+ * \file   tests/ElementaryResidualConvergenceCriterionTest.cxx
+ * \brief  Tests of the ElementaryResidualConvergenceCriterion class
  * \date   09/12/2026
  */
 
@@ -11,7 +11,7 @@
 #include "mfem/linalg/vector.hpp"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
-#include "MFEMMGIS/NonLinearSolvers/ElementWiseConvergenceCriterion.hxx"
+#include "MFEMMGIS/NonLinearSolvers/ElementaryResidualConvergenceCriterion.hxx"
 #include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
 #include "UnitTestingUtilities.hxx"
 
@@ -38,7 +38,7 @@ namespace {
     // a non positive reference residual norm is rejected
     {
       auto lctx = Context{};
-      ElementWiseConvergenceCriterion criterion(problem, {});
+      ElementaryResidualConvergenceCriterion criterion(problem, {});
       check(!criterion.setReferenceResidualNorm(lctx, -1.),
             "a negative reference residual norm has been accepted");
       check(!criterion.setReferenceResidualNorm(lctx, 0.),
@@ -47,7 +47,7 @@ namespace {
     // the zero residual satisfies the criterion
     {
       auto lctx = Context{};
-      ElementWiseConvergenceCriterion criterion(problem,
+      ElementaryResidualConvergenceCriterion criterion(problem,
                                                 {{"RelativeTolerance", 1e-8}});
       check(criterion.setReferenceResidualNorm(lctx, 1.),
             "a valid reference residual norm has been rejected");
@@ -60,7 +60,7 @@ namespace {
     // tolerances
     {
       auto lctx = Context{};
-      ElementWiseConvergenceCriterion criterion(problem, {});
+      ElementaryResidualConvergenceCriterion criterion(problem, {});
       check(criterion.setReferenceResidualNorm(lctx, 1.),
             "a valid reference residual norm has been rejected");
       auto r = mfem::Vector(fespace.GetTrueVSize());
@@ -74,7 +74,7 @@ namespace {
     // the absolute tolerance is honoured
     {
       auto lctx = Context{};
-      ElementWiseConvergenceCriterion criterion(problem,
+      ElementaryResidualConvergenceCriterion criterion(problem,
                                                 {{"AbsoluteTolerance", 1e30}});
       check(criterion.setReferenceResidualNorm(lctx, 1.),
             "a valid reference residual norm has been rejected");
@@ -90,7 +90,7 @@ namespace {
     // value is provided
     {
       auto lctx = Context{};
-      ElementWiseConvergenceCriterion criterion(problem,
+      ElementaryResidualConvergenceCriterion criterion(problem,
                                                 {{"RelativeTolerance", 1e30}});
       check(!criterion.getReferenceResidualNorm().has_value(),
             "the reference residual norm is set before the first iteration");
@@ -120,7 +120,7 @@ namespace {
     // norm changes
     {
       auto lctx = Context{};
-      ElementWiseConvergenceCriterion criterion(problem,
+      ElementaryResidualConvergenceCriterion criterion(problem,
                                                 {{"RelativeTolerance", 1.}});
       check(criterion.setReferenceResidualNorm(lctx, 1e12),
             "a valid reference residual norm has been rejected");
@@ -211,7 +211,7 @@ int main(int argc, char** argv) {
             {"MaximumNumberOfIterations", 50},
             {"ConvergenceCriterion",
              Parameters{
-                 {"ElementWise", Parameters{{"RelativeTolerance", 1e-8}}}}}}) |
+                 {"ElementaryResidual", Parameters{{"RelativeTolerance", 1e-8}}}}}}) |
       or_die;
   auto output = problem.solve(ctx, 0, 1);
   if (!output.status) {
@@ -231,7 +231,7 @@ int main(int argc, char** argv) {
        {"AbsoluteTolerance", 0.},
        {"MaximumNumberOfIterations", 3},
        {"ConvergenceCriterion",
-        Parameters{{"ElementWise", Parameters{{"RelativeTolerance", 0.},
+        Parameters{{"ElementaryResidual", Parameters{{"RelativeTolerance", 0.},
                                               {"AbsoluteTolerance", 0.}}}}}}) |
       or_die;
   output = problem.solve(ctx, 0, 1);

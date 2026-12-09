@@ -33,7 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - pluggable convergence criteria for the nonlinear solvers, selected
   through the `ConvergenceCriterion` parameter of `setSolverParameters`.
   The `L2ConvergenceCriterion` (`L2`) implements the previous default
-  check and the `ElementWiseConvergenceCriterion` (`ElementWise`) checks
+  check and the `ElementaryResidualConvergenceCriterion` (`ElementaryResidual`) checks
   that the residual is small enough in every element of the mesh, using
   per-element reference residuals computed from the behaviour integrators
 
