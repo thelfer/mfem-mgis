@@ -98,7 +98,7 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
     const auto norm = std::sqrt(sq_norm);
     //
-    if (!this->global_residual_reference_norm.has_value()) {
+    if (!isValid(this->global_residual_reference_norm)) {
       this->global_residual_reference_norm = norm;
     }
     //

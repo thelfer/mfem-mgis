@@ -125,9 +125,9 @@ struct ElementaryResidualConvergenceCriterionTest final
     // residual norm is ignored
     TFEL_TESTS_CHECK(criterion.setGlobalResidualReferenceNorm(lctx, -1.));
     TFEL_TESTS_CHECK(criterion.setGlobalResidualReferenceNorm(lctx, 1.));
-    TFEL_TESTS_CHECK(!criterion.getGlobalResidualReferenceNorm().has_value());
+    TFEL_TESTS_CHECK(!isValid(criterion.getGlobalResidualReferenceNorm()));
     criterion.unsetGlobalResidualReferenceNorm();
-    TFEL_TESTS_CHECK(!criterion.getGlobalResidualReferenceNorm().has_value());
+    TFEL_TESTS_CHECK(!isValid(criterion.getGlobalResidualReferenceNorm()));
   }  // end of test1
 
   /*!
@@ -210,7 +210,7 @@ struct ElementaryResidualConvergenceCriterionTest final
     }
     TFEL_TESTS_CHECK(criterion.isSatisfied(lctx, r));
     // the global reference residual norm is never set by the criterion
-    TFEL_TESTS_CHECK(!criterion.getGlobalResidualReferenceNorm().has_value());
+    TFEL_TESTS_CHECK(!isValid(criterion.getGlobalResidualReferenceNorm()));
   }  // end of test5
 
   /*!
@@ -311,30 +311,23 @@ struct ElementaryResidualConvergenceCriterionTest final
     // the Value and Values parameters are mutually exclusive
     {
       auto lctx = Context{};
-      TFEL_TESTS_CHECK(
-          !problem
-               .addBehaviourIntegrator(
-                   lctx, "Mechanics", 1, params.library, params.behaviour,
-                   Parameters{
-                       {"ReferenceThermodynamicForceAmplitude",
-                        Parameters{
-                            {"Value", reference_amplitude},
-                            {"Values", Parameters{{"FirstPiolaKirchhoffStress",
-                                                   reference_amplitude}}}}}})
-               .has_value());
+      TFEL_TESTS_CHECK(isInvalid(problem.addBehaviourIntegrator(
+          lctx, "Mechanics", 1, params.library, params.behaviour,
+          Parameters{
+              {"ReferenceThermodynamicForceAmplitude",
+               Parameters{{"Value", reference_amplitude},
+                          {"Values", Parameters{{"FirstPiolaKirchhoffStress",
+                                                 reference_amplitude}}}}}})));
     }
     // the thermodynamic forces must all be provided and no unknown
     // thermodynamic force is accepted
     {
       auto lctx = Context{};
-      TFEL_TESTS_CHECK(
-          !problem
-               .addBehaviourIntegrator(
-                   lctx, "Mechanics", 1, params.library, params.behaviour,
-                   Parameters{{"ReferenceThermodynamicForceAmplitude",
-                               Parameters{{"Values",
-                                           Parameters{{"Unknown", 150e6}}}}}})
-               .has_value());
+      TFEL_TESTS_CHECK(isInvalid(problem.addBehaviourIntegrator(
+          lctx, "Mechanics", 1, params.library, params.behaviour,
+          Parameters{
+              {"ReferenceThermodynamicForceAmplitude",
+               Parameters{{"Values", Parameters{{"Unknown", 150e6}}}}}})));
     }
   }  // end of testValues
 

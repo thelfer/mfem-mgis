@@ -300,6 +300,16 @@ Modern C++ Features
 
 4. **Constants**: Use ``constexpr`` for compile-time constants.
 
+5. **Optional Values**: Do not use the ``has_value`` member function of
+   ``std::optional``: use the ``isValid`` and ``isInvalid`` functions of MGIS
+   instead.
+
+   .. code-block:: c++
+
+      if (isValid(ovalue)) {
+        // ...
+      }
+
 Miscellaneous
 -------------
 

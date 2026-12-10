@@ -129,7 +129,7 @@ namespace mfem_mgis {
   }  // end of setLinearSolver
 
   real NonLinearSolverBase::GetInitialNorm() const noexcept {
-    if (this->global_residual_reference_norm.has_value()) {
+    if (isValid(this->global_residual_reference_norm)) {
       return *(this->global_residual_reference_norm);
     }
     return real{};

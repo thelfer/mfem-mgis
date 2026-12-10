@@ -117,7 +117,7 @@ namespace mfem_mgis {
       return;
     }
     auto norm = updateResidual();
-    if (!this->global_residual_reference_norm.has_value()) {
+    if (!isValid(this->global_residual_reference_norm)) {
       this->global_residual_reference_norm = norm;
     }
     // this data member is not used, but we define it by

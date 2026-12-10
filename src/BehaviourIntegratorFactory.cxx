@@ -171,7 +171,7 @@ namespace mfem_mgis {
       Context& ctx,
       const std::optional<std::map<std::string, real>>& amplitudes,
       const std::unique_ptr<AbstractBehaviourIntegrator>& bi) noexcept {
-    if (!amplitudes.has_value()) {
+    if (!isValid(amplitudes)) {
       return true;
     }
     if (bi == nullptr) {

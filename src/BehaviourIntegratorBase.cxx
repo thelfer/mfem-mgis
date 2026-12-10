@@ -851,7 +851,7 @@ namespace mfem_mgis {
 
   bool BehaviourIntegratorBase::canComputeReferenceElementaryResidualNorm()
       const noexcept {
-    return this->reference_thermodynamic_force_amplitudes.has_value();
+    return isValid(this->reference_thermodynamic_force_amplitudes);
   }  // end of canComputeReferenceElementaryResidualNorm
 
   bool BehaviourIntegratorBase::setReferenceThermodynamicForceAmplitudes(
