@@ -68,6 +68,7 @@
 <li class="toctree-l4"><a class="reference internal" href="#available-criteria">Available criteria</a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="#additional-convergence-criteria">Additional convergence criteria</a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="partial_quadrature_functions/partial_quadrature_spaces_and_functions.html">Partial quadrature spaces and functions</a></li>
@@ -126,6 +127,7 @@
 <li><p><a class="reference internal" href="#available-criteria" id="id7">Available criteria</a></p></li>
 </ul>
 </li>
+<li><p><a class="reference internal" href="#additional-convergence-criteria" id="id8">Additional convergence criteria</a></p></li>
 </ul>
 </nav>
 <section id="prediction-of-the-solution">
@@ -425,6 +427,91 @@ iterations everywhere.</p>
 </div>
 </section>
 </section>
+</section>
+<section id="additional-convergence-criteria">
+<h2>Additional convergence criteria<a class="headerlink" href="#additional-convergence-criteria" title="Link to this heading"></a></h2>
+<p>The convergence criteria configured through the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriterion</span></code>
+parameter only depend on the residual. Some use cases require a deeper
+access to the state of the non linear solver, e.g. to manipulate the
+parameters of the problem until a target is achieved during the
+resolution. This is the purpose of the additional convergence criteria,
+which are registered on the non linear solver and checked in addition
+to the configured criterion. They are implemented by deriving from
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractNonLinearSolverConvergenceCriterion</span></code>, the same base class
+as the criteria registered in the factory.</p>
+<p>A criterion implements <code class="code highlight c++ docutils literal highlight-c++"><span class="n">isSatisfied</span></code>, which is called at each
+iteration of the non linear solver, see <code class="code highlight c++ docutils literal highlight-c++"><span class="n">NewtonSolver</span><span class="o">::</span><span class="n">Mult</span></code>, and
+may optionally override two hooks whose default implementations do
+nothing:</p>
+<ul class="simple">
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">prepareStep</span></code>, which is called by
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">NonLinearEvolutionProblemImplementationBase</span><span class="o">::</span><span class="n">setup</span></code> and can be
+used to ensure that some parameters are set correctly for the
+prediction,</p></li>
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">afterPrediction</span></code>, which is called by
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">NonLinearEvolutionProblemImplementationBase</span><span class="o">::</span><span class="n">solve</span></code> once the
+prediction has been computed and before the iterations start, and can
+be used to set the parameters to another value for the non linear
+solver iterations.</p></li>
+</ul>
+<p>A criterion is registered using
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractNonLinearEvolutionProblem</span><span class="o">::</span><span class="n">addAdditionalConvergenceCriterion</span></code>,
+which registers the criterion on the non linear solver of the problem:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addAdditionalConvergenceCriterion</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">make_shared</span><span class="o">&lt;</span><span class="n">MyCriterion</span><span class="o">&gt;</span><span class="p">())</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+<p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">isSatisfied</span></code> method receives a
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractNonLinearSolverConvergenceCriterion</span><span class="o">::</span><span class="n">CheckArguments</span></code>
+structure holding the current state of the non linear solver:</p>
+<ul class="simple">
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">r</span></code>: the residual,</p></li>
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">reference_residual_norm</span></code>: the norm of the residual obtained in
+the prediction or at the first iteration,</p></li>
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">iter</span></code>: the current iteration number,</p></li>
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">max_iter</span></code>: the maximum number of iterations,</p></li>
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">u</span></code>: the current estimate of the unknowns.</p></li>
+</ul>
+<p>The non linear solver converges when the configured criterion (or the
+default convergence check, see <a class="reference internal" href="#convergence-criteria">Convergence criteria</a>) and all the
+registered additional criteria are satisfied. Returning <cite>false</cite>
+prevents the convergence. A criterion that is not able to evaluate
+itself shall register an explicit error message in the execution
+context and return <cite>false</cite>, so that the non linear solver does not
+converge and the failure is made visible.</p>
+<p>For instance, the following criterion refuses the convergence until the
+third iteration is reached:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">struct</span><span class="w"> </span><span class="nc">MyCriterion</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="k">public</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">AbstractNonLinearSolverConvergenceCriterion</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="p">[[</span><span class="na">nodiscard</span><span class="p">]]</span><span class="w"> </span><span class="kt">bool</span><span class="w"> </span><span class="n">isSatisfied</span><span class="p">(</span>
+<span class="w">      </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Context</span><span class="o">&amp;</span><span class="w"> </span><span class="n">ctx</span><span class="p">,</span>
+<span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">AbstractNonLinearSolverConvergenceCriterion</span><span class="o">::</span><span class="n">CheckArguments</span><span class="o">&amp;</span><span class="w"> </span><span class="n">s</span><span class="p">)</span>
+<span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="k">noexcept</span><span class="w"> </span><span class="k">override</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">iter</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mi">3</span><span class="p">;</span><span class="w">  </span><span class="c1">// the convergence is refused during the first iterations</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">};</span><span class="w">  </span><span class="c1">// end of struct MyCriterion</span>
+</pre></div>
+</div>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>The additional convergence criteria are only supported by the built-in
+non linear solvers. Registering a criterion fails when PETSc is used,
+since <code class="code highlight c++ docutils literal highlight-c++"><span class="n">mfem</span><span class="o">::</span><span class="n">PetscNonlinearSolver</span></code> does not derive from
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractNonLinearSolver</span></code>. Registered criteria remain registered
+for the lifetime of the non linear solver.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>In parallel, the values returned by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">isSatisfied</span></code> methods
+must be the same on all processes, since the non linear solver
+decides from them whether to iterate again. As a safety net, the
+combination of the results of the configured criterion and of all
+the registered additional criteria is synchronized over the
+communicator of the finite element space of the problem: the
+convergence requires that all the processes agree. The side effects
+of the criteria, e.g. the manipulation of the problem parameters,
+are not synchronized and shall be consistent across the processes.</p>
+</div>
 </section>
 </section>
 
