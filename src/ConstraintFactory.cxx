@@ -7,6 +7,7 @@
 
 #include "MFEMMGIS/Constraints/ConstraintFactory.hxx"
 #include "MFEMMGIS/Constraints/ImposedNormalDisplacementConstraint.hxx"
+#include "MFEMMGIS/Constraints/UniformNormalDisplacementConstraint.hxx"
 
 namespace mfem_mgis {
 
@@ -27,6 +28,12 @@ namespace mfem_mgis {
             ctx) |
         or_die;
     this->add(ctx, "ImposedNormalDisplacement", std::move(g)) | or_die;
+    auto gu =
+        make_unique<
+            StandardConstraintGenerator<UniformNormalDisplacementConstraint>>(
+            ctx) |
+        or_die;
+    this->add(ctx, "UniformNormalDisplacement", std::move(gu)) | or_die;
   }  // end of ConstraintFactory::ConstraintFactory
 
   bool ConstraintFactory::add(
