@@ -49,8 +49,12 @@ list(APPEND MFEMMGIS_SOURCES
   LinearSolverHandler.cxx
   LinearSolverFactory.cxx
   AbstractNonLinearSolver.cxx
+  AbstractNonLinearSolverConvergenceCriterion.cxx
+  ElementaryResidualConvergenceCriterion.cxx
+  L2ConvergenceCriterion.cxx
   NonLinearSolverBase.cxx
   NonLinearSolverFactory.cxx
+  NonLinearSolverConvergenceCriterionFactory.cxx
   NewtonSolver.cxx
   AnalyticalTests.cxx
   IsotropicTridimensionalStandardFiniteStrainMechanicsBehaviourIntegrator.cxx

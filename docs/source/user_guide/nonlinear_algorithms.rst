@@ -182,3 +182,167 @@ follows:
 
 This reduction of the amplitude is repeated until an estimation of the
 solution that does not lead to an integration failure is found.
+
+Convergence criteria
+====================
+
+The nonlinear solvers decide whether the iterations shall be pursued
+using a convergence criterion, which is evaluated at each iteration
+from the residual :math:`r = \ets{\mathbb{F}_{e}}-\ets{\mathbb{F}_{i}}`.
+
+By default, the Newton algorithm checks that the L2 norm of the
+residual does not exceed the greater between the product of the
+relative tolerance by the norm of the reference residual and the
+absolute tolerance:
+
+.. math::
+
+   \Vert r \Vert_2 \le \max\left(\eta_{\mathrm{rel}}\,\Vert r_0
+   \Vert_2,\,\eta_{\mathrm{abs}}\right)
+
+where :math:`\eta_{\mathrm{rel}}` and :math:`\eta_{\mathrm{abs}}` are
+respectively the :param:`RelativeTolerance` and the
+:param:`AbsoluteTolerance` parameters of the solver and :math:`r_0` is
+the reference residual. The reference residual is the norm of the
+residual evaluated at the predicted state, i.e. at the state predicted
+at the beginning of the time step according to the prediction strategy
+(see `Prediction of the solution`_). When no prediction is performed,
+e.g. when the default prediction strategy is used, the norm of the
+residual computed at the first iteration is used as the reference
+value.
+
+The convergence criterion can be changed by passing the
+:param:`ConvergenceCriterion` parameter to
+:cxx:`setSolverParameters`, as follows:
+
+.. code-block:: c++
+
+   problem.setSolverParameters(
+       ctx, {{"VerbosityLevel", 0},
+             {"RelativeTolerance", 1e-12},
+             {"AbsoluteTolerance", 0.},
+             {"MaximumNumberOfIterations", 50},
+             {"ConvergenceCriterion",
+              mfem_mgis::Parameters{{"ElementaryResidual",
+                                     mfem_mgis::Parameters{{"RelativeTolerance",
+                                                            1e-8}}}}}}) |
+       or_die;
+
+The :param:`ConvergenceCriterion` parameter must be a dictionary with
+a unique entry, whose key is the name of the criterion and whose value
+is a dictionary holding the parameters of the criterion.
+
+Available criteria
+------------------
+
+L2 norm of the residual (:cxx:`L2ConvergenceCriterion`)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The :cxx:`L2ConvergenceCriterion` criterion, which is registered as
+``L2``, is satisfied when the L2 norm of the residual satisfies the
+inequality given above. It accepts the following parameters:
+
+- :param:`RelativeTolerance`: the relative tolerance
+  :math:`\eta_{\mathrm{rel}}`, which defaults to zero,
+- :param:`AbsoluteTolerance`: the absolute tolerance
+  :math:`\eta_{\mathrm{abs}}`, which defaults to zero.
+
+.. note::
+
+   When the :param:`ConvergenceCriterion` parameter is not passed to
+   :cxx:`setSolverParameters`, the Newton algorithm performs the check
+   of the :cxx:`L2ConvergenceCriterion` criterion using its
+   :param:`RelativeTolerance` and :param:`AbsoluteTolerance`
+   parameters.
+
+Element-wise norm of the residual (:cxx:`ElementaryResidualConvergenceCriterion`)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The :cxx:`ElementaryResidualConvergenceCriterion` criterion, which is
+registered as ``ElementaryResidual``, checks that the residual is small
+enough in every element of the mesh. At each nonlinear iteration, the
+residual is restricted to each element :math:`e` owned by the current
+process and the criterion is satisfied when
+
+.. math::
+
+   \forall e,\quad
+   \Vert r|_e \Vert_2 \le \max\left(\eta_{\mathrm{rel}}\,R_e,\,
+   \eta_{\mathrm{abs}}\right)
+
+where :math:`\Vert r|_e \Vert_2` is the Euclidean norm of the
+restriction of the residual to the degrees of freedom of the element
+:math:`e` and :math:`R_e` is the reference residual associated with
+the element :math:`e`. Unlike the L2 norm of the residual, which can
+be satisfied while the residual is large in a few elements, this
+criterion ensures that the residual is small enough in every element
+of the mesh.
+
+The reference residual :math:`R_e` is computed from the behaviour
+integrators of the mesh. Only the behaviour integrators that are able
+to compute the reference elementary residual norm, see
+:cxx:`AbstractBehaviourIntegrator`, are taken into account, which
+requires the :param:`ReferenceThermodynamicForceAmplitude` parameter to
+be set when the behaviour integrator is added to the non linear
+evolution problem, as follows:
+
+.. code-block:: c++
+
+   problem.addBehaviourIntegrator(
+       ctx, "Mechanics", 1, "libBehaviour.so", "BehaviourName",
+       {{"ReferenceThermodynamicForceAmplitude",
+         mfem_mgis::Parameters{{"Value", 150e6}}}}) |
+       or_die;
+
+The :param:`Value` key can only be used if the behaviour declares a
+unique thermodynamic force. When the behaviour declares several
+thermodynamic forces that may have different magnitudes, the
+:param:`Values` key must be used instead. It is associated with a
+dictionary mapping the name of each thermodynamic force declared by the
+behaviour to its reference amplitude:
+
+.. code-block:: c++
+
+   problem.addBehaviourIntegrator(
+       ctx, "Mechanics", 1, "libBehaviour.so", "BehaviourName",
+       {{"ReferenceThermodynamicForceAmplitude",
+         mfem_mgis::Parameters{{"Values",
+                                mfem_mgis::Parameters{{"Force1", 150e6},
+                                                      {"Force2", 30e6}}}}}}) |
+       or_die;
+
+The :param:`Value` and :param:`Values` keys are mutually exclusive and
+all the thermodynamic forces declared by the behaviour must be provided
+when the :param:`Values` key is used.
+
+For each thermodynamic force component, a reference load family is
+defined by setting this component to the reference thermodynamic force
+amplitude associated with the thermodynamic force it belongs to and the
+other components to zero at the integration points of the element. The
+norms of the inner forces generated by the members of the family are
+summed over all the components and all the behaviour integrators able
+to compute the reference elementary residual norm. The criterion
+ignores the global reference residual norm set by the non linear
+evolution problem, i.e. the norm of the residual evaluated at the
+predicted state.
+
+.. note::
+
+   The :param:`ReferenceThermodynamicForceAmplitude` parameter is
+   supported by the mechanical behaviour integrators generated by
+   :cxx:`BehaviourIntegratorFactory`.
+
+The criterion accepts the following parameters:
+
+- :param:`RelativeTolerance`: the relative tolerance
+  :math:`\eta_{\mathrm{rel}}`, which defaults to zero,
+- :param:`AbsoluteTolerance`: the absolute tolerance
+  :math:`\eta_{\mathrm{abs}}`, which defaults to zero.
+
+.. note::
+
+   In parallel, the residual is gathered over all the processes so
+   that the restriction is exact for every element owned by the
+   current process, and the results are combined over all the
+   processes so that the criterion is satisfied at the same
+   iterations everywhere.

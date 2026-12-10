@@ -59,15 +59,15 @@ namespace mfem_mgis {
     virtual void addNewUnknownsEstimateActions(
         std::function<bool(const mfem::Vector&)> a) noexcept = 0;
     /*!
-     * \brief set the reference value for the norm of the residual.
+     * \brief set the global reference value for the norm of the residual.
      * \param[in, out] ctx: execution context
      * \param[in] v: value of the reference residual
      * \return true on success
      */
-    [[nodiscard]] virtual bool setReferenceResidualNorm(
+    [[nodiscard]] virtual bool setGlobalResidualReferenceNorm(
         Context& ctx, const real v) noexcept = 0;
-    //! \brief unset the reference residual norm
-    virtual void unsetReferenceResidualNorm() noexcept = 0;
+    //! \brief unset the global reference residual norm
+    virtual void unsetGlobalResidualReferenceNorm() noexcept = 0;
     //! \return the initial norm of the residual
     [[nodiscard]] virtual real GetInitialNorm() const noexcept = 0;
     /*!

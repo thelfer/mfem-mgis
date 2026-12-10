@@ -14,6 +14,9 @@
 
 namespace mfem_mgis {
 
+  // forward declarations
+  struct AbstractNonLinearSolverConvergenceCriterion;
+
   //! \brief base class for nonlinear solvers
   struct MFEM_MGIS_EXPORT NonLinearSolverBase : public AbstractNonLinearSolver {
 #ifdef MFEM_USE_MPI
@@ -31,20 +34,41 @@ namespace mfem_mgis {
     //
     void addNewUnknownsEstimateActions(
         std::function<bool(const mfem::Vector &)> a) noexcept override final;
-    //
+    /*!
+     * \brief set the solver parameters
+     * \param[in, out] ctx: execution context
+     * \param[in] params: parameters
+     * \return true on success
+     * \note the following parameters are supported:
+     * - `VerbosityLevel`: the verbosity level,
+     * - `RelativeTolerance`: the relative tolerance on the norm of the
+     *   residual,
+     * - `AbsoluteTolerance`: the absolute tolerance on the norm of the
+     *   residual,
+     * - `MaximumNumberOfIterations`: the maximum number of iterations,
+     * - `DiscardLinearSolverFailure`: if true, the failure of the linear
+     *   solver is discarded,
+     * - `ConvergenceCriterion`: the convergence criterion driving the
+     *   convergence of the iterations. It must be a dictionary with a unique
+     *   entry made of the name of the criterion and of the parameters passed
+     *   to the constructor of the criterion, e.g.
+     *   `{ ConvergenceCriterion = { L2 = { RelativeTolerance = 1e-5 } } }`.
+     *   See `NonLinearSolverConvergenceCriterionFactory` for the list of the
+     *   registered criteria
+     */
     [[nodiscard]] bool setSolverParameters(
         Context &ctx, const Parameters &params) noexcept override;
     [[nodiscard]] bool isLinearSolverFailureDiscarded() const noexcept override;
     void setLinearSolver(LinearSolver &s) noexcept override;
     /*!
-     * \brief set the reference value for the norm of the residual.
+     * \brief set the global reference value for the norm of the residual.
      * \param[in, out] ctx: execution context
      * \param[in] v: value of the reference residual, must be positive
      * \return true on success
      */
-    [[nodiscard]] bool setReferenceResidualNorm(Context &ctx,
-                                                const real v) noexcept override;
-    void unsetReferenceResidualNorm() noexcept override;
+    [[nodiscard]] bool setGlobalResidualReferenceNorm(
+        Context &ctx, const real v) noexcept override;
+    void unsetGlobalResidualReferenceNorm() noexcept override;
     //! \return the reference residual norm if set, zero otherwise
     [[nodiscard]] real GetInitialNorm() const noexcept override;
     void setContext(Context &ctx) noexcept override;
@@ -93,13 +117,35 @@ namespace mfem_mgis {
      */
     mutable std::vector<Parameter> iterations_information;
     /*!
-     * \brief data containing the reference value for the norm of the residual.
+     * \brief data containing the global reference value for the norm of the
+     * residual.
      *
      * \note This value can be set before calling `Mult` when a prediction of
      * the solution is made. If this value is not set, it is set to the value of
      * the residual at the first iteration.
      */
-    mutable std::optional<real> reference_residual_norm;
+    mutable std::optional<real> global_residual_reference_norm;
+    /*!
+     * \brief convergence criterion driving the convergence of the iterations
+     *
+     * \note when this criterion is set, the convergence of the iterations is
+     * checked through its `isSatisfied` method. Otherwise, the default
+     * convergence check, based on the L2 norm of the residual and on the
+     * relative and absolute tolerances, is used. See the `ConvergenceCriterion`
+     * parameter of `setSolverParameters`.
+     */
+    std::unique_ptr<AbstractNonLinearSolverConvergenceCriterion>
+        convergence_criterion;
+    /*!
+     * \brief function generating a convergence criterion through the
+     * `NonLinearSolverConvergenceCriterionFactory` factory
+     *
+     * \note this function is set in the constructors, where the non linear
+     * evolution problem is known with its parallel or sequential nature
+     */
+    std::function<std::unique_ptr<AbstractNonLinearSolverConvergenceCriterion>(
+        Context &, std::string_view, const Parameters &)>
+        convergence_criterion_generator;
     //! \brief pointer to an execution context
     Context *ctx_ptr = nullptr;
     /*!
