@@ -982,6 +982,21 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST ImposedNormalDisplacementUniaxialTensile3DTest
                PROPERTY DEPENDS BehaviourTest)
 
+  # UniformNormalDisplacementTest executable: checks the uniform normal
+  # displacement constraint, whose common value results from the solution of
+  # the problem, against the analytical solution of the associated plane
+  # strain linear elasticity problem. Parallel computations are not supported
+  # for the moment, hence no MPI variant of this test.
+  add_test_executable(UniformNormalDisplacementTest)
+  add_test(NAME UniformNormalDisplacementTest
+           COMMAND ./UniformNormalDisplacementTest "--mesh"
+                   "${CMAKE_CURRENT_SOURCE_DIR}/uniform2d.msh" "--library"
+                   "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+                   IsotropicLinearElasticity "--parallel" "0" "--linearsolver"
+                   "2")
+  set_property(TEST UniformNormalDisplacementTest
+               PROPERTY DEPENDS BehaviourTest)
+
 endif(MFEM_MGIS_HAVE_TFEL)
 
 # Install the example 1, based on UniaxialTensileTest
