@@ -309,8 +309,6 @@ value.</p>
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setSolverParameters</span></code>, as follows:</p>
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">setSolverParameters</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="p">{{</span><span class="s">"VerbosityLevel"</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">},</span>
-<span class="w">          </span><span class="p">{</span><span class="s">"RelativeTolerance"</span><span class="p">,</span><span class="w"> </span><span class="mf">1e-12</span><span class="p">},</span>
-<span class="w">          </span><span class="p">{</span><span class="s">"AbsoluteTolerance"</span><span class="p">,</span><span class="w"> </span><span class="mf">0.</span><span class="p">},</span>
 <span class="w">          </span><span class="p">{</span><span class="s">"MaximumNumberOfIterations"</span><span class="p">,</span><span class="w"> </span><span class="mi">50</span><span class="p">},</span>
 <span class="w">          </span><span class="p">{</span><span class="s">"ConvergenceCriterion"</span><span class="p">,</span>
 <span class="w">           </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"ElementaryResidual"</span><span class="p">,</span>
@@ -321,15 +319,17 @@ value.</p>
 </div>
 <p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriterion</span></code> parameter must be a dictionary with
 a unique entry, whose key is the name of the criterion and whose value
-is a dictionary holding the parameters of the criterion.</p>
+is a dictionary holding the parameters of the criterion. The
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">RelativeTolerance</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbsoluteTolerance</span></code> parameters
+are mutually exclusive with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriterion</span></code> and
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriteria</span></code> parameters, as criteria carry their own
+tolerances.</p>
 <p>Several convergence criteria can be configured at the same time by
 passing the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriteria</span></code> parameter, which accepts a
 list of criteria. The nonlinear solver converges when all of them are
 satisfied:</p>
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">setSolverParameters</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="p">{{</span><span class="s">"VerbosityLevel"</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">},</span>
-<span class="w">          </span><span class="p">{</span><span class="s">"RelativeTolerance"</span><span class="p">,</span><span class="w"> </span><span class="mf">1e-12</span><span class="p">},</span>
-<span class="w">          </span><span class="p">{</span><span class="s">"AbsoluteTolerance"</span><span class="p">,</span><span class="w"> </span><span class="mf">0.</span><span class="p">},</span>
 <span class="w">          </span><span class="p">{</span><span class="s">"MaximumNumberOfIterations"</span><span class="p">,</span><span class="w"> </span><span class="mi">50</span><span class="p">},</span>
 <span class="w">          </span><span class="p">{</span><span class="s">"ConvergenceCriteria"</span><span class="p">,</span>
 <span class="w">           </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span>
@@ -369,7 +369,12 @@ inequality given above. It accepts the following parameters:</p>
 is built internally from the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">RelativeTolerance</span></code> and
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbsoluteTolerance</span></code> parameters of the solver, so that the
 Newton algorithm performs the check of the L2 norm of the residual
-described above.</p>
+described above. These two parameters are forwarded to the criterion
+by the subsequent calls to <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setSolverParameters</span></code>, which shall
+not configure a criterion, as the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">RelativeTolerance</span></code> and
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbsoluteTolerance</span></code> parameters are mutually exclusive with
+the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriterion</span></code> and
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriteria</span></code> parameters.</p>
 </div>
 </section>
 <section id="element-wise-norm-of-the-residual-elementaryresidualconvergencecriterion">
@@ -408,8 +413,9 @@ evolution problem, as follows:</p>
 unique thermodynamic force. When the behaviour declares several
 thermodynamic forces that may have different magnitudes, the
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Values</span></code> key must be used instead. It is associated with a
-dictionary mapping the name of each thermodynamic force declared by the
-behaviour to its reference amplitude:</p>
+dictionary mapping the name of some thermodynamic forces declared by the
+behaviour to their reference amplitude. This dictionary must contain at
+least one entry:</p>
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"Mechanics"</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="s">"libBehaviour.so"</span><span class="p">,</span><span class="w"> </span><span class="s">"BehaviourName"</span><span class="p">,</span>
 <span class="w">    </span><span class="p">{{</span><span class="s">"ReferenceThermodynamicForceAmplitude"</span><span class="p">,</span>
@@ -420,8 +426,13 @@ behaviour to its reference amplitude:</p>
 </pre></div>
 </div>
 <p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Value</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Values</span></code> keys are mutually exclusive and
-all the thermodynamic forces declared by the behaviour must be provided
-when the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Values</span></code> key is used.</p>
+no unknown thermodynamic force is accepted when the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Values</span></code> key
+is used. The thermodynamic forces whose reference amplitude is not
+provided do not contribute to the reference elementary residual norm.
+The elements whose material has no behaviour integrator able to compute
+the reference elementary residual norm are not tested. An error is
+reported if no element is tested, so that the criterion is never
+vacuously satisfied.</p>
 <p>For each thermodynamic force component, a reference load family is
 defined by setting this component to the reference thermodynamic force
 amplitude associated with the thermodynamic force it belongs to and the
@@ -435,7 +446,7 @@ predicted state.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ReferenceThermodynamicForceAmplitude</span></code> parameter is
-supported by the mechanical behaviour integrators generated by
+supported by the behaviour integrators generated by
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">BehaviourIntegratorFactory</span></code>.</p>
 </div>
 <p>The criterion accepts the following parameters:</p>
