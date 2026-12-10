@@ -543,7 +543,7 @@ full space, :math:`\mathbb{c}=\mathbb{P}\,\mathbb{c}_{c}`.
 
 .. warning::
 
-   The right-hand side of the constraints may depend on the time, but not
+   The value of the constraints may depend on the time, but not
    on the solution. The degrees of freedom involved in a constraint must
    not be handled by Dirichlet boundary conditions. The constrained Newton
    solver is not supported when PETSc is used, since

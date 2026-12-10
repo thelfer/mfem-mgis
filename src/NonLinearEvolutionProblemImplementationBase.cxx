@@ -358,8 +358,7 @@ namespace mfem_mgis {
   }  // end of getConstraintMultipliers
 
   const std::vector<std::unique_ptr<AbstractConstraint>>&
-  NonLinearEvolutionProblemImplementationBase::getConstraints()
-      const noexcept {
+  NonLinearEvolutionProblemImplementationBase::getConstraints() const noexcept {
     return this->constraints;
   }  // end of getConstraints
 
@@ -385,7 +384,7 @@ namespace mfem_mgis {
         bc->updateImposedValues(this->u1, t + dt);
       }
       for (const auto& c : this->constraints) {
-        if (!c->updateConstraintRHS(ctx, t + dt)) {
+        if (!c->updateConstraintValue(ctx, t + dt)) {
           return false;
         }
       }
@@ -481,21 +480,24 @@ namespace mfem_mgis {
     return this->prediction_policy;
   }  // end of getPredictionPolicy
 
-  bool NonLinearEvolutionProblemImplementationBase::addAdditionalConvergenceCriterion(
-      Context& ctx,
-      std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
-      noexcept {
+  bool NonLinearEvolutionProblemImplementationBase::
+      addAdditionalConvergenceCriterion(
+          Context& ctx,
+          std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion>
+              criterion) noexcept {
 #ifdef MFEM_USE_PETSC
     if (usePETSc()) {
       return ctx.registerErrorMessage(
-          "additional convergence criteria are not supported when PETSc is used");
+          "additional convergence criteria are not supported when PETSc is "
+          "used");
     }
 #endif /* MFEM_USE_PETSC */
     this->getSolver().addAdditionalConvergenceCriterion(std::move(criterion));
     return true;
   }  // end of addAdditionalConvergenceCriterion
 
-  AbstractNonLinearSolver& NonLinearEvolutionProblemImplementationBase::getSolver() noexcept {
+  AbstractNonLinearSolver&
+  NonLinearEvolutionProblemImplementationBase::getSolver() noexcept {
     return *this->solver;
   }  // end of getSolver
 

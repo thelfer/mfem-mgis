@@ -1,12 +1,11 @@
 /*!
  * \file   tests/ImposedNormalDisplacementEvolutionTest.cxx
- * \brief  Test of the multi-point constraints with an evolving right-hand
- * side. An evolving normal displacement is imposed on the top boundary of a
- * unit square, while the normal displacement is constrained on the bottom
- * and left boundaries. The constraints are created through the
- * `ConstraintFactory`. The solution is compared with the analytical
- * solution of the associated linear elasticity problem, obtained for
- * lambda = mu = 1:
+ * \brief  Test of the multi-point constraints with an evolving constraint
+ * value. An evolving normal displacement is imposed on the top boundary of
+ * a unit square, while the normal displacement is constrained on the
+ * bottom and left boundaries. The solution is compared with the
+ * analytical solution of the associated linear elasticity problem,
+ * obtained for lambda = mu = 1:
  *
  *   u(x, y) = ( -(1/3) g(t) x, g(t) y )
  *

@@ -640,8 +640,8 @@ the problem:
 
 The constraints are enforced by elimination, so that they are satisfied
 exactly at each Newton iteration. The solver works in sequential and
-parallel computations. The right-hand side of the constraints may depend
-on the time, through the :cxx:`updateConstraintRHS` method of
+parallel computations. The value of the constraints may depend
+on the time, through the :cxx:`updateConstraintValue` method of
 :cxx:`AbstractConstraint`, and the Lagrange multipliers associated with
 the constraints, which represent the forces required to enforce them, can
 be recovered with the :cxx:`getConstraintMultipliers` method of the

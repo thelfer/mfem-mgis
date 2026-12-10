@@ -49,7 +49,7 @@ nonlinear solvers.
 
 .. warning::
 
-   The right-hand side of a constraint may depend on the time, but not on
+   The value of a constraint may depend on the time, but not on
    the solution. The degrees of freedom involved in a constraint must not
    be handled by Dirichlet boundary conditions. An error is reported when
    this is not the case.
@@ -109,13 +109,13 @@ whose attributes are ``1`` and ``4``:
                 std::vector<mfem_mgis::size_type>{1, 4})) |
        or_die;
 
-An evolving right-hand side
----------------------------
+An evolving constraint value
+----------------------------
 
-The right-hand side of a multi-point constraint may depend on the time.
-The :cxx:`updateConstraintRHS` method of :cxx:`AbstractConstraint` is
+The value of a multi-point constraint may depend on the time.
+The :cxx:`updateConstraintValue` method of :cxx:`AbstractConstraint` is
 called at the beginning of each time step, with the time at the end of the
-time step, and shall update the right-hand side accordingly.
+time step, and shall update the constraint value accordingly.
 
 The :cxx:`ImposedNormalDisplacementConstraint` class provides a constructor taking the
 imposed normal displacement as a function of the time at the end of the
@@ -170,7 +170,7 @@ the following:
   displacement is constrained. A single identifier or a list of identifiers
   is accepted;
 - ``NormalDisplacement``: function returning the imposed normal displacement
-  at the end of the time step, see `An evolving right-hand side`. The normal
+  at the end of the time step, see `An evolving constraint value`. The normal
   displacement is zero if this parameter is absent.
 
 This overload builds the constraint with the :cxx:`ConstraintFactory` class,

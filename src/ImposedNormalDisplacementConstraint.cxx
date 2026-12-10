@@ -468,7 +468,7 @@ namespace mfem_mgis {
   }  // end of
      // ImposedNormalDisplacementConstraint::ImposedNormalDisplacementConstraint
 
-  bool ImposedNormalDisplacementConstraint::updateConstraintRHS(
+  bool ImposedNormalDisplacementConstraint::updateConstraintValue(
       Context& ctx, const real t) noexcept {
     try {
       if (this->normal_displacement) {
@@ -482,7 +482,7 @@ namespace mfem_mgis {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
       return false;
     }
-  }  // end of updateConstraintRHS
+  }  // end of updateConstraintValue
 
   const mfem::SparseMatrix&
   ImposedNormalDisplacementConstraint::getConstraintMatrix() const noexcept {

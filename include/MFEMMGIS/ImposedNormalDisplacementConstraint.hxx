@@ -120,7 +120,7 @@ namespace mfem_mgis {
     const mfem::SparseMatrix& getConstraintMatrix() const noexcept override;
     const mfem::Array<int>& getRowStarts() const noexcept override;
     const mfem::Vector& getConstraintRHS() const noexcept override;
-    bool updateConstraintRHS(Context& ctx, const real t) noexcept override;
+    bool updateConstraintValue(Context& ctx, const real t) noexcept override;
     //! \brief destructor
     ~ImposedNormalDisplacementConstraint() override;
 
