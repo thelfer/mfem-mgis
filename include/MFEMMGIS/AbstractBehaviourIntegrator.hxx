@@ -230,9 +230,7 @@ namespace mfem_mgis {
      * \return true if the computation is supported
      */
     [[nodiscard]] virtual bool canComputeReferenceElementaryResidualNorm()
-        const noexcept {
-      return false;
-    }
+        const noexcept = 0;
     /*!
      * \brief compute the contribution of the behaviour integrator to the
      * reference elementary residual norm associated with the given element
@@ -256,7 +254,7 @@ namespace mfem_mgis {
     computeReferenceElementaryResidualNorm(
         Context &ctx,
         const mfem::FiniteElement &e,
-        mfem::ElementTransformation &tr) noexcept;
+        mfem::ElementTransformation &tr) noexcept = 0;
     //! \brief destructor
     virtual ~AbstractBehaviourIntegrator();
   };  // end of struct AbstractBehaviourIntegrator

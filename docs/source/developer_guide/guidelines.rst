@@ -234,6 +234,10 @@ Class Design
    Methods that are not part of this interface shall not be public: they shall be private
    or protected. Friendship may be granted to a specific client that requires access.
 
+9. **Pure virtual abstract classes**: Virtual functions of an abstract class shall always
+   be pure virtual. Default implementations shall be provided by the concrete base classes
+   rather than by the abstract class itself.
+
 Testing
 -------
 

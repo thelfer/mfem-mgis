@@ -24,18 +24,6 @@ namespace mfem_mgis {
 
   AbstractBehaviourIntegrator::~AbstractBehaviourIntegrator() = default;
 
-  std::optional<real>
-  AbstractBehaviourIntegrator::computeReferenceElementaryResidualNorm(
-      Context& ctx,
-      const mfem::FiniteElement&,
-      mfem::ElementTransformation&) noexcept {
-    std::ignore = ctx.registerErrorMessage(
-        "the behaviour integrator does not support the computation of the "
-        "reference elementary residual norm");
-    return {};
-  }  // end of
-     // AbstractBehaviourIntegrator::computeReferenceElementaryResidualNorm
-
   template <bool parallel, typename Functor>
   static void performLoopOverIntegrationPoints(
       Functor& f, const AbstractBehaviourIntegrator& bi) {
