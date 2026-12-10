@@ -13,6 +13,10 @@
 #include <mfem/mesh/mesh.hpp>
 #include <mfem/fem/fespace.hpp>
 #include <mfem/linalg/constraints.hpp>
+#ifdef MFEM_USE_MPI
+#include <mfem/fem/pfespace.hpp>
+#include <mpi.h>
+#endif /* MFEM_USE_MPI */
 #include "MGIS/Raise.hxx"
 #include "MGIS/ErrorBacktrace.hxx"
 #include "MFEMMGIS/Parameter.hxx"
@@ -30,23 +34,40 @@ namespace mfem_mgis {
      * \param[in] fed: finite element discretization
      * \param[in] atts: identifiers of the constrained boundaries
      */
+    template <bool parallel>
     void checkBoundaryAttributes(const FiniteElementDiscretization& fed,
                                  const std::vector<size_type>& atts) {
-      auto& mesh = fed.getMesh<false>();
-      for (const auto att : atts) {
-        auto found = false;
+      auto& mesh = fed.getMesh<parallel>();
+      // local presence of each attribute
+      auto local_found = std::vector<int>(atts.size(), 0);
+      for (std::size_t i = 0; i != atts.size(); ++i) {
         for (int b = 0; b != mesh.GetNBE(); ++b) {
-          if (mesh.GetBdrAttribute(b) == static_cast<int>(att)) {
-            found = true;
+          if (mesh.GetBdrAttribute(b) == static_cast<int>(atts[i])) {
+            local_found[i] = 1;
             break;
           }
         }
-        if (!found) {
+      }
+#ifdef MFEM_USE_MPI
+      if constexpr (parallel) {
+        // in parallel computations, the mesh is partitioned, hence an
+        // attribute may be absent from a given process while being present
+        // elsewhere. The check is therefore done globally
+        auto& fespace = fed.getFiniteElementSpace<parallel>();
+        const auto comm = fespace.GetComm();
+        auto global_found = std::vector<int>(atts.size(), 0);
+        MPI_Allreduce(local_found.data(), global_found.data(),
+                      local_found.size(), MPI_INT, MPI_MAX, comm);
+        local_found = std::move(global_found);
+      }
+#endif /* MFEM_USE_MPI */
+      for (std::size_t i = 0; i != atts.size(); ++i) {
+        if (local_found[i] == 0) {
           raise(
               "UniformNormalDisplacementConstraint::"
               "UniformNormalDisplacementConstraint: boundary "
               "attribute " +
-              std::to_string(att) + " does not match any boundary element");
+              std::to_string(atts[i]) + " does not match any boundary element");
         }
       }
     }  // end of checkBoundaryAttributes
@@ -99,28 +120,47 @@ namespace mfem_mgis {
           "UniformNormalDisplacementConstraint: at least one "
           "boundary attribute is required");
     }
-    if (fed.describesAParallelComputation()) {
-      raise(
-          "UniformNormalDisplacementConstraint::"
-          "UniformNormalDisplacementConstraint: parallel computations are "
-          "not supported for the moment, since the single block of "
-          "constraints spans all the constrained nodes of the boundaries");
-    }
-    checkBoundaryAttributes(fed, this->boundary_attributes);
-    // building the normal constraint rows with mfem::BuildNormalConstraints
+    // building the normal constraint rows with mfem::BuildNormalConstraints.
+    // In parallel computations, the constraint matrix is processor-local: it
+    // contains the rows associated with the nodes owned by the process, hence
+    // the difference rows tie the local nodes to a local reference node. The
+    // reference nodes of the different processes are then tied together by
+    // the coarse stage of the ConstrainedNewtonSolver nonlinear solver, see
+    // getCoarseRow.
     auto constrained_atts = mfem::Array<int>{};
     for (const auto att : this->boundary_attributes) {
       constrained_atts.Append(static_cast<int>(att));
     }
     auto normal_row_starts = mfem::Array<int>{};
-    // NOTE: `mfem::BuildNormalConstraints` does not modify the finite
-    // element space, it only reads the mesh and the dof numbering, hence
-    // the const_cast
-    auto& fespace = const_cast<mfem::FiniteElementSpace&>(
-        fed.getFiniteElementSpace<false>());
-    auto normal_constraints =
-        std::unique_ptr<mfem::SparseMatrix>{mfem::BuildNormalConstraints(
-            fespace, constrained_atts, normal_row_starts, false)};
+    std::unique_ptr<mfem::SparseMatrix> normal_constraints;
+    if (fed.describesAParallelComputation()) {
+#ifdef MFEM_USE_MPI
+      checkBoundaryAttributes<true>(fed, this->boundary_attributes);
+      // NOTE: `mfem::ParBuildNormalConstraints` does not modify the finite
+      // element space, it only reads the mesh and the dof numbering, hence
+      // the const_cast
+      auto& pfespace = const_cast<mfem::ParFiniteElementSpace&>(
+          fed.getFiniteElementSpace<true>());
+      normal_constraints =
+          std::unique_ptr<mfem::SparseMatrix>{mfem::ParBuildNormalConstraints(
+              pfespace, constrained_atts, normal_row_starts)};
+#else  /* MFEM_USE_MPI */
+      raise(
+          "UniformNormalDisplacementConstraint::"
+          "UniformNormalDisplacementConstraint: unsupported "
+          "parallel computations");
+#endif /* MFEM_USE_MPI */
+    } else {
+      checkBoundaryAttributes<false>(fed, this->boundary_attributes);
+      // NOTE: `mfem::BuildNormalConstraints` does not modify the finite
+      // element space, it only reads the mesh and the dof numbering, hence
+      // the const_cast
+      auto& fespace = const_cast<mfem::FiniteElementSpace&>(
+          fed.getFiniteElementSpace<false>());
+      normal_constraints =
+          std::unique_ptr<mfem::SparseMatrix>{mfem::BuildNormalConstraints(
+              fespace, constrained_atts, normal_row_starts, false)};
+    }
     const auto n_rows = normal_constraints->Height();
     // computing the norms of the normal constraint rows, i.e. the local
     // scaling factors h_i
@@ -213,6 +253,11 @@ namespace mfem_mgis {
     this->reference_row.Mult(u, value);
     return value[0];
   }  // end of getUniformNormalDisplacement
+
+  const mfem::SparseMatrix* UniformNormalDisplacementConstraint::getCoarseRow()
+      const noexcept {
+    return &this->reference_row;
+  }  // end of getCoarseRow
 
   UniformNormalDisplacementConstraint::~UniformNormalDisplacementConstraint() =
       default;

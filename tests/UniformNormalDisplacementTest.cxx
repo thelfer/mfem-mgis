@@ -56,11 +56,6 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
   auto success = true;
-  if (parameters.parallel != 0) {
-    mfem_mgis::getErrorStream()
-        << "parallel computations are not supported for the moment\n";
-    return EXIT_FAILURE;
-  }
   {
     // magnitude of the imposed pressure at the end of the ramp
     constexpr const auto p_final = mfem_mgis::real(0.1);
@@ -79,7 +74,7 @@ int main(int argc, char** argv) {
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
                      {"ConstrainedNewton", mfem_mgis::Parameters{}}}},
-                {"Parallel", false}}) |
+                {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     // materials: linear elasticity with lambda = mu = 1
     problem.addBehaviourIntegrator(ctx, "Mechanics", 1, parameters.library,
@@ -152,12 +147,17 @@ int main(int argc, char** argv) {
                                       {"AbsoluteTolerance", 1e-14},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
-    // mesh, used to evaluate the analytical solution. The finite element
-    // order shall be 1, so that each node carries one degree of freedom per
-    // component
+    // mesh, used to evaluate the analytical solution in sequential
+    // computations. The finite element order shall be 1, so that each node
+    // carries one degree of freedom per component. In parallel computations,
+    // the dof numbering differs from the sequential one, hence the per-node
+    // comparison is skipped and the test only checks that the resolution
+    // converges and that the common normal displacement matches the
+    // analytical value
     auto fed = problem.getFiniteElementDiscretization();
-    auto& mesh = fed.getMesh<false>();
-    const auto nvs = mesh.GetNV();
+    const bool sequential = parameters.parallel == 0;
+    const auto* mesh = sequential ? &fed.getMesh<false>() : nullptr;
+    const auto nvs = sequential ? mesh->GetNV() : 0;
     // time loop
     auto t = 0.0;
     const auto dt = 1.0 / nbsteps;
@@ -173,7 +173,7 @@ int main(int argc, char** argv) {
       t += dt;
       // comparing the solution with the analytical solution
       const auto& u = problem.getUnknowns(mfem_mgis::ets);
-      if (u.Size() != 2 * nvs) {
+      if (sequential && u.Size() != 2 * nvs) {
         mfem_mgis::getErrorStream()
             << "the test requires a finite element order of 1\n";
         return EXIT_FAILURE;
@@ -181,26 +181,28 @@ int main(int argc, char** argv) {
       const auto p = p_final * t;
       mfem_mgis::real err = 0.0;
       mfem_mgis::real ref_norm = 0.0;
-      for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
-        const auto* vertex = mesh.GetVertex(node);
-        const auto x = vertex[0];
-        const auto y = vertex[1];
-        // analytical solution for lambda = mu = 1: the horizontal stress
-        // vanishes, the vertical stress on the top boundary is -p, the
-        // horizontal strain is p / 8 and the vertical strain is -3 p / 8
-        const auto expected_x = (p / 8.0) * x;
-        const auto expected_y = -(3.0 * p / 8.0) * y;
-        // NOTE: the true degrees of freedom are numbered component by
-        // component, hence the degree of freedom associated with the x
-        // component of node `node` is `node` and the one associated with
-        // the y component is `nvs + node`
-        const auto diff_x = u(node) - expected_x;
-        const auto diff_y = u(nvs + node) - expected_y;
-        err += diff_x * diff_x + diff_y * diff_y;
-        ref_norm += expected_x * expected_x + expected_y * expected_y;
+      if (sequential) {
+        for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
+          const auto* vertex = mesh->GetVertex(node);
+          const auto x = vertex[0];
+          const auto y = vertex[1];
+          // analytical solution for lambda = mu = 1: the horizontal stress
+          // vanishes, the vertical stress on the top boundary is -p, the
+          // horizontal strain is p / 8 and the vertical strain is -3 p / 8
+          const auto expected_x = (p / 8.0) * x;
+          const auto expected_y = -(3.0 * p / 8.0) * y;
+          // NOTE: the true degrees of freedom are numbered component by
+          // component, hence the degree of freedom associated with the x
+          // component of node `node` is `node` and the one associated with
+          // the y component is `nvs + node`
+          const auto diff_x = u(node) - expected_x;
+          const auto diff_y = u(nvs + node) - expected_y;
+          err += diff_x * diff_x + diff_y * diff_y;
+          ref_norm += expected_x * expected_x + expected_y * expected_y;
+        }
+        err = std::sqrt(err);
+        ref_norm = std::sqrt(ref_norm);
       }
-      err = std::sqrt(err);
-      ref_norm = std::sqrt(ref_norm);
       // recovering the common normal displacement and comparing it with the
       // analytical value -3 p / 8
       const auto c = uniform_ptr->getUniformNormalDisplacement(u);
@@ -211,7 +213,7 @@ int main(int argc, char** argv) {
           << ", L2 error on the displacement: " << err
           << " (analytical norm: " << ref_norm << "), common normal "
           << "displacement: " << c << " (analytical: " << c_ref << ")\n";
-      if (err > 1e-8 * ref_norm) {
+      if (sequential && err > 1e-8 * ref_norm) {
         success = false;
       }
       if (c_err > 1e-8 * std::abs(c_ref) + 1e-14) {
