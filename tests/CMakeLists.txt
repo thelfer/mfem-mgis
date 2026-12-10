@@ -426,6 +426,28 @@ if(MFEM_MGIS_HAVE_TFEL)
 
   add_additional_convergence_criterion_test()
 
+  # ConvergenceCriteriaTest executable
+  add_tfel_test_executable(ConvergenceCriteriaTest)
+
+  # Helper function for ConvergenceCriteriaTest
+  function(add_convergence_criteria_test)
+    set(test "ConvergenceCriteriaTest")
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/beam-tet.mesh"
+               "--library" "$<TARGET_FILE:BehaviourTest>"
+               "--behaviour" "SaintVenantKirchhoffElasticityV2")
+    add_test(NAME ${test} COMMAND ./ConvergenceCriteriaTest
+                                  ${params} "--parallel" "0")
+    set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
+    if(MFEM_USE_MPI)
+      add_test(NAME ${test}P
+               COMMAND mpirun -n 2 ./ConvergenceCriteriaTest
+                       ${params} "--parallel" "1")
+      set_property(TEST ${test}P PROPERTY DEPENDS BehaviourTest)
+    endif(MFEM_USE_MPI)
+  endfunction()
+
+  add_convergence_criteria_test()
+
   # StateManagerTest executable
   add_tfel_test_executable(StateManagerTest)
 

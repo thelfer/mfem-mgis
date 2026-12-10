@@ -58,7 +58,16 @@ namespace mfem_mgis {
      *   to the constructor of the criterion, e.g.
      *   `{ ConvergenceCriterion = { L2 = { RelativeTolerance = 1e-5 } } }`.
      *   See `NonLinearSolverConvergenceCriterionFactory` for the list of the
-     *   registered criteria
+     *   registered criteria. This parameter is mutually exclusive with
+     *   `ConvergenceCriteria`
+     * - `ConvergenceCriteria`: the convergence criteria driving the
+     *   convergence of the iterations. It must be a list of dictionaries with
+     *   a unique entry, each entry being made of the name of a criterion and
+     *   of the parameters passed to the constructor of the criterion, e.g.
+     *   `{ ConvergenceCriteria = [ { L2 = { RelativeTolerance = 1e-5 } },
+     *                              { ElementaryResidual = {} } ] }`.
+     *   The non linear solver converges when all the criteria are satisfied.
+     *   This parameter is mutually exclusive with `ConvergenceCriterion`
      */
     [[nodiscard]] bool setSolverParameters(
         Context &ctx, const Parameters &params) noexcept override;
@@ -157,16 +166,17 @@ namespace mfem_mgis {
      */
     mutable std::optional<real> global_residual_reference_norm;
     /*!
-     * \brief convergence criterion driving the convergence of the iterations
+     * \brief convergence criteria driving the convergence of the iterations
      *
-     * \note when this criterion is set, the convergence of the iterations is
-     * checked through its `isSatisfied` method. Otherwise, the default
-     * convergence check, based on the L2 norm of the residual and on the
-     * relative and absolute tolerances, is used. See the `ConvergenceCriterion`
-     * parameter of `setSolverParameters`.
+     * \note when these criteria are set, the convergence of the iterations is
+     * checked through their `isSatisfied` methods, which must all be
+     * satisfied. Otherwise, the default convergence check, based on the L2
+     * norm of the residual and on the relative and absolute tolerances, is
+     * used. See the `ConvergenceCriterion` and `ConvergenceCriteria`
+     * parameters of `setSolverParameters`.
      */
-    std::unique_ptr<AbstractNonLinearSolverConvergenceCriterion>
-        convergence_criterion;
+    std::vector<std::unique_ptr<AbstractNonLinearSolverConvergenceCriterion>>
+        convergence_criteria;
     /*!
      * \brief function generating a convergence criterion through the
      * `NonLinearSolverConvergenceCriterionFactory` factory

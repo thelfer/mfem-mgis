@@ -486,6 +486,28 @@ while the L2 norm of the residual exceeds the greater between the
 product of the relative tolerance by the norm of the reference
 residual and the absolute tolerance.
 
+Several convergence criteria can be set at the same time through the
+``ConvergenceCriteria`` parameter, which accepts a list of criteria.
+The nonlinear solver converges when all of them are satisfied. This
+parameter is mutually exclusive with ``ConvergenceCriterion`` (see
+Issue 512):
+
+.. code:: c++
+
+   problem.setSolverParameters(
+       ctx, {{"RelativeTolerance", 1e-12},
+             {"AbsoluteTolerance", 0.},
+             {"MaximumNumberOfIterations", 50},
+             {"ConvergenceCriteria",
+              mfem_mgis::list{
+                  mfem_mgis::dict{{"L2",
+                                   mfem_mgis::dict{{"RelativeTolerance",
+                                                   1e-8}}}},
+                  mfem_mgis::dict{{"ElementaryResidual",
+                                   mfem_mgis::dict{{"RelativeTolerance",
+                                                   1e-8}}}}}}}}) |
+       or_die;
+
 The following criteria are available:
 
 - :cxx:`L2ConvergenceCriterion`, which is registered as ``L2``,
@@ -557,6 +579,8 @@ See :ref:`mfem_mgis_nonlinear_algorithms` for details.
 Issues fixed
 ============
 
+- Issue 512: Allow to set several convergence criteria to a non linear
+  solver
 - Issue 505: Element-wise convergence criteria
 - Issue 491: Simulation: the message of a failed time step describes
   its first sub-step

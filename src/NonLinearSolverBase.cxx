@@ -13,6 +13,7 @@
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/IntegrationType.hxx"
+#include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolverConvergenceCriterion.hxx"
@@ -79,8 +80,15 @@ namespace mfem_mgis {
     auto allowed_parameters = getIterativeSolverParametersList();
     allowed_parameters.push_back("DiscardLinearSolverFailure");
     allowed_parameters.push_back("ConvergenceCriterion");
+    allowed_parameters.push_back("ConvergenceCriteria");
     if (!checkParameters(ctx, params, allowed_parameters)) {
       return false;
+    }
+    if (contains(params, "ConvergenceCriterion") &&
+        contains(params, "ConvergenceCriteria")) {
+      return ctx.registerErrorMessage(
+          "the ConvergenceCriterion and ConvergenceCriteria parameters are "
+          "mutually exclusive");
     }
     const auto osubparams =
         extract(ctx, params, getIterativeSolverParametersList());
@@ -112,7 +120,38 @@ namespace mfem_mgis {
       if (isInvalid(criterion)) {
         return false;  // the error message has been registered by the factory
       }
-      this->convergence_criterion = std::move(criterion);
+      this->convergence_criteria.clear();
+      this->convergence_criteria.push_back(std::move(criterion));
+    } else if (contains(params, "ConvergenceCriteria")) {
+      const auto ocparams =
+          get<std::vector<Parameter>>(ctx, params, "ConvergenceCriteria");
+      if (isInvalid(ocparams)) {
+        return false;
+      }
+      if (ocparams->empty()) {
+        return ctx.registerErrorMessage(
+            "the ConvergenceCriteria parameter must not be empty");
+      }
+      auto criteria = std::vector<
+          std::unique_ptr<AbstractNonLinearSolverConvergenceCriterion>>{};
+      criteria.reserve(ocparams->size());
+      for (const auto& p : *ocparams) {
+        const auto ocp = get<Parameters>(ctx, p);
+        if (isInvalid(ocp)) {
+          return false;
+        }
+        const auto ofa = extractFactoryArgument(ctx, *ocp);
+        if (isInvalid(ofa)) {
+          return false;
+        }
+        auto criterion = this->convergence_criterion_generator(ctx, ofa->first,
+                                                               ofa->second);
+        if (isInvalid(criterion)) {
+          return false;  // the error message has been registered by the factory
+        }
+        criteria.push_back(std::move(criterion));
+      }
+      this->convergence_criteria = std::move(criteria);
     }
     return true;
   }  // end of setSolverParameters
@@ -139,11 +178,12 @@ namespace mfem_mgis {
 
   bool NonLinearSolverBase::setGlobalResidualReferenceNorm(
       Context &ctx, const real v) noexcept {
-    if (this->convergence_criterion != nullptr) {
-      // the criterion is responsible for checking the given value
-      if (!this->convergence_criterion->setGlobalResidualReferenceNorm(ctx,
-                                                                       v)) {
-        return false;
+    if (!this->convergence_criteria.empty()) {
+      // the criteria are responsible for checking the given value
+      for (const auto& criterion : this->convergence_criteria) {
+        if (!criterion->setGlobalResidualReferenceNorm(ctx, v)) {
+          return false;
+        }
       }
     } else if (v <= 0) {
       return ctx.registerErrorMessage(
@@ -161,8 +201,8 @@ namespace mfem_mgis {
   }  // end of setGlobalResidualReferenceNorm
 
   void NonLinearSolverBase::unsetGlobalResidualReferenceNorm() noexcept {
-    if (this->convergence_criterion != nullptr) {
-      this->convergence_criterion->unsetGlobalResidualReferenceNorm();
+    for (const auto& criterion : this->convergence_criteria) {
+      criterion->unsetGlobalResidualReferenceNorm();
     }
     for (const auto& criterion : this->additional_convergence_criteria) {
       criterion->unsetGlobalResidualReferenceNorm();

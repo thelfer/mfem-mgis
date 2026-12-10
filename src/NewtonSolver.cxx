@@ -159,11 +159,16 @@ namespace mfem_mgis {
           .iter = it,
           .max_iter = this->max_iter,
           .u = x};
-      if (this->convergence_criterion != nullptr) {
+      if (!this->convergence_criteria.empty()) {
         auto &criterion_ctx =
             this->ctx_ptr != nullptr ? *(this->ctx_ptr) : *(fallback_ctx);
-        is_converged =
-            this->convergence_criterion->isSatisfied(criterion_ctx, args);
+        // isSatisfied must be called for each criterion, in case it
+        // manipulates some values as a side effect
+        is_converged = true;
+        for (const auto& criterion : this->convergence_criteria) {
+          const auto satisfied = criterion->isSatisfied(criterion_ctx, args);
+          is_converged = is_converged && satisfied;
+        }
       } else {
         is_converged = norm <= norm_goal;
       }
