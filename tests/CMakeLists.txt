@@ -864,6 +864,23 @@ if(MFEM_MGIS_HAVE_TFEL)
     add_test(NAME HypreBoomerAMGTestP COMMAND mpirun -n 2 ./HypreBoomerAMGTest)
   endif(MFEM_USE_MPI)
 
+  # ConstrainedSlidingTest executable: reproduces MFEM Example 28 with
+  # multi-point constraints. Parallel computations are not supported for the
+  # moment, hence no MPI variant of this test. The UMFPack direct solver is
+  # used, so that the linear systems arising at each Newton iteration are
+  # solved exactly.
+  add_test_executable(ConstrainedSlidingTest)
+  add_test(
+    NAME ConstrainedSlidingTest
+    COMMAND
+      ./ConstrainedSlidingTest --mesh
+      ${CMAKE_CURRENT_SOURCE_DIR}/trapezoid.msh --library
+      "$<TARGET_FILE:BehaviourTest>" --behaviour IsotropicLinearElasticity
+      --reference-file
+      ${CMAKE_CURRENT_SOURCE_DIR}/references/ConstrainedSlidingTest.ref
+      "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST ConstrainedSlidingTest PROPERTY DEPENDS BehaviourTest)
+
 endif(MFEM_MGIS_HAVE_TFEL)
 
 # Install the example 1, based on UniaxialTensileTest
