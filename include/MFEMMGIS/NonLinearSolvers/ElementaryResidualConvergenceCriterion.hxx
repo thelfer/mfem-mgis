@@ -54,7 +54,8 @@ namespace mfem_mgis {
    * integrators. Only the thermodynamic forces whose reference amplitude is
    * provided contribute to the reference residual. The elements whose
    * material has no behaviour integrator able to compute the reference
-   * elementary residual norm are not tested.
+   * elementary residual norm are not tested. An error is reported if no
+   * element is tested, so that the criterion is never vacuously satisfied.
    *
    * \note in parallel, the residual is gathered over the communicator of the
    * finite element space of the non linear evolution problem passed to the

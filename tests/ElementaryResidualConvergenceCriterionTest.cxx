@@ -237,8 +237,8 @@ struct ElementaryResidualConvergenceCriterionTest final
   }  // end of test5
 
   /*!
-   * \brief the elements are not tested if no behaviour integrator is able to
-   * compute the reference elementary residual norm
+   * \brief an error is reported if no element is tested, i.e. if no behaviour
+   * integrator is able to compute the reference elementary residual norm
    */
   void test6() {
     using namespace mfem_mgis;
@@ -262,12 +262,15 @@ struct ElementaryResidualConvergenceCriterionTest final
       ElementaryResidualConvergenceCriterion criterion(impl, {});
       auto& fespace = impl.getFiniteElementSpace();
       auto r = mfem::Vector(fespace.GetTrueVSize());
-      // no element is tested, hence even a non zero residual satisfies the
-      // criterion
       r = 1.;
       auto u = mfem::Vector(fespace.GetTrueVSize());
       u = 0.;
-      TFEL_TESTS_CHECK(criterion.isSatisfied(lctx, make_check_arguments(r, u)));
+      // no element is tested, hence the criterion is not satisfied and an
+      // error is reported
+      TFEL_TESTS_CHECK(!criterion.isSatisfied(lctx, make_check_arguments(r, u)));
+      const auto msg = lctx.getErrorMessage(false);
+      TFEL_TESTS_CHECK(msg.find("ReferenceThermodynamicForceAmplitude") !=
+                       std::string::npos);
     };
 #ifdef MFEM_USE_MPI
     if (params.parallel == 1) {

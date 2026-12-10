@@ -202,6 +202,32 @@ namespace mfem_mgis {
         this->reference_residuals.clear();
       }
     }
+    // the criterion shall test at least one element, otherwise it would be
+    // vacuously satisfied
+    auto any_tested = false;
+    for (const auto& or_e : this->reference_residuals) {
+      if (isValid(or_e)) {
+        any_tested = true;
+        break;
+      }
+    }
+    auto vacuous = !any_tested;
+#ifdef MFEM_USE_MPI
+    if constexpr (is_par) {
+      // a process owning no element or owning only elements that are not
+      // tested does not prevent the convergence: the criterion is vacuously
+      // satisfied only if no element is tested on any process. The check is
+      // collective, so that the same error is reported on all the processes
+      vacuous = isTrueOnAllProcesses(this->comm, vacuous);
+    }
+#endif /* MFEM_USE_MPI */
+    if (satisfied && vacuous) {
+      std::ignore = ctx.registerErrorMessage(
+          "no element is tested by the elementary residual convergence "
+          "criterion: the ReferenceThermodynamicForceAmplitude parameter "
+          "shall be set for at least one behaviour integrator of the mesh");
+      satisfied = false;
+    }
     // element-wise check
     if (satisfied) {
       auto& fes = p.getFiniteElementSpace();

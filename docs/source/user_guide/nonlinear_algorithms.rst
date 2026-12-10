@@ -353,7 +353,9 @@ no unknown thermodynamic force is accepted when the :param:`Values` key
 is used. The thermodynamic forces whose reference amplitude is not
 provided do not contribute to the reference elementary residual norm.
 The elements whose material has no behaviour integrator able to compute
-the reference elementary residual norm are not tested.
+the reference elementary residual norm are not tested. An error is
+reported if no element is tested, so that the criterion is never
+vacuously satisfied.
 
 For each thermodynamic force component, a reference load family is
 defined by setting this component to the reference thermodynamic force
