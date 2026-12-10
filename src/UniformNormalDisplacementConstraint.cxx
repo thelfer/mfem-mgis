@@ -73,6 +73,35 @@ namespace mfem_mgis {
     }  // end of checkBoundaryAttributes
 
     /*!
+     * \brief check that the vector dimension of the finite element space is
+     * equal to the spatial dimension of the mesh
+     * \param[in] fed: finite element discretization
+     * \throws std::runtime_error if the vector dimension differs from the
+     * spatial dimension of the mesh
+     * \note the normal displacement constraints rely on
+     * mfem::BuildNormalConstraints, which computes the normals with
+     * mfem::CalcOrtho; the latter requires the number of components of the
+     * unknowns, i.e. the vector dimension of the finite element space, to be
+     * equal to the spatial dimension of the mesh
+     */
+    template <bool parallel>
+    void checkNormalDisplacementDimensions(
+        const FiniteElementDiscretization& fed) {
+      const auto vdim = fed.getFiniteElementSpace<parallel>().GetVDim();
+      const auto dimension = fed.getMesh<parallel>().Dimension();
+      if (vdim != dimension) {
+        raise(
+            "UniformNormalDisplacementConstraint::"
+            "UniformNormalDisplacementConstraint: the vector dimension "
+            "of the finite element space (" +
+            std::to_string(vdim) +
+            ") must be equal to the spatial "
+            "dimension of the mesh (" +
+            std::to_string(dimension) + ")");
+      }
+    }  // end of checkNormalDisplacementDimensions
+
+    /*!
      * \brief extract the identifiers of the constrained boundaries from the
      * parameters of the constraint
      * \param[in] may_throw: dummy attribute to indicate that this function
@@ -135,6 +164,7 @@ namespace mfem_mgis {
     std::unique_ptr<mfem::SparseMatrix> normal_constraints;
     if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
+      checkNormalDisplacementDimensions<true>(fed);
       checkBoundaryAttributes<true>(fed, this->boundary_attributes);
       // NOTE: `mfem::ParBuildNormalConstraints` does not modify the finite
       // element space, it only reads the mesh and the dof numbering, hence
@@ -151,6 +181,7 @@ namespace mfem_mgis {
           "parallel computations");
 #endif /* MFEM_USE_MPI */
     } else {
+      checkNormalDisplacementDimensions<false>(fed);
       checkBoundaryAttributes<false>(fed, this->boundary_attributes);
       // NOTE: `mfem::BuildNormalConstraints` does not modify the finite
       // element space, it only reads the mesh and the dof numbering, hence

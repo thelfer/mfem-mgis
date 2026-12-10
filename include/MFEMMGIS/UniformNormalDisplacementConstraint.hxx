@@ -68,6 +68,10 @@ namespace mfem_mgis {
    * `ConstrainedNewtonSolver` nonlinear solver ties together, with a coarse
    * stage, the values taken by the normal displacement at the reference
    * nodes of the different processes
+   * \note the vector dimension of the finite element space must be equal to
+   * the spatial dimension of the mesh, as required by
+   * mfem::BuildNormalConstraints, which computes the normals with
+   * mfem::CalcOrtho; an exception is thrown otherwise
    * \see ImposedNormalDisplacementConstraint
    */
   struct MFEM_MGIS_EXPORT UniformNormalDisplacementConstraint
