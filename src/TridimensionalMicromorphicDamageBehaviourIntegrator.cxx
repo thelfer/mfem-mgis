@@ -1,6 +1,7 @@
 /*!
  * \file   TridimensionalMicromorphicDamageBehaviourIntegrator.cxx
- * \brief
+ * \brief  This file implements the
+ * `TridimensionalMicromorphicDamageBehaviourIntegrator` class
  * \author Thomas Helfer
  * \date   31/03/2023
  */
@@ -20,15 +21,17 @@ namespace mfem_mgis {
     return mfem::IntRules.Get(e.GetGeomType(), order);
   }
 
-  std::shared_ptr<const PartialQuadratureSpace>
+  PartialQuadratureSpace
   TridimensionalMicromorphicDamageBehaviourIntegrator::buildQuadratureSpace(
-      const FiniteElementDiscretization &fed, const size_type m) {
+      attributes::Throwing,
+      const FiniteElementDiscretization &fed,
+      const size_type m) {
     auto selector = [](const mfem::FiniteElement &e,
                        const mfem::ElementTransformation &tr)
         -> const mfem::IntegrationRule & {
       return selectIntegrationRule(e, tr);
     };  // end of selector
-    return std::make_shared<PartialQuadratureSpace>(fed, m, selector);
+    return {fed, LocationIdentifier{MaterialIdentifier{m}}, selector};
   }  // end of buildQuadratureSpace
 
   TridimensionalMicromorphicDamageBehaviourIntegrator::
@@ -36,11 +39,14 @@ namespace mfem_mgis {
           const FiniteElementDiscretization &fed,
           const size_type m,
           std::unique_ptr<const Behaviour> b_ptr)
-      : BehaviourIntegratorBase(buildQuadratureSpace(fed, m),
+      : BehaviourIntegratorBase(buildQuadratureSpace(throwing, fed, m),
                                 std::move(b_ptr)) {
-    if (this->b.symmetry != Behaviour::ISOTROPIC) {
-      raise("invalid behaviour symmetry");
-    }
+    this->checkBehaviourSymmetry(throwing, Behaviour::ISOTROPIC);
+    this->checkHypothesis(throwing, Hypothesis::TRIDIMENSIONAL);
+    this->checkBehaviourVariablesSizes(
+        throwing, {.gradients_sizes = {1, 3},
+                   .thermodynamic_forces_sizes = {1, 3},
+                   .tangent_operator_blocks_sizes = {{1, 1}, {3, 3}}});
   }  // end of TridimensionalMicromorphicDamageBehaviourIntegrator
 
   real TridimensionalMicromorphicDamageBehaviourIntegrator::
@@ -64,7 +70,7 @@ namespace mfem_mgis {
       const mfem::Vector &d_chi,
       const IntegrationType it) {
     // element offset
-    const auto eoffset = this->quadrature_space->getOffset(tr.ElementNo);
+    const auto eoffset = this->quadrature_space.getOffset(tr.ElementNo);
     // integration rule
     const auto &ir = this->getIntegrationRule(e, tr);
 #ifdef MFEM_THREAD_SAFE
@@ -122,7 +128,7 @@ namespace mfem_mgis {
     const auto nnodes = e.GetDof();
     const auto thsize = this->s1.thermodynamic_forces_stride;
     // element offset
-    const auto eoffset = this->quadrature_space->getOffset(tr.ElementNo);
+    const auto eoffset = this->quadrature_space.getOffset(tr.ElementNo);
     Fe.SetSize(e.GetDof());
     Fe = 0.;
     const auto &ir = this->getIntegrationRule(e, tr);
@@ -166,7 +172,7 @@ namespace mfem_mgis {
 #endif
     const auto &ir = this->getIntegrationRule(e, tr);
     const auto nnodes = e.GetDof();
-    const auto eoffset = this->quadrature_space->getOffset(tr.ElementNo);
+    const auto eoffset = this->quadrature_space.getOffset(tr.ElementNo);
     Ke.SetSize(e.GetDof(), e.GetDof());
     Ke = 0.;
     for (size_type i = 0; i != ir.GetNPoints(); ++i) {
@@ -221,7 +227,7 @@ namespace mfem_mgis {
     const auto nnodes = e.GetDof();
     const auto thsize = this->s1.thermodynamic_forces_stride;
     // element offset
-    const auto eoffset = this->quadrature_space->getOffset(tr.ElementNo);
+    const auto eoffset = this->quadrature_space.getOffset(tr.ElementNo);
     Fe.SetSize(e.GetDof());
     Fe = 0.;
     const auto &ir = this->getIntegrationRule(e, tr);
@@ -242,7 +248,8 @@ namespace mfem_mgis {
         // - a_chi, the dual force conjugated with d_chi (scalar)
         // - b_chi, the dual force conjugated with the gradient of d_chi
         // (vector)
-        Fe[ni] += w * (s[1] * dshape(ni, 0) +  //
+        Fe[ni] += w * (s[0] * shape[ni] +      //
+                       s[1] * dshape(ni, 0) +  //
                        s[2] * dshape(ni, 1) +  //
                        s[3] * dshape(ni, 2));
       }

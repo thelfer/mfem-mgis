@@ -1,6 +1,7 @@
 /*!
  * \file   src/AbstractBehaviourIntegrator.cxx
- * \brief
+ * \brief  This file implements the `AbstractBehaviourIntegrator` class and
+ * the `computeMeasure` and `computeIntegral` functions
  * \author Thomas Helfer
  * \date   27/08/2020
  */
@@ -8,6 +9,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <algorithm>
+#include <tuple>
 #include "mfem/fem/fespace.hpp"
 #ifdef MFEM_USE_MPI
 #include "mfem/fem/pfespace.hpp"
@@ -103,7 +105,7 @@ namespace mfem_mgis {
   real computeIntegral(const AbstractBehaviourIntegrator& bi,
                        const ImmutablePartialQuadratureFunctionView& f) {
     const auto& qspace = f.getPartialQuadratureSpace();
-    if (&qspace != &(bi.getPartialQuadratureSpace())) {
+    if (qspace != bi.getPartialQuadratureSpace()) {
       raise(
           "computeIntegral: the partial quadrature space of the behaviour "
           "integrator don't match the one of the partial quadrature function");

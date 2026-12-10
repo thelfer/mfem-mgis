@@ -1,6 +1,6 @@
 /*!
  * \file   src/Material.cxx
- * \brief
+ * \brief  This file implements the `Material` class
  * \author Thomas Helfer
  * \date   26/08/2020
  */
@@ -28,27 +28,31 @@ namespace mfem_mgis {
         "unset rotation matrix");
   }  // end of raiseInvalidGetRotationMatrixCall
 
-  Material::Material(std::shared_ptr<const PartialQuadratureSpace> s,
+  [[nodiscard]] static const Behaviour &Material_dereferenceBehaviour(
+      std::unique_ptr<const Behaviour> &b_ptr) {
+    if (isInvalid(b_ptr)) {
+      raise("invalid behaviour");
+    }
+    return *b_ptr;
+  }
+
+  Material::Material(const PartialQuadratureSpace &s,
                      std::unique_ptr<const Behaviour> b_ptr)
-      : MaterialDataManager(*b_ptr, s->getNumberOfIntegrationPoints()),
+      : MaterialDataManager(Material_dereferenceBehaviour(b_ptr),
+                            s.getNumberOfIntegrationPoints()),
         quadrature_space(s),
         macroscopic_gradients(this->s1.gradients_stride, real(0)),
         get_rotation_fct_ptr(this->b.symmetry ==
                                      mgis::behaviour::Behaviour::ORTHOTROPIC
-                                 ? &raiseInvalidGetRotationMatrixCall
-                                 : &raiseUnsetRotationMatrix),
+                                 ? &raiseUnsetRotationMatrix
+                                 : &raiseInvalidGetRotationMatrixCall),
         behaviour_ptr(std::move(b_ptr)) {
     this->allocateArrayOfTangentOperatorBlocks();
   }  // end of Material::Material
 
   const PartialQuadratureSpace &Material::getPartialQuadratureSpace() const {
-    return *(this->quadrature_space);
-  }  // end of getPartialQuadratureSpace
-
-  std::shared_ptr<const PartialQuadratureSpace>
-  Material::getPartialQuadratureSpacePointer() const {
     return this->quadrature_space;
-  }  // end of getPartialQuadratureSpacePointer
+  }  // end of getPartialQuadratureSpace
 
   void Material::setMacroscopicGradients(std::span<const real> g) {
     if (g.size() != this->s1.gradients_stride) {
@@ -181,25 +185,30 @@ namespace mfem_mgis {
 
   Material::~Material() = default;
 
-  static std::optional<PartialQuadratureFunction>
+  [[nodiscard]] static std::optional<PartialQuadratureFunction>
   buildPartialQuadratureFunction(
       Context &ctx,
-      std::shared_ptr<const PartialQuadratureSpace> qs,
+      const PartialQuadratureSpace &qs,
       std::span<mgis::real> values,
       const std::vector<mgis::behaviour::Variable> &variables,
       const std::string_view n,
       const Hypothesis h) noexcept {
     using namespace mgis::behaviour;
+    const auto ostride = getArraySize(ctx, variables, h);
     const auto ov = getVariable(ctx, variables, n);
     const auto oo = getVariableOffset(ctx, variables, n, h);
-    if (isInvalid(oo) || isInvalid(ov)) {
+    if (isInvalid(ostride) || isInvalid(oo) || isInvalid(ov)) {
       return {};
     }
     const auto os = getVariableSize(ctx, *ov, h);
     if (isInvalid(os)) {
       return {};
     }
-    return PartialQuadratureFunction::borrow(ctx, qs, values, *oo, *os);
+    return PartialQuadratureFunction::borrow(
+        ctx, qs, values,
+        {.data_begin = static_cast<size_type>(*oo),
+         .data_size = static_cast<size_type>(*os),
+         .data_stride = static_cast<size_type>(*ostride)});
   }  // end of buildPartialQuadratureFunction
 
   //   static PartialQuadratureFunction buildPartialQuadratureFunction(
@@ -216,38 +225,30 @@ namespace mfem_mgis {
   //                                      o, s);
   //   }  // end of buildPartialQuadratureFunction
 
-  static std::optional<ImmutablePartialQuadratureFunctionView>
+  [[nodiscard]] static std::optional<ImmutablePartialQuadratureFunctionView>
   buildImmutablePartialQuadratureFunctionView(
       Context &ctx,
-      std::shared_ptr<const PartialQuadratureSpace> qs,
+      const PartialQuadratureSpace &qs,
       std::span<const mgis::real> values,
       const std::vector<mgis::behaviour::Variable> &variables,
       const std::string_view n,
       const Hypothesis h) {
     using namespace mgis::behaviour;
+    const auto ostride = getArraySize(ctx, variables, h);
     const auto ov = getVariable(ctx, variables, n);
     const auto oo = getVariableOffset(ctx, variables, n, h);
-    if (isInvalid(oo) || isInvalid(ov)) {
+    if (isInvalid(ostride) || isInvalid(oo) || isInvalid(ov)) {
       return {};
     }
     const auto os = getVariableSize(ctx, *ov, h);
     if (isInvalid(os)) {
       return {};
     }
-    return ImmutablePartialQuadratureFunctionView(qs, values, *oo, *os);
-  }  // end of buildImmutablePartialQuadratureFunctionView
-
-  static ImmutablePartialQuadratureFunctionView
-  buildImmutablePartialQuadratureFunctionView(
-      std::shared_ptr<const PartialQuadratureSpace> qs,
-      std::span<const mgis::real> values,
-      const std::vector<mgis::behaviour::Variable> &variables,
-      const std::string_view n,
-      const Hypothesis h) {
-    const auto o = getVariableOffset(variables, n, h);
-    const auto s =
-        getVariableSize(mgis::behaviour::getVariable(variables, n), h);
-    return ImmutablePartialQuadratureFunctionView(qs, values, o, s);
+    return ImmutablePartialQuadratureFunctionView(
+        qs, values,
+        {.data_begin = static_cast<size_type>(*oo),
+         .data_size = static_cast<size_type>(*os),
+         .data_stride = static_cast<size_type>(*ostride)});
   }  // end of buildImmutablePartialQuadratureFunctionView
 
   std::optional<PartialQuadratureFunction> getGradient(
@@ -255,9 +256,9 @@ namespace mfem_mgis {
       Material &m,
       const std::string_view n,
       const Material::StateSelection s) noexcept {
-    return buildPartialQuadratureFunction(
-        ctx, m.getPartialQuadratureSpacePointer(),
-        getStateManager(m, s).gradients, m.b.gradients, n, m.b.hypothesis);
+    return buildPartialQuadratureFunction(ctx, m.getPartialQuadratureSpace(),
+                                          getStateManager(m, s).gradients,
+                                          m.b.gradients, n, m.b.hypothesis);
   }  // end of getGradient
 
   std::optional<ImmutablePartialQuadratureFunctionView> getGradient(
@@ -266,33 +267,8 @@ namespace mfem_mgis {
       const std::string_view n,
       const Material::StateSelection s) noexcept {
     return buildImmutablePartialQuadratureFunctionView(
-        ctx, m.getPartialQuadratureSpacePointer(),
-        getStateManager(m, s).gradients, m.b.gradients, n, m.b.hypothesis);
-  }  // end of getGradient
-
-  PartialQuadratureFunction getGradient(Material &m,
-                                        const std::string_view n,
-                                        const Material::StateSelection s) {
-    auto ctx = Context{};
-    auto or_die = ctx.getFatalFailureHandler();
-    return buildPartialQuadratureFunction(ctx,
-                                          m.getPartialQuadratureSpacePointer(),
-                                          getStateManager(m, s).gradients,
-                                          m.b.gradients, n, m.b.hypothesis) |
-           or_die;
-  }  // end of getGradient
-
-  ImmutablePartialQuadratureFunctionView getGradient(
-      const Material &m,
-      const std::string_view n,
-      const Material::StateSelection s) {
-    auto ctx = Context{};
-    auto or_die = ctx.getFatalFailureHandler();
-    return buildImmutablePartialQuadratureFunctionView(
-               ctx, m.getPartialQuadratureSpacePointer(),
-               getStateManager(m, s).gradients, m.b.gradients, n,
-               m.b.hypothesis) |
-           or_die;
+        ctx, m.getPartialQuadratureSpace(), getStateManager(m, s).gradients,
+        m.b.gradients, n, m.b.hypothesis);
   }  // end of getGradient
 
   std::optional<PartialQuadratureFunction> getThermodynamicForce(
@@ -301,7 +277,7 @@ namespace mfem_mgis {
       const std::string_view n,
       const Material::StateSelection s) noexcept {
     return buildPartialQuadratureFunction(
-        ctx, m.getPartialQuadratureSpacePointer(),
+        ctx, m.getPartialQuadratureSpace(),
         getStateManager(m, s).thermodynamic_forces, m.b.thermodynamic_forces, n,
         m.b.hypothesis);
   }  // end of getThermodynamicForce
@@ -312,33 +288,9 @@ namespace mfem_mgis {
       const std::string_view n,
       const Material::StateSelection s) noexcept {
     return buildImmutablePartialQuadratureFunctionView(
-        ctx, m.getPartialQuadratureSpacePointer(),
+        ctx, m.getPartialQuadratureSpace(),
         getStateManager(m, s).thermodynamic_forces, m.b.thermodynamic_forces, n,
         m.b.hypothesis);
-  }  // end of getThermodynamicForce
-
-  PartialQuadratureFunction getThermodynamicForce(
-      Material &m, const std::string_view n, const Material::StateSelection s) {
-    auto ctx = Context{};
-    auto or_die = ctx.getFatalFailureHandler();
-    return buildPartialQuadratureFunction(
-               ctx, m.getPartialQuadratureSpacePointer(),
-               getStateManager(m, s).thermodynamic_forces,
-               m.b.thermodynamic_forces, n, m.b.hypothesis) |
-           or_die;
-  }  // end of getThermodynamicForce
-
-  ImmutablePartialQuadratureFunctionView getThermodynamicForce(
-      const Material &m,
-      const std::string_view n,
-      const Material::StateSelection s) {
-    auto ctx = Context{};
-    auto or_die = ctx.getFatalFailureHandler();
-    return buildImmutablePartialQuadratureFunctionView(
-               ctx, m.getPartialQuadratureSpacePointer(),
-               getStateManager(m, s).thermodynamic_forces,
-               m.b.thermodynamic_forces, n, m.b.hypothesis) |
-           or_die;
   }  // end of getThermodynamicForce
 
   std::optional<PartialQuadratureFunction> getInternalStateVariable(
@@ -347,7 +299,7 @@ namespace mfem_mgis {
       const std::string_view n,
       const Material::StateSelection s) noexcept {
     return buildPartialQuadratureFunction(
-        ctx, m.getPartialQuadratureSpacePointer(),
+        ctx, m.getPartialQuadratureSpace(),
         getStateManager(m, s).internal_state_variables, m.b.isvs, n,
         m.b.hypothesis);
   }  // end of getInternalStateVariable
@@ -358,104 +310,99 @@ namespace mfem_mgis {
                            const std::string_view n,
                            const Material::StateSelection s) noexcept {
     return buildImmutablePartialQuadratureFunctionView(
-        ctx, m.getPartialQuadratureSpacePointer(),
+        ctx, m.getPartialQuadratureSpace(),
         getStateManager(m, s).internal_state_variables, m.b.isvs, n,
         m.b.hypothesis);
   }  // end of getInternalStateVariable
 
-  PartialQuadratureFunction getInternalStateVariable(
-      Material &m, const std::string_view n, const Material::StateSelection s) {
-    auto ctx = Context{};
-    auto or_die = ctx.getFatalFailureHandler();
-    return buildPartialQuadratureFunction(
-               ctx, m.getPartialQuadratureSpacePointer(),
-               getStateManager(m, s).internal_state_variables, m.b.isvs, n,
-               m.b.hypothesis) |
-           or_die;
-  }  // end of getInternalStateVariable
-
-  ImmutablePartialQuadratureFunctionView getInternalStateVariable(
-      const Material &m,
-      const std::string_view n,
-      const Material::StateSelection s) {
-    auto ctx = Context{};
-    auto or_die = ctx.getFatalFailureHandler();
-    return buildImmutablePartialQuadratureFunctionView(
-               ctx, m.getPartialQuadratureSpacePointer(),
-               getStateManager(m, s).internal_state_variables, m.b.isvs, n,
-               m.b.hypothesis) |
-           or_die;
-  }  // end of getInternalStateVariable
-
   std::optional<PartialQuadratureFunction> getStoredEnergy(
-      Material &m, const Material::StateSelection s) {
+      Context &ctx, Material &m, const Material::StateSelection s) noexcept {
     const auto &sm = getStateManager(m, s);
     if (!sm.b.computesStoredEnergy) {
-      return {};
+      return ctx.registerErrorMessage(
+          "behaviour does not compute the stored energy");
     }
-    auto ctx = Context{};
-    auto or_die = ctx.getFatalFailureHandler();
     return PartialQuadratureFunction::borrow(
-               ctx, m.getPartialQuadratureSpacePointer(), sm.stored_energies) |
-           or_die;
+        ctx, m.getPartialQuadratureSpace(), sm.stored_energies,
+        {.data_begin = 0, .data_size = 1, .data_stride = 1});
   }  // end of getStoredEnergy
 
   std::optional<ImmutablePartialQuadratureFunctionView> getStoredEnergy(
-      const Material &m, const Material::StateSelection s) {
+      Context &ctx,
+      const Material &m,
+      const Material::StateSelection s) noexcept {
     const auto &sm = getStateManager(m, s);
     if (!sm.b.computesStoredEnergy) {
-      return {};
+      return ctx.registerErrorMessage(
+          "behaviour does not compute the stored energy");
     }
     return ImmutablePartialQuadratureFunctionView(
-        m.getPartialQuadratureSpacePointer(), sm.stored_energies, 0, 1);
+        m.getPartialQuadratureSpace(), sm.stored_energies,
+        {.data_begin = 0, .data_size = 1, .data_stride = 1});
   }  // end of getStoredEnergy
 
   std::optional<PartialQuadratureFunction> getDissipatedEnergy(
-      Material &m, const Material::StateSelection s) {
+      Context &ctx, Material &m, const Material::StateSelection s) noexcept {
     const auto &sm = getStateManager(m, s);
     if (!sm.b.computesDissipatedEnergy) {
-      return {};
+      return ctx.registerErrorMessage(
+          "behaviour does not compute the dissipated energy");
     }
-    auto ctx = Context{};
-    auto or_die = ctx.getFatalFailureHandler();
     return PartialQuadratureFunction::borrow(
-               ctx, m.getPartialQuadratureSpacePointer(),
-               sm.dissipated_energies) |
-           or_die;
+        ctx, m.getPartialQuadratureSpace(), sm.dissipated_energies,
+        {.data_begin = 0, .data_size = 1, .data_stride = 1});
   }  // end of getDissipatedEnergy
 
   std::optional<ImmutablePartialQuadratureFunctionView> getDissipatedEnergy(
-      const Material &m, const Material::StateSelection s) {
+      Context &ctx,
+      const Material &m,
+      const Material::StateSelection s) noexcept {
     const auto &sm = getStateManager(m, s);
     if (!sm.b.computesDissipatedEnergy) {
-      return {};
+      return ctx.registerErrorMessage(
+          "behaviour does not compute the dissipated energy");
     }
     return ImmutablePartialQuadratureFunctionView(
-        m.getPartialQuadratureSpacePointer(), sm.dissipated_energies, 0, 1);
+        m.getPartialQuadratureSpace(), sm.dissipated_energies,
+        {.data_begin = 0, .data_size = 1, .data_stride = 1});
   }  // end of getDissipatedEnergy
 
-  real computeStoredEnergy(const AbstractBehaviourIntegrator &bi,
-                           const Material::StateSelection s) {
-    if (!bi.hasMaterial()) {
-      raise("computeStoredEnergy: behaviour integrator has no material");
+  std::optional<real> computeStoredEnergy(
+      Context &ctx,
+      const AbstractBehaviourIntegrator &bi,
+      const Material::StateSelection s) noexcept {
+    const auto om = bi.getMaterial(ctx);
+    if (isInvalid(om)) {
+      return {};
     }
-    const auto e = getStoredEnergy(bi.getMaterial(), s);
-    if (e.has_value()) {
-      return computeIntegral<real>(bi, *e);
+    if (!om->b.computesStoredEnergy) {
+      return ctx.registerErrorMessage(
+          "behaviour does not compute the stored energy");
     }
-    return {};
-  }
+    const auto oe = getStoredEnergy(ctx, *om, s);
+    if (isInvalid(oe)) {
+      return {};
+    }
+    return computeIntegral<real>(bi, *oe);
+  }  // end of computeStoredEnergy
 
-  real computeDissipatedEnergy(const AbstractBehaviourIntegrator &bi,
-                               const Material::StateSelection s) {
-    if (!bi.hasMaterial()) {
-      raise("computeDissipatedEnergy: behaviour integrator has no material");
+  std::optional<real> computeDissipatedEnergy(
+      Context &ctx,
+      const AbstractBehaviourIntegrator &bi,
+      const Material::StateSelection s) noexcept {
+    const auto om = bi.getMaterial(ctx);
+    if (isInvalid(om)) {
+      return {};
     }
-    const auto e = getDissipatedEnergy(bi.getMaterial(), s);
-    if (e.has_value()) {
-      return computeIntegral<real>(bi, *e);
+    if (!om->b.computesDissipatedEnergy) {
+      return ctx.registerErrorMessage(
+          "behaviour does not compute the dissipated energy");
     }
-    return {};
-  }
+    const auto oe = getDissipatedEnergy(ctx, *om, s);
+    if (isInvalid(oe)) {
+      return {};
+    }
+    return computeIntegral<real>(bi, *oe);
+  }  // end of computeDissipatedEnergy
 
 }  // end of namespace mfem_mgis

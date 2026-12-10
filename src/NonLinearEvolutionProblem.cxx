@@ -1,6 +1,6 @@
 /*!
  * \file   src/NonLinearEvolutionProblem.cxx
- * \brief
+ * \brief  This file implements the `NonLinearEvolutionProblem` class
  * \author Thomas Helfer
  * \date   23/03/2021
  */
@@ -44,16 +44,15 @@ namespace mfem_mgis {
             .add(NonLinearEvolutionProblem::getParametersList())
             .add<std::string>(NonLinearEvolutionProblem::HypothesisParameter,
                               {.required = true});
+    validator.validate(ctx, p) | or_raise;
     //
     const auto h = mgis::behaviour::fromString(get<std::string>(
         throwing, p, NonLinearEvolutionProblem::HypothesisParameter));
-    const auto fed =
-        make_shared<FiniteElementDiscretization>(
-            ctx, extract(throwing, p,
-                         FiniteElementDiscretization::getParametersList())) |
-        or_raise;
+    auto fed = FiniteElementDiscretization(
+        ctx,
+        extract(throwing, p, FiniteElementDiscretization::getParametersList()));
     //
-    if (fed->describesAParallelComputation()) {
+    if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
       using ParallelImplementation =
           NonLinearEvolutionProblemImplementation<true>;
@@ -83,21 +82,22 @@ namespace mfem_mgis {
                                                        const Parameters& p)
       : NonLinearEvolutionProblem(
             ctx,
-            std::make_shared<FiniteElementDiscretization>(
+            FiniteElementDiscretization(
                 ctx,
                 m,
                 extract(throwing,
                         p,
                         FiniteElementDiscretization::getParametersList())),
             h,
-            p) {}  // end of NonLinearEvolutionProblem
+            remove(p, FiniteElementDiscretization::getParametersList())) {
+  }  // end of NonLinearEvolutionProblem
 
   NonLinearEvolutionProblem::NonLinearEvolutionProblem(Context& ctx,
                                                        MeshDiscretization& m,
                                                        const Parameters& p)
       : NonLinearEvolutionProblem(
             ctx,
-            std::make_shared<FiniteElementDiscretization>(
+            FiniteElementDiscretization(
                 ctx,
                 m,
                 extract(throwing,
@@ -110,9 +110,7 @@ namespace mfem_mgis {
   }  // end of NonLinearEvolutionProblem
 
   NonLinearEvolutionProblem::NonLinearEvolutionProblem(
-      Context& ctx,
-      std::shared_ptr<FiniteElementDiscretization> fed,
-      const Parameters& p)
+      Context& ctx, const FiniteElementDiscretization& fed, const Parameters& p)
       : NonLinearEvolutionProblem(
             ctx,
             fed,
@@ -123,7 +121,7 @@ namespace mfem_mgis {
 
   NonLinearEvolutionProblem::NonLinearEvolutionProblem(
       Context& ctx,
-      std::shared_ptr<FiniteElementDiscretization> fed,
+      const FiniteElementDiscretization& fed,
       const Hypothesis h,
       const Parameters& p) {
     checkParameters(throwing, p,
@@ -135,7 +133,7 @@ namespace mfem_mgis {
     }
     using SequentialImplementation =
         NonLinearEvolutionProblemImplementation<false>;
-    if (fed->describesAParallelComputation()) {
+    if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
       using ParallelImplementation =
           NonLinearEvolutionProblemImplementation<true>;
@@ -150,39 +148,10 @@ namespace mfem_mgis {
     }
   }  // end of NonLinearEvolutionProblem
 
-  FiniteElementDiscretization&
-  NonLinearEvolutionProblem::getFiniteElementDiscretization() noexcept {
-    return this->pimpl->getFiniteElementDiscretization();
-  }  // end of getFiniteElementDiscretization
-
-  const FiniteElementDiscretization&
+  FiniteElementDiscretization
   NonLinearEvolutionProblem::getFiniteElementDiscretization() const noexcept {
     return this->pimpl->getFiniteElementDiscretization();
   }  // end of getFiniteElementDiscretization
-
-  std::shared_ptr<FiniteElementDiscretization>
-  NonLinearEvolutionProblem::getFiniteElementDiscretizationPointer() noexcept {
-    return this->pimpl->getFiniteElementDiscretizationPointer();
-  }  // end of getFiniteElementDiscretizationPointer
-
-  mfem::Vector&
-  NonLinearEvolutionProblem::getUnknownsAtBeginningOfTheTimeStep() {
-    return this->pimpl->getUnknownsAtBeginningOfTheTimeStep();
-  }  // end of getUnknownsAtBeginningOfTheTimeStep
-
-  const mfem::Vector&
-  NonLinearEvolutionProblem::getUnknownsAtBeginningOfTheTimeStep() const {
-    return this->pimpl->getUnknownsAtBeginningOfTheTimeStep();
-  }  // end of getUnknownsAtBeginningOfTheTimeStep
-
-  mfem::Vector& NonLinearEvolutionProblem::getUnknownsAtEndOfTheTimeStep() {
-    return this->pimpl->getUnknownsAtEndOfTheTimeStep();
-  }  // end of getUnknownsAtEndOfTheTimeStep
-
-  const mfem::Vector& NonLinearEvolutionProblem::getUnknownsAtEndOfTheTimeStep()
-      const {
-    return this->pimpl->getUnknownsAtEndOfTheTimeStep();
-  }  // end of getUnknownsAtEndOfTheTimeStep
 
   mfem::Vector& NonLinearEvolutionProblem::getUnknowns(
       const TimeStepStage ts) noexcept {
@@ -199,14 +168,9 @@ namespace mfem_mgis {
     return this->pimpl->setSolverParameters(ctx, params);
   }  // end of setSolverParameters
 
-  void NonLinearEvolutionProblem::setSolverParameters(
-      const Parameters& params) {
-    this->pimpl->setSolverParameters(params);
-  }  // end of setSolverParameters
-
-  AbstractNonLinearSolver& NonLinearEvolutionProblem::getSolver() noexcept{
+  AbstractNonLinearSolver& NonLinearEvolutionProblem::getSolver() noexcept {
     return this->pimpl->getSolver();
-  }
+  }  // end of getSolver
 
   bool NonLinearEvolutionProblem::setLinearSolver(
       Context& ctx, LinearSolverHandler s) noexcept {
@@ -222,11 +186,6 @@ namespace mfem_mgis {
   bool NonLinearEvolutionProblem::setLinearSolver(
       Context& ctx, std::string_view n, const Parameters& params) noexcept {
     return this->pimpl->setLinearSolver(ctx, n, params);
-  }  // end of setLinearSolver
-
-  void NonLinearEvolutionProblem::setLinearSolver(std::string_view n,
-                                                  const Parameters& params) {
-    this->pimpl->setLinearSolver(n, params);
   }  // end of setLinearSolver
 
   void NonLinearEvolutionProblem::setPredictionPolicy(
@@ -258,12 +217,6 @@ namespace mfem_mgis {
     return this->pimpl->solve(ctx, t, dt);
   }  // end of solve
 
-  NonLinearResolutionOutput NonLinearEvolutionProblem::solve(const real t,
-                                                             const real dt) {
-    this->setup(t, dt);
-    return this->pimpl->solve(t, dt);
-  }  // end of solve
-
   bool NonLinearEvolutionProblem::integrate(const mfem::Vector& U,
                                             const IntegrationType it,
                                             const std::optional<real> odt) {
@@ -291,16 +244,6 @@ namespace mfem_mgis {
     return this->pimpl->setBoundariesNames(ctx, ids);
   }  // end of setBoundariesNames
 
-  void NonLinearEvolutionProblem::setMaterialsNames(
-      const std::map<size_type, std::string>& ids) {
-    this->pimpl->setMaterialsNames(ids);
-  }
-
-  void NonLinearEvolutionProblem::setBoundariesNames(
-      const std::map<size_type, std::string>& ids) {
-    this->pimpl->setBoundariesNames(ids);
-  }
-
   std::optional<size_type> NonLinearEvolutionProblem::getMaterialIdentifier(
       Context& ctx, const Parameter& m) const noexcept {
     return this->pimpl->getMaterialIdentifier(ctx, m);
@@ -323,35 +266,10 @@ namespace mfem_mgis {
     return this->pimpl->getBoundariesIdentifiers(ctx, b);
   }
 
-  size_type NonLinearEvolutionProblem::getMaterialIdentifier(
-      const Parameter& p) const {
-    return this->pimpl->getMaterialIdentifier(p);
-  }  // end of getMaterialIdentifier
-
-  size_type NonLinearEvolutionProblem::getBoundaryIdentifier(
-      const Parameter& p) const {
-    return this->pimpl->getBoundaryIdentifier(p);
-  }  // end of getBoundariesIdentifier
-
-  std::vector<size_type> NonLinearEvolutionProblem::getMaterialsIdentifiers(
-      const Parameter& p) const {
-    return this->pimpl->getMaterialsIdentifiers(p);
-  }  // end of getMaterialsIdentifiers
-
-  std::vector<size_type> NonLinearEvolutionProblem::getBoundariesIdentifiers(
-      const Parameter& p) const {
-    return this->pimpl->getBoundariesIdentifiers(p);
-  }  // end of getBoundariesIdentifiers
-
   std::vector<size_type>
   NonLinearEvolutionProblem::getAssignedMaterialsIdentifiers() const noexcept {
     return this->pimpl->getAssignedMaterialsIdentifiers();
   }  // end of getAssignedMaterialsIdentifiers
-
-  void NonLinearEvolutionProblem::addBoundaryCondition(
-      std::unique_ptr<AbstractBoundaryCondition> f) {
-    this->pimpl->addBoundaryCondition(std::move(f));
-  }  // end of addBoundaryCondition
 
   bool NonLinearEvolutionProblem::addBoundaryCondition(
       Context& ctx, std::unique_ptr<AbstractBoundaryCondition> f) noexcept {
@@ -364,20 +282,20 @@ namespace mfem_mgis {
     return this->pimpl->addBoundaryCondition(ctx, std::move(bc));
   }  // end of NonLinearEvolutionProblem::addBoundaryCondition
 
-  void NonLinearEvolutionProblem::addBoundaryCondition(
-      std::unique_ptr<AbstractDirichletBoundaryCondition> bc) {
-    this->pimpl->addBoundaryCondition(std::move(bc));
-  }  // end of NonLinearEvolutionProblem::addBoundaryCondition
-
-  void NonLinearEvolutionProblem::addUniformDirichletBoundaryCondition(
-      const Parameters& params) {
-    this->addBoundaryCondition(
-        std::make_unique<UniformDirichletBoundaryCondition>(*this, params));
+  bool NonLinearEvolutionProblem::addUniformDirichletBoundaryCondition(
+      Context& ctx, const Parameters& params) noexcept {
+    auto ptr =
+        make_unique<UniformDirichletBoundaryCondition>(ctx, *this, params);
+    if (isInvalid(ptr)) {
+      return false;
+    }
+    return this->addBoundaryCondition(ctx, std::move(ptr));
   }  // end of addUniformBoundaryCondition
 
-  void NonLinearEvolutionProblem::addPostProcessing(
-      const std::function<void(const real, const real)>& p) {
-    this->pimpl->addPostProcessing(p);
+  bool NonLinearEvolutionProblem::addPostProcessing(
+      Context& ctx,
+      const std::function<void(const real, const real)>& p) noexcept {
+    return this->pimpl->addPostProcessing(ctx, p);
   }  // end of addPostProcessing
 
   bool NonLinearEvolutionProblem::addPostProcessing(
@@ -385,21 +303,15 @@ namespace mfem_mgis {
     return this->pimpl->addPostProcessing(ctx, n, p);
   }  // end of addPostProcessing
 
-  void NonLinearEvolutionProblem::addPostProcessing(std::string_view n,
-                                                    const Parameters& p) {
-    this->pimpl->addPostProcessing(n, p);
-  }  // end of addPostProcessing
-
   bool NonLinearEvolutionProblem::executeInitialPostProcessings(
       Context& ctx, const real t) noexcept {
     return this->pimpl->executeInitialPostProcessings(ctx, t);
   }  // end of executeInitialPostProcessings
 
-  void NonLinearEvolutionProblem::executePostProcessings(Context& ctx,
-                                                         const real t,
-                                                         const real dt) {
-    this->pimpl->executePostProcessings(ctx, t, dt);
-  }
+  bool NonLinearEvolutionProblem::executePostProcessings(
+      Context& ctx, const real t, const real dt) noexcept {
+    return this->pimpl->executePostProcessings(ctx, t, dt);
+  }  // end of executePostProcessings
 
   std::optional<std::map<size_type, size_type>>
   NonLinearEvolutionProblem::addBehaviourIntegrator(
@@ -420,14 +332,6 @@ namespace mfem_mgis {
       const std::string& b,
       const Parameters& params) noexcept {
     return this->pimpl->addBehaviourIntegrator(ctx, n, m, l, b, params);
-  }  // end of addBehaviourIntegrator
-
-  std::map<size_type, size_type>
-  NonLinearEvolutionProblem::addBehaviourIntegrator(const std::string& n,
-                                                    const Parameter& m,
-                                                    const std::string& l,
-                                                    const std::string& b) {
-    return this->pimpl->addBehaviourIntegrator(n, m, l, b);
   }  // end of addBehaviourIntegrator
 
   OptionalReference<const Material> NonLinearEvolutionProblem::getMaterial(
@@ -459,41 +363,26 @@ namespace mfem_mgis {
     return this->pimpl->getBehaviourIntegrator(ctx, m, b);
   }  // end of getBehaviourIntegrator
 
-  const Material& NonLinearEvolutionProblem::getMaterial(
-      const Parameter& m) const {
-    return this->pimpl->getMaterial(m);
-  }  // end of getMaterial
-
-  Material& NonLinearEvolutionProblem::getMaterial(const Parameter& m) {
-    return this->pimpl->getMaterial(m);
-  }  // end of getMaterial
-
-  const AbstractBehaviourIntegrator&
-  NonLinearEvolutionProblem::getBehaviourIntegrator(const size_type m) const {
-    return this->pimpl->getBehaviourIntegrator(m);
-  }  // end of getBehaviourIntegrator
-
-  AbstractBehaviourIntegrator&
-  NonLinearEvolutionProblem::getBehaviourIntegrator(const size_type m) {
-    return this->pimpl->getBehaviourIntegrator(m);
-  }  // end of getBehaviourIntegrator
-
-  void NonLinearEvolutionProblem::update() {
-    this->pimpl->update();
+  bool NonLinearEvolutionProblem::update(Context& ctx) noexcept {
+    return this->pimpl->update(ctx);
   }  // end of update
 
-  void NonLinearEvolutionProblem::revert() {
-    this->pimpl->revert();
+  bool NonLinearEvolutionProblem::revert(Context& ctx) noexcept {
+    return this->pimpl->revert(ctx);
   }  // end of revert
 
   bool NonLinearEvolutionProblem::setup(Context& ctx,
                                         const real t,
                                         const real dt) noexcept {
-    return this->pimpl->setup(ctx, t, dt);
-  }  // end of setup
-
-  void NonLinearEvolutionProblem::setup(const real t, const real dt) {
-    this->pimpl->setup(t, dt);
+    const auto& fed = this->getFiniteElementDiscretization();
+    if (fed.describesAParallelComputation()) {
+#ifdef MFEM_USE_MPI
+      return this->getImplementation<true>().setup(ctx, t, dt);
+#else
+      reportUnsupportedParallelComputations();
+#endif /* MFEM_USE_MPI */
+    }
+    return this->getImplementation<false>().setup(ctx, t, dt);
   }  // end of setup
 
   template <bool parallel>
@@ -502,7 +391,7 @@ namespace mfem_mgis {
     auto* const pi =
         dynamic_cast<NonLinearEvolutionProblemImplementation<parallel>*>(p);
     if (pi == nullptr) {
-      raise(
+      abort(
           "NonLinearEvolutionProblem::getImplementation: "
           "invalid call");
     }
@@ -511,12 +400,13 @@ namespace mfem_mgis {
 
   template <bool parallel>
   static const NonLinearEvolutionProblemImplementation<parallel>&
-  getImplementationInternal(const AbstractNonLinearEvolutionProblem* const p) {
+  getImplementationInternal(
+      const AbstractNonLinearEvolutionProblem* const p) noexcept {
     const auto* const pi =
         dynamic_cast<const NonLinearEvolutionProblemImplementation<parallel>*>(
             p);
     if (pi == nullptr) {
-      raise(
+      abort(
           "NonLinearEvolutionProblem::getImplementation: "
           "invalid call");
     }
@@ -525,37 +415,33 @@ namespace mfem_mgis {
 
   template <>
   const NonLinearEvolutionProblemImplementation<true>&
-  NonLinearEvolutionProblem::getImplementation() const {
+  NonLinearEvolutionProblem::getImplementation() const noexcept {
 #ifdef MFEM_USE_MPI
     return getImplementationInternal<true>(this->pimpl.get());
 #else  /* MFEM_USE_MPI */
-    raise(
-        "NonLinearEvolutionProblem::getImplementation: "
-        "invalid call");
+    reportUnsupportedParallelComputations();
 #endif /* MFEM_USE_MPI */
   }    // end of getImplementation
 
   template <>
   NonLinearEvolutionProblemImplementation<true>&
-  NonLinearEvolutionProblem::getImplementation() {
+  NonLinearEvolutionProblem::getImplementation() noexcept {
 #ifdef MFEM_USE_MPI
     return getImplementationInternal<true>(this->pimpl.get());
 #else  /* MFEM_USE_MPI */
-    raise(
-        "NonLinearEvolutionProblem::getImplementation: "
-        "invalid call");
+    reportUnsupportedParallelComputations();
 #endif /* MFEM_USE_MPI */
   }    // end of getImplementation
 
   template <>
   const NonLinearEvolutionProblemImplementation<false>&
-  NonLinearEvolutionProblem::getImplementation() const {
+  NonLinearEvolutionProblem::getImplementation() const noexcept {
     return getImplementationInternal<false>(this->pimpl.get());
   }
 
   template <>
   NonLinearEvolutionProblemImplementation<false>&
-  NonLinearEvolutionProblem::getImplementation() {
+  NonLinearEvolutionProblem::getImplementation() noexcept {
     return getImplementationInternal<false>(this->pimpl.get());
   }
 
@@ -563,7 +449,7 @@ namespace mfem_mgis {
 
   std::vector<std::pair<size_type, size_type>> buildFacesDescription(
       NonLinearEvolutionProblem& p, const size_type bid) {
-    auto& fed = p.getFiniteElementDiscretization();
+    auto fed = p.getFiniteElementDiscretization();
     if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
       return buildFacesDescription(p.getImplementation<true>(), bid);
@@ -577,7 +463,7 @@ namespace mfem_mgis {
   std::vector<std::pair<size_type, std::vector<std::vector<size_type>>>>
   getElementsDegreesOfFreedomOnBoundary(NonLinearEvolutionProblem& p,
                                         const size_type bid) {
-    auto& fed = p.getFiniteElementDiscretization();
+    auto fed = p.getFiniteElementDiscretization();
     if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
       return getElementsDegreesOfFreedomOnBoundary(p.getImplementation<true>(),
@@ -590,24 +476,24 @@ namespace mfem_mgis {
                                                  bid);
   }  // end of getElementsDegreesOfFreedomOnBoundary
 
-  void computeResultantForceOnBoundary(
+  bool computeResultantForceOnBoundary(
+      Context& ctx,
       mfem::Vector& F,
       NonLinearEvolutionProblem& p,
       const std::vector<
-          std::pair<size_type, std::vector<std::vector<size_type>>>>&
-          elts_dofs) {
-    auto& fed = p.getFiniteElementDiscretization();
+          std::pair<size_type, std::vector<std::vector<size_type>>>>& elts_dofs,
+      const BehaviourIntegratorsSelection& selection) noexcept {
+    auto fed = p.getFiniteElementDiscretization();
     if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
-      computeResultantForceOnBoundary(F, p.getImplementation<true>(),
-                                      elts_dofs);
+      return computeResultantForceOnBoundary(
+          ctx, F, p.getImplementation<true>(), elts_dofs, selection);
 #else
       reportUnsupportedParallelComputations();
 #endif
-    } else {
-      computeResultantForceOnBoundary(F, p.getImplementation<false>(),
-                                      elts_dofs);
     }
+    return computeResultantForceOnBoundary(ctx, F, p.getImplementation<false>(),
+                                           elts_dofs, selection);
   }  // end of computeResultantForceOnBoundary
 
   [[nodiscard]] static std::optional<bool>
@@ -920,7 +806,7 @@ namespace mfem_mgis {
         if (isInvalid(obi)) {
           return false;
         }
-        for (auto n2 = size_type{}; n2 != *onbis; ++n2) {
+        for (auto n2 = size_type{}; n2 != *onbis2; ++n2) {
           const auto obi2 = provider.getBehaviourIntegrator(ctx, m, n2);
           if (isInvalid(obi2)) {
             return false;
@@ -943,6 +829,25 @@ namespace mfem_mgis {
         static_cast<const MeshDiscretization&>(
             provider.getFiniteElementDiscretization())) {
       return ctx.registerErrorMessage("inconsistent meshes");
+    }
+    // quadrature spaces can only be shared by finite element discretizations
+    // built on the same finite element spaces manager (see `areEquivalent`)
+    const auto shared_spaces_manager = [&fed, &provider] {
+      const auto& pfed = provider.getFiniteElementDiscretization();
+      const auto m = fed.getFiniteElementSpacesManager();
+      if (fed.describesAParallelComputation()) {
+#ifdef MFEM_USE_MPI
+        return m.manages(pfed.getFiniteElementSpace<true>());
+#else
+        reportUnsupportedParallelComputations();
+#endif
+      }
+      return m.manages(pfed.getFiniteElementSpace<false>());
+    }();
+    if (!shared_spaces_manager) {
+      return ctx.registerErrorMessage(
+          "the finite element discretizations of both problems shall share the "
+          "same finite element spaces manager");
     }
     if (fed.describesAParallelComputation()) {
       // since meshes are the same, both problems describes a parallel

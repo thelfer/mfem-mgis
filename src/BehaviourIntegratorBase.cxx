@@ -1,14 +1,20 @@
 /*!
  * \file   src/BehaviourIntegratorBase.cxx
- * \brief
+ * \brief  This file implements the `BehaviourIntegratorBase` class
  * \author Thomas Helfer
  * \date   13/10/2020
  */
 
+#include <algorithm>
+#include <cmath>
+#include <tuple>
 #include <utility>
+#include <vector>
 #include "MGIS/Raise.hxx"
 #include "MGIS/Behaviour/Integrate.hxx"
 #include "MGIS/Behaviour/BehaviourDataView.hxx"
+#include "MGIS/Behaviour/Variable.hxx"
+#include "mfem/linalg/operator.hpp"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/MeshDiscretization.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
@@ -17,9 +23,37 @@
 
 namespace mfem_mgis {
 
+  [[nodiscard]] static std::string prependBehaviourDescriptionToErrorMessage(
+      const Behaviour& b, const std::string& e) {
+    return "error while treating behaviour '" + b.behaviour +
+           "' implemented by '" + b.function + "' in library '" + b.library +
+           "': " + e;
+  }  // end of prependBehaviourDescriptionToErrorMessage
+
+  //! \return a textual representation of a list of sizes
+  [[nodiscard]] static std::string convertSizesToString(
+      const std::vector<size_type>& sizes) {
+    auto r = std::string{};
+    for (const auto s : sizes) {
+      r += r.empty() ? "" : ", ";
+      r += std::to_string(s);
+    }
+    return "(" + r + ")";
+  }  // end of convertSizesToString
+
+  //! \return a textual representation of a list of sizes of tangent blocks
+  [[nodiscard]] static std::string convertSizesOfTangentOperatorBlocksToString(
+      const std::vector<std::pair<size_type, size_type>>& sizes) {
+    auto r = std::string{};
+    for (const auto& [s1, s2] : sizes) {
+      r += r.empty() ? "" : ", ";
+      r += std::to_string(s1) + "x" + std::to_string(s2);
+    }
+    return "(" + r + ")";
+  }  // end of convertSizesOfTangentOperatorBlocksToString
+
   BehaviourIntegratorBase::BehaviourIntegratorBase(
-      std::shared_ptr<const PartialQuadratureSpace> s,
-      std::unique_ptr<const Behaviour> b_ptr)
+      const PartialQuadratureSpace& s, std::unique_ptr<const Behaviour> b_ptr)
       : Material(s, std::move(b_ptr)) {
     // The following arrays are storing material properties and external
     // state variables. They can be allocated a single time
@@ -28,33 +62,233 @@ namespace mfem_mgis {
     this->wks.esvs1.resize(getArraySize(this->b.esvs, this->b.hypothesis));
   }  // end of BehaviourIntegratorBase
 
+  void BehaviourIntegratorBase::checkHypothesis(attributes::Throwing,
+                                                const Hypothesis h) const {
+    using namespace mgis::behaviour;
+    if (this->b.hypothesis != h) {
+      const auto h1 = std::string(toString(this->b.hypothesis));
+      const auto h2 = std::string(toString(h));
+      raise(prependBehaviourDescriptionToErrorMessage(
+          this->b, "the behaviour hypothesis (" + h1 + ") does not match the " +
+                       "integrator hypothesis (" + h2 + ")"));
+    }
+  }  // end of BehaviourIntegratorBase::checkHypothesis
+
+  void BehaviourIntegratorBase::checkIfAFiniteStrainBehaviourIsDeclared(
+      attributes::Throwing) const {
+    auto isDeformationGradient = [](const mgis::behaviour::Variable& g) {
+      if (g.name != "DeformationGradient") {
+        return false;
+      }
+      if (g.type != mgis::behaviour::Variable::TENSOR) {
+        return false;
+      }
+      return true;
+    };
+    auto isPK1 = [](const mgis::behaviour::Variable& g) {
+      if (g.name != "FirstPiolaKirchhoffStress") {
+        return false;
+      }
+      if (g.type != mgis::behaviour::Variable::TENSOR) {
+        return false;
+      }
+      return true;
+    };
+    if ((this->b.btype != Behaviour::STANDARDFINITESTRAINBEHAVIOUR) &&
+        (this->b.btype != Behaviour::GENERALBEHAVIOUR)) {
+      this->throwInvalidBehaviourType(
+          throwing,
+          "expected a finite strain behaviour or a general behaviour");
+    }
+    if (this->b.btype == Behaviour::STANDARDFINITESTRAINBEHAVIOUR) {
+      if (this->b.kinematic != Behaviour::FINITESTRAINKINEMATIC_F_CAUCHY) {
+        this->throwInvalidBehaviourKinematic(
+            throwing, "expected a standard finite strain behaviour kinematic");
+      }
+    }
+    if ((this->b.gradients.size() != 1) ||
+        (!isDeformationGradient(this->b.gradients.at(0)))) {
+      this->throwInvalidBehaviourType(
+          throwing,
+          "expected a finite strain behaviour or a general behaviour whose "
+          "only gradient is the deformation gradient, a non symmetric "
+          "tensor");
+    }
+    if ((this->b.thermodynamic_forces.size() != 1) ||
+        (!isPK1(this->b.thermodynamic_forces.at(0)))) {
+      this->throwInvalidBehaviourType(
+          throwing,
+          "expected a finite strain behaviour or a general behaviour whose "
+          "only thermodynamic force is the first Piola-Kirchhoff stress, a non "
+          "symmetric tensor");
+    }
+    if ((this->b.to_blocks.size() != 1) ||
+        (!isPK1(this->b.to_blocks.at(0).first)) ||
+        (!isDeformationGradient(this->b.to_blocks.at(0).second))) {
+      this->throwInvalidBehaviourType(
+          throwing,
+          "expected a finite strain behaviour or a general behaviour whose "
+          "only tangent operator block is the derivative of the first "
+          "Piola-Kirchhoff stress with respect to the deformation gradient, "
+          "both being non symmetric tensors");
+    }
+  }  // end of checkIfAFiniteStrainBehaviourIsDeclared
+
+  void BehaviourIntegratorBase::checkBehaviourVariablesSizes(
+      attributes::Throwing,
+      const CheckBehaviourVariablesSizesArguments& args) const {
+    const auto h = this->b.hypothesis;
+    auto get_size = [h](const mgis::behaviour::Variable& v) {
+      return static_cast<size_type>(getVariableSize(v, h));
+    };
+    auto gsizes = std::vector<size_type>{};
+    for (const auto& g : this->b.gradients) {
+      gsizes.push_back(get_size(g));
+    }
+    if (gsizes != args.gradients_sizes) {
+      this->throwInvalidBehaviourType(
+          throwing, "the sizes of the gradients " +
+                        convertSizesToString(gsizes) +
+                        " do not match the expected ones " +
+                        convertSizesToString(args.gradients_sizes));
+    }
+    auto fsizes = std::vector<size_type>{};
+    for (const auto& f : this->b.thermodynamic_forces) {
+      fsizes.push_back(get_size(f));
+    }
+    if (fsizes != args.thermodynamic_forces_sizes) {
+      this->throwInvalidBehaviourType(
+          throwing, "the sizes of the thermodynamic forces " +
+                        convertSizesToString(fsizes) +
+                        " do not match the expected ones " +
+                        convertSizesToString(args.thermodynamic_forces_sizes));
+    }
+    auto bsizes = std::vector<std::pair<size_type, size_type>>{};
+    for (const auto& [v1, v2] : this->b.to_blocks) {
+      bsizes.emplace_back(get_size(v1), get_size(v2));
+    }
+    if (bsizes != args.tangent_operator_blocks_sizes) {
+      this->throwInvalidBehaviourType(
+          throwing, "the sizes of the tangent operator blocks " +
+                        convertSizesOfTangentOperatorBlocksToString(bsizes) +
+                        " do not match the expected ones " +
+                        convertSizesOfTangentOperatorBlocksToString(
+                            args.tangent_operator_blocks_sizes));
+    }
+  }  // end of checkBehaviourVariablesSizes
+
+  void BehaviourIntegratorBase::checkBehaviourSymmetry(
+      attributes::Throwing, const Behaviour::Symmetry s) const {
+    if (this->b.symmetry != s) {
+      if (s == Behaviour::ORTHOTROPIC) {
+        this->throwInvalidBehaviourSymmetry(
+            throwing, "expected an orthotropic behaviour");
+      } else {
+        this->throwInvalidBehaviourSymmetry(  //
+            throwing, "expected an isotropic behaviour");
+      }
+    }
+  }  // end of checkBehaviourSymmetry
+
+  void BehaviourIntegratorBase::throwInvalidBehaviourType(
+      attributes::Throwing, const std::string& e) const {
+    auto msg = std::string{"invalid behaviour type"};
+    if (!e.empty()) {
+      msg += ", " + e;
+    }
+    raise(prependBehaviourDescriptionToErrorMessage(this->b, msg));
+  }  // end of throwInvalidBehaviourType
+
+  void BehaviourIntegratorBase::throwInvalidBehaviourSymmetry(
+      attributes::Throwing, const std::string& e) const {
+    auto msg = std::string{"invalid behaviour symmetry"};
+    if (!e.empty()) {
+      msg += ", " + e;
+    }
+    raise(prependBehaviourDescriptionToErrorMessage(this->b, msg));
+  }  // end of throwInvalidBehaviourSymmetry
+
+  void BehaviourIntegratorBase::throwInvalidBehaviourKinematic(
+      attributes::Throwing, const std::string& e) const {
+    auto msg = std::string{"invalid behaviour kinematic"};
+    if (!e.empty()) {
+      msg += ", " + e;
+    }
+    raise(prependBehaviourDescriptionToErrorMessage(this->b, msg));
+  }  // end of throwInvalidBehaviourKinematic
+
   static bool checkQuadratureFunctionEvaluator(
       Context& ctx,
       const AbstractBehaviourIntegrator& b,
       const AbstractQPEvaluator& e) {
     const auto& bqspace = b.getPartialQuadratureSpace();
-    const auto& eqspace = *(e.getPartialQuadratureSpacePointer());
-    const auto& bfed = bqspace.getFiniteElementDiscretization();
-    const auto& efed = eqspace.getFiniteElementDiscretization();
-    if (static_cast<const MeshDiscretization&>(bfed) !=
-        static_cast<const MeshDiscretization&>(efed)) {
+    const auto& eqspace = e.getPartialQuadratureSpace();
+    const auto& mesh = bqspace.getMeshDiscretization();
+    if (mesh != eqspace.getMeshDiscretization()) {
       return ctx.registerErrorMessage(
-          "partial quadrature function evaluator is not defined on the mesh of "
-          "the behaviour integrator");
+          "partial quadrature evaluator is not defined on the mesh of the "
+          "behaviour integrator");
     }
-    if (bqspace.getId() != eqspace.getId()) {
+    if (bqspace.getLocation() != eqspace.getLocation()) {
       return ctx.registerErrorMessage(
-          "partial quadrature function is not defined on the same material as "
-          "the behaviour integrator");
+          "partial quadrature evaluator is not defined on the location of the "
+          "behaviour integrator");
     }
-    if (bqspace.getNumberOfIntegrationPoints() !=
-        eqspace.getNumberOfIntegrationPoints()) {
-      return ctx.registerErrorMessage(
-          "the partial quadrature space of the partial quadrature function "
-          "does not have the same number of quadrature points than the partial "
-          "quadrature space of the the behaviour integrator");
+    if (bqspace == eqspace) {
+      return true;
     }
-    return true;
+    const auto& fed = bqspace.getFiniteElementDiscretization();
+    const auto& fespaces_manager = fed.getFiniteElementSpacesManager();
+    // the values of the evaluator are passed as is to the behaviour
+    // integrator, so both spaces must have the same quadrature points
+    const auto check_quadrature_points = [&ctx, &bqspace, &eqspace]() -> bool {
+      const auto oeq = areMappable(ctx, bqspace, eqspace);
+      if (isInvalid(oeq)) {
+        return false;
+      }
+      if (!(*oeq)) {
+        return ctx.registerErrorMessage("unmatched quadrature points");
+      }
+      return true;
+    };
+    if (mesh.describesAParallelComputation()) {
+#ifdef MFEM_USE_MPI
+      const auto ofes = eqspace.getFiniteElementSpace<true>(ctx);
+      if (isInvalid(ofes)) {
+        return false;
+      }
+      if (!(fespaces_manager.manages(*ofes))) {
+        return ctx.registerErrorMessage("unmatched finite element spaces");
+      }
+      const auto omb = bqspace.getMesh<true>(ctx);
+      const auto ome = eqspace.getMesh<true>(ctx);
+      if (!areValid(omb, ome)) {
+        return false;
+      }
+      if (&(*omb) != &(*ome)) {
+        return ctx.registerErrorMessage("unmatched meshes");
+      }
+      return check_quadrature_points();
+#else  /* MFEM_USE_MPI */
+      reportUnsupportedParallelComputations();
+#endif /* MFEM_USE_MPI */
+    }
+    const auto ofes = eqspace.getFiniteElementSpace<false>(ctx);
+    if (isInvalid(ofes)) {
+      return false;
+    }
+    if (!(fespaces_manager.manages(*ofes))) {
+      return ctx.registerErrorMessage("unmatched finite element spaces");
+    }
+    const auto omb = bqspace.getMesh<false>(ctx);
+    const auto ome = eqspace.getMesh<false>(ctx);
+    if (!areValid(omb, ome)) {
+      return false;
+    }
+    if (&(*omb) != &(*ome)) {
+      return ctx.registerErrorMessage("unmatched meshes");
+    }
+    return check_quadrature_points();
   }  // end of checkQuadratureFunctionEvaluator
 
   bool BehaviourIntegratorBase::setMaterialProperty(
@@ -148,27 +382,9 @@ namespace mfem_mgis {
     return true;
   }  // end of setExternalStateVariable
 
-  void BehaviourIntegratorBase::throwInvalidBehaviourType(
-      const char* const mn, const char* const m) const {
-    auto msg = std::string(mn) + ": invalid behaviour type";
-    if (m != nullptr) {
-      msg += "(" + std::string(m) + ')';
-    }
-    raise(msg);
-  }  // end of throwInvalidBehaviourType
-
-  void BehaviourIntegratorBase::throwInvalidBehaviourKinematic(
-      const char* const mn, const char* const m) const {
-    auto msg = std::string(mn) + ": invalid behaviour type";
-    if (m != nullptr) {
-      msg += "(" + std::string(m) + ')';
-    }
-    raise(msg);
-  }  // end of throwInvalidBehaviourType
-
   const PartialQuadratureSpace&
   BehaviourIntegratorBase::getPartialQuadratureSpace() const noexcept {
-    return this->getMaterial().getPartialQuadratureSpace();
+    return static_cast<const Material*>(this)->getPartialQuadratureSpace();
   }  // end of getPartialQuadratureSpace
 
   real BehaviourIntegratorBase::getTimeIncrement() const noexcept {
@@ -189,14 +405,6 @@ namespace mfem_mgis {
   OptionalReference<const Material> BehaviourIntegratorBase::getMaterial(
       Context&) const noexcept {
     return OptionalReference<const Material>{this};
-  }  // end of getMaterial
-
-  Material& BehaviourIntegratorBase::getMaterial() {
-    return *this;
-  }  // end of getMaterial
-
-  const Material& BehaviourIntegratorBase::getMaterial() const {
-    return *this;
   }  // end of getMaterial
 
   bool BehaviourIntegratorBase::setup(Context& ctx,
@@ -368,7 +576,7 @@ namespace mfem_mgis {
       }
     }
     /*
-     * \brief uniform values are treated immediatly. For spatially variable
+     * \brief uniform values are treated immediately. For spatially variable
      * fields, we return the information needed to evaluate them
      */
     // This lambda function builds an *evaluator*. Its role is to fill up
@@ -382,9 +590,10 @@ namespace mfem_mgis {
             const std::vector<mgis::behaviour::Variable>& ds)
         -> std::optional<
             std::vector<std::tuple<size_type, size_type, const real*>>> {
-      const auto h = this->getMaterial().b.hypothesis;
-      raise_if(v.size() != mgis::behaviour::getArraySize(ds, h),
-               "integrate: ill allocated memory");
+      const auto h = this->b.hypothesis;
+      if (v.size() != mgis::behaviour::getArraySize(ds, h)) {
+        return ctx.registerErrorMessage("integrate: ill allocated memory");
+      }
       // evaluators
       auto evs = std::vector<std::tuple<size_type, size_type, const real*>>{};
       auto i = mgis::size_type{};
@@ -415,7 +624,7 @@ namespace mfem_mgis {
               std::get<std::span<const real>>(p->second);
           //  here we test if the variable_values is uniform: its size is then
           //  the size of targeted external state variable
-          if (variable_values.size() == v.size()) {
+          if (variable_values.size() == vsize) {
             std::copy(variable_values.begin(), variable_values.end(),
                       v.begin() + i);
           } else {
@@ -451,7 +660,7 @@ namespace mfem_mgis {
           } else if (std::holds_alternative<std::span<real>>(field_value)) {
             const auto& variable_values =
                 std::get<std::span<real>>(field_value);
-            if (variable_values.size() == v.size()) {
+            if (variable_values.size() == vsize) {
               std::copy(variable_values.begin(), variable_values.end(),
                         v.begin() + i);
             } else {
@@ -466,7 +675,7 @@ namespace mfem_mgis {
           } else {
             const auto& variable_values =
                 std::get<std::vector<real>>(field_value);
-            if (variable_values.size() == v.size()) {
+            if (variable_values.size() == vsize) {
               std::copy(variable_values.begin(), variable_values.end(),
                         v.begin() + i);
             } else {
@@ -509,18 +718,6 @@ namespace mfem_mgis {
     this->wks.esvs1_evaluators = *oevaluators;
     return true;
   }  // end of setup
-
-  void BehaviourIntegratorBase::checkHypotheses(const Hypothesis h) const {
-    using namespace mgis::behaviour;
-    if (this->b.hypothesis != h) {
-      const auto h1 = std::string(toString(this->b.hypothesis));
-      const auto h2 = std::string(toString(h));
-      raise(
-          "BehaviourIntegratorBase::checkHypotheses: "
-          "the behaviour hypothesis (" +
-          h1 + ") does not match the integrator hypothesis (" + h2 + ")");
-    }
-  }  // end of BehaviourIntegratorBase::checkHypotheses
 
   bool BehaviourIntegratorBase::performsLocalBehaviourIntegration(
       const size_type ip, const IntegrationType it) {
@@ -634,7 +831,7 @@ namespace mfem_mgis {
   }  // end of revert
 
   void BehaviourIntegratorBase::update() {
-    mgis::behaviour::update(*this);
+    mgis::behaviour::update(*this, {.zero_tangent_operator_blocks = false});
   }  // end of update
 
   void BehaviourIntegratorBase::setMacroscopicGradients(
@@ -651,6 +848,124 @@ namespace mfem_mgis {
       const noexcept {
     return false;
   }  // end of requiresCurrentSolutionForJacobianAssembly
+
+  bool BehaviourIntegratorBase::canComputeReferenceElementaryResidualNorm()
+      const noexcept {
+    return isValid(this->reference_thermodynamic_force_amplitudes);
+  }  // end of canComputeReferenceElementaryResidualNorm
+
+  bool BehaviourIntegratorBase::setReferenceThermodynamicForceAmplitudes(
+      Context& ctx, const std::map<std::string, real>& amplitudes) noexcept {
+    for (const auto& [n, amplitude] : amplitudes) {
+      if (amplitude <= real{}) {
+        return ctx.registerErrorMessage(
+            "the reference amplitude of the thermodynamic force '" + n +
+            "' must be positive");
+      }
+      if (!mgis::behaviour::contains(this->b.thermodynamic_forces, n)) {
+        return ctx.registerErrorMessage(
+            "the behaviour does not declare a thermodynamic force named '" + n +
+            "'");
+      }
+    }
+    for (const auto& f : this->b.thermodynamic_forces) {
+      if (!amplitudes.contains(f.name)) {
+        return ctx.registerErrorMessage(
+            "no reference amplitude has been provided for the thermodynamic "
+            "force '" +
+            f.name + "'");
+      }
+    }
+    this->reference_thermodynamic_force_amplitudes = amplitudes;
+    return true;
+  }  // end of setReferenceThermodynamicForceAmplitudes
+
+  std::optional<real>
+  BehaviourIntegratorBase::computeReferenceElementaryResidualNorm(
+      Context& ctx,
+      const mfem::FiniteElement& e,
+      mfem::ElementTransformation& tr) noexcept {
+    if (!this->canComputeReferenceElementaryResidualNorm()) {
+      std::ignore = ctx.registerErrorMessage(
+          "no reference thermodynamic force amplitude has been set");
+      return {};
+    }
+    const auto& ir = this->getIntegrationRule(e, tr);
+    const auto& qspace = this->getPartialQuadratureSpace();
+    const auto stride =
+        static_cast<size_type>(this->s1.thermodynamic_forces_stride);
+    const auto eoffset = static_cast<size_type>(qspace.getOffset(tr.ElementNo));
+    const auto nq = static_cast<size_type>(ir.GetNPoints());
+    const auto& amplitudes = *(this->reference_thermodynamic_force_amplitudes);
+    // amplitude associated with each component of the thermodynamic forces
+    std::vector<real> component_amplitudes(stride);
+    auto offset = size_type{};
+    for (const auto& f : this->b.thermodynamic_forces) {
+      const auto ofsize =
+          mgis::behaviour::getVariableSize(ctx, f, this->b.hypothesis);
+      if (isInvalid(ofsize)) {
+        std::ignore = ctx.registerErrorMessage(
+            "the behaviour integrator is unable to compute the size of the "
+            "thermodynamic force '" +
+            f.name + "'");
+        return {};
+      }
+      const auto oamp = amplitudes.find(f.name);
+      if (oamp == amplitudes.end()) {
+        std::ignore = ctx.registerErrorMessage(
+            "no reference amplitude has been provided for the thermodynamic "
+            "force '" +
+            f.name + "'");
+        return {};
+      }
+      if (offset + *ofsize > stride) {
+        std::ignore = ctx.registerErrorMessage(
+            "the sum of the sizes of the thermodynamic forces exceeds the "
+            "stride of the thermodynamic forces");
+        return {};
+      }
+      for (auto i = size_type{}; i != *ofsize; ++i) {
+        component_amplitudes[offset++] = oamp->second;
+      }
+    }
+    if (offset != stride) {
+      std::ignore = ctx.registerErrorMessage(
+          "the sum of the sizes of the thermodynamic forces does not match "
+          "the stride of the thermodynamic forces");
+      return {};
+    }
+    // save the thermodynamic forces at the integration points of the element
+    std::vector<real> saved(nq * stride);
+    for (auto q = size_type{}; q != nq; ++q) {
+      const auto s =
+          this->s1.thermodynamic_forces.subspan((eoffset + q) * stride, stride);
+      std::copy(s.begin(), s.end(), saved.begin() + q * stride);
+    }
+    // reference load families: the k-th component of the thermodynamic forces
+    // is set to the reference amplitude associated with this component and
+    // the others are set to zero
+    auto elt_forces = mfem::Vector{};
+    auto norm = real{};
+    for (auto k = size_type{}; k != stride; ++k) {
+      for (auto q = size_type{}; q != nq; ++q) {
+        auto s = this->s1.thermodynamic_forces.subspan((eoffset + q) * stride,
+                                                       stride);
+        for (auto j = size_type{}; j != stride; ++j) {
+          s[j] = (k == j) ? component_amplitudes[k] : real{};
+        }
+      }
+      this->computeInnerForces(elt_forces, e, tr);
+      norm += std::sqrt(mfem::InnerProduct(elt_forces, elt_forces));
+    }
+    // restore the thermodynamic forces
+    for (auto q = size_type{}; q != nq; ++q) {
+      auto s =
+          this->s1.thermodynamic_forces.subspan((eoffset + q) * stride, stride);
+      std::copy(saved.begin() + q * stride, saved.begin() + (q + 1) * stride,
+                s.begin());
+    }
+    return norm;
+  }  // end of BehaviourIntegratorBase::computeReferenceElementaryResidualNorm
 
   BehaviourIntegratorBase::~BehaviourIntegratorBase() = default;
 

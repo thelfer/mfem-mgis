@@ -12,7 +12,6 @@ list(APPEND MFEMMGIS_SOURCES
   FiniteElementSpacesManager.cxx
   GridFunctionUtilities.cxx
   PartialQuadratureSpace.cxx
-  PartialQuadratureSpaceIdentifiersManager.cxx
   PartialQuadratureFunction.cxx
   PartialQuadratureFunctionUtilities.cxx
   AbstractQPEvaluator.cxx
@@ -23,6 +22,7 @@ list(APPEND MFEMMGIS_SOURCES
   QPEvaluatorsFactory.cxx
   Behaviour.cxx
   Material.cxx
+  MaterialQuantityProviderSearch.cxx
   AbstractBehaviourIntegrator.cxx
   BehaviourIntegratorBase.cxx
   BehaviourIntegratorFactory.cxx
@@ -35,6 +35,7 @@ list(APPEND MFEMMGIS_SOURCES
   UniformImposedPressureBoundaryCondition.cxx
   ImposedDirichletBoundaryConditionAtClosestNode.cxx
   AbstractNonLinearEvolutionProblemPostProcessing.cxx
+  NonLinearEvolutionProblemPostProcessingBase.cxx
   PostProcessingFactory.cxx
   ParaviewExportIntegrationPointResultsAtNodes.cxx
   ComputeResultantForceOnBoundary.cxx
@@ -48,8 +49,12 @@ list(APPEND MFEMMGIS_SOURCES
   LinearSolverHandler.cxx
   LinearSolverFactory.cxx
   AbstractNonLinearSolver.cxx
+  AbstractNonLinearSolverConvergenceCriterion.cxx
+  ElementaryResidualConvergenceCriterion.cxx
+  L2ConvergenceCriterion.cxx
   NonLinearSolverBase.cxx
   NonLinearSolverFactory.cxx
+  NonLinearSolverConvergenceCriterionFactory.cxx
   NewtonSolver.cxx
   AnalyticalTests.cxx
   IsotropicTridimensionalStandardFiniteStrainMechanicsBehaviourIntegrator.cxx
@@ -146,6 +151,9 @@ if(MFEM_USE_GSLIB AND MGIS_HAVE_TFEL)
  target_compile_definitions(MFEMMGIS PUBLIC 
    MFEMMGIS_HAVE_GSLIBGRIDFUNCTIONINTERPOLATOR)
 endif(MFEM_USE_GSLIB AND MGIS_HAVE_TFEL)
+
+target_compile_definitions(MFEMMGIS PUBLIC 
+  $<$<CONFIG:Debug>:MFEM_MGIS_DEBUG>)
 
 if(OpenMP_FOUND)
   target_link_libraries(MFEMMGIS

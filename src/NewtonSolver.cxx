@@ -1,18 +1,21 @@
 /*!
  * \file   src/NewtonSolver.cxx
- * \brief
+ * \brief  This file implements the `NewtonSolver` class
  * \author Thomas Helfer
  * \date   29/03/2021
  */
 
 #include <array>
 #include <iomanip>
+#include <memory>
 #include <utility>
+#include "MFEMMGIS/Parameters.hxx"
 #include "MGIS/Raise.hxx"
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/IntegrationType.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
+#include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolverConvergenceCriterion.hxx"
 #include "MFEMMGIS/NonLinearSolvers/NewtonSolver.hxx"
 
 namespace mfem_mgis {
@@ -48,6 +51,21 @@ namespace mfem_mgis {
                 "the Operator is not set (use SetOperator).");
     MFEM_ASSERT(this->prec != nullptr,
                 "the Solver is not set (use setLinearSolver).");
+    //
+    this->iterations_information.clear();
+    auto add_to_iterations_information = [this](Parameters &iteration,
+                                                const bool ls_cv) {
+      auto linear_solver_iterations =
+          getNumberOfIterationsAtConvergence(*(this->prec));
+      if (isValid(linear_solver_iterations)) {
+        auto ls = Parameters{};
+        ls.replaceOrInsert("NumberOfIterations",
+                           linear_solver_iterations.value());
+        ls.replaceOrInsert("HasConverged", ls_cv);
+        iteration.replaceOrInsert("LinearSolver", ls);
+      }
+      this->iterations_information.push_back(iteration);
+    };
     // log stream
     auto &log = [this]() -> std::ostream & {
       if (this->ctx_ptr == nullptr) {
@@ -101,17 +119,26 @@ namespace mfem_mgis {
       return;
     }
     auto norm = updateResidual();
-    if (!this->reference_residual_norm.has_value()) {
-      this->reference_residual_norm = norm;
+    if (!isValid(this->global_residual_reference_norm)) {
+      this->global_residual_reference_norm = norm;
     }
     // this data member is not used, but we define it by
     // consistency
-    this->initial_norm = *(this->reference_residual_norm);
+    this->initial_norm = *(this->global_residual_reference_norm);
     auto previous_norms =
         std::array<real, 2u>{this->initial_norm, this->initial_norm};
 
     const auto norm_goal =
-        std::max(rel_tol * (*(this->reference_residual_norm)), abs_tol);
+        std::max(rel_tol * (*(this->global_residual_reference_norm)), abs_tol);
+    // the convergence criterion requires an execution context. `Mult` may be
+    // called without one (see `setContext`), so a fallback context is created
+    // when needed
+    auto fallback_ctx = std::unique_ptr<Context>{};
+    if (((this->convergence_criterion != nullptr) ||
+         (!this->acc_actions.empty())) &&
+        (this->ctx_ptr == nullptr)) {
+      fallback_ctx = std::make_unique<Context>();
+    }
     auto it = size_type{};
 
     this->converged = 0;
@@ -124,28 +151,38 @@ namespace mfem_mgis {
       MFEM_ASSERT(mfem::IsFinite(norm), "norm = " << norm);
       if (shall_print) {
         log << "Newton iteration " << std::setw(2) << it
-            << " : ||r|| = " << norm
-            << ", ||r||/||r_0|| = " << norm / (*(this->reference_residual_norm))
-            << '\n';
+            << " : ||r|| = " << norm << ", ||r||/||r_0|| = "
+            << norm / (*(this->global_residual_reference_norm)) << '\n';
       }
       this->Monitor(it, norm, r, x);
       //
-      auto result = this->processAdditionalConvergenceCriterionCheck(*this->ctx_ptr, {
-          .residual_norm = norm,
-          .reference_residual_norm = this->reference_residual_norm.value(),
-          .iter = it ,
-          .max_iter = this->max_iter,
-          .converged = norm <= norm_goal,
-          .u = x
-          }
-          );     
-      if (isInvalid(result)){
-        this->converged=false;
+      auto is_converged = false;
+      if (this->convergence_criterion != nullptr) {
+        auto &criterion_ctx =
+            this->ctx_ptr != nullptr ? *(this->ctx_ptr) : *(fallback_ctx);
+        is_converged =
+            this->convergence_criterion->isSatisfied(criterion_ctx, r);
+      } else {
+        is_converged = norm <= norm_goal;
+      }
+      //
+      auto &additional_criterion_ctx =
+          this->ctx_ptr != nullptr ? *(this->ctx_ptr) : *(fallback_ctx);
+      auto result = this->processAdditionalConvergenceCriterionCheck(
+          additional_criterion_ctx,
+          {.residual_norm = norm,
+           .reference_residual_norm = *(this->global_residual_reference_norm),
+           .iter = it,
+           .max_iter = this->max_iter,
+           .converged = is_converged,
+           .u = x});
+      if (isInvalid(result)) {
+        this->converged = 0;
         break;
       }
-      this->converged = *result;
-      if (this->converged){
-          break;
+      this->converged = *result ? 1 : 0;
+      if (this->converged) {
+        break;
       }
       //
       if (it >= this->max_iter) {
@@ -153,6 +190,10 @@ namespace mfem_mgis {
       }
       //
       if (!this->computeNewtonCorrection(c, r, x)) {
+        auto iteration = Parameters{};
+        add_to_iterations_information(iteration,
+                                      false);  // Reaching this line means the
+                                               // linear solver didn't converge
         break;
       }
       //
@@ -193,6 +234,13 @@ namespace mfem_mgis {
       previous_norms[0] = previous_norms[1];
       previous_norms[1] = norm;
       norm = this->Norm(r);
+      //
+      auto iteration = Parameters{};
+      iteration.replaceOrInsert("Norm", norm);
+      // Called after computeNewtonCorrection which uses prec->Mult
+      add_to_iterations_information(
+          iteration, true);  // here the linear solver did converge
+      //
       ++it;
     }
     this->final_iter = it;
@@ -239,6 +287,7 @@ namespace mfem_mgis {
               : mgis::ProfilingSection{};
       this->prec->Mult(r, c);  // c = [DF(x_i)]^{-1} [F(x_i)-b]
     }
+    clearHypreErrors();
     if (this->discardLinearSolverFailure) {
       return true;
     }

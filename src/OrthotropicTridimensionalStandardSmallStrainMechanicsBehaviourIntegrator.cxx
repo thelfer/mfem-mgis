@@ -1,3 +1,10 @@
+/*!
+ * \file
+ * \brief  This file implements the
+ * `OrthotropicTridimensionalStandardSmallStrainMechanicsBehaviourIntegrator`
+ * class
+ */
+
 #include <algorithm>
 #include "MGIS/Behaviour/Behaviour.hxx"
 #include "MFEMMGIS/OrthotropicTridimensionalStandardSmallStrainMechanicsBehaviourIntegrator.hxx"
@@ -12,16 +19,17 @@ namespace mfem_mgis {
     return mfem::IntRules.Get(e.GetGeomType(), order);
   }
 
-  std::shared_ptr<const PartialQuadratureSpace>
+  PartialQuadratureSpace
   OrthotropicTridimensionalStandardSmallStrainMechanicsBehaviourIntegrator::
-      buildQuadratureSpace(const FiniteElementDiscretization &fed,
+      buildQuadratureSpace(attributes::Throwing,
+                           const FiniteElementDiscretization &fed,
                            const size_type m) {
     auto selector = [](const mfem::FiniteElement &e,
                        const mfem::ElementTransformation &tr)
         -> const mfem::IntegrationRule & {
       return selectIntegrationRule(e, tr);
     };  // end of selector
-    return std::make_shared<PartialQuadratureSpace>(fed, m, selector);
+    return {fed, LocationIdentifier{MaterialIdentifier{m}}, selector};
   }  // end of buildQuadratureSpace
 
   OrthotropicTridimensionalStandardSmallStrainMechanicsBehaviourIntegrator::
@@ -31,10 +39,13 @@ namespace mfem_mgis {
           std::unique_ptr<const Behaviour> b_ptr)
       : StandardBehaviourIntegratorCRTPBase<
             OrthotropicTridimensionalStandardSmallStrainMechanicsBehaviourIntegrator>(
-            buildQuadratureSpace(fed, m), std::move(b_ptr)) {
-    if (this->b.symmetry != Behaviour::ORTHOTROPIC) {
-      raise("invalid behaviour symmetry");
-    }
+            buildQuadratureSpace(throwing, fed, m), std::move(b_ptr)) {
+    this->checkBehaviourSymmetry(throwing, Behaviour::ORTHOTROPIC);
+    this->checkHypothesis(throwing, Hypothesis::TRIDIMENSIONAL);
+    this->checkBehaviourVariablesSizes(
+        throwing, {.gradients_sizes = {6},
+                   .thermodynamic_forces_sizes = {6},
+                   .tangent_operator_blocks_sizes = {{6, 6}}});
   }  // end of
      // OrthotropicTridimensionalStandardSmallStrainMechanicsBehaviourIntegrator
 

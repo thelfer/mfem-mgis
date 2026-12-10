@@ -1,6 +1,7 @@
 /*!
  * \file   include/MFEMMGIS/PartialQuadratureFunction.ixx
- * \brief
+ * \brief  This file implements the inline functions declared in
+ * `MFEMMGIS/PartialQuadratureFunction.hxx`
  * \author Thomas Helfer
  * \date   10/03/2021
  */
@@ -36,14 +37,8 @@ namespace mfem_mgis {
 
   inline const PartialQuadratureSpace&
   ImmutablePartialQuadratureFunctionView::getPartialQuadratureSpace() const {
-    return *(this->qspace);
-  }  // end of getPartialQuadratureSpace
-
-  inline std::shared_ptr<const PartialQuadratureSpace>
-  ImmutablePartialQuadratureFunctionView::getPartialQuadratureSpacePointer()
-      const {
     return this->qspace;
-  }  // end of getPartialQuadratureSpacePointer
+  }  // end of getPartialQuadratureSpace
 
   inline std::span<const real>
   ImmutablePartialQuadratureFunctionView::getValues() const {
@@ -73,6 +68,13 @@ namespace mfem_mgis {
   inline std::span<const real, N>
   ImmutablePartialQuadratureFunctionView::getIntegrationPointValues(
       const size_type o) const {
+#ifdef MFEM_MGIS_DEBUG
+    if (N != this->data_size) {
+      abort(
+          "ImmutablePartialQuadratureFunctionView::getIntegrationPointValues: "
+          "inconstent data size");
+    }
+#endif /* MFEM_MGIS_DEBUG */
     return std::span<const real, N>(
         this->immutable_values.data() + this->getDataOffset(o),
         this->data_size);
@@ -89,15 +91,9 @@ namespace mfem_mgis {
     return this->getIntegrationPointValues(e, i);
   }
 
-  inline PartialQuadratureFunctionView::PartialQuadratureFunctionView() =
-      default;
-
   inline PartialQuadratureFunctionView::PartialQuadratureFunctionView(
-      std::shared_ptr<const PartialQuadratureSpace> s,
-      const size_type ds,
-      const size_type db,
-      const size_type dsize)
-      : ImmutablePartialQuadratureFunctionView(s, ds, db, dsize) {
+      const PartialQuadratureSpace& s, const ViewSpecifications& specs)
+      : ImmutablePartialQuadratureFunctionView(s, specs) {
   }  // end of PartialQuadratureFunctionView
 
   inline PartialQuadratureFunctionView::PartialQuadratureFunctionView(
@@ -106,20 +102,11 @@ namespace mfem_mgis {
   inline PartialQuadratureFunctionView::PartialQuadratureFunctionView(
       const PartialQuadratureFunctionView&) noexcept = default;
 
-  inline PartialQuadratureFunctionView&
-  PartialQuadratureFunctionView::operator=(
-      PartialQuadratureFunctionView&&) noexcept = default;
-
-  inline PartialQuadratureFunctionView&
-  PartialQuadratureFunctionView::operator=(
-      const PartialQuadratureFunctionView&) noexcept = default;
-
   inline PartialQuadratureFunctionView::PartialQuadratureFunctionView(
-      std::shared_ptr<const PartialQuadratureSpace> s,
+      const PartialQuadratureSpace& s,
       std::span<real> v,
-      const size_type db,
-      const size_type ds)
-      : ImmutablePartialQuadratureFunctionView(s, v, db, ds),
+      const ViewSpecifications& specs)
+      : ImmutablePartialQuadratureFunctionView(s, v, specs),
         mutable_values(v) {}  // end of PartialQuadratureFunctionView
 
   inline real* PartialQuadratureFunctionView::data(const size_type o) {
@@ -140,6 +127,13 @@ namespace mfem_mgis {
   template <size_type N>
   inline std::span<real, N>
   PartialQuadratureFunctionView::getIntegrationPointValues(const size_type o) {
+#ifdef MFEM_MGIS_DEBUG
+    if (N != this->data_size) {
+      abort(
+          "ImmutablePartialQuadratureFunctionView::getIntegrationPointValues: "
+          "inconstent data size");
+    }
+#endif /* MFEM_MGIS_DEBUG */
     return std::span<real, N>(
         this->mutable_values.data() + this->getDataOffset(o), this->data_size);
   }  // end of getIntegrationPointValues

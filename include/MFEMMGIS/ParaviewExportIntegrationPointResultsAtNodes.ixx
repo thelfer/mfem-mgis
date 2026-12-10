@@ -1,6 +1,7 @@
 /*!
  * \file   include/MFEMMGIS/ParaviewExportIntegrationPointResultsAtNodes.ixx
- * \brief
+ * \brief  This file implements the class templates declared in
+ * `MFEMMGIS/ParaviewExportIntegrationPointResultsAtNodes.hxx`
  * \author Thomas Helfer
  * \date   18/08/2021
  */
@@ -27,9 +28,14 @@ namespace mfem_mgis {
             get<std::string>(throwing, params, "OutputFileName")),
         shallExecuteInitialPostProcessing(get_if<bool>(
             throwing, params, "ExecuteInitialPostProcessing", true)) {
+    auto or_raise = ctx.getThrowingFailureHandler();
     checkParameters(throwing, params,
                     {"OutputFileName", "Materials", "Results",
-                     "ExecuteInitialPostProcessing"});
+                     "ExecuteInitialPostProcessing", "HighOrderOutput"});
+    if (contains(params, "HighOrderOutput")) {
+      this->exporter.SetHighOrderOutput(
+          get<bool>(throwing, params, "HighOrderOutput"));
+    }
     // if Materials exists, use it, otherwise, take all materials
     this->materials_identifiers = getMaterialsIdentifiers(throwing, p, params);
     const auto all_mids = p.getAssignedMaterialsIdentifiers();
@@ -47,21 +53,20 @@ namespace mfem_mgis {
           "no results to export declared");
     }
     //
-    auto add_result = [this, &p, &ctx](const std::string& rn) {
+    auto add_result = [this, &p, &ctx, or_raise](const std::string& rn) {
       auto r = MaterialIntegrationPointResult{};
       r.name = rn;
-      this->getResultDescription(r, p);
+      this->getResultDescription(throwing, r, p);
+      const auto fcts =
+          this->getPartialQuadratureFunctionViews(ctx, r) | or_raise;
       if (this->submesh.get() == nullptr) {
-        auto or2 = makeGridFunction<parallel>(
-            ctx, this->getPartialQuadratureFunctionViews(p, r), p.getMesh());
+        auto or2 = makeGridFunction<parallel>(ctx, fcts, p.getMesh());
         if (isInvalid(or2)) {
           raise(ctx.getErrorMessage());
         }
         r.f = std::move(or2);
       } else {
-        auto or2 = makeGridFunction<parallel>(
-            ctx, this->getPartialQuadratureFunctionViews(p, r),
-            *(this->submesh));
+        auto or2 = makeGridFunction<parallel>(ctx, fcts, *(this->submesh));
         if (isInvalid(or2)) {
           raise(ctx.getErrorMessage());
         }
@@ -113,7 +118,8 @@ namespace mfem_mgis {
     for (const auto& d : ds) {
       auto fcts = std::make_unique<ExportedFunctions>();
       fcts->name = d.name;
-      fcts->functions = d.functions;
+      fcts->functions = std::vector<ImmutablePartialQuadratureFunctionView>(
+          d.functions.begin(), d.functions.end());
       if (this->submesh.get() == nullptr) {
         auto ores =
             makeGridFunction<parallel>(ctx, fcts->functions, p.getMesh());
@@ -150,58 +156,61 @@ namespace mfem_mgis {
   template <bool parallel>
   bool ParaviewExportIntegrationPointResultsAtNodesImplementation<parallel>::
       executeInitialPostProcessing(
-          Context&,
+          Context& ctx,
           NonLinearEvolutionProblemImplementation<parallel>& p,
           const real t) noexcept {
+    if (!NonLinearEvolutionProblemPostProcessingBase<
+            parallel>::executeInitialPostProcessing(ctx, p, t)) {
+      return false;
+    }  // end of executeInitialPostProcessing
     if (this->shallExecuteInitialPostProcessing) {
-      this->exportResults(p, t, bts);
+      if (!this->exportResults(ctx, t, bts)) {
+        return false;
+      }
     }
     return true;
   }  // end of executeInitialPostProcessing
 
   template <bool parallel>
-  void
+  bool
   ParaviewExportIntegrationPointResultsAtNodesImplementation<parallel>::execute(
-      Context&,
-      NonLinearEvolutionProblemImplementation<parallel>& p,
+      Context& ctx,
+      NonLinearEvolutionProblemImplementation<parallel>&,
       const real t,
-      const real dt) {
-    this->exportResults(p, t + dt, ets);
+      const real dt) noexcept {
+    return this->exportResults(ctx, t + dt, ets);
   }  // end of execute
 
   template <bool parallel>
-  void ParaviewExportIntegrationPointResultsAtNodesImplementation<parallel>::
-      exportResults(NonLinearEvolutionProblemImplementation<parallel>& p,
-                    const real t,
-                    const TimeStepStage s) {
+  bool ParaviewExportIntegrationPointResultsAtNodesImplementation<
+      parallel>::exportResults(Context& ctx,
+                               const real t,
+                               const TimeStepStage s) noexcept {
     this->exporter.SetCycle(this->cycle);
     this->exporter.SetTime(t);
+
     // updating grid functions
     if (!this->results.empty()) {
-      for (auto& r : this->results) {
-        if (this->submesh.get() == nullptr) {
-          updateGridFunction<parallel>(
-              *(r.f), this->getPartialQuadratureFunctionViews(p, r, s),
-              p.getMesh());
-        } else {
-          updateGridFunction<parallel>(
-              *(r.f), this->getPartialQuadratureFunctionViews(p, r, s),
-              *(this->submesh));
+      for (const auto& r : this->results) {
+        const auto ofcts = this->getPartialQuadratureFunctionViews(ctx, r, s);
+        if (isInvalid(ofcts)) {
+          return false;
+        }
+        if (!updateGridFunction<parallel>(ctx, *(r.f), *(ofcts))) {
+          return false;
         }
       }
     } else {
       for (const auto& fcts : this->exported_functions) {
-        if (this->submesh.get() == nullptr) {
-          updateGridFunction<parallel>(*(fcts->grid_function), fcts->functions,
-                                       p.getMesh());
-        } else {
-          updateGridFunction<parallel>(*(fcts->grid_function), fcts->functions,
-                                       *(this->submesh));
+        if (!updateGridFunction<parallel>(ctx, *(fcts->grid_function),
+                                          fcts->functions)) {
+          return false;
         }
       }
     }
     this->exporter.Save();
     ++(this->cycle);
+    return true;
   }  // end of exportResults
 
   template <bool parallel>
@@ -221,7 +230,8 @@ namespace mfem_mgis {
           const size_type nc,
           std::function<bool(Context&, PartialQuadratureFunction&)> f,
           std::string_view d)
-      : functions(buildPartialQuadratureFunctionsSet(p, mids, nc)),
+      : functions(buildPartialQuadratureFunctionsSet(ctx, p, mids, nc) |
+                  ctx.getThrowingFailureHandler()),
         update_function(f),
         exporter(ctx,
                  p,
@@ -240,16 +250,15 @@ namespace mfem_mgis {
   }  // end of executeInitialPostProcessing
 
   template <bool parallel>
-  void ParaviewExportIntegrationPointPostProcessingsResultsAtNodes<
+  bool ParaviewExportIntegrationPointPostProcessingsResultsAtNodes<
       parallel>::execute(Context& ctx,
                          NonLinearEvolutionProblemImplementation<parallel>& p,
                          const real t,
-                         const real dt) {
-    Context local_ctx;
-    if (!this->functions.update(local_ctx, this->update_function)) {
-      raise(ctx.getErrorMessage());
+                         const real dt) noexcept {
+    if (!this->functions.update(ctx, this->update_function)) {
+      return false;
     }
-    this->exporter.execute(ctx, p, t, dt);
+    return this->exporter.execute(ctx, p, t, dt);
   }  // end of execute
 
 #endif /* MGIS_FUNCTION_SUPPORT */

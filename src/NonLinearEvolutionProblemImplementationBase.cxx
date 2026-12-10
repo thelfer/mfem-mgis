@@ -1,6 +1,7 @@
 /*!
  * \file   src/NonLinearEvolutionProblemImplementationBase.cxx
- * \brief
+ * \brief  This file implements the
+ * `NonLinearEvolutionProblemImplementationBase` class
  * \author Thomas Helfer
  * \date   11/12/2020
  */
@@ -38,73 +39,39 @@ namespace mfem_mgis {
   }  // end of getParametersList
 
   [[nodiscard]] static MultiMaterialNonLinearIntegrator*
-  buildMultiMaterialNonLinearIntegrator(
-      Context& ctx,
-      std::shared_ptr<FiniteElementDiscretization> fed,
-      const Hypothesis h,
-      const Parameters& p) {
+  buildMultiMaterialNonLinearIntegrator(attributes::Throwing,
+                                        const FiniteElementDiscretization& fed,
+                                        const Hypothesis h,
+                                        const Parameters& p) {
     const auto* const n = NonLinearEvolutionProblemImplementationBase::
         UseMultiMaterialNonLinearIntegrator;
-    if (contains(p, n)) {
-      if (!get<bool>(ctx, p, n)) {
-        return nullptr;
-      }
+    if (!get_if<bool>(throwing, p, n, true)) {
+      return nullptr;
     }
     return new MultiMaterialNonLinearIntegrator(fed, h);
   }  // end of buildMultiMaterialNonLinearIntegrator
 
   NonLinearEvolutionProblemImplementationBase::
       NonLinearEvolutionProblemImplementationBase(
-          Context& ctx,
-          std::shared_ptr<FiniteElementDiscretization> fed,
+          Context&,
+          const FiniteElementDiscretization& fed,
           const Hypothesis h,
           const Parameters& p)
       : fe_discretization(fed),
-        u0(getTrueVSize(*fed)),
-        u1(getTrueVSize(*fed)),
-        mgis_integrator(buildMultiMaterialNonLinearIntegrator(ctx, fed, h, p)),
+        u0(getTrueVSize(fed)),
+        u1(getTrueVSize(fed)),
+        mgis_integrator(
+            buildMultiMaterialNonLinearIntegrator(throwing, fed, h, p)),
         hypothesis(h) {
     this->u0 = real{0};
     this->u1 = real{0};
   }  // end of NonLinearEvolutionProblemImplementationBase
 
-  FiniteElementDiscretization& NonLinearEvolutionProblemImplementationBase::
-      getFiniteElementDiscretization() noexcept {
-    return *(this->fe_discretization);
-  }  // end of getFiniteElementDiscretization
-
-  const FiniteElementDiscretization&
+  FiniteElementDiscretization
   NonLinearEvolutionProblemImplementationBase::getFiniteElementDiscretization()
       const noexcept {
-    return *(this->fe_discretization);
-  }  // end of getFiniteElementDiscretization
-
-  std::shared_ptr<FiniteElementDiscretization>
-  NonLinearEvolutionProblemImplementationBase::
-      getFiniteElementDiscretizationPointer() noexcept {
     return this->fe_discretization;
   }  // end of getFiniteElementDiscretization
-
-  mfem::Vector& NonLinearEvolutionProblemImplementationBase::
-      getUnknownsAtBeginningOfTheTimeStep() {
-    return this->u0;
-  }  // end of getUnknownsAtBeginningOfTheTimeStep
-
-  const mfem::Vector& NonLinearEvolutionProblemImplementationBase::
-      getUnknownsAtBeginningOfTheTimeStep() const {
-    return this->u0;
-  }  // end of getUnknownsAtBeginningOfTheTimeStep
-
-  mfem::Vector&
-  NonLinearEvolutionProblemImplementationBase::getUnknownsAtEndOfTheTimeStep() {
-    return this->u1;
-  }  // end of getUnknownsAtEndOfTheTimeStep
-
-  const mfem::Vector&
-  NonLinearEvolutionProblemImplementationBase::getUnknownsAtEndOfTheTimeStep()
-      const {
-    return this->u1;
-  }  // end of getUnknownsAtEndOfTheTimeStep
 
   mfem::Vector& NonLinearEvolutionProblemImplementationBase::getUnknowns(
       const TimeStepStage ts) noexcept {
@@ -122,18 +89,21 @@ namespace mfem_mgis {
     return this->u1;
   }  // end of getUnknowns
 
-  void NonLinearEvolutionProblemImplementationBase::revert() {
+  bool NonLinearEvolutionProblemImplementationBase::revert(Context&) noexcept {
     this->u1 = this->u0;
+    this->hasStiffnessOperatorsBeenComputed = false;
     if (this->mgis_integrator != nullptr) {
       this->mgis_integrator->revert();
     }
+    return true;
   }  // end of revert
 
-  void NonLinearEvolutionProblemImplementationBase::update() {
+  bool NonLinearEvolutionProblemImplementationBase::update(Context&) noexcept {
     this->u0 = this->u1;
     if (this->mgis_integrator != nullptr) {
       this->mgis_integrator->update();
     }
+    return true;
   }  // end of update
 
   [[nodiscard]] static bool checkMultiMaterialSupportEnabled(
@@ -149,7 +119,9 @@ namespace mfem_mgis {
   }  // end of checkMultiMaterialSupportEnabled
 
   static void checkMultiMaterialSupportEnabled(
-      const char* const n, const MultiMaterialNonLinearIntegrator* const p) {
+      attributes::Throwing,
+      const char* const n,
+      const MultiMaterialNonLinearIntegrator* const p) {
     auto ctx = Context{};
     auto or_raise = ctx.getThrowingFailureHandler();
     checkMultiMaterialSupportEnabled(ctx, n, p) | or_raise;
@@ -164,22 +136,6 @@ namespace mfem_mgis {
       Context& ctx, const std::map<size_type, std::string>& ids) noexcept {
     return this->getFiniteElementDiscretization().setBoundariesNames(ctx, ids);
   }  // end of setBoundariesNames
-
-  void NonLinearEvolutionProblemImplementationBase::setMaterialsNames(
-      const std::map<size_type, std::string>& ids) {
-    auto ctx = Context{};
-    auto or_raise = ctx.getThrowingFailureHandler();
-    this->getFiniteElementDiscretization().setMaterialsNames(ctx, ids) |
-        or_raise;
-  }
-
-  void NonLinearEvolutionProblemImplementationBase::setBoundariesNames(
-      const std::map<size_type, std::string>& ids) {
-    auto ctx = Context{};
-    auto or_raise = ctx.getThrowingFailureHandler();
-    this->getFiniteElementDiscretization().setBoundariesNames(ctx, ids) |
-        or_raise;
-  }
 
   std::optional<size_type>
   NonLinearEvolutionProblemImplementationBase::getMaterialIdentifier(
@@ -205,36 +161,6 @@ namespace mfem_mgis {
       Context& ctx, const Parameter& p) const noexcept {
     return this->getFiniteElementDiscretization().getBoundariesIdentifiers(ctx,
                                                                            p);
-  }  // end of getBoundariesIdentifiers
-
-  size_type NonLinearEvolutionProblemImplementationBase::getMaterialIdentifier(
-      const Parameter& p) const {
-    auto ctx = Context{};
-    auto or_raise = ctx.getThrowingFailureHandler();
-    const auto& fed = this->getFiniteElementDiscretization();
-    return fed.getMaterialIdentifier(ctx, p) | or_raise;
-  }  // end of getMaterialIdentifier
-
-  size_type NonLinearEvolutionProblemImplementationBase::getBoundaryIdentifier(
-      const Parameter& p) const {
-    auto ctx = Context{};
-    auto or_raise = ctx.getThrowingFailureHandler();
-    const auto& fed = this->getFiniteElementDiscretization();
-    return fed.getBoundaryIdentifier(ctx, p) | or_raise;
-  }  // end of getBoundaryIdentifier
-
-  std::vector<size_type>
-  NonLinearEvolutionProblemImplementationBase::getMaterialsIdentifiers(
-      const Parameter& p) const {
-    return ::mfem_mgis::getMaterialsIdentifiers(
-        throwing, this->getFiniteElementDiscretization(), p);
-  }  // end of getMaterialsIdentifiers
-
-  std::vector<size_type>
-  NonLinearEvolutionProblemImplementationBase::getBoundariesIdentifiers(
-      const Parameter& p) const {
-    return ::mfem_mgis::getBoundariesIdentifiers(
-        throwing, this->getFiniteElementDiscretization(), p);
   }  // end of getBoundariesIdentifiers
 
   std::vector<size_type>
@@ -264,10 +190,16 @@ namespace mfem_mgis {
       const std::string& l,
       const std::string& b,
       const Parameters& params) noexcept {
-    checkMultiMaterialSupportEnabled("addBehaviourIntegrator",
-                                     this->mgis_integrator);
+    if (!checkMultiMaterialSupportEnabled(ctx, "addBehaviourIntegrator",
+                                          this->mgis_integrator)) {
+      return {};
+    }
+    const auto omids = this->getMaterialsIdentifiers(ctx, m);
+    if (isInvalid(omids)) {
+      return {};
+    }
     auto bids = std::map<size_type, size_type>{};
-    for (const auto& mid : this->getMaterialsIdentifiers(m)) {
+    for (const auto& mid : *omids) {
       const auto obid = this->mgis_integrator->addBehaviourIntegrator(
           ctx, n, mid, l, b, params);
       if (isInvalid(obid)) {
@@ -276,17 +208,6 @@ namespace mfem_mgis {
       bids.insert({mid, *obid});
     }
     return bids;
-  }  // end of addBehaviourIntegrator
-
-  std::map<size_type, size_type>
-  NonLinearEvolutionProblemImplementationBase::addBehaviourIntegrator(
-      const std::string& n,
-      const Parameter& m,
-      const std::string& l,
-      const std::string& b) {
-    auto ctx = Context{};
-    auto or_raise = ctx.getThrowingFailureHandler();
-    return this->addBehaviourIntegrator(ctx, n, m, l, b) | or_raise;
   }  // end of addBehaviourIntegrator
 
   OptionalReference<const Material>
@@ -359,34 +280,6 @@ namespace mfem_mgis {
     return this->mgis_integrator->getBehaviourIntegrator(ctx, *om, b);
   }  // end of getBehaviourIntegrator
 
-  const Material& NonLinearEvolutionProblemImplementationBase::getMaterial(
-      const Parameter& m) const {
-    checkMultiMaterialSupportEnabled("getMaterial", this->mgis_integrator);
-    return this->mgis_integrator->getMaterial(this->getMaterialIdentifier(m));
-  }  // end of getMaterial
-
-  Material& NonLinearEvolutionProblemImplementationBase::getMaterial(
-      const Parameter& m) {
-    checkMultiMaterialSupportEnabled("getMaterial", this->mgis_integrator);
-    return this->mgis_integrator->getMaterial(this->getMaterialIdentifier(m));
-  }  // end of getMaterial
-
-  const AbstractBehaviourIntegrator&
-  NonLinearEvolutionProblemImplementationBase::getBehaviourIntegrator(
-      const size_type m) const {
-    checkMultiMaterialSupportEnabled("getBehaviourIntegrator",
-                                     this->mgis_integrator);
-    return this->mgis_integrator->getBehaviourIntegrator(m);
-  }  // end of getBehaviourIntegrator
-
-  AbstractBehaviourIntegrator&
-  NonLinearEvolutionProblemImplementationBase::getBehaviourIntegrator(
-      const size_type m) {
-    checkMultiMaterialSupportEnabled("getBehaviourIntegrator",
-                                     this->mgis_integrator);
-    return this->mgis_integrator->getBehaviourIntegrator(m);
-  }  // end of getBehaviourIntegrator
-
   void NonLinearEvolutionProblemImplementationBase::setTimeIncrement(
       const real dt) {
     if (this->mgis_integrator != nullptr) {
@@ -396,7 +289,7 @@ namespace mfem_mgis {
 
   void NonLinearEvolutionProblemImplementationBase::setMacroscopicGradients(
       const std::vector<real>& g) {
-    checkMultiMaterialSupportEnabled("setMacroscopicGradients",
+    checkMultiMaterialSupportEnabled(throwing, "setMacroscopicGradients",
                                      this->mgis_integrator);
     this->mgis_integrator->setMacroscopicGradients(g);
   }  // end of setMacroscopicGradients
@@ -410,19 +303,6 @@ namespace mfem_mgis {
     return this->solver->setSolverParameters(ctx, params);
 #else  /* MFEM_USE_PETSC */
     return this->solver->setSolverParameters(ctx, params);
-#endif /* MFEM_USE_PETSC */
-  }    // end of setSolverParameters
-
-  void NonLinearEvolutionProblemImplementationBase::setSolverParameters(
-      const Parameters& params) {
-#ifdef MFEM_USE_PETSC
-    if (usePETSc()) {
-      mfem_mgis::setSolverParameters(throwing, *(this->petsc_solver), params);
-    } else {
-      mfem_mgis::setSolverParameters(throwing, *(this->solver), params);
-    }
-#else  /* MFEM_USE_PETSC */
-    mfem_mgis::setSolverParameters(throwing, *(this->solver), params);
 #endif /* MFEM_USE_PETSC */
   }    // end of setSolverParameters
 
@@ -453,6 +333,7 @@ namespace mfem_mgis {
   bool NonLinearEvolutionProblemImplementationBase::setup(
       Context& ctx, const real t, const real dt) noexcept {
     CatchTimeSection(ctx, "NLEPIB::setup");
+    this->setTimeIncrement(dt);
     const auto success = [this, &ctx, t, dt] {
       if (this->initialization_phase) {
         if (!this->dirichlet_boundary_conditions.empty()) {
@@ -465,7 +346,9 @@ namespace mfem_mgis {
         bc->updateImposedValues(this->u1, t + dt);
       }
       for (const auto& bc : this->boundary_conditions) {
-        bc->setup(t, dt);
+        if (!bc->setup(ctx, t, dt)) {
+          return false;
+        }
       }
       if (this->mgis_integrator != nullptr) {
         if (!this->mgis_integrator->setup(ctx, t, dt)) {
@@ -476,55 +359,53 @@ namespace mfem_mgis {
     }();
     AbstractNonLinearSolver& s = this->getSolver();
     s.processAdditionalConvergenceCriterionHelper();
-    
-    return isTrueOnAllProcesses(*(this->fe_discretization), success);
+    return isTrueOnAllProcesses(this->fe_discretization, success);
   }  // end of setup
 
-  void NonLinearEvolutionProblemImplementationBase::setup(const real t,
-                                                          const real dt) {
-    auto ctx = Context{};
-    if (!this->setup(ctx, t, dt)) {
-      raise(ctx.getErrorMessage());
-    }
-  }  // end of setup
-
-  void NonLinearEvolutionProblemImplementationBase::updateLinearSolver(
-      std::unique_ptr<LinearSolver> s) {
+  bool NonLinearEvolutionProblemImplementationBase::updateLinearSolver(
+      Context& ctx, std::unique_ptr<LinearSolver> s) noexcept {
     if (usePETSc()) {
-      mgis::raise(
+      return ctx.registerErrorMessage(
           "NonLinearEvolutionProblemImplementationBase::updateLinearSolver: "
           "call to this method is meaningless if PETSc is used");
+    }
+    if (s.get() == nullptr) {
+      return ctx.registerErrorMessage("invalid linear solver");
     }
     this->linear_solver_preconditioner.reset();
     this->linear_solver = std::move(s);
     this->solver->setLinearSolver(*(this->linear_solver));
+    return true;
   }  // end of updateLinearSolver
 
-  void NonLinearEvolutionProblemImplementationBase::updateLinearSolver(
+  bool NonLinearEvolutionProblemImplementationBase::updateLinearSolver(
+      Context& ctx,
       std::unique_ptr<LinearSolver> s,
-      std::unique_ptr<LinearSolverPreconditioner> p) {
+      std::unique_ptr<LinearSolverPreconditioner> p) noexcept {
     if (usePETSc()) {
-      mgis::raise(
+      return ctx.registerErrorMessage(
           "NonLinearEvolutionProblemImplementationBase::updateLinearSolver: "
           "call to this method is meaningless if PETSc is used");
     }
-    if (p != nullptr) {
+    if (p.get() != nullptr) {
       auto* const isolver = dynamic_cast<IterativeSolver*>(s.get());
       if (isolver != nullptr) {
         isolver->SetPreconditioner(*p);
       }
-      this->updateLinearSolver(std::move(s));
+      if (isInvalid(this->updateLinearSolver(ctx, std::move(s)))) {
+        return false;
+      }
       this->linear_solver_preconditioner = std::move(p);
-    } else {
-      this->updateLinearSolver(std::move(s));
+      return true;
     }
+    return this->updateLinearSolver(ctx, std::move(s));
   }  // end of updateLinearSolver
 
-  void NonLinearEvolutionProblemImplementationBase::updateLinearSolver(
-      Context& ctx, LinearSolverHandler s) {
+  bool NonLinearEvolutionProblemImplementationBase::updateLinearSolver(
+      Context& ctx, LinearSolverHandler s) noexcept {
     CatchTimeSection(ctx, "NLEPIB::updateLinearSolver");
-    this->updateLinearSolver(std::move(s.linear_solver),
-                             std::move(s.preconditioner));
+    return this->updateLinearSolver(ctx, std::move(s.linear_solver),
+                                    std::move(s.preconditioner));
   }  // end of updateLinearSolver
 
   std::optional<LinearizedOperators>
@@ -557,20 +438,8 @@ namespace mfem_mgis {
     return *this->solver; 
   }  // end of getSolver
   NonLinearResolutionOutput NonLinearEvolutionProblemImplementationBase::solve(
-      const real t, const real dt) {
-    auto ctx = Context{};
-    const auto r = this->solve(ctx, t, dt);
-    if (isInvalid(r)) {
-      ctx.log() << ctx.getErrorMessage() << '\n';
-    }
-    return r;
-  }  // end of solve
-
-  NonLinearResolutionOutput NonLinearEvolutionProblemImplementationBase::solve(
       Context& ctx, const real t, const real dt) noexcept {
     CatchTimeSection(ctx, "NLEPIB::solve");
-    this->setTimeIncrement(dt);
-    this->setup(t, dt);
     NonLinearResolutionOutput output;
 
 
@@ -582,7 +451,7 @@ namespace mfem_mgis {
         return output;
       }
       if (!usePETSc()) {
-        if (!this->solver->setReferenceResidualNorm(ctx, *onorm)) {
+        if (!this->solver->setGlobalResidualReferenceNorm(ctx, *onorm)) {
           output.status = false;
           return output;
         }
@@ -612,7 +481,12 @@ namespace mfem_mgis {
       this->solver->unsetContext();
       fill_output(*(this->solver));
       output.initial_residual_norm = this->solver->GetInitialNorm();
-      this->solver->unsetReferenceResidualNorm();
+      output.iterations_information = this->solver->getIterationsInformation();
+      this->solver->unsetGlobalResidualReferenceNorm();
+    }
+    if (!output.status) {
+      std::ignore = ctx.registerErrorMessage(
+          "solve: the non linear solver did not converge");
     }
     return output;
   }  // end of solve

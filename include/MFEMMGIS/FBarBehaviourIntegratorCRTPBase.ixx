@@ -1,6 +1,7 @@
 /*!
  * \file   include/MFEMMGIS/FBarBehaviourIntegratorCRTPBase.ixx
- * \brief
+ * \brief  This file implements the inline methods of the
+ * `FBarBehaviourIntegratorCRTPBase` class
  * \author Thomas Helfer
  * \date   14/12/2020
  */
@@ -23,12 +24,11 @@ namespace mfem_mgis {
 
   template <typename Child, Hypothesis H>
   FBarBehaviourIntegratorCRTPBase<Child, H>::FBarBehaviourIntegratorCRTPBase(
-      std::shared_ptr<const PartialQuadratureSpace> s,
-      std::unique_ptr<const Behaviour> b_ptr)
+      const PartialQuadratureSpace &s, std::unique_ptr<const Behaviour> b_ptr)
       : BehaviourIntegratorBase(s, std::move(b_ptr)) {
     using Traits = BehaviourIntegratorTraits<Child>;
     constexpr auto usize = static_cast<size_type>(Traits::unknownsSize);
-    const auto &fed = s->getFiniteElementDiscretization();
+    const auto &fed = s.getFiniteElementDiscretization();
     const auto nc = getNumberOfComponents(fed);
     if (nc != usize) {
       raise("the number of components of the finite element space (" +
@@ -73,7 +73,7 @@ namespace mfem_mgis {
     //
     auto &child = static_cast<Child &>(*this);
     // element offset
-    const auto eoffset = this->quadrature_space->getOffset(tr.ElementNo);
+    const auto eoffset = this->quadrature_space.getOffset(tr.ElementNo);
     const auto &ir = child.getIntegrationRule(e, tr);
     if ((it == IntegrationType::PREDICTION_TANGENT_OPERATOR) ||
         (it == IntegrationType::PREDICTION_SECANT_OPERATOR) ||
@@ -100,8 +100,8 @@ namespace mfem_mgis {
       shape0.SetSize(e.GetDof());
       shape.SetSize(e.GetDof());
     }
-    dshape0.setSize(e.GetDof(), e.GetDim());
-    dshape.setSize(e.GetDof(), e.GetDim());
+    dshape0.SetSize(e.GetDof(), e.GetDim());
+    dshape.SetSize(e.GetDof(), e.GetDim());
 #else
     if constexpr (evaluateShapeFunctions) {
       this->shape0.SetSize(e.GetDof());
@@ -119,11 +119,19 @@ namespace mfem_mgis {
       const auto &ir0 = mfem::IntRules.Get(e.GetGeomType(), 0);
       const auto &ip = ir0.IntPoint(0);
       tr.SetIntPoint(&ip);
+      if constexpr (evaluateShapeFunctions) {
+        e.CalcPhysShape(tr, shape0);
+      }
       e.CalcPhysDShape(tr, dshape0);
       for (size_type ni = 0; ni != nnodes; ++ni) {
-        child.updateGradients(F0v, u, dshape0, ni);
+        if constexpr (Traits::gradientsComputationRequiresShapeFunctions) {
+          child.updateGradients(F0v, u, shape0, dshape0, ni);
+        } else {
+          child.updateGradients(F0v, u, dshape0, ni);
+        }
       }
     }
+    const auto J0 = tfel::math::det(F0);
     for (size_type i = 0; i != ir.GetNPoints(); ++i) {
       const auto &ip = ir.IntPoint(i);
       tr.SetIntPoint(&ip);
@@ -149,7 +157,6 @@ namespace mfem_mgis {
           child.updateGradients(Fv, u, dshape, ni);
         }
       }
-      const auto J0 = tfel::math::det(F0);
       const auto J = tfel::math::det(F);
       const auto alpha = tfel::math::power<1, ie>(J0 / J);
       auto g = this->s1.gradients.subspan(o * gsize, gsize);
@@ -199,7 +206,7 @@ namespace mfem_mgis {
     constexpr const auto evaluateShapeFunctionsDerivatives =
         Traits::gradientsComputationRequiresShapeFunctionsDerivatives;
     static_assert(evaluateShapeFunctionsDerivatives,
-                  "the derivatives of the shap functions are required to "
+                  "the derivatives of the shape functions are required to "
                   "compute the inner forces");
     auto &child = static_cast<Child &>(*this);
 #ifdef MFEM_THREAD_SAFE
@@ -208,7 +215,7 @@ namespace mfem_mgis {
     if constexpr (evaluateShapeFunctions) {
       shape.SetSize(e.GetDof());
     }
-    dshape.setSize(e.GetDof(), e.GetDim());
+    dshape.SetSize(e.GetDof(), e.GetDim());
 #else
     if constexpr (evaluateShapeFunctions) {
       this->shape.SetSize(e.GetDof());
@@ -218,7 +225,7 @@ namespace mfem_mgis {
     const auto nnodes = e.GetDof();
     const auto thsize = this->s1.thermodynamic_forces_stride;
     // element offset
-    const auto eoffset = this->quadrature_space->getOffset(tr.ElementNo);
+    const auto eoffset = this->quadrature_space.getOffset(tr.ElementNo);
     Fe.SetSize(e.GetDof() * Traits::unknownsSize);
     Fe = 0.;
     const auto &ir = child.getIntegrationRule(e, tr);
@@ -306,14 +313,21 @@ namespace mfem_mgis {
       const auto &ir = mfem::IntRules.Get(e.GetGeomType(), 0);
       const auto &ip = ir.IntPoint(0);
       tr.SetIntPoint(&ip);
+      if constexpr (evaluateShapeFunctions) {
+        e.CalcPhysShape(tr, shape0);
+      }
       e.CalcPhysDShape(tr, dshape0);
       for (size_type ni = 0; ni != nnodes; ++ni) {
-        child.updateGradients(F0v, u, dshape0, ni);
+        if constexpr (Traits::gradientsComputationRequiresShapeFunctions) {
+          child.updateGradients(F0v, u, shape0, dshape0, ni);
+        } else {
+          child.updateGradients(F0v, u, dshape0, ni);
+        }
       }
     }
     const auto J0 = tfel::math::det(F0);
     // element offset
-    const auto eoffset = this->quadrature_space->getOffset(tr.ElementNo);
+    const auto eoffset = this->quadrature_space.getOffset(tr.ElementNo);
     Ke.SetSize(e.GetDof() * Traits::unknownsSize,
                e.GetDof() * Traits::unknownsSize);
     Ke = 0.;
@@ -332,17 +346,19 @@ namespace mfem_mgis {
       const auto w = child.getIntegrationPointWeight(tr, ip);
       // offset of the integration point
       const auto o = eoffset + i;
-      auto g = this->s1.gradients.subspan(o * gsize, gsize);
-      const auto Fbar =
-          tfel::math::map<tfel::math::tensor<dimension, real>>(g.data());
-      const auto Jbar = tfel::math::det(Fbar);
-      const auto J = J0 / Jbar;
-      const auto alpha = tfel::math::power<1, ie>(J0 / J);
-      auto F =
-          eval(Fbar / alpha);  // deformation gradient, without Fbar correction
-      if constexpr (ie == 2u) {
-        F[2] = 1;
+      auto F = tfel::math::tensor<dimension, real>{};
+      std::copy(this->macroscopic_gradients.begin(),
+                this->macroscopic_gradients.end(), F.begin());
+      auto Fv = std::span<real>(F.data(), F.size());
+      for (size_type ni = 0; ni != nnodes; ++ni) {
+        if constexpr (Traits::gradientsComputationRequiresShapeFunctions) {
+          child.updateGradients(Fv, u, shape, dshape, ni);
+        } else {
+          child.updateGradients(Fv, u, dshape, ni);
+        }
       }
+      const auto J = tfel::math::det(F);
+      const auto alpha = tfel::math::power<1, ie>(J0 / J);
       auto dJ_dF = tfel::math::computeDeterminantDerivative(F);
       auto dJ_dF0 = tfel::math::computeDeterminantDerivative(F0);
       const auto dalpha_dF0 = (alpha / (ie * J0)) * dJ_dF0;

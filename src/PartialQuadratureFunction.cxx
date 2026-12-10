@@ -1,6 +1,6 @@
 /*!
  * \file   src/PartialQuadratureFunction.cxx
- * \brief
+ * \brief  This file implements the `PartialQuadratureFunction` class
  * \author Thomas Helfer
  * \date   8/06/2020
  */
@@ -19,7 +19,9 @@
 #endif /* MFEM_USE_MPI */
 #include "MGIS/Raise.hxx"
 
+#include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/GridFunctionUtilities.hxx"
 #include "MFEMMGIS/PartialQuadratureSpace.hxx"
 #include "MFEMMGIS/PartialQuadratureFunction.hxx"
 
@@ -28,21 +30,27 @@ namespace mfem_mgis {
   template <bool parallel>
   static std::shared_ptr<PartialQuadratureFunction>
   PartialQuadratureFunction_evaluate(
-      std::shared_ptr<const PartialQuadratureSpace> s,
+      const PartialQuadratureSpace& s,
       std::function<real(const mfem::FiniteElement&,
                          mfem::ElementTransformation&)> f) {
     auto ctx = Context{};
     auto or_raise = ctx.getThrowingFailureHandler();
-    const auto& fespace = s->getFiniteElementSpace<parallel>(ctx) | or_raise;
-    const auto m = s->getId();
+    const auto& fespace = s.getFiniteElementSpace<parallel>(ctx) | or_raise;
+    const auto id = [&s] {
+      const auto l = s.getLocation();
+      if (isValid(l.boundary_identifier)) {
+        return l.boundary_identifier->id;
+      }
+      return l.material_identifier->id;
+    }();
     auto values = std::make_shared<PartialQuadratureFunction>(s, 1);
     for (size_type i = 0; i != fespace.GetNE(); ++i) {
-      if (fespace.GetAttribute(i) != m) {
+      if (fespace.GetAttribute(i) != id) {
         continue;
       }
       const auto& fe = *(fespace.GetFE(i));
       auto& tr = *(fespace.GetElementTransformation(i));
-      const auto& ir = s->getIntegrationRule(fe, tr);
+      const auto& ir = s.getIntegrationRule(fe, tr);
       for (size_type g = 0; g != ir.GetNPoints(); ++g) {
         // get the gradients of the shape functions
         const auto& ip = ir.IntPoint(g);
@@ -53,27 +61,94 @@ namespace mfem_mgis {
     return values;
   }  // end of PartialQuadratureFunction_evaluate
 
-  std::shared_ptr<PartialQuadratureFunction>
-  PartialQuadratureFunction::evaluate(
-      std::shared_ptr<const PartialQuadratureSpace> s,
+  template <bool parallel>
+  static std::shared_ptr<PartialQuadratureFunction>
+  PartialQuadratureFunction_evaluateOnBoundary(
+      const PartialQuadratureSpace& s,
       std::function<real(const mfem::FiniteElement&,
                          mfem::ElementTransformation&)> f) {
-    const auto& fed = s->getFiniteElementDiscretization();
+    auto ctx = Context{};
+    auto or_raise = ctx.getThrowingFailureHandler();
+    const auto& fespace = s.getFiniteElementSpace<parallel>(ctx) | or_raise;
+    const auto l = s.getLocation();
+    const auto id = l.boundary_identifier->id;
+    auto values = std::make_shared<PartialQuadratureFunction>(s, 1);
+    for (size_type i = 0; i != fespace.GetNBE(); ++i) {
+      if (fespace.GetBdrAttribute(i) != id) {
+        continue;
+      }
+      const auto& fe = *(fespace.GetBE(i));
+      auto& tr = *(fespace.GetBdrElementTransformation(i));
+      const auto& ir = s.getIntegrationRule(fe, tr);
+      for (size_type g = 0; g != ir.GetNPoints(); ++g) {
+        // get the gradients of the shape functions
+        const auto& ip = ir.IntPoint(g);
+        tr.SetIntPoint(&ip);
+        values->getIntegrationPointValue(i, g) = f(fe, tr);
+      }
+    }
+    return values;
+  }  // end of PartialQuadratureFunction_evaluateOnBoundary
+
+  std::shared_ptr<PartialQuadratureFunction>
+  PartialQuadratureFunction::evaluate(
+      const PartialQuadratureSpace& s,
+      std::function<real(const mfem::FiniteElement&,
+                         mfem::ElementTransformation&)> f) {
+    auto ctx = Context{};
+    auto or_raise = ctx.getThrowingFailureHandler();
+    const auto& fed = s.getFiniteElementDiscretization();
+    const auto l = s.getLocation();
+    if (isValid(l.material_identifier)) {
+      if (fed.describesAParallelComputation()) {
+#ifdef MFEM_USE_MPI
+        return PartialQuadratureFunction_evaluate<true>(s, f);
+#else  /* MFEM_USE_MPI */
+        reportUnsupportedParallelComputations();
+#endif /* MFEM_USE_MPI */
+      }
+      return PartialQuadratureFunction_evaluate<false>(s, f);
+    }
+    const auto is_mesh_defined_on_boundary = [&fed, &s, &ctx, &or_raise] {
+#ifdef MFEM_USE_MPI
+      if (fed.describesAParallelComputation()) {
+        const auto& mesh =
+            *((s.getFiniteElementSpace<true>(ctx) | or_raise).GetParMesh());
+        return fed.isDefinedOnBoundaries(ctx, mesh) | or_raise;
+      }
+      const auto& mesh =
+          *((s.getFiniteElementSpace<false>(ctx) | or_raise).GetMesh());
+      return fed.isDefinedOnBoundaries(ctx, mesh) | or_raise;
+#else  /* MFEM_USE_MPI */
+      const auto& mesh =
+          *((s.getFiniteElementSpace<false>(ctx) | or_raise).GetMesh());
+      return fed.isDefinedOnBoundaries(ctx, mesh) | or_raise;
+#endif /* MFEM_USE_MPI */
+    }();
+    if (is_mesh_defined_on_boundary) {
+      if (fed.describesAParallelComputation()) {
+#ifdef MFEM_USE_MPI
+        return PartialQuadratureFunction_evaluate<true>(s, f);
+#else  /* MFEM_USE_MPI */
+        reportUnsupportedParallelComputations();
+#endif /* MFEM_USE_MPI */
+      }
+      return PartialQuadratureFunction_evaluate<false>(s, f);
+    }
     if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
-      return PartialQuadratureFunction_evaluate<true>(s, f);
+      return PartialQuadratureFunction_evaluateOnBoundary<true>(s, f);
 #else  /* MFEM_USE_MPI */
       reportUnsupportedParallelComputations();
 #endif /* MFEM_USE_MPI */
     }
-    return PartialQuadratureFunction_evaluate<false>(s, f);
+    return PartialQuadratureFunction_evaluateOnBoundary<false>(s, f);
   }  // end of evaluate
 
   std::shared_ptr<PartialQuadratureFunction>
-  PartialQuadratureFunction::evaluate(
-      std::shared_ptr<const PartialQuadratureSpace> s,
-      std::function<real(real, real)> f) {
-    const auto n = getSpaceDimension(s->getFiniteElementDiscretization());
+  PartialQuadratureFunction::evaluate(const PartialQuadratureSpace& s,
+                                      std::function<real(real, real)> f) {
+    const auto n = getSpaceDimension(s.getFiniteElementDiscretization());
     if (n != 2) {
       raise("PartialQuadratureFunction::evaluate: invalid space dimension");
     }
@@ -86,10 +161,9 @@ namespace mfem_mgis {
   }  // end of evaluate
 
   std::shared_ptr<PartialQuadratureFunction>
-  PartialQuadratureFunction::evaluate(
-      std::shared_ptr<const PartialQuadratureSpace> s,
-      std::function<real(real, real, real)> f) {
-    const auto n = getSpaceDimension(s->getFiniteElementDiscretization());
+  PartialQuadratureFunction::evaluate(const PartialQuadratureSpace& s,
+                                      std::function<real(real, real, real)> f) {
+    const auto n = getSpaceDimension(s.getFiniteElementDiscretization());
     if (n != 3) {
       raise("PartialQuadratureFunction::evaluate: invalid space dimension");
     }
@@ -101,89 +175,42 @@ namespace mfem_mgis {
         });
   }  // end of evaluate
 
-  static void checkPartialQuadratureFunctionConstructorArguments(
-      std::shared_ptr<const PartialQuadratureSpace> s,
-      std::span<const real> v,
-      const size_type db,
-      const size_type ds) {
-    if (s->getNumberOfIntegrationPoints() == 0) {
-      // this may happen due to partionning in parallel
-      return;
-    }
-    if (db < 0) {
+  static void checkViewSpecifications(attributes::Throwing,
+                                      const ViewSpecifications& specs) {
+    if (specs.data_begin < 0) {
       raise("invalid start of the data");
     }
-    if (ds < 0) {
+    if (specs.data_size <= 0) {
       raise("invalid data size");
     }
-    const auto d = std::div(static_cast<size_type>(v.size()),
-                            s->getNumberOfIntegrationPoints());
-    if ((d.rem != 0) || (d.quot <= 0)) {
-      raise("invalid values size");
+    if (specs.data_begin + specs.data_size > specs.data_stride) {
+      raise("data range is outside the stride: data offset is (" +
+            std::to_string(specs.data_begin) + "), data size is (" +
+            std::to_string(specs.data_size) + "), and data stride is (" +
+            std::to_string(specs.data_stride) + ")");
     }
-    if (db >= d.quot) {
-      raise("invalid start of the data");
-    }
-    if (db + ds > d.quot) {
-      raise("data range is outside the stride size");
-    }
-  }  // end of checkPartialQuadratureFunctionConstructorArguments
+  }  // end of checkViewSpecifications
 
   ImmutablePartialQuadratureFunctionView::
-      ImmutablePartialQuadratureFunctionView() = default;
-
-  ImmutablePartialQuadratureFunctionView::
-      ImmutablePartialQuadratureFunctionView(
-          std::shared_ptr<const PartialQuadratureSpace> s,
-          const size_type nv,
-          const size_type db,
-          const size_type ds)
+      ImmutablePartialQuadratureFunctionView(const PartialQuadratureSpace& s,
+                                             const ViewSpecifications& specs)
       : qspace(s) {
-    if (s.get() == nullptr) {
-      raise("invalid partial quadrature space pointer");
-    }
-    this->data_stride = ds;
-    this->data_begin = db;
-    this->data_size = nv;
-    if (this->qspace->getNumberOfIntegrationPoints() == 0) {
-      // this may happen due to partionning in parallel
-      this->data_stride = 0;
-      return;
-    }
-    if (this->data_begin < 0) {
-      raise("invalid start of the data");
-    }
-    if (this->data_size <= 0) {
-      raise("invalid data size");
-    }
-    if (this->data_begin + this->data_size > this->data_stride) {
-      raise("invalid data range is outside the stride size");
-    }
+    checkViewSpecifications(throwing, specs);
+    //
+    this->data_begin = specs.data_begin;
+    this->data_size = specs.data_size;
+    this->data_stride = specs.data_stride;
   }  // end of ImmutablePartialQuadratureFunctionView
 
   ImmutablePartialQuadratureFunctionView::
-      ImmutablePartialQuadratureFunctionView(
-          std::shared_ptr<const PartialQuadratureSpace> s,
-          std::span<const real> v,
-          const size_type db,
-          const size_type ds)
-      : qspace(s) {
-    if (s.get() == nullptr) {
-      raise("invalid partial quadrature space pointer");
+      ImmutablePartialQuadratureFunctionView(const PartialQuadratureSpace& s,
+                                             std::span<const real> v,
+                                             const ViewSpecifications& specs)
+      : ImmutablePartialQuadratureFunctionView(s, specs) {
+    if (v.size() !=
+        this->qspace.getNumberOfIntegrationPoints() * specs.data_stride) {
+      raise("invalid value size");
     }
-    this->data_begin = db;
-    this->data_stride = ds;
-    this->data_size = ds;
-    if (this->qspace->getNumberOfIntegrationPoints() == 0) {
-      // this may happen due to partionning in parallel
-      this->data_stride = 0;
-      return;
-    }
-    checkPartialQuadratureFunctionConstructorArguments(s, v, db, ds);
-#pragma message("HERE")
-    const auto d = std::div(static_cast<size_type>(v.size()),
-                            this->qspace->getNumberOfIntegrationPoints());
-    this->data_stride = d.quot;
     this->immutable_values = v;
   }  // end of ImmutablePartialQuadratureFunctionView
 
@@ -195,34 +222,25 @@ namespace mfem_mgis {
       ImmutablePartialQuadratureFunctionView(
           const ImmutablePartialQuadratureFunctionView&) noexcept = default;
 
-  ImmutablePartialQuadratureFunctionView&
-  ImmutablePartialQuadratureFunctionView::operator=(
-      ImmutablePartialQuadratureFunctionView&&) noexcept = default;
-
-  ImmutablePartialQuadratureFunctionView&
-  ImmutablePartialQuadratureFunctionView::operator=(
-      const ImmutablePartialQuadratureFunctionView&) noexcept = default;
-
   const real* ImmutablePartialQuadratureFunctionView::data(
       const size_type e, const size_type i) const {
-    return this->data(this->qspace->getOffset(e) + i);
+    return this->data(this->qspace.getOffset(e) + i);
   }  // end of data
 
   const real& ImmutablePartialQuadratureFunctionView::getIntegrationPointValue(
       const size_type e, const size_type i) const {
-    return this->getIntegrationPointValue(this->qspace->getOffset(e) + i);
+    return this->getIntegrationPointValue(this->qspace.getOffset(e) + i);
   }  // end of getIntegrationPointValue
 
   std::span<const real>
   ImmutablePartialQuadratureFunctionView::getIntegrationPointValues(
       const size_type e, const size_type i) const {
-    return this->getIntegrationPointValues(this->qspace->getOffset(e) + i);
+    return this->getIntegrationPointValues(this->qspace.getOffset(e) + i);
   }  // end of getIntegrationPointValues
 
   bool ImmutablePartialQuadratureFunctionView::checkCompatibility(
       const ImmutablePartialQuadratureFunctionView& v) const {
-    if (this->getPartialQuadratureSpacePointer() !=
-        v.getPartialQuadratureSpacePointer()) {
+    if (this->getPartialQuadratureSpace() != v.getPartialQuadratureSpace()) {
       return false;
     }
     return this->data_size == v.getNumberOfComponents();
@@ -231,19 +249,35 @@ namespace mfem_mgis {
   ImmutablePartialQuadratureFunctionView::
       ~ImmutablePartialQuadratureFunctionView() = default;
 
+  PartialQuadratureFunctionStorage::
+      PartialQuadratureFunctionStorage() noexcept = default;
+
+  PartialQuadratureFunctionStorage::PartialQuadratureFunctionStorage(
+      PartialQuadratureFunctionStorage&&) noexcept = default;
+
+  PartialQuadratureFunctionStorage::PartialQuadratureFunctionStorage(
+      const size_type s)
+      : local_values_storage(s) {}  // end of PartialQuadratureFunctionStorage
+
+  PartialQuadratureFunctionStorage::PartialQuadratureFunctionStorage(
+      std::span<const real> v)
+      : local_values_storage(v.begin(), v.end()) {
+  }  // end of PartialQuadratureFunctionStorage
+
+  PartialQuadratureFunctionStorage::~PartialQuadratureFunctionStorage() =
+      default;
+
   PartialQuadratureFunction::PartialQuadratureFunction(
-      PartialQuadratureFunction&& f) {
-    if (!f.local_values_storage.empty()) {
-      // the function holds the memory, just take it from him
-      static_cast<PartialQuadratureFunctionDataLayout&>(*this).operator=(f);
-      this->qspace = f.qspace;
-      this->local_values_storage = std::move(f.local_values_storage);
-      this->mutable_values = local_values_storage;
-      this->immutable_values = local_values_storage;
-    } else {
-      // the function does not hold the memory
-      this->makeView(f);
-    }
+      PartialQuadratureFunction&& f)
+      : PartialQuadratureFunctionStorage(std::move(f)),
+        PartialQuadratureFunctionView(
+            f.qspace,
+            this->local_values_storage.empty()
+                ? f.mutable_values
+                : std::span<real>{this->local_values_storage},
+            {.data_begin = f.getDataOffset(),
+             .data_size = f.getNumberOfComponents(),
+             .data_stride = f.getDataStride()}) {
   }  // end of PartialQuadratureFunction
 
   [[nodiscard]] std::optional<PartialQuadratureFunction>
@@ -258,26 +292,22 @@ namespace mfem_mgis {
   }  // end of ImmutablePartialQuadratureFunctionView
 
   PartialQuadratureFunction::PartialQuadratureFunction(
-      std::shared_ptr<const PartialQuadratureSpace> s, const size_type nv)
-      : PartialQuadratureFunctionView(s, nv, 0, nv) {
-    if (s.get() == nullptr) {
-      raise("invalid partial quadrature space pointer");
-    }
-    this->local_values_storage.resize(
-        this->qspace->getNumberOfIntegrationPoints() * this->data_size);
-    this->mutable_values = std::span<real>(this->local_values_storage);
-    this->immutable_values = std::span<const real>(this->local_values_storage);
+      const PartialQuadratureSpace& s, const size_type nv)
+      : PartialQuadratureFunctionStorage(nv * s.getNumberOfIntegrationPoints()),
+        PartialQuadratureFunctionView(
+            s,
+            std::span<real>{this->local_values_storage},
+            {.data_begin = 0, .data_size = nv, .data_stride = nv}) {
   }  // end of PartialQuadratureFunction::PartialQuadratureFunction
 
   std::optional<PartialQuadratureFunction> PartialQuadratureFunction::borrow(
       Context& ctx,
-      std::shared_ptr<const PartialQuadratureSpace> s,
+      const PartialQuadratureSpace& s,
       std::span<real> v,
-      const size_type db,
-      const size_type ds) noexcept {
+      const ViewSpecifications& specs) noexcept {
     try {
-      return {PartialQuadratureFunction(s, StorageMode::EXTERNAL_STORAGE, v, db,
-                                        ds)};
+      return {PartialQuadratureFunction(s, StorageMode::EXTERNAL_STORAGE, v,
+                                        specs)};
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
     }
@@ -285,91 +315,40 @@ namespace mfem_mgis {
   }  // end of borrow
 
   PartialQuadratureFunction::PartialQuadratureFunction(
-      std::shared_ptr<const PartialQuadratureSpace> s,
+      const PartialQuadratureSpace& s,
       const StorageMode sm,
       std::span<real> v,
-      const size_type db,
-      const size_type ds) {
-    if (s.get() == nullptr) {
-      raise("invalid partial quadrature space pointer");
+      const ViewSpecifications& specs)
+      : PartialQuadratureFunctionStorage(
+            (sm == StorageMode::EXTERNAL_STORAGE) ? std::span<real>{} : v),
+        PartialQuadratureFunctionView(
+            s,
+            (sm == StorageMode::EXTERNAL_STORAGE)
+                ? v
+                : std::span<real>{this->local_values_storage},
+            specs) {
+    if (v.size() != specs.data_stride * getSpaceSize(s)) {
+      raise("invalid values size");
     }
-    this->qspace = s;
-    //
-    this->data_begin = db;
-    this->data_size = ds;
-    if (this->qspace->getNumberOfIntegrationPoints() == 0) {
-      // this may happen due to partionning in parallel
-      this->data_stride = 0;
-      return;
-    }
-    checkPartialQuadratureFunctionConstructorArguments(s, v, db, ds);
-    const auto d = std::div(static_cast<size_type>(v.size()),
-                            this->qspace->getNumberOfIntegrationPoints());
-    this->data_stride = d.quot;
-    //
-    if (sm == StorageMode::EXTERNAL_STORAGE) {
-      this->mutable_values = v;
-      this->immutable_values = std::span<const real>(v);
-    } else {
-      this->local_values_storage.resize(v.size());
-      std::copy(v.begin(), v.end(), this->local_values_storage.begin());
-      this->mutable_values = std::span<real>(this->local_values_storage);
-      this->immutable_values =
-          std::span<const real>(this->local_values_storage);
-    }
-  }  // end of PartialQuadratureFunction::PartialQuadratureFunction
-
-  void PartialQuadratureFunction::makeView(PartialQuadratureFunction& f) {
-    static_cast<PartialQuadratureFunctionDataLayout&>(*this).operator=(f);
-    this->qspace = f.qspace;
-    this->mutable_values = f.mutable_values;
-    this->immutable_values = f.immutable_values;
-  }
+    checkViewSpecifications(throwing, specs);
+  }  // end of PartialQuadratureFunction
 
   PartialQuadratureFunction::PartialQuadratureFunction(
-      const ImmutablePartialQuadratureFunctionView& v) {
-    this->qspace = v.getPartialQuadratureSpacePointer();
-    const auto n = this->qspace->getNumberOfIntegrationPoints();
-    this->data_begin = size_type{};
-    this->data_size = v.getNumberOfComponents();
-    this->data_stride = v.getNumberOfComponents();
-    this->local_values_storage.resize(this->data_size * n);
-    this->mutable_values = local_values_storage;
-    this->immutable_values = local_values_storage;
-    this->copyValues(v);
-  }  // end of copy
-
-  void PartialQuadratureFunction::copyValues(
-      const ImmutablePartialQuadratureFunctionView& v) {
+      const ImmutablePartialQuadratureFunctionView& v)
+      : PartialQuadratureFunction(v.getPartialQuadratureSpace(),
+                                  v.getNumberOfComponents()) {
     auto ctx = Context{};
-    auto or_die = ctx.getFatalFailureHandler();
-    assign_values(ctx, *this, v) | or_die;
-  }  // end of copy
+    auto or_raise = ctx.getThrowingFailureHandler();
+    assign_values(ctx, *this, v) | or_raise;
+  }  // end of PartialQuadratureFunction
 
-  MFEM_MGIS_EXPORT [[nodiscard]] bool assign_values(
+  [[nodiscard]] static bool assign_values_impl(
       Context& ctx,
       PartialQuadratureFunctionView f,
       const ImmutablePartialQuadratureFunctionView& v) noexcept {
-    //
-    auto& qspace = f.getPartialQuadratureSpace();
-    //
-    if (qspace.getId() != v.getPartialQuadratureSpace().getId()) {
-      return ctx.registerErrorMessage("unmatched material");
-    }
-    //
+    const auto& qspace = f.getPartialQuadratureSpace();
     const auto n = getSpaceSize(qspace);
-    if (n != getSpaceSize(v.getPartialQuadratureSpace())) {
-      return ctx.registerErrorMessage("unmatched space size");
-    }
     const auto nc = f.getNumberOfComponents();
-    if (nc != v.getNumberOfComponents()) {
-      return ctx.registerErrorMessage("unmatched number of components");
-    }
-    //
-    if (getSpaceSize(qspace) == 0) {
-      return true;
-    }
-    //
     auto* f_values = f.getValues().data() + f.getDataOffset();
     const auto* const v_values = v.getValues().data() + v.getDataOffset();
     const auto fs = f.getDataStride();
@@ -411,21 +390,150 @@ namespace mfem_mgis {
       }
     }
     return true;
+  }  // end of assign_values_impl
+
+  template <bool parallel>
+  [[nodiscard]] static bool assign_values_impl_with_elts_mapping(
+      Context& ctx,
+      PartialQuadratureFunctionView f,
+      const ImmutablePartialQuadratureFunctionView& v) noexcept {
+    const auto& qspace = f.getPartialQuadratureSpace();
+    const auto& vqspace = v.getPartialQuadratureSpace();
+    const auto& fed = qspace.getFiniteElementDiscretization();
+    const auto nc = f.getNumberOfComponents();
+    const auto& os = qspace.template getFiniteElementSpace<parallel>(ctx);
+    const auto& ovs = vqspace.template getFiniteElementSpace<parallel>(ctx);
+    if (!areValid(os, ovs)) {
+      return false;
+    }
+    // collective call
+    const auto omapping = fed.getElementsMapping(
+        ctx, getMesh(*os), getMesh(*ovs), qspace.getLocation());
+    if (isInvalid(omapping)) {
+      return false;
+    }
+    const auto& mapping = *omapping;
+    if ((nc == f.getDataStride()) && (nc == v.getDataStride())) {
+      // data for one element are continuous, no loops over integration points
+      for (size_type k = 0; k != mapping.from_indexes.Size(); ++k) {
+        const auto e = mapping.from_indexes[k];
+        const auto ve = mapping.to_indexes[k];
+        const auto ng = qspace.getNumberOfQuadraturePoints(e);
+        if (ng != vqspace.getNumberOfQuadraturePoints(ve)) {
+          return ctx.registerErrorMessage(
+              "unmatched number of integration points");
+        }
+        const auto* const src = v.data(ve, 0);
+        std::copy(src, src + nc * ng, f.data(e, 0));
+      }
+    } else {
+      for (size_type k = 0; k != mapping.from_indexes.Size(); ++k) {
+        const auto e = mapping.from_indexes[k];
+        const auto ve = mapping.to_indexes[k];
+        const auto ng = qspace.getNumberOfQuadraturePoints(e);
+        if (ng != vqspace.getNumberOfQuadraturePoints(ve)) {
+          return ctx.registerErrorMessage(
+              "unmatched number of integration points");
+        }
+        for (size_type g = 0; g != ng; ++g) {
+          const auto* const src = v.data(ve, g);
+          std::copy(src, src + nc, f.data(e, g));
+        }
+      }
+    }
+    return true;
+  }  // end of assign_values_impl_with_elts_mapping
+
+  bool assign_values_on_current_process(
+      Context& ctx,
+      PartialQuadratureFunctionView f,
+      const ImmutablePartialQuadratureFunctionView& v) noexcept {
+    //
+    const auto& qspace = f.getPartialQuadratureSpace();
+    const auto& mesh = qspace.getMeshDiscretization();
+    //
+    if (mesh != v.getPartialQuadratureSpace().getMeshDiscretization()) {
+      return ctx.registerErrorMessage("unmatched mesh discretization");
+    }
+    //
+    if (qspace.getLocation() != v.getPartialQuadratureSpace().getLocation()) {
+      return ctx.registerErrorMessage("unmatched location");
+    }
+    if (f.getNumberOfComponents() != v.getNumberOfComponents()) {
+      return ctx.registerErrorMessage("unmatched number of components");
+    }
+    //
+    const auto orequiresMapping = [&ctx, &mesh, &qspace,
+                                   &v]() -> std::optional<bool> {
+      if (mesh.describesAParallelComputation()) {
+#ifdef MFEM_USE_MPI
+        const auto& os = qspace.template getFiniteElementSpace<true>(ctx);
+        const auto& ovs =
+            v.getPartialQuadratureSpace().template getFiniteElementSpace<true>(
+                ctx);
+        if (!areValid(os, ovs)) {
+          return {};
+        }
+        return &getMesh(*os) != &getMesh(*ovs);
+#else  /* MFEM_USE_MPI */
+        reportUnsupportedParallelComputations();
+#endif /* MFEM_USE_MPI */
+      }
+      const auto& os = qspace.template getFiniteElementSpace<false>(ctx);
+      const auto& ovs =
+          v.getPartialQuadratureSpace().template getFiniteElementSpace<false>(
+              ctx);
+      if (!areValid(os, ovs)) {
+        return {};
+      }
+      return &getMesh(*os) != &getMesh(*ovs);
+    }();
+    if (isInvalid(orequiresMapping)) {
+      return false;
+    }
+    if (!*orequiresMapping) {
+      // local checks: no collective call is made in this case
+      const auto n = getSpaceSize(qspace);
+      if (n != getSpaceSize(v.getPartialQuadratureSpace())) {
+        return ctx.registerErrorMessage("unmatched space size");
+      }
+      if (n == 0) {
+        return true;
+      }
+      return assign_values_impl(ctx, f, v);
+    }
+    if (mesh.describesAParallelComputation()) {
+#ifdef MFEM_USE_MPI
+      return assign_values_impl_with_elts_mapping<true>(ctx, f, v);
+#else  /* MFEM_USE_MPI */
+      reportUnsupportedParallelComputations();
+#endif /* MFEM_USE_MPI */
+    }
+    return assign_values_impl_with_elts_mapping<false>(ctx, f, v);
+  }  // end of assign_values_on_current_process
+
+  bool assign_values(Context& ctx,
+                     PartialQuadratureFunctionView f,
+                     const ImmutablePartialQuadratureFunctionView& v) noexcept {
+    const auto& qspace = f.getPartialQuadratureSpace();
+    const auto& mesh = qspace.getMeshDiscretization();
+    const auto success = assign_values_on_current_process(ctx, f, v);
+    return isTrueOnAllProcesses(mesh, success);
   }  // end of assign_values
 
   real* PartialQuadratureFunctionView::data(const size_type e,
                                             const size_type i) {
-    return this->data(this->qspace->getOffset(e) + i);
+    return this->data(this->qspace.getOffset(e) + i);
   }  // end of getIntegrationPointValues
 
   real& PartialQuadratureFunctionView::getIntegrationPointValue(
       const size_type e, const size_type i) {
-    return this->getIntegrationPointValue(this->qspace->getOffset(e) + i);
+    return this->getIntegrationPointValue(this->qspace.getOffset(e) + i);
   }  // end of getIntegrationPointValues
 
   std::span<real> PartialQuadratureFunctionView::getIntegrationPointValues(
       const size_type e, const size_type i) {
-    return this->getIntegrationPointValues(this->qspace->getOffset(e) + i);
+    return this->getIntegrationPointValues(this->qspace.getOffset(e) + i);
   }  // end of getIntegrationPointValues
 
   PartialQuadratureFunction::~PartialQuadratureFunction() = default;
@@ -447,6 +555,7 @@ namespace mfem_mgis {
    */
   struct PartialQuadratureFunctionsCoefficientBase {
     /*!
+     * \brief constructor
      * \param[in] s: finite element space of the grid function
      * \param[in] fcts: functions
      */
@@ -458,11 +567,24 @@ namespace mfem_mgis {
         raise("no functions defined");
       }
       const auto n = fcts.at(0).getNumberOfComponents();
+      const auto on_boundary =
+          fcts.at(0).getPartialQuadratureSpace().isDefinedOnABoundary();
       for (const auto& f : fcts) {
-        const auto mid = f.getPartialQuadratureSpace().getId();
-        if (!this->functions.insert({mid, f}).second) {
-          raise("multiple functions defined for material '" +
-                std::to_string(mid) + "'");
+        const auto& qspace = f.getPartialQuadratureSpace();
+        const auto l = qspace.getLocation();
+        if (on_boundary != qspace.isDefinedOnABoundary()) {
+          raise(
+              "mixing quadrature functions on material and on boundary is not "
+              "allowed");
+        }
+        const auto id = [l] {
+          if (isValid(l.boundary_identifier)) {
+            return l.boundary_identifier->id;
+          }
+          return l.material_identifier->id;
+        }();
+        if (!this->functions.insert({id, f}).second) {
+          raise("multiple functions defined for " + qspace.getLocationName());
         }
         if (n != f.getNumberOfComponents()) {
           raise("inconsistent number of components");
@@ -499,7 +621,7 @@ namespace mfem_mgis {
      * \brief evaluate the local projection of a function
      * \param[out] values: values of the projection at the given point
      * \param[in] f: function
-     * \param[in] tr: transformation of the element of the grid function
+     * \param[in, out] tr: transformation of the element of the grid function
      * \param[in] ip: point at which the projection is evaluated
      * \param[in] n: number of the element in the mesh of the quadrature space
      */
@@ -527,7 +649,7 @@ namespace mfem_mgis {
      * projection of a function
      * \param[in] f: function
      * \param[in] fe: finite element of the grid function
-     * \param[in] tr: transformation of the element of the grid function
+     * \param[in, out] tr: transformation of the element of the grid function
      * \param[in] n: number of the element in the mesh of the quadrature space
      */
     void computeNodalValues(const ImmutablePartialQuadratureFunctionView& f,
@@ -627,12 +749,13 @@ namespace mfem_mgis {
     //
     PartialQuadratureFunctionsScalarCoefficientII(
         const mfem::FiniteElementSpace& s,
-        const mfem::Array<int>& m,
-        const std::vector<ImmutablePartialQuadratureFunctionView>& fcts)
-        : PartialQuadratureFunctionsCoefficientBase(s, fcts),
-          elts_mapping(m),
-          value(1) {
+        const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
+        const std::unordered_map<size_type, ElementsMapping>& m)
+        : PartialQuadratureFunctionsCoefficientBase(s, fcts), value(1) {
       doScalarFunctionsChecks(throwing, this->functions);
+      for (const auto& [id, mapping] : m) {
+        this->inverse_mappings.insert({id, getInverseMapping(mapping)});
+      }
     }
     //
     PartialQuadratureFunctionsScalarCoefficientII(
@@ -651,12 +774,22 @@ namespace mfem_mgis {
       if (p == this->functions.end()) {
         return 0.;
       }
-      const auto n = this->elts_mapping[tr.ElementNo];
+      const auto& map = this->inverse_mappings.at(mid);
+      const auto n = tr.ElementNo < map.Size() ? map[tr.ElementNo] : -1;
+#ifdef MFEM_MGIS_DEBUG
+      if (n == -1) {
+        mfem_mgis::abort("invalid mapping");
+      }
+#endif /* MFEM_MGIS_DEBUG */
       this->evaluate(this->value, p->second, tr, i, n);
       return this->value[0];
     }  // end of Eval
    private:
-    const mfem::Array<int>& elts_mapping;
+    /*!
+     * \brief for each location, mapping between the numbering in the targeted
+     * space and the numbering of the partial quadrature space
+     */
+    std::unordered_map<size_type, mfem::Array<size_type>> inverse_mappings;
     //! \brief value of the local projection
     mfem::Vector value;
   };
@@ -687,10 +820,10 @@ namespace mfem_mgis {
       const auto p = this->functions.find(mid);
       if (p == this->functions.end()) {
         values = 0.;
-      } else {
-        values.SetSize(this->GetVDim());
-        this->evaluate(values, p->second, tr, ip, tr.ElementNo);
+        return;
       }
+      values.SetSize(this->GetVDim());
+      this->evaluate(values, p->second, tr, ip, tr.ElementNo);
     }  // end of Eval
   };
 
@@ -700,11 +833,14 @@ namespace mfem_mgis {
     //
     PartialQuadratureFunctionsVectorCoefficientII(
         const mfem::FiniteElementSpace& s,
-        const mfem::Array<int>& m,
-        const std::vector<ImmutablePartialQuadratureFunctionView>& fcts)
+        const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
+        const std::unordered_map<size_type, ElementsMapping>& m)
         : PartialQuadratureFunctionsCoefficientBase(s, fcts),
-          mfem::VectorCoefficient(fcts.at(0).getNumberOfComponents()),
-          elts_mapping(m) {}
+          mfem::VectorCoefficient(fcts.at(0).getNumberOfComponents()) {
+      for (const auto& [id, mapping] : m) {
+        this->inverse_mappings.insert({id, getInverseMapping(mapping)});
+      }
+    }
     //
     PartialQuadratureFunctionsVectorCoefficientII(
         PartialQuadratureFunctionsVectorCoefficientII&&) = delete;
@@ -722,16 +858,192 @@ namespace mfem_mgis {
       const auto p = this->functions.find(mid);
       if (p == this->functions.end()) {
         values = 0.;
-      } else {
-        const auto n = this->elts_mapping[tr.ElementNo];
-        values.SetSize(this->GetVDim());
-        this->evaluate(values, p->second, tr, ip, n);
+        return;
       }
+      const auto& map = this->inverse_mappings.at(mid);
+      const auto n = tr.ElementNo < map.Size() ? map[tr.ElementNo] : -1;
+#ifdef MFEM_MGIS_DEBUG
+      if (n == -1) {
+        mfem_mgis::abort("invalid mapping");
+      }
+#endif /* MFEM_MGIS_DEBUG */
+      values.SetSize(this->GetVDim());
+      this->evaluate(values, p->second, tr, ip, n);
     }  // end of Eval
 
    private:
-    const mfem::Array<int>& elts_mapping;
+    /*!
+     * \brief for each location, mapping between the numbering in the targeted
+     * space and the numbering of the partial quadrature space
+     */
+    std::unordered_map<size_type, mfem::Array<size_type>> inverse_mappings;
   };
+
+  template <bool parallel>
+  static void update_impl_with_boundary_api(
+      PartialQuadratureFunctionView& dest,
+      const FiniteElementSpace<parallel>& grid_fespace,
+      const GridFunction<parallel>& src,
+      const ElementsMapping& mapping) noexcept {
+    const auto& qspace = dest.getPartialQuadratureSpace();
+    if (dest.getNumberOfComponents() == 1) {
+      // scalar case
+      for (size_type k = 0; k != mapping.from_indexes.Size(); ++k) {
+        const auto i = mapping.from_indexes[k];
+        const auto idx = mapping.to_indexes[k];
+        const auto& fe = *(grid_fespace.GetBE(idx));
+        auto& tr = *(grid_fespace.GetBdrElementTransformation(idx));
+        const auto& ir = qspace.getIntegrationRule(fe, tr);
+        for (size_type g = 0; g != ir.GetNPoints(); ++g) {
+          // get the gradients of the shape functions
+          const auto& ip = ir.IntPoint(g);
+          tr.SetIntPoint(&ip);
+          dest.getIntegrationPointValue(i, g) = src.GetValue(tr, ip);
+        }
+      }
+    } else {
+      // vectorial case
+      const auto nc = dest.getNumberOfComponents();
+      for (size_type k = 0; k != mapping.from_indexes.Size(); ++k) {
+        const auto i = mapping.from_indexes[k];
+        const auto idx = mapping.to_indexes[k];
+        const auto& fe = *(grid_fespace.GetBE(idx));
+        auto& tr = *(grid_fespace.GetBdrElementTransformation(idx));
+        const auto& ir = qspace.getIntegrationRule(fe, tr);
+        for (size_type g = 0; g != ir.GetNPoints(); ++g) {
+          // get the gradients of the shape functions
+          const auto& ip = ir.IntPoint(g);
+          tr.SetIntPoint(&ip);
+          auto v = dest.getIntegrationPointValues(i, g);
+          auto tmp = mfem::Vector(v.data(), nc);
+          src.GetVectorValue(tr, ip, tmp);
+        }
+      }
+    }
+  }  // end of update_impl_with_boundary_api
+
+  template <bool parallel>
+  static void update_impl_with_element_api(
+      PartialQuadratureFunctionView& dest,
+      const FiniteElementSpace<parallel>& grid_fespace,
+      const GridFunction<parallel>& src,
+      const ElementsMapping& mapping) noexcept {
+    const auto& qspace = dest.getPartialQuadratureSpace();
+    if (dest.getNumberOfComponents() == 1) {
+      // scalar case
+      for (size_type k = 0; k != mapping.from_indexes.Size(); ++k) {
+        const auto i = mapping.from_indexes[k];
+        const auto idx = mapping.to_indexes[k];
+        const auto& fe = *(grid_fespace.GetFE(idx));
+        auto& tr = *(grid_fespace.GetElementTransformation(idx));
+        const auto& ir = qspace.getIntegrationRule(fe, tr);
+        for (size_type g = 0; g != ir.GetNPoints(); ++g) {
+          // get the gradients of the shape functions
+          const auto& ip = ir.IntPoint(g);
+          tr.SetIntPoint(&ip);
+          dest.getIntegrationPointValue(i, g) = src.GetValue(tr, ip);
+        }
+      }
+    } else {
+      // vectorial case
+      const auto nc = dest.getNumberOfComponents();
+      for (size_type k = 0; k != mapping.from_indexes.Size(); ++k) {
+        const auto i = mapping.from_indexes[k];
+        const auto idx = mapping.to_indexes[k];
+        const auto& fe = *(grid_fespace.GetFE(idx));
+        auto& tr = *(grid_fespace.GetElementTransformation(idx));
+        const auto& ir = qspace.getIntegrationRule(fe, tr);
+        for (size_type g = 0; g != ir.GetNPoints(); ++g) {
+          // get the gradients of the shape functions
+          const auto& ip = ir.IntPoint(g);
+          tr.SetIntPoint(&ip);
+          auto v = dest.getIntegrationPointValues(i, g);
+          auto tmp = mfem::Vector(v.data(), nc);
+          src.GetVectorValue(tr, ip, tmp);
+        }
+      }
+    }
+  }  // end of update_impl_with_element_api
+
+  template <bool parallel>
+  static void update_impl_with_boundary_api(
+      PartialQuadratureFunctionView& dest,
+      const FiniteElementSpace<parallel>& grid_fespace,
+      const GridFunction<parallel>& src) noexcept {
+    const auto& qspace = dest.getPartialQuadratureSpace();
+    if (dest.getNumberOfComponents() == 1) {
+      // scalar case
+      for (const auto& [i, offset] : qspace.getOffsets()) {
+        static_cast<void>(offset);
+        const auto& fe = *(grid_fespace.GetBE(i));
+        auto& tr = *(grid_fespace.GetBdrElementTransformation(i));
+        const auto& ir = qspace.getIntegrationRule(fe, tr);
+        for (size_type g = 0; g != ir.GetNPoints(); ++g) {
+          // get the gradients of the shape functions
+          const auto& ip = ir.IntPoint(g);
+          tr.SetIntPoint(&ip);
+          dest.getIntegrationPointValue(i, g) = src.GetValue(tr, ip);
+        }
+      }
+    } else {
+      // vectorial case
+      const auto nc = dest.getNumberOfComponents();
+      for (const auto& [i, offset] : qspace.getOffsets()) {
+        static_cast<void>(offset);
+        const auto& fe = *(grid_fespace.GetBE(i));
+        auto& tr = *(grid_fespace.GetBdrElementTransformation(i));
+        const auto& ir = qspace.getIntegrationRule(fe, tr);
+        for (size_type g = 0; g != ir.GetNPoints(); ++g) {
+          // get the gradients of the shape functions
+          const auto& ip = ir.IntPoint(g);
+          tr.SetIntPoint(&ip);
+          auto v = dest.getIntegrationPointValues(i, g);
+          auto tmp = mfem::Vector(v.data(), nc);
+          src.GetVectorValue(tr, ip, tmp);
+        }
+      }
+    }
+  }  // end of update_impl_with_boundary_api
+
+  template <bool parallel>
+  static void update_impl_with_element_api(
+      PartialQuadratureFunctionView& dest,
+      const FiniteElementSpace<parallel>& grid_fespace,
+      const GridFunction<parallel>& src) noexcept {
+    const auto& qspace = dest.getPartialQuadratureSpace();
+    if (dest.getNumberOfComponents() == 1) {
+      // scalar case
+      for (const auto& [i, offset] : qspace.getOffsets()) {
+        static_cast<void>(offset);
+        const auto& fe = *(grid_fespace.GetFE(i));
+        auto& tr = *(grid_fespace.GetElementTransformation(i));
+        const auto& ir = qspace.getIntegrationRule(fe, tr);
+        for (size_type g = 0; g != ir.GetNPoints(); ++g) {
+          // get the gradients of the shape functions
+          const auto& ip = ir.IntPoint(g);
+          tr.SetIntPoint(&ip);
+          dest.getIntegrationPointValue(i, g) = src.GetValue(tr, ip);
+        }
+      }
+    } else {
+      // vectorial case
+      const auto nc = dest.getNumberOfComponents();
+      for (const auto& [i, offset] : qspace.getOffsets()) {
+        static_cast<void>(offset);
+        const auto& fe = *(grid_fespace.GetFE(i));
+        auto& tr = *(grid_fespace.GetElementTransformation(i));
+        const auto& ir = qspace.getIntegrationRule(fe, tr);
+        for (size_type g = 0; g != ir.GetNPoints(); ++g) {
+          // get the gradients of the shape functions
+          const auto& ip = ir.IntPoint(g);
+          tr.SetIntPoint(&ip);
+          auto v = dest.getIntegrationPointValues(i, g);
+          auto tmp = mfem::Vector(v.data(), nc);
+          src.GetVectorValue(tr, ip, tmp);
+        }
+      }
+    }
+  }  // end of update_impl_with_element_api
 
   template <bool parallel>
   [[nodiscard]] static bool update_impl(
@@ -758,19 +1070,9 @@ namespace mfem_mgis {
       return false;
     }
     const auto& fespace = *ofespace;
-    if constexpr (parallel) {
-      if (!fed.template isSlibing<parallel>(*(src.ParFESpace()))) {
-        return ctx.registerErrorMessage("unmatched finite element space");
-      }
-    } else {
-      if (!fed.template isSlibing<parallel>(*(src.FESpace()))) {
-        return ctx.registerErrorMessage("unmatched finite element space");
-      }
-    }
-    if (src.FESpace()->GetMesh() != fespace.GetMesh()) {
-      return ctx.registerErrorMessage(
-          "the grid function is not defined on the mesh of the partial "
-          "quadrature space");
+    const auto& grid_fespace = getFiniteElementSpace(src);
+    if (!fed.template isSibling<parallel>(grid_fespace)) {
+      return ctx.registerErrorMessage("unmatched finite element space");
     }
     if (dest.getNumberOfComponents() != src.VectorDim()) {
       return ctx.registerErrorMessage(
@@ -779,36 +1081,29 @@ namespace mfem_mgis {
           " for the quadrature function and " +
           std::to_string(src.VectorDim()) + " for the grid function)");
     }
-    if (dest.getNumberOfComponents() == 1) {
-      // scalar case
-      for (const auto& [i, offset] : qspace.getOffsets()) {
-        static_cast<void>(offset);
-        const auto& fe = *(fespace.GetFE(i));
-        auto& tr = *(fespace.GetElementTransformation(i));
-        const auto& ir = qspace.getIntegrationRule(fe, tr);
-        for (size_type g = 0; g != ir.GetNPoints(); ++g) {
-          // get the gradients of the shape functions
-          const auto& ip = ir.IntPoint(g);
-          tr.SetIntPoint(&ip);
-          dest.getIntegrationPointValue(i, g) = src.GetValue(tr, ip);
-        }
+    const auto oboundary_api = fed.shallUseBoundaryElementsAPI(
+        ctx, getMesh(grid_fespace), qspace.getLocation());
+    if (isInvalid(oboundary_api)) {
+      return {};
+    }
+    if (&(getMesh(fespace)) != &(getMesh(grid_fespace))) {
+      const auto omapping = fed.getElementsMapping(
+          ctx, getMesh(fespace), getMesh(grid_fespace), qspace.getLocation());
+      if (isInvalid(omapping)) {
+        return {};
+      }
+      if (*oboundary_api) {
+        update_impl_with_boundary_api<parallel>(dest, grid_fespace, src,
+                                                *omapping);
+      } else {
+        update_impl_with_element_api<parallel>(dest, grid_fespace, src,
+                                               *omapping);
       }
     } else {
-      // vectorial case
-      const auto nc = dest.getNumberOfComponents();
-      for (const auto& [i, offset] : qspace.getOffsets()) {
-        static_cast<void>(offset);
-        const auto& fe = *(fespace.GetFE(i));
-        auto& tr = *(fespace.GetElementTransformation(i));
-        const auto& ir = qspace.getIntegrationRule(fe, tr);
-        for (size_type g = 0; g != ir.GetNPoints(); ++g) {
-          // get the gradients of the shape functions
-          const auto& ip = ir.IntPoint(g);
-          tr.SetIntPoint(&ip);
-          auto v = dest.getIntegrationPointValues(i, g);
-          auto tmp = mfem::Vector(v.data(), nc);
-          src.GetVectorValue(tr, ip, tmp);
-        }
+      if (*oboundary_api) {
+        update_impl_with_boundary_api<parallel>(dest, grid_fespace, src);
+      } else {
+        update_impl_with_element_api<parallel>(dest, grid_fespace, src);
       }
     }
     return true;
@@ -834,13 +1129,12 @@ namespace mfem_mgis {
    * \param[in, out] ctx: execution context
    * \param[in] fcts: functions
    * \param[in] mesh: mesh of the grid function
+   * \return true on success
    *
    * \note the elements on which no function is defined would contribute to
    * the nodal averages with null values.
    * \note location identifiers are compared, rather than attributes, as the
    * attributes of a submesh defined on boundaries are boundary identifiers.
-   * \note a partial quadrature space defined on a boundary is built on the
-   * submesh of this boundary, which must be the mesh of the grid function.
    */
   template <bool parallel>
   [[nodiscard]] static bool checkGridFunctionMesh(
@@ -850,45 +1144,64 @@ namespace mfem_mgis {
     // locations on which the functions are defined
     auto locations = std::set<LocationIdentifier>{};
     for (const auto& f : fcts) {
+      if (f.getNumberOfComponents() != fcts.front().getNumberOfComponents()) {
+        return ctx.registerErrorMessage(
+            "functions with different numbers of components given");
+      }
       const auto& qspace = f.getPartialQuadratureSpace();
       const auto& fed = qspace.getFiniteElementDiscretization();
       const auto omesh = qspace.template getMesh<parallel>(ctx);
       if (isInvalid(omesh)) {
         return false;
       }
-      const auto ol = fed.getLocationIdentifier(ctx, *omesh, qspace.getId());
-      if (isInvalid(ol)) {
+      const auto ql = qspace.getLocation();
+      const auto oc = fed.contains(ctx, mesh, ql);
+      if (isInvalid(oc)) {
         return false;
       }
-      if (isValid(ol->boundary_identifier) && (&(*omesh) != &mesh)) {
+      if (!*(oc)) {
         return ctx.registerErrorMessage(
-            "the function defined on '" + qspace.getLocationName() +
-            "' can only be projected on the submesh of this boundary");
+            qspace.getLocationName() +
+            " is not part of the mesh of the grid function");
       }
       if (!locations.empty()) {
         const auto& l = *(locations.begin());
-        if (isValid(l.material_identifier) !=
-            isValid(ol->material_identifier)) {
+        if (isValid(l.material_identifier) != isValid(ql.material_identifier)) {
           return ctx.registerErrorMessage(
               "functions defined on materials and on boundaries can not be "
               "mixed");
         }
       }
-      if (!locations.insert(*ol).second) {
-        return ctx.registerErrorMessage("multiple functions defined on '" +
-                                        qspace.getLocationName() + "'");
+      if (!locations.insert(ql).second) {
+        return ctx.registerErrorMessage("multiple functions defined on " +
+                                        qspace.getLocationName());
       }
     }
+    const auto functions_on_boundaries = [&locations] {
+      const auto& l = *(locations.begin());
+      return isValid(l.boundary_identifier);
+    }();
     // locations associated with the mesh of the grid function
     const auto& fed =
         fcts.at(0).getPartialQuadratureSpace().getFiniteElementDiscretization();
+    const auto omesh_on_boundaries = fed.isDefinedOnBoundaries(ctx, mesh);
+    if (isInvalid(omesh_on_boundaries)) {
+      return false;
+    }
+    if (*omesh_on_boundaries != functions_on_boundaries) {
+      return ctx.registerErrorMessage(
+          "can't update a grid function on materials with quadrature functions "
+          "on boundaries");
+    }
     auto mesh_locations = std::set<LocationIdentifier>{};
-    for (const auto a : mesh.attributes) {
-      const auto ol = fed.getLocationIdentifier(ctx, mesh, a);
-      if (isInvalid(ol)) {
-        return false;
+    if (*omesh_on_boundaries) {
+      for (const auto a : mesh.attributes) {
+        mesh_locations.insert(BoundaryIdentifier{.id = a});
       }
-      mesh_locations.insert(*ol);
+    } else {
+      for (const auto a : mesh.attributes) {
+        mesh_locations.insert(MaterialIdentifier{.id = a});
+      }
     }
     if (locations != mesh_locations) {
       return ctx.registerErrorMessage(
@@ -901,7 +1214,8 @@ namespace mfem_mgis {
   template <bool parallel>
   static std::unique_ptr<GridFunction<parallel>> makeGridFunction_impl(
       Context& ctx,
-      const std::vector<ImmutablePartialQuadratureFunctionView>& fcts) {
+      const std::vector<ImmutablePartialQuadratureFunctionView>&
+          fcts) noexcept {
     if (fcts.empty()) {
       return ctx.registerErrorMessage("no functions defined");
     }
@@ -922,7 +1236,8 @@ namespace mfem_mgis {
   template <>
   std::unique_ptr<GridFunction<true>> makeGridFunction<true>(
       Context& ctx,
-      const std::vector<ImmutablePartialQuadratureFunctionView>& fcts) {
+      const std::vector<ImmutablePartialQuadratureFunctionView>&
+          fcts) noexcept {
 #ifdef MFEM_USE_MPI
     return makeGridFunction_impl<true>(ctx, fcts);
 #else  /* MFEM_USE_MPI */
@@ -933,7 +1248,8 @@ namespace mfem_mgis {
   template <>
   std::unique_ptr<GridFunction<false>> makeGridFunction<false>(
       Context& ctx,
-      const std::vector<ImmutablePartialQuadratureFunctionView>& fcts) {
+      const std::vector<ImmutablePartialQuadratureFunctionView>&
+          fcts) noexcept {
     return makeGridFunction_impl<false>(ctx, fcts);
   }
 
@@ -941,7 +1257,7 @@ namespace mfem_mgis {
   static std::unique_ptr<GridFunction<parallel>> makeGridFunction_impl(
       Context& ctx,
       const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
-      const Mesh<parallel>& mesh) {
+      const Mesh<parallel>& mesh) noexcept {
     if (fcts.empty()) {
       return ctx.registerErrorMessage("no functions defined");
     }
@@ -963,7 +1279,7 @@ namespace mfem_mgis {
   std::unique_ptr<GridFunction<true>> makeGridFunction<true>(
       Context& ctx,
       const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
-      const Mesh<true>& mesh) {
+      const Mesh<true>& mesh) noexcept {
 #ifdef MFEM_USE_MPI
     return makeGridFunction_impl<true>(ctx, fcts, mesh);
 #else  /* MFEM_USE_MPI */
@@ -975,7 +1291,7 @@ namespace mfem_mgis {
   std::unique_ptr<GridFunction<false>> makeGridFunction<false>(
       Context& ctx,
       const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
-      const Mesh<false>& mesh) {
+      const Mesh<false>& mesh) noexcept {
     return makeGridFunction_impl<false>(ctx, fcts, mesh);
   }
 
@@ -983,7 +1299,7 @@ namespace mfem_mgis {
   static std::unique_ptr<GridFunction<parallel>> makeGridFunction_impl(
       Context& ctx,
       const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
-      const SubMesh<parallel>& mesh) {
+      const SubMesh<parallel>& mesh) noexcept {
     if (fcts.empty()) {
       return ctx.registerErrorMessage("no functions defined");
     }
@@ -1005,7 +1321,7 @@ namespace mfem_mgis {
   std::unique_ptr<GridFunction<true>> makeGridFunction<true>(
       Context& ctx,
       const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
-      const SubMesh<true>& mesh) {
+      const SubMesh<true>& mesh) noexcept {
 #ifdef MFEM_USE_MPI
     return makeGridFunction_impl<true>(ctx, fcts, mesh);
 #else  /* MFEM_USE_MPI */
@@ -1017,170 +1333,118 @@ namespace mfem_mgis {
   std::unique_ptr<GridFunction<false>> makeGridFunction<false>(
       Context& ctx,
       const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
-      const SubMesh<false>& mesh) {
+      const SubMesh<false>& mesh) noexcept {
     return makeGridFunction_impl<false>(ctx, fcts, mesh);
   }
 
   template <bool parallel>
-  static void updateGridFunction_impl(
+  [[nodiscard]] static bool updateGridFunction_impl(
+      Context& ctx,
       GridFunction<parallel>& f,
-      const std::vector<ImmutablePartialQuadratureFunctionView>& fcts) {
+      const std::vector<ImmutablePartialQuadratureFunctionView>&
+          fcts) noexcept {
+    if (fcts.empty()) {
+      return ctx.registerErrorMessage("no functions defined");
+    }
     const auto n = fcts.at(0).getNumberOfComponents();
     const auto& fed =
         fcts.at(0).getPartialQuadratureSpace().getFiniteElementDiscretization();
-    const auto& mesh = fed.getMesh<parallel>();
-    const auto& fes = fed.getFiniteElementSpace<parallel>();
-    const auto& fespace = f.FESpace();
-    if ((fespace->GetMesh() != &(mesh)) ||  //
-        (fespace->GetVDim() != n) ||        //
-        (fes.FEColl() != fespace->FEColl()) ||
-        (fes.GetOrdering() != fespace->GetOrdering())) {
-      raise("inconsistent grid function");
+    const auto& ofes =
+        fcts.at(0).getPartialQuadratureSpace().getFiniteElementSpace<parallel>(
+            ctx);
+    if (isInvalid(ofes)) {
+      return {};
     }
-    auto ctx = Context{};
+    const auto& fespace = getFiniteElementSpace(f);
+    if (!fed.template isSibling<parallel>(fespace)) {
+      return ctx.registerErrorMessage("inconsistent finite element space");
+    }
+    const auto& mesh = getMesh(fespace);
+    if ((fespace.GetVDim() != n) ||  //
+        (ofes->FEColl() != fespace.FEColl()) ||
+        (ofes->GetOrdering() != fespace.GetOrdering())) {
+      return ctx.registerErrorMessage("inconsistent grid function");
+    }
     if (!checkGridFunctionMesh<parallel>(ctx, fcts, mesh)) {
-      raise(ctx.getErrorMessage());
+      return false;
     }
-    if (n == 1u) {
-      auto c = PartialQuadratureFunctionsScalarCoefficient(*fespace, fcts);
-      f.ProjectDiscCoefficient(c, mfem::GridFunction::ARITHMETIC);
-    } else {
-      auto c = PartialQuadratureFunctionsVectorCoefficient(*fespace, fcts);
-      f.ProjectDiscCoefficient(c, mfem::GridFunction::ARITHMETIC);
+    const auto orequiresMapping = [&mesh, &fcts,
+                                   &ctx]() -> std::optional<bool> {
+      for (const auto& qf : fcts) {
+        const auto& os = qf.getPartialQuadratureSpace()
+                             .template getFiniteElementSpace<parallel>(ctx);
+        if (isInvalid(os)) {
+          return {};
+        }
+        if (&mesh != &getMesh(*os)) {
+          return true;
+        }
+      }
+      return false;
+    }();
+    if (isInvalid(orequiresMapping)) {
+      return {};
     }
-  }
-
-  template <>
-  MFEM_MGIS_EXPORT void updateGridFunction<true>(
-      GridFunction<true>& f,
-      const std::vector<ImmutablePartialQuadratureFunctionView>& fcts) {
-#ifdef MFEM_USE_MPI
-    updateGridFunction_impl<true>(f, fcts);
-#else  /* MFEM_USE_MPI */
-    reportUnsupportedParallelComputations();
-#endif /* MFEM_USE_MPI */
-  }
-
-  template <>
-  MFEM_MGIS_EXPORT void updateGridFunction<false>(
-      GridFunction<false>& f,
-      const std::vector<ImmutablePartialQuadratureFunctionView>& fcts) {
-    updateGridFunction_impl<false>(f, fcts);
-  }
-
-  template <bool parallel>
-  static void updateGridFunction_impl(
-      GridFunction<parallel>& f,
-      const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
-      const Mesh<parallel>& mesh) {
-    const auto n = fcts.at(0).getNumberOfComponents();
-    const auto& fed =
-        fcts.at(0).getPartialQuadratureSpace().getFiniteElementDiscretization();
-    const auto& fes = fed.getFiniteElementSpace<parallel>();
-    const auto& fespace = f.FESpace();
-    if ((fespace->GetMesh() != &mesh) ||  //
-        (fespace->GetVDim() != n) ||      //
-        (fes.FEColl() != fespace->FEColl()) ||
-        (fes.GetOrdering() != fespace->GetOrdering())) {
-      raise("inconsistent grid function");
-    }
-    auto ctx = Context{};
-    if (!checkGridFunctionMesh<parallel>(ctx, fcts, mesh)) {
-      raise(ctx.getErrorMessage());
-    }
-    if (n == 1u) {
-      auto c = PartialQuadratureFunctionsScalarCoefficient(*fespace, fcts);
-      f.ProjectDiscCoefficient(c, mfem::GridFunction::ARITHMETIC);
-    } else {
-      auto c = PartialQuadratureFunctionsVectorCoefficient(*fespace, fcts);
-      f.ProjectDiscCoefficient(c, mfem::GridFunction::ARITHMETIC);
-    }
-  }
-
-  template <>
-  MFEM_MGIS_EXPORT void updateGridFunction<true>(
-      GridFunction<true>& f,
-      const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
-      const Mesh<true>& mesh) {
-#ifdef MFEM_USE_MPI
-    updateGridFunction_impl<true>(f, fcts, mesh);
-#else  /* MFEM_USE_MPI */
-    reportUnsupportedParallelComputations();
-#endif /* MFEM_USE_MPI */
-  }
-
-  template <>
-  MFEM_MGIS_EXPORT void updateGridFunction<false>(
-      GridFunction<false>& f,
-      const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
-      const Mesh<false>& mesh) {
-    updateGridFunction_impl<false>(f, fcts, mesh);
-  }
-
-  template <bool parallel>
-  static void updateGridFunction_impl(
-      GridFunction<parallel>& f,
-      const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
-      const SubMesh<parallel>& mesh) {
-    const auto n = fcts.at(0).getNumberOfComponents();
-    const auto& fed =
-        fcts.at(0).getPartialQuadratureSpace().getFiniteElementDiscretization();
-    const auto& fes = fed.getFiniteElementSpace<parallel>();
-    const auto& fespace = f.FESpace();
-    if ((fespace->GetMesh() != &mesh) ||  //
-        (fespace->GetVDim() != n) ||      //
-        (fes.FEColl() != fespace->FEColl()) ||
-        (fes.GetOrdering() != fespace->GetOrdering())) {
-      raise("inconsistent grid function");
-    }
-    auto ctx = Context{};
-    if (!checkGridFunctionMesh<parallel>(ctx, fcts, mesh)) {
-      raise(ctx.getErrorMessage());
-    }
-    const auto on_boundaries = fed.isDefinedOnBoundaries(ctx, mesh);
-    if (isInvalid(on_boundaries)) {
-      raise(ctx.getErrorMessage());
-    }
-    if (*on_boundaries) {
-      // the partial quadrature spaces are built on the submesh
+    if (*orequiresMapping) {
+      auto mappings = std::unordered_map<size_type, ElementsMapping>{};
+      for (const auto& qf : fcts) {
+        const auto& qspace = qf.getPartialQuadratureSpace();
+        const auto l = qspace.getLocation();
+        const auto id = isValid(l.material_identifier)
+                            ? l.material_identifier->id
+                            : l.boundary_identifier->id;
+        const auto& os = qspace.template getFiniteElementSpace<parallel>(ctx);
+        if (isInvalid(os)) {
+          return false;
+        }
+        auto om =
+            fed.getElementsMapping(ctx, getMesh(*os), getMesh(fespace), l);
+        if (isInvalid(om)) {
+          return false;
+        }
+        mappings.insert({id, std::move(*om)});
+      }
       if (n == 1u) {
-        auto c = PartialQuadratureFunctionsScalarCoefficient(*fespace, fcts);
+        auto c = PartialQuadratureFunctionsScalarCoefficientII(fespace, fcts,
+                                                               mappings);
         f.ProjectDiscCoefficient(c, mfem::GridFunction::ARITHMETIC);
       } else {
-        auto c = PartialQuadratureFunctionsVectorCoefficient(*fespace, fcts);
+        auto c = PartialQuadratureFunctionsVectorCoefficientII(fespace, fcts,
+                                                               mappings);
         f.ProjectDiscCoefficient(c, mfem::GridFunction::ARITHMETIC);
       }
-      return;
-    }
-    if (n == 1u) {
-      auto c = PartialQuadratureFunctionsScalarCoefficientII(
-          *fespace, mesh.GetParentElementIDMap(), fcts);
-      f.ProjectDiscCoefficient(c, mfem::GridFunction::ARITHMETIC);
     } else {
-      auto c = PartialQuadratureFunctionsVectorCoefficientII(
-          *fespace, mesh.GetParentElementIDMap(), fcts);
-      f.ProjectDiscCoefficient(c, mfem::GridFunction::ARITHMETIC);
+      if (n == 1u) {
+        auto c = PartialQuadratureFunctionsScalarCoefficient(fespace, fcts);
+        f.ProjectDiscCoefficient(c, mfem::GridFunction::ARITHMETIC);
+      } else {
+        auto c = PartialQuadratureFunctionsVectorCoefficient(fespace, fcts);
+        f.ProjectDiscCoefficient(c, mfem::GridFunction::ARITHMETIC);
+      }
     }
+    return true;
   }
 
   template <>
-  MFEM_MGIS_EXPORT void updateGridFunction<true>(
+  bool updateGridFunction<true>(
+      Context& ctx,
       GridFunction<true>& f,
-      const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
-      const SubMesh<true>& mesh) {
+      const std::vector<ImmutablePartialQuadratureFunctionView>&
+          fcts) noexcept {
 #ifdef MFEM_USE_MPI
-    updateGridFunction_impl<true>(f, fcts, mesh);
+    return updateGridFunction_impl<true>(ctx, f, fcts);
 #else  /* MFEM_USE_MPI */
     reportUnsupportedParallelComputations();
 #endif /* MFEM_USE_MPI */
   }
 
   template <>
-  MFEM_MGIS_EXPORT void updateGridFunction<false>(
+  bool updateGridFunction<false>(
+      Context& ctx,
       GridFunction<false>& f,
-      const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
-      const SubMesh<false>& mesh) {
-    updateGridFunction_impl<false>(f, fcts, mesh);
+      const std::vector<ImmutablePartialQuadratureFunctionView>&
+          fcts) noexcept {
+    return updateGridFunction_impl<false>(ctx, f, fcts);
   }
 
 }  // end of namespace mfem_mgis

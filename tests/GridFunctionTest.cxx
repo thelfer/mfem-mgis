@@ -1,6 +1,7 @@
 /*!
  * \file   GridFunctionTest.cxx
- * \brief
+ * \brief  Tests of the transfer of values between grid functions and partial
+ * quadrature functions
  * \author Thomas Helfer
  * \date   26/01/2026
  */
@@ -57,8 +58,8 @@ bool test(mfem_mgis::Context& ctx, const TestParameters& params) {
       [](const mfem::Vector& x) { return cos(x[0]) * exp(-2 * x[1]); });
   f.ProjectCoefficient(c);
   //
-  auto qspace = std::make_shared<PartialQuadratureSpace>(
-      fed, 5,
+  auto qspace = PartialQuadratureSpace(
+      fed, MaterialIdentifier{.id = 5},
       [](const mfem::FiniteElement& e,
          const mfem::ElementTransformation& tr) noexcept
       -> const mfem::IntegrationRule& {
@@ -73,7 +74,7 @@ bool test(mfem_mgis::Context& ctx, const TestParameters& params) {
   auto qf2 = PartialQuadratureFunction::evaluate(
       qspace,
       [](const real x, const real y) noexcept { return cos(x) * exp(-2 * y); });
-  for (size_type i = 0; i != getSpaceSize(*qspace); ++i) {
+  for (size_type i = 0; i != getSpaceSize(qspace); ++i) {
     const auto v1 = qf.getIntegrationPointValue(i);
     const auto v2 = qf2->getIntegrationPointValue(i);
     if (std::abs(v1 - v2) > 2e-2) {
@@ -135,8 +136,8 @@ bool test2(mfem_mgis::Context& ctx, const TestParameters& params) {
       });
   f.ProjectCoefficient(c);
   //
-  auto qspace = std::make_shared<PartialQuadratureSpace>(
-      fed, 5,
+  auto qspace = PartialQuadratureSpace(
+      fed, MaterialIdentifier{.id = 5},
       [](const mfem::FiniteElement& e,
          const mfem::ElementTransformation& tr) noexcept
       -> const mfem::IntegrationRule& {
@@ -156,7 +157,7 @@ bool test2(mfem_mgis::Context& ctx, const TestParameters& params) {
       qspace, [](const real x, const real y) noexcept {
         return std::exp(x * x) * std::exp(y);
       });
-  for (size_type i = 0; i != getSpaceSize(*qspace); ++i) {
+  for (size_type i = 0; i != getSpaceSize(qspace); ++i) {
     const auto v1 = qf.getIntegrationPointValues(i);
     const auto v2 = qf2->getIntegrationPointValue(i);
     const auto v3 = qf3->getIntegrationPointValue(i);
@@ -223,8 +224,8 @@ bool test3(mfem_mgis::Context& ctx,
       });
   f.ProjectCoefficient(c);
   //
-  auto qspace = std::make_shared<PartialQuadratureSpace>(
-      fed, 5,
+  auto qspace = PartialQuadratureSpace(
+      fed, MaterialIdentifier{.id = 5},
       [](const mfem::FiniteElement& e,
          const mfem::ElementTransformation& tr) noexcept
       -> const mfem::IntegrationRule& {
@@ -240,7 +241,9 @@ bool test3(mfem_mgis::Context& ctx,
   if (isInvalid(og)) {
     return false;
   }
-  updateGridFunction<parallel>(*og, {qf});
+  if (!updateGridFunction<parallel>(ctx, *og, {qf})) {
+    return false;
+  }
   *og -= f;
   const auto e = og->Normlinf();
   if (e > 1e-10) {

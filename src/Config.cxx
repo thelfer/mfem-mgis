@@ -1,14 +1,22 @@
 /*!
  * \file   src/Config.cxx
- * \brief
+ * \brief  This file implements the functions declared in `MFEMMGIS/Config.hxx`
  * \author Thomas Helfer
  * \date   14/02/2021
  */
 
+#include <tuple>
+#include <string>
+#include <vector>
 #include <cstring>
+#include <numeric>
+#include <utility>
 #include <iostream>
+#include <algorithm>
+#include <string_view>
 #ifdef MFEM_USE_MPI
 #include "mpi.h"
+#include "mfem/linalg/hypre.hpp"
 #endif /* MFEM_USE_MPI */
 #include "mfem/general/error.hpp"
 #include "mfem/general/optparser.hpp"
@@ -23,33 +31,41 @@
 namespace mfem_mgis {
 
   /*!
-   * \brief structure in charge of freeing ressources on exit.
+   * \brief structure in charge of freeing resources on exit.
    */
   struct MGIS_VISIBILITY_LOCAL Finalizer {
     //! \brief option used to select the PETSc configuration file
     static const char* const petsc_configuration_file_option;
     //! \return the unique instance of this class
     static Finalizer& get();
-    //! \brief initialize the execution of the mfem-mgis
+    /*!
+     * \brief initialize the execution of the mfem-mgis
+     * \param[in] argc: number of arguments
+     * \param[in] argv: arguments
+     */
     void initialize(int&, MainFunctionArguments&);
     //! \return true if PETSc is used
     bool usePETSc() const;
-    //! \brief activate PETSc and provide a configuration file
+    /*!
+     * \brief activate PETSc and provide a configuration file
+     * \param[in] petscrc_file: PETSc configuration file
+     */
     void setPETSc(const char* petscrc_file);
     //! \brief finalize the execution of the mfem-mgis
     void finalize();
-    //! \brief abort the process
+    /*!
+     * \brief abort the process
+     * \param[in] error: exit status
+     */
     [[noreturn]] void abort(int error);
 
    private:
     //! \brief boolean stating if PETSc shall be used
     bool use_petsc = false;
-    //! \brief boolean stating if the finalize method has been called
+    //! \brief boolean stating if MPI has been finalized or aborted
     bool pendingExit = false;
     /*!
      * \brief constructor
-     * \param[in] argc: number of command line arguments
-     * \param[in] argv: command line arguments
      */
     Finalizer();
     //! \brief destructor
@@ -87,7 +103,8 @@ namespace mfem_mgis {
         }
         ++a;
         if (a == argv + argc) {
-          mgis::raise("initialize: option values missing for --use-petsc");
+          mgis::raise(
+              "initialize: no value given to --petsc-configuration-file");
         }
         petscrc_file = *a;
       }
@@ -120,6 +137,7 @@ namespace mfem_mgis {
         mfem::MFEMFinalizePetsc();
       }
 #endif /* MFEM_USE_PETSC */
+      mfem::Hypre::Finalize();
       MPI_Finalize();
       this->pendingExit = true;
 #endif /* MFEM_USE_MPI */
@@ -127,6 +145,9 @@ namespace mfem_mgis {
   }  // end of finalize
 
   [[noreturn]] void Finalizer::abort(int error) {
+    // MPI_Abort does not flush the output streams
+    mfem_mgis::getOutputStream().flush();
+    mfem_mgis::getErrorStream().flush();
     if (!this->pendingExit) {
 #ifdef MFEM_USE_MPI
       MPI_Abort(MPI_COMM_WORLD, error);
@@ -162,7 +183,8 @@ namespace mfem_mgis {
     if (first) {
       mgis::setDefaultLogStream(mfem_mgis::getOutputStream());
       MPI_Init(&argc, &argv);
-      if (getMPIrank() != 0) {
+      mfem::Hypre::Init();
+      if (getMPIRankForDefaultCommunicator() != 0) {
         mfem::out.Disable();
         mfem::err.Disable();
       }
@@ -212,20 +234,84 @@ namespace mfem_mgis {
     Finalizer::get().setPETSc(petscrc_file);
   }  // end of setPETSc
 
-  int getMPIrank() {
+  bool isMPIMainProcessForDefaultCommunicator() noexcept {
+    return getMPIRankForDefaultCommunicator() == 0;
+  }  // end of isMPIMainProcess
+
+  int getMPIRankForDefaultCommunicator() noexcept {
     int rank = 0;
 #ifdef MFEM_USE_MPI
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
 #endif /* MFEM_USE_MPI */
     return rank;
-  }  // end of getMPIrank
+  }  // end of getMPIRankForDefaultCommunicator
 
-  int getMPIsize() {
-    int size = 0;
+  int getMPISizeForDefaultCommunicator() noexcept {
+    int size = 1;
 #ifdef MFEM_USE_MPI
     MPI_Comm_size(MPI_COMM_WORLD, &size);
 #endif /* MFEM_USE_MPI */
     return size;
-  }  // end of getMPIsize
+  }  // end of getMPISizeForDefaultCommunicator
+
+#ifdef MFEM_USE_MPI
+
+  void synchronize(Context& ctx, const MPI_Comm c) noexcept {
+    int size = 1;
+    MPI_Comm_size(c, &size);
+    const auto msg = ctx.getErrorMessage(false);
+    const auto lsize = static_cast<int>(msg.size());
+    auto sizes = std::vector<int>(size);
+    MPI_Allgather(&lsize, 1, MPI_INT, sizes.data(), 1, MPI_INT, c);
+    auto offsets = std::vector<int>(size);
+    std::exclusive_scan(sizes.begin(), sizes.end(), offsets.begin(), 0);
+    const auto total = offsets.back() + sizes.back();
+    if (total == 0) {
+      return;
+    }
+    auto buffer = std::string(total, '\0');
+    MPI_Allgatherv(msg.data(), lsize, MPI_CHAR, buffer.data(), sizes.data(),
+                   offsets.data(), MPI_CHAR, c);
+    auto messages = std::vector<std::pair<int, std::string_view>>{};
+    for (int r = 0; r != size; ++r) {
+      if (sizes[r] != 0) {
+        messages.push_back(
+            {r, std::string_view{buffer}.substr(offsets[r], sizes[r])});
+      }
+    }
+    const auto same = std::all_of(
+        messages.begin(), messages.end(),
+        [&messages](const auto& m) { return m.second == messages[0].second; });
+    if (same) {
+      if (msg.empty()) {
+        std::ignore = ctx.registerErrorMessageWithoutSourceLocation(
+            std::string{messages[0].second});
+      }
+      return;
+    }
+    const auto multiline =
+        std::any_of(messages.begin(), messages.end(), [](const auto& m) {
+          return m.second.find('\n') != std::string_view::npos;
+        });
+    auto merged = std::string{};
+    for (const auto& [r, m] : messages) {
+      if (multiline) {
+        if (!merged.empty()) {
+          merged += "\n\n";
+        }
+        merged += "# Error on rank " + std::to_string(r) + "\n\n";
+      } else {
+        if (!merged.empty()) {
+          merged += '\n';
+        }
+        merged += "- Error on rank " + std::to_string(r) + ": ";
+      }
+      merged += m;
+    }
+    ctx.clearErrorMessages();
+    std::ignore = ctx.registerErrorMessageWithoutSourceLocation(merged);
+  }  // end of synchronize
+
+#endif /* MFEM_USE_MPI */
 
 }  // namespace mfem_mgis

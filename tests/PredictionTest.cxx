@@ -1,3 +1,9 @@
+/*!
+ * \file   tests/PredictionTest.cxx
+ * \brief  Tests of the prediction of the unknowns at the beginning of a time
+ * step
+ */
+
 #include <cstdlib>
 #include "mfem/linalg/sparsemat.hpp"
 #include "mfem/fem/linearform.hpp"
@@ -18,10 +24,15 @@
 #include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 
+struct LocalNonLinearEvolutionProblem : mfem_mgis::NonLinearEvolutionProblem {
+  using mfem_mgis::NonLinearEvolutionProblem::NonLinearEvolutionProblem;
+  using mfem_mgis::NonLinearEvolutionProblem::setup;
+};
+
 template <bool parallel>
 void export_prediction(mfem_mgis::NonLinearEvolutionProblem &p,
                        mfem_mgis::GridFunction<parallel> &mdu) {
-  auto &fed = p.getFiniteElementDiscretization();
+  auto fed = p.getFiniteElementDiscretization();
   auto exporter = mfem::ParaViewDataCollection{
       parallel ? "result-prediction-test-parallel" : "result-prediction-test"};
   exporter.SetMesh(&(fed.getMesh<parallel>()));
@@ -34,8 +45,8 @@ void export_prediction(mfem_mgis::NonLinearEvolutionProblem &p,
 
 template <bool parallel>
 [[nodiscard]] mfem_mgis::GridFunction<parallel> computePrediction(
-    mfem_mgis::Context &ctx, mfem_mgis::NonLinearEvolutionProblem &p) {
-  auto &fed = p.getFiniteElementDiscretization();
+    mfem_mgis::Context &ctx, LocalNonLinearEvolutionProblem &p) {
+  auto fed = p.getFiniteElementDiscretization();
   auto &fespace = fed.getFiniteElementSpace<parallel>();
   const auto &u0 = p.getUnknowns(mfem_mgis::bts);
   if (!p.setup(ctx, 0, 1)) {
@@ -46,7 +57,7 @@ template <bool parallel>
       u0, mfem_mgis::IntegrationType::PREDICTION_ELASTIC_OPERATOR, {});
 #ifdef MFEM_USE_MPI
   if constexpr (parallel) {
-    MPI_Allreduce(MPI_IN_PLACE, &success, 1, MPI_C_BOOL, MPI_LAND,
+    MPI_Allreduce(MPI_IN_PLACE, &success, 1, MPI_CXX_BOOL, MPI_LAND,
                   fespace.GetComm());
   }
 #endif /* MFEM_USE_MPI */
@@ -74,10 +85,13 @@ template <bool parallel>
     }
     mdu.Distribute(mdu_values);
   } else {
+    auto mdu_values = mfem::Vector(fespace.GetTrueVSize());
+    mdu_values = 0.0;
     for (const auto &bc : p.getDirichletBoundaryConditions()) {
       // we impose the opposite of the displacement increment
-      bc->setImposedValuesIncrements(mdu, 0, 1, -1);
+      bc->setImposedValuesIncrements(mdu_values, 0, 1, -1);
     }
+    mdu.SetFromTrueDofs(mdu_values);
   }
   //
   auto a = mfem_mgis::BilinearForm<parallel>(&fespace);
@@ -159,36 +173,55 @@ int main(int argc, char *argv[]) {
   args.PrintOptions(mfem_mgis::getOutputStream());
   //
   auto ctx = mfem_mgis::Context{};
-  mfem_mgis::NonLinearEvolutionProblem problem(
-      ctx, {{"MeshFileName", mesh_file},
-            {"FiniteElementFamily", "H1"},
-            {"FiniteElementOrder", order},
-            {"UnknownsSize", 3},
-            {"NumberOfUniformRefinements", 2},  // faster for testing
-            //{"NumberOfUniformRefinements", parameters.parallel ? 1 : 0},
-            {"Hypothesis", "Tridimensional"},
-            {"Parallel", bool(parallel)}});
+  auto or_die = ctx.getFatalFailureHandler();
+  auto problem =
+      mfem_mgis::construct<LocalNonLinearEvolutionProblem>(
+          ctx,
+          mfem_mgis::Parameters{
+              {"MeshFileName", mesh_file},
+              {"FiniteElementFamily", "H1"},
+              {"FiniteElementOrder", order},
+              {"UnknownsSize", 3},
+              {"NumberOfUniformRefinements", 2},  // faster for testing
+              //{"NumberOfUniformRefinements", parameters.parallel ? 1 : 0},
+              {"Hypothesis", "Tridimensional"},
+              {"Parallel", bool(parallel)}}) |
+      or_die;
   //
-  problem.addBehaviourIntegrator("Mechanics", 1, library, "Elasticity");
-  auto &m1 = problem.getMaterial(1);
+  problem.addBehaviourIntegrator(ctx, "Mechanics", 1, library,
+                                 "IsotropicLinearElasticity") |
+      or_die;
+  auto &m1 = problem.getMaterial(ctx, 1, 0) | or_die;
   for (auto *ps : {&m1.s0, &m1.s1}) {
-    mgis::behaviour::setMaterialProperty(*ps, "FirstLameCoefficient", 100e9);
-    mgis::behaviour::setMaterialProperty(*ps, "ShearModulus", 75e9);
-    mgis::behaviour::setExternalStateVariable(*ps, "Temperature", 293.15);
+    mgis::behaviour::setMaterialProperty(ctx, *ps, "FirstLameCoefficient",
+                                         100e9) |
+        or_die;
+    mgis::behaviour::setMaterialProperty(ctx, *ps, "ShearModulus", 75e9) |
+        or_die;
+    mgis::behaviour::setExternalStateVariable(ctx, *ps, "Temperature", 293.15) |
+        or_die;
   }
   problem.addBoundaryCondition(
-      std::make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-          problem.getFiniteElementDiscretizationPointer(), 1, 1));
+      ctx, make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
+               ctx, problem.getFiniteElementDiscretization(), 1, 1) |
+               or_die) |
+      or_die;
   problem.addBoundaryCondition(
-      std::make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-          problem.getFiniteElementDiscretizationPointer(), 2, 2));
+      ctx, make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
+               ctx, problem.getFiniteElementDiscretization(), 2, 2) |
+               or_die) |
+      or_die;
   problem.addBoundaryCondition(
-      std::make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-          problem.getFiniteElementDiscretizationPointer(), 5, 0));
+      ctx, make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
+               ctx, problem.getFiniteElementDiscretization(), 5, 0) |
+               or_die) |
+      or_die;
   problem.addBoundaryCondition(
-      std::make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-          problem.getFiniteElementDiscretizationPointer(), 3, 0,
-          [](const auto t) noexcept { return 3e-2 * t; }));
+      ctx, make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
+               ctx, problem.getFiniteElementDiscretization(), 3, 0,
+               [](const auto t) noexcept { return 3e-2 * t; }) |
+               or_die) |
+      or_die;
   //
   if (parallel) {
 #ifdef MFEM_USE_MPI

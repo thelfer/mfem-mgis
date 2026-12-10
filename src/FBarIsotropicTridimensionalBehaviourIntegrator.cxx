@@ -1,3 +1,9 @@
+/*!
+ * \file   src/FBarIsotropicTridimensionalBehaviourIntegrator.cxx
+ * \brief  This file implements the
+ * `FBarIsotropicTridimensionalBehaviourIntegrator` class
+ */
+
 #include <algorithm>
 #include "MGIS/Behaviour/Behaviour.hxx"
 #include "MFEMMGIS/FBarIsotropicTridimensionalBehaviourIntegrator.hxx"
@@ -11,15 +17,17 @@ namespace mfem_mgis {
     return mfem::IntRules.Get(e.GetGeomType(), order);
   }
 
-  std::shared_ptr<const PartialQuadratureSpace>
+  PartialQuadratureSpace
   FBarIsotropicTridimensionalBehaviourIntegrator::buildQuadratureSpace(
-      const FiniteElementDiscretization &fed, const size_type m) {
+      attributes::Throwing,
+      const FiniteElementDiscretization &fed,
+      const size_type m) {
     auto selector = [](const mfem::FiniteElement &e,
                        const mfem::ElementTransformation &tr)
         -> const mfem::IntegrationRule & {
       return selectIntegrationRule(e, tr);
     };  // end of selector
-    return std::make_shared<PartialQuadratureSpace>(fed, m, selector);
+    return {fed, LocationIdentifier{MaterialIdentifier{m}}, selector};
   }  // end of buildQuadratureSpace
 
   FBarIsotropicTridimensionalBehaviourIntegrator::
@@ -29,11 +37,11 @@ namespace mfem_mgis {
           std::unique_ptr<const Behaviour> b_ptr)
       : FBarBehaviourIntegratorCRTPBase<
             FBarIsotropicTridimensionalBehaviourIntegrator,
-            Hypothesis::TRIDIMENSIONAL>(buildQuadratureSpace(fed, m),
+            Hypothesis::TRIDIMENSIONAL>(buildQuadratureSpace(throwing, fed, m),
                                         std::move(b_ptr)) {
-    if (this->b.symmetry != Behaviour::ISOTROPIC) {
-      raise("invalid behaviour symmetry");
-    }
+    this->checkIfAFiniteStrainBehaviourIsDeclared(throwing);
+    this->checkBehaviourSymmetry(throwing, Behaviour::ISOTROPIC);
+    this->checkHypothesis(throwing, Hypothesis::TRIDIMENSIONAL);
   }  // end of
      // FBarIsotropicTridimensionalBehaviourIntegrator
 

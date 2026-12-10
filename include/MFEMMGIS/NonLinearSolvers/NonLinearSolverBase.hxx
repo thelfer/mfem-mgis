@@ -1,6 +1,6 @@
 /*!
  * \file   MFEMMGIS/NonLinearSolvers/NonLinearSolverBase.hxx
- * \brief  This file declars the `NonLinearSolverBase` class
+ * \brief  This file declares the `NonLinearSolverBase` class
  * \author Thomas Helfer
  * \date   20/09/2026
  */
@@ -14,52 +14,103 @@
 
 namespace mfem_mgis {
 
+  // forward declarations
+  struct AbstractNonLinearSolverConvergenceCriterion;
+
   //! \brief base class for nonlinear solvers
   struct MFEM_MGIS_EXPORT NonLinearSolverBase : public AbstractNonLinearSolver {
 #ifdef MFEM_USE_MPI
-    //! \brief default constructor
-    NonLinearSolverBase(NonLinearEvolutionProblemImplementation<true> &);
+    /*!
+     * \brief constructor
+     * \param[in] p: non linear evolution problem
+     */
+    NonLinearSolverBase(NonLinearEvolutionProblemImplementation<true> &p);
 #endif /* MFEM_USE_MPI */
-    //! \brief default constructor
-    NonLinearSolverBase(NonLinearEvolutionProblemImplementation<false> &);
+    /*!
+     * \brief constructor
+     * \param[in] p: non linear evolution problem
+     */
+    NonLinearSolverBase(NonLinearEvolutionProblemImplementation<false> &p);
     //
     void addNewUnknownsEstimateActions(
-        std::function<bool(const mfem::Vector &)>) noexcept override final;
+        std::function<bool(const mfem::Vector &)> a) noexcept override final;
     //
     void addAdditionalConvergenceCriterion(
         std::shared_ptr<AbstractAdditionalConvergenceCriterion> ) override final;
-    //
+    /*!
+     * \brief set the solver parameters
+     * \param[in, out] ctx: execution context
+     * \param[in] params: parameters
+     * \return true on success
+     * \note the following parameters are supported:
+     * - `VerbosityLevel`: the verbosity level,
+     * - `RelativeTolerance`: the relative tolerance on the norm of the
+     *   residual,
+     * - `AbsoluteTolerance`: the absolute tolerance on the norm of the
+     *   residual,
+     * - `MaximumNumberOfIterations`: the maximum number of iterations,
+     * - `DiscardLinearSolverFailure`: if true, the failure of the linear
+     *   solver is discarded,
+     * - `ConvergenceCriterion`: the convergence criterion driving the
+     *   convergence of the iterations. It must be a dictionary with a unique
+     *   entry made of the name of the criterion and of the parameters passed
+     *   to the constructor of the criterion, e.g.
+     *   `{ ConvergenceCriterion = { L2 = { RelativeTolerance = 1e-5 } } }`.
+     *   See `NonLinearSolverConvergenceCriterionFactory` for the list of the
+     *   registered criteria
+     */
     [[nodiscard]] bool setSolverParameters(
-        Context &, const Parameters &) noexcept override;
+        Context &ctx, const Parameters &params) noexcept override;
     [[nodiscard]] bool isLinearSolverFailureDiscarded() const noexcept override;
-    void setLinearSolver(LinearSolver &) noexcept override;
-    [[nodiscard]] bool setReferenceResidualNorm(Context &,
-                                                const real) noexcept override;
-    void unsetReferenceResidualNorm() noexcept override;
+    void setLinearSolver(LinearSolver &s) noexcept override;
+    /*!
+     * \brief set the global reference value for the norm of the residual.
+     * \param[in, out] ctx: execution context
+     * \param[in] v: value of the reference residual, must be positive
+     * \return true on success
+     */
+    [[nodiscard]] bool setGlobalResidualReferenceNorm(
+        Context &ctx, const real v) noexcept override;
+    void unsetGlobalResidualReferenceNorm() noexcept override;
+    //! \return the reference residual norm if set, zero otherwise
     [[nodiscard]] real GetInitialNorm() const noexcept override;
-    void setContext(Context &) noexcept override;
+    void setContext(Context &ctx) noexcept override;
     void unsetContext() noexcept override;
+    std::vector<Parameter> getIterationsInformation() const noexcept override;
     //! \brief destructor
     ~NonLinearSolverBase() noexcept;
 
    protected:
-    [[noreturn]] void SetPreconditioner(Solver &) override;
-    [[noreturn]] void SetOperator(const mfem::Operator &) override;
+    /*!
+     * \brief not supported, throws an exception
+     * \param[in] s: preconditioner, unused
+     */
+    [[noreturn]] void SetPreconditioner(Solver &s) override;
+    /*!
+     * \brief not supported, throws an exception
+     * \param[in] op: operator, unused
+     */
+    [[noreturn]] void SetOperator(const mfem::Operator &op) override;
     /*!
      * \brief compute the residual
-     * \param[in] r: residual
+     * \param[out] r: residual
      * \param[in] u: current estimate of the unknowns
      */
-    virtual void computeResidual(mfem::Vector &, const mfem::Vector &) const;
-    //! \return the jacobian of the system
-    virtual mfem::Operator &getJacobian(const mfem::Vector &) const;
+    virtual void computeResidual(mfem::Vector &r, const mfem::Vector &u) const;
+    /*!
+     * \brief return the jacobian of the system
+     * \param[in] u: current estimate of the unknowns
+     * \return the jacobian of the system
+     */
+    virtual mfem::Operator &getJacobian(const mfem::Vector &u) const;
     /*!
      * \brief method called when a new estimate of the unknowns is available.
      * \param[in] u: new unknown estimate
+     * \return true on success
      */
-    virtual bool processNewUnknownsEstimate(const mfem::Vector &) const;
+    virtual bool processNewUnknownsEstimate(const mfem::Vector &u) const;
     /*!
-     * \brief actions performed when a new estimate of the unknowns are
+     * \brief actions performed when a new estimate of the unknowns is
      * available
      */
     std::vector<std::function<bool(const mfem::Vector &)>> nue_actions;
@@ -73,13 +124,40 @@ namespace mfem_mgis {
 
     std::vector<std::shared_ptr<AbstractAdditionalConvergenceCriterion> > acc_actions;
     /*!
-     * \brief data containing the reference value for the norm of the residual.
+     * \brief information collected during the iterations
+     * This vector is meant to be cleared at the beginning of the Mult method
+     */
+    mutable std::vector<Parameter> iterations_information;
+    /*!
+     * \brief data containing the global reference value for the norm of the
+     * residual.
      *
      * \note This value can be set before calling `Mult` when a prediction of
      * the solution is made. If this value is not set, it is set to the value of
      * the residual at the first iteration.
      */
-    mutable std::optional<real> reference_residual_norm;
+    mutable std::optional<real> global_residual_reference_norm;
+    /*!
+     * \brief convergence criterion driving the convergence of the iterations
+     *
+     * \note when this criterion is set, the convergence of the iterations is
+     * checked through its `isSatisfied` method. Otherwise, the default
+     * convergence check, based on the L2 norm of the residual and on the
+     * relative and absolute tolerances, is used. See the `ConvergenceCriterion`
+     * parameter of `setSolverParameters`.
+     */
+    std::unique_ptr<AbstractNonLinearSolverConvergenceCriterion>
+        convergence_criterion;
+    /*!
+     * \brief function generating a convergence criterion through the
+     * `NonLinearSolverConvergenceCriterionFactory` factory
+     *
+     * \note this function is set in the constructors, where the non linear
+     * evolution problem is known with its parallel or sequential nature
+     */
+    std::function<std::unique_ptr<AbstractNonLinearSolverConvergenceCriterion>(
+        Context &, std::string_view, const Parameters &)>
+        convergence_criterion_generator;
     //! \brief pointer to an execution context
     Context *ctx_ptr = nullptr;
     /*!

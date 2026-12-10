@@ -1,6 +1,7 @@
 /*!
  * \file   src/UniformImposedPressureBoundaryCondition.cxx
- * \brief
+ * \brief  This file implements the `UniformImposedPressureBoundaryCondition`
+ * class
  * \author Thomas Helfer
  * \date   27/09/2024
  */
@@ -17,6 +18,7 @@
 #endif /* MFEM_USE_MPI */
 #include "mfem/fem/lininteg.hpp"
 #include "mfem/fem/nonlininteg.hpp"
+#include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
@@ -24,7 +26,7 @@
 
 namespace mfem_mgis {
 
-  //! \brief nonlinear form implementing a uniform imposed pressure
+  //! \brief base class of the form integrators imposing a uniform pressure
   struct UniformImposedPressureBoundaryCondition::
       UniformImposedPressureFormIntegratorBase {
     //! \brief constructor
@@ -86,7 +88,7 @@ namespace mfem_mgis {
 #endif
   };
 
-  //! \brief nonlinear form implementing a uniform imposed pressure
+  //! \brief linear form integrator imposing a uniform pressure
   struct UniformImposedPressureBoundaryCondition::
       UniformImposedPressureLinearFormIntegrator final
       : public LinearFormIntegrator,
@@ -108,7 +110,7 @@ namespace mfem_mgis {
         const mfem::FiniteElement &e) const noexcept override {
       const auto *ir = this->IntRule;
       if (ir == nullptr) {
-        const int o = e.GetOrder();
+        const int o = 2 * e.GetOrder();
         return &mfem::IntRules.Get(e.GetGeomType(), o);
       }
       return ir;
@@ -148,7 +150,7 @@ namespace mfem_mgis {
         const mfem::FiniteElement &e) const noexcept override {
       const auto *ir = this->IntRule;
       if (ir == nullptr) {
-        const int o = e.GetOrder();
+        const int o = 2 * e.GetOrder();
         return &mfem::IntRules.Get(e.GetGeomType(), o);
       }
       return ir;
@@ -159,41 +161,60 @@ namespace mfem_mgis {
   UniformImposedPressureBoundaryCondition::
       UniformImposedPressureBoundaryCondition(
           AbstractNonLinearEvolutionProblem &p, const Parameters &params)
-      : finiteElementDiscretization(p.getFiniteElementDiscretizationPointer()),
+      : finiteElementDiscretization(p.getFiniteElementDiscretization()),
         bids(getBoundariesIdentifiers(throwing, p, params, false)),
         prfct(get<std::function<real(const real)>>(
             throwing, params, "LoadingEvolution")),
-        nfi(new UniformImposedPressureNonlinearFormIntegrator) {}
+        nfi(new UniformImposedPressureNonlinearFormIntegrator) {
+    if (!prfct) {
+      raise("invalid evolution of the imposed pressure");
+    }
+  }
 
   UniformImposedPressureBoundaryCondition::
       UniformImposedPressureBoundaryCondition(
-          std::shared_ptr<FiniteElementDiscretization> fed,
+          const FiniteElementDiscretization &fed,
           const size_type bid,
           std::function<real(const real)> prvalues)
       : finiteElementDiscretization(fed),
         bids(1, bid),
         prfct(prvalues),
-        nfi(new UniformImposedPressureNonlinearFormIntegrator) {}
+        nfi(new UniformImposedPressureNonlinearFormIntegrator) {
+    if (!prfct) {
+      raise("invalid evolution of the imposed pressure");
+    }
+  }
 
   UniformImposedPressureBoundaryCondition::
       UniformImposedPressureBoundaryCondition(
-          std::shared_ptr<FiniteElementDiscretization> fed,
+          const FiniteElementDiscretization &fed,
           const std::string_view bid,
           std::function<real(const real)> prvalues)
       : finiteElementDiscretization(fed),
-        bids(getBoundariesIdentifiers(throwing, *fed, bid)),
+        bids(getBoundariesIdentifiers(throwing, fed, bid)),
         prfct(prvalues),
-        nfi(new UniformImposedPressureNonlinearFormIntegrator) {}
-
-  void UniformImposedPressureBoundaryCondition::setup(const real t,
-                                                      const real dt) {
-    this->nfi->setPressure(this->prfct(t + dt));
+        nfi(new UniformImposedPressureNonlinearFormIntegrator) {
+    if (!prfct) {
+      raise("invalid evolution of the imposed pressure");
+    }
   }
+
+  [[nodiscard]] bool UniformImposedPressureBoundaryCondition::setup(
+      Context &ctx, const real t, const real dt) noexcept {
+    auto success = true;
+    try {
+      this->nfi->setPressure(this->prfct(t + dt));
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      success = false;
+    }
+    return isTrueOnAllProcesses(this->finiteElementDiscretization, success);
+  }  // end of setup
 
 #ifdef MFEM_USE_MPI
   bool UniformImposedPressureBoundaryCondition::addNonlinearFormIntegrator(
       Context &, NonlinearForm<true> &f, const mfem::Vector &) noexcept {
-    auto &m = this->finiteElementDiscretization->getMesh<true>();
+    auto &m = this->finiteElementDiscretization.getMesh<true>();
     this->boundaries_markers =
         mfem::Array<mfem_mgis::size_type>(m.bdr_attributes.Max());
     this->boundaries_markers = 0;
@@ -208,7 +229,7 @@ namespace mfem_mgis {
 
   bool UniformImposedPressureBoundaryCondition::addNonlinearFormIntegrator(
       Context &, NonlinearForm<false> &f, const mfem::Vector &) noexcept {
-    auto &m = this->finiteElementDiscretization->getMesh<false>();
+    auto &m = this->finiteElementDiscretization.getMesh<false>();
     this->boundaries_markers =
         mfem::Array<mfem_mgis::size_type>(m.bdr_attributes.Max());
     this->boundaries_markers = 0;
@@ -228,7 +249,7 @@ namespace mfem_mgis {
       const mfem::Vector &,
       const real t,
       const real dt) noexcept {
-    auto &m = this->finiteElementDiscretization->getMesh<true>();
+    auto &m = this->finiteElementDiscretization.getMesh<true>();
     this->boundaries_markers =
         mfem::Array<mfem_mgis::size_type>(m.bdr_attributes.Max());
     this->boundaries_markers = 0;
@@ -249,7 +270,7 @@ namespace mfem_mgis {
       const mfem::Vector &,
       const real t,
       const real dt) noexcept {
-    auto &m = this->finiteElementDiscretization->getMesh<false>();
+    auto &m = this->finiteElementDiscretization.getMesh<false>();
     this->boundaries_markers =
         mfem::Array<mfem_mgis::size_type>(m.bdr_attributes.Max());
     this->boundaries_markers = 0;
@@ -265,7 +286,7 @@ namespace mfem_mgis {
   UniformImposedPressureBoundaryCondition::
       ~UniformImposedPressureBoundaryCondition() {
     if (this->shallFreeIntegrator) {
-      std::free(this->nfi);
+      delete this->nfi;
     }
   }
 

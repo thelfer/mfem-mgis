@@ -1,6 +1,6 @@
 /*!
  * \file   src/MultiMaterialNonLinearIntegrator.cxx
- * \brief
+ * \brief  This file implements the `MultiMaterialNonLinearIntegrator` class
  * \author Thomas Helfer
  * \date   8/06/2020
  */
@@ -23,7 +23,7 @@ namespace mfem_mgis {
 
   /*!
    * \brief a simple test
-   * \param[in] i: pointer to behaviour integrator
+   * \param[in] bis: behaviour integrators per material
    * \param[in] n: name of the calling method
    * \param[in] m: material id
    */
@@ -239,12 +239,11 @@ namespace mfem_mgis {
   };  // end of StiffnessMatrixIntegrator
 
   MultiMaterialNonLinearIntegrator::MultiMaterialNonLinearIntegrator(
-      std::shared_ptr<const FiniteElementDiscretization> fed,
-      const Hypothesis h)
+      const FiniteElementDiscretization& fed, const Hypothesis h)
       : fe_discretization(fed), hypothesis(h) {
-    if (this->fe_discretization->describesAParallelComputation()) {
+    if (this->fe_discretization.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
-      const auto& mesh = this->fe_discretization->getMesh<true>();
+      const auto& mesh = this->fe_discretization.getMesh<true>();
       // shifting by one allows to directly use the material id to get
       // the behaviour integrators in all the other methods.
       // However, behaviour_integrators[0] will always be null.
@@ -253,7 +252,7 @@ namespace mfem_mgis {
       reportUnsupportedParallelComputations();
 #endif /* MFEM_USE_MPI */
     } else {
-      const auto& mesh = this->fe_discretization->getMesh<false>();
+      const auto& mesh = this->fe_discretization.getMesh<false>();
       // shifting by one allows to directly use the material id to get
       // the behaviour integrators in all the other methods.
       // However, behaviour_integrators[0] will always be empty.
@@ -292,13 +291,14 @@ namespace mfem_mgis {
             integrators.front()->integrate(
                 e, tr, U,
                 IntegrationType::INTEGRATION_CONSISTENT_TANGENT_OPERATOR),
-            "ERROR Behaviour");
+            "behaviour integration failed on element " << tr.ElementNo
+                                                       << " of material " << m);
       }
       integrators.front()->updateResidual(F, e, tr, U);
       return;
     }
     const auto ndofs =
-        e.GetDof() * getNumberOfComponents(*(this->fe_discretization));
+        e.GetDof() * getNumberOfComponents(this->fe_discretization);
     auto F_tmp = mfem::Vector{};
     F.SetSize(ndofs);
     // although not required as F_tmp will be resized and initialized by all
@@ -311,7 +311,8 @@ namespace mfem_mgis {
             bi->integrate(
                 e, tr, U,
                 IntegrationType::INTEGRATION_CONSISTENT_TANGENT_OPERATOR),
-            "ERROR Behaviour");
+            "behaviour integration failed on element " << tr.ElementNo
+                                                       << " of material " << m);
       }
       bi->updateResidual(F_tmp, e, tr, U);
       F += F_tmp;
@@ -332,7 +333,7 @@ namespace mfem_mgis {
       return;
     }
     const auto ndofs =
-        e.GetDof() * getNumberOfComponents(*(this->fe_discretization));
+        e.GetDof() * getNumberOfComponents(this->fe_discretization);
     auto K_tmp = mfem::DenseMatrix{};
     K.SetSize(ndofs, ndofs);
     // although not required as K_tmp will be resized and initialized by all
@@ -353,6 +354,10 @@ namespace mfem_mgis {
       const std::string& l,
       const std::string& b,
       const Parameters& params) noexcept {
+    if ((m == 0) || (m >= this->behaviour_integrators.size())) {
+      return ctx.registerErrorMessage("invalid material index '" +
+                                      std::to_string(m) + "'");
+    }
     const auto of = BehaviourIntegratorFactory::get(ctx, this->hypothesis);
     if (isInvalid(of)) {
       return {};
@@ -363,23 +368,13 @@ namespace mfem_mgis {
     if (isInvalid(bptr)) {
       return {};
     }
-    auto bi = of->generate(ctx, n, *(this->fe_discretization), m,
-                           std::move(bptr), params);
+    auto bi = of->generate(ctx, n, this->fe_discretization, m, std::move(bptr),
+                           params);
     if (isInvalid(bi)) {
       return {};
     }
     bis.push_back(std::move(bi));
     return s;
-  }  // end of addBehaviourIntegrator
-
-  size_type MultiMaterialNonLinearIntegrator::addBehaviourIntegrator(
-      const std::string& n,
-      const size_type m,
-      const std::string& l,
-      const std::string& b) {
-    auto ctx = Context{};
-    auto or_raise = ctx.getThrowingFailureHandler();
-    return this->addBehaviourIntegrator(ctx, n, m, l, b) | or_raise;
   }  // end of addBehaviourIntegrator
 
   OptionalReference<const Material>
@@ -389,7 +384,11 @@ namespace mfem_mgis {
     if (isInvalid(obi)) {
       return {};
     }
-    return {&(obi->getMaterial())};
+    const auto& om = obi->getMaterial(ctx);
+    if (isInvalid(om)) {
+      return {};
+    }
+    return {&(*om)};
   }  // end of getMaterial
 
   OptionalReference<Material> MultiMaterialNonLinearIntegrator::getMaterial(
@@ -398,7 +397,11 @@ namespace mfem_mgis {
     if (isInvalid(obi)) {
       return {};
     }
-    return {&(obi->getMaterial())};
+    const auto& om = obi->getMaterial(ctx);
+    if (isInvalid(om)) {
+      return {};
+    }
+    return {&(*om)};
   }  // end of getMaterial
 
   std::optional<size_type>
@@ -420,7 +423,7 @@ namespace mfem_mgis {
                                       std::to_string(m) + "'");
     }
     const auto& bis = this->behaviour_integrators.at(m);
-    if (b > bis.size()) {
+    if (b >= bis.size()) {
       return ctx.registerErrorMessage("invalid behaviour index '" +
                                       std::to_string(b) + "'");
     }
@@ -435,43 +438,11 @@ namespace mfem_mgis {
                                       std::to_string(m) + "'");
     }
     auto& bis = this->behaviour_integrators.at(m);
-    if (b > bis.size()) {
+    if (b >= bis.size()) {
       return ctx.registerErrorMessage("invalid behaviour index '" +
                                       std::to_string(b) + "'");
     }
     return {bis.at(b).get()};
-  }  // end of getBehaviourIntegrator
-
-  const Material& MultiMaterialNonLinearIntegrator::getMaterial(
-      const size_type m) const {
-    checkIfBehaviourIntegratorsAreDefined(this->behaviour_integrators,
-                                          "getMaterial", m);
-    const auto& bis = this->behaviour_integrators[m];
-    return bis.front()->getMaterial();
-  }  // end of getMaterial
-
-  Material& MultiMaterialNonLinearIntegrator::getMaterial(const size_type m) {
-    checkIfBehaviourIntegratorsAreDefined(this->behaviour_integrators,
-                                          "getMaterial", m);
-    const auto& bis = this->behaviour_integrators[m];
-    return bis.front()->getMaterial();
-  }  // end of getMaterial
-
-  const AbstractBehaviourIntegrator&
-  MultiMaterialNonLinearIntegrator::getBehaviourIntegrator(
-      const size_type m) const {
-    checkIfBehaviourIntegratorsAreDefined(this->behaviour_integrators,
-                                          "getBehaviourIntegrator", m);
-    const auto& bis = this->behaviour_integrators[m];
-    return *(bis.front());
-  }  // end of getBehaviourIntegrator
-
-  AbstractBehaviourIntegrator&
-  MultiMaterialNonLinearIntegrator::getBehaviourIntegrator(const size_type m) {
-    checkIfBehaviourIntegratorsAreDefined(this->behaviour_integrators,
-                                          "getBehaviourIntegrator", m);
-    const auto& bis = this->behaviour_integrators[m];
-    return *(bis.front());
   }  // end of getBehaviourIntegrator
 
   real MultiMaterialNonLinearIntegrator::getTimeIncrement() const noexcept {
@@ -548,10 +519,10 @@ namespace mfem_mgis {
 
   LinearizedOperators MultiMaterialNonLinearIntegrator::getLinearizedOperators(
       const mfem::Vector& u) {
-    if (this->fe_discretization->describesAParallelComputation()) {
+    if (this->fe_discretization.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
       const auto& fespace =
-          this->fe_discretization->getFiniteElementSpace<true>();
+          this->fe_discretization.getFiniteElementSpace<true>();
       return LinearizedOperators{
           .K = std::make_unique<StiffnessMatrixIntegrator>(
               fespace, u, this->behaviour_integrators),
@@ -562,7 +533,7 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
     }
     const auto& fespace =
-        this->fe_discretization->getFiniteElementSpace<false>();
+        this->fe_discretization.getFiniteElementSpace<false>();
     return LinearizedOperators{
         .K = std::make_unique<StiffnessMatrixIntegrator>(
             fespace, u, this->behaviour_integrators),

@@ -1,6 +1,7 @@
 /*!
- * \file   MFEMMGIS/QPEvaluator.ixx
- * \brief
+ * \file   MFEMMGIS/QPEvaluator/QPEvaluator.ixx
+ * \brief  This file implements the inline functions declared in
+ * `MFEMMGIS/QPEvaluator/QPEvaluator.hxx`
  * \author Thomas Helfer
  * \date   29/04/2025
  */
@@ -185,7 +186,7 @@ namespace mfem_mgis {
       const auto gsize = sm.gradients_stride;
       if (GradientsSize != gsize) {
         return ctx.registerErrorMessage(
-            "inconsistent number of components of the thermodynamic forces");
+            "inconsistent number of components of the gradients");
       }
     }
     return true;
@@ -240,12 +241,6 @@ namespace mfem_mgis {
   }  // end of check
 
   template <size_type GradientsSize>
-  inline void allocateWorkspace(
-      RotatedGradientsMatrixQPEvaluator<GradientsSize>& e) {
-    e.allocateWorkspace();
-  }
-
-  template <size_type GradientsSize>
   inline mgis::size_type getNumberOfComponents(
       const RotatedGradientsMatrixQPEvaluator<GradientsSize>& e) noexcept {
     return e.getNumberOfComponents();
@@ -253,11 +248,15 @@ namespace mfem_mgis {
 
   template <QPEvaluatorConcept EvaluatorType1,
             QPEvaluatorConcept EvaluatorType2>
-  void checkMatchingQuadratureSpaces(const EvaluatorType1& e1,
-                                     const EvaluatorType2& e2) {
+  bool checkMatchingQuadratureSpaces(Context& ctx,
+                                     const EvaluatorType1& e1,
+                                     const EvaluatorType2& e2) noexcept {
     const auto& qspace1 = getSpace(e1);
     const auto& qspace2 = getSpace(e2);
-    raise_if(&qspace1 != &qspace2, "unmatched quadrature spaces");
+    if (qspace1 != qspace2) {
+      return ctx.registerErrorMessage("unmatched quadrature spaces");
+    }
+    return true;
   }  // end of checkMatchingQuadratureSpaces
 
 }  // end of namespace mfem_mgis

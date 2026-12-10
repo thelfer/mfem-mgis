@@ -1,6 +1,7 @@
 /*!
  * \file   src/NonLinearEvolutionProblemImplementation.cxx
- * \brief
+ * \brief  This file implements the `NonLinearEvolutionProblemImplementation`
+ * class
  * \author Thomas Helfer
  * \date   11/12/2020
  */
@@ -9,7 +10,7 @@
 
 #ifdef MFEM_USE_PETSC
 #include "mfem/linalg/petsc.hpp"
-#endif MFEM_USE_PETSC
+#endif /* MFEM_USE_PETSC */
 #include "mfem/linalg/sparsemat.hpp"
 #include "mfem/fem/linearform.hpp"
 #include "mfem/fem/bilinearform.hpp"
@@ -25,7 +26,6 @@
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
 #include "MFEMMGIS/IntegrationType.hxx"
-#include "MFEMMGIS/AbstractNonLinearEvolutionProblemPostProcessing.hxx"
 #include "MFEMMGIS/PostProcessingFactory.hxx"
 #include "MFEMMGIS/AbstractBoundaryCondition.hxx"
 #include "MFEMMGIS/AbstractDirichletBoundaryCondition.hxx"
@@ -34,6 +34,7 @@
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/NonLinearSolvers/NewtonSolver.hxx"
 #include "MFEMMGIS/NonLinearSolvers/NonLinearSolverFactory.hxx"
+#include "MFEMMGIS/PostProcessing/NonLinearEvolutionProblemPostProcessingBase.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 
 namespace mfem_mgis {
@@ -59,7 +60,7 @@ namespace mfem_mgis {
   struct PredictionResult {
     //! \brief prediction of the opposite of the increment of the unknowns
     std::unique_ptr<mfem_mgis::GridFunction<parallel>> mdu;
-    //! \brief initial residual, if available
+    //! \brief norm of the initial residual
     const real initial_residual_norm;
   };
 
@@ -101,7 +102,7 @@ namespace mfem_mgis {
       const real t,
       const real dt,
       const bool discardLinearSolverFailure) noexcept {
-    auto& fed = p.getFiniteElementDiscretization();
+    auto fed = p.getFiniteElementDiscretization();
     auto& fespace = fed.template getFiniteElementSpace<parallel>();
     const auto& u0 = p.getUnknowns(mfem_mgis::bts);
     auto success = [&p, &u0, dt] {
@@ -110,6 +111,9 @@ namespace mfem_mgis {
           PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION) {
         if (policy.prediction_operator ==
             PredictionOperator::LAST_ITERATE_OPERATOR) {
+          if (p.areStiffnessOperatorsFromLastIterationAvailable()) {
+            return true;
+          }
           return p.integrate(
               u0, convertToIntegrationType(PredictionOperator::ELASTIC), {});
         } else {
@@ -180,9 +184,9 @@ namespace mfem_mgis {
     auto essential_dofs = p.getEssentialDegreesOfFreedom();
     auto edofs_list = mfem::Array<mfem_mgis::size_type>(essential_dofs.data(),
                                                         essential_dofs.size());
+    auto mdu_values = mfem::Vector(fespace.GetTrueVSize());
+    mdu_values = 0.0;
     if constexpr (parallel) {
-      auto mdu_values = mfem::Vector(fespace.GetTrueVSize());
-      mdu_values = 0.0;
       //
       for (const auto& bc : p.getDirichletBoundaryConditions()) {
         // we impose the opposite of the displacement increment
@@ -192,25 +196,39 @@ namespace mfem_mgis {
     } else {
       for (const auto& bc : p.getDirichletBoundaryConditions()) {
         // we impose the opposite of the displacement increment
-        bc->setImposedValuesIncrements(*mdu, t, t + dt, -1);
+        bc->setImposedValuesIncrements(mdu_values, t, t + dt, -1);
       }
+      mdu->SetFromTrueDofs(mdu_values);
     }
     //
     a.FormLinearSystem(edofs_list, *mdu, b, A, X, B);
-    const auto norm = [&B, &fespace] {
+    // the essential degrees of freedom are excluded from the norm: the
+    // residual of the non linear solver is null for them, and their values in
+    // B depend on the diagonal policy (the diagonal of the stiffness in
+    // sequential, one in parallel)
+    const auto norm = [&B, &fespace, &essential_dofs] {
+      auto r = B;
+      for (const auto i : essential_dofs) {
+        r[i] = real{0};
+      }
       if constexpr (parallel) {
-        return std::sqrt(mfem::InnerProduct(fespace.GetComm(), B, B));
+        return std::sqrt(mfem::InnerProduct(fespace.GetComm(), r, r));
       } else {
-        return std::sqrt(mfem::InnerProduct(B, B));
+        return std::sqrt(mfem::InnerProduct(r, r));
       }
     }();
     ls.SetOperator(A);
     ls.Mult(B, X);
+    clearHypreErrors();
     // check for convergence
     if ((!discardLinearSolverFailure) && (!hasConverged(ls))) {
       return ctx.registerErrorMessage("linear solver did not converge");
     }
-    //
+    // an iterative linear solver only approximates the imposed increments,
+    // which are known exactly
+    for (const auto i : essential_dofs) {
+      X[i] = mdu_values[i];
+    }
     a.RecoverFEMSolution(X, b, *mdu);
     //
     return PredictionResult<parallel>{.mdu = std::move(mdu),
@@ -224,26 +242,33 @@ namespace mfem_mgis {
    */
   template <bool parallel>
   struct StdFunctionPostProcessing final
-      : AbstractNonLinearEvolutionProblemPostProcessing<parallel> {
+      : NonLinearEvolutionProblemPostProcessingBase<parallel> {
     /*!
      * \brief constructor
      * \param[in] fct: function executing the postprocessing
      */
     StdFunctionPostProcessing(
         const std::function<void(const real, const real)>& fct)
-        : f(fct) {}  // end of StdFunctionPostProcessing
+        : f(fct) {
+      if (!f) {
+        raise("invalid function");
+      }
+    }  // end of StdFunctionPostProcessing
     //
-    [[nodiscard]] bool executeInitialPostProcessing(
-        Context&,
-        NonLinearEvolutionProblemImplementation<parallel>&,
-        const real) noexcept override {
-      return true;
-    }  // end of executeInitialPostProcessing
-    void execute(Context&,
-                 NonLinearEvolutionProblemImplementation<parallel>&,
-                 const real t,
-                 const real dt) override {
-      this->f(t, dt);
+    [[nodiscard]] bool execute(
+        Context& ctx,
+        NonLinearEvolutionProblemImplementation<parallel>& p,
+        const real t,
+        const real dt) noexcept override {
+      auto success = true;
+      auto fed = p.getFiniteElementDiscretization();
+      try {
+        this->f(t, dt);
+      } catch (...) {
+        std::ignore = registerExceptionInErrorBacktrace(ctx);
+        success = false;
+      }
+      return isTrueOnAllProcesses(fed, success);
     }  // end of execute
     //! \brief destructor
     ~StdFunctionPostProcessing() override = default;
@@ -256,11 +281,10 @@ namespace mfem_mgis {
 #ifdef MFEM_USE_MPI
 
   NonLinearEvolutionProblemImplementation<true>::
-      NonLinearEvolutionProblemImplementation(
-          Context& ctx,
-          std::shared_ptr<FiniteElementDiscretization> fed,
-          const Hypothesis h,
-          const Parameters& p)
+      NonLinearEvolutionProblemImplementation(Context& ctx,
+                                              FiniteElementDiscretization fed,
+                                              const Hypothesis h,
+                                              const Parameters& p)
       : NonLinearEvolutionProblemImplementationBase(
             ctx,
             fed,
@@ -269,14 +293,14 @@ namespace mfem_mgis {
                     p,
                     NonLinearEvolutionProblemImplementationBase::
                         getParametersList())),
-        mfem::ParNonlinearForm(&(fed->getFiniteElementSpace<true>())) {
+        mfem::ParNonlinearForm(&(fed.getFiniteElementSpace<true>())) {
     //
     auto or_raise = ctx.getThrowingFailureHandler();
     auto validator = ParametersValidator{}.add(
         NonLinearEvolutionProblemImplementationBase::getParametersList());
     validator.validate(ctx, p) | or_raise;
     //
-    if (this->fe_discretization->getMesh<true>().Dimension() !=
+    if (this->fe_discretization.getMesh<true>().Dimension() !=
         mgis::behaviour::getSpaceDimension(h)) {
       raise(
           "NonLinearEvolutionProblemImplementationBase::"
@@ -354,22 +378,6 @@ namespace mfem_mgis {
     return true;
   }  // end of addBoundaryCondition
 
-  void NonLinearEvolutionProblemImplementation<true>::addBoundaryCondition(
-      std::unique_ptr<AbstractDirichletBoundaryCondition> bc) {
-    if (bc.get() == nullptr) {
-      raise("invalid boundary condition");
-    }
-    this->dirichlet_boundary_conditions.push_back(std::move(bc));
-  }  // end of addBoundaryCondition
-
-  void NonLinearEvolutionProblemImplementation<true>::addBoundaryCondition(
-      std::unique_ptr<AbstractBoundaryCondition> f) {
-    auto ctx = Context{};
-    if (!this->addBoundaryCondition(ctx, std::move(f))) {
-      raise(ctx.getErrorMessage());
-    }
-  }  // end of addBoundaryCondition
-
   bool NonLinearEvolutionProblemImplementation<true>::addBoundaryCondition(
       Context& ctx, std::unique_ptr<AbstractBoundaryCondition> f) noexcept {
     if (f.get() == nullptr) {
@@ -393,25 +401,10 @@ namespace mfem_mgis {
     return true;
   }  // end of addPostProcessing
 
-  void NonLinearEvolutionProblemImplementation<true>::addPostProcessing(
-      std::unique_ptr<AbstractNonLinearEvolutionProblemPostProcessing<true>>
-          p) {
-    if (p.get() == nullptr) {
-      raise("invalid post-processing");
-    }
-    this->postprocessings.push_back(std::move(p));
-  }  // end of addPostProcessing
-
   bool NonLinearEvolutionProblemImplementation<true>::addPostProcessing(
       Context& ctx, std::string_view n, const Parameters& p) noexcept {
     const auto& f = PostProcessingFactory<true>::getFactory();
     return this->addPostProcessing(ctx, f.generate(ctx, n, *this, p));
-  }  // end of addPostProcessing
-
-  void NonLinearEvolutionProblemImplementation<true>::addPostProcessing(
-      std::string_view n, const Parameters& p) {
-    const auto& f = PostProcessingFactory<true>::getFactory();
-    this->addPostProcessing(f.generate(n, *this, p));
   }  // end of addPostProcessing
 
   bool NonLinearEvolutionProblemImplementation<true>::setLinearSolver(
@@ -422,14 +415,6 @@ namespace mfem_mgis {
     this->updateLinearSolver(ctx, std::move(s));
     return true;
   }
-
-  void NonLinearEvolutionProblemImplementation<true>::setLinearSolver(
-      std::string_view n, const Parameters& p) {
-    auto ctx = Context{};
-    if (!this->setLinearSolver(ctx, n, p)) {
-      raise(ctx.getErrorMessage());
-    }
-  }  // end of setLinearSolver
 
   bool NonLinearEvolutionProblemImplementation<true>::setLinearSolver(
       Context& ctx, std::string_view n, const Parameters& p) noexcept {
@@ -443,47 +428,60 @@ namespace mfem_mgis {
     return true;
   }  // end of setLinearSolver
 
-  void NonLinearEvolutionProblemImplementation<true>::addPostProcessing(
-      const std::function<void(const real, const real)>& p) {
-    this->addPostProcessing(
-        std::make_unique<StdFunctionPostProcessing<true>>(p));
+  bool NonLinearEvolutionProblemImplementation<true>::addPostProcessing(
+      Context& ctx,
+      const std::function<void(const real, const real)>& p) noexcept {
+    if (!p) {
+      return ctx.registerErrorMessage("invalid post-processing function");
+    }
+    auto ptr = make_unique<StdFunctionPostProcessing<true>>(ctx, p);
+    if (isInvalid(ptr)) {
+      return false;
+    }
+    return this->addPostProcessing(ctx, std::move(ptr));
   }  // end of addPostProcessing
 
   bool
   NonLinearEvolutionProblemImplementation<true>::executeInitialPostProcessings(
       Context& ctx, const real t) noexcept {
     for (auto& p : this->postprocessings) {
-      if (!p->executeInitialPostProcessing(ctx, *this, t)) {
-        return false;
+      if (!p->hasExecuteInitialPostProcessingAlreadyBeenCalled()) {
+        if (!p->executeInitialPostProcessing(ctx, *this, t)) {
+          return false;
+        }
       }
     }
     return true;
   }  // end of executeInitialPostProcessings
 
-  void NonLinearEvolutionProblemImplementation<true>::executePostProcessings(
-      Context& ctx, const real t, const real dt) {
+  bool NonLinearEvolutionProblemImplementation<true>::executePostProcessings(
+      Context& ctx, const real t, const real dt) noexcept {
+    auto success = true;
     for (auto& p : this->postprocessings) {
-      p->execute(ctx, *this, t, dt);
+      if (!p->execute(ctx, *this, t, dt)) {
+        success = false;
+      }
     }
+    return success;
   }  // end of executePostProcessings
 
   Mesh<true>& NonLinearEvolutionProblemImplementation<true>::getMesh() {
-    return this->fe_discretization->getMesh<true>();
+    return this->fe_discretization.getMesh<true>();
   }  // end of getMesh
 
   const Mesh<true>& NonLinearEvolutionProblemImplementation<true>::getMesh()
       const {
-    return this->fe_discretization->getMesh<true>();
+    return this->fe_discretization.getMesh<true>();
   }  // end of getMesh
 
   FiniteElementSpace<true>&
   NonLinearEvolutionProblemImplementation<true>::getFiniteElementSpace() {
-    return this->fe_discretization->getFiniteElementSpace<true>();
+    return this->fe_discretization.getFiniteElementSpace<true>();
   }  // end of getFiniteElementSpace
 
   const FiniteElementSpace<true>&
   NonLinearEvolutionProblemImplementation<true>::getFiniteElementSpace() const {
-    return this->fe_discretization->getFiniteElementSpace<true>();
+    return this->fe_discretization.getFiniteElementSpace<true>();
   }  // end of getFiniteElementSpace
 
   bool NonLinearEvolutionProblemImplementation<true>::integrate(
@@ -509,9 +507,8 @@ namespace mfem_mgis {
       pu.GetSubVector(vdofs, ue);
       success = this->mgis_integrator->integrate(e, tr, ue, it);
     }
-    success = isTrueOnAllProcesses(*(this->fe_discretization), success);
-    if ((!success) &&
-        (it != IntegrationType::INTEGRATION_NO_TANGENT_OPERATOR)) {
+    success = isTrueOnAllProcesses(this->fe_discretization, success);
+    if ((success) && (it != IntegrationType::INTEGRATION_NO_TANGENT_OPERATOR)) {
       this->hasStiffnessOperatorsBeenComputed = true;
     }
     this->mgis_integrator->setTimeIncrement(dt);
@@ -531,11 +528,10 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
 
   NonLinearEvolutionProblemImplementation<false>::
-      NonLinearEvolutionProblemImplementation(
-          Context& ctx,
-          std::shared_ptr<FiniteElementDiscretization> fed,
-          const Hypothesis h,
-          const Parameters& p)
+      NonLinearEvolutionProblemImplementation(Context& ctx,
+                                              FiniteElementDiscretization fed,
+                                              const Hypothesis h,
+                                              const Parameters& p)
       : NonLinearEvolutionProblemImplementationBase(
             ctx,
             fed,
@@ -544,14 +540,14 @@ namespace mfem_mgis {
                     p,
                     NonLinearEvolutionProblemImplementationBase::
                         getParametersList())),
-        mfem::NonlinearForm(&(fed->getFiniteElementSpace<false>())) {
+        mfem::NonlinearForm(&(fed.getFiniteElementSpace<false>())) {
     //
     auto or_raise = ctx.getThrowingFailureHandler();
     auto validator = ParametersValidator{}.add(
         NonLinearEvolutionProblemImplementationBase::getParametersList());
     validator.validate(ctx, p) | or_raise;
     //
-    if (this->fe_discretization->getMesh<false>().Dimension() !=
+    if (this->fe_discretization.getMesh<false>().Dimension() !=
         mgis::behaviour::getSpaceDimension(h)) {
       raise(
           "NonLinearEvolutionProblemImplementationBase::"
@@ -596,7 +592,7 @@ namespace mfem_mgis {
       return {};
     }
     this->u1 = this->u0;
-    this->u1 -= *(oresult->mdu);
+    this->u1 -= oresult->mdu->GetTrueVector();
     return oresult->initial_residual_norm;
   }  // end of computePrediction
 
@@ -610,24 +606,11 @@ namespace mfem_mgis {
     return true;
   }  // end of addBoundaryCondition
 
-  void NonLinearEvolutionProblemImplementation<false>::addBoundaryCondition(
-      std::unique_ptr<AbstractDirichletBoundaryCondition> bc) {
-    if (bc.get() == nullptr) {
-      raise("invalid boundary condition");
-    }
-    this->dirichlet_boundary_conditions.push_back(std::move(bc));
-  }  // end of addBoundaryCondition
-
-  void NonLinearEvolutionProblemImplementation<false>::addBoundaryCondition(
-      std::unique_ptr<AbstractBoundaryCondition> f) {
-    auto ctx = Context{};
-    if (!this->addBoundaryCondition(ctx, std::move(f))) {
-      raise(ctx.getErrorMessage());
-    }
-  }  // end of addBoundaryCondition
-
   bool NonLinearEvolutionProblemImplementation<false>::addBoundaryCondition(
       Context& ctx, std::unique_ptr<AbstractBoundaryCondition> f) noexcept {
+    if (f.get() == nullptr) {
+      return ctx.registerErrorMessage("invalid boundary condition");
+    }
     if (!f->addNonlinearFormIntegrator(ctx, *this, this->u1)) {
       return false;
     }
@@ -646,19 +629,17 @@ namespace mfem_mgis {
     return true;
   }  // end of addPostProcessing
 
-  void NonLinearEvolutionProblemImplementation<false>::addPostProcessing(
-      std::unique_ptr<AbstractNonLinearEvolutionProblemPostProcessing<false>>
-          p) {
-    if (p.get() == nullptr) {
-      raise("invalid post-processing");
+  bool NonLinearEvolutionProblemImplementation<false>::addPostProcessing(
+      Context& ctx,
+      const std::function<void(const real, const real)>& p) noexcept {
+    if (!p) {
+      return ctx.registerErrorMessage("invalid post-processing function");
     }
-    this->postprocessings.push_back(std::move(p));
-  }  // end of addPostProcessing
-
-  void NonLinearEvolutionProblemImplementation<false>::addPostProcessing(
-      const std::function<void(const real, const real)>& p) {
-    this->addPostProcessing(
-        std::make_unique<StdFunctionPostProcessing<false>>(p));
+    auto ptr = make_unique<StdFunctionPostProcessing<false>>(ctx, p);
+    if (isInvalid(ptr)) {
+      return false;
+    }
+    return this->addPostProcessing(ctx, std::move(ptr));
   }  // end of addPostProcessing
 
   bool NonLinearEvolutionProblemImplementation<false>::addPostProcessing(
@@ -667,48 +648,48 @@ namespace mfem_mgis {
     return this->addPostProcessing(ctx, f.generate(ctx, n, *this, p));
   }  // end of addPostProcessing
 
-  void NonLinearEvolutionProblemImplementation<false>::addPostProcessing(
-      std::string_view n, const Parameters& p) {
-    const auto& f = PostProcessingFactory<false>::getFactory();
-    this->addPostProcessing(f.generate(n, *this, p));
-  }  // end of addPostProcessing
-
   bool
   NonLinearEvolutionProblemImplementation<false>::executeInitialPostProcessings(
       Context& ctx, const real t) noexcept {
     for (auto& p : this->postprocessings) {
-      if (!p->executeInitialPostProcessing(ctx, *this, t)) {
-        return false;
+      if (!p->hasExecuteInitialPostProcessingAlreadyBeenCalled()) {
+        if (!p->executeInitialPostProcessing(ctx, *this, t)) {
+          return false;
+        }
       }
     }
     return true;
   }  // end of executeInitialPostProcessings
 
-  void NonLinearEvolutionProblemImplementation<false>::executePostProcessings(
-      Context& ctx, const real t, const real dt) {
+  bool NonLinearEvolutionProblemImplementation<false>::executePostProcessings(
+      Context& ctx, const real t, const real dt) noexcept {
+    auto success = true;
     for (auto& p : this->postprocessings) {
-      p->execute(ctx, *this, t, dt);
+      if (!p->execute(ctx, *this, t, dt)) {
+        success = false;
+      }
     }
+    return success;
   }  // end of executePostProcessings
 
   Mesh<false>&
   NonLinearEvolutionProblemImplementation<false>::getMesh() noexcept {
-    return this->fe_discretization->getMesh<false>();
+    return this->fe_discretization.getMesh<false>();
   }  // end of getMesh
 
   const Mesh<false>& NonLinearEvolutionProblemImplementation<false>::getMesh()
       const noexcept {
-    return this->fe_discretization->getMesh<false>();
+    return this->fe_discretization.getMesh<false>();
   }  // end of getMesh
 
   const FiniteElementSpace<false>& NonLinearEvolutionProblemImplementation<
       false>::getFiniteElementSpace() const noexcept {
-    return this->fe_discretization->getFiniteElementSpace<false>();
+    return this->fe_discretization.getFiniteElementSpace<false>();
   }  // end of getFiniteElementSpace
 
   FiniteElementSpace<false>& NonLinearEvolutionProblemImplementation<
       false>::getFiniteElementSpace() noexcept {
-    return this->fe_discretization->getFiniteElementSpace<false>();
+    return this->fe_discretization.getFiniteElementSpace<false>();
   }  // end of getFiniteElementSpace
 
   bool NonLinearEvolutionProblemImplementation<false>::setLinearSolver(
@@ -719,14 +700,6 @@ namespace mfem_mgis {
     this->updateLinearSolver(ctx, std::move(s));
     return true;
   }
-
-  void NonLinearEvolutionProblemImplementation<false>::setLinearSolver(
-      std::string_view n, const Parameters& p) {
-    auto ctx = Context{};
-    if (!this->setLinearSolver(ctx, n, p)) {
-      raise(ctx.getErrorMessage());
-    }
-  }  // end of setLinearSolver
 
   bool NonLinearEvolutionProblemImplementation<false>::setLinearSolver(
       Context& ctx, std::string_view n, const Parameters& p) noexcept {
@@ -761,6 +734,7 @@ namespace mfem_mgis {
       fespace.GetElementVDofs(i, vdofs);
       pu.GetSubVector(vdofs, ue);
       if (!this->mgis_integrator->integrate(e, tr, ue, it)) {
+        this->mgis_integrator->setTimeIncrement(dt);
         return false;
       }
     }

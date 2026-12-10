@@ -1,7 +1,9 @@
 /*!
  * \file   src/GridFunctionUtilities.cxx
- * \brief  Implementation of the functions defined in
- * `MFEMMGIS/GridFunctionUtilities.hxx` \author Thomas Helfer \date   03/09/2026
+ * \brief  This file implements the functions declared in
+ * `MFEMMGIS/GridFunctionUtilities.hxx`
+ * \author Thomas Helfer
+ * \date   03/09/2026
  */
 
 #include "mfem/fem/gridfunc.hpp"
@@ -20,7 +22,27 @@ namespace mfem_mgis {
     return f.ParFESpace()->GetVDim();
   }  // end of getNumberOfComponents
 
+  FiniteElementSpace<true>& getFiniteElementSpace(
+      GridFunction<true>& f) noexcept {
+    return *(f.ParFESpace());
+  }  // end of getFiniteElementSpace
+
+  const FiniteElementSpace<true>& getFiniteElementSpace(
+      const GridFunction<true>& f) noexcept {
+    return *(f.ParFESpace());
+  }  // end of getFiniteElementSpace
+
 #endif /* MFEM_USE_MPI */
+
+  FiniteElementSpace<false>& getFiniteElementSpace(
+      GridFunction<false>& f) noexcept {
+    return *(f.FESpace());
+  }  // end of getFiniteElementSpace
+
+  const FiniteElementSpace<false>& getFiniteElementSpace(
+      const GridFunction<false>& f) noexcept {
+    return *(f.FESpace());
+  }  // end of getFiniteElementSpace
 
   size_type getNumberOfComponents(const GridFunction<false>& f) noexcept {
     return f.FESpace()->GetVDim();

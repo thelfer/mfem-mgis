@@ -1,6 +1,6 @@
 /*!
  * \file   tests/L2ProjectionTest.cxx
- * \brief
+ * \brief  Tests of the L2 projection
  * \author Thomas Helfer
  * \date   20/01/2026
  */
@@ -55,8 +55,8 @@ bool test(mfem_mgis::Context& ctx, const TestParameters& params) {
        {"UnknownsSize", 1},
        {"NumberOfUniformRefinements", parallel ? 1 : 0},
        {"Parallel", parallel}}};
-  auto space = std::make_shared<PartialQuadratureSpace>(
-      fed, 5,
+  auto space = PartialQuadratureSpace(
+      fed, MaterialIdentifier{.id = 5},
       [](const mfem::FiniteElement& e,
          const mfem::ElementTransformation& tr) noexcept
       -> const mfem::IntegrationRule& {
@@ -104,8 +104,8 @@ bool test2(mfem_mgis::Context& ctx, const TestParameters& params) {
        {"UnknownsSize", 1},
        {"NumberOfUniformRefinements", parallel ? 1 : 0},
        {"Parallel", parallel}}};
-  auto space = std::make_shared<PartialQuadratureSpace>(
-      fed, 5,
+  auto space = PartialQuadratureSpace(
+      fed, MaterialIdentifier{.id = 5},
       [](const mfem::FiniteElement& e,
          const mfem::ElementTransformation& tr) noexcept
       -> const mfem::IntegrationRule& {
@@ -121,7 +121,7 @@ bool test2(mfem_mgis::Context& ctx, const TestParameters& params) {
   auto f1_values = f1->getValues();
   auto f2_values = f2->getValues();
   auto fct_values = fct->getValues();
-  for (size_type idx = 0; idx != space->getNumberOfIntegrationPoints(); ++idx) {
+  for (size_type idx = 0; idx != space.getNumberOfIntegrationPoints(); ++idx) {
     fct_values[2 * idx] = f1_values[idx];
     fct_values[2 * idx + 1] = f2_values[idx];
   }
@@ -164,10 +164,8 @@ bool test3(mfem_mgis::Context& ctx, const TestParameters& params) {
        {"UnknownsSize", 1},
        {"NumberOfUniformRefinements", parallel ? 1 : 0},
        {"Parallel", parallel}}};
-  auto space = std::make_shared<PartialQuadratureSpace>(
-      fed,
-      LocationIdentifier{.material_identifier = {},
-                         .boundary_identifier = BoundaryIdentifier{.id = 6}},
+  auto space = PartialQuadratureSpace(
+      fed, BoundaryIdentifier{.id = 6},
       [](const mfem::FiniteElement& e,
          const mfem::ElementTransformation& tr) noexcept
       -> const mfem::IntegrationRule& {

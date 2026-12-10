@@ -1,6 +1,7 @@
 /*!
  * \file   MFEMMGIS/Faltus2026RegularizedBehaviourIntegrators.ixx
- * \brief
+ * \brief  This file implements the inline functions declared in
+ * `MFEMMGIS/Faltus2026RegularizedBehaviourIntegrators.hxx`
  * \author Thomas Helfer
  * \date   19/03/2026
  */
@@ -65,15 +66,15 @@ namespace mfem_mgis {
     ();
 #ifdef MFEM_THREAD_SAFE
     mfem::DenseMatrix dshape, dshape0;
-    dshape.setSize(e.GetDof(), e.GetDim());
-    dshape0.setSize(e.GetDof(), e.GetDim());
+    dshape.SetSize(e.GetDof(), e.GetDim());
+    dshape0.SetSize(e.GetDof(), e.GetDim());
 #else
     this->dshape0.SetSize(e.GetDof(), e.GetDim());
     // this->dshape is updated by
     // Faltus2026RegularizedIsotropicBehaviourIntegratorBase<H>
 #endif
     const auto nnodes = e.GetDof();
-    const auto eoffset = this->quadrature_space->getOffset(tr.ElementNo);
+    const auto eoffset = this->quadrature_space.getOffset(tr.ElementNo);
     auto F0 = std::array<real, gsize>{};
     std::copy(this->macroscopic_gradients.begin(),
               this->macroscopic_gradients.end(), F0.begin());
@@ -138,8 +139,8 @@ namespace mfem_mgis {
     ();
 #ifdef MFEM_THREAD_SAFE
     mfem::DenseMatrix dshape, dshape0;
-    dshape.setSize(e.GetDof(), e.GetDim());
-    dshape0.setSize(e.GetDof(), e.GetDim());
+    dshape.SetSize(e.GetDof(), e.GetDim());
+    dshape0.SetSize(e.GetDof(), e.GetDim());
 #else
     this->dshape0.SetSize(e.GetDof(), e.GetDim());
     // this->dshape is updated by

@@ -1,3 +1,9 @@
+/*!
+ * \file
+ * \brief  This file implements the
+ * `IsotropicPlaneStressStandardSmallStrainMechanicsBehaviourIntegrator` class
+ */
+
 #include <algorithm>
 #include "MGIS/Behaviour/Behaviour.hxx"
 #include "MFEMMGIS/IsotropicPlaneStressStandardSmallStrainMechanicsBehaviourIntegrator.hxx"
@@ -12,16 +18,17 @@ namespace mfem_mgis {
     return mfem::IntRules.Get(e.GetGeomType(), order);
   }
 
-  std::shared_ptr<const PartialQuadratureSpace>
+  PartialQuadratureSpace
   IsotropicPlaneStressStandardSmallStrainMechanicsBehaviourIntegrator::
-      buildQuadratureSpace(const FiniteElementDiscretization &fed,
+      buildQuadratureSpace(attributes::Throwing,
+                           const FiniteElementDiscretization &fed,
                            const size_type m) {
     auto selector = [](const mfem::FiniteElement &e,
                        const mfem::ElementTransformation &tr)
         -> const mfem::IntegrationRule & {
       return selectIntegrationRule(e, tr);
     };  // end of selector
-    return std::make_shared<PartialQuadratureSpace>(fed, m, selector);
+    return {fed, LocationIdentifier{MaterialIdentifier{m}}, selector};
   }  // end of buildQuadratureSpace
 
   IsotropicPlaneStressStandardSmallStrainMechanicsBehaviourIntegrator::
@@ -31,10 +38,13 @@ namespace mfem_mgis {
           std::unique_ptr<const Behaviour> b_ptr)
       : StandardBehaviourIntegratorCRTPBase<
             IsotropicPlaneStressStandardSmallStrainMechanicsBehaviourIntegrator>(
-            buildQuadratureSpace(fed, m), std::move(b_ptr)) {
-    if (this->b.symmetry != Behaviour::ISOTROPIC) {
-      raise("invalid behaviour symmetry");
-    }
+            buildQuadratureSpace(throwing, fed, m), std::move(b_ptr)) {
+    this->checkBehaviourSymmetry(throwing, Behaviour::ISOTROPIC);
+    this->checkHypothesis(throwing, Hypothesis::PLANESTRESS);
+    this->checkBehaviourVariablesSizes(
+        throwing, {.gradients_sizes = {4},
+                   .thermodynamic_forces_sizes = {4},
+                   .tangent_operator_blocks_sizes = {{4, 4}}});
   }  // end of
      // IsotropicPlaneStressStandardSmallStrainMechanicsBehaviourIntegrator
 

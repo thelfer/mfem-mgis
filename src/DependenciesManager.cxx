@@ -10,7 +10,6 @@
 #include "MFEMMGIS/Dependency.hxx"
 #include "MFEMMGIS/DependenciesManager.hxx"
 #include "MFEMMGIS/PartialQuadratureSpace.hxx"
-#include "MFEMMGIS/PartialQuadratureSpaceIdentifiersManager.hxx"
 
 namespace mfem_mgis {
 
@@ -28,24 +27,21 @@ namespace mfem_mgis {
       r += qspace->getLocationName() + " ";
       r += "for given quadrature ";
     } else {
-      const auto mid = d.getMaterialIdentifier();
-      r += "material '" + std::to_string(mid) + "' ";
+      r += ::mfem_mgis::getLocationDescription(d.getLocation()) + " ";
       r += "on unspecified quadrature ";
     }
     return r + "at the " + tss() + " of the time step";
   }  // end of getLocationDescription
 
   std::vector<QPDependency> &DependenciesManager::getLocalQPDependenciesManager(
-      const size_type m, const TimeStepStage s) noexcept {
+      const LocationIdentifier l, const TimeStepStage s) noexcept {
     if (s == bts) {
-      return this->registeredQPDependencies[0][m];
+      return this->registeredQPDependencies[0][l];
     }
-    return this->registeredQPDependencies[1][m];
+    return this->registeredQPDependencies[1][l];
   }  // end of getLocalQPDependenciesManager
 
-  DependenciesManager::DependenciesManager(
-      const PartialQuadratureSpaceIdentifiersManager &m) noexcept
-      : qids(m) {}  // end of DependenciesManager
+  DependenciesManager::DependenciesManager() noexcept = default;
 
   //   //   bool DependenciesManager::declareDependency(
   //   //       Context &ctx,
@@ -66,8 +62,7 @@ namespace mfem_mgis {
           " can't be registered as it is flagged as being a duplicate");
     }
     auto nd = d;
-    auto &ldm =
-        this->getLocalQPDependenciesManager(nd.getMaterialIdentifier(), s);
+    auto &ldm = this->getLocalQPDependenciesManager(nd.getLocation(), s);
     // we first make a check regardless of the quadrature id
     auto p = std::find_if(ldm.begin(), ldm.end(), [&nd](const auto &dep) {
       return nd.getName() == dep.getName();
@@ -86,21 +81,24 @@ namespace mfem_mgis {
         return report_inconsistency_check();
       }
     }
-    const auto pd = [this, &nd, &ldm] {
-      const auto qspace = nd.getPartialQuadratureSpacePointer();
+    const auto pd = [this, &ctx, &nd, &ldm] {
+      const auto &qspace = nd.getPartialQuadratureSpace();
       if (isValid(qspace)) {
-        return std::find_if(
-            ldm.begin(), ldm.end(), [this, &nd, qspace](const auto &dep) {  //
-              const auto q = dep.getPartialQuadratureSpacePointer();
-              if (isInvalid(q)) {
-                return false;
-              }
-              return (nd.getName() == dep.getName()) &&
-                     (this->qids.areEquivalent(qspace, q));
-            });
+        return std::find_if(ldm.begin(), ldm.end(),
+                            [this, &ctx, &nd, &qspace](const auto &dep) {  //
+                              const auto &q = dep.getPartialQuadratureSpace();
+                              if (isInvalid(q)) {
+                                return false;
+                              }
+                              const auto oeq = areMappable(ctx, *qspace, *q);
+                              if (isInvalid(oeq)) {
+                                return false;
+                              }
+                              return (nd.getName() == dep.getName()) && (*oeq);
+                            });
       } else {
         return std::find_if(ldm.begin(), ldm.end(), [&nd](const auto &dep) {  //
-          const auto q = dep.getPartialQuadratureSpacePointer();
+          const auto q = dep.getPartialQuadratureSpace();
           if (isValid(q)) {
             return false;
           }
@@ -116,29 +114,30 @@ namespace mfem_mgis {
     return true;
   }  // end of declareDependency
 
-  bool DependenciesManager::setProvider(
-      Context &ctx,
-      const Provider &pr,
-      const QPDependency &d,
-      std::shared_ptr<const PartialQuadratureSpace> qspace,
-      const size_type nc,
-      const TimeStepStage ts) noexcept {
-    if (isInvalid(qspace)) {
-      return ctx.registerErrorMessage("invalid partial quadrature space");
-    }
+  bool DependenciesManager::setProvider(Context &ctx,
+                                        const Provider &pr,
+                                        const QPDependency &d,
+                                        const PartialQuadratureSpace &qspace,
+                                        const size_type nc,
+                                        const TimeStepStage ts) noexcept {
     if (!d.matchesSpecifications(ctx, nc)) {
       return false;
     }
-    const auto &m = d.getMaterialIdentifier();
-    const auto dqspace = d.getPartialQuadratureSpacePointer();
+    const auto &m = d.getLocation();
+    const auto dqspace = d.getPartialQuadratureSpace();
     if (isValid(dqspace)) {
-      if (!this->qids.areEquivalent(dqspace, qspace)) {
+      const auto oeq = areMappable(ctx, *dqspace, qspace);
+      if (isInvalid(oeq)) {
+        return false;
+      }
+      if (!(*oeq)) {
         return ctx.registerErrorMessage(
             "inconsistent partial quadrature spaces");
       }
     }
     auto &dependencies_container =
-        [&ts, this]() -> std::map<size_type, std::vector<QPDependency>> & {
+        [&ts,
+         this]() -> std::map<LocationIdentifier, std::vector<QPDependency>> & {
       if (ts == bts) {
         return this->registeredQPDependencies[0];
       }
@@ -161,9 +160,13 @@ namespace mfem_mgis {
         if (!ld.checkAndUpdate(ctx, nc)) {
           return false;
         }
-        const auto oldqspace = ld.getPartialQuadratureSpacePointer();
+        const auto oldqspace = ld.getPartialQuadratureSpace();
         if ((isValid(oldqspace)) && (isValid(dqspace))) {
-          if (this->qids.areEquivalent(oldqspace, qspace)) {
+          const auto oeq = areMappable(ctx, *oldqspace, qspace);
+          if (isInvalid(oeq)) {
+            return false;
+          }
+          if (*oeq) {
             ctx.assertOrTerminate(pd == ldm.end(),
                                   "internal error: " + d.getDescription() +
                                       " is registered twice");
@@ -197,7 +200,7 @@ namespace mfem_mgis {
       // as duplicate if this case happens
       for (auto p = ldm.begin(); p != ldm.end(); ++p) {
         if ((p == pd) || (p->getName() != pd->getName()) ||
-            (p->getMaterialIdentifier() != pd->getMaterialIdentifier())) {
+            (p->getLocation() != pd->getLocation())) {
           continue;
         }
         ctx.assertOrTerminate(
@@ -205,8 +208,12 @@ namespace mfem_mgis {
             "internal error: " + pd->getDescription() + " declared twice");
         // we don't check if *p is a duplicate.
         // if it is, the following code will be executed by the original anyway
-        if (this->qids.areEquivalent(p->getPartialQuadratureSpacePointer(),
-                                     qspace)) {
+        const auto oeq =
+            areMappable(ctx, *(p->getPartialQuadratureSpace()), qspace);
+        if (isInvalid(oeq)) {
+          return false;
+        }
+        if (*oeq) {
           if (!pd->setDuplicate(ctx)) {
             return false;
           }
@@ -222,7 +229,8 @@ namespace mfem_mgis {
       const AnalyseDependenciesFilter f) const noexcept {
     auto r = DependenciesAnalysisOutput{};
     auto exe = [&f]<typename DependencyType>(
-                   const std::map<size_type, std::vector<DependencyType>> &in) {
+                   const std::map<LocationIdentifier,
+                                  std::vector<DependencyType>> &in) {
       auto out = std::vector<DependencyType>{};
       for (const auto &[m, deps] : in) {
         static_cast<void>(m);
@@ -253,9 +261,10 @@ namespace mfem_mgis {
   bool DependenciesManager::resolveDependencies(
       Context &ctx, QPEvaluatorsFactory &f) const noexcept {
     auto r = DependenciesAnalysisOutput{};
-    auto exe = [&ctx, &f](
-                   const std::map<size_type, std::vector<QPDependency>> &in,
-                   const TimeStepStage ts) -> bool {
+    auto exe =
+        [&ctx, &f](
+            const std::map<LocationIdentifier, std::vector<QPDependency>> &in,
+            const TimeStepStage ts) -> bool {
       for (const auto &[m, deps] : in) {
         static_cast<void>(m);
         // At this stage, the list of dependencies on input can contain

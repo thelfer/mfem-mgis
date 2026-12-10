@@ -1,6 +1,6 @@
 /*!
  * \file   tests/PartialQuadratureSpaceTest.cxx
- * \brief
+ * \brief  Tests of the `PartialQuadratureSpace` class
  * \author Thomas Helfer
  * \date   14/12/2020
  */
@@ -110,13 +110,10 @@ struct PartialQuadratureSpaceTest final : public tfel::tests::TestCase {
                   {"FiniteElementOrder", parameters.order},
                   {"UnknownsSize", dim},
                   {"NumberOfUniformRefinements", parameters.parallel ? 1 : 0},
-                  {"Hypothesis", "Tridimensional"},
                   {"Parallel", bool(parameters.parallel)}});
     TFEL_TESTS_ASSERT(isValid(ofed));
     auto oqspace = construct<PartialQuadratureSpace>(
-        ctx, *ofed,
-        LocationIdentifier{.material_identifier = {},
-                           .boundary_identifier = BoundaryIdentifier{.id = 2}},
+        ctx, *ofed, LocationIdentifier{BoundaryIdentifier{.id = 2}},
         [](const mfem::FiniteElement& e,
            const mfem::ElementTransformation&) -> const mfem::IntegrationRule& {
           return mfem::IntRules.Get(e.GetGeomType(), 4);
@@ -176,9 +173,10 @@ int main(int argc, char** argv) {
   auto& m = tfel::tests::TestManager::getTestManager();
   m.addTestOutput(std::cout);  // mfem_mgis::getDefaultLogStream());
   if (parameters.parallel) {
-    m.addXMLTestOutput("ParallelPartialQuadratureSpaceTest-" +
-                       std::to_string(mfem_mgis::getMPIsize()) + "-" +
-                       std::to_string(mfem_mgis::getMPIrank()) + ".xml");
+    m.addXMLTestOutput(
+        "ParallelPartialQuadratureSpaceTest-" +
+        std::to_string(mfem_mgis::getMPISizeForDefaultCommunicator()) + "-" +
+        std::to_string(mfem_mgis::getMPIRankForDefaultCommunicator()) + ".xml");
   } else {
     m.addXMLTestOutput("PartialQuadratureSpaceTest.xml");
   }

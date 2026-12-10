@@ -1,6 +1,6 @@
 /*!
  * \file   UniformDirichletBoundaryCondition.cxx
- * \brief
+ * \brief  This file implements the `UniformDirichletBoundaryCondition` class
  * \author Thomas Helfer
  * \date   18/03/2021
  */
@@ -19,43 +19,46 @@ namespace mfem_mgis {
             p.getFiniteElementDiscretization(),
             getBoundariesIdentifiers(throwing, p, params, false),
             get<size_type>(throwing, params, "Component")) {
+    checkParameters(throwing, params,
+                    std::vector<std::string>{"Boundary", "Boundaries",
+                                             "Component", "LoadingEvolution"});
     this->ufct = get_if<std::function<real(const real)>>(
         throwing, params, "LoadingEvolution",
         [](const real) noexcept { return real(0); });
   }  // end of UniformDirichletBoundaryCondition
 
   UniformDirichletBoundaryCondition::UniformDirichletBoundaryCondition(
-      std::shared_ptr<FiniteElementDiscretization> fed,
+      const FiniteElementDiscretization& fed,
       const size_type bid,
       const size_type c)
-      : DirichletBoundaryConditionBase(*fed, {bid}, c),
+      : DirichletBoundaryConditionBase(fed, {bid}, c),
         ufct([](const real) noexcept { return real(0); }) {
   }  // end of UniformDirichletBoundaryCondition
 
   UniformDirichletBoundaryCondition::UniformDirichletBoundaryCondition(
-      std::shared_ptr<FiniteElementDiscretization> fed,
+      const FiniteElementDiscretization& fed,
       const std::string_view bid,
       const size_type c)
       : DirichletBoundaryConditionBase(
-            *fed, getBoundariesIdentifiers(throwing, *fed, bid), c),
+            fed, getBoundariesIdentifiers(throwing, fed, bid), c),
         ufct([](const real) noexcept { return real(0); }) {
   }  // end of UniformDirichletBoundaryCondition
 
   UniformDirichletBoundaryCondition::UniformDirichletBoundaryCondition(
-      std::shared_ptr<FiniteElementDiscretization> fed,
+      const FiniteElementDiscretization& fed,
       const size_type bid,
       const size_type c,
       std::function<real(const real)> uvalues)
-      : DirichletBoundaryConditionBase(*fed, {bid}, c),
+      : DirichletBoundaryConditionBase(fed, {bid}, c),
         ufct(uvalues) {}  // end of UniformDirichletBoundaryCondition
 
   UniformDirichletBoundaryCondition::UniformDirichletBoundaryCondition(
-      std::shared_ptr<FiniteElementDiscretization> fed,
+      const FiniteElementDiscretization& fed,
       const std::string_view bid,
       const size_type c,
       std::function<real(const real)> uvalues)
       : DirichletBoundaryConditionBase(
-            *fed, getBoundariesIdentifiers(throwing, *fed, bid), c),
+            fed, getBoundariesIdentifiers(throwing, fed, bid), c),
         ufct(uvalues) {}  // end of UniformDirichletBoundaryCondition
 
   void UniformDirichletBoundaryCondition::updateImposedValues(

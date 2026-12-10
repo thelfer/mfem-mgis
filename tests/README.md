@@ -8,22 +8,8 @@ Mechanical tests
   - one of the Mazars damage behaviours,
   - the Saint-Venant-Kirchhoff hyperelastic behaviour
   The results are compared to reference results
-- `RveNonLinearElastic`: a test of a Representative Volume Element using
-  an elastic behavior law
-- `RveNonLinearElasticV2`: same test using another constructor of the
-  PeriodicNonLinearEvolutionProblem class
 - `ImposedPressureTest`: a simple test to check that the imposed
   pressure boundary condition works as expected.
-- `MixedOxideFuels`: a simple test of a RVE using an elasto-viscoplastic
-  law, the full simulation is available at `ex7` in the
-  `mfem-mgis-examples` github repository.
-- `SatohTest`: this test models a 2D plate of lenght 1 in plane strain
-  clamped on the left and right boundaries and submitted to a parabolic
-  thermal gradient along the x-axis:
-  - the temperature profile is minimal on the left and right boundaries
-  - the temperature profile is maximal for x = 0.5
-  This example shows how to define an external state variable using an
-  analytical profile.
 	   
 Heat transfer
 =============
@@ -56,13 +42,17 @@ Unit tests
 ==========
 
 - `PostProSubMesh`: This test provides some tests of ParaviewExportResults 
-- `PeriodicTest`: This test provides some tests of periodic features 
+- `TwoLayerCube`: a periodic cube made of two elastic layers under an
+  imposed macroscopic strain, compared to the analytical solution
 - `ParallelReadMode`: This test checks that the reader can read
   correctly a splitted mesh.
 - `PartialQuadratureSpaceTest`: This test provides some tests on
   partial quadrature spaces.
 - `PartialQuadratureFunctionTest`: This test provides some tests on
   partial quadrature functions.
+- `AssignValuesTest`: test the `assign_values` function, which copies the
+  values of a partial quadrature function into another one, defined on
+  the same mesh or on the same location of another mesh.
 - `GridFunctionTest`: test the `update` function which projects a
   `GridFunction` on a partial quadrature function.
 - `L2ProjectionTest`: test the `computeL2Projection` function which

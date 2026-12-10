@@ -1,6 +1,6 @@
 /*!
- * \file   tests/PointsSetCurvesWriter.cxx
- * \brief
+ * \file   tests/PointsSetCurveTest.cxx
+ * \brief  Tests of the `PointsSetCurvesWriter` class
  * \author Thomas Helfer
  * \date   09/09/2026
  */
@@ -94,15 +94,14 @@ struct PointsSetCurveTest final : public tfel::tests::TestCase {
                                       {"lCB", lCB}}}});
     TFEL_TESTS_ASSERT(isValid(ofed));
     //
-    auto ospace = make_shared<PartialQuadratureSpace>(
-        ctx, *ofed, 5,
+    auto ospace = PartialQuadratureSpace(
+        *ofed, MaterialIdentifier{.id = 5},
         [](const mfem::FiniteElement& e,
            const mfem::ElementTransformation& tr) noexcept
         -> const mfem::IntegrationRule& {
           const auto order = 2 * tr.OrderGrad(&e);
           return mfem::IntRules.Get(e.GetGeomType(), order);
         });
-    TFEL_TESTS_ASSERT(isValid(ospace));
     auto fct = PartialQuadratureFunction::evaluate(
         ospace, [](const real x, const real y) noexcept { return cos(x) * y; });
     auto s = mfem_mgis::unit_tests::getLinearSolver<parallel>(
@@ -139,7 +138,7 @@ int main(int argc, char** argv) {
   //
   auto& m = tfel::tests::TestManager::getTestManager();
   m.addTestOutput(std::cout);
-  if (::mfem_mgis::getMPIrank() == 0) {
+  if (::mfem_mgis::isMPIMainProcessForDefaultCommunicator()) {
     m.addXMLTestOutput(parameters.parallel ? "ParallelPointsSetCurveTest.xml"
                                            : "PointsSetCurveTest.xml");
   }

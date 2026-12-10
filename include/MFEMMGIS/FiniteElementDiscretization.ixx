@@ -1,6 +1,7 @@
 /*!
  * \file   include/MFEMMGIS/FiniteElementDiscretization.ixx
- * \brief
+ * \brief  This file implements the inline methods of the
+ * `FiniteElementDiscretization` class
  * \author Thomas Helfer
  * \date   13/02/2021
  */
@@ -11,7 +12,7 @@
 namespace mfem_mgis {
 
   template <bool parallel>
-  [[nodiscard]] bool FiniteElementDiscretization::isSlibing(
+  [[nodiscard]] bool FiniteElementDiscretization::isSibling(
       const FiniteElementSpace<parallel>& s) const noexcept {
     return this->fespaces_manager.manages(s);
   }  // end of isSibling

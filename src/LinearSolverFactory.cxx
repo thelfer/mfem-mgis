@@ -1,11 +1,13 @@
 /*!
  * \file   src/LinearSolverFactory.cxx
- * \brief
+ * \brief  This file implements the `LinearSolverFactory` class
  * \author Thomas Helfer
  * \date   24/03/2021
  */
 
 #include <utility>
+#include<optional>
+#include <cstdlib>
 #include "mfem/linalg/solvers.hpp"
 #include "mfem/linalg/petsc.hpp"
 #include "mfem/config/config.hpp"
@@ -22,6 +24,87 @@
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/MPI.hxx"
+
+#ifdef MFEM_USE_MPI
+
+namespace mfem_mgis::internals {
+
+  /*!
+   * \brief BoomerAMG preconditioner for a system of equations
+   *
+   * For unknowns ordered by nodes, `HypreBoomerAMG::SetSystemsOptions` gives
+   * hypre the component of each unknown. This description depends on the size
+   * of the operator and is lost by `HypreBoomerAMG::SetOperator`, so the
+   * systems options are set again for each new operator.
+   */
+  struct SystemHypreBoomerAMG final : public mfem::HypreBoomerAMG {
+    /*!
+     * \brief constructor
+     * \param[in] s: finite element space
+     */
+    explicit SystemHypreBoomerAMG(const FiniteElementSpace<true>& s)
+        : number_of_components(s.GetVDim()),
+          ordered_by_nodes(s.GetOrdering() == mfem::Ordering::byNODES) {}
+    //! \brief set the operator and the systems options
+    void SetOperator(const mfem::Operator& op) override {
+      mfem::HypreBoomerAMG::SetOperator(op);
+      this->SetSystemsOptions(this->number_of_components,
+                              this->ordered_by_nodes);
+    }
+
+   private:
+    //! \brief number of components of the unknowns
+    const int number_of_components;
+    //! \brief if the unknowns are ordered by nodes
+    const bool ordered_by_nodes;
+  };  // end of struct SystemHypreBoomerAMG
+
+  #if MFEM_HYPRE_VERSION >= 21900
+  /*!
+   * \brief HypreILU preconditioner which keeps its options
+   *
+   * `HypreILU::SetOperator` destroys and recreates the underlying hypre
+   * object (`ResetILUPrecond`) and restores the default options, so the
+   * options (print level, level of fill) are lost whenever a new operator
+   * is set. They are applied again after each call to `SetOperator`.
+   */
+  struct ConfiguredHypreILU final : public mfem::HypreILU {
+    /*!
+     * \brief constructor
+     * \param[in] l: print level, if any
+     * \param[in] f: level of fill, if any
+     */
+    ConfiguredHypreILU(const std::optional<int> l, const std::optional<int> f)
+        : print_level(l), level_of_fill(f) {
+      this->applyOptions();
+    }
+    //! \brief set the operator and restore the options
+    void SetOperator(const mfem::Operator& op) override {
+      mfem::HypreILU::SetOperator(op);
+      this->applyOptions();
+    }
+   private:
+    //! \brief apply the options to the underlying hypre object
+    void applyOptions() {
+      if (isValid(this->print_level)) {
+        this->SetPrintLevel(*(this->print_level));
+      }
+      if (isValid(this->level_of_fill)) {
+        this->SetLevelOfFill(*(this->level_of_fill));
+      }
+    }
+    //! \brief print level
+    const std::optional<int> print_level;
+    //! \brief level of fill
+    const std::optional<int> level_of_fill;
+  };  // end of struct ConfiguredHypreILU
+
+#endif /* MFEM_HYPRE_VERSION >= 21900 */
+
+}  // end of namespace mfem_mgis::internals
+
+#endif /* MFEM_USE_MPI */
 
 namespace mfem_mgis {
 
@@ -35,7 +118,7 @@ namespace mfem_mgis {
     auto amg = std::make_unique<mfem::HypreBoomerAMG>();
     if (!checkParameters(ctx, opts,
                          std::vector<std::string>{
-                             "Strategy", Problem::SolverVerbosityLevel})) {
+                             "Strategy","StrongThreshold", Problem::SolverVerbosityLevel})) {
       return {};
     }
     if (contains(opts, "Strategy")) {
@@ -44,17 +127,47 @@ namespace mfem_mgis {
         return {};
       }
       if (*ostrategy == "Elasticity") {
-        amg->SetElasticityOptions(&fespace);
+        if (fespace.GetOrdering() == mfem::Ordering::byVDIM) {
+          amg->SetElasticityOptions(&fespace);
+        } else {
+          // the elasticity version of BoomerAMG requires Ordering::byVDIM
+          if (fespace.GetMyRank() == 0) {
+            warning(ctx.log(),
+                    "setLinearSolverParameters: strategy 'Elasticity' of "
+                    "preconditioner HypreBoomerAMG requires unknowns ordered "
+                    "by vector dimension (i.e. the parameter "
+                    "'FiniteElementSpaceOrdering' must be set to 'byVDIM'), "
+                    "using strategy 'System' instead");
+          }
+          amg = std::make_unique<internals::SystemHypreBoomerAMG>(fespace);
+        }
       } else if (*ostrategy == "System") {
-        const auto* const m = fespace.GetMesh();
-        const auto o = fespace.GetOrdering();
-        amg->SetSystemsOptions(m->Dimension(), o == mfem::Ordering::byNODES);
+        amg = std::make_unique<internals::SystemHypreBoomerAMG>(fespace);
       } else if (*ostrategy != "None") {
         return ctx.registerErrorMessage(
             "setLinearSolverParameters: "
             "invalid strategy '" +
             *ostrategy + "' for preconditioner HypreBoomerAMG");
       }
+    } else {
+      // without the `Strategy` option, a system AMG is used for vector
+      // unknowns
+      if (fespace.GetVDim() > 1) {
+        amg = std::make_unique<internals::SystemHypreBoomerAMG>(fespace);
+      }
+    }
+    if (contains(opts,"StrongThreshold")){
+      const auto osth = get<double>(ctx, opts, "StrongThreshold");
+      if (isInvalid(osth)) {
+        return {};
+      }
+      if (*osth < 0 || *osth > 1){
+        return ctx.registerErrorMessage(
+            "setLinearSolverParameters: "
+            "invalid value of \"StrongThreshold\" ()" +
+            std::to_string(*osth) + ") for preconditioner HypreBoomerAMG. Should be between 0 (included) and 1 (included)");
+      }
+      amg->SetStrengthThresh(*osth);
     }
     if (contains(opts, Problem::SolverVerbosityLevel)) {
       const auto olvl = get<int>(ctx, opts, Problem::SolverVerbosityLevel);
@@ -89,24 +202,24 @@ namespace mfem_mgis {
                                                   "HypreILULevelOfFill"})) {
       return {};
     }
-    const auto verbose = contains(opts, Problem::SolverVerbosityLevel);
-    const auto levelOfFill = contains(opts, "HypreILULevelOfFill");
-    auto ilu = std::make_unique<mfem::HypreILU>();
-    if (verbose) {
+    auto print_level = std::optional<int>{};
+    if (contains(opts, Problem::SolverVerbosityLevel)) {
       const auto olvl = get<int>(ctx, opts, Problem::SolverVerbosityLevel);
       if (isInvalid(olvl)) {
         return {};
       }
-      ilu->SetPrintLevel(*olvl);
+      print_level = *olvl;
     }
-    if (levelOfFill) {
+    auto level_of_fill = std::optional<int>{};
+    if (contains(opts, "HypreILULevelOfFill")) {
       const auto olvl = get<int>(ctx, opts, "HypreILULevelOfFill");
       if (isInvalid(olvl)) {
         return {};
       }
-      HYPRE_ILUSetLevelOfFill(*ilu, *olvl);
+      level_of_fill = *olvl;
     }
-    return ilu;
+    return std::make_unique<internals::ConfiguredHypreILU>(print_level,
+                                                           level_of_fill);
 #else  /*  HYPRE_OLD_VERSION */
     return ctx.registerErrorMessage(
         "Support for HypreILU is not available with this version of MFEM");
@@ -618,6 +731,25 @@ namespace mfem_mgis {
       if (isInvalid(opositive_definite)) {
         return {};
       }
+      {
+        const auto comm = fespace.GetComm();
+        const auto nb_mpi_processes = getMPISize(comm);
+        const auto is_main_process = isMPIMainProcess(comm);
+        const char* const omp_num_threads = std::getenv("OMP_NUM_THREADS");
+        if (omp_num_threads != nullptr && nb_mpi_processes > 1 &&
+            is_main_process) {
+          char* end = nullptr;
+          const long nb_omp_threads = std::strtol(omp_num_threads, &end, 10);
+          if (end != omp_num_threads && nb_omp_threads > 1) {
+            ctx.warning("The MUMPS solver is used with ", nb_mpi_processes,
+                        " MPI processes and OMP_NUM_THREADS=", nb_omp_threads,
+                        ". Using the MUMPS solver with more than one MPI "
+                        "process and OMP_NUM_THREADS greater than 1 may lead "
+                        "to an oversubscription of the computational "
+                        "resources. Consider setting OMP_NUM_THREADS to 1.");
+          }
+        }
+      }
       s->SetPrintLevel(1);
       if (*osymmetric) {
         if (*opositive_definite) {
@@ -719,8 +851,8 @@ namespace mfem_mgis {
     try {
       s = g(ctx, fespace, params);
     } catch (std::exception& e) {
-      std::string msg("LinearSolverFactory<false>::generate: ");
-      msg += "error while generating no linear '";
+      std::string msg("LinearSolverFactory<true>::generate: ");
+      msg += "error while generating linear solver '";
       msg += n;
       msg += "'\n";
       msg += e.what();
@@ -779,7 +911,7 @@ namespace mfem_mgis {
       s = g(ctx, fespace, params);
     } catch (std::exception& e) {
       std::string msg("LinearSolverFactory<false>::generate: ");
-      msg += "error while generating no linear '";
+      msg += "error while generating linear solver '";
       msg += n;
       msg += "'\n";
       msg += e.what();

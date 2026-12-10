@@ -1,6 +1,7 @@
 /*!
  * \file   include/MFEMMGIS/ParaviewExportResults.ixx
- * \brief
+ * \brief  This file implements the inline methods of the
+ * `ParaviewExportResults` class
  * \author Thomas Helfer
  * \date   24/03/2021
  */
@@ -16,6 +17,10 @@
 
 namespace mfem_mgis {
 
+  /*!
+   * \brief print the number of vertices and elements of the mesh
+   * \param[in] mesh: mesh
+   */
   template <typename Mesh>
   void print_mesh_information(Mesh* mesh) {
     using Profiler::Utils::Message;
@@ -66,7 +71,10 @@ namespace mfem_mgis {
              "printed"},
             {"ExecuteInitialPostProcessing",
              "boolean stating if the results shall be exported at the "
-             "initial time of the simulation (optional, true by default)"}});
+             "initial time of the simulation (optional, true by default)"},
+            {"HighOrderOutput",
+             "boolean stating if the results shall be exported using "
+             "high-order elements (optional, false by default)"}});
     //
     auto or_raise = ctx.getThrowingFailureHandler();
     //
@@ -148,6 +156,10 @@ namespace mfem_mgis {
     }
     // setting the exporter
     this->exporter.SetDataFormat(mfem::VTKFormat::BINARY);
+    if (contains(params, "HighOrderOutput")) {
+      this->exporter.SetHighOrderOutput(
+          get<bool>(throwing, params, "HighOrderOutput"));
+    }
     if (this->submesh.get() != nullptr) {
       /** Update exporter */
       this->exporter.SetMesh(this->submesh.get());
@@ -190,18 +202,18 @@ namespace mfem_mgis {
     // the unknowns at the beginning of the time step for this export.
     auto& fespace = p.getFiniteElementSpace();
     this->result.MakeTRef(&fespace, p.getUnknowns(bts), 0);
-    this->execute(ctx, p, t, real{});
+    auto success = this->execute(ctx, p, t, real{});
     // restore the association with the unknowns at the end of the time step
     this->result.MakeTRef(&fespace, p.getUnknowns(ets), 0);
-    return true;
+    return success;
   }  // end of executeInitialPostProcessing
 
   template <bool parallel>
-  void ParaviewExportResults<parallel>::execute(
+  bool ParaviewExportResults<parallel>::execute(
       mgis::Context& ctx,
       NonLinearEvolutionProblemImplementation<parallel>&,
       const real t,
-      const real dt) {
+      const real dt) noexcept {
     CatchTimeSection(ctx, "ParaviewExportResults::Execute");
     this->exporter.SetCycle(this->cycle);
     this->exporter.SetTime(t + dt);
@@ -220,6 +232,7 @@ namespace mfem_mgis {
       this->exporter.Save();
     }
     ++(this->cycle);
+    return true;
   }  // end of execute
 
   template <bool parallel>

@@ -10,7 +10,7 @@
 #include "MFEMMGIS/TimeStep.hxx"
 #include "MFEMMGIS/PhysicalSystem.hxx"
 #include "MFEMMGIS/AbstractSimulationMonitor.hxx"
-#include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/DefaultTimeStepValidator.hxx"
 #include "MFEMMGIS/DefaultTimeIncrementComputer.hxx"
 #include "MFEMMGIS/DefaultConvergenceFailureHandler.hxx"
@@ -86,6 +86,9 @@ namespace mfem_mgis {
     d.insert({"AllowSubStepping",
               "boolean stating if sub stepping in case of convergence failure "
               "is allowed"});
+    d.insert({"StopOnPostProcessingFailure",
+              "boolean stating if the simulation stops when a post-processing "
+              "fails. Otherwise, the failure is reported as a warning"});
     d.insert({"IndependentTemporalSequences",
               "boolean stating if the temporal sequences are independent. "
               "Currently, this boolean only choose if the last time "
@@ -98,15 +101,14 @@ namespace mfem_mgis {
     d.insert({"MaximumNumberOfFailuresPerTemporalSequence",
               "maximum number of failures or time step rejections allowed "
               "within each temporal sequence"});
-    d.insert(
-        {"TimeStepValidator", "strategy used to determine the next time step"});
+    d.insert({"TimeStepValidator", "strategy used to validate the time step"});
     d.insert({"TimeIncrementComputer",
               "strategy used to determine the next time step"});
     d.insert(
         {"LimitTimeIncrementIncrease",
          "boolean stating if the current estimate of the next time step can "
          "be greater than the previous time increment "
-         "multiplied by the 'maximalTimeIncrementRelativeIncrease' parameter"});
+         "multiplied by the 'MaximalTimeIncrementRelativeIncrease' parameter"});
     d.insert({"MaximalTimeIncrementRelativeIncrease",
               "coefficient used to determined the maximum ratio between the "
               "next time step "
@@ -195,7 +197,7 @@ namespace mfem_mgis {
   }
 
   Simulation::Simulation(Context &ctx,
-                         AbstractNonLinearEvolutionProblem &p,
+                         NonLinearEvolutionProblem &p,
                          const Parameters &parameters)
       : nonlinearEvolutionProblem(&p),
         timesDescription(::mfem_mgis::getTimes(throwing, parameters)),
@@ -205,7 +207,7 @@ namespace mfem_mgis {
   }  // end of Simulation
 
   Simulation::Simulation(Context &,
-                         AbstractNonLinearEvolutionProblem &p,
+                         NonLinearEvolutionProblem &p,
                          const TimesDescription &times)
       : nonlinearEvolutionProblem(&p),
         timesDescription(times),
@@ -214,7 +216,7 @@ namespace mfem_mgis {
   }  // end of Simulation
 
   Simulation::Simulation(Context &,
-                         AbstractNonLinearEvolutionProblem &p,
+                         NonLinearEvolutionProblem &p,
                          const std::initializer_list<real> &times)
       : nonlinearEvolutionProblem(&p),
         timesDescription(times),
@@ -251,6 +253,8 @@ namespace mfem_mgis {
                     Simulation::getParametersDescription());
     this->allowSubstepping =
         get_if<bool>(throwing, parameters, "AllowSubStepping", true);
+    this->stopOnPostProcessingFailure = get_if<bool>(
+        throwing, parameters, "StopOnPostProcessingFailure", false);
     this->independentTemporalSequences = get_if<bool>(
         throwing, parameters, "IndependentTemporalSequences", true);
     if (contains(parameters, "MinimalTimeIncrement")) {
@@ -571,7 +575,7 @@ namespace mfem_mgis {
       updateAndSynchronize(invoke(ctx, t));
       if (!s.shallContinue()) {
         std::ignore =
-            ctx.registerErrorMessage("initialization task '" + n + "'failed");
+            ctx.registerErrorMessage("initialization task '" + n + "' failed");
         return {s, {}};
       }
     }
@@ -596,8 +600,6 @@ namespace mfem_mgis {
       output.replaceOrInsert("NumberOfSubSteps", 0);
       output.replaceOrInsert("TimeStepOutputs", std::vector<Parameter>{});
     }
-    // time at the end of the run
-    //    const auto te = this->timesDescription.back();
     while (p_ets != pe) {
       if (this->independentTemporalSequences) {
         pdt = std::optional<real>{};
@@ -605,6 +607,8 @@ namespace mfem_mgis {
       // if the simulation failed, t shall be equal to the the time at the
       // beginning of the failed time step
       auto t = real{*p_bts};
+      // duration of the temporal sequence, used to detect its end
+      const auto sdt = *p_ets - *p_bts;
       this->simulateOverATemporalSequence(ctx, s, output, state, t, pdt, *p_bts,
                                           *p_ets, std::next(p_ets) == pe);
       updateAndSynchronize(s);
@@ -624,8 +628,9 @@ namespace mfem_mgis {
       // on success, pdt shall have a value, so the next test is paranoïac
       ctx.assertOrTerminate(isValid(pdt),
                             "the last time increment has not been updated");
+      // same criterion as in simulateOverATemporalSequence
       const auto completed = std::abs(*p_ets - t) <
-                             10 * (*pdt) * std::numeric_limits<real>::epsilon();
+                             sdt * 10 * std::numeric_limits<real>::epsilon();
       if (completed) {
         p_bts = this->timesDescription.erase(p_bts);
         p_ets = std::next(p_bts);
@@ -638,12 +643,9 @@ namespace mfem_mgis {
         *p_bts = t;
       }
       if (state.maximumNumberOfTimeStepsReached) {
-        //        te = t;
         break;
       }
     }
-    // dt is arbitrary, it just have to be a non-zero value
-    //    updateAndSynchronize(this->physicalSystem.updateClock(ctx, te, 0));
     if (s.shallStop()) {
       return {s, {}};
     }
@@ -808,7 +810,8 @@ namespace mfem_mgis {
         return ctx.registerErrorMessage("internal error");
       }
       if (!this->allowSubstepping) {
-        return false;
+        s = ExitStatus::recoverableError;
+        return ctx.registerErrorMessage("sub-stepping is not allowed");
       }
       if ((dte < 0) || (std::fpclassify(dte) == FP_ZERO)) {
         s = ExitStatus::recoverableError;
@@ -842,12 +845,14 @@ namespace mfem_mgis {
       s = previousStatus;
       //
       if (isValid(this->nonlinearEvolutionProblem)) {
-        this->nonlinearEvolutionProblem->revert();
+        updateAndSynchronize(this->nonlinearEvolutionProblem->revert(ctx));
+        return s.shallContinue() ? true : false;
       }
       if (isValid(this->physicalSystem)) {
         updateAndSynchronize(this->physicalSystem->revert(ctx));
+        return s.shallContinue() ? true : false;
       }
-      return s.shallContinue() ? true : false;
+      return true;
     };
     //
     auto reportMaximumFailureReached = [&ctx, &s, &t,
@@ -896,18 +901,25 @@ namespace mfem_mgis {
           reportMaximumFailureReached();
           return;
         }
+        // description of the failed time step, before the sub stepping
+        // changes its end
+        const auto failed_time_step = getTimeStepDescription();
         auto odt =
             this->convergenceFailureHandler->getNewTimeIncrement(ctx, *ote - t);
         if (isInvalid(odt)) {
+          s = ctx.registerErrorMessage(
+              "computation of the new time increment by the convergence "
+              "failure handler failed");
           return;
         }
         if (!prepareSubStepping(*odt)) {
+          s = ctx.registerErrorMessage(
+              "operations performed to prepare a sub stepping failed");
           return;
         }
         // flushing the error message
         std::ignore = ctx.registerErrorMessage(
-            "The coupling scheme did not converge for the " +
-            getTimeStepDescription());
+            "The coupling scheme did not converge for the " + failed_time_step);
         const auto msg = ctx.getErrorMessage();
         if (ctx.getVerbosityLevel() >= VerbosityLevel::verboseLevel1) {
           ctx.log() << msg << std::endl;
@@ -954,6 +966,11 @@ namespace mfem_mgis {
         continue;
       }
       // the time step if valid:
+      ++(state.numberOfTimeSteps);
+      if (isValid(this->maximumNumberOfTimeSteps)) {
+        state.maximumNumberOfTimeStepsReached =
+            (state.numberOfTimeSteps >= *(this->maximumNumberOfTimeSteps));
+      }
       // - here we test if we are at the end of the temporal sequence
       state.timeSinceLastPostProcessing += *ote - t;
       stop =
@@ -973,18 +990,28 @@ namespace mfem_mgis {
         }
       }
       // executing post-processing tasks
+      auto postProcessingsSucceeded = true;
       if (isValid(this->nonlinearEvolutionProblem)) {
-        this->nonlinearEvolutionProblem->executePostProcessings(ctx, t,
-                                                                *ote - t);
+        if (!this->nonlinearEvolutionProblem->executePostProcessings(
+                ctx, t, *ote - t)) {
+          postProcessingsSucceeded = false;
+        }
       }
       if (isValid(this->physicalSystem)) {
         if (!this->physicalSystem->executePostProcessingTasks(
                 ctx, ts, explicitMarkedPostProcessingTime)) {
+          postProcessingsSucceeded = false;
+        }
+      }
+      if (!postProcessingsSucceeded) {
+        if (this->stopOnPostProcessingFailure) {
           s = ctx.registerErrorMessage(
-              "The time step validator failed for the " +
+              "The post-processing tasks failed for the " +
               getTimeStepDescription());
           return;
         }
+        ctx.warning("The post-processing tasks failed for the ",
+                    getTimeStepDescription(), ": ", ctx.getErrorMessage());
       }
       for (const auto &[n, pt] : this->postProcessingTasks) {
         updateAndSynchronize(invoke(ctx, pt));
@@ -1003,15 +1030,18 @@ namespace mfem_mgis {
           return;
         }
       }
-      // updating the physical system
+      // updating the nonlinear evolution problem and the physical system
       if (isValid(this->nonlinearEvolutionProblem)) {
-        this->nonlinearEvolutionProblem->update();
+        updateAndSynchronize(this->nonlinearEvolutionProblem->update(ctx));
+        if (!s.shallContinue()) {
+          return;
+        }
       }
       if (isValid(this->physicalSystem)) {
         updateAndSynchronize(this->physicalSystem->update(ctx));
-      }
-      if (!s.shallContinue()) {
-        return;
+        if (!s.shallContinue()) {
+          return;
+        }
       }
       // updating the previous status
       previousStatus = s;
@@ -1033,13 +1063,8 @@ namespace mfem_mgis {
 
   ExitStatus Simulation::simulateOverATimeStep(Context &ctx,
                                                SimulationOutput &output,
-                                               SimulationRunState &state,
+                                               SimulationRunState &,
                                                const TimeStep &ts) noexcept {
-    ++(state.numberOfTimeSteps);
-    if (isValid(this->maximumNumberOfTimeSteps)) {
-      state.maximumNumberOfTimeStepsReached =
-          (state.numberOfTimeSteps >= *(this->maximumNumberOfTimeSteps));
-    }
     //
     auto s = ExitStatus{};
     auto updateAndSynchronize = [this, &s](const auto o) {
@@ -1057,13 +1082,6 @@ namespace mfem_mgis {
     if (ctx.getVerbosityLevel() >= VerbosityLevel::verboseLevel0) {
       ctx.log() << "Computing next state from time " << ts.begin << " to "
                 << ts.end << std::endl;
-    }
-    if (isValid(this->nonlinearEvolutionProblem)) {
-      this->nonlinearEvolutionProblem->setup(ts.begin, ts.dt);
-    }
-    if (!s.shallContinue()) {
-      std::ignore = ctx.registerErrorMessage("updating the clock failed");
-      return s;
     }
     if (isValid(this->physicalSystem)) {
       updateAndSynchronize(

@@ -1,7 +1,7 @@
 
 /*!
- * \file   include/MFEMMGIS/Config.hxx
- * \brief
+ * \file   include/MFEMMGIS/Config.ixx
+ * \brief  This file implements the inline functions declared in `Config.hxx`
  * \author Thomas Helfer
  * \date   19/06/2018
  */
@@ -25,9 +25,14 @@ namespace mfem_mgis {
 
   template <typename Exception, typename... Args>
   inline void raise(Args&&... args) {
-    mgis::raise<Exception>(std::forward<Args...>(args...));
+    mgis::raise<Exception>(std::forward<Args>(args)...);
   }  // end of raise
 
+  /*!
+   * \brief raise an exception if the argument is `true`.
+   * \tparam Exception: type of the exception to be thrown.
+   * \param[in] c: condition to be checked
+   */
   template <typename Exception>
   void raise_if(const bool c) {
     if (c) {
@@ -38,7 +43,7 @@ namespace mfem_mgis {
   template <typename Exception, typename... Args>
   void raise_if(const bool c, Args&&... a) {
     if (c) {
-      raise<Exception>(std::forward<Args...>(a...));
+      raise<Exception>(std::forward<Args>(a)...);
     }
   }  // end of raise
 

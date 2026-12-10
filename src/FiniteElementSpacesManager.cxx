@@ -14,7 +14,101 @@
 #include <mfem/fem/pfespace.hpp>
 #include "mfem/mesh/submesh/psubmesh.hpp"
 #endif
+#include "MFEMMGIS/MPI.hxx"
+#include "MFEMMGIS/PartialQuadratureSpace.hxx"
+#include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/FiniteElementSpacesManager.hxx"
+
+namespace mfem_mgis::internals {
+
+  /*!
+   * \return if two partial quadrature spaces are defined on the same mesh, or
+   * on two meshes for which the elements of the location of the first space
+   * can be mapped, see `MeshDiscretization::getElementsMapping`
+   * \param[in] s1: first quadrature space
+   * \param[in] s2: second quadrature space
+   *
+   * \note this call is collective when the meshes are distinct.
+   */
+  [[nodiscard]] static bool areQuadratureSpacesOnMappableMeshes(
+      const PartialQuadratureSpaceImplementation& s1,
+      const PartialQuadratureSpaceImplementation& s2) noexcept {
+    auto ctx = Context{};
+    const auto fed = s1.getFiniteElementDiscretization();
+    if (fed.describesAParallelComputation()) {
+#ifdef MFEM_USE_MPI
+      const auto om1 = s1.getMesh<true>(ctx);
+      const auto om2 = s2.getMesh<true>(ctx);
+      if (!areValid(om1, om2)) {
+        return false;
+      }
+      if (&(*om1) == &(*om2)) {
+        return true;
+      }
+      // collective call
+      const auto omapping =
+          fed.getElementsMapping(ctx, *om1, *om2, s1.getLocation());
+      return isValid(omapping);
+#else  /* MFEM_USE_MPI */
+      reportUnsupportedParallelComputations();
+#endif /* MFEM_USE_MPI */
+    }
+    const auto om1 = s1.getMesh<false>(ctx);
+    const auto om2 = s2.getMesh<false>(ctx);
+    if (!areValid(om1, om2)) {
+      return false;
+    }
+    if (&(*om1) == &(*om2)) {
+      return true;
+    }
+    // collective call
+    const auto omapping =
+        fed.getElementsMapping(ctx, *om1, *om2, s1.getLocation());
+    return isValid(omapping);
+  }  // end of areQuadratureSpacesOnMappableMeshes
+
+  static bool areMappable(
+      const PartialQuadratureSpaceImplementation& s1,
+      const PartialQuadratureSpaceImplementation& s2) noexcept {
+    if (&s1 == &s2) {
+      return true;
+    }
+    const auto& fed1 = s1.getFiniteElementDiscretization();
+    const auto& fed2 = s2.getFiniteElementDiscretization();
+    if (fed1.getFiniteElementSpacesManager() !=
+        fed2.getFiniteElementSpacesManager()) {
+      return false;
+    }
+    if (s1.getLocation() != s2.getLocation()) {
+      return false;
+    }
+    const auto success = [&s1, &s2] {
+      if (s1.getNumberOfIntegrationPoints() !=
+          s2.getNumberOfIntegrationPoints()) {
+        return false;
+      }
+      const auto& offsets1 = s1.getOffsets();
+      const auto& offsets2 = s2.getOffsets();
+      if (offsets1.size() != offsets2.size()) {
+        return false;
+      }
+      auto p1 = offsets1.begin();
+      auto p2 = offsets2.begin();
+      for (; p1 != offsets1.end(); ++p1, ++p2) {
+        if ((p1->first != p2->first) || (p1->second != p2->second)) {
+          return false;
+        }
+      }
+      return true;
+    }();
+    if (!isTrueOnAllProcesses(s1.getMeshDiscretization(), success)) {
+      return false;
+    }
+    // checked last since it may build the elements mapping
+    return areQuadratureSpacesOnMappableMeshes(s1, s2);
+  }  // end of areMappable
+
+}  // end of namespace mfem_mgis::internals
 
 namespace mfem_mgis {
 
@@ -22,11 +116,14 @@ namespace mfem_mgis {
       "FiniteElementFamily";
   const char* const FiniteElementSpacesManager::FiniteElementOrder =
       "FiniteElementOrder";
+  const char* const FiniteElementSpacesManager::FiniteElementSpaceOrdering =
+      "FiniteElementSpaceOrdering";
 
   std::vector<std::string>
   FiniteElementSpacesManager::getFiniteElementCollectionParametersList() {
     return {FiniteElementSpacesManager::FiniteElementFamily,
-            FiniteElementSpacesManager::FiniteElementOrder};
+            FiniteElementSpacesManager::FiniteElementOrder,
+            FiniteElementSpacesManager::FiniteElementSpaceOrdering};
   }  // end of getFiniteElementCollectionParametersList
 
   std::vector<std::string> FiniteElementSpacesManager::getParametersList() {
@@ -60,10 +157,31 @@ namespace mfem_mgis {
                                                    getSpaceDimension(m));
   }  // end of buildFiniteElementCollectionAndSpace
 
+  /*!
+   * \return the ordering of the degrees of freedom of the finite element spaces
+   * \param[in] params: parameters
+   */
+  [[nodiscard]] static mfem::Ordering::Type getFiniteElementSpaceOrdering(
+      attributes::Throwing, const Parameters& params) {
+    const auto ordering = get_if<std::string>(
+        throwing, params,
+        FiniteElementSpacesManager::FiniteElementSpaceOrdering, "byNODES");
+    if (ordering == "byNODES") {
+      return mfem::Ordering::byNODES;
+    }
+    if (ordering != "byVDIM") {
+      raise(
+          "FiniteElementSpacesManager::FiniteElementSpacesManager: "
+          "invalid finite element space ordering '" +
+          ordering + "' (expected 'byNODES' or 'byVDIM')");
+    }
+    return mfem::Ordering::byVDIM;
+  }  // end of getFiniteElementSpaceOrdering
+
   struct FiniteElementSpacesManager::Implementation {
     /*!
      * \brief constructor from parameters
-     * \param[in] ctx: execution context
+     * \param[in, out] ctx: execution context
      * \param[in] parameters: parameters
      */
     Implementation(Context& ctx, const Parameters& parameters)
@@ -77,6 +195,7 @@ namespace mfem_mgis {
       this->fec = buildFiniteElementCollection(
           throwing, this->mesh,
           remove(parameters, MeshDiscretization::getParametersList()));
+      this->ordering = getFiniteElementSpaceOrdering(throwing, parameters);
     }  // end of Implementation
     /*!
      * \brief constructor from a mesh discretization
@@ -90,10 +209,12 @@ namespace mfem_mgis {
                           getFiniteElementCollectionParametersList());
       this->fec =
           buildFiniteElementCollection(throwing, this->mesh, parameters);
+      this->ordering = getFiniteElementSpaceOrdering(throwing, parameters);
     }  // end of Implementation
     /*!
-     * \brief constructor from a parallel mesh
-     * \param[in] m: mesh
+     * \brief constructor from a mesh discretization and a finite element
+     * collection
+     * \param[in] m: mesh discretization
      * \param[in] c: finite element collection
      */
     Implementation(const MeshDiscretization& m,
@@ -109,7 +230,8 @@ namespace mfem_mgis {
     }
     /*!
      * \brief create a new finite element space or reuse an existing one
-     * \param[in] ctx: execution context
+     * \return the finite element space, a null pointer on failure
+     * \param[in, out] ctx: execution context
      * \param[in] nc: vectorial dimension
      *
      * \note if a finite element space is created, it is stored internally.
@@ -135,7 +257,10 @@ namespace mfem_mgis {
         }
         auto ptr = make_shared<FiniteElementSpace<true>>(
             ctx, this->mesh.getMutableMeshPointer<true>().get(),
-            this->fec.get(), nc);
+            this->fec.get(), nc, this->ordering);
+        if (isInvalid(ptr)) {
+          return {};
+        }
         this->parallel_fespaces.insert({nc, ptr});
         return ptr;
 #else
@@ -153,18 +278,21 @@ namespace mfem_mgis {
         }
         auto ptr = make_shared<FiniteElementSpace<false>>(
             ctx, this->mesh.getMutableMeshPointer<false>().get(),
-            this->fec.get(), nc);
+            this->fec.get(), nc, this->ordering);
+        if (isInvalid(ptr)) {
+          return {};
+        }
         this->sequential_fespaces.insert({nc, ptr});
         return ptr;
       }
     }  // end of getFiniteElementSpace
     /*!
-     * \brief create a new parallel finite element space or reuse an existing
-     * one
-     * \param[in] ctx: execution context
+     * \brief create a new finite element space or reuse an existing one
+     * \return the finite element space, a null pointer on failure
+     * \param[in, out] ctx: execution context
      * \param[in] args: arguments defining the finite element space
      *
-     * \note if a the list of materials identifiers contains the whole set of
+     * \note if the list of materials identifiers contains the whole set of
      * material identifiers, the finite element space will be created on the
      * whole mesh and no submesh is created.
      *
@@ -206,18 +334,14 @@ namespace mfem_mgis {
       return this->template getFiniteElementSpace<parallel>(ctx, *os, nc);
     }  // end of getFiniteElementSpace
     /*!
-     * \brief create a new parallel finite element space or reuse an existing
-     * one
-     * \param[in] ctx: execution context
+     * \brief create a new finite element space on the given mesh or reuse an
+     * existing one
+     * \return the finite element space, a null pointer on failure
+     * \param[in, out] ctx: execution context
      * \param[in] m: mesh
      * \param[in] nc: number of components
      *
-     * \note if a the list of materials identifiers contains the whole set of
-     * material identifiers, the finite element space will be created on the
-     * whole mesh and no submesh is created.
-     *
-     * \note if a sub mesh is created, it is stored internally by the underlying
-     * mesh description.
+     * \note the given mesh must be handled by the mesh discretization
      * \note if a finite element space is created, it is
      * stored internally.
      */
@@ -238,7 +362,7 @@ namespace mfem_mgis {
       auto p = omanager->find(nc);
       if (p == omanager->end()) {
         auto ptr = make_shared<FiniteElementSpace<parallel>>(
-            ctx, mptr.get(), this->fec.get(), nc);
+            ctx, mptr.get(), this->fec.get(), nc, this->ordering);
         if (isInvalid(ptr)) {
           return {};
         }
@@ -248,78 +372,6 @@ namespace mfem_mgis {
       return p->second;
     }  // end of getFiniteElementSpace
 
-    /*!
-     * \brief set of the nodal finite element space to the underlying mesh
-     * \param[in] ctx: execution context
-     *
-     * \note if a scalar finite element space has already been declared, it is
-     * reused.
-     */
-    [[nodiscard]] bool setNodalFiniteElementSpace(Context& ctx) noexcept {
-      if (this->mesh.describesAParallelComputation()) {
-#ifdef MFEM_USE_MPI
-        return this->template setNodalFiniteElementSpace<true>(
-            ctx, *(this->mesh.getMutableMeshPointer<true>()));
-#else
-        reportUnsupportedParallelComputations();
-#endif
-      } else {
-        return this->template setNodalFiniteElementSpace<false>(
-            ctx, *(this->mesh.getMutableMeshPointer<false>()));
-      }
-    }  // end of setNodalFiniteElementSpace
-
-    /*!
-     * \brief set of the nodal finite element space to the underlying mesh
-     * \param[in] ctx: execution context
-     * \param[in] m: mesh
-     *
-     * \note the given mesh must be handled by the mesh discretization
-     * \note if a scalar finite element space has already been declared, it is
-     * reused.
-     */
-    template <bool parallel>
-    [[nodiscard]] bool setNodalFiniteElementSpace(
-        Context& ctx, const Mesh<parallel>& m) noexcept {
-      const auto d = getSpaceDimension(this->mesh);
-      auto mptr = this->mesh.template getMutableMeshPointer<parallel>(ctx, m);
-      if (isInvalid(mptr)) {
-        return false;
-      }
-      if constexpr (parallel) {
-#ifdef MFEM_USE_MPI
-        auto ptr = this->getFiniteElementSpace<true>(ctx, m, d);
-        if (isInvalid(ptr)) {
-          return false;
-        }
-        const auto* const nodes = m.GetNodes();
-        if (nodes == nullptr) {
-          mptr->SetNodalFESpace(ptr.get());
-        } else {
-          // nodes is a pointer to a grid function, even in parallel
-          if (nodes->FESpace() != ptr.get()) {
-            mptr->SetNodalFESpace(ptr.get());
-          }
-        }
-#else
-        reportUnsupportedParallelComputations();
-#endif
-      } else {
-        auto ptr = this->getFiniteElementSpace<false>(ctx, m, d);
-        if (isInvalid(ptr)) {
-          return false;
-        }
-        const auto* const nodes = m.GetNodes();
-        if (nodes == nullptr) {
-          mptr->SetNodalFESpace(ptr.get());
-        } else {
-          if (nodes->FESpace() != ptr.get()) {
-            mptr->SetNodalFESpace(ptr.get());
-          }
-        }
-      }
-      return true;
-    }
     //! \return the finite element collection
     [[nodiscard]] const FiniteElementCollection& getFiniteElementCollection()
         const noexcept {
@@ -343,14 +395,14 @@ namespace mfem_mgis {
 #ifdef MFEM_USE_MPI
       const auto nc = s.GetVDim();
       const auto* const m = s.GetParMesh();
+      if (!this->mesh.manages(*m)) {
+        return false;
+      }
       if (m == &(this->mesh.getMesh<true>())) {
         const auto p = this->parallel_fespaces.find(nc);
         if (p != this->parallel_fespaces.end()) {
           return p->second.get() == &s;
         }
-        return false;
-      }
-      if (!this->mesh.manages(*m)) {
         return false;
       }
       const auto* const sm = dynamic_cast<const SubMesh<true>*>(m);
@@ -382,15 +434,15 @@ namespace mfem_mgis {
       }
       const auto nc = s.GetVDim();
       const auto* const m = s.GetMesh();
+      if (!this->mesh.manages(*m)) {
+        return false;
+      }
       if (m == &(this->mesh.getMesh<false>())) {
         const auto p = this->sequential_fespaces.find(nc);
         if (p == this->sequential_fespaces.end()) {
           return false;
         }
         return p->second.get() == &s;
-      }
-      if (!this->mesh.manages(*m)) {
-        return false;
       }
       const auto* const sm = dynamic_cast<const SubMesh<false>*>(m);
       if (sm == nullptr) {
@@ -407,7 +459,133 @@ namespace mfem_mgis {
       return pfes->second.get() == &s;
     }  // end of manages
 
+    /*!
+     * \return the identifier of a quadrature space in the list of
+     * quadrature spaces of a given location
+     *
+     * \param[in] s: quadrature space
+     */
+    [[nodiscard]] std::optional<size_type> getIdentifier(
+        Context& ctx,
+        const std::shared_ptr<
+            const ::mfem_mgis::internals::PartialQuadratureSpaceImplementation>&
+            s) noexcept {
+      using PerLocationIdentifiersList = std::vector<std::vector<
+          std::shared_ptr<const ::mfem_mgis::internals::
+                              PartialQuadratureSpaceImplementation>>>;
+      if (isInvalid(s)) {
+        return ctx.registerErrorMessage("invalid partial quadrature space");
+      }
+      if (s->getMeshDiscretization() != this->mesh) {
+        return ctx.registerErrorMessage(
+            "partial quadrature space is not defined on the proper mesh");
+      }
+      if (this->mesh.describesAParallelComputation()) {
+#ifdef MFEM_USE_MPI
+        const auto& ofes = s->getFiniteElementSpace<true>(ctx);
+        if (isInvalid(ofes)) {
+          return {};
+        }
+        if (!(this->manages(*ofes))) {
+          return ctx.registerErrorMessage(
+              "partial quadrature space is not defined on a finite element "
+              "space managed by this finite element spaces manager");
+        }
+#else  /* MFEM_USE_MPI */
+        reportUnsupportedParallelComputations();
+#endif /* MFEM_USE_MPI */
+      } else {
+        const auto& ofes = s->getFiniteElementSpace<false>(ctx);
+        if (isInvalid(ofes)) {
+          return {};
+        }
+        if (!(this->manages(*ofes))) {
+          return ctx.registerErrorMessage(
+              "partial quadrature space is not defined on a finite element "
+              "space managed by this finite element spaces manager");
+        }
+      }
+      const auto l = s->getLocation();
+      auto p = this->quadraturesSpaceIdentifiersStorage.find(l);
+      if (p == this->quadraturesSpaceIdentifiersStorage.end()) {
+        p = this->quadraturesSpaceIdentifiersStorage
+                .insert({l, PerLocationIdentifiersList{}})
+                .first;
+      }
+      return this->getIdentifier(p->second, s);
+    }  // end of getIdendifier
+
+    /*!
+     * \return if two quadrature space are equivalent
+     *
+     * \param[in, out] ctx: execution context
+     * \param[in] s1: first quadrature space
+     * \param[in] s2: second quadrature space
+     */
+    [[nodiscard]] std::optional<bool> areMappable(
+        Context& ctx,
+        const std::shared_ptr<
+            const ::mfem_mgis::internals::PartialQuadratureSpaceImplementation>&
+            qspace1,
+        const std::shared_ptr<
+            const ::mfem_mgis::internals::PartialQuadratureSpaceImplementation>&
+            qspace2) noexcept {
+      if (!areValid(qspace1, qspace2)) {
+        return ctx.registerErrorMessage("invalid quadrature spaces");
+      }
+      if (qspace1->getLocation() != qspace2->getLocation()) {
+        return false;
+      }
+      const auto oid1 = this->getIdentifier(ctx, qspace1);
+      const auto oid2 = this->getIdentifier(ctx, qspace2);
+      if (!areValid(oid1, oid2)) {
+        return {};
+      }
+      return *oid1 == *oid2;
+    }  // end of areMappable
+
    private:
+    /*!
+     * \return the identifier of a quadrature space in the list of
+     * quadrature spaces of a given location
+     *
+     * \param[in, out] identifiers: list of quadrature spaces
+     * \param[in] s: quadrature space
+     */
+    [[nodiscard]] size_type getIdentifier(
+        std::vector<std::vector<std::shared_ptr<
+            const ::mfem_mgis::internals::
+                PartialQuadratureSpaceImplementation>>>& identifiers,
+        const std::shared_ptr<
+            const ::mfem_mgis::internals::PartialQuadratureSpaceImplementation>&
+            s) noexcept {
+      // check if the quadrature space has already been declared
+      for (size_type id = 0; const auto& spaces : identifiers) {
+        for (const auto& s2 : spaces) {
+          if (s.get() == s2.get()) {
+            return id;
+          }
+        }
+        ++id;
+      }
+      // add the quadrature space
+      for (size_type id = 0; auto& spaces : identifiers) {
+        assert(!spaces.empty());  // by design, spaces can't be empty
+        if (::mfem_mgis::internals::areMappable(*s, *(spaces.at(0)))) {
+          spaces.push_back(s);
+          return id;
+        }
+        ++id;
+      }
+      // the quadrature space is not equivalent to any of the previously
+      // registred space
+      const auto id = identifiers.size();
+      identifiers.push_back(
+          std::vector<
+              std::shared_ptr<const ::mfem_mgis::internals::
+                                  PartialQuadratureSpaceImplementation>>(1, s));
+      return id;
+    }  // end of getIdentifier
     /*!
      * \return the manager associated with a given mesh
      * \param[in, out] ctx: execution context
@@ -461,6 +639,8 @@ namespace mfem_mgis {
     MeshDiscretization mesh;
     //! \brief finite element collection
     std::shared_ptr<const FiniteElementCollection> fec;
+    //! \brief ordering of the degrees of freedom of the finite element spaces
+    mfem::Ordering::Type ordering = mfem::Ordering::byNODES;
     //! \brief parallel finite element spaces
 #ifdef MFEM_USE_MPI
     std::map<size_type, std::shared_ptr<FiniteElementSpace<true>>>
@@ -474,6 +654,14 @@ namespace mfem_mgis {
     std::map<const SubMesh<false>*,
              std::map<size_type, std::shared_ptr<FiniteElementSpace<false>>>>
         sequential_fespaces_on_submeshes;
+    //! \brief a simple alias
+    using IdentifiersMap =
+        std::map<LocationIdentifier,
+                 std::vector<std::vector<std::shared_ptr<
+                     const ::mfem_mgis::internals::
+                         PartialQuadratureSpaceImplementation>>>>;
+    //! \brief list of equivalent quadrature spaces, sorted by locations
+    IdentifiersMap quadraturesSpaceIdentifiersStorage;
   };
 
   FiniteElementSpacesManager::FiniteElementSpacesManager(
@@ -503,21 +691,6 @@ namespace mfem_mgis {
       const noexcept {
     return this->pimpl->getMeshDiscretization();
   }  // end of getMeshDiscretization
-
-  bool FiniteElementSpacesManager::setNodalFiniteElementSpace(
-      Context& ctx) const noexcept {
-    return this->pimpl->setNodalFiniteElementSpace(ctx);
-  }  // end of setNodalFiniteElementSpace
-
-  bool FiniteElementSpacesManager::setNodalFiniteElementSpace(
-      Context& ctx, const Mesh<true>& m) const noexcept {
-    return this->pimpl->setNodalFiniteElementSpace<true>(ctx, m);
-  }  // end of setNodalFiniteElementSpace
-
-  bool FiniteElementSpacesManager::setNodalFiniteElementSpace(
-      Context& ctx, const Mesh<false>& m) const noexcept {
-    return this->pimpl->setNodalFiniteElementSpace<false>(ctx, m);
-  }  // end of setNodalFiniteElementSpace
 
   std::shared_ptr<FiniteElementSpace<true>>
   FiniteElementSpacesManager::getParallelFiniteElementSpace(
@@ -589,5 +762,30 @@ namespace mfem_mgis {
       const FiniteElementSpace<false>& s) const noexcept {
     return this->pimpl->manages(s);
   }  // end of manages
+
+  std::optional<bool> FiniteElementSpacesManager::areMappable(
+      Context& ctx,
+      const PartialQuadratureSpace& s1,
+      const PartialQuadratureSpace& s2) const noexcept {
+    const auto& fed1 = s1.getFiniteElementDiscretization();
+    const auto& fed2 = s2.getFiniteElementDiscretization();
+    const auto& m1 = fed1.getFiniteElementSpacesManager();
+    const auto& m2 = fed2.getFiniteElementSpacesManager();
+    if ((*this != m1) || (*this != m2)) {
+      return false;
+    }
+    return this->pimpl->areMappable(ctx, s1.getImplementation(),
+                                    s2.getImplementation());
+  }  // end of areMappable
+
+  std::optional<size_type> FiniteElementSpacesManager::getIdentifier(
+      Context& ctx, const PartialQuadratureSpace& s) const noexcept {
+    return this->pimpl->getIdentifier(ctx, s.getImplementation());
+  }  // end of getIdentifier
+
+  bool FiniteElementSpacesManager::operator==(
+      const FiniteElementSpacesManager& rhs) const noexcept {
+    return this->pimpl.get() == rhs.pimpl.get();
+  }  // end of operator==
 
 }  // end of namespace mfem_mgis

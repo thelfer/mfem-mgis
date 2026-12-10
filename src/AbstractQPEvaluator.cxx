@@ -1,6 +1,7 @@
 /*!
  * \file   src/AbstractQPEvaluator.cxx
- * \brief
+ * \brief  This file implements the classes and functions declared in
+ * `MFEMMGIS/QPEvaluator/AbstractQPEvaluator.hxx`
  * \author Thomas Helfer
  * \date   07/03/2026
  */
@@ -9,6 +10,15 @@
 #include "MFEMMGIS/QPEvaluator/AbstractQPEvaluator.hxx"
 
 namespace mfem_mgis {
+
+  QPEvaluatorResultStorage::QPEvaluatorResultStorage() noexcept = default;
+
+  QPEvaluatorResultStorage::QPEvaluatorResultStorage(
+      QPEvaluatorResultStorage&&) noexcept = default;
+
+  QPEvaluatorResultStorage::QPEvaluatorResultStorage(
+      PartialQuadratureFunction&& v) noexcept
+      : f(std::move(v)) {}  // end of QPEvaluatorResultStorage
 
   QPEvaluatorResult QPEvaluatorResult::fromView(
       const ImmutablePartialQuadratureFunctionView& v) noexcept {
@@ -25,12 +35,8 @@ namespace mfem_mgis {
       : ImmutablePartialQuadratureFunctionView(v) {}
 
   QPEvaluatorResult::QPEvaluatorResult(PartialQuadratureFunction&& v) noexcept
-      : f(std::move(v)) {
-    this->qspace = this->f->getPartialQuadratureSpacePointer();
-    this->data_begin = this->f->getDataOffset();
-    this->data_size = this->f->getNumberOfComponents();
-    this->data_stride = this->f->getDataStride();
-    this->immutable_values = this->f->getValues();
+      : QPEvaluatorResultStorage(std::move(v)),
+        ImmutablePartialQuadratureFunctionView(*(this->f)) {
   }  // end of QPEvaluatorResult
 
   QPEvaluatorResult::QPEvaluatorResult(QPEvaluatorResult&&) noexcept = default;

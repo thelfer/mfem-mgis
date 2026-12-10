@@ -1,6 +1,6 @@
 /*!
  * \file   src/UniformHeatSourceBoundaryCondition.cxx
- * \brief
+ * \brief  This file implements the `UniformHeatSourceBoundaryCondition` class
  * \author Thomas Helfer
  * \date   27/09/2024
  */
@@ -16,6 +16,7 @@
 #include "mfem/fem/pnonlinearform.hpp"
 #endif /* MFEM_USE_MPI */
 #include "mfem/fem/nonlininteg.hpp"
+#include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
@@ -23,7 +24,7 @@
 
 namespace mfem_mgis {
 
-  //! \brief nonlinear form implementing a uniform imposed heat source
+  //! \brief base class of the form integrators imposing a uniform heat source
   struct UniformHeatSourceBoundaryCondition::
       UniformHeatSourceFormIntegratorBase {
     //! \brief constructor
@@ -96,7 +97,7 @@ namespace mfem_mgis {
         const mfem::FiniteElement &e) const noexcept override {
       const auto *ir = this->IntRule;
       if (ir == nullptr) {
-        const int o = e.GetOrder();
+        const auto o = 2 * e.GetOrder();
         return &mfem::IntRules.Get(e.GetGeomType(), o);
       }
       return ir;
@@ -136,7 +137,7 @@ namespace mfem_mgis {
         const mfem::FiniteElement &e) const noexcept override {
       const auto *ir = this->IntRule;
       if (ir == nullptr) {
-        const int o = e.GetOrder();
+        const auto o = 2 * e.GetOrder();
         return &mfem::IntRules.Get(e.GetGeomType(), o);
       }
       return ir;
@@ -145,38 +146,59 @@ namespace mfem_mgis {
 
   UniformHeatSourceBoundaryCondition::UniformHeatSourceBoundaryCondition(
       AbstractNonLinearEvolutionProblem &p, const Parameters &params)
-      : finiteElementDiscretization(p.getFiniteElementDiscretizationPointer()),
+      : finiteElementDiscretization(p.getFiniteElementDiscretization()),
         mids(getMaterialsIdentifiers(throwing, p, params, false)),
         qfct(get<std::function<real(const real)>>(
             throwing, params, "LoadingEvolution")),
-        nfi(new UniformHeatSourceNonlinearFormIntegrator) {}
+        nfi(new UniformHeatSourceNonlinearFormIntegrator) {
+    if (!qfct) {
+      raise("invalid evolution of the heat source");
+    }
+  }
 
   UniformHeatSourceBoundaryCondition::UniformHeatSourceBoundaryCondition(
-      std::shared_ptr<FiniteElementDiscretization> fed,
+      const FiniteElementDiscretization &fed,
       const size_type mid,
       std::function<real(const real)> prvalues)
       : finiteElementDiscretization(fed),
         mids(1, mid),
         qfct(prvalues),
-        nfi(new UniformHeatSourceNonlinearFormIntegrator) {}
+        nfi(new UniformHeatSourceNonlinearFormIntegrator) {
+    if (!qfct) {
+      raise("invalid evolution of the heat source");
+    }
+  }
 
   UniformHeatSourceBoundaryCondition::UniformHeatSourceBoundaryCondition(
-      std::shared_ptr<FiniteElementDiscretization> fed,
+      const FiniteElementDiscretization &fed,
       const std::string_view mid,
       std::function<real(const real)> prvalues)
       : finiteElementDiscretization(fed),
-        mids(getMaterialsIdentifiers(throwing, *fed, mid)),
+        mids(getMaterialsIdentifiers(throwing, fed, mid)),
         qfct(prvalues),
-        nfi(new UniformHeatSourceNonlinearFormIntegrator) {}
-
-  void UniformHeatSourceBoundaryCondition::setup(const real t, const real dt) {
-    this->nfi->setHeatSource(this->qfct(t + dt));
+        nfi(new UniformHeatSourceNonlinearFormIntegrator) {
+    if (!qfct) {
+      raise("invalid evolution of the heat source");
+    }
   }
+
+  bool UniformHeatSourceBoundaryCondition::setup(Context &ctx,
+                                                 const real t,
+                                                 const real dt) noexcept {
+    auto success = true;
+    try {
+      this->nfi->setHeatSource(this->qfct(t + dt));
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      success = false;
+    }
+    return isTrueOnAllProcesses(this->finiteElementDiscretization, success);
+  }  // end of setup
 
 #ifdef MFEM_USE_MPI
   bool UniformHeatSourceBoundaryCondition::addNonlinearFormIntegrator(
       Context &, NonlinearForm<true> &f, const mfem::Vector &) noexcept {
-    auto &m = this->finiteElementDiscretization->getMesh<true>();
+    auto &m = this->finiteElementDiscretization.getMesh<true>();
     this->materials_markers =
         mfem::Array<mfem_mgis::size_type>(m.attributes.Max());
     this->materials_markers = 0;
@@ -191,7 +213,7 @@ namespace mfem_mgis {
 
   bool UniformHeatSourceBoundaryCondition::addNonlinearFormIntegrator(
       Context &, NonlinearForm<false> &f, const mfem::Vector &) noexcept {
-    auto &m = this->finiteElementDiscretization->getMesh<false>();
+    auto &m = this->finiteElementDiscretization.getMesh<false>();
     this->materials_markers =
         mfem::Array<mfem_mgis::size_type>(m.attributes.Max());
     this->materials_markers = 0;
@@ -211,7 +233,7 @@ namespace mfem_mgis {
       const mfem::Vector &,
       const real t,
       const real dt) noexcept {
-    auto &m = this->finiteElementDiscretization->getMesh<true>();
+    auto &m = this->finiteElementDiscretization.getMesh<true>();
     this->materials_markers =
         mfem::Array<mfem_mgis::size_type>(m.attributes.Max());
     this->materials_markers = 0;
@@ -232,7 +254,7 @@ namespace mfem_mgis {
       const mfem::Vector &,
       const real t,
       const real dt) noexcept {
-    auto &m = this->finiteElementDiscretization->getMesh<false>();
+    auto &m = this->finiteElementDiscretization.getMesh<false>();
     this->materials_markers =
         mfem::Array<mfem_mgis::size_type>(m.attributes.Max());
     this->materials_markers = 0;
@@ -247,7 +269,7 @@ namespace mfem_mgis {
 
   UniformHeatSourceBoundaryCondition::~UniformHeatSourceBoundaryCondition() {
     if (this->shallFreeIntegrator) {
-      std::free(this->nfi);
+      delete this->nfi;
     }
   }
 

@@ -32,9 +32,19 @@ Highlights
   `CatchTimeSection`.
 - Many methods have been deprecated to have a consistent error handling
   scheme based on `MGIS`'s one. As such, many methods and functions now
-  takes and `MGIS`'s :cxx:`Context` as their first argument.
+  take a `MGIS`'s :cxx:`Context` as their first argument. The deprecated
+  methods of :cxx:`AbstractNonLinearEvolutionProblem` have been removed,
+  see the known incompatibilities below.
 - The name of the materials and boundaries are automatically retrieved
   from |MFEM|'s mesh.
+- The convergence criteria of the nonlinear solvers can now be chosen
+  through the ``ConvergenceCriterion`` parameter of the solver. The
+  element-wise convergence criterion, which relies on reference
+  residuals computed from the behaviour integrators, has been
+  implemented (see Issue 505). The reference residuals are computed
+  from the ``ReferenceThermodynamicForceAmplitude`` parameter of the
+  mechanical behaviour integrators, see
+  :cxx:`AbstractBehaviourIntegrator::canComputeReferenceElementaryResidualNorm`.
 
 Known incompatibilites
 ======================
@@ -45,6 +55,67 @@ Known incompatibilites
   The parameter `DiscardLinearSolverFailure` can be passed to
   `MFEM/MGIS`'s Newton solver to recover the behavior of previous
   versions.
+- The deprecated methods of :cxx:`AbstractNonLinearEvolutionProblem`
+  and of its derived classes which did not take a :cxx:`Context` have
+  been removed, as well as the deprecated functions :cxx:`getGradient`,
+  :cxx:`getThermodynamicForce` and :cxx:`getInternalStateVariable`
+  which did not take a :cxx:`Context`. The overloads taking a
+  :cxx:`Context` as first argument shall be used instead.
+- Partial quadrature spaces are now associated with a location, i.e. a
+  material or a boundary (see Issue 466):
+
+  - the :cxx:`getId` method of :cxx:`PartialQuadratureSpace` has been
+    removed, the :cxx:`getLocation` method shall be used instead.
+  - the constructors of :cxx:`PartialQuadratureSpace` taking a material
+    identifier have been removed. A :cxx:`LocationIdentifier`, built
+    from a :cxx:`MaterialIdentifier` or a :cxx:`BoundaryIdentifier`,
+    shall be given instead, e.g. :cxx:`MaterialIdentifier{.id = m}`.
+  - a partial quadrature space defined on a boundary using a finite
+    element discretization is now built on the boundary elements of the
+    mesh rather than on the submesh of the boundary.
+  - :cxx:`LocationIdentifier` is no longer an aggregate and can not be
+    assigned anymore.
+  - :cxx:`QPDependency::getMaterialIdentifier`,
+    :cxx:`PartialQuadratureFunctionsSet::getMaterialIdentifiers` and
+    the overload of :cxx:`PartialQuadratureFunctionsSet::get` taking a
+    material identifier have been replaced by :cxx:`getLocation`,
+    :cxx:`getLocations` and an overload taking a
+    :cxx:`LocationIdentifier`.
+  - the constructor of :cxx:`QPDependency` taking a material identifier
+    now takes a :cxx:`LocationIdentifier`.
+  - the static :cxx:`buildQuadratureSpace` methods of the behaviour
+    integrators now take :cxx:`attributes::Throwing` as first argument.
+  - :cxx:`PartialQuadratureSpace::treatInvalidElementIndex` now takes a
+    :cxx:`LocationIdentifier` instead of a material identifier.
+  - :cxx:`PartialQuadratureSpace::getLocationName` now returns a
+    description of the location, e.g. ``material 'BEAM' (12)``. It
+    previously returned the name alone for named materials and
+    boundaries. The output of :cxx:`getInformation` has changed
+    accordingly.
+  - the overloads of :cxx:`updateGridFunction` taking a mesh or a
+    submesh have been removed. :cxx:`updateGridFunction` requires a grid
+    function whose finite element space is managed by the finite element
+    spaces manager of the partial quadrature functions, as the ones
+    created by :cxx:`makeGridFunction`.
+  - :cxx:`updateL2Projection` now reports an error if a function is
+    defined on a material or a boundary which is not part of the mesh of
+    the result. Such functions were previously ignored.
+  - the :cxx:`setMaterialProperty` and :cxx:`setExternalStateVariable`
+    methods of behaviour integrators, called with an evaluator, require
+    an evaluator defined on an equivalent partial quadrature space, i.e.
+    built on a finite element discretization sharing the same finite
+    element spaces manager. Those calls are now collective.
+- :cxx:`updateGridFunction` now takes a :cxx:`Context` as first
+  argument and returns a boolean (see Issue 475).
+- :cxx:`assign_values` now reports an error if both views are not
+  defined on the same mesh discretization, even if both discretizations
+  are built from the same mesh (see Issue 476). Two problems
+  exchanging values must be built on the same mesh discretization, for
+  instance by sharing a finite element spaces manager.
+- the deprecated functions :cxx:`getMPIrank` and :cxx:`getMPIsize` have
+  been removed. :cxx:`getMPIRankForDefaultCommunicator` and
+  :cxx:`getMPISizeForDefaultCommunicator` shall be used instead (see
+  Issue 474).
 
 New features
 ============
@@ -261,7 +332,8 @@ Retrieving information on a partial quadrature space
 The :cxx:`PartialQuadratureSpaceInformation` structure contains some
 relevant information about a partial quadrature space:
 
-- the identifier and the name of the underlying material,
+- the identifier and a description of the underlying material or
+  boundary, including its name, if defined,
 - the total number of elements,
 - the total number of integration points,
 - the number of elements points per geometric type.
@@ -296,8 +368,19 @@ The :cxx:`setMaterialProperty` and :cxx:`setExternalStateVariable` methods of be
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 
-Resolution of dependencies of a nonlinear evolution problemn using another
---------------------------------------------------------------------------
+Resolution of dependencies of a nonlinear evolution problem using another
+-------------------------------------------------------------------------
+
+The :cxx:`resolveBehaviourIntegratorsDependencies` function resolves the
+material properties and external state variables of the behaviour
+integrators of a nonlinear evolution problem using the gradients,
+thermodynamic forces and internal state variables of another one.
+
+Both problems must exchange data defined on equivalent partial
+quadrature spaces. Hence, the finite element discretizations of both
+problems must share the same finite element spaces manager, i.e. the
+finite element discretization of one problem must be built from the
+finite element spaces manager of the other.
 
 The :cxx:`Simulation` class
 ---------------------------
@@ -334,9 +417,165 @@ The creation of submeshes and associated finite element spaces has been refactor
 
 This refactoring improves code organization, reduces duplication, and provides a more consistent and flexible API for working with submeshes and finite element spaces.
 
+Partial quadrature functions defined on another mesh
+----------------------------------------------------
+
+A partial quadrature function can be updated from a grid function
+defined on another mesh of the same discretization, i.e. the whole
+mesh, a submesh of materials or a submesh of boundaries (see Issue
+466). The correspondence between the elements of both meshes is given
+by :cxx:`MeshDiscretization::getElementsMapping`.
+
+A partial quadrature space defined on a boundary can be built on the
+boundary elements of the whole mesh or of a submesh of materials.
+Boundary elements oriented differently in a submesh of materials and
+in the whole mesh are refused.
+
+The values of a partial quadrature function can be copied by
+:cxx:`assign_values` into a function defined on the same location of
+another mesh of the same discretization. The values are then copied
+element by element, and the call is collective in parallel (see Issue
+476).
+
+Search of the behaviour integrator providing a quantity
+-------------------------------------------------------
+
+The functions :cxx:`hasGradientProvider`,
+:cxx:`hasThermodynamicForceProvider` and
+:cxx:`hasInternalStateVariableProvider` search, among the behaviour
+integrators defined on a given location, the one providing a given
+quantity. The ``ParaviewExportIntegrationPointResultsAtNodes``
+post-processing relies on them, so that a result can be exported on a
+material carrying several behaviour integrators.
+
+MPI utilities
+-------------
+
+The :cxx:`isMPIMainProcess`, :cxx:`getMPIRank` and :cxx:`getMPISize`
+functions return the information for a given communicator or for the
+communicator of a mesh discretization. The
+:cxx:`isMPIMainProcessForDefaultCommunicator`,
+:cxx:`getMPIRankForDefaultCommunicator` and
+:cxx:`getMPISizeForDefaultCommunicator` functions use the default
+communicator.
+
+The collective :cxx:`synchronize` function gathers the error messages of
+an execution context on all the processes of a communicator or of a mesh
+discretization. It does nothing for a sequential mesh discretization.
+A message shared by all the processes having one is kept unchanged.
+Otherwise, each message is preceded by the rank of its process:
+
+.. code-block:: text
+
+   - Error on rank 1: <error message>
+   - Error on rank 3: <error message>
+
+Messages with several lines are preceded by a ``# Error on rank r`` title.
+
+Convergence criteria of the nonlinear solvers
+---------------------------------------------
+
+The convergence check of the nonlinear solvers has been refactored to
+handle pluggable convergence criteria deriving from
+:cxx:`AbstractNonLinearSolverConvergenceCriterion`. The criteria are
+built by the :cxx:`NonLinearSolverConvergenceCriterionFactory` and are
+selected through the ``ConvergenceCriterion`` parameter of
+:cxx:`setSolverParameters`. When this parameter is not passed, the
+behaviour of the previous versions is kept: the iterations are pursued
+while the L2 norm of the residual exceeds the greater between the
+product of the relative tolerance by the norm of the reference
+residual and the absolute tolerance.
+
+The following criteria are available:
+
+- :cxx:`L2ConvergenceCriterion`, which is registered as ``L2``,
+  implements the default check,
+- :cxx:`ElementaryResidualConvergenceCriterion`, which is registered as
+  ``ElementaryResidual``, implements the element-wise convergence criterion
+  described below.
+
+Element-wise convergence criterion
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+At each nonlinear iteration, the residual :math:`r` is restricted to
+each element :math:`e` owned by the current process and the criterion
+is satisfied when
+
+.. math::
+
+   \forall e,\quad
+   \Vert r|_e \Vert_2 \le \max\left(\eta_{\mathrm{rel}}\,R_e,\,
+   \eta_{\mathrm{abs}}\right)
+
+where :math:`\Vert r|_e \Vert_2` is the Euclidean norm of the
+restriction of the residual to the degrees of freedom of the element
+:math:`e`, :math:`\eta_{\mathrm{rel}}` and :math:`\eta_{\mathrm{abs}}`
+are respectively the relative and the absolute tolerances and
+:math:`R_e` is the reference residual associated with the element
+:math:`e`. Unlike the L2 norm of the residual, which can be satisfied
+while the residual is large in a few elements, this criterion ensures
+that the residual is small enough in every element of the mesh.
+
+The reference residual :math:`R_e` is computed from the behaviour
+integrators of the mesh: only the behaviour integrators that are able
+to compute the reference elementary residual norm, which requires the
+``ReferenceThermodynamicForceAmplitude`` parameter to be set, are
+taken into account. This parameter must be a dictionary with a unique
+entry, whose value holds either the ``Value`` key, associated with a
+positive value that can only be used if the behaviour declares a unique
+thermodynamic force, or the ``Values`` key, associated with a
+dictionary mapping the name of each thermodynamic force declared by the
+behaviour to its reference amplitude. These two keys are mutually
+exclusive. For each thermodynamic force component, a reference load
+family is defined by setting this component to the reference
+thermodynamic force amplitude associated with the thermodynamic force
+it belongs to and the other components to zero at the integration
+points of the element. The norms of the inner forces generated by the
+members of the family are summed over all the components and all the
+behaviour integrators able to compute the reference elementary residual
+norm. This criterion ignores the global reference residual norm set by
+the non linear evolution problem, i.e. the norm of the residual
+evaluated at the predicted state.
+
+The criterion is enabled by passing the following parameters to
+:cxx:`setSolverParameters`:
+
+.. code:: c++
+
+   problem.setSolverParameters(
+       ctx, {{"RelativeTolerance", 1e-12},
+             {"AbsoluteTolerance", 0.},
+             {"MaximumNumberOfIterations", 50},
+             {"ConvergenceCriterion",
+              mfem_mgis::Parameters{{"ElementaryResidual",
+                                     mfem_mgis::Parameters{{"RelativeTolerance",
+                                                            1e-8}}}}}}) |
+       or_die;
+
+See :ref:`mfem_mgis_nonlinear_algorithms` for details.
+
 Issues fixed
 ============
 
+- Issue 505: Element-wise convergence criteria
+- Issue 491: Simulation: the message of a failed time step describes
+  its first sub-step
+- Issue 482: MPI functions on a MeshDiscretization and
+  updateGridFunction with no function
+- Issue 477: synchronize `Context` to merge error messages on MPI
+  processes
+- Issue 476: Fix :cxx:`assign_values`
+- Issue 475: Error handling in :cxx:`updateGridFunction`
+- Issue 474: Add function :cxx:`isMPIRootProcess` and remove tests
+  :cxx:`getMPIrank() == 0`
+- Issue 466: Refactor partial quadrature space to better support spaces
+  on boundaries
+- Issue 429: ex1 and ex3 sources shall only live in mm
+- Issue 427: satoh, rve and mox examples are duplicates from mm-examples
+- Issue 404: Remove deprecated methods of `AbstractNonLinearEvolutionProblem`
+- Issue 292: Remove deprecated usage of `getMaterial` in
+  `ParaviewExportIntegrationPointResultsAtNodesBase::getPartialQuadratureFunctionViews`
+  and `ParaviewExportIntegrationPointResultsAtNodesBase::getResultDescription`
 - Issue 290: Add support for partial quadratures spaces on boundaries
 - Issue 288: ￼master doesnt build without MPI
 - Issue 286: updateGridFunction dilutes interface values when the

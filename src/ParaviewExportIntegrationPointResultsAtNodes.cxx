@@ -1,16 +1,22 @@
 /*!
  * \file   src/ParaviewExportIntegrationPointResultsAtNodes.cxx
- * \brief
+ * \brief  This file implements the
+ * `ParaviewExportIntegrationPointResultsAtNodes` class
  * \author Thomas Helfer
  * \date   27/05/2025
  */
 
+#include <array>
 #include <utility>
+#include <optional>
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
 #ifdef MGIS_FUNCTION_SUPPORT
 #include "MFEMMGIS/PartialQuadratureFunctionsSet.hxx"
 #endif /* MGIS_FUNCTION_SUPPORT */
+#include "MFEMMGIS/Material.hxx"
+#include "MFEMMGIS/AbstractBehaviourIntegrator.hxx"
+#include "MFEMMGIS/MaterialQuantityProviderSearch.hxx"
 #include "MFEMMGIS/ParaviewExportIntegrationPointResultsAtNodes.hxx"
 
 namespace mfem_mgis {
@@ -35,10 +41,15 @@ namespace mfem_mgis {
             if (f.getNumberOfComponents() != nc) {
               raise("inconsistent number of components");
             }
-            if (f.getPartialQuadratureSpace().isDefinedOnABoundary()) {
+            const auto& qspace = f.getPartialQuadratureSpace();
+            if (qspace.isDefinedOnABoundary()) {
               raise("functions defined on boundaries are not supported");
             }
-            const auto mid = f.getPartialQuadratureSpace().getId();
+            const auto l = qspace.getLocation();
+            if (isInvalid(l.material_identifier)) {
+              mfem_mgis::abort("internal error");
+            }
+            const auto mid = l.material_identifier->id;
             if (std::find(mids.begin(), mids.end(), mid) != mids.end()) {
               raise("multiple function defined on material '" +
                     std::to_string(mid) + "'");
@@ -66,37 +77,72 @@ namespace mfem_mgis {
   }
 
   void ParaviewExportIntegrationPointResultsAtNodesBase::getResultDescription(
+      attributes::Throwing,
       MaterialIntegrationPointResultBase& r,
       const NonLinearEvolutionProblemImplementationBase& p) {
     using namespace mgis::behaviour;
-    auto c = MaterialIntegrationPointResultBase::Category{};
-    auto s = size_type{};
-    auto first = true;
+    using Status = MaterialQuantityProviderSearchResult::Status;
+    using Category = MaterialIntegrationPointResultBase::Category;
     if (this->materials_identifiers.empty()) {
       raise("getResultDescription: empty list of material identifiers");
     }
+    auto ctx = Context{};
+    auto or_raise = ctx.getThrowingFailureHandler();
+    auto c = Category{};
+    auto s = size_type{};
+    auto bis = std::vector<const AbstractBehaviourIntegrator*>{};
+    bis.reserve(this->materials_identifiers.size());
     for (const auto& mid : this->materials_identifiers) {
-      const auto [c2, s2] =
-          [&p, &mid,
-           &r]() -> std::tuple<MaterialIntegrationPointResultBase::Category,
-                               size_type> {
-        const auto& m = p.getMaterial(mid);
-        const auto& h = m.b.hypothesis;
-        if (contains(m.b.gradients, r.name)) {
-          return {MaterialIntegrationPointResultBase::GRADIENTS,
-                  getVariableSize(getVariable(m.b.gradients, r.name), h)};
-        } else if (contains(m.b.thermodynamic_forces, r.name)) {
-          return {MaterialIntegrationPointResultBase::THERMODYNAMIC_FORCES,
-                  getVariableSize(getVariable(m.b.thermodynamic_forces, r.name),
-                                  h)};
-        } else if (!contains(m.b.isvs, r.name)) {
-          raise("getResultDescription: no result '" + std::string(r.name) +
-                "' found for material '" + std::to_string(mid) + "'");
+      const auto l = LocationIdentifier{MaterialIdentifier{.id = mid}};
+      const auto results =
+          std::array<std::pair<Category, MaterialQuantityProviderSearchResult>,
+                     3u>{
+              std::pair{Category::GRADIENTS,
+                        hasGradientProvider(ctx, p, l, r.name) | or_raise},
+              std::pair{
+                  Category::THERMODYNAMIC_FORCES,
+                  hasThermodynamicForceProvider(ctx, p, l, r.name) | or_raise},
+              std::pair{Category::INTERNAL_STATE_VARIABLES,
+                        hasInternalStateVariableProvider(ctx, p, l, r.name) |
+                            or_raise}};
+      auto provider = std::optional<
+          std::pair<Category, const AbstractBehaviourIntegrator*>>{};
+      for (const auto& [c2, result] : results) {
+        if (result.status == Status::NO_PROVIDER) {
+          continue;
         }
-        return {MaterialIntegrationPointResultBase::INTERNAL_STATE_VARIABLES,
-                getVariableSize(getVariable(m.b.isvs, r.name), h)};
+        if ((result.status == Status::MULTIPLE_PROVIDERS) ||
+            (provider.has_value())) {
+          raise(
+              "getResultDescription: multiple behaviour integrators "
+              "provide the result '" +
+              r.name + "' on material '" + std::to_string(mid) + "'");
+        }
+        provider = std::pair{c2, &(*(result.behaviour_integrator))};
+      }
+      if (!provider.has_value()) {
+        raise(
+            "getResultDescription: no behaviour integrator provides the "
+            "result '" +
+            r.name + "' on material '" + std::to_string(mid) + "'");
+      }
+      const auto [c2, bi] = *provider;
+      const auto om = bi->getMaterial(ctx);
+      if (isInvalid(om)) {
+        raise(ctx.getErrorMessage());
+      }
+      const auto& m = *om;
+      const auto& h = m.b.hypothesis;
+      const auto& variables = [&m, c2]() -> const std::vector<Variable>& {
+        if (c2 == Category::GRADIENTS) {
+          return m.b.gradients;
+        } else if (c2 == Category::THERMODYNAMIC_FORCES) {
+          return m.b.thermodynamic_forces;
+        }
+        return m.b.isvs;
       }();
-      if (first) {
+      const auto s2 = getVariableSize(getVariable(variables, r.name), h);
+      if (bis.empty()) {
         s = s2;
         c = c2;
       } else {
@@ -113,27 +159,46 @@ namespace mfem_mgis {
               std::string(r.name) + "'");
         }
       }
+      bis.push_back(bi);
     }
     r.category = c;
     r.number_of_components = s;
+    r.behaviour_integrators = std::move(bis);
   }  // end of getResultDescription
 
-  std::vector<ImmutablePartialQuadratureFunctionView>
+  std::optional<std::vector<ImmutablePartialQuadratureFunctionView>>
   ParaviewExportIntegrationPointResultsAtNodesBase::
       getPartialQuadratureFunctionViews(
-          const NonLinearEvolutionProblemImplementationBase& p,
+          Context& ctx,
           const MaterialIntegrationPointResultBase& r,
-          const TimeStepStage s) {
+          const TimeStepStage s) noexcept {
+    using Category = MaterialIntegrationPointResultBase::Category;
     auto fcts = std::vector<ImmutablePartialQuadratureFunctionView>{};
-    for (const auto& mid : this->materials_identifiers) {
-      const auto& m = p.getMaterial(mid);
-      if (r.category == MaterialIntegrationPointResultBase::GRADIENTS) {
-        fcts.push_back(getGradient(m, r.name, s));
-      } else if (r.category ==
-                 MaterialIntegrationPointResultBase::THERMODYNAMIC_FORCES) {
-        fcts.push_back(getThermodynamicForce(m, r.name, s));
+    fcts.reserve(r.behaviour_integrators.size());
+    for (const auto& bi : r.behaviour_integrators) {
+      const auto om = bi->getMaterial(ctx);
+      if (isInvalid(om)) {
+        return {};
+      }
+      const auto& m = *om;
+      if (r.category == Category::GRADIENTS) {
+        const auto og = getGradient(ctx, m, r.name, s);
+        if (isInvalid(og)) {
+          return {};
+        }
+        fcts.push_back(std::move(*og));
+      } else if (r.category == Category::THERMODYNAMIC_FORCES) {
+        const auto oth = getThermodynamicForce(ctx, m, r.name, s);
+        if (isInvalid(oth)) {
+          return {};
+        }
+        fcts.push_back(std::move(*oth));
       } else {
-        fcts.push_back(getInternalStateVariable(m, r.name, s));
+        const auto ov = getInternalStateVariable(ctx, m, r.name, s);
+        if (isInvalid(ov)) {
+          return {};
+        }
+        fcts.push_back(std::move(*ov));
       }
     }
     return fcts;
@@ -212,27 +277,29 @@ namespace mfem_mgis {
     }
   }
 
-  void ParaviewExportIntegrationPointResultsAtNodes::execute(
-      Context& ctx, NonLinearEvolutionProblem& p, const real t, const real dt) {
+  bool ParaviewExportIntegrationPointResultsAtNodes::execute(
+      Context& ctx,
+      NonLinearEvolutionProblem& p,
+      const real t,
+      const real dt) noexcept {
     CatchTimeSection(ctx, "ParaviewExportResults::Execute");
     const auto& fed = p.getFiniteElementDiscretization();
     if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
       auto& i = p.getImplementation<true>();
-      std::get<
-          ParaviewExportIntegrationPointResultsAtNodesImplementation<true>>(
-          this->implementations)
-          .execute(ctx, i, t, dt);
+      return std::
+          get<ParaviewExportIntegrationPointResultsAtNodesImplementation<true>>(
+                 this->implementations)
+              .execute(ctx, i, t, dt);
 #else  /* MFEM_USE_MPI */
       reportUnsupportedParallelComputations();
 #endif /* MFEM_USE_MPI */
-    } else {
-      auto& i = p.getImplementation<false>();
-      std::get<
-          ParaviewExportIntegrationPointResultsAtNodesImplementation<false>>(
-          this->implementations)
-          .execute(ctx, i, t, dt);
     }
+    auto& i = p.getImplementation<false>();
+    return std::
+        get<ParaviewExportIntegrationPointResultsAtNodesImplementation<false>>(
+               this->implementations)
+            .execute(ctx, i, t, dt);
   }
 
   bool
@@ -289,14 +356,21 @@ namespace mfem_mgis {
     return efcts;
   }
 
-  PartialQuadratureFunctionsSet buildPartialQuadratureFunctionsSet(
+  std::optional<PartialQuadratureFunctionsSet>
+  buildPartialQuadratureFunctionsSet(
+      Context& ctx,
       const NonLinearEvolutionProblemImplementationBase& p,
       const std::vector<size_type>& mids,
-      const size_type nc) {
-    auto qspaces = std::vector<std::shared_ptr<const PartialQuadratureSpace>>{};
+      const size_type nc) noexcept {
+    auto qspaces = std::vector<PartialQuadratureSpace>{};
     qspaces.reserve(mids.size());
     for (const auto m : mids) {
-      qspaces.push_back(p.getMaterial(m).getPartialQuadratureSpacePointer());
+#pragma message("FIXME: invalid if multiple behaviour integrators is defined")
+      const auto om = p.getMaterial(ctx, m, 0);
+      if (isInvalid(om)) {
+        return {};
+      }
+      qspaces.push_back(om->getPartialQuadratureSpace());
     }
     return PartialQuadratureFunctionsSet(qspaces, nc);
   }  // end of buildPartialQuadratureFunctionsSet

@@ -21,7 +21,7 @@ namespace mfem_mgis {
     if (m.find(n) != m.end()) {
       return ctx.registerErrorMessage("a partial quadrature function named '" +
                                       std::string{n} +
-                                      "' has already been registred");
+                                      "' has already been registered");
     }
     m.insert({std::string{n}, f});
     return true;
@@ -34,7 +34,7 @@ namespace mfem_mgis {
     const auto p = m.find(n);
     if (p == m.end()) {
       auto msg = std::string{"no partial quadrature function named '" +
-                             std::string{n} + "' registred"};
+                             std::string{n} + "' registered"};
       if (!m.empty()) {
         msg += ". The following partial quadrature functions are declared:";
         for (const auto& [name, f] : m) {
@@ -53,8 +53,8 @@ namespace mfem_mgis {
     return m.find(n) != m.end();
   }  // end of get
 
-  StateManager::StateManager(const MeshDiscretization& m) noexcept
-      : PartialQuadratureSpaceIdentifiersManager(m) {}
+  StateManager::StateManager(const FiniteElementSpacesManager& m) noexcept
+      : fespaces_manager(m) {}
 
   bool StateManager::add(Context& ctx,
                          std::string_view n,
@@ -64,7 +64,6 @@ namespace mfem_mgis {
       return ctx.registerErrorMessage("invalid partial quadrature function '" +
                                       std::string{n} + "'");
     }
-    const auto qspace = f->getPartialQuadratureSpacePointer();
     const auto success = this->add(ctx, n, *f, ts);
     if (success) {
       this->qfunctions_pointers.push_back(f);
@@ -76,31 +75,30 @@ namespace mfem_mgis {
                          std::string_view n,
                          ImmutablePartialQuadratureFunctionView f,
                          const TimeStepStage ts) noexcept {
-    const auto qspace = f.getPartialQuadratureSpacePointer();
-    const auto oqid = this->getIdentifier(ctx, qspace);
+    const auto& qspace = f.getPartialQuadratureSpace();
+    const auto oqid = this->fespaces_manager.getIdentifier(ctx, qspace);
     if (isInvalid(oqid)) {
       return false;
     }
-    const auto id = std::make_pair(qspace->getId(), *oqid);
-    auto p = this->qfunctions.find(id);
+    const auto l = std::make_pair(qspace.getLocation(), *oqid);
+    auto p = this->qfunctions.find(l);
     if (p == this->qfunctions.end()) {
       auto ptr = std::make_unique<PartialQuadratureFunctionManager>();
-      p = this->qfunctions.insert({id, std::move(ptr)}).first;
+      p = this->qfunctions.insert({l, std::move(ptr)}).first;
     }
     return p->second->add(ctx, n, f, ts);
   }  // end of add
 
   std::optional<bool> StateManager::contains(
       Context& ctx,
-      const std::shared_ptr<const PartialQuadratureSpace>& qspace,
+      const PartialQuadratureSpace& qspace,
       std::string_view n,
       const TimeStepStage ts) const noexcept {
-    const auto oqid =
-        static_cast<const StateManager&>(*this).getIdentifier(ctx, qspace);
+    const auto oqid = this->fespaces_manager.getIdentifier(ctx, qspace);
     if (isInvalid(oqid)) {
       return {};
     }
-    const auto id = std::make_pair(qspace->getId(), *oqid);
+    const auto id = std::make_pair(qspace.getLocation(), *oqid);
     auto p = this->qfunctions.find(id);
     if (p == this->qfunctions.end()) {
       return false;
@@ -110,20 +108,19 @@ namespace mfem_mgis {
 
   std::optional<ImmutablePartialQuadratureFunctionView> StateManager::get(
       Context& ctx,
-      const std::shared_ptr<const PartialQuadratureSpace>& qspace,
+      const PartialQuadratureSpace& qspace,
       std::string_view n,
       const TimeStepStage ts) const noexcept {
-    const auto oqid =
-        static_cast<const StateManager&>(*this).getIdentifier(ctx, qspace);
+    const auto oqid = this->fespaces_manager.getIdentifier(ctx, qspace);
     if (isInvalid(oqid)) {
       return {};
     }
-    const auto id = std::make_pair(qspace->getId(), *oqid);
+    const auto id = std::make_pair(qspace.getLocation(), *oqid);
     auto p = this->qfunctions.find(id);
     if (p == this->qfunctions.end()) {
       return ctx.registerErrorMessage("no partial function named '" +
-                                      std::string{n} + "' on material '" +
-                                      std::to_string(qspace->getId()) + "'");
+                                      std::string{n} + "' on " +
+                                      qspace.getLocationName());
     }
     return p->second->get(ctx, n, ts);
   }  // end of get
@@ -139,7 +136,6 @@ namespace mfem_mgis {
     if (isInvalid(om)) {
       return false;
     }
-    const auto qspace = om->getPartialQuadratureSpacePointer();
     const auto& b = om->b;  // underlying behaviour
     // declaring gradients
     for (const auto& g : b.gradients) {

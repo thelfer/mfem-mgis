@@ -1,6 +1,7 @@
 /*!
  * \file   OrthotropicBidimensionalMicromorphicDamageBehaviourIntegrator.cxx
- * \brief
+ * \brief  This file implements the
+ * `OrthotropicBidimensionalMicromorphicDamageBehaviourIntegrator` class
  * \author Thomas Helfer
  * \date   07/12/2021
  */
@@ -9,6 +10,7 @@
 #include "mfem/fem/eltrans.hpp"
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/PartialQuadratureSpace.hxx"
+#include "MFEMMGIS/IntegrationType.hxx"
 #include "MFEMMGIS/OrthotropicBidimensionalMicromorphicDamageBehaviourIntegrator.hxx"
 
 namespace mfem_mgis {
@@ -21,16 +23,17 @@ namespace mfem_mgis {
     return mfem::IntRules.Get(e.GetGeomType(), order);
   }
 
-  std::shared_ptr<const PartialQuadratureSpace>
+  PartialQuadratureSpace
   OrthotropicBidimensionalMicromorphicDamageBehaviourIntegrator::
-      buildQuadratureSpace(const FiniteElementDiscretization &fed,
+      buildQuadratureSpace(attributes::Throwing,
+                           const FiniteElementDiscretization &fed,
                            const size_type m) {
     auto selector = [](const mfem::FiniteElement &e,
                        const mfem::ElementTransformation &tr)
         -> const mfem::IntegrationRule & {
       return selectIntegrationRule(e, tr);
     };  // end of selector
-    return std::make_shared<PartialQuadratureSpace>(fed, m, selector);
+    return {fed, LocationIdentifier{MaterialIdentifier{m}}, selector};
   }  // end of buildQuadratureSpace
 
   OrthotropicBidimensionalMicromorphicDamageBehaviourIntegrator::
@@ -38,11 +41,13 @@ namespace mfem_mgis {
           const FiniteElementDiscretization &fed,
           const size_type m,
           std::unique_ptr<const Behaviour> b_ptr)
-      : BehaviourIntegratorBase(buildQuadratureSpace(fed, m),
+      : BehaviourIntegratorBase(buildQuadratureSpace(throwing, fed, m),
                                 std::move(b_ptr)) {
-    if (this->b.symmetry != Behaviour::ORTHOTROPIC) {
-      raise("invalid behaviour symmetry");
-    }
+    this->checkBehaviourSymmetry(throwing, Behaviour::ORTHOTROPIC);
+    this->checkBehaviourVariablesSizes(
+        throwing, {.gradients_sizes = {1, 2},
+                   .thermodynamic_forces_sizes = {1, 2},
+                   .tangent_operator_blocks_sizes = {{1, 1}, {2, 2}}});
   }  // end of OrthotropicBidimensionalMicromorphicDamageBehaviourIntegrator
 
   real OrthotropicBidimensionalMicromorphicDamageBehaviourIntegrator::
@@ -66,7 +71,7 @@ namespace mfem_mgis {
       const mfem::Vector &d_chi,
       const IntegrationType it) {
     // element offset
-    const auto eoffset = this->quadrature_space->getOffset(tr.ElementNo);
+    const auto eoffset = this->quadrature_space.getOffset(tr.ElementNo);
     // integration rule
     const auto &ir = this->getIntegrationRule(e, tr);
 #ifdef MFEM_THREAD_SAFE
@@ -105,6 +110,13 @@ namespace mfem_mgis {
       if (!this->performsLocalBehaviourIntegration(o, it)) {
         return false;
       }
+      // rotate the tangent operator blocks once, as in
+      // StandardBehaviourIntegratorCRTPBase
+      if (it != IntegrationType::INTEGRATION_NO_TANGENT_OPERATOR) {
+        const auto Kip = this->K.subspan(o * (this->K_stride), this->K_stride);
+        this->b.rotate_tangent_operator_blocks_ptr(Kip.data(), Kip.data(),
+                                                   r.data());
+      }
     }
     return true;
   }  // end of integrate
@@ -126,7 +138,7 @@ namespace mfem_mgis {
     const auto nnodes = e.GetDof();
     const auto thsize = this->s1.thermodynamic_forces_stride;
     // element offset
-    const auto eoffset = this->quadrature_space->getOffset(tr.ElementNo);
+    const auto eoffset = this->quadrature_space.getOffset(tr.ElementNo);
     Fe.SetSize(e.GetDof());
     Fe = 0.;
     const auto &ir = this->getIntegrationRule(e, tr);
@@ -174,7 +186,7 @@ namespace mfem_mgis {
 #endif
     const auto &ir = this->getIntegrationRule(e, tr);
     const auto nnodes = e.GetDof();
-    const auto eoffset = this->quadrature_space->getOffset(tr.ElementNo);
+    const auto eoffset = this->quadrature_space.getOffset(tr.ElementNo);
     Ke.SetSize(e.GetDof(), e.GetDof());
     Ke = 0.;
     for (size_type i = 0; i != ir.GetNPoints(); ++i) {
@@ -187,10 +199,8 @@ namespace mfem_mgis {
       const auto w = this->getIntegrationPointWeight(tr, ip);
       // offset of the integration point
       const auto o = eoffset + i;
+      // the tangent operator blocks were rotated by integrate
       const auto Kip = this->K.subspan(o * (this->K_stride), this->K_stride);
-      const auto r = this->get_rotation_fct_ptr(this->r2D, this->r3D, o);
-      this->b.rotate_tangent_operator_blocks_ptr(Kip.data(), Kip.data(),
-                                                 r.data());
       // assembly of the stiffness matrix
       for (size_type ni = 0; ni != nnodes; ++ni) {
         // Kip contains:
@@ -229,7 +239,7 @@ namespace mfem_mgis {
     const auto nnodes = e.GetDof();
     const auto thsize = this->s1.thermodynamic_forces_stride;
     // element offset
-    const auto eoffset = this->quadrature_space->getOffset(tr.ElementNo);
+    const auto eoffset = this->quadrature_space.getOffset(tr.ElementNo);
     Fe.SetSize(e.GetDof());
     Fe = 0.;
     const auto &ir = this->getIntegrationRule(e, tr);

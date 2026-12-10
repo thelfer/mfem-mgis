@@ -1,3 +1,10 @@
+/*!
+ * \file
+ * \brief  This file implements the
+ * `IsotropicPlaneStrainStationaryNonLinearHeatTransferBehaviourIntegrator`
+ * class
+ */
+
 #include <algorithm>
 #include "MGIS/Behaviour/Behaviour.hxx"
 #include "MFEMMGIS/IsotropicPlaneStrainStationaryNonLinearHeatTransferBehaviourIntegrator.hxx"
@@ -12,16 +19,17 @@ namespace mfem_mgis {
     return mfem::IntRules.Get(e.GetGeomType(), order);
   }
 
-  std::shared_ptr<const PartialQuadratureSpace>
+  PartialQuadratureSpace
   IsotropicPlaneStrainStationaryNonLinearHeatTransferBehaviourIntegrator::
-      buildQuadratureSpace(const FiniteElementDiscretization &fed,
+      buildQuadratureSpace(attributes::Throwing,
+                           const FiniteElementDiscretization &fed,
                            const size_type m) {
     auto selector = [](const mfem::FiniteElement &e,
                        const mfem::ElementTransformation &tr)
         -> const mfem::IntegrationRule & {
       return selectIntegrationRule(e, tr);
     };  // end of selector
-    return std::make_shared<PartialQuadratureSpace>(fed, m, selector);
+    return {fed, LocationIdentifier{MaterialIdentifier{m}}, selector};
   }  // end of buildQuadratureSpace
 
   IsotropicPlaneStrainStationaryNonLinearHeatTransferBehaviourIntegrator::
@@ -31,10 +39,13 @@ namespace mfem_mgis {
           std::unique_ptr<const Behaviour> b_ptr)
       : StandardBehaviourIntegratorCRTPBase<
             IsotropicPlaneStrainStationaryNonLinearHeatTransferBehaviourIntegrator>(
-            buildQuadratureSpace(fed, m), std::move(b_ptr)) {
-    if (this->b.symmetry != Behaviour::ISOTROPIC) {
-      raise("invalid behaviour symmetry");
-    }
+            buildQuadratureSpace(throwing, fed, m), std::move(b_ptr)) {
+    this->checkBehaviourSymmetry(throwing, Behaviour::ISOTROPIC);
+    this->checkHypothesis(throwing, Hypothesis::PLANESTRAIN);
+    this->checkBehaviourVariablesSizes(
+        throwing, {.gradients_sizes = {2},
+                   .thermodynamic_forces_sizes = {2},
+                   .tangent_operator_blocks_sizes = {{2, 2}, {2, 1}}});
   }  // end of
      // IsotropicPlaneStrainStationaryNonLinearHeatTransferBehaviourIntegrator
 
@@ -63,8 +74,6 @@ namespace mfem_mgis {
     const auto &pev = this->s1.external_state_variables.find("Temperature");
     if (pev == this->s1.external_state_variables.end()) {
       return ctx.registerErrorMessage(
-          "IsotropicPlaneStrainStationaryNonLinearHeatTransferBehaviourIntegrat"
-          "or::setup: "
           "external state variable 'Temperature' is not defined");
     }
     if (std::holds_alternative<std::monostate>(pev->second)) {

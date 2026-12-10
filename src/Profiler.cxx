@@ -3,9 +3,13 @@
  * \brief  This file implements the profiling output utilities
  */
 
-#include "MGIS/Context.hxx"
-#include "MGIS/Profiling.hxx"
-#include "MFEMMGIS/Profiler.hxx"
+#ifdef MFEM_USE_MPI
+#include <mpi.h>
+#endif
+#ifdef _OPENMP
+#include <omp.h>
+#endif /* _OPENMP */
+
 #include <iomanip>
 #include <numeric>
 #include <algorithm>
@@ -14,10 +18,9 @@
 #include <sstream>
 #include <vector>
 #include <mfem.hpp>
-
-#ifdef MFEM_USE_MPI
-#include "mpi.h"
-#endif
+#include "MGIS/Context.hxx"
+#include "MGIS/Profiling.hxx"
+#include "MFEMMGIS/Profiler.hxx"
 
 namespace mfem_mgis {
   namespace Profiler {
@@ -99,7 +102,7 @@ namespace mfem_mgis {
         if (mpiSize > 1) {
           return base_name + "." + std::to_string(mpiSize) + ".perf";
         } else {
-          int nthreads = 0;
+          int nthreads = 1;
 #if defined(_OPENMP)
 #pragma omp parallel
           { nthreads = omp_get_num_threads(); }
@@ -309,7 +312,11 @@ namespace mfem_mgis {
       void writeFile(const mgis::Context& ctx, std::string a_name) {
         if (!ctx.isProfilingEnabled()) return;
 
-        std::ofstream myFile(a_name, std::ofstream::out);
+        // only the master process writes the file
+        std::ofstream myFile;
+        if (Utils::is_master()) {
+          myFile.open(a_name, std::ofstream::out);
+        }
         const auto& root = ctx.getProfilingResultTree();
         auto rootTime = Utils::reduce_max(root.time_in_seconds);
 

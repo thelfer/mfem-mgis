@@ -1,6 +1,6 @@
 /*!
  * \file   src/ParametersValidator.cxx
- * \brief  This files implements the `ParametersValidator` class
+ * \brief  This file implements the `ParametersValidator` class
  * \author Thomas Helfer
  * \date   19/09/2026
  */
@@ -25,12 +25,12 @@ namespace mfem_mgis {
   ParametersValidator::ParametersValidator() noexcept = default;
   ParametersValidator::ParametersValidator(ParametersValidator&&) noexcept =
       default;
-  ParametersValidator::ParametersValidator(
-      const ParametersValidator&) noexcept = default;
+  ParametersValidator::ParametersValidator(const ParametersValidator&) =
+      default;
   ParametersValidator& ParametersValidator::operator=(
       ParametersValidator&&) noexcept = default;
   ParametersValidator& ParametersValidator::operator=(
-      const ParametersValidator&) noexcept = default;
+      const ParametersValidator&) = default;
 
   ParametersValidator& ParametersValidator::addStrictlyPositiveIntegerCheck(
       const std::string& k, const AddArguments& opts) noexcept {
@@ -41,7 +41,7 @@ namespace mfem_mgis {
       }
       if (get<int>(throwing, d) <= 0) {  // this can't throw
         return ctx.registerErrorMessage("parameter '" + k +
-                                        "' is not strictly postive");
+                                        "' is not strictly positive");
       }
       return true;
     };
@@ -168,6 +168,9 @@ namespace mfem_mgis {
                                      const Parameters& m) const noexcept {
     for (const auto& keys : this->incompatibilities) {
       for (const auto& k : keys) {
+        // this test is meant to dectect an error on the developper side, the
+        // end-user can't do nothing about it, so we choose to abort the
+        // execution if it happens
         ctx.assertOrTerminate(
             !this->required_keys.contains(k),
             "parameter '" + k +

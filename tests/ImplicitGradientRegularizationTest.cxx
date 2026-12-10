@@ -1,6 +1,6 @@
 /*!
  * \file   tests/ImplicitGradientRegularizationTest.cxx
- * \brief
+ * \brief  Tests of the implicit gradient regularization
  * \author Thomas Helfer
  * \date   20/01/2026
  */
@@ -57,8 +57,8 @@ bool test(mfem_mgis::Context& ctx, const TestParameters& params) {
        {"UnknownsSize", 1},
        {"NumberOfUniformRefinements", parallel ? 1 : 0},
        {"Parallel", parallel}}};
-  auto space = std::make_shared<PartialQuadratureSpace>(
-      fed, 5,
+  auto space = PartialQuadratureSpace(
+      fed, MaterialIdentifier{.id = 5},
       [](const mfem::FiniteElement& e,
          const mfem::ElementTransformation& tr) noexcept
       -> const mfem::IntegrationRule& {

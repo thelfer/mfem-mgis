@@ -1,6 +1,6 @@
 /*!
  * \file   src/FiniteElementDiscretization.cxx
- * \brief
+ * \brief  This file implements the `FiniteElementDiscretization` class
  * \author Thomas Helfer
  * \date 16/12/2020
  */
@@ -27,7 +27,7 @@ namespace mfem_mgis {
 
   const char* const FiniteElementDiscretization::UnknownsSize = "UnknownsSize";
 
-  //! list of valid parametres when the mesh is alredy built
+  //! \return list of valid parameters when the mesh is already built
   [[nodiscard]] static std::vector<std::string>
   getFiniteElementDiscretizationParametersList() {
     auto d =
@@ -95,6 +95,8 @@ namespace mfem_mgis {
             extract(throwing,
                     params,
                     getFiniteElementDiscretizationParametersList())) {
+    checkParameters(throwing, params,
+                    FiniteElementDiscretization::getParametersList());
   }  // end of FiniteElementDiscretization
 
   FiniteElementDiscretization::FiniteElementDiscretization(
@@ -111,6 +113,12 @@ namespace mfem_mgis {
             remove(params,
                    FiniteElementSpacesManager::
                        getFiniteElementCollectionParametersList())) {
+    auto valid_parameters = FiniteElementDiscretization::getParametersList();
+    const auto parameters =
+        FiniteElementSpacesManager::getFiniteElementCollectionParametersList();
+    valid_parameters.insert(valid_parameters.end(), parameters.begin(),
+                            parameters.end());
+    checkParameters(throwing, params, valid_parameters);
   }  // end of FiniteElementDiscretization
 
   FiniteElementDiscretization::FiniteElementDiscretization(
@@ -121,6 +129,8 @@ namespace mfem_mgis {
             extract(throwing,
                     params,
                     getFiniteElementDiscretizationParametersList())) {
+    checkParameters(throwing, params,
+                    getFiniteElementDiscretizationParametersList());
   }  // end of FiniteElementDiscretization
 
   FiniteElementDiscretization::FiniteElementDiscretization(
@@ -131,6 +141,8 @@ namespace mfem_mgis {
             extract(throwing,
                     params,
                     getFiniteElementDiscretizationParametersList())) {
+    checkParameters(throwing, params,
+                    getFiniteElementDiscretizationParametersList());
   }  // end of FiniteElementDiscretization
 
   FiniteElementDiscretization::FiniteElementDiscretization(
@@ -158,11 +170,6 @@ namespace mfem_mgis {
     return this->fespaces_manager;
   }  // end of getFiniteElementSpacesManager
 
-  bool FiniteElementDiscretization::setNodalFiniteElementSpace(
-      Context& ctx) const noexcept {
-    return this->fespaces_manager.setNodalFiniteElementSpace(ctx);
-  }  // end of setNodalFiniteElementSpace
-
   const FiniteElementCollection&
   FiniteElementDiscretization::getFiniteElementCollection() const noexcept {
     return this->fespaces_manager.getFiniteElementCollection();
@@ -174,7 +181,24 @@ namespace mfem_mgis {
     return this->fespaces_manager.getFiniteElementCollectionPointer();
   }  // end of getFiniteElementCollection
 
+  std::optional<bool> FiniteElementDiscretization::areMappable(
+      Context& ctx,
+      const PartialQuadratureSpace& s1,
+      const PartialQuadratureSpace& s2) const noexcept {
+    return this->fespaces_manager.areMappable(ctx, s1, s2);
+  }  // end of areMappable
+
   FiniteElementDiscretization::~FiniteElementDiscretization() = default;
+
+#ifdef MFEM_USE_MPI
+  const Mesh<true>& getMesh(const FiniteElementSpace<true>& s) noexcept {
+    return *(s.GetParMesh());
+  }    // end of getMesh
+#endif /* MFEM_USE_MPI */
+
+  const Mesh<false>& getMesh(const FiniteElementSpace<false>& s) noexcept {
+    return *(s.GetMesh());
+  }  // end of getMesh
 
   size_type getNumberOfComponents(
       const FiniteElementDiscretization& fed) noexcept {
