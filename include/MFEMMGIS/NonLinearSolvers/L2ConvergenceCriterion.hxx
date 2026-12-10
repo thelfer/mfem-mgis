@@ -110,9 +110,9 @@ namespace mfem_mgis {
 
    private:
     //! \brief relative tolerance $\eta_{\mathrm{rel}}$
-    real rel_tol = real{};
+    real relative_tolerance = real{};
     //! \brief absolute tolerance $\eta_{\mathrm{abs}}$
-    real abs_tol = real{};
+    real absolute_tolerance = real{};
     /*!
      * \brief reference value for the norm of the residual
      *

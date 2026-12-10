@@ -224,6 +224,11 @@ Class Design
 6. **Rule of Five**: If you define any of the copy constructor, copy assignment operator,
    move constructor, move assignment operator, or destructor, you should define all of them.
 
+7. **Explicit member names**: Data member names shall be explicit rather than abbreviated,
+   e.g. use ``relative_tolerance`` rather than ``rel_tol``. Function arguments are a
+   different story: their meaning is usually clear from the signature and their scope is
+   short, so short names such as ``ctx``, ``n``, ``m`` or ``p`` are acceptable.
+
 Testing
 -------
 

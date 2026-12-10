@@ -148,9 +148,9 @@ namespace mfem_mgis {
                          const mfem::Vector& r,
                          ProblemType& p) const noexcept;
     //! \brief relative tolerance $\eta_{\mathrm{rel}}$
-    real rel_tol = real{};
+    real relative_tolerance = real{};
     //! \brief absolute tolerance $\eta_{\mathrm{abs}}$
-    real abs_tol = real{};
+    real absolute_tolerance = real{};
     /*!
      * \brief reference residual associated with the elements owned by the
      * current process

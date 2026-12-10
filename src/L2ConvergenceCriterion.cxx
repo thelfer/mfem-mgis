@@ -23,9 +23,9 @@ namespace mfem_mgis {
     //! \brief the tolerances of a convergence criterion
     struct Tolerances {
       //! \brief relative tolerance
-      real rel_tol;
+      real relative_tolerance;
       //! \brief absolute tolerance
-      real abs_tol;
+      real absolute_tolerance;
     };
 
     /*!
@@ -43,10 +43,10 @@ namespace mfem_mgis {
                          "absolute tolerance on the L2 norm of the residual");
       validator.validate(may_throw, params);
       return Tolerances{
-          .rel_tol = get_if<real>(may_throw, params,
-                                  Problem::SolverRelativeTolerance, real{}),
-          .abs_tol = get_if<real>(may_throw, params,
-                                  Problem::SolverAbsoluteTolerance, real{})};
+          .relative_tolerance = get_if<real>(
+              may_throw, params, Problem::SolverRelativeTolerance, real{}),
+          .absolute_tolerance = get_if<real>(
+              may_throw, params, Problem::SolverAbsoluteTolerance, real{})};
     }
 
   }  // end of anonymous namespace
@@ -58,8 +58,8 @@ namespace mfem_mgis {
       const Parameters& params)
       : comm(p.getFiniteElementSpace().GetComm()) {
     const auto tolerances = extractTolerances(params);
-    this->rel_tol = tolerances.rel_tol;
-    this->abs_tol = tolerances.abs_tol;
+    this->relative_tolerance = tolerances.relative_tolerance;
+    this->absolute_tolerance = tolerances.absolute_tolerance;
   }  // end of L2ConvergenceCriterion
 
 #endif /* MFEM_USE_MPI */
@@ -68,8 +68,8 @@ namespace mfem_mgis {
       NonLinearEvolutionProblemImplementation<false>&,
       const Parameters& params) {
     const auto tolerances = extractTolerances(params);
-    this->rel_tol = tolerances.rel_tol;
-    this->abs_tol = tolerances.abs_tol;
+    this->relative_tolerance = tolerances.relative_tolerance;
+    this->absolute_tolerance = tolerances.absolute_tolerance;
   }  // end of L2ConvergenceCriterion
 
   bool L2ConvergenceCriterion::setGlobalResidualReferenceNorm(
@@ -106,9 +106,9 @@ namespace mfem_mgis {
       this->global_residual_reference_norm = norm;
     }
     //
-    return norm <=
-           std::max(this->rel_tol * (*(this->global_residual_reference_norm)),
-                    this->abs_tol);
+    return norm <= std::max(this->relative_tolerance *
+                                (*(this->global_residual_reference_norm)),
+                            this->absolute_tolerance);
   }  // end of isSatisfied
 
   L2ConvergenceCriterion::~L2ConvergenceCriterion() = default;

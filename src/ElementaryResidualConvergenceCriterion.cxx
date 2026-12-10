@@ -37,9 +37,9 @@ namespace mfem_mgis {
                                               const Parameters& params) {
     struct Tolerances {
       //! \brief relative tolerance
-      real rel_tol;
+      real relative_tolerance;
       //! \brief absolute tolerance
-      real abs_tol;
+      real absolute_tolerance;
     };
     auto validator =
         ParametersValidator{}
@@ -51,10 +51,10 @@ namespace mfem_mgis {
                 "absolute tolerance on the element-wise residual");
     validator.validate(may_throw, params);
     return Tolerances{
-        .rel_tol = get_if<real>(
+        .relative_tolerance = get_if<real>(
             may_throw, params,
             AbstractNonLinearEvolutionProblem::SolverRelativeTolerance, real{}),
-        .abs_tol = get_if<real>(
+        .absolute_tolerance = get_if<real>(
             may_throw, params,
             AbstractNonLinearEvolutionProblem::SolverAbsoluteTolerance,
             real{})};
@@ -68,8 +68,8 @@ namespace mfem_mgis {
           const Parameters& params)
       : comm(p.getFiniteElementSpace().GetComm()) {
     const auto tolerances = extractTolerances(may_throw, params);
-    this->rel_tol = tolerances.rel_tol;
-    this->abs_tol = tolerances.abs_tol;
+    this->relative_tolerance = tolerances.relative_tolerance;
+    this->absolute_tolerance = tolerances.absolute_tolerance;
     this->is_parallel = true;
     this->parallel_problem = &p;
   }  // end of ElementaryResidualConvergenceCriterion
@@ -81,8 +81,8 @@ namespace mfem_mgis {
           NonLinearEvolutionProblemImplementation<false>& p,
           const Parameters& params) {
     const auto tolerances = extractTolerances(may_throw, params);
-    this->rel_tol = tolerances.rel_tol;
-    this->abs_tol = tolerances.abs_tol;
+    this->relative_tolerance = tolerances.relative_tolerance;
+    this->absolute_tolerance = tolerances.absolute_tolerance;
     this->is_parallel = false;
     this->sequential_problem = &p;
   }  // end of ElementaryResidualConvergenceCriterion
@@ -212,8 +212,9 @@ namespace mfem_mgis {
             sq += v * v;
           }
         }
-        const auto tol = std::max(this->rel_tol * this->reference_residuals[e],
-                                  this->abs_tol);
+        const auto tol =
+            std::max(this->relative_tolerance * this->reference_residuals[e],
+                     this->absolute_tolerance);
         if (std::sqrt(sq) > tol) {
           satisfied = false;
           break;
