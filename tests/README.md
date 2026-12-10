@@ -27,7 +27,15 @@ Multi-point constraints
   used. The material parameters are such that the small strain limit
   coincides with the linear problem solved by MFEM Example 28, which
   allows to check the consistency between the non linear solution and
-  the linear reference solution.
+  the linear reference solution. The results of the full load resolution
+  are exported to Paraview.
+- `ImposedNormalDisplacementEvolutionTest`: this test checks that an
+  evolving normal displacement imposed through a multi-point constraint
+  is correctly enforced. An evolving normal displacement is imposed on
+  the top boundary of a unit square, while the normal displacement is
+  constrained on the bottom and left boundaries. The solution is compared
+  with the analytical solution of the associated linear elasticity
+  problem.
 
 Heat transfer
 =============

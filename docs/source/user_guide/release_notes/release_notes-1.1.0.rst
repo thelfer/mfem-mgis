@@ -636,8 +636,12 @@ the problem:
 
 The constraints are enforced by elimination, so that they are satisfied
 exactly at each Newton iteration. The solver works in sequential and
-parallel computations. The right-hand side of the constraints must be
-zero and the constrained degrees of freedom must not be handled by
+parallel computations. The right-hand side of the constraints may depend
+on the time, through the :cxx:`updateConstraintRHS` method of
+:cxx:`AbstractConstraint`, and the Lagrange multipliers associated with
+the constraints, which represent the forces required to enforce them, can
+be recovered with the :cxx:`getConstraintMultipliers` method of the
+problem. The constrained degrees of freedom must not be handled by
 Dirichlet boundary conditions. See
 :ref:`mfem_mgis_multi_point_constraints` for details.
 

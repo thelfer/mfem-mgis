@@ -543,9 +543,11 @@ full space, :math:`\mathbb{c}=\mathbb{P}\,\mathbb{c}_{c}`.
 
 .. warning::
 
-   The right-hand side :math:`\mathbb{d}` of the constraints must be zero
-   and must not depend on the solution. The degrees of freedom involved in
-   a constraint must not be handled by Dirichlet boundary conditions. The
-   constrained Newton solver is not supported when PETSc is used, since
+   The right-hand side of the constraints may depend on the time, but not
+   on the solution. The degrees of freedom involved in a constraint must
+   not be handled by Dirichlet boundary conditions. The constrained Newton
+   solver is not supported when PETSc is used, since
    :cxx:`mfem::PetscNonlinearSolver` bypasses the nonlinear solvers of the
-   library.
+   library. The Lagrange multipliers associated with the constraints can
+   be recovered with the :cxx:`getConstraintMultipliers` method of the
+   problem, see :ref:`mfem_mgis_multi_point_constraints`.

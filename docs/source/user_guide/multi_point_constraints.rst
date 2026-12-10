@@ -49,8 +49,9 @@ nonlinear solvers.
 
 .. warning::
 
-   The degrees of freedom involved in a multi-point constraint must not be
-   handled by Dirichlet boundary conditions. An error is reported when
+   The right-hand side of a constraint may depend on the time, but not on
+   the solution. The degrees of freedom involved in a constraint must not
+   be handled by Dirichlet boundary conditions. An error is reported when
    this is not the case.
 
 The :cxx:`NormalSlidingConstraint` class
@@ -96,6 +97,66 @@ whose attributes are ``1`` and ``4``:
                 std::vector<mfem_mgis::size_type>{1, 4})) |
        or_die;
 
+An evolving right-hand side
+---------------------------
+
+The right-hand side of a multi-point constraint may depend on the time.
+The :cxx:`updateConstraintRHS` method of :cxx:`AbstractConstraint` is
+called at the beginning of each time step, with the time at the end of the
+time step, and shall update the right-hand side accordingly.
+
+The :cxx:`NormalSlidingConstraint` class provides a constructor taking the
+imposed normal displacement as a function of the time at the end of the
+time step. The constrained quantity reads
+
+.. math::
+
+   h\,\vec{n}\,\cdot\,\mathbb{u} = h\,g(t)
+
+so that the imposed normal displacement is :math:`g(t)`. The following
+snippet imposes an evolving normal displacement on the boundary whose
+attribute is ``3``:
+
+.. code-block:: c++
+
+   problem.addConstraint(
+       ctx, std::make_unique<mfem_mgis::NormalSlidingConstraint>(
+                ctx, problem.getFiniteElementDiscretization(),
+                std::vector<mfem_mgis::size_type>{3},
+                [](const mfem_mgis::real t) noexcept { return 1e-2 * t; })) |
+       or_die;
+
+.. warning::
+
+   The normal vector associated with a boundary element depends on the
+   orientation of the boundary elements of the mesh: for a segment whose
+   vertices are ``v0`` and ``v1``, the normal is orthogonal to the tangent
+   ``v1 - v0``. The sign of the imposed normal displacement therefore
+   depends on this orientation.
+
+Lagrange multipliers
+--------------------
+
+When the constraints are enforced by the :cxx:`ConstrainedNewtonSolver`
+nonlinear solver, the Lagrange multipliers associated with the
+constraints can be recovered after a resolution with the
+:cxx:`getConstraintMultipliers` method. They represent the forces required
+to enforce the constraints, in the convention
+
+.. math::
+
+   \mathbb{A}\,\mathbb{u}+\mathbb{C}^{T}\,\boldsymbol{\lambda}=\mathbb{f}
+
+where :math:`\mathbb{A}` and :math:`\mathbb{f}` are the stiffness matrix
+and the right-hand side of the problem. In parallel computations, the
+multipliers are stored on the processes owning the associated constraint
+rows.
+
+.. code-block:: c++
+
+   mfem::Vector lambda;
+   problem.getConstraintMultipliers(ctx, lambda) | or_die;
+
 Writing a custom constraint
 ---------------------------
 
@@ -110,8 +171,6 @@ boundary conditions.
 Limitations
 ===========
 
-- The right-hand side :math:`\mathbb{d}` of the constraints must be zero
-  and must not depend on the solution.
 - The blocks of constraints must not share degrees of freedom.
 - The constrained degrees of freedom must not be handled by Dirichlet
   boundary conditions.
