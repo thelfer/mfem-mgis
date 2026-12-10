@@ -76,6 +76,25 @@ namespace mfem_mgis {
         const FiniteElementDiscretization& fed,
         const std::vector<size_type>& atts,
         mfem::Array<int>& row_starts) {
+      // the normal displacement constraints rely on
+      // mfem::BuildNormalConstraints, which computes the normals with
+      // mfem::CalcOrtho; the latter requires the number of components of the
+      // unknowns, i.e. the vector dimension of the finite element space, to
+      // be equal to the spatial dimension of the mesh
+      {
+        const auto vdim = fed.getFiniteElementSpace<parallel>().GetVDim();
+        const auto dimension = fed.getMesh<parallel>().Dimension();
+        if (vdim != dimension) {
+          raise(
+              "ImposedNormalDisplacementConstraint::"
+              "ImposedNormalDisplacementConstraint: the vector dimension "
+              "of the finite element space (" +
+              std::to_string(vdim) +
+              ") must be equal to the spatial "
+              "dimension of the mesh (" +
+              std::to_string(dimension) + ")");
+        }
+      }
       // NOTE: `mfem::BuildNormalConstraints` does not modify the finite
       // element space, it only reads the mesh and the dof numbering, hence
       // the const_cast
