@@ -55,6 +55,9 @@ General Rules
 7. **Error Messages**: Error messages must be clear, descriptive, and include relevant context
    (e.g., parameter names, expected types, or constraints).
 
+8. **File-Local Entities**: Entities that are only used within a translation unit
+   shall be marked ``static`` rather than placed in an anonymous namespace.
+
 Error Handling
 --------------
 

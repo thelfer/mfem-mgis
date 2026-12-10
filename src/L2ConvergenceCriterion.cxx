@@ -16,40 +16,36 @@
 
 namespace mfem_mgis {
 
-  namespace {
-
-    using Problem = AbstractNonLinearEvolutionProblem;
-
-    //! \brief the tolerances of a convergence criterion
+  /*!
+   * \brief extract the tolerances from the given parameters
+   * \param[in] throwing: dummy attribute to state that this function may
+   * throw
+   * \param[in] params: parameters
+   * \return the relative and absolute tolerances
+   * \throws std::runtime_error if a parameter is invalid
+   */
+  [[nodiscard]] static auto extractTolerances(attributes::Throwing,
+                                              const Parameters& params) {
     struct Tolerances {
       //! \brief relative tolerance
       real relative_tolerance;
       //! \brief absolute tolerance
       real absolute_tolerance;
     };
-
-    /*!
-     * \brief extract the tolerances from the given parameters
-     * \param[in] params: parameters
-     * \return the tolerances
-     * \throws std::runtime_error if a parameter is invalid
-     */
-    auto extractTolerances(const Parameters& params) {
-      auto validator =
-          ParametersValidator{}
-              .add<real>(Problem::SolverRelativeTolerance,
-                         "relative tolerance on the L2 norm of the residual")
-              .add<real>(Problem::SolverAbsoluteTolerance,
-                         "absolute tolerance on the L2 norm of the residual");
-      validator.validate(may_throw, params);
-      return Tolerances{
-          .relative_tolerance = get_if<real>(
-              may_throw, params, Problem::SolverRelativeTolerance, real{}),
-          .absolute_tolerance = get_if<real>(
-              may_throw, params, Problem::SolverAbsoluteTolerance, real{})};
-    }
-
-  }  // end of anonymous namespace
+    using Problem = AbstractNonLinearEvolutionProblem;
+    auto validator =
+        ParametersValidator{}
+            .add<real>(Problem::SolverRelativeTolerance,
+                       "relative tolerance on the L2 norm of the residual")
+            .add<real>(Problem::SolverAbsoluteTolerance,
+                       "absolute tolerance on the L2 norm of the residual");
+    validator.validate(may_throw, params);
+    return Tolerances{
+        .relative_tolerance = get_if<real>(
+            may_throw, params, Problem::SolverRelativeTolerance, real{}),
+        .absolute_tolerance = get_if<real>(
+            may_throw, params, Problem::SolverAbsoluteTolerance, real{})};
+  }  // end of extractTolerances
 
 #ifdef MFEM_USE_MPI
 
@@ -57,7 +53,7 @@ namespace mfem_mgis {
       NonLinearEvolutionProblemImplementation<true>& p,
       const Parameters& params)
       : comm(p.getFiniteElementSpace().GetComm()) {
-    const auto tolerances = extractTolerances(params);
+    const auto tolerances = extractTolerances(may_throw, params);
     this->relative_tolerance = tolerances.relative_tolerance;
     this->absolute_tolerance = tolerances.absolute_tolerance;
   }  // end of L2ConvergenceCriterion
@@ -67,7 +63,7 @@ namespace mfem_mgis {
   L2ConvergenceCriterion::L2ConvergenceCriterion(
       NonLinearEvolutionProblemImplementation<false>&,
       const Parameters& params) {
-    const auto tolerances = extractTolerances(params);
+    const auto tolerances = extractTolerances(may_throw, params);
     this->relative_tolerance = tolerances.relative_tolerance;
     this->absolute_tolerance = tolerances.absolute_tolerance;
   }  // end of L2ConvergenceCriterion

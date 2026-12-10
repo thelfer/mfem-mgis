@@ -22,15 +22,11 @@
 #include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
 #include "UnitTestingUtilities.hxx"
 
-namespace {
+//! \brief parameters of the test
+static mfem_mgis::unit_tests::TestParameters params;
 
-  //! \brief parameters of the test
-  mfem_mgis::unit_tests::TestParameters params;
-
-  //! \brief reference thermodynamic force amplitude used in the tests
-  constexpr mfem_mgis::real reference_amplitude = 150e6;
-
-}  // end of anonymous namespace
+//! \brief reference thermodynamic force amplitude used in the tests
+static constexpr mfem_mgis::real reference_amplitude = 150e6;
 
 struct ElementaryResidualConvergenceCriterionTest final
     : public tfel::tests::TestCase {
