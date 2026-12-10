@@ -268,6 +268,10 @@ namespace mfem_mgis {
         Context &ctx, const Parameters &params) noexcept = 0;
     /*!
      * \brief get the non-linear solver
+     * \warning this method shall not be called when PETSc is used: the
+     * non-linear solver is then not available, since
+     * `mfem::PetscNonlinearSolver` does not derive from
+     * `AbstractNonLinearSolver`
      */
     [[nodiscard]] virtual AbstractNonLinearSolver& getSolver() noexcept = 0;
     /*!
