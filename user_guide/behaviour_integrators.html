@@ -115,12 +115,13 @@ material. Behaviour integrators are associated with:</p>
 <ul>
 <li><p><a class="reference internal" href="#mechanical-behaviour-integrators" id="id4">Mechanical behaviour integrators</a></p>
 <ul>
-<li><p><a class="reference internal" href="#fbar-formulations" id="id5">FBar formulations</a></p></li>
-<li><p><a class="reference internal" href="#faltus-2026-regularization" id="id6">Faltus 2026 regularization</a></p></li>
+<li><p><a class="reference internal" href="#reference-thermodynamic-force-amplitude" id="id5">Reference thermodynamic force amplitude</a></p></li>
+<li><p><a class="reference internal" href="#fbar-formulations" id="id6">FBar formulations</a></p></li>
+<li><p><a class="reference internal" href="#faltus-2026-regularization" id="id7">Faltus 2026 regularization</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#heat-transfer-behaviour-integrators" id="id7">Heat transfer behaviour integrators</a></p></li>
-<li><p><a class="reference internal" href="#micromorphic-damage-behaviour-integrators" id="id8">Micromorphic damage behaviour integrators</a></p></li>
+<li><p><a class="reference internal" href="#heat-transfer-behaviour-integrators" id="id8">Heat transfer behaviour integrators</a></p></li>
+<li><p><a class="reference internal" href="#micromorphic-damage-behaviour-integrators" id="id9">Micromorphic damage behaviour integrators</a></p></li>
 </ul>
 </li>
 </ul>
@@ -174,8 +175,49 @@ support:</p>
 <li><p>isotropic and orthotropic behaviours,</p></li>
 <li><p>plane strain, plane stress and tridimensional modeling hypotheses.</p></li>
 </ul>
+<section id="reference-thermodynamic-force-amplitude">
+<h4><a class="toc-backref" href="#id5" role="doc-backlink">Reference thermodynamic force amplitude</a><a class="headerlink" href="#reference-thermodynamic-force-amplitude" title="Link to this heading"></a></h4>
+<p>The mechanical behaviour integrators accept an optional
+<code class="code docutils literal notranslate"><span class="pre">ReferenceThermodynamicForceAmplitude</span></code> parameter, which sets the
+amplitude of the reference thermodynamic forces used by the
+element-wise convergence criterion to compute the reference residuals
+associated with the elements, see
+<a class="reference internal" href="nonlinear_algorithms.html#mfem-mgis-nonlinear-algorithms"><span class="std std-ref">Available nonlinear algorithms</span></a>, as follows:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">mechanics</span><span class="p">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"Mechanics"</span><span class="p">,</span><span class="w"> </span><span class="s">"beam"</span><span class="p">,</span><span class="w"> </span><span class="n">library</span><span class="p">,</span>
+<span class="w">                                 </span><span class="n">behaviour</span><span class="p">,</span>
+<span class="w">                                 </span><span class="p">{{</span><span class="s">"ReferenceThermodynamicForceAmplitude"</span><span class="p">,</span>
+<span class="w">                                   </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"Value"</span><span class="p">,</span>
+<span class="w">                                                          </span><span class="mf">150e6</span><span class="p">}}}})</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+<p>The <code class="code docutils literal notranslate"><span class="pre">Value</span></code> key can only be used if the behaviour declares a
+unique thermodynamic force. When the behaviour declares several
+thermodynamic forces that may have different magnitudes, the
+<code class="code docutils literal notranslate"><span class="pre">Values</span></code> key must be used instead. It is associated with a
+dictionary mapping the name of each thermodynamic force declared by the
+behaviour to its reference amplitude:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">mechanics</span><span class="p">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"Mechanics"</span><span class="p">,</span><span class="w"> </span><span class="s">"beam"</span><span class="p">,</span><span class="w"> </span><span class="n">library</span><span class="p">,</span>
+<span class="w">                                 </span><span class="n">behaviour</span><span class="p">,</span>
+<span class="w">                                 </span><span class="p">{{</span><span class="s">"ReferenceThermodynamicForceAmplitude"</span><span class="p">,</span>
+<span class="w">                                   </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"Values"</span><span class="p">,</span>
+<span class="w">                                                          </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
+<span class="w">                                                              </span><span class="p">{</span><span class="s">"Force1"</span><span class="p">,</span>
+<span class="w">                                                               </span><span class="mf">150e6</span><span class="p">},</span>
+<span class="w">                                                              </span><span class="p">{</span><span class="s">"Force2"</span><span class="p">,</span>
+<span class="w">                                                               </span><span class="mf">30e6</span><span class="p">}}}}}})</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+<p>The <code class="code docutils literal notranslate"><span class="pre">Value</span></code> and <code class="code docutils literal notranslate"><span class="pre">Values</span></code> keys are mutually exclusive and
+all the thermodynamic forces declared by the behaviour must be provided
+when the <code class="code docutils literal notranslate"><span class="pre">Values</span></code> key is used.</p>
+<p>When this parameter is set, the behaviour integrator is able to compute
+the reference elementary residual norm, see
+<code class="code docutils literal notranslate"><span class="pre">AbstractBehaviourIntegrator::canComputeReferenceElementaryResidualNorm</span></code>.</p>
+</section>
 <section id="fbar-formulations">
-<h4><a class="toc-backref" href="#id5" role="doc-backlink">FBar formulations</a><a class="headerlink" href="#fbar-formulations" title="Link to this heading"></a></h4>
+<h4><a class="toc-backref" href="#id6" role="doc-backlink">FBar formulations</a><a class="headerlink" href="#fbar-formulations" title="Link to this heading"></a></h4>
 <p>The <span class="math notranslate nohighlight">\(\bar{F}\)</span> method, or FBar formulation, is implemented following
 <span class="bibtex-citation" id="id1">[<a class="reference internal" href="../index.html#id4" title="E. A. de Souza Neto, D. Perić, M. Dutko, and D. R. J. Owen. Design of simple low order finite elements for large strain analysis of nearly incompressible solids. International Journal of Solids and Structures, 33(20):3277–3296, 1996. URL: https://www.sciencedirect.com/science/article/pii/0020768395002596 (visited on 2026-03-20), doi:10.1016/0020-7683(95)00259-6.">dSNPDO96</a>]</span>. This formulation is designed to handle
 nearly incompressible materials in large strain analysis by using a modified
@@ -203,7 +245,7 @@ rates of convergence in Newton-Raphson schemes.</p>
 </div>
 </section>
 <section id="faltus-2026-regularization">
-<h4><a class="toc-backref" href="#id6" role="doc-backlink">Faltus 2026 regularization</a><a class="headerlink" href="#faltus-2026-regularization" title="Link to this heading"></a></h4>
+<h4><a class="toc-backref" href="#id7" role="doc-backlink">Faltus 2026 regularization</a><a class="headerlink" href="#faltus-2026-regularization" title="Link to this heading"></a></h4>
 <p>The regularization proposed by Faltus et al. in the context of contact
 mechanics using a third medium is implemented here <span class="bibtex-citation" id="id2">[<a class="reference internal" href="../index.html#id5" title="Ondřej Faltus, Marco Amato, and Martin Horák. Deformation gradient averaging regularization for third medium contact. URL: https://arxiv.org/abs/2603.13063v1 (visited on 2026-03-20).">FAH</a>]</span>. This
 regularization only applies to finite strain behaviours. Currently, this
@@ -232,7 +274,7 @@ which penalizes the difference between the deformation gradient
 </section>
 </section>
 <section id="heat-transfer-behaviour-integrators">
-<h3><a class="toc-backref" href="#id7" role="doc-backlink">Heat transfer behaviour integrators</a><a class="headerlink" href="#heat-transfer-behaviour-integrators" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id8" role="doc-backlink">Heat transfer behaviour integrators</a><a class="headerlink" href="#heat-transfer-behaviour-integrators" title="Link to this heading"></a></h3>
 <p>Nonlinear heat transfer behaviour integrators compute the residual and jacobian
 associated with the following variational operator:</p>
 <div class="math notranslate nohighlight">
@@ -253,7 +295,7 @@ support:</p>
 </ul>
 </section>
 <section id="micromorphic-damage-behaviour-integrators">
-<h3><a class="toc-backref" href="#id8" role="doc-backlink">Micromorphic damage behaviour integrators</a><a class="headerlink" href="#micromorphic-damage-behaviour-integrators" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id9" role="doc-backlink">Micromorphic damage behaviour integrators</a><a class="headerlink" href="#micromorphic-damage-behaviour-integrators" title="Link to this heading"></a></h3>
 <p>Micromorphic damage behaviour integrators compute the residual and jacobian
 associated with the following variational operator:</p>
 <div class="math notranslate nohighlight">

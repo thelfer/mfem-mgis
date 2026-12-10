@@ -147,6 +147,8 @@ Avoid redundant <code class="docutils literal notranslate"><span class="pre">\br
 </li>
 <li><p><strong>Error Messages</strong>: Error messages must be clear, descriptive, and include relevant context
 (e.g., parameter names, expected types, or constraints).</p></li>
+<li><p><strong>File-Local Entities</strong>: Entities that are only used within a translation unit
+shall be marked <code class="docutils literal notranslate"><span class="pre">static</span></code> rather than placed in an anonymous namespace.</p></li>
 </ol>
 </section>
 <section id="error-handling">
@@ -186,6 +188,15 @@ Avoid redundant <code class="docutils literal notranslate"><span class="pre">\br
 <li><p><code class="docutils literal notranslate"><span class="pre">OptionalReference&lt;T&gt;</span></code>: For functions that may return a reference or nothing.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">InvalidResult</span></code>: A special type representing an invalid result.</p></li>
 </ul>
+</li>
+<li><p>When calling an <code class="docutils literal notranslate"><span class="pre">MGIS</span></code> function, always use the non-throwing overload,
+i.e. the one that takes a <code class="docutils literal notranslate"><span class="pre">Context</span></code>, whenever it is available:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="c1">// preferred</span>
+<span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="n">ov</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mgis</span><span class="o">::</span><span class="n">behaviour</span><span class="o">::</span><span class="n">getVariableSize</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">h</span><span class="p">);</span>
+<span class="c1">// deprecated when the non-throwing overload exists</span>
+<span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mgis</span><span class="o">::</span><span class="n">behaviour</span><span class="o">::</span><span class="n">getVariableSize</span><span class="p">(</span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">h</span><span class="p">);</span>
+</pre></div>
+</div>
 </li>
 </ul>
 </section>
@@ -298,6 +309,17 @@ copy constructors, and assignment operators when appropriate.</p></li>
 that should not be used.</p></li>
 <li><p><strong>Rule of Five</strong>: If you define any of the copy constructor, copy assignment operator,
 move constructor, move assignment operator, or destructor, you should define all of them.</p></li>
+<li><p><strong>Explicit member names</strong>: Data member names shall be explicit rather than abbreviated,
+e.g. use <code class="docutils literal notranslate"><span class="pre">relative_tolerance</span></code> rather than <code class="docutils literal notranslate"><span class="pre">rel_tol</span></code>. Function arguments are a
+different story: their meaning is usually clear from the signature and their scope is
+short, so short names such as <code class="docutils literal notranslate"><span class="pre">ctx</span></code>, <code class="docutils literal notranslate"><span class="pre">n</span></code>, <code class="docutils literal notranslate"><span class="pre">m</span></code> or <code class="docutils literal notranslate"><span class="pre">p</span></code> are acceptable.</p></li>
+<li><p><strong>Public interface of derived classes</strong>: Most of the time, the public interface of a
+class deriving from an abstract class shall be the one defined by the abstract class.
+Methods that are not part of this interface shall not be public: they shall be private
+or protected. Friendship may be granted to a specific client that requires access.</p></li>
+<li><p><strong>Pure virtual abstract classes</strong>: Virtual functions of an abstract class shall always
+be pure virtual. Default implementations shall be provided by the concrete base classes
+rather than by the abstract class itself.</p></li>
 </ol>
 </section>
 <section id="testing">
@@ -335,7 +357,7 @@ hand-written loops when appropriate.</p></li>
 </section>
 <section id="modern-c-features">
 <h2>Modern C++ Features<a class="headerlink" href="#modern-c-features" title="Link to this heading"></a></h2>
-<ol class="arabic simple">
+<ol class="arabic">
 <li><p><strong>Use Modern Features</strong>: Leverage C++20 features such as:</p>
 <ul class="simple">
 <li><p>Concepts</p></li>
@@ -350,6 +372,15 @@ hand-written loops when appropriate.</p></li>
 <li><p><strong>Avoid Legacy Features</strong>: Avoid C-style casts, raw arrays, and manual memory management.</p></li>
 <li><p><strong>Type Safety</strong>: Use <code class="docutils literal notranslate"><span class="pre">enum</span> <span class="pre">class</span></code> instead of plain <code class="docutils literal notranslate"><span class="pre">enum</span></code> for type safety.</p></li>
 <li><p><strong>Constants</strong>: Use <code class="docutils literal notranslate"><span class="pre">constexpr</span></code> for compile-time constants.</p></li>
+<li><p><strong>Optional Values</strong>: Do not use the <code class="docutils literal notranslate"><span class="pre">has_value</span></code> member function of
+<code class="docutils literal notranslate"><span class="pre">std::optional</span></code>: use the <code class="docutils literal notranslate"><span class="pre">isValid</span></code> and <code class="docutils literal notranslate"><span class="pre">isInvalid</span></code> functions of MGIS
+instead.</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">isValid</span><span class="p">(</span><span class="n">ovalue</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="c1">// ...</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+</li>
 </ol>
 </section>
 <section id="miscellaneous">

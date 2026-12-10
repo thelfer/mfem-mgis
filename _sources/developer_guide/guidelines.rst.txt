@@ -55,6 +55,9 @@ General Rules
 7. **Error Messages**: Error messages must be clear, descriptive, and include relevant context
    (e.g., parameter names, expected types, or constraints).
 
+8. **File-Local Entities**: Entities that are only used within a translation unit
+   shall be marked ``static`` rather than placed in an anonymous namespace.
+
 Error Handling
 --------------
 
@@ -94,6 +97,16 @@ Non-throwing Mode
   - ``std::optional<T>``: For functions that may return a value or nothing.
   - ``OptionalReference<T>``: For functions that may return a reference or nothing.
   - ``InvalidResult``: A special type representing an invalid result.
+
+- When calling an ``MGIS`` function, always use the non-throwing overload,
+  i.e. the one that takes a ``Context``, whenever it is available:
+
+  .. code-block:: c++
+
+      // preferred
+      const auto ov = mgis::behaviour::getVariableSize(ctx, v, h);
+      // deprecated when the non-throwing overload exists
+      const auto s = mgis::behaviour::getVariableSize(v, h);
 
 Throwing Mode
 ~~~~~~~~~~~~~
@@ -214,6 +227,20 @@ Class Design
 6. **Rule of Five**: If you define any of the copy constructor, copy assignment operator,
    move constructor, move assignment operator, or destructor, you should define all of them.
 
+7. **Explicit member names**: Data member names shall be explicit rather than abbreviated,
+   e.g. use ``relative_tolerance`` rather than ``rel_tol``. Function arguments are a
+   different story: their meaning is usually clear from the signature and their scope is
+   short, so short names such as ``ctx``, ``n``, ``m`` or ``p`` are acceptable.
+
+8. **Public interface of derived classes**: Most of the time, the public interface of a
+   class deriving from an abstract class shall be the one defined by the abstract class.
+   Methods that are not part of this interface shall not be public: they shall be private
+   or protected. Friendship may be granted to a specific client that requires access.
+
+9. **Pure virtual abstract classes**: Virtual functions of an abstract class shall always
+   be pure virtual. Default implementations shall be provided by the concrete base classes
+   rather than by the abstract class itself.
+
 Testing
 -------
 
@@ -272,6 +299,16 @@ Modern C++ Features
 3. **Type Safety**: Use ``enum class`` instead of plain ``enum`` for type safety.
 
 4. **Constants**: Use ``constexpr`` for compile-time constants.
+
+5. **Optional Values**: Do not use the ``has_value`` member function of
+   ``std::optional``: use the ``isValid`` and ``isInvalid`` functions of MGIS
+   instead.
+
+   .. code-block:: c++
+
+      if (isValid(ovalue)) {
+        // ...
+      }
 
 Miscellaneous
 -------------

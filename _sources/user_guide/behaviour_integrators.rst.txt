@@ -70,6 +70,53 @@ support:
 - isotropic and orthotropic behaviours,
 - plane strain, plane stress and tridimensional modeling hypotheses.
 
+Reference thermodynamic force amplitude
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The mechanical behaviour integrators accept an optional
+:code:`ReferenceThermodynamicForceAmplitude` parameter, which sets the
+amplitude of the reference thermodynamic forces used by the
+element-wise convergence criterion to compute the reference residuals
+associated with the elements, see
+:ref:`mfem_mgis_nonlinear_algorithms`, as follows:
+
+.. code:: c++
+
+  mechanics.addBehaviourIntegrator(ctx, "Mechanics", "beam", library,
+                                   behaviour,
+                                   {{"ReferenceThermodynamicForceAmplitude",
+                                     mfem_mgis::Parameters{{"Value",
+                                                            150e6}}}}) |
+      or_die;
+
+The :code:`Value` key can only be used if the behaviour declares a
+unique thermodynamic force. When the behaviour declares several
+thermodynamic forces that may have different magnitudes, the
+:code:`Values` key must be used instead. It is associated with a
+dictionary mapping the name of each thermodynamic force declared by the
+behaviour to its reference amplitude:
+
+.. code:: c++
+
+  mechanics.addBehaviourIntegrator(ctx, "Mechanics", "beam", library,
+                                   behaviour,
+                                   {{"ReferenceThermodynamicForceAmplitude",
+                                     mfem_mgis::Parameters{{"Values",
+                                                            mfem_mgis::Parameters{
+                                                                {"Force1",
+                                                                 150e6},
+                                                                {"Force2",
+                                                                 30e6}}}}}}) |
+      or_die;
+
+The :code:`Value` and :code:`Values` keys are mutually exclusive and
+all the thermodynamic forces declared by the behaviour must be provided
+when the :code:`Values` key is used.
+
+When this parameter is set, the behaviour integrator is able to compute
+the reference elementary residual norm, see
+:code:`AbstractBehaviourIntegrator::canComputeReferenceElementaryResidualNorm`.
+
 FBar formulations
 ^^^^^^^^^^^^^^^^^
 

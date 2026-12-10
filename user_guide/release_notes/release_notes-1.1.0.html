@@ -148,9 +148,14 @@
 <li><p><a class="reference internal" href="#partial-quadrature-functions-defined-on-another-mesh" id="id24">Partial quadrature functions defined on another mesh</a></p></li>
 <li><p><a class="reference internal" href="#search-of-the-behaviour-integrator-providing-a-quantity" id="id25">Search of the behaviour integrator providing a quantity</a></p></li>
 <li><p><a class="reference internal" href="#mpi-utilities" id="id26">MPI utilities</a></p></li>
+<li><p><a class="reference internal" href="#convergence-criteria-of-the-nonlinear-solvers" id="id27">Convergence criteria of the nonlinear solvers</a></p>
+<ul>
+<li><p><a class="reference internal" href="#element-wise-convergence-criterion" id="id28">Element-wise convergence criterion</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#issues-fixed" id="id27">Issues fixed</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#issues-fixed" id="id29">Issues fixed</a></p></li>
 </ul>
 </nav>
 <section id="highlights">
@@ -174,6 +179,14 @@ methods of <code class="code highlight c++ docutils literal highlight-c++"><span
 see the known incompatibilities below.</p></li>
 <li><p>The name of the materials and boundaries are automatically retrieved
 from mfem’s mesh.</p></li>
+<li><p>The convergence criteria of the nonlinear solvers can now be chosen
+through the <code class="docutils literal notranslate"><span class="pre">ConvergenceCriterion</span></code> parameter of the solver. The
+element-wise convergence criterion, which relies on reference
+residuals computed from the behaviour integrators, has been
+implemented (see Issue 505). The reference residuals are computed
+from the <code class="docutils literal notranslate"><span class="pre">ReferenceThermodynamicForceAmplitude</span></code> parameter of the
+mechanical behaviour integrators, see
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractBehaviourIntegrator</span><span class="o">::</span><span class="n">canComputeReferenceElementaryResidualNorm</span></code>.</p></li>
 </ul>
 </section>
 <section id="known-incompatibilites">
@@ -564,10 +577,84 @@ Otherwise, each message is preceded by the rank of its process:</p>
 </div>
 <p>Messages with several lines are preceded by a <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">Error</span> <span class="pre">on</span> <span class="pre">rank</span> <span class="pre">r</span></code> title.</p>
 </section>
+<section id="convergence-criteria-of-the-nonlinear-solvers">
+<h3>Convergence criteria of the nonlinear solvers<a class="headerlink" href="#convergence-criteria-of-the-nonlinear-solvers" title="Link to this heading"></a></h3>
+<p>The convergence check of the nonlinear solvers has been refactored to
+handle pluggable convergence criteria deriving from
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractNonLinearSolverConvergenceCriterion</span></code>. The criteria are
+built by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">NonLinearSolverConvergenceCriterionFactory</span></code> and are
+selected through the <code class="docutils literal notranslate"><span class="pre">ConvergenceCriterion</span></code> parameter of
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">setSolverParameters</span></code>. When this parameter is not passed, the
+behaviour of the previous versions is kept: the iterations are pursued
+while the L2 norm of the residual exceeds the greater between the
+product of the relative tolerance by the norm of the reference
+residual and the absolute tolerance.</p>
+<p>The following criteria are available:</p>
+<ul class="simple">
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">L2ConvergenceCriterion</span></code>, which is registered as <code class="docutils literal notranslate"><span class="pre">L2</span></code>,
+implements the default check,</p></li>
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">ElementaryResidualConvergenceCriterion</span></code>, which is registered as
+<code class="docutils literal notranslate"><span class="pre">ElementaryResidual</span></code>, implements the element-wise convergence criterion
+described below.</p></li>
+</ul>
+<section id="element-wise-convergence-criterion">
+<h4>Element-wise convergence criterion<a class="headerlink" href="#element-wise-convergence-criterion" title="Link to this heading"></a></h4>
+<p>At each nonlinear iteration, the residual <span class="math notranslate nohighlight">\(r\)</span> is restricted to
+each element <span class="math notranslate nohighlight">\(e\)</span> owned by the current process and the criterion
+is satisfied when</p>
+<div class="math notranslate nohighlight">
+\[\forall e,\quad
+\Vert r|_e \Vert_2 \le \max\left(\eta_{\mathrm{rel}}\,R_e,\,
+\eta_{\mathrm{abs}}\right)\]</div>
+<p>where <span class="math notranslate nohighlight">\(\Vert r|_e \Vert_2\)</span> is the Euclidean norm of the
+restriction of the residual to the degrees of freedom of the element
+<span class="math notranslate nohighlight">\(e\)</span>, <span class="math notranslate nohighlight">\(\eta_{\mathrm{rel}}\)</span> and <span class="math notranslate nohighlight">\(\eta_{\mathrm{abs}}\)</span>
+are respectively the relative and the absolute tolerances and
+<span class="math notranslate nohighlight">\(R_e\)</span> is the reference residual associated with the element
+<span class="math notranslate nohighlight">\(e\)</span>. Unlike the L2 norm of the residual, which can be satisfied
+while the residual is large in a few elements, this criterion ensures
+that the residual is small enough in every element of the mesh.</p>
+<p>The reference residual <span class="math notranslate nohighlight">\(R_e\)</span> is computed from the behaviour
+integrators of the mesh: only the behaviour integrators that are able
+to compute the reference elementary residual norm, which requires the
+<code class="docutils literal notranslate"><span class="pre">ReferenceThermodynamicForceAmplitude</span></code> parameter to be set, are
+taken into account. This parameter must be a dictionary with a unique
+entry, whose value holds either the <code class="docutils literal notranslate"><span class="pre">Value</span></code> key, associated with a
+positive value that can only be used if the behaviour declares a unique
+thermodynamic force, or the <code class="docutils literal notranslate"><span class="pre">Values</span></code> key, associated with a
+dictionary mapping the name of each thermodynamic force declared by the
+behaviour to its reference amplitude. These two keys are mutually
+exclusive. For each thermodynamic force component, a reference load
+family is defined by setting this component to the reference
+thermodynamic force amplitude associated with the thermodynamic force
+it belongs to and the other components to zero at the integration
+points of the element. The norms of the inner forces generated by the
+members of the family are summed over all the components and all the
+behaviour integrators able to compute the reference elementary residual
+norm. This criterion ignores the global reference residual norm set by
+the non linear evolution problem, i.e. the norm of the residual
+evaluated at the predicted state.</p>
+<p>The criterion is enabled by passing the following parameters to
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">setSolverParameters</span></code>:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">setSolverParameters</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="p">{{</span><span class="s">"RelativeTolerance"</span><span class="p">,</span><span class="w"> </span><span class="mf">1e-12</span><span class="p">},</span>
+<span class="w">          </span><span class="p">{</span><span class="s">"AbsoluteTolerance"</span><span class="p">,</span><span class="w"> </span><span class="mf">0.</span><span class="p">},</span>
+<span class="w">          </span><span class="p">{</span><span class="s">"MaximumNumberOfIterations"</span><span class="p">,</span><span class="w"> </span><span class="mi">50</span><span class="p">},</span>
+<span class="w">          </span><span class="p">{</span><span class="s">"ConvergenceCriterion"</span><span class="p">,</span>
+<span class="w">           </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"ElementaryResidual"</span><span class="p">,</span>
+<span class="w">                                  </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"RelativeTolerance"</span><span class="p">,</span>
+<span class="w">                                                         </span><span class="mf">1e-8</span><span class="p">}}}}}})</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+<p>See <a class="reference internal" href="../nonlinear_algorithms.html#mfem-mgis-nonlinear-algorithms"><span class="std std-ref">Available nonlinear algorithms</span></a> for details.</p>
+</section>
+</section>
 </section>
 <section id="issues-fixed">
 <h2>Issues fixed<a class="headerlink" href="#issues-fixed" title="Link to this heading"></a></h2>
 <ul class="simple">
+<li><p>Issue 505: Element-wise convergence criteria</p></li>
 <li><p>Issue 491: Simulation: the message of a failed time step describes
 its first sub-step</p></li>
 <li><p>Issue 482: MPI functions on a MeshDiscretization and

@@ -64,6 +64,10 @@
 <li class="toctree-l4"><a class="reference internal" href="#handling-of-integration-failure">Handling of integration failure</a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="#convergence-criteria">Convergence criteria</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#available-criteria">Available criteria</a></li>
+</ul>
+</li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="partial_quadrature_functions/partial_quadrature_spaces_and_functions.html">Partial quadrature spaces and functions</a></li>
@@ -115,6 +119,11 @@
 <li><p><a class="reference internal" href="#newton-algorithm" id="id4">Newton algorithm</a></p>
 <ul>
 <li><p><a class="reference internal" href="#handling-of-integration-failure" id="id5">Handling of integration failure</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#convergence-criteria" id="id6">Convergence criteria</a></p>
+<ul>
+<li><p><a class="reference internal" href="#available-criteria" id="id7">Available criteria</a></p></li>
 </ul>
 </li>
 </ul>
@@ -269,6 +278,152 @@ follows:</p>
 \[\mathbb{u}^{(n+1)} = \mathbb{u}^{(n)}+\frac{1}{2}\,\delta\,\mathbb{u}^{(n)}\]</div>
 <p>This reduction of the amplitude is repeated until an estimation of the
 solution that does not lead to an integration failure is found.</p>
+</section>
+</section>
+<section id="convergence-criteria">
+<h2>Convergence criteria<a class="headerlink" href="#convergence-criteria" title="Link to this heading"></a></h2>
+<p>The nonlinear solvers decide whether the iterations shall be pursued
+using a convergence criterion, which is evaluated at each iteration
+from the residual <span class="math notranslate nohighlight">\(r = \ets{\mathbb{F}_{e}}-\ets{\mathbb{F}_{i}}\)</span>.</p>
+<p>By default, the Newton algorithm checks that the L2 norm of the
+residual does not exceed the greater between the product of the
+relative tolerance by the norm of the reference residual and the
+absolute tolerance:</p>
+<div class="math notranslate nohighlight">
+\[\Vert r \Vert_2 \le \max\left(\eta_{\mathrm{rel}}\,\Vert r_0
+\Vert_2,\,\eta_{\mathrm{abs}}\right)\]</div>
+<p>where <span class="math notranslate nohighlight">\(\eta_{\mathrm{rel}}\)</span> and <span class="math notranslate nohighlight">\(\eta_{\mathrm{abs}}\)</span> are
+respectively the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">RelativeTolerance</span></code> and the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbsoluteTolerance</span></code> parameters of the solver and <span class="math notranslate nohighlight">\(r_0\)</span> is
+the reference residual. The reference residual is the norm of the
+residual evaluated at the predicted state, i.e. at the state predicted
+at the beginning of the time step according to the prediction strategy
+(see <a class="reference internal" href="#prediction-of-the-solution">Prediction of the solution</a>). When no prediction is performed,
+e.g. when the default prediction strategy is used, the norm of the
+residual computed at the first iteration is used as the reference
+value.</p>
+<p>The convergence criterion can be changed by passing the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriterion</span></code> parameter to
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">setSolverParameters</span></code>, as follows:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">setSolverParameters</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="p">{{</span><span class="s">"VerbosityLevel"</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">},</span>
+<span class="w">          </span><span class="p">{</span><span class="s">"RelativeTolerance"</span><span class="p">,</span><span class="w"> </span><span class="mf">1e-12</span><span class="p">},</span>
+<span class="w">          </span><span class="p">{</span><span class="s">"AbsoluteTolerance"</span><span class="p">,</span><span class="w"> </span><span class="mf">0.</span><span class="p">},</span>
+<span class="w">          </span><span class="p">{</span><span class="s">"MaximumNumberOfIterations"</span><span class="p">,</span><span class="w"> </span><span class="mi">50</span><span class="p">},</span>
+<span class="w">          </span><span class="p">{</span><span class="s">"ConvergenceCriterion"</span><span class="p">,</span>
+<span class="w">           </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"ElementaryResidual"</span><span class="p">,</span>
+<span class="w">                                  </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"RelativeTolerance"</span><span class="p">,</span>
+<span class="w">                                                         </span><span class="mf">1e-8</span><span class="p">}}}}}})</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+<p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriterion</span></code> parameter must be a dictionary with
+a unique entry, whose key is the name of the criterion and whose value
+is a dictionary holding the parameters of the criterion.</p>
+<section id="available-criteria">
+<h3>Available criteria<a class="headerlink" href="#available-criteria" title="Link to this heading"></a></h3>
+<section id="l2-norm-of-the-residual-l2convergencecriterion">
+<h4>L2 norm of the residual (<code class="code highlight c++ docutils literal highlight-c++"><span class="n">L2ConvergenceCriterion</span></code>)<a class="headerlink" href="#l2-norm-of-the-residual-l2convergencecriterion" title="Link to this heading"></a></h4>
+<p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">L2ConvergenceCriterion</span></code> criterion, which is registered as
+<code class="docutils literal notranslate"><span class="pre">L2</span></code>, is satisfied when the L2 norm of the residual satisfies the
+inequality given above. It accepts the following parameters:</p>
+<ul class="simple">
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">RelativeTolerance</span></code>: the relative tolerance
+<span class="math notranslate nohighlight">\(\eta_{\mathrm{rel}}\)</span>, which defaults to zero,</p></li>
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbsoluteTolerance</span></code>: the absolute tolerance
+<span class="math notranslate nohighlight">\(\eta_{\mathrm{abs}}\)</span>, which defaults to zero.</p></li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>When the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriterion</span></code> parameter is not passed to
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">setSolverParameters</span></code>, the Newton algorithm performs the check
+of the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">L2ConvergenceCriterion</span></code> criterion using its
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">RelativeTolerance</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbsoluteTolerance</span></code>
+parameters.</p>
+</div>
+</section>
+<section id="element-wise-norm-of-the-residual-elementaryresidualconvergencecriterion">
+<h4>Element-wise norm of the residual (<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ElementaryResidualConvergenceCriterion</span></code>)<a class="headerlink" href="#element-wise-norm-of-the-residual-elementaryresidualconvergencecriterion" title="Link to this heading"></a></h4>
+<p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ElementaryResidualConvergenceCriterion</span></code> criterion, which is
+registered as <code class="docutils literal notranslate"><span class="pre">ElementaryResidual</span></code>, checks that the residual is small
+enough in every element of the mesh. At each nonlinear iteration, the
+residual is restricted to each element <span class="math notranslate nohighlight">\(e\)</span> owned by the current
+process and the criterion is satisfied when</p>
+<div class="math notranslate nohighlight">
+\[\forall e,\quad
+\Vert r|_e \Vert_2 \le \max\left(\eta_{\mathrm{rel}}\,R_e,\,
+\eta_{\mathrm{abs}}\right)\]</div>
+<p>where <span class="math notranslate nohighlight">\(\Vert r|_e \Vert_2\)</span> is the Euclidean norm of the
+restriction of the residual to the degrees of freedom of the element
+<span class="math notranslate nohighlight">\(e\)</span> and <span class="math notranslate nohighlight">\(R_e\)</span> is the reference residual associated with
+the element <span class="math notranslate nohighlight">\(e\)</span>. Unlike the L2 norm of the residual, which can
+be satisfied while the residual is large in a few elements, this
+criterion ensures that the residual is small enough in every element
+of the mesh.</p>
+<p>The reference residual <span class="math notranslate nohighlight">\(R_e\)</span> is computed from the behaviour
+integrators of the mesh. Only the behaviour integrators that are able
+to compute the reference elementary residual norm, see
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractBehaviourIntegrator</span></code>, are taken into account, which
+requires the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ReferenceThermodynamicForceAmplitude</span></code> parameter to
+be set when the behaviour integrator is added to the non linear
+evolution problem, as follows:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"Mechanics"</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="s">"libBehaviour.so"</span><span class="p">,</span><span class="w"> </span><span class="s">"BehaviourName"</span><span class="p">,</span>
+<span class="w">    </span><span class="p">{{</span><span class="s">"ReferenceThermodynamicForceAmplitude"</span><span class="p">,</span>
+<span class="w">      </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"Value"</span><span class="p">,</span><span class="w"> </span><span class="mf">150e6</span><span class="p">}}}})</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+<p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Value</span></code> key can only be used if the behaviour declares a
+unique thermodynamic force. When the behaviour declares several
+thermodynamic forces that may have different magnitudes, the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">Values</span></code> key must be used instead. It is associated with a
+dictionary mapping the name of each thermodynamic force declared by the
+behaviour to its reference amplitude:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"Mechanics"</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="s">"libBehaviour.so"</span><span class="p">,</span><span class="w"> </span><span class="s">"BehaviourName"</span><span class="p">,</span>
+<span class="w">    </span><span class="p">{{</span><span class="s">"ReferenceThermodynamicForceAmplitude"</span><span class="p">,</span>
+<span class="w">      </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"Values"</span><span class="p">,</span>
+<span class="w">                             </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"Force1"</span><span class="p">,</span><span class="w"> </span><span class="mf">150e6</span><span class="p">},</span>
+<span class="w">                                                   </span><span class="p">{</span><span class="s">"Force2"</span><span class="p">,</span><span class="w"> </span><span class="mf">30e6</span><span class="p">}}}}}})</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+<p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Value</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Values</span></code> keys are mutually exclusive and
+all the thermodynamic forces declared by the behaviour must be provided
+when the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Values</span></code> key is used.</p>
+<p>For each thermodynamic force component, a reference load family is
+defined by setting this component to the reference thermodynamic force
+amplitude associated with the thermodynamic force it belongs to and the
+other components to zero at the integration points of the element. The
+norms of the inner forces generated by the members of the family are
+summed over all the components and all the behaviour integrators able
+to compute the reference elementary residual norm. The criterion
+ignores the global reference residual norm set by the non linear
+evolution problem, i.e. the norm of the residual evaluated at the
+predicted state.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ReferenceThermodynamicForceAmplitude</span></code> parameter is
+supported by the mechanical behaviour integrators generated by
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">BehaviourIntegratorFactory</span></code>.</p>
+</div>
+<p>The criterion accepts the following parameters:</p>
+<ul class="simple">
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">RelativeTolerance</span></code>: the relative tolerance
+<span class="math notranslate nohighlight">\(\eta_{\mathrm{rel}}\)</span>, which defaults to zero,</p></li>
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbsoluteTolerance</span></code>: the absolute tolerance
+<span class="math notranslate nohighlight">\(\eta_{\mathrm{abs}}\)</span>, which defaults to zero.</p></li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>In parallel, the residual is gathered over all the processes so
+that the restriction is exact for every element owned by the
+current process, and the results are combined over all the
+processes so that the criterion is satisfied at the same
+iterations everywhere.</p>
+</div>
+</section>
 </section>
 </section>
 </section>
