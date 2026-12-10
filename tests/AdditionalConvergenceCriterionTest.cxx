@@ -191,7 +191,7 @@ struct AdditionalConvergenceCriterionTest final
               {"MaximumNumberOfIterations", 50}}) |
         or_raise;
     auto criterion = std::make_shared<ForcingCriterion>(3);
-    problem.getSolver().addAdditionalConvergenceCriterion(criterion);
+    TFEL_TESTS_CHECK(problem.addAdditionalConvergenceCriterion(ctx, criterion));
     const auto output = problem.solve(ctx, 0, 1);
     if (!output.status) {
       mfem_mgis::getErrorStream()
@@ -232,7 +232,7 @@ struct AdditionalConvergenceCriterionTest final
               {"MaximumNumberOfIterations", 50}}) |
         or_raise;
     auto criterion = std::make_shared<FailingCriterion>();
-    problem.getSolver().addAdditionalConvergenceCriterion(criterion);
+    TFEL_TESTS_CHECK(problem.addAdditionalConvergenceCriterion(ctx, criterion));
     const auto output = problem.solve(ctx, 0, 1);
     TFEL_TESTS_CHECK(!output.status);
     // the resolution stops at the first check
@@ -277,7 +277,7 @@ struct AdditionalConvergenceCriterionTest final
               {"MaximumNumberOfIterations", max_iter}}) |
         or_raise;
     auto criterion = std::make_shared<DivergingCriterion>();
-    problem.getSolver().addAdditionalConvergenceCriterion(criterion);
+    TFEL_TESTS_CHECK(problem.addAdditionalConvergenceCriterion(ctx, criterion));
     const auto output = problem.solve(ctx, 0, 1);
     // the main process would accept the convergence as soon as the base
     // criterion is satisfied, but the results being synchronized, the

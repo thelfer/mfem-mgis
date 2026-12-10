@@ -371,13 +371,15 @@ An additional convergence criterion may implement three hooks:
 - :cxx:`isSatisfied`, which is called at each iteration of the non linear
   solver, see :cxx:`NewtonSolver::Mult`.
 
-A criterion is registered through :cxx:`getSolver`, using
-:cxx:`addAdditionalConvergenceCriterion`:
+A criterion is registered using
+:cxx:`AbstractNonLinearEvolutionProblem::addAdditionalConvergenceCriterion`,
+which registers the criterion on the non linear solver of the problem:
 
 .. code-block:: c++
 
-   problem.getSolver().addAdditionalConvergenceCriterion(
-       std::make_shared<MyCriterion>());
+   problem.addAdditionalConvergenceCriterion(
+       ctx, std::make_shared<MyCriterion>()) |
+       or_die;
 
 The :cxx:`isSatisfied` method receives a
 :cxx:`AbstractAdditionalConvergenceCriterion::CheckArguments` structure
@@ -424,8 +426,8 @@ third iteration is reached:
 .. warning::
 
    The additional convergence criteria are only supported by the built-in
-   non linear solvers. They are skipped when PETSc is used, since
-   :cxx:`mfem::PetscNonlinearSolver` does not derive from
+   non linear solvers. Registering a criterion fails when PETSc is used,
+   since :cxx:`mfem::PetscNonlinearSolver` does not derive from
    :cxx:`AbstractNonLinearSolver`. Registered criteria remain registered
    for the lifetime of the non linear solver.
 

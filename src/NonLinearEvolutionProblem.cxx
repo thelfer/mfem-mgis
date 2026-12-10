@@ -6,7 +6,6 @@
  */
 
 #include <utility>
-#include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolver.hxx"
 #include "MGIS/Raise.hxx"
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
@@ -168,9 +167,13 @@ namespace mfem_mgis {
     return this->pimpl->setSolverParameters(ctx, params);
   }  // end of setSolverParameters
 
-  AbstractNonLinearSolver& NonLinearEvolutionProblem::getSolver() noexcept {
-    return this->pimpl->getSolver();
-  }  // end of getSolver
+  bool NonLinearEvolutionProblem::addAdditionalConvergenceCriterion(
+      Context& ctx,
+      std::shared_ptr<AbstractAdditionalConvergenceCriterion> criterion)
+      noexcept {
+    return this->pimpl->addAdditionalConvergenceCriterion(ctx,
+                                                          std::move(criterion));
+  }  // end of addAdditionalConvergenceCriterion
 
   bool NonLinearEvolutionProblem::setLinearSolver(
       Context& ctx, LinearSolverHandler s) noexcept {

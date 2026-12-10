@@ -16,11 +16,10 @@
 #include <optional>
 #include <functional>
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolver.hxx"
+#include "MFEMMGIS/NonLinearSolvers/AbstractAdditionalConvergenceCriterion.hxx"
 #include "MFEMMGIS/TimeStepStage.hxx"
 #include "MFEMMGIS/LinearSolverHandler.hxx"
 #include "MFEMMGIS/NonLinearResolutionOutput.hxx"
-
 
 namespace mfem_mgis {
 
@@ -33,6 +32,7 @@ namespace mfem_mgis {
   struct Material;
   struct AbstractBoundaryCondition;
   enum struct IntegrationType;
+
   /*!
    * \brief strategy used to make a prediction of the solution at the end of the
    * time step
@@ -267,13 +267,25 @@ namespace mfem_mgis {
     [[nodiscard]] virtual bool setSolverParameters(
         Context &ctx, const Parameters &params) noexcept = 0;
     /*!
-     * \brief get the non-linear solver
-     * \warning this method shall not be called when PETSc is used: the
-     * non-linear solver is then not available, since
+     * \brief register an additional convergence criterion
+     *
+     * The registered criteria are checked at each iteration of the non
+     * linear solver and can prevent its convergence, see
+     * `AbstractAdditionalConvergenceCriterion`.
+     *
+     * \param[in, out] ctx: execution context
+     * \param[in] criterion: additional convergence criterion
+     * \return true on success
+     *
+     * \warning this method fails when PETSc is used, since
      * `mfem::PetscNonlinearSolver` does not derive from
-     * `AbstractNonLinearSolver`
+     * `AbstractNonLinearSolver` and the additional convergence criteria
+     * are not supported
      */
-    [[nodiscard]] virtual AbstractNonLinearSolver& getSolver() noexcept = 0;
+    [[nodiscard]] virtual bool addAdditionalConvergenceCriterion(
+        Context& ctx,
+        std::shared_ptr<AbstractAdditionalConvergenceCriterion> criterion)
+        noexcept = 0;
     /*!
      * \brief set the linear solver
      * \param[in, out] ctx: execution context

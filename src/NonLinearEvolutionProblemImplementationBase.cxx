@@ -437,14 +437,28 @@ namespace mfem_mgis {
     return this->prediction_policy;
   }  // end of getPredictionPolicy
 
+  bool NonLinearEvolutionProblemImplementationBase::addAdditionalConvergenceCriterion(
+      Context& ctx,
+      std::shared_ptr<AbstractAdditionalConvergenceCriterion> criterion)
+      noexcept {
+#ifdef MFEM_USE_PETSC
+    if (usePETSc()) {
+      return ctx.registerErrorMessage(
+          "additional convergence criteria are not supported when PETSc is used");
+    }
+#endif /* MFEM_USE_PETSC */
+    this->getSolver().addAdditionalConvergenceCriterion(std::move(criterion));
+    return true;
+  }  // end of addAdditionalConvergenceCriterion
+
   AbstractNonLinearSolver& NonLinearEvolutionProblemImplementationBase::getSolver() noexcept {
-    return *this->solver; 
+    return *this->solver;
   }  // end of getSolver
+
   NonLinearResolutionOutput NonLinearEvolutionProblemImplementationBase::solve(
       Context& ctx, const real t, const real dt) noexcept {
     CatchTimeSection(ctx, "NLEPIB::solve");
     NonLinearResolutionOutput output;
-
 
     if (this->prediction_policy.strategy !=
         PredictionStrategy::DEFAULT_PREDICTION) {
