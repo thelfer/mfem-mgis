@@ -10,6 +10,28 @@
 
 namespace mfem_mgis {
 
+  bool AbstractNonLinearSolverConvergenceCriterion::setGlobalResidualReferenceNorm(
+      Context&, const real) noexcept {
+    return true;
+  }  // end of setGlobalResidualReferenceNorm
+
+  void AbstractNonLinearSolverConvergenceCriterion::unsetGlobalResidualReferenceNorm() noexcept {
+  }  // end of unsetGlobalResidualReferenceNorm
+
+  std::optional<real>
+  AbstractNonLinearSolverConvergenceCriterion::getGlobalResidualReferenceNorm()
+      const noexcept {
+    return std::nullopt;
+  }  // end of getGlobalResidualReferenceNorm
+
+  void AbstractNonLinearSolverConvergenceCriterion::prepareStep(
+      Context&) noexcept {
+  }  // end of prepareStep
+
+  void AbstractNonLinearSolverConvergenceCriterion::afterPrediction(
+      Context&) noexcept {
+  }  // end of afterPrediction
+
   AbstractNonLinearSolverConvergenceCriterion::
       ~AbstractNonLinearSolverConvergenceCriterion() noexcept = default;
 

@@ -88,13 +88,13 @@ namespace mfem_mgis {
   }  // end of getGlobalResidualReferenceNorm
 
   bool L2ConvergenceCriterion::isSatisfied(
-      Context&, const mfem::Vector& r) const noexcept {
+      Context&, const CheckArguments& s) const noexcept {
 #ifdef MFEM_USE_MPI
     const auto sq_norm = this->comm != MPI_COMM_NULL
-                             ? mfem::InnerProduct(this->comm, r, r)
-                             : mfem::InnerProduct(r, r);
+                             ? mfem::InnerProduct(this->comm, s.r, s.r)
+                             : mfem::InnerProduct(s.r, s.r);
 #else  /* MFEM_USE_MPI */
-    const auto sq_norm = mfem::InnerProduct(r, r);
+    const auto sq_norm = mfem::InnerProduct(s.r, s.r);
 #endif /* MFEM_USE_MPI */
     const auto norm = std::sqrt(sq_norm);
     //

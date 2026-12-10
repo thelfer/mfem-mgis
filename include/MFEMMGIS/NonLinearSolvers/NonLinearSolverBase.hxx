@@ -36,7 +36,7 @@ namespace mfem_mgis {
         std::function<bool(const mfem::Vector &)> a) noexcept override final;
     //
     void addAdditionalConvergenceCriterion(
-        std::shared_ptr<AbstractAdditionalConvergenceCriterion> criterion)
+        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
         noexcept override final;
     /*!
      * \brief set the solver parameters
@@ -116,9 +116,9 @@ namespace mfem_mgis {
      */
     std::vector<std::function<bool(const mfem::Vector &)>> nue_actions;
 
-    std::optional<bool>
-    processAdditionalConvergenceCriterionIsSatisfied(
-        Context&, const AbstractAdditionalConvergenceCriterion::CheckArguments&)
+    bool processAdditionalConvergenceCriterionIsSatisfied(
+        Context&, const bool,
+        const AbstractNonLinearSolverConvergenceCriterion::CheckArguments&)
         const noexcept override final;
 
     void processAdditionalConvergenceCriterionAfterPrediction(
@@ -140,7 +140,7 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
 
     //! \brief additional convergence criteria registered on the solver
-    std::vector<std::shared_ptr<AbstractAdditionalConvergenceCriterion> >
+    std::vector<std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> >
         additional_convergence_criteria;
     /*!
      * \brief information collected during the iterations

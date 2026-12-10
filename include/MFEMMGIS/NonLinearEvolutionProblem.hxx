@@ -161,7 +161,7 @@ namespace mfem_mgis {
         Context &ctx, const Parameters &params) noexcept override;
     [[nodiscard]] bool addAdditionalConvergenceCriterion(
         Context& ctx,
-        std::shared_ptr<AbstractAdditionalConvergenceCriterion> criterion)
+        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
         noexcept override;
     [[nodiscard]] bool setLinearSolver(Context &ctx,
                                        LinearSolverHandler s) noexcept override;

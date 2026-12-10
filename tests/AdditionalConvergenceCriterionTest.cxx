@@ -19,7 +19,7 @@
 #include "TFEL/Tests/TestProxy.hxx"
 #include "TFEL/Tests/TestManager.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
-#include "MFEMMGIS/NonLinearSolvers/AbstractAdditionalConvergenceCriterion.hxx"
+#include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolverConvergenceCriterion.hxx"
 #include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
 #include "UnitTestingUtilities.hxx"
 
@@ -33,15 +33,15 @@ namespace {
    * iterations is reached. It also counts the calls to the hooks.
    */
   struct ForcingCriterion final
-      : public mfem_mgis::AbstractAdditionalConvergenceCriterion {
+      : public mfem_mgis::AbstractNonLinearSolverConvergenceCriterion {
     //! \brief minimum number of iterations
     const int min_iter;
     //! \brief number of calls to `prepareStep`
-    int n_prepare_step = 0;
+    mutable int n_prepare_step = 0;
     //! \brief number of calls to `afterPrediction`
-    int n_after_prediction = 0;
+    mutable int n_after_prediction = 0;
     //! \brief number of calls to `isSatisfied`
-    int n_is_satisfied = 0;
+    mutable int n_is_satisfied = 0;
 
     explicit ForcingCriterion(const int n) noexcept : min_iter(n) {}
 
@@ -53,13 +53,13 @@ namespace {
       ++this->n_after_prediction;
     }
 
-    [[nodiscard]] std::optional<bool> isSatisfied(
-        mfem_mgis::Context&, const CheckArguments& s) noexcept override {
+    [[nodiscard]] bool isSatisfied(
+        mfem_mgis::Context&, const CheckArguments& s) const noexcept override {
       ++this->n_is_satisfied;
-      if (s.iter < this->min_iter) {
-        return false;  // the convergence is refused
-      }
-      return s.converged;  // the base convergence state rules
+      // the convergence is refused until the requested number of iterations
+      // is reached; beyond that, the criterion does not prevent the
+      // convergence and the base convergence state rules
+      return s.iter >= this->min_iter;
     }
   };  // end of struct ForcingCriterion
 
@@ -67,15 +67,14 @@ namespace {
    * \brief a criterion that always fails to evaluate itself
    */
   struct FailingCriterion final
-      : public mfem_mgis::AbstractAdditionalConvergenceCriterion {
-    void prepareStep(mfem_mgis::Context&) noexcept override {}
-
-    void afterPrediction(mfem_mgis::Context&) noexcept override {}
-
-    [[nodiscard]] std::optional<bool> isSatisfied(
-        mfem_mgis::Context& ctx, const CheckArguments&) noexcept override {
+      : public mfem_mgis::AbstractNonLinearSolverConvergenceCriterion {
+    [[nodiscard]] bool isSatisfied(mfem_mgis::Context& ctx,
+                                   const CheckArguments&)
+        const noexcept override {
       std::ignore = ctx.registerErrorMessage("failing criterion");
-      return std::nullopt;
+      // the criterion is not satisfied and the error explains why, so that
+      // the non linear solver does not converge
+      return false;
     }
   };  // end of struct FailingCriterion
 
@@ -87,13 +86,9 @@ namespace {
    * the convergence is prevented everywhere.
    */
   struct DivergingCriterion final
-      : public mfem_mgis::AbstractAdditionalConvergenceCriterion {
-    void prepareStep(mfem_mgis::Context&) noexcept override {}
-
-    void afterPrediction(mfem_mgis::Context&) noexcept override {}
-
-    [[nodiscard]] std::optional<bool> isSatisfied(
-        mfem_mgis::Context&, const CheckArguments&) noexcept override {
+      : public mfem_mgis::AbstractNonLinearSolverConvergenceCriterion {
+    [[nodiscard]] bool isSatisfied(
+        mfem_mgis::Context&, const CheckArguments&) const noexcept override {
 #ifdef MFEM_USE_MPI
       return mfem_mgis::getMPIRankForDefaultCommunicator() == 0;
 #else   /* MFEM_USE_MPI */
@@ -225,25 +220,23 @@ struct AdditionalConvergenceCriterionTest final
     TFEL_TESTS_ASSERT(isValid(oproblem));
     auto& problem = *oproblem;
     setup_problem(ctx, problem);
+    constexpr auto max_iter = 5;
     problem.setSolverParameters(
         ctx, {{"VerbosityLevel", 0},
               {"RelativeTolerance", 1e-12},
               {"AbsoluteTolerance", 0.},
-              {"MaximumNumberOfIterations", 50}}) |
+              {"MaximumNumberOfIterations", max_iter}}) |
         or_raise;
     auto criterion = std::make_shared<FailingCriterion>();
     TFEL_TESTS_CHECK(problem.addAdditionalConvergenceCriterion(ctx, criterion));
     const auto output = problem.solve(ctx, 0, 1);
+    // the criterion is never satisfied, so the convergence is prevented
+    // until the maximum number of iterations is reached
     TFEL_TESTS_CHECK(!output.status);
-    // the resolution stops at the first check
-    TFEL_TESTS_CHECK(output.iterations == 0);
-    // the error registered by the criterion itself is propagated and the
-    // safety net registered by the solver is also present
+    TFEL_TESTS_CHECK(output.iterations == max_iter);
+    // the error registered by the criterion itself is propagated
     const auto msg = ctx.getErrorMessage(false);
     TFEL_TESTS_CHECK(msg.find("failing criterion") != std::string::npos);
-    TFEL_TESTS_CHECK(
-        msg.find("failed to check an additional convergence criterion") !=
-        std::string::npos);
   }  // end of testFailingCriterion
 
   /*!

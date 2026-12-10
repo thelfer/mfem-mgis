@@ -230,13 +230,13 @@ namespace mfem_mgis {
   }  // end of ElementaryResidualConvergenceCriterion::isSatisfiedImpl
 
   bool ElementaryResidualConvergenceCriterion::isSatisfied(
-      Context& ctx, const mfem::Vector& r) const noexcept {
+      Context& ctx, const CheckArguments& s) const noexcept {
 #ifdef MFEM_USE_MPI
     if (this->is_parallel) {
-      return this->isSatisfiedImpl(ctx, r, *(this->parallel_problem));
+      return this->isSatisfiedImpl(ctx, s.r, *(this->parallel_problem));
     }
 #endif /* MFEM_USE_MPI */
-    return this->isSatisfiedImpl(ctx, r, *(this->sequential_problem));
+    return this->isSatisfiedImpl(ctx, s.r, *(this->sequential_problem));
   }  // end of ElementaryResidualConvergenceCriterion::isSatisfied
 
   ElementaryResidualConvergenceCriterion::

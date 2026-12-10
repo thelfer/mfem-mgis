@@ -169,7 +169,7 @@ namespace mfem_mgis {
 
   bool NonLinearEvolutionProblem::addAdditionalConvergenceCriterion(
       Context& ctx,
-      std::shared_ptr<AbstractAdditionalConvergenceCriterion> criterion)
+      std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
       noexcept {
     return this->pimpl->addAdditionalConvergenceCriterion(ctx,
                                                           std::move(criterion));

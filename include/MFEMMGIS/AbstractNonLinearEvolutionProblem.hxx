@@ -16,7 +16,6 @@
 #include <optional>
 #include <functional>
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/NonLinearSolvers/AbstractAdditionalConvergenceCriterion.hxx"
 #include "MFEMMGIS/TimeStepStage.hxx"
 #include "MFEMMGIS/LinearSolverHandler.hxx"
 #include "MFEMMGIS/NonLinearResolutionOutput.hxx"
@@ -31,6 +30,7 @@ namespace mfem_mgis {
   struct AbstractBehaviourIntegrator;
   struct Material;
   struct AbstractBoundaryCondition;
+  struct AbstractNonLinearSolverConvergenceCriterion;
   enum struct IntegrationType;
 
   /*!
@@ -270,8 +270,9 @@ namespace mfem_mgis {
      * \brief register an additional convergence criterion
      *
      * The registered criteria are checked at each iteration of the non
-     * linear solver and can prevent its convergence, see
-     * `AbstractAdditionalConvergenceCriterion`.
+     * linear solver, in addition to the criterion configured through the
+     * `ConvergenceCriterion` parameter, and can prevent its convergence,
+     * see `AbstractNonLinearSolverConvergenceCriterion`.
      *
      * \param[in, out] ctx: execution context
      * \param[in] criterion: additional convergence criterion
@@ -284,7 +285,7 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual bool addAdditionalConvergenceCriterion(
         Context& ctx,
-        std::shared_ptr<AbstractAdditionalConvergenceCriterion> criterion)
+        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
         noexcept = 0;
     /*!
      * \brief set the linear solver

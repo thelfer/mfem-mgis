@@ -439,7 +439,7 @@ namespace mfem_mgis {
 
   bool NonLinearEvolutionProblemImplementationBase::addAdditionalConvergenceCriterion(
       Context& ctx,
-      std::shared_ptr<AbstractAdditionalConvergenceCriterion> criterion)
+      std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
       noexcept {
 #ifdef MFEM_USE_PETSC
     if (usePETSc()) {

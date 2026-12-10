@@ -193,7 +193,7 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool addAdditionalConvergenceCriterion(
         Context& ctx,
-        std::shared_ptr<AbstractAdditionalConvergenceCriterion> criterion)
+        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
         noexcept override;
     [[nodiscard]] PredictionPolicy getPredictionPolicy()
         const noexcept override;

@@ -10,11 +10,10 @@
 
 #include <functional>
 #include <memory>
-#include <optional>
 #include <vector>
 #include "mfem/linalg/solvers.hpp"
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/NonLinearSolvers/AbstractAdditionalConvergenceCriterion.hxx"
+#include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolverConvergenceCriterion.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 
 namespace mfem_mgis {
@@ -67,35 +66,36 @@ namespace mfem_mgis {
      * \brief register an additional convergence criterion
      *
      * The registered criteria are checked at each iteration of the non
-     * linear solver and can prevent its convergence, see
-     * `AbstractAdditionalConvergenceCriterion`.
+     * linear solver, in addition to the criterion configured through the
+     * `ConvergenceCriterion` parameter, and can prevent its convergence,
+     * see `AbstractNonLinearSolverConvergenceCriterion`.
      *
      * \param[in] criterion: additional convergence criterion
      */
     virtual void addAdditionalConvergenceCriterion(
-        std::shared_ptr<AbstractAdditionalConvergenceCriterion> criterion)
+        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
         noexcept = 0;
     /*!
      * \brief check the registered additional convergence criteria
      *
      * \param[in, out] ctx: execution context
+     * \param[in] base_converged: convergence state provided by the criterion
+     * configured through the `ConvergenceCriterion` parameter, or by the
+     * default convergence check
      * \param[in] s: parameters passed to the
-     * `AbstractAdditionalConvergenceCriterion::isSatisfied` method
-     * \return on success, the conjunction of the base convergence state
-     * (`CheckArguments::converged`) and the results of all the registered
-     * additional convergence criteria. On failure, `std::nullopt` is
-     * returned: the non-linear solver then stops iterating and reports
-     * non-convergence, and an error message is registered in `ctx`.
+     * `AbstractNonLinearSolverConvergenceCriterion::isSatisfied` method
+     * \return the conjunction of `base_converged` and the results of all
+     * the registered additional convergence criteria
      *
      * \note in parallel, the combination of the results is synchronized over
      * the communicator of the finite element space of the problem, so that
      * the same convergence state is returned on all processes, since the
      * solver decides from it whether to iterate again.
      */
-    virtual std::optional<bool>
+    [[nodiscard]] virtual bool
     processAdditionalConvergenceCriterionIsSatisfied(
-        Context& ctx,
-        const AbstractAdditionalConvergenceCriterion::CheckArguments& s)
+        Context& ctx, const bool base_converged,
+        const AbstractNonLinearSolverConvergenceCriterion::CheckArguments& s)
         const noexcept = 0;
     /*!
      * \brief call the `afterPrediction` method of the registered criteria

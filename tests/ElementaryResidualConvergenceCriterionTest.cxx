@@ -25,6 +25,20 @@
 //! \brief parameters of the test
 static mfem_mgis::unit_tests::TestParameters params;
 
+namespace {
+
+  //! \brief build the arguments passed to `isSatisfied`
+  mfem_mgis::AbstractNonLinearSolverConvergenceCriterion::CheckArguments
+  make_check_arguments(const mfem::Vector& r, const mfem::Vector& u) {
+    return {.r = r,
+            .reference_residual_norm = 1.,
+            .iter = 0,
+            .max_iter = 0,
+            .u = u};
+  }
+
+}  // end of anonymous namespace
+
 //! \brief reference thermodynamic force amplitude used in the tests
 static constexpr mfem_mgis::real reference_amplitude = 150e6;
 
@@ -145,7 +159,9 @@ struct ElementaryResidualConvergenceCriterionTest final
     auto& fespace = problem.getFiniteElementSpace();
     auto r = mfem::Vector(fespace.GetTrueVSize());
     r = 0.;
-    TFEL_TESTS_CHECK(criterion.isSatisfied(lctx, r));
+    auto u = mfem::Vector(fespace.GetTrueVSize());
+    u = 0.;
+    TFEL_TESTS_CHECK(criterion.isSatisfied(lctx, make_check_arguments(r, u)));
   }  // end of test2
 
   /*!
@@ -166,7 +182,9 @@ struct ElementaryResidualConvergenceCriterionTest final
     for (auto i = 0; i != r.Size(); ++i) {
       r[i] = 1.;
     }
-    TFEL_TESTS_CHECK(!criterion.isSatisfied(lctx, r));
+    auto u = mfem::Vector(fespace.GetTrueVSize());
+    u = 0.;
+    TFEL_TESTS_CHECK(!criterion.isSatisfied(lctx, make_check_arguments(r, u)));
   }  // end of test3
 
   /*!
@@ -187,7 +205,9 @@ struct ElementaryResidualConvergenceCriterionTest final
     for (auto i = 0; i != r.Size(); ++i) {
       r[i] = 1.;
     }
-    TFEL_TESTS_CHECK(criterion.isSatisfied(lctx, r));
+    auto u = mfem::Vector(fespace.GetTrueVSize());
+    u = 0.;
+    TFEL_TESTS_CHECK(criterion.isSatisfied(lctx, make_check_arguments(r, u)));
   }  // end of test4
 
   /*!
@@ -208,7 +228,9 @@ struct ElementaryResidualConvergenceCriterionTest final
     for (auto i = 0; i != r.Size(); ++i) {
       r[i] = 1.;
     }
-    TFEL_TESTS_CHECK(criterion.isSatisfied(lctx, r));
+    auto u = mfem::Vector(fespace.GetTrueVSize());
+    u = 0.;
+    TFEL_TESTS_CHECK(criterion.isSatisfied(lctx, make_check_arguments(r, u)));
     // the global reference residual norm is never set by the criterion
     TFEL_TESTS_CHECK(!isValid(criterion.getGlobalResidualReferenceNorm()));
   }  // end of test5
@@ -240,7 +262,10 @@ struct ElementaryResidualConvergenceCriterionTest final
       auto& fespace = impl.getFiniteElementSpace();
       auto r = mfem::Vector(fespace.GetTrueVSize());
       r = 0.;
-      TFEL_TESTS_CHECK(!criterion.isSatisfied(lctx, r));
+      auto u = mfem::Vector(fespace.GetTrueVSize());
+      u = 0.;
+      TFEL_TESTS_CHECK(
+          !criterion.isSatisfied(lctx, make_check_arguments(r, u)));
     };
 #ifdef MFEM_USE_MPI
     if (params.parallel == 1) {
@@ -297,7 +322,9 @@ struct ElementaryResidualConvergenceCriterionTest final
       auto& fespace = impl.getFiniteElementSpace();
       auto r = mfem::Vector(fespace.GetTrueVSize());
       r = 0.;
-      TFEL_TESTS_CHECK(criterion.isSatisfied(lctx, r));
+      auto u = mfem::Vector(fespace.GetTrueVSize());
+      u = 0.;
+      TFEL_TESTS_CHECK(criterion.isSatisfied(lctx, make_check_arguments(r, u)));
     };
 #ifdef MFEM_USE_MPI
     if (params.parallel == 1) {
