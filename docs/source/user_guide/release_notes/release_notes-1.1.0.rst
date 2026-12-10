@@ -655,7 +655,7 @@ its parameters, which builds the constraint with the
    problem.addConstraint(
        ctx, "ImposedNormalDisplacement",
        mfem_mgis::Parameters{
-           {"BoundaryAttributes", mfem_mgis::list{1, 4}}}) |
+           {"Boundaries", mfem_mgis::list{1, 4}}}) |
        or_die;
 
 The constrained degrees of freedom must not be handled by

@@ -160,15 +160,17 @@ its parameters. The following snippet is equivalent to the snippet above:
    problem.addConstraint(
        ctx, "ImposedNormalDisplacement",
        mfem_mgis::Parameters{
-           {"BoundaryAttributes", mfem_mgis::list{1, 4}}}) |
+           {"Boundaries", mfem_mgis::list{1, 4}}}) |
        or_die;
 
 The parameters accepted by the ``ImposedNormalDisplacement`` constraint are
 the following:
 
-- ``BoundaryAttributes``: identifiers of the boundaries on which the normal
-  displacement is constrained. A single identifier or a list of identifiers
-  is accepted;
+- ``Boundary`` or ``Boundaries``: identifiers or names of the boundaries on
+  which the normal displacement is constrained. Integers are interpreted as
+  boundary identifiers and strings as regular expressions selecting
+  boundaries by names, as for the other objects built from parameters; both
+  parameters are mutually exclusive;
 - ``NormalDisplacement``: function returning the imposed normal displacement
   at the end of the time step, see `An evolving constraint value`. The normal
   displacement is zero if this parameter is absent.

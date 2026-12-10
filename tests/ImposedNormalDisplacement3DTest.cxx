@@ -97,16 +97,16 @@ int main(int argc, char** argv) {
     //   free. Together with the top face constraint, these constraints
     //   remove all the rigid body modes, which makes the problem well
     //   posed
-    problem.addConstraint(ctx, "ImposedNormalDisplacement",
-                          mfem_mgis::Parameters{{"BoundaryAttributes",
-                                                 mfem_mgis::list{1, 3, 4}}}) |
+    problem.addConstraint(
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 3, 4}}}) |
         or_die;
     // - an evolving normal displacement is imposed on the top face
     //   (attribute 2). The normal of the top face points upward, hence the
     //   imposed normal displacement is positive upward
     problem.addConstraint(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"BoundaryAttributes", mfem_mgis::list{2}},
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{2}},
                               {"NormalDisplacement",
                                [g_final](const mfem_mgis::real t) noexcept {
                                  return g_final * t;

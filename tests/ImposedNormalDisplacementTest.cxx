@@ -107,7 +107,7 @@ namespace {
     // the tangential displacement is free, as in MFEM Example 28
     problem.addConstraint(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"BoundaryAttributes", mfem_mgis::list{1, 4}}}) |
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}}}) |
         or_die;
     // set the linear solver. The UMFPack direct solver is used in sequential
     // computations and MUMPS in parallel computations, so that the linear
@@ -252,8 +252,7 @@ int main(int argc, char** argv) {
     auto check_constraint =
         mfem_mgis::ConstraintFactory::get().generate(
             ctx, "ImposedNormalDisplacement", fed,
-            mfem_mgis::Parameters{
-                {"BoundaryAttributes", mfem_mgis::list{1, 4}}}) |
+            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}}}) |
         or_die;
     if (parameters.parallel != 0) {
 #ifdef MFEM_USE_MPI

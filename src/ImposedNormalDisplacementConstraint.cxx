@@ -365,50 +365,38 @@ namespace mfem_mgis {
     }  // end of checkTrueOutwardBoundariesDispatch
 
     /*!
-     * \brief extract the `BoundaryAttributes` parameter
+     * \brief extract the identifiers of the constrained boundaries from the
+     * parameters of the constraint
      * \param[in] may_throw: dummy attribute to indicate that this function
      * may throw an exception
+     * \param[in] fed: finite element discretization
      * \param[in] params: parameters of the constraint
      * \return the identifiers of the constrained boundaries
-     * \throws std::runtime_error if the parameter is missing or invalid
+     * \throws std::runtime_error if no boundary is selected or if the
+     * parameters are invalid
      */
-    std::vector<size_type> getBoundaryAttributes(attributes::Throwing may_throw,
-                                                 const Parameters& params) {
-      checkParameters(
-          may_throw, params,
-          std::vector<std::string>{"BoundaryAttributes", "NormalDisplacement"});
-      if (!contains(params, "BoundaryAttributes")) {
+    std::vector<size_type> getBoundaryIdentifiers(
+        attributes::Throwing may_throw,
+        const FiniteElementDiscretization& fed,
+        const Parameters& params) {
+      checkParameters(may_throw, params,
+                      std::vector<std::string>{"Boundary", "Boundaries",
+                                               "NormalDisplacement"});
+      if (contains(params, "Boundary") && contains(params, "Boundaries")) {
         raise(
-            "ImposedNormalDisplacementConstraint: missing "
-            "BoundaryAttributes parameter");
+            "ImposedNormalDisplacementConstraint: both Boundary and "
+            "Boundaries parameters specified");
       }
-      const auto& p = get(may_throw, params, "BoundaryAttributes");
-      auto atts = std::vector<size_type>{};
-      if (is<int>(p)) {
-        atts.push_back(get<int>(may_throw, p));
-      } else if (is<std::vector<Parameter>>(p)) {
-        for (const auto& v : get<std::vector<Parameter>>(may_throw, p)) {
-          if (!is<int>(v)) {
-            raise(
-                "ImposedNormalDisplacementConstraint: invalid "
-                "BoundaryAttributes parameter: one of the elements is not "
-                "an integer");
-          }
-          const auto att = get<int>(may_throw, v);
-          if (att < 0) {
-            raise(
-                "ImposedNormalDisplacementConstraint: invalid "
-                "BoundaryAttributes parameter: negative boundary attribute");
-          }
-          atts.push_back(att);
-        }
-      } else {
+      if (!contains(params, "Boundary") && !contains(params, "Boundaries")) {
         raise(
-            "ImposedNormalDisplacementConstraint: invalid "
-            "BoundaryAttributes parameter");
+            "ImposedNormalDisplacementConstraint: no parameter named "
+            "Boundary nor Boundaries given");
       }
-      return atts;
-    }  // end of getBoundaryAttributes
+      const auto& p = contains(params, "Boundary")
+                          ? get(may_throw, params, "Boundary")
+                          : get(may_throw, params, "Boundaries");
+      return getBoundariesIdentifiers(may_throw, fed, p);
+    }  // end of getBoundaryIdentifiers
 
   }  // end of anonymous namespace
 
@@ -455,7 +443,7 @@ namespace mfem_mgis {
   ImposedNormalDisplacementConstraint::ImposedNormalDisplacementConstraint(
       const FiniteElementDiscretization& fed, const Parameters& params)
       : ImposedNormalDisplacementConstraint(
-            fed, getBoundaryAttributes(may_throw, params)) {
+            fed, getBoundaryIdentifiers(may_throw, fed, params)) {
     if (contains(params, "NormalDisplacement")) {
       this->normal_displacement = get<std::function<real(const real)>>(
           may_throw, params, "NormalDisplacement");

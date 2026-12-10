@@ -89,18 +89,20 @@ namespace mfem_mgis {
      * \param[in] fed: finite element discretization
      * \param[in] params: parameters of the constraint. The following
      * parameters are accepted:
-     * - `BoundaryAttributes`: identifiers of the boundaries on which the
-     * normal displacement is constrained. A single identifier or a list of
-     * identifiers is accepted;
+     * - `Boundary` or `Boundaries`: identifiers or names of the boundaries
+     * on which the normal displacement is constrained. Integers are
+     * interpreted as boundary identifiers and strings as regular
+     * expressions selecting boundaries by names. Both parameters are
+     * mutually exclusive;
      * - `NormalDisplacement`: function returning the imposed normal
      * displacement at the end of the time step, see the constructor imposing
      * an evolving normal displacement. The normal displacement is zero if
      * this parameter is absent.
-     * \warning an exception is thrown if `BoundaryAttributes` is missing,
-     * empty or if one of the identifiers does not correspond to any boundary
-     * element of the mesh. The warnings associated with the constructor
-     * imposing an evolving normal displacement also apply when
-     * `NormalDisplacement` is present.
+     * \warning an exception is thrown if no boundary is selected or if one
+     * of the selected boundaries does not correspond to any boundary element
+     * of the mesh. The warnings associated with the constructor imposing an
+     * evolving normal displacement also apply when `NormalDisplacement` is
+     * present.
      * \see ConstraintFactory
      */
     ImposedNormalDisplacementConstraint(const FiniteElementDiscretization& fed,

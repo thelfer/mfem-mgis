@@ -91,14 +91,14 @@ int main(int argc, char** argv) {
     //   share degrees of freedom
     problem.addConstraint(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"BoundaryAttributes", mfem_mgis::list{1, 4}}}) |
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}}}) |
         or_die;
     // - an evolving normal displacement is imposed on the top boundary
     //   (attribute 3). The normal of the top boundary points upward, hence
     //   the imposed normal displacement is positive upward
     problem.addConstraint(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"BoundaryAttributes", mfem_mgis::list{3}},
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}},
                               {"NormalDisplacement",
                                [g_final](const mfem_mgis::real t) noexcept {
                                  return g_final * t;

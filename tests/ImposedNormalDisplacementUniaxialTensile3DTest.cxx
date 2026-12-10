@@ -101,9 +101,9 @@ int main(int argc, char** argv) {
     //   constraints do not share degrees of freedom. The nodes shared by
     //   several of the constrained faces belong to a single block of
     //   constraints with several rows.
-    problem.addConstraint(ctx, "ImposedNormalDisplacement",
-                          mfem_mgis::Parameters{{"BoundaryAttributes",
-                                                 mfem_mgis::list{1, 2, 3}}}) |
+    problem.addConstraint(
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2, 3}}}) |
         or_die;
     // - an evolving normal displacement is imposed on the right face
     //   (attribute 4). The normal of the right face points in the positive x
@@ -111,7 +111,7 @@ int main(int argc, char** argv) {
     //   positive x direction
     problem.addConstraint(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"BoundaryAttributes", mfem_mgis::list{4}},
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4}},
                               {"NormalDisplacement", axial_displacement}}) |
         or_die;
     // set the linear solver

@@ -104,7 +104,7 @@ int main(int argc, char** argv) {
     //   single block of constraints with two rows.
     problem.addConstraint(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"BoundaryAttributes", mfem_mgis::list{1, 2}}}) |
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
         or_die;
     // - an evolving normal displacement is imposed on the right boundary
     //   (attribute 3). The normal of the right boundary points in the positive
@@ -112,7 +112,7 @@ int main(int argc, char** argv) {
     //   positive x direction
     problem.addConstraint(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"BoundaryAttributes", mfem_mgis::list{3}},
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}},
                               {"NormalDisplacement", axial_displacement}}) |
         or_die;
     // set the linear solver
