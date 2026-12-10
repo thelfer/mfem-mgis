@@ -56,6 +56,13 @@ namespace mfem_mgis {
          * `std::nullopt` is returned: the non-linear solver then stops iterating and
          * reports non-convergence. Implementations shall register an explicit error
          * message in `ctx` before returning `std::nullopt`.
+         *
+         * \note in parallel, the returned value must be the same on all processes,
+         * since the non-linear solver decides from it whether to iterate again.
+         * As a safety net, the combination of the results of all the registered
+         * criteria is synchronized over the communicator of the finite element
+         * space of the problem, but the side effects of the criteria (e.g. the
+         * manipulation of the problem parameters) are not synchronized.
          */
         [[nodiscard]] virtual std::optional<bool> check(Context&, const CheckArguments&) noexcept = 0;
         virtual ~AbstractAdditionalConvergenceCriterion() = default;

@@ -73,6 +73,11 @@ namespace mfem_mgis {
      * additional convergence criteria. On failure, `std::nullopt` is returned:
      * the non-linear solver then stops iterating and reports non-convergence,
      * and an error message is registered in `ctx`.
+     *
+     * \note in parallel, the combination of the results is synchronized over
+     * the communicator of the finite element space of the problem, so that
+     * the same convergence state is returned on all processes, since the
+     * solver decides from it whether to iterate again.
      */
     virtual std::optional<bool> processAdditionalConvergenceCriterionCheck(Context&, const AbstractAdditionalConvergenceCriterion::CheckArguments&) const = 0; 
     /*!

@@ -12,6 +12,7 @@
 #include "MGIS/Raise.hxx"
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
+#include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/IntegrationType.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
@@ -39,6 +40,7 @@ namespace mfem_mgis {
     this->height = p.Height();
     this->width = p.Width();
     this->iterative_mode = true;
+    this->comm = p.getFiniteElementSpace().GetComm();
     this->addNewUnknownsEstimateActions([&p](const mfem::Vector &u) {
       return p.integrate(
           u, IntegrationType::INTEGRATION_CONSISTENT_TANGENT_OPERATOR, {});
@@ -237,6 +239,7 @@ namespace mfem_mgis {
         ? this->ctx_ptr->startNewProfiling("NS::processAdditionalConvergenceCriterionCheck", this->ctx_ptr->isProfilingEnabled())
         : mgis::ProfilingSection{};
     bool cv = s.converged;
+    bool failure = false;
     // a->check must be called (for each element of the list, in case it manipulates some values as a side effect)
       for (auto& a : this->acc_actions) {
           std::optional<bool> result = a->check(ctx,s);
@@ -246,13 +249,31 @@ namespace mfem_mgis {
             // `AbstractAdditionalConvergenceCriterion::check`): the solver
             // stops iterating and reports non-convergence. An error message is
             // registered here as a safety net, in case the implementation
-            // forgot to register a more explicit one.
+            // forgot to register a more explicit one. The remaining criteria
+            // are still called, since they may manipulate some values as a
+            // side effect.
             std::ignore = ctx.registerErrorMessage(
                 "failed to check an additional convergence criterion");
-            return {};
+            failure = true;
+          } else {
+            cv = cv && *result; 
           }
-          cv = cv && *result; 
       }
+#ifdef MFEM_USE_MPI
+    if (!this->acc_actions.empty() && (this->comm != MPI_COMM_NULL)) {
+      // the convergence state must be the same on all processes, since the
+      // solver decides from it whether to iterate again (see the contract of
+      // `AbstractAdditionalConvergenceCriterion::check`). The results are
+      // therefore synchronized: the check fails as soon as one process fails
+      // to evaluate one criterion (obtained by reducing the negation with a
+      // logical AND), and convergence requires that all processes agree
+      failure = !isTrueOnAllProcesses(this->comm, !failure);
+      cv = isTrueOnAllProcesses(this->comm, cv);
+    }
+#endif /* MFEM_USE_MPI */
+    if (failure) {
+      return {};
+    }
     return cv;
   }  // end of processAdditionalConvergenceCriterionCheck
 

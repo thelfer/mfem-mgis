@@ -122,6 +122,18 @@ namespace mfem_mgis {
 
     void processAdditionalConvergenceCriterionHelper() override final;
 
+#ifdef MFEM_USE_MPI
+    /*!
+     * \brief MPI communicator of the finite element space of the non linear
+     * evolution problem
+     *
+     * \note it is used to synchronize the results of the additional
+     * convergence criteria, so that they are the same on all processes, see
+     * `processAdditionalConvergenceCriterionCheck`
+     */
+    MPI_Comm comm = MPI_COMM_NULL;
+#endif /* MFEM_USE_MPI */
+
     std::vector<std::shared_ptr<AbstractAdditionalConvergenceCriterion> > acc_actions;
     /*!
      * \brief information collected during the iterations
