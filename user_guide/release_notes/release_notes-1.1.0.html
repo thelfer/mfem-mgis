@@ -589,6 +589,26 @@ behaviour of the previous versions is kept: the iterations are pursued
 while the L2 norm of the residual exceeds the greater between the
 product of the relative tolerance by the norm of the reference
 residual and the absolute tolerance.</p>
+<p>Several convergence criteria can be set at the same time through the
+<code class="docutils literal notranslate"><span class="pre">ConvergenceCriteria</span></code> parameter, which accepts a list of criteria.
+The nonlinear solver converges when all of them are satisfied. This
+parameter is mutually exclusive with <code class="docutils literal notranslate"><span class="pre">ConvergenceCriterion</span></code> (see
+Issue 512):</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">setSolverParameters</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="p">{{</span><span class="s">"RelativeTolerance"</span><span class="p">,</span><span class="w"> </span><span class="mf">1e-12</span><span class="p">},</span>
+<span class="w">          </span><span class="p">{</span><span class="s">"AbsoluteTolerance"</span><span class="p">,</span><span class="w"> </span><span class="mf">0.</span><span class="p">},</span>
+<span class="w">          </span><span class="p">{</span><span class="s">"MaximumNumberOfIterations"</span><span class="p">,</span><span class="w"> </span><span class="mi">50</span><span class="p">},</span>
+<span class="w">          </span><span class="p">{</span><span class="s">"ConvergenceCriteria"</span><span class="p">,</span>
+<span class="w">           </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span>
+<span class="w">               </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{{</span><span class="s">"L2"</span><span class="p">,</span>
+<span class="w">                                </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{{</span><span class="s">"RelativeTolerance"</span><span class="p">,</span>
+<span class="w">                                                </span><span class="mf">1e-8</span><span class="p">}}}},</span>
+<span class="w">               </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{{</span><span class="s">"ElementaryResidual"</span><span class="p">,</span>
+<span class="w">                                </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{{</span><span class="s">"RelativeTolerance"</span><span class="p">,</span>
+<span class="w">                                                </span><span class="mf">1e-8</span><span class="p">}}}}}}}})</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
 <p>The following criteria are available:</p>
 <ul class="simple">
 <li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">L2ConvergenceCriterion</span></code>, which is registered as <code class="docutils literal notranslate"><span class="pre">L2</span></code>,
@@ -654,6 +674,8 @@ evaluated at the predicted state.</p>
 <section id="issues-fixed">
 <h2>Issues fixed<a class="headerlink" href="#issues-fixed" title="Link to this heading"></a></h2>
 <ul class="simple">
+<li><p>Issue 512: Allow to set several convergence criteria to a non linear
+solver</p></li>
 <li><p>Issue 505: Element-wise convergence criteria</p></li>
 <li><p>Issue 491: Simulation: the message of a failed time step describes
 its first sub-step</p></li>

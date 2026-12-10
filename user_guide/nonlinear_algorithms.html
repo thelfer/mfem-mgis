@@ -322,6 +322,32 @@ value.</p>
 <p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriterion</span></code> parameter must be a dictionary with
 a unique entry, whose key is the name of the criterion and whose value
 is a dictionary holding the parameters of the criterion.</p>
+<p>Several convergence criteria can be configured at the same time by
+passing the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriteria</span></code> parameter, which accepts a
+list of criteria. The nonlinear solver converges when all of them are
+satisfied:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">setSolverParameters</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="p">{{</span><span class="s">"VerbosityLevel"</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">},</span>
+<span class="w">          </span><span class="p">{</span><span class="s">"RelativeTolerance"</span><span class="p">,</span><span class="w"> </span><span class="mf">1e-12</span><span class="p">},</span>
+<span class="w">          </span><span class="p">{</span><span class="s">"AbsoluteTolerance"</span><span class="p">,</span><span class="w"> </span><span class="mf">0.</span><span class="p">},</span>
+<span class="w">          </span><span class="p">{</span><span class="s">"MaximumNumberOfIterations"</span><span class="p">,</span><span class="w"> </span><span class="mi">50</span><span class="p">},</span>
+<span class="w">          </span><span class="p">{</span><span class="s">"ConvergenceCriteria"</span><span class="p">,</span>
+<span class="w">           </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span>
+<span class="w">               </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{{</span><span class="s">"L2"</span><span class="p">,</span>
+<span class="w">                                </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{{</span><span class="s">"RelativeTolerance"</span><span class="p">,</span>
+<span class="w">                                                </span><span class="mf">1e-8</span><span class="p">}}}},</span>
+<span class="w">               </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{{</span><span class="s">"ElementaryResidual"</span><span class="p">,</span>
+<span class="w">                                </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{{</span><span class="s">"RelativeTolerance"</span><span class="p">,</span>
+<span class="w">                                                </span><span class="mf">1e-8</span><span class="p">}}}}}}}})</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+<p>Each entry of the list must be a dictionary with a unique entry, whose
+key is the name of the criterion and whose value is a dictionary
+holding the parameters of the criterion, as for the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriterion</span></code> parameter. The
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriteria</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriterion</span></code>
+parameters are mutually exclusive and the list shall not be empty.</p>
 <section id="available-criteria">
 <h3>Available criteria<a class="headerlink" href="#available-criteria" title="Link to this heading"></a></h3>
 <section id="l2-norm-of-the-residual-l2convergencecriterion">
@@ -337,7 +363,8 @@ inequality given above. It accepts the following parameters:</p>
 </ul>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>When the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriterion</span></code> parameter is not passed to
+<p>When neither the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriterion</span></code> nor the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriteria</span></code> parameter is passed to
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setSolverParameters</span></code>, the Newton algorithm performs the check
 of the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">L2ConvergenceCriterion</span></code> criterion using its
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">RelativeTolerance</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbsoluteTolerance</span></code>
@@ -430,8 +457,9 @@ iterations everywhere.</p>
 </section>
 <section id="additional-convergence-criteria">
 <h2>Additional convergence criteria<a class="headerlink" href="#additional-convergence-criteria" title="Link to this heading"></a></h2>
-<p>The convergence criteria configured through the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriterion</span></code>
-parameter only depend on the residual. Some use cases require a deeper
+<p>The convergence criteria configured through the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriterion</span></code> or <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriteria</span></code> parameters
+only depend on the residual. Some use cases require a deeper
 access to the state of the non linear solver, e.g. to manipulate the
 parameters of the problem until a target is achieved during the
 resolution. This is the purpose of the additional convergence criteria,
