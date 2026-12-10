@@ -985,30 +985,58 @@ if(MFEM_MGIS_HAVE_TFEL)
   # UniformNormalDisplacementTest executable: checks the uniform normal
   # displacement constraint, whose common value results from the solution of
   # the problem, against the analytical solution of the associated plane
-  # strain linear elasticity problem. Parallel computations are not supported
-  # for the moment, hence no MPI variant of this test.
+  # strain linear elasticity problem. In parallel computations, the dof
+  # numbering differs from the sequential one, hence the per-node comparison
+  # is skipped and the test only checks that the resolution converges and
+  # that the common normal displacement matches the analytical value.
   add_test_executable(UniformNormalDisplacementTest)
+  set(UniformNormalDisplacementTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/uniform2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
   add_test(NAME UniformNormalDisplacementTest
-           COMMAND ./UniformNormalDisplacementTest "--mesh"
-                   "${CMAKE_CURRENT_SOURCE_DIR}/uniform2d.msh" "--library"
-                   "$<TARGET_FILE:BehaviourTest>" "--behaviour"
-                   IsotropicLinearElasticity "--parallel" "0" "--linearsolver"
-                   "2")
+           COMMAND ./UniformNormalDisplacementTest
+                   ${UniformNormalDisplacementTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
   set_property(TEST UniformNormalDisplacementTest
                PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME UniformNormalDisplacementTestP
+             COMMAND mpirun -n 2 ./UniformNormalDisplacementTest
+                     ${UniformNormalDisplacementTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST UniformNormalDisplacementTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
 
   # UniformNormalDisplacement3DTest executable: three dimensional check of
-  # the uniform normal displacement constraint. Parallel computations are
-  # not supported for the moment, hence no MPI variant of this test.
+  # the uniform normal displacement constraint. In parallel computations, the
+  # per-node comparison is skipped, as for UniformNormalDisplacementTest.
   add_test_executable(UniformNormalDisplacement3DTest)
+  set(UniformNormalDisplacement3DTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/uniform3d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
   add_test(NAME UniformNormalDisplacement3DTest
-           COMMAND ./UniformNormalDisplacement3DTest "--mesh"
-                   "${CMAKE_CURRENT_SOURCE_DIR}/uniform3d.msh" "--library"
-                   "$<TARGET_FILE:BehaviourTest>" "--behaviour"
-                   IsotropicLinearElasticity "--parallel" "0" "--linearsolver"
-                   "2")
+           COMMAND ./UniformNormalDisplacement3DTest
+                   ${UniformNormalDisplacement3DTestParameters} "--parallel"
+                   "0" "--linearsolver" "2")
   set_property(TEST UniformNormalDisplacement3DTest
                PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME UniformNormalDisplacement3DTestP
+             COMMAND mpirun -n 2 ./UniformNormalDisplacement3DTest
+                     ${UniformNormalDisplacement3DTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST UniformNormalDisplacement3DTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
 
 endif(MFEM_MGIS_HAVE_TFEL)
 

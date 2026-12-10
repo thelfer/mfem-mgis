@@ -61,9 +61,13 @@ namespace mfem_mgis {
    *
    * \warning the sign of the recovered value `c` depends on the orientation
    * of the boundary elements, like for `ImposedNormalDisplacementConstraint`
-   * \warning parallel computations are not supported for the moment, since
-   * the single block of constraints spans all the constrained nodes of the
-   * boundaries, hence crosses the processor boundaries
+   * \note in parallel computations, the block of constraints is not
+   * processor-local, since it spans all the constrained nodes of the
+   * boundaries. The constraint therefore provides a coarse row, see
+   * `AbstractConstraint::getCoarseRow`, through which the
+   * `ConstrainedNewtonSolver` nonlinear solver ties together, with a coarse
+   * stage, the values taken by the normal displacement at the reference
+   * nodes of the different processes
    * \see ImposedNormalDisplacementConstraint
    */
   struct MFEM_MGIS_EXPORT UniformNormalDisplacementConstraint
@@ -124,6 +128,17 @@ namespace mfem_mgis {
      */
     [[nodiscard]] real getUniformNormalDisplacement(
         const mfem::Vector& u) const noexcept;
+    /*!
+     * \brief get the local row defining the coarse coupling of the constraint
+     * \return the normalized row of the reference node of the process
+     * \note in parallel computations, the constraint matrix is
+     * processor-local: its difference rows tie the local nodes to a local
+     * reference node. This row defines the normal displacement at the local
+     * reference node, which must take the same value on all the MPI
+     * processes. See `AbstractConstraint::getCoarseRow`.
+     */
+    [[nodiscard]] const mfem::SparseMatrix* getCoarseRow()
+        const noexcept override;
     //! \brief destructor
     ~UniformNormalDisplacementConstraint() override;
 

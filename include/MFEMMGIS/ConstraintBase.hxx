@@ -18,8 +18,9 @@ namespace mfem_mgis {
    *
    * This class provides the default implementations of the optional features
    * declared by `AbstractConstraint`: the constraint values are fixed, i.e.
-   * `updateConstraintValue` does nothing. Constraints whose value depends on
-   * the time shall override this method.
+   * `updateConstraintValue` does nothing, and the constraint has no coarse
+   * coupling, i.e. `getCoarseRow` returns `nullptr`. Constraints whose value
+   * depends on the time shall override `updateConstraintValue`.
    *
    * The constraint matrix, its row starts and its right-hand side remain pure
    * virtual: a concrete constraint shall provide them.
@@ -39,6 +40,14 @@ namespace mfem_mgis {
     [[nodiscard]] bool updateConstraintValue(Context& ctx,
                                              const real t) noexcept override {
       return true;
+    }
+    /*!
+     * \brief get the local row defining the coarse coupling of the constraint
+     * \return `nullptr`, the constraint having no coarse coupling
+     */
+    [[nodiscard]] const mfem::SparseMatrix* getCoarseRow()
+        const noexcept override {
+      return nullptr;
     }
     //! \brief destructor
     ~ConstraintBase() override;

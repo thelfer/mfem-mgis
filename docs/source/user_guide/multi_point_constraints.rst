@@ -217,11 +217,14 @@ by the loads and by the remaining boundary conditions. If nothing determines
 the common value, the reduced system is singular, like a Neumann problem
 with a non-balanced load.
 
-.. warning::
+.. note::
 
-   Parallel computations are not supported for the moment, since the single
-   block of constraints spans all the constrained nodes of the boundaries,
-   hence crosses the processor boundaries.
+   In parallel computations, the block of constraints is not processor-local,
+   since it spans all the constrained nodes of the boundaries. The constraint
+   therefore provides a coarse row through which the
+   :cxx:`ConstrainedNewtonSolver` nonlinear solver ties together, with a
+   coarse stage, the values taken by the normal displacement at the reference
+   nodes of the different processes.
 
 The following snippet imposes a uniform normal displacement on the boundary
 whose attribute is ``4``:
