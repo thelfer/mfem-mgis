@@ -42,6 +42,20 @@ Multi-point constraints
   is constrained on the bottom face and on the interior of the left and
   front faces. The solution is compared with the analytical solution of
   the associated linear elasticity problem.
+- `ImposedNormalDisplacementUniaxialTensile2DTest`: this test reproduces
+  a cyclic uniaxial tensile test on a unit square in the hypothesis of
+  plane strain, with all the boundary conditions imposed through
+  multi-point constraints. The axial displacement is imposed on the
+  right boundary, while the normal displacement is constrained on the
+  left and bottom boundaries. The solution is compared with the
+  analytical solution of the associated linear elasticity problem.
+- `ImposedNormalDisplacementUniaxialTensile3DTest`: this test reproduces
+  a cyclic uniaxial tensile test on a unit cube, with all the boundary
+  conditions imposed through multi-point constraints. The axial
+  displacement is imposed on the right face, while the normal
+  displacement is constrained on the left, front and bottom faces. The
+  solution is compared with the analytical solution of the associated
+  linear elasticity problem.
 
 Heat transfer
 =============

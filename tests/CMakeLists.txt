@@ -950,6 +950,38 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST ImposedNormalDisplacement3DTest
                PROPERTY DEPENDS BehaviourTest)
 
+  # ImposedNormalDisplacementUniaxialTensile2DTest executable: reproduces a
+  # cyclic uniaxial tensile test on a unit square in the hypothesis of plane
+  # strain, with all the boundary conditions imposed through multi-point
+  # constraints. The solution is compared with the analytical solution of the
+  # associated linear elasticity problem. Parallel computations are not
+  # supported for the moment, hence no MPI variant of this test.
+  add_test_executable(ImposedNormalDisplacementUniaxialTensile2DTest)
+  add_test(NAME ImposedNormalDisplacementUniaxialTensile2DTest
+           COMMAND ./ImposedNormalDisplacementUniaxialTensile2DTest "--mesh"
+                   "${CMAKE_CURRENT_SOURCE_DIR}/uniaxial2d.msh" "--library"
+                   "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+                   IsotropicLinearElasticity "--parallel" "0" "--linearsolver"
+                   "2")
+  set_property(TEST ImposedNormalDisplacementUniaxialTensile2DTest
+               PROPERTY DEPENDS BehaviourTest)
+
+  # ImposedNormalDisplacementUniaxialTensile3DTest executable: reproduces a
+  # cyclic uniaxial tensile test on a unit cube, with all the boundary
+  # conditions imposed through multi-point constraints. The solution is
+  # compared with the analytical solution of the associated linear elasticity
+  # problem. Parallel computations are not supported for the moment, hence no
+  # MPI variant of this test.
+  add_test_executable(ImposedNormalDisplacementUniaxialTensile3DTest)
+  add_test(NAME ImposedNormalDisplacementUniaxialTensile3DTest
+           COMMAND ./ImposedNormalDisplacementUniaxialTensile3DTest "--mesh"
+                   "${CMAKE_CURRENT_SOURCE_DIR}/uniaxial3d.msh" "--library"
+                   "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+                   IsotropicLinearElasticity "--parallel" "0" "--linearsolver"
+                   "2")
+  set_property(TEST ImposedNormalDisplacementUniaxialTensile3DTest
+               PROPERTY DEPENDS BehaviourTest)
+
 endif(MFEM_MGIS_HAVE_TFEL)
 
 # Install the example 1, based on UniaxialTensileTest
