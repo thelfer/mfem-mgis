@@ -24,8 +24,8 @@ namespace mfem_mgis {
    * \brief convergence criterion based on the element-wise norm of the
    * residual
    *
-   * At each nonlinear iteration, the residual $r$ is restricted to each
-   * element $e$ of the mesh owned by the current process and the criterion
+   * At each nonlinear iteration, the residual \f$r\f$ is restricted to each
+   * element \f$e\f$ of the mesh owned by the current process and the criterion
    * is satisfied when
    *
    * \f[
@@ -34,13 +34,13 @@ namespace mfem_mgis {
    * \eta_{\mathrm{abs}}\right)
    * \f]
    *
-   * where $\Vert r|_e \Vert_2$ is the Euclidean norm of the restriction of
-   * the residual to the degrees of freedom of the element $e$,
-   * $\eta_{\mathrm{rel}}$ and $\eta_{\mathrm{abs}}$ are respectively the
-   * relative and the absolute tolerances and $R_e$ is the reference
-   * residual associated with the element $e$.
+   * where \f$\Vert r|_e \Vert_2\f$ is the Euclidean norm of the restriction of
+   * the residual to the degrees of freedom of the element \f$e\f$,
+   * \f$\eta_{\mathrm{rel}}\f$ and \f$\eta_{\mathrm{abs}}\f$ are respectively
+   * the relative and the absolute tolerances and \f$R_e\f$ is the reference
+   * residual associated with the element \f$e\f$.
    *
-   * The reference residual $R_e$ is computed from the behaviour integrators
+   * The reference residual \f$R_e\f$ is computed from the behaviour integrators
    * of the mesh: for each thermodynamic force component a reference load
    * family is defined, where the component is equal to the reference
    * thermodynamic force amplitude of the behaviour integrator and the others
@@ -61,9 +61,9 @@ namespace mfem_mgis {
    *
    * \note the parameters that can be passed to the constructors are the
    * following ones:
-   * - `RelativeTolerance`: relative tolerance $\eta_{\mathrm{rel}}$, which
+   * - `RelativeTolerance`: relative tolerance \f$\eta_{\mathrm{rel}}\f$, which
    *   defaults to zero
-   * - `AbsoluteTolerance`: absolute tolerance $\eta_{\mathrm{abs}}$, which
+   * - `AbsoluteTolerance`: absolute tolerance \f$\eta_{\mathrm{abs}}\f$, which
    *   defaults to zero
    */
   struct MFEM_MGIS_EXPORT ElementaryResidualConvergenceCriterion
@@ -102,7 +102,7 @@ namespace mfem_mgis {
      * \return true
      */
     [[nodiscard]] bool setGlobalResidualReferenceNorm(
-        Context&, const real) noexcept override;
+        Context& ctx, const real v) noexcept override;
     //! \brief unset the global reference residual norm, does nothing
     void unsetGlobalResidualReferenceNorm() noexcept override;
     /*!
@@ -147,9 +147,9 @@ namespace mfem_mgis {
     bool isSatisfiedImpl(Context& ctx,
                          const mfem::Vector& r,
                          ProblemType& p) const noexcept;
-    //! \brief relative tolerance $\eta_{\mathrm{rel}}$
+    //! \brief relative tolerance \f$\eta_{\mathrm{rel}}\f$
     real relative_tolerance = real{};
-    //! \brief absolute tolerance $\eta_{\mathrm{abs}}$
+    //! \brief absolute tolerance \f$\eta_{\mathrm{abs}}\f$
     real absolute_tolerance = real{};
     /*!
      * \brief reference residual associated with the elements owned by the
