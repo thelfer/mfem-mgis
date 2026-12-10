@@ -49,6 +49,14 @@ namespace mfem_mgis {
      */
     NormalSlidingConstraint(const FiniteElementDiscretization& fed,
                             std::vector<size_type> boundary_attributes);
+    //! \brief deleted copy constructor
+    NormalSlidingConstraint(const NormalSlidingConstraint&) = delete;
+    //! \brief deleted copy assignment operator
+    NormalSlidingConstraint& operator=(const NormalSlidingConstraint&) = delete;
+    //! \brief move constructor
+    NormalSlidingConstraint(NormalSlidingConstraint&&) = default;
+    //! \brief move assignment operator
+    NormalSlidingConstraint& operator=(NormalSlidingConstraint&&) = default;
     const mfem::SparseMatrix& getConstraintMatrix() const noexcept override;
     const mfem::Array<int>& getRowStarts() const noexcept override;
     const mfem::Vector& getConstraintRHS() const noexcept override;
