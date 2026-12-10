@@ -141,7 +141,12 @@ attribute is ``3``:
 .. warning::
 
    The sign of the imposed normal displacement depends on the orientation
-   of the boundary elements, see the warning above.
+   of the boundary elements, see the warning above. A non-zero imposed
+   normal displacement requires the normal to be oriented outward, which
+   presupposes that the constrained boundary is a true boundary, i.e. that
+   each constrained boundary element belongs to a unique volume element.
+   Both requirements are checked when the constraint is created and an
+   error is reported if this is not the case.
 
 Lagrange multipliers
 --------------------

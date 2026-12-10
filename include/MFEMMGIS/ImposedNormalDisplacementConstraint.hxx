@@ -72,7 +72,11 @@ namespace mfem_mgis {
      * boundary elements, see the class documentation.
      * \warning an exception is thrown if `boundary_attributes` is empty or
      * if one of the identifiers does not correspond to any boundary element
-     * of the mesh
+     * of the mesh. A non-zero imposed normal displacement requires the
+     * normal to be oriented outward, which presupposes that the
+     * constrained boundary is a true boundary, i.e. that each constrained
+     * boundary element belongs to a unique volume element. An exception is
+     * also thrown if this is not the case.
      */
     ImposedNormalDisplacementConstraint(
         const FiniteElementDiscretization& fed,
