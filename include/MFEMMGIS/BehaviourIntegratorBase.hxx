@@ -286,9 +286,9 @@ namespace mfem_mgis {
      * \return true on success
      */
     [[nodiscard]] friend bool setReferenceThermodynamicForceAmplitudes(
-        Context&,
-        const std::optional<std::map<std::string, real>>&,
-        const std::unique_ptr<AbstractBehaviourIntegrator>&) noexcept;
+        Context& ctx,
+        const std::optional<std::map<std::string, real>>& amplitudes,
+        const std::unique_ptr<AbstractBehaviourIntegrator>& bi) noexcept;
     /*!
      * \brief reference thermodynamic force amplitudes
      *

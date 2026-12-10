@@ -29,12 +29,12 @@ namespace mfem_mgis {
    * \eta_{\mathrm{abs}}\right)
    * \f]
    *
-   * where $\Vert \cdot \Vert_2$ denotes the L2 norm of the residual,
-   * $\eta_{\mathrm{rel}}$ and $\eta_{\mathrm{abs}}$ are respectively the
-   * relative and the absolute tolerances and $r_0$ is the reference residual.
-   * The reference residual can be set with `setGlobalResidualReferenceNorm`. If
-   * it is not set, the norm of the residual computed at the first call to
-   * `isSatisfied` is used.
+   * where \f$\Vert \cdot \Vert_2\f$ denotes the L2 norm of the residual,
+   * \f$\eta_{\mathrm{rel}}\f$ and \f$\eta_{\mathrm{abs}}\f$ are respectively
+   * the relative and the absolute tolerances and \f$r_0\f$ is the reference
+   * residual. The reference residual can be set with
+   * `setGlobalResidualReferenceNorm`. If it is not set, the norm of the
+   * residual computed at the first call to `isSatisfied` is used.
    *
    * \note in parallel, the L2 norm of the residual is computed over the
    * communicator of the finite element space of the non linear evolution
@@ -43,9 +43,9 @@ namespace mfem_mgis {
    *
    * \note the parameters that can be passed to the constructors are the
    * following ones:
-   * - `RelativeTolerance`: relative tolerance $\eta_{\mathrm{rel}}$, which
+   * - `RelativeTolerance`: relative tolerance \f$\eta_{\mathrm{rel}}\f$, which
    *   defaults to zero
-   * - `AbsoluteTolerance`: absolute tolerance $\eta_{\mathrm{abs}}$, which
+   * - `AbsoluteTolerance`: absolute tolerance \f$\eta_{\mathrm{abs}}\f$, which
    *   defaults to zero
    */
   struct MFEM_MGIS_EXPORT L2ConvergenceCriterion
@@ -109,9 +109,9 @@ namespace mfem_mgis {
     ~L2ConvergenceCriterion() noexcept override;
 
    private:
-    //! \brief relative tolerance $\eta_{\mathrm{rel}}$
+    //! \brief relative tolerance \f$\eta_{\mathrm{rel}}\f$
     real relative_tolerance = real{};
-    //! \brief absolute tolerance $\eta_{\mathrm{abs}}$
+    //! \brief absolute tolerance \f$\eta_{\mathrm{abs}}\f$
     real absolute_tolerance = real{};
     /*!
      * \brief reference value for the norm of the residual
