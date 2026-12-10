@@ -36,7 +36,8 @@ namespace mfem_mgis {
         std::function<bool(const mfem::Vector &)> a) noexcept override final;
     //
     void addAdditionalConvergenceCriterion(
-        std::shared_ptr<AbstractAdditionalConvergenceCriterion> ) override final;
+        std::shared_ptr<AbstractAdditionalConvergenceCriterion> criterion)
+        noexcept override final;
     /*!
      * \brief set the solver parameters
      * \param[in, out] ctx: execution context
@@ -115,12 +116,16 @@ namespace mfem_mgis {
      */
     std::vector<std::function<bool(const mfem::Vector &)>> nue_actions;
 
-    std::optional<bool> processAdditionalConvergenceCriterionCheck(
-        Context&, const AbstractAdditionalConvergenceCriterion::CheckArguments&) const override final; 
+    std::optional<bool>
+    processAdditionalConvergenceCriterionIsSatisfied(
+        Context&, const AbstractAdditionalConvergenceCriterion::CheckArguments&)
+        const noexcept override final;
 
-    void processAdditionalConvergenceCriterionReset() override final;
+    void processAdditionalConvergenceCriterionAfterPrediction(
+        Context&) noexcept override final;
 
-    void processAdditionalConvergenceCriterionHelper() override final;
+    void processAdditionalConvergenceCriterionPrepareStep(
+        Context&) noexcept override final;
 
 #ifdef MFEM_USE_MPI
     /*!
@@ -129,12 +134,14 @@ namespace mfem_mgis {
      *
      * \note it is used to synchronize the results of the additional
      * convergence criteria, so that they are the same on all processes, see
-     * `processAdditionalConvergenceCriterionCheck`
+     * `processAdditionalConvergenceCriterionIsSatisfied`
      */
     MPI_Comm comm = MPI_COMM_NULL;
 #endif /* MFEM_USE_MPI */
 
-    std::vector<std::shared_ptr<AbstractAdditionalConvergenceCriterion> > acc_actions;
+    //! \brief additional convergence criteria registered on the solver
+    std::vector<std::shared_ptr<AbstractAdditionalConvergenceCriterion> >
+        additional_convergence_criteria;
     /*!
      * \brief information collected during the iterations
      * This vector is meant to be cleared at the beginning of the Mult method

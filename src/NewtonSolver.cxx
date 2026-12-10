@@ -135,7 +135,7 @@ namespace mfem_mgis {
     // when needed
     auto fallback_ctx = std::unique_ptr<Context>{};
     if (((this->convergence_criterion != nullptr) ||
-         (!this->acc_actions.empty())) &&
+         (!this->additional_convergence_criteria.empty())) &&
         (this->ctx_ptr == nullptr)) {
       fallback_ctx = std::make_unique<Context>();
     }
@@ -168,7 +168,7 @@ namespace mfem_mgis {
       //
       auto &additional_criterion_ctx =
           this->ctx_ptr != nullptr ? *(this->ctx_ptr) : *(fallback_ctx);
-      auto result = this->processAdditionalConvergenceCriterionCheck(
+      auto result = this->processAdditionalConvergenceCriterionIsSatisfied(
           additional_criterion_ctx,
           {.residual_norm = norm,
            .reference_residual_norm = *(this->global_residual_reference_norm),
@@ -179,10 +179,10 @@ namespace mfem_mgis {
       if (isInvalid(result)) {
         // at least one additional convergence criterion could not be
         // evaluated (see the contract of
-        // `AbstractAdditionalConvergenceCriterion::check`): stop iterating and
-        // report non-convergence. The error has been registered in the
-        // execution context by
-        // `processAdditionalConvergenceCriterionCheck`.
+        // `AbstractAdditionalConvergenceCriterion::isSatisfied`): stop
+        // iterating and report non-convergence. The error has been
+        // registered in the execution context by
+        // `processAdditionalConvergenceCriterionIsSatisfied`.
         this->converged = 0;
         break;
       }

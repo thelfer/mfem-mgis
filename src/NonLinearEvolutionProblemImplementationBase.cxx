@@ -360,7 +360,7 @@ namespace mfem_mgis {
     // the additional convergence criteria are only supported by the built-in
     // non linear solvers and are therefore skipped when PETSc is used
     if (!usePETSc()) {
-      this->getSolver().processAdditionalConvergenceCriterionHelper();
+      this->getSolver().processAdditionalConvergenceCriterionPrepareStep(ctx);
     }
     return isTrueOnAllProcesses(this->fe_discretization, success);
   }  // end of setup
@@ -463,9 +463,9 @@ namespace mfem_mgis {
     // see `setup`: the additional convergence criteria are skipped when
     // PETSc is used
     if (!usePETSc()) {
-      this->getSolver().processAdditionalConvergenceCriterionReset();
+      this->getSolver().processAdditionalConvergenceCriterionAfterPrediction(
+          ctx);
     }
-    
     auto fill_output = [&output](auto& s) {
       output.status = s.GetConverged();
       output.iterations = s.GetNumIterations();

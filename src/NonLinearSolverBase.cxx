@@ -227,46 +227,54 @@ namespace mfem_mgis {
     return true;
   }  // end of processNewUnknownsEstimate
 
-  void NonLinearSolverBase::addAdditionalConvergenceCriterion(std::shared_ptr<AbstractAdditionalConvergenceCriterion> cv_check) {
-    auto profiler = this->ctx_ptr != nullptr 
-        ? this->ctx_ptr->startNewProfiling("NS::addAdditionalConvergenceCriterion", this->ctx_ptr->isProfilingEnabled())
-        : mgis::ProfilingSection{};
-    this->acc_actions.push_back(std::move(cv_check));
-  } // end of addAdditionalConvergenceCriterion
+  void NonLinearSolverBase::addAdditionalConvergenceCriterion(
+      std::shared_ptr<AbstractAdditionalConvergenceCriterion> criterion)
+      noexcept {
+    this->additional_convergence_criteria.push_back(std::move(criterion));
+  }  // end of addAdditionalConvergenceCriterion
 
-  std::optional<bool> NonLinearSolverBase::processAdditionalConvergenceCriterionCheck(Context& ctx, const AbstractAdditionalConvergenceCriterion::CheckArguments& s) const  {
-    auto profiler = this->ctx_ptr != nullptr 
-        ? this->ctx_ptr->startNewProfiling("NS::processAdditionalConvergenceCriterionCheck", this->ctx_ptr->isProfilingEnabled())
-        : mgis::ProfilingSection{};
+  std::optional<bool>
+  NonLinearSolverBase::processAdditionalConvergenceCriterionIsSatisfied(
+      Context& ctx,
+      const AbstractAdditionalConvergenceCriterion::CheckArguments& s)
+      const noexcept {
+    auto profiler =
+        this->ctx_ptr != nullptr
+            ? this->ctx_ptr->startNewProfiling(
+                  "NS::processAdditionalConvergenceCriterionIsSatisfied",
+                  this->ctx_ptr->isProfilingEnabled())
+            : mgis::ProfilingSection{};
     bool cv = s.converged;
     bool failure = false;
-    // a->check must be called (for each element of the list, in case it manipulates some values as a side effect)
-      for (auto& a : this->acc_actions) {
-          std::optional<bool> result = a->check(ctx,s);
-          if (isInvalid(result)) {
-            // `std::nullopt` means that the criterion could not be evaluated
-            // (see the contract of
-            // `AbstractAdditionalConvergenceCriterion::check`): the solver
-            // stops iterating and reports non-convergence. An error message is
-            // registered here as a safety net, in case the implementation
-            // forgot to register a more explicit one. The remaining criteria
-            // are still called, since they may manipulate some values as a
-            // side effect.
-            std::ignore = ctx.registerErrorMessage(
-                "failed to check an additional convergence criterion");
-            failure = true;
-          } else {
-            cv = cv && *result; 
-          }
+    // isSatisfied must be called for each element of the list, in case it
+    // manipulates some values as a side effect
+    for (auto& criterion : this->additional_convergence_criteria) {
+      std::optional<bool> result = criterion->isSatisfied(ctx, s);
+      if (isInvalid(result)) {
+        // `std::nullopt` means that the criterion could not be evaluated
+        // (see the contract of
+        // `AbstractAdditionalConvergenceCriterion::isSatisfied`): the solver
+        // stops iterating and reports non-convergence. An error message is
+        // registered here as a safety net, in case the implementation forgot
+        // to register a more explicit one. The remaining criteria are still
+        // called, since they may manipulate some values as a side effect.
+        std::ignore = ctx.registerErrorMessage(
+            "failed to check an additional convergence criterion");
+        failure = true;
+      } else {
+        cv = cv && *result;
       }
+    }
 #ifdef MFEM_USE_MPI
-    if (!this->acc_actions.empty() && (this->comm != MPI_COMM_NULL)) {
+    if (!this->additional_convergence_criteria.empty() &&
+        (this->comm != MPI_COMM_NULL)) {
       // the convergence state must be the same on all processes, since the
       // solver decides from it whether to iterate again (see the contract of
-      // `AbstractAdditionalConvergenceCriterion::check`). The results are
-      // therefore synchronized: the check fails as soon as one process fails
-      // to evaluate one criterion (obtained by reducing the negation with a
-      // logical AND), and convergence requires that all processes agree
+      // `AbstractAdditionalConvergenceCriterion::isSatisfied`). The results
+      // are therefore synchronized: the check fails as soon as one process
+      // fails to evaluate one criterion (obtained by reducing the negation
+      // with a logical AND), and convergence requires that all processes
+      // agree
       failure = !isTrueOnAllProcesses(this->comm, !failure);
       cv = isTrueOnAllProcesses(this->comm, cv);
     }
@@ -275,25 +283,23 @@ namespace mfem_mgis {
       return {};
     }
     return cv;
-  }  // end of processAdditionalConvergenceCriterionCheck
+  }  // end of processAdditionalConvergenceCriterionIsSatisfied
 
-  void NonLinearSolverBase::processAdditionalConvergenceCriterionReset()  {
-    // auto profiler = this->ctx_ptr != nullptr 
-    //     ? this->ctx_ptr->startNewProfiling("NS::processAdditionalConvergenceCriterionReset", this->ctx_ptr->isProfilingEnabled())
-    //     : mgis::ProfilingSection{};
-    for (auto& a : this->acc_actions) {
-      a->reset();
+  void
+  NonLinearSolverBase::processAdditionalConvergenceCriterionAfterPrediction(
+      Context& ctx) noexcept {
+    for (auto& criterion : this->additional_convergence_criteria) {
+      criterion->afterPrediction(ctx);
     }
-  }  // end of processAdditionalConvergenceCriterionReset
-  
-  void NonLinearSolverBase::processAdditionalConvergenceCriterionHelper()  {
-    // auto profiler = this->ctx_ptr != nullptr 
-    //     ? this->ctx_ptr->startNewProfiling("NS::processAdditionalConvergenceCriterionHelper", this->ctx_ptr->isProfilingEnabled())
-    //     : mgis::ProfilingSection{};
-    for (auto& a : this->acc_actions) {
-      a->helper();
+  }  // end of processAdditionalConvergenceCriterionAfterPrediction
+
+  void NonLinearSolverBase::processAdditionalConvergenceCriterionPrepareStep(
+      Context& ctx) noexcept {
+    for (auto& criterion : this->additional_convergence_criteria) {
+      criterion->prepareStep(ctx);
     }
-  }  // end of processAdditionalConvergenceCriterionHelper
+  }  // end of processAdditionalConvergenceCriterionPrepareStep
+
   NonLinearSolverBase::~NonLinearSolverBase() = default;
 
 }  // end of namespace mfem_mgis

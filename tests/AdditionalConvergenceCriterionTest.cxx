@@ -36,22 +36,26 @@ namespace {
       : public mfem_mgis::AbstractAdditionalConvergenceCriterion {
     //! \brief minimum number of iterations
     const int min_iter;
-    //! \brief number of calls to `helper`
-    int n_helper = 0;
-    //! \brief number of calls to `reset`
-    int n_reset = 0;
-    //! \brief number of calls to `check`
-    int n_check = 0;
+    //! \brief number of calls to `prepareStep`
+    int n_prepare_step = 0;
+    //! \brief number of calls to `afterPrediction`
+    int n_after_prediction = 0;
+    //! \brief number of calls to `isSatisfied`
+    int n_is_satisfied = 0;
 
     explicit ForcingCriterion(const int n) noexcept : min_iter(n) {}
 
-    void helper() noexcept override { ++this->n_helper; }
+    void prepareStep(mfem_mgis::Context&) noexcept override {
+      ++this->n_prepare_step;
+    }
 
-    void reset() noexcept override { ++this->n_reset; }
+    void afterPrediction(mfem_mgis::Context&) noexcept override {
+      ++this->n_after_prediction;
+    }
 
-    [[nodiscard]] std::optional<bool> check(
+    [[nodiscard]] std::optional<bool> isSatisfied(
         mfem_mgis::Context&, const CheckArguments& s) noexcept override {
-      ++this->n_check;
+      ++this->n_is_satisfied;
       if (s.iter < this->min_iter) {
         return false;  // the convergence is refused
       }
@@ -64,11 +68,11 @@ namespace {
    */
   struct FailingCriterion final
       : public mfem_mgis::AbstractAdditionalConvergenceCriterion {
-    void helper() noexcept override {}
+    void prepareStep(mfem_mgis::Context&) noexcept override {}
 
-    void reset() noexcept override {}
+    void afterPrediction(mfem_mgis::Context&) noexcept override {}
 
-    [[nodiscard]] std::optional<bool> check(
+    [[nodiscard]] std::optional<bool> isSatisfied(
         mfem_mgis::Context& ctx, const CheckArguments&) noexcept override {
       std::ignore = ctx.registerErrorMessage("failing criterion");
       return std::nullopt;
@@ -78,17 +82,17 @@ namespace {
   /*!
    * \brief a criterion whose decision depends on the MPI rank: it returns
    * `true` on the main process and `false` elsewhere, thus violating the MPI
-   * consistency contract. The combination of the results being synchronized,
-   * the convergence state is the same on all processes and the convergence is
-   * prevented everywhere.
+   * consistency contract. As the combination of the results is
+   * synchronized, the convergence state is the same on all processes and
+   * the convergence is prevented everywhere.
    */
   struct DivergingCriterion final
       : public mfem_mgis::AbstractAdditionalConvergenceCriterion {
-    void helper() noexcept override {}
+    void prepareStep(mfem_mgis::Context&) noexcept override {}
 
-    void reset() noexcept override {}
+    void afterPrediction(mfem_mgis::Context&) noexcept override {}
 
-    [[nodiscard]] std::optional<bool> check(
+    [[nodiscard]] std::optional<bool> isSatisfied(
         mfem_mgis::Context&, const CheckArguments&) noexcept override {
 #ifdef MFEM_USE_MPI
       return mfem_mgis::getMPIRankForDefaultCommunicator() == 0;
@@ -163,7 +167,8 @@ struct AdditionalConvergenceCriterionTest final
   /*!
    * \brief a criterion can force the non linear solver to iterate: the
    * convergence is refused until the requested number of iterations is
-   * reached and the `helper` and `reset` hooks are called once
+   * reached and the `prepareStep` and `afterPrediction` hooks are called
+   * once
    */
   void testForcedIterations() {
     using namespace mfem_mgis;
@@ -195,11 +200,11 @@ struct AdditionalConvergenceCriterionTest final
     }
     TFEL_TESTS_CHECK(output.status);
     TFEL_TESTS_CHECK(output.iterations >= 3);
-    // the check is performed at each iteration, starting from the first one
-    TFEL_TESTS_CHECK(criterion->n_check >= 4);
-    // the helper and reset hooks are called once per resolution
-    TFEL_TESTS_CHECK(criterion->n_reset == 1);
-    TFEL_TESTS_CHECK(criterion->n_helper == 1);
+    // the criterion is checked at each iteration, starting from the first one
+    TFEL_TESTS_CHECK(criterion->n_is_satisfied >= 4);
+    // the prepareStep and afterPrediction hooks are called once per resolution
+    TFEL_TESTS_CHECK(criterion->n_after_prediction == 1);
+    TFEL_TESTS_CHECK(criterion->n_prepare_step == 1);
   }  // end of testForcedIterations
 
   /*!

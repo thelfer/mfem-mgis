@@ -8,6 +8,10 @@
 #ifndef LIB_MFEMMGIS_NONLINEARSOLVERS_ABSTRACTNONLINEARSOLVER_HXX
 #define LIB_MFEMMGIS_NONLINEARSOLVERS_ABSTRACTNONLINEARSOLVER_HXX
 
+#include <functional>
+#include <memory>
+#include <optional>
+#include <vector>
 #include "mfem/linalg/solvers.hpp"
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/NonLinearSolvers/AbstractAdditionalConvergenceCriterion.hxx"
@@ -60,38 +64,59 @@ namespace mfem_mgis {
     virtual void addNewUnknownsEstimateActions(
         std::function<bool(const mfem::Vector&)> a) noexcept = 0;
     /*!
-     * \brief add an additional function to be called after the non-linear solver converges. 
-     * \param[in] a: action
+     * \brief register an additional convergence criterion
+     *
+     * The registered criteria are checked at each iteration of the non
+     * linear solver and can prevent its convergence, see
+     * `AbstractAdditionalConvergenceCriterion`.
+     *
+     * \param[in] criterion: additional convergence criterion
      */
-    virtual void addAdditionalConvergenceCriterion(std::shared_ptr<AbstractAdditionalConvergenceCriterion> ) = 0; 
+    virtual void addAdditionalConvergenceCriterion(
+        std::shared_ptr<AbstractAdditionalConvergenceCriterion> criterion)
+        noexcept = 0;
     /*!
-     * \brief method called when the non-linear solver has converged 
-     * \param[in] ctx: execution context
-     * \param[in] s: parameters passed to the `nonlinear_solver::AbstractAdditionalConvergenceCriterion::check` function
+     * \brief check the registered additional convergence criteria
+     *
+     * \param[in, out] ctx: execution context
+     * \param[in] s: parameters passed to the
+     * `AbstractAdditionalConvergenceCriterion::isSatisfied` method
      * \return on success, the conjunction of the base convergence state
      * (`CheckArguments::converged`) and the results of all the registered
-     * additional convergence criteria. On failure, `std::nullopt` is returned:
-     * the non-linear solver then stops iterating and reports non-convergence,
-     * and an error message is registered in `ctx`.
+     * additional convergence criteria. On failure, `std::nullopt` is
+     * returned: the non-linear solver then stops iterating and reports
+     * non-convergence, and an error message is registered in `ctx`.
      *
      * \note in parallel, the combination of the results is synchronized over
      * the communicator of the finite element space of the problem, so that
      * the same convergence state is returned on all processes, since the
      * solver decides from it whether to iterate again.
      */
-    virtual std::optional<bool> processAdditionalConvergenceCriterionCheck(Context&, const AbstractAdditionalConvergenceCriterion::CheckArguments&) const = 0; 
+    virtual std::optional<bool>
+    processAdditionalConvergenceCriterionIsSatisfied(
+        Context& ctx,
+        const AbstractAdditionalConvergenceCriterion::CheckArguments& s)
+        const noexcept = 0;
     /*!
-     * \brief method called after the non-linear solver has computed a prediction, see `NonLinearEvolutionProblemImplementationBase::solve` 
+     * \brief call the `afterPrediction` method of the registered criteria
+     *
+     * \param[in, out] ctx: execution context
+     *
+     * \note called once the non-linear solver has computed a prediction,
+     * see `NonLinearEvolutionProblemImplementationBase::solve`
      */
-    virtual void processAdditionalConvergenceCriterionReset() = 0;
+    virtual void processAdditionalConvergenceCriterionAfterPrediction(
+        Context& ctx) noexcept = 0;
     /*!
-     * \brief method called when the non-linear solver is setting up, see `NonLinearEvolutionProblemImplementationBase::setup`
+     * \brief call the `prepareStep` method of the registered criteria
+     *
+     * \param[in, out] ctx: execution context
+     *
+     * \note called when the non-linear solver is setting up, see
+     * `NonLinearEvolutionProblemImplementationBase::setup`
      */
-    virtual void processAdditionalConvergenceCriterionHelper() = 0;
-    /*!
-     * \brief additional actions performed when checking the non-linear solver convergence, as well as the setup.
-     */
-    std::vector<std::shared_ptr<AbstractAdditionalConvergenceCriterion> > acc_actions;
+    virtual void processAdditionalConvergenceCriterionPrepareStep(
+        Context& ctx) noexcept = 0;
     /*!
      * \brief set the global reference value for the norm of the residual.
      * \param[in, out] ctx: execution context

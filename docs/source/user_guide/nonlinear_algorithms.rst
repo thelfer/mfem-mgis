@@ -359,16 +359,16 @@ additional convergence criteria, which are implemented by deriving from
 
 An additional convergence criterion may implement three hooks:
 
-- :cxx:`helper`, which is called by
+- :cxx:`prepareStep`, which is called by
   :cxx:`NonLinearEvolutionProblemImplementationBase::setup` and can be
   used to ensure that some parameters are set correctly for the
   prediction,
-- :cxx:`reset`, which is called by
+- :cxx:`afterPrediction`, which is called by
   :cxx:`NonLinearEvolutionProblemImplementationBase::solve` once the
   prediction has been computed and before the iterations start, and can
   be used to set the parameters to another value for the non linear
   solver iterations,
-- :cxx:`check`, which is called at each iteration of the non linear
+- :cxx:`isSatisfied`, which is called at each iteration of the non linear
   solver, see :cxx:`NewtonSolver::Mult`.
 
 A criterion is registered through :cxx:`getSolver`, using
@@ -379,7 +379,7 @@ A criterion is registered through :cxx:`getSolver`, using
    problem.getSolver().addAdditionalConvergenceCriterion(
        std::make_shared<MyCriterion>());
 
-The :cxx:`check` method receives a
+The :cxx:`isSatisfied` method receives a
 :cxx:`AbstractAdditionalConvergenceCriterion::CheckArguments` structure
 holding the current state of the non linear solver:
 
@@ -408,9 +408,9 @@ third iteration is reached:
 .. code-block:: c++
 
    struct MyCriterion : public mfem_mgis::AbstractAdditionalConvergenceCriterion {
-     void helper() noexcept override {}
-     void reset() noexcept override {}
-     [[nodiscard]] std::optional<bool> check(
+     void prepareStep(mfem_mgis::Context& ctx) noexcept override {}
+     void afterPrediction(mfem_mgis::Context& ctx) noexcept override {}
+     [[nodiscard]] std::optional<bool> isSatisfied(
          mfem_mgis::Context& ctx,
          const mfem_mgis::AbstractAdditionalConvergenceCriterion::CheckArguments& s)
          noexcept override {
@@ -431,8 +431,8 @@ third iteration is reached:
 
 .. note::
 
-   In parallel, the values returned by the :cxx:`check` methods must be
-   the same on all processes, since the non linear solver decides from
+   In parallel, the values returned by the :cxx:`isSatisfied` methods must
+   be the same on all processes, since the non linear solver decides from
    them whether to iterate again. As a safety net, the combination of
    the results of all the registered criteria is synchronized over the
    communicator of the finite element space of the problem: the
