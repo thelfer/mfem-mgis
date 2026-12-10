@@ -39,8 +39,6 @@ namespace mfem_mgis {
   NewtonSolver::NewtonSolver(NonLinearEvolutionProblemImplementation<false> &p)
       : NonLinearSolverBase(p) {}  // end of NewtonSolver
 
-  
-
   void NewtonSolver::Mult(const mfem::Vector &, mfem::Vector &x) const {
     auto profiler_mult =
         this->ctx_ptr != nullptr
@@ -235,7 +233,6 @@ namespace mfem_mgis {
           break;
         }
       }
-     
       updateResidual();
       previous_norms[0] = previous_norms[1];
       previous_norms[1] = norm;
