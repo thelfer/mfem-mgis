@@ -51,7 +51,10 @@ namespace mfem_mgis {
    * `AbstractBehaviourIntegrator::canComputeReferenceElementaryResidualNorm`.
    * The reference thermodynamic force amplitude is set with the
    * `ReferenceThermodynamicForceAmplitude` parameter of the behaviour
-   * integrators.
+   * integrators. Only the thermodynamic forces whose reference amplitude is
+   * provided contribute to the reference residual. The elements whose
+   * material has no behaviour integrator able to compute the reference
+   * elementary residual norm are not tested.
    *
    * \note in parallel, the residual is gathered over the communicator of the
    * finite element space of the non linear evolution problem passed to the
@@ -171,14 +174,17 @@ namespace mfem_mgis {
      * \brief reference residual associated with the elements owned by the
      * current process
      *
-     * \note this vector is indexed by the local element number. It is
-     * computed at the first call to `isSatisfied` and then cached, since
-     * the reference residuals do not depend on the residual. This member
-     * is mutable because `isSatisfied` is a const member function: filling
-     * the cache does not change the observable state of the criterion,
-     * which would return the same result without caching.
+     * \note this vector is indexed by the local element number. An empty
+     * optional means that the element is not tested, i.e. that the behaviour
+     * integrators of its material are not able to compute the reference
+     * elementary residual norm. It is computed at the first call to
+     * `isSatisfied` and then cached, since the reference residuals do not
+     * depend on the residual. This member is mutable because `isSatisfied`
+     * is a const member function: filling the cache does not change the
+     * observable state of the criterion, which would return the same result
+     * without caching.
      */
-    mutable std::vector<real> reference_residuals;
+    mutable std::vector<std::optional<real>> reference_residuals;
     //! \brief states whether the computation is parallel
     bool is_parallel = false;
 #ifdef MFEM_USE_MPI
