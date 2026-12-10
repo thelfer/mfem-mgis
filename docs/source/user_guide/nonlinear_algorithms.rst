@@ -501,6 +501,15 @@ through the ``NonLinearSolver`` parameter of the problem:
            ...}) |
        or_die;
 
+Like any other nonlinear solver of the library, this solver accepts the
+``VerbosityLevel``, ``RelativeTolerance``, ``AbsoluteTolerance`` and
+``MaximumNumberOfIterations`` parameters, as well as the
+``ConvergenceCriterion`` and ``ConvergenceCriteria`` parameters. These
+parameters can be passed as sub-parameters of the ``NonLinearSolver``
+parameter or set with the :cxx:`setSolverParameters` method of the problem.
+The tolerances parameterize the default L2 convergence criterion, which is
+evaluated on the residual projected onto the null space of the constraints.
+
 The constraints :math:`\mathbb{C}\,\mathbb{u} = \mathbb{d}` are enforced
 by elimination. The degrees of freedom are split into primary (free)
 degrees of freedom and secondary (slaved) degrees of freedom, one per

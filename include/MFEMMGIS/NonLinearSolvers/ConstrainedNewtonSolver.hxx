@@ -67,8 +67,9 @@ namespace mfem_mgis {
    * `ImposedNormalDisplacementConstraint`, where blocks are grouped per
    * boundary node.
    *
-   * \warning the right-hand side `d` of the constraints must be zero and
-   * must not depend on the solution
+   * \warning the right-hand side `d` of the constraints may depend on the
+   * time at the end of the time step, through the `updateConstraintValue`
+   * method, but must not depend on the solution
    * \warning the constrained degrees of freedom must not be handled by
    * Dirichlet boundary conditions
    * \see AbstractConstraint
