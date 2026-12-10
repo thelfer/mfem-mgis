@@ -48,6 +48,14 @@ namespace mfem_mgis {
          * Checks the convergence of the non-linear solver according to some custom criterion.
          * Called in `NewtonSolver::Mult` via `NewtonSolver::processAdditionalConvergenceCriterionCheck`. 
          * Can be used to manipulate the value of parameters until a target is achieved.
+         * \param[in] ctx: execution context
+         * \param[in] s: current state of the non-linear solver
+         * \return on success, whether this criterion is satisfied: returning `false`
+         * prevents convergence, while returning `true` leaves the decision to the
+         * other registered criteria and to the base convergence state. On failure,
+         * `std::nullopt` is returned: the non-linear solver then stops iterating and
+         * reports non-convergence. Implementations shall register an explicit error
+         * message in `ctx` before returning `std::nullopt`.
          */
         [[nodiscard]] virtual std::optional<bool> check(Context&, const CheckArguments&) noexcept = 0;
         virtual ~AbstractAdditionalConvergenceCriterion() = default;

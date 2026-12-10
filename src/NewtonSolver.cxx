@@ -177,6 +177,12 @@ namespace mfem_mgis {
            .converged = is_converged,
            .u = x});
       if (isInvalid(result)) {
+        // at least one additional convergence criterion could not be
+        // evaluated (see the contract of
+        // `AbstractAdditionalConvergenceCriterion::check`): stop iterating and
+        // report non-convergence. The error has been registered in the
+        // execution context by
+        // `processAdditionalConvergenceCriterionCheck`.
         this->converged = 0;
         break;
       }

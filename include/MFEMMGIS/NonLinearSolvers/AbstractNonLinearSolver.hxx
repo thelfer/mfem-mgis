@@ -68,6 +68,11 @@ namespace mfem_mgis {
      * \brief method called when the non-linear solver has converged 
      * \param[in] ctx: execution context
      * \param[in] s: parameters passed to the `nonlinear_solver::AbstractAdditionalConvergenceCriterion::check` function
+     * \return on success, the conjunction of the base convergence state
+     * (`CheckArguments::converged`) and the results of all the registered
+     * additional convergence criteria. On failure, `std::nullopt` is returned:
+     * the non-linear solver then stops iterating and reports non-convergence,
+     * and an error message is registered in `ctx`.
      */
     virtual std::optional<bool> processAdditionalConvergenceCriterionCheck(Context&, const AbstractAdditionalConvergenceCriterion::CheckArguments&) const = 0; 
     /*!

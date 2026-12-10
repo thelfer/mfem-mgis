@@ -7,6 +7,7 @@
 
 #include <array>
 #include <iomanip>
+#include <tuple>
 #include <utility>
 #include "MGIS/Raise.hxx"
 #include "MGIS/Profiling.hxx"
@@ -239,8 +240,16 @@ namespace mfem_mgis {
     // a->check must be called (for each element of the list, in case it manipulates some values as a side effect)
       for (auto& a : this->acc_actions) {
           std::optional<bool> result = a->check(ctx,s);
-          if (isInvalid(result)){
-              return {};
+          if (isInvalid(result)) {
+            // `std::nullopt` means that the criterion could not be evaluated
+            // (see the contract of
+            // `AbstractAdditionalConvergenceCriterion::check`): the solver
+            // stops iterating and reports non-convergence. An error message is
+            // registered here as a safety net, in case the implementation
+            // forgot to register a more explicit one.
+            std::ignore = ctx.registerErrorMessage(
+                "failed to check an additional convergence criterion");
+            return {};
           }
           cv = cv && *result; 
       }
