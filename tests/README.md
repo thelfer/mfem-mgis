@@ -11,6 +11,24 @@ Mechanical tests
 - `ImposedPressureTest`: a simple test to check that the imposed
   pressure boundary condition works as expected.
 	   
+Multi-point constraints
+=======================
+
+- `ConstrainedSlidingTest`: this test reproduces the linear elasticity
+  problem solved by MFEM Example 28 with multi-point constraints: a
+  trapezoid is pushed into a rigid notch, the normal displacement being
+  constrained on the bottom and on the left boundaries, while the
+  tangential displacement is free. The solution is compared with a
+  reference solution obtained by solving the associated constrained
+  linear system with a dense LU factorization of the full KKT system.
+- `ImposedNormalDisplacementTest`: this test reproduces the problem
+  solved by MFEM Example 28 with a non linear resolution: a finite
+  strain Saint Venant Kirchhoff material and an incremental loading are
+  used. The material parameters are such that the small strain limit
+  coincides with the linear problem solved by MFEM Example 28, which
+  allows to check the consistency between the non linear solution and
+  the linear reference solution.
+
 Heat transfer
 =============
 

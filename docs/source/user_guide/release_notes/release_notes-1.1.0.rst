@@ -45,6 +45,14 @@ Highlights
   from the ``ReferenceThermodynamicForceAmplitude`` parameter of the
   mechanical behaviour integrators, see
   :cxx:`AbstractBehaviourIntegrator::canComputeReferenceElementaryResidualNorm`.
+- Support for multi-point constraints has been introduced (see Issue
+  518). The first supported constraint, ``NormalSlidingConstraint``,
+  constrains the normal component of the displacement on a set of
+  boundaries, while leaving the tangential component free, which
+  reproduces the sliding boundary conditions demonstrated by MFEM
+  Example 28. The constraints are enforced by the new
+  ``ConstrainedNewtonSolver`` nonlinear solver, which relies on an
+  elimination strategy and works in sequential and parallel computations.
 
 Known incompatibilites
 ======================
@@ -586,9 +594,57 @@ The criterion is enabled by passing the following parameters to
 
 See :ref:`mfem_mgis_nonlinear_algorithms` for details.
 
+Multi-point constraints
+-----------------------
+
+Support for multi-point constraints has been introduced (see Issue 518).
+A multi-point constraint reads :math:`\mathbb{C}\,\mathbb{u} =
+\mathbb{d}`, where :math:`\mathbb{C}` is a sparse matrix whose columns
+are numbered in the true degrees of freedom of the finite element space
+of the problem. Constraints are added to a nonlinear evolution problem
+with the :cxx:`addConstraint` method, which mirrors the
+:cxx:`addBoundaryCondition` method.
+
+The first supported constraint is :cxx:`NormalSlidingConstraint`, which
+constrains the normal component of the displacement on a set of
+boundaries, while leaving the tangential component free. It reproduces
+the sliding boundary conditions demonstrated by MFEM Example 28:
+
+.. code:: c++
+
+   problem.addConstraint(
+       ctx, std::make_unique<mfem_mgis::NormalSlidingConstraint>(
+                ctx, problem.getFiniteElementDiscretization(),
+                std::vector<mfem_mgis::size_type>{1, 4})) |
+       or_die;
+
+The constraints are enforced by the :cxx:`ConstrainedNewtonSolver`
+nonlinear solver, selected through the ``NonLinearSolver`` parameter of
+the problem:
+
+.. code:: c++
+
+   auto problem = mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+       ctx,
+       mfem_mgis::Parameters{
+           ...,
+           {"NonLinearSolver",
+            mfem_mgis::Parameters{{"ConstrainedNewton",
+                                   mfem_mgis::Parameters{}}}},
+           ...}) |
+       or_die;
+
+The constraints are enforced by elimination, so that they are satisfied
+exactly at each Newton iteration. The solver works in sequential and
+parallel computations. The right-hand side of the constraints must be
+zero and the constrained degrees of freedom must not be handled by
+Dirichlet boundary conditions. See
+:ref:`mfem_mgis_multi_point_constraints` for details.
+
 Issues fixed
 ============
 
+- Issue 518: Add support for multi-point constraints
 - Issue 512: Allow to set several convergence criteria to a non linear
   solver
 - Issue 505: Element-wise convergence criteria
