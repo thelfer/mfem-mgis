@@ -218,9 +218,16 @@ boundary conditions.
 Limitations
 ===========
 
-- The blocks of constraints must not share degrees of freedom.
+- Distinct constraints must not share degrees of freedom. This is checked
+  when a constraint is added to a problem, and by the
+  :cxx:`ConstrainedNewtonSolver` nonlinear solver, which also requires that
+  the blocks of constraints do not share degrees of freedom.
 - The constrained degrees of freedom must not be handled by Dirichlet
   boundary conditions.
+- Multi-point constraints are enforced only by the
+  :cxx:`ConstrainedNewtonSolver` nonlinear solver, which is selected through
+  the ``NonLinearSolver`` parameter of the problem. An error is reported
+  when constraints are registered while another nonlinear solver is used.
 - Multi-point constraints are not supported when |MFEM|'s PETSc interface
   is used, since :cxx:`mfem::PetscNonlinearSolver` bypasses the nonlinear
   solvers of the library.

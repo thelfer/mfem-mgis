@@ -7,6 +7,9 @@
  */
 
 #include <iostream>
+#include <optional>
+#include <set>
+#include <string>
 #include <utility>
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/MPI.hxx"
@@ -336,6 +339,46 @@ namespace mfem_mgis {
           "addConstraint: multi-point constraints are not supported when "
           "PETSc is used");
     }
+    // a degree of freedom must be involved in at most one constraint, as
+    // required by the elimination strategy, see ConstrainedNewtonSolver. The
+    // result of the check must be the same on all the processes, else the
+    // computation would be desynchronized
+    const auto& fed = this->getFiniteElementDiscretization();
+    auto new_dofs = std::set<size_type>{};
+    const auto& B = c->getConstraintMatrix();
+    for (int r = 0; r != B.Height(); ++r) {
+      for (int j = 0; j != B.RowSize(r); ++j) {
+        new_dofs.insert(B.GetRowColumns(r)[j]);
+      }
+    }
+    auto shared_dof = std::optional<size_type>{};
+    for (const auto& existing : this->constraints) {
+      const auto& E = existing->getConstraintMatrix();
+      for (int r = 0; r != E.Height() && !shared_dof; ++r) {
+        for (int j = 0; j != E.RowSize(r); ++j) {
+          const auto col = E.GetRowColumns(r)[j];
+          if (new_dofs.contains(col)) {
+            shared_dof = col;
+            break;
+          }
+        }
+      }
+      if (shared_dof) {
+        break;
+      }
+    }
+    const auto ok = isTrueOnAllProcesses(fed, !shared_dof);
+    if (!ok) {
+      auto msg = std::string{
+          "addConstraint: multi-point constraints must not share degrees of "
+          "freedom"};
+      if (shared_dof) {
+        msg += " (degree of freedom " + std::to_string(*shared_dof) + ")";
+      } else {
+        msg += " on one of the MPI processes";
+      }
+      return ctx.registerErrorMessage(msg);
+    }
     this->constraints.push_back(std::move(c));
     return true;
   }  // end of addConstraint
@@ -373,6 +416,16 @@ namespace mfem_mgis {
     CatchTimeSection(ctx, "NLEPIB::setup");
     this->setTimeIncrement(dt);
     const auto success = [this, &ctx, t, dt] {
+      // multi-point constraints are enforced only by the
+      // ConstrainedNewtonSolver nonlinear solver, as the enforcement relies
+      // on the elimination strategy implemented in this solver
+      if (!this->constraints.empty() && dynamic_cast<ConstrainedNewtonSolver*>(
+                                            this->solver.get()) == nullptr) {
+        std::ignore = ctx.registerErrorMessage(
+            "setup: multi-point constraints are enforced only by the "
+            "ConstrainedNewtonSolver nonlinear solver");
+        return false;
+      }
       if (this->initialization_phase) {
         if (!this->dirichlet_boundary_conditions.empty()) {
           this->markDegreesOfFreedomHandledByDirichletBoundaryConditions(

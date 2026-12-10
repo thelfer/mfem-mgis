@@ -546,7 +546,9 @@ namespace mfem_mgis {
      * \note the default implementation reports an error, as multi-point
      * constraints are not supported by all the implementations of this
      * interface. See `AbstractConstraint` for more details on multi-point
-     * constraints.
+     * constraints. Degrees of freedom must not be shared by distinct
+     * constraints, as required by the elimination strategy, see
+     * `ConstrainedNewtonSolver`.
      */
     [[nodiscard]] virtual bool addConstraint(
         Context &ctx, std::unique_ptr<AbstractConstraint> c) noexcept;
