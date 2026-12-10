@@ -448,6 +448,28 @@ if(MFEM_MGIS_HAVE_TFEL)
 
   add_convergence_criteria_test()
 
+  # ReferenceThermodynamicForceAmplitudeTest executable
+  add_tfel_test_executable(ReferenceThermodynamicForceAmplitudeTest)
+
+  # Helper function for ReferenceThermodynamicForceAmplitudeTest
+  function(add_reference_thermodynamic_force_amplitude_test)
+    set(test "ReferenceThermodynamicForceAmplitudeTest")
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/bar.msh"
+               "--library" "$<TARGET_FILE:BehaviourTest>"
+               "--behaviour" "MicromorphicDamageII")
+    add_test(NAME ${test} COMMAND ./ReferenceThermodynamicForceAmplitudeTest
+                                  ${params} "--parallel" "0")
+    set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
+    if(MFEM_USE_MPI)
+      add_test(NAME ${test}P
+               COMMAND mpirun -n 2 ./ReferenceThermodynamicForceAmplitudeTest
+                       ${params} "--parallel" "1")
+      set_property(TEST ${test}P PROPERTY DEPENDS BehaviourTest)
+    endif(MFEM_USE_MPI)
+  endfunction()
+
+  add_reference_thermodynamic_force_amplitude_test()
+
   # StateManagerTest executable
   add_tfel_test_executable(StateManagerTest)
 

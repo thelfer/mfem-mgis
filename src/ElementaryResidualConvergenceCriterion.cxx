@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -124,7 +125,7 @@ namespace mfem_mgis {
       Context& ctx, ProblemType& p) const noexcept {
     auto& fes = p.getFiniteElementSpace();
     const auto nel = static_cast<size_type>(fes.GetNE());
-    this->reference_residuals.assign(nel, real{});
+    this->reference_residuals.assign(nel, std::nullopt);
     for (auto e = size_type{}; e != nel; ++e) {
       const auto& fe = *(fes.GetFE(e));
       auto& tr = *(fes.GetElementTransformation(e));
@@ -133,6 +134,7 @@ namespace mfem_mgis {
       if (isInvalid(on)) {
         return false;  // the error message has been registered
       }
+      auto reference_residual = real{};
       auto found = false;
       for (auto b = size_type{}; b != *on; ++b) {
         const auto obi = p.getBehaviourIntegrator(ctx, m, b);
@@ -147,14 +149,13 @@ namespace mfem_mgis {
         if (isInvalid(onorm)) {
           return false;  // the error message has been registered
         }
-        this->reference_residuals[e] += *onorm;
+        reference_residual += *onorm;
         found = true;
       }
-      if (!found) {
-        return ctx.registerErrorMessage(
-            "no behaviour integrator is able to compute the reference "
-            "elementary residual norm for the material " +
-            std::to_string(m));
+      // the elements whose material has no behaviour integrator able to
+      // compute the reference elementary residual norm are not tested
+      if (found) {
+        this->reference_residuals[e] = reference_residual;
       }
     }
     return true;
@@ -201,12 +202,42 @@ namespace mfem_mgis {
         this->reference_residuals.clear();
       }
     }
+    // the criterion shall test at least one element, otherwise it would be
+    // vacuously satisfied
+    auto any_tested = false;
+    for (const auto& or_e : this->reference_residuals) {
+      if (isValid(or_e)) {
+        any_tested = true;
+        break;
+      }
+    }
+    auto vacuous = !any_tested;
+#ifdef MFEM_USE_MPI
+    if constexpr (is_par) {
+      // a process owning no element or owning only elements that are not
+      // tested does not prevent the convergence: the criterion is vacuously
+      // satisfied only if no element is tested on any process. The check is
+      // collective, so that the same error is reported on all the processes
+      vacuous = isTrueOnAllProcesses(this->comm, vacuous);
+    }
+#endif /* MFEM_USE_MPI */
+    if (satisfied && vacuous) {
+      std::ignore = ctx.registerErrorMessage(
+          "no element is tested by the elementary residual convergence "
+          "criterion: the ReferenceThermodynamicForceAmplitude parameter "
+          "shall be set for at least one behaviour integrator of the mesh");
+      satisfied = false;
+    }
     // element-wise check
     if (satisfied) {
       auto& fes = p.getFiniteElementSpace();
       const auto nel = static_cast<size_type>(fes.GetNE());
       mfem::Array<int> vdofs;
       for (auto e = size_type{}; e != nel; ++e) {
+        // the elements whose material is not tested are skipped
+        if (!isValid(this->reference_residuals[e])) {
+          continue;
+        }
         fes.GetElementVDofs(e, vdofs);
         auto sq = real{};
         if constexpr (is_par) {
@@ -224,9 +255,9 @@ namespace mfem_mgis {
             sq += v * v;
           }
         }
-        const auto tol =
-            std::max(this->relative_tolerance * this->reference_residuals[e],
-                     this->absolute_tolerance);
+        const auto tol = std::max(
+            this->relative_tolerance * (*(this->reference_residuals[e])),
+            this->absolute_tolerance);
         if (std::sqrt(sq) > tol) {
           satisfied = false;
           break;

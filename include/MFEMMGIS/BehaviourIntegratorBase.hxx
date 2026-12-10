@@ -260,12 +260,14 @@ namespace mfem_mgis {
      * Once these values are set, the behaviour integrator is able to compute
      * the reference elementary residual norm, see
      * `canComputeReferenceElementaryResidualNorm`. The given amplitudes must
-     * match the thermodynamic forces declared by the behaviour: each of them
-     * must be provided and no unknown thermodynamic force is accepted.
+     * match thermodynamic forces declared by the behaviour: no unknown
+     * thermodynamic force is accepted and at least one amplitude must be
+     * provided. The thermodynamic forces that are not provided do not
+     * contribute to the reference elementary residual norm.
      *
      * \param[in, out] ctx: execution context
-     * \param[in] amplitudes: map stating, for each thermodynamic force
-     * declared by the behaviour, its reference amplitude, which must be
+     * \param[in] amplitudes: map stating, for some thermodynamic forces
+     * declared by the behaviour, their reference amplitude, which must be
      * positive
      * \return true on success
      */
@@ -292,8 +294,9 @@ namespace mfem_mgis {
     /*!
      * \brief reference thermodynamic force amplitudes
      *
-     * Maps the name of each thermodynamic force declared by the behaviour to
-     * its reference amplitude.
+     * Maps the name of some thermodynamic forces declared by the behaviour to
+     * their reference amplitude. The thermodynamic forces that are not
+     * provided do not contribute to the reference elementary residual norm.
      *
      * \note if this map is set, the behaviour integrator is able to compute
      * the reference elementary residual norm, see

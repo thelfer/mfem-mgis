@@ -53,8 +53,8 @@ namespace mfem_mgis {
    * \param[in, out] ctx: execution context
    * \param[in] params: parameters
    * \param[in] b: behaviour supported by the behaviour integrator
-   * \return a map stating, for each thermodynamic force declared by the
-   * behaviour, its reference amplitude if the parameter is set, an empty
+   * \return a map stating, for some thermodynamic forces declared by the
+   * behaviour, their reference amplitude if the parameter is set, an empty
    * optional otherwise
    *
    * The `ReferenceThermodynamicForceAmplitude` parameter must be a
@@ -63,8 +63,10 @@ namespace mfem_mgis {
    * - the `Value` key, associated with a positive value, which can only be
    *   used if the behaviour declares a unique thermodynamic force,
    * - the `Values` key, associated with a dictionary mapping the name of
-   *   each thermodynamic force declared by the behaviour to its reference
-   *   amplitude.
+   *   some thermodynamic forces declared by the behaviour to their
+   *   reference amplitude. The thermodynamic forces that are not provided
+   *   do not contribute to the reference elementary residual norm. This
+   *   dictionary must contain at least one entry.
    *
    * These two keys are mutually exclusive.
    *
@@ -131,6 +133,10 @@ namespace mfem_mgis {
       if (isInvalid(ovalues)) {
         return {};
       }
+      if (ovalues->empty()) {
+        return ctx.registerErrorMessage(
+            "the Values parameter must contain at least one entry");
+      }
       for (const auto& [n, v] : *ovalues) {
         std::ignore = v;
         const auto ov = get<real>(ctx, *ovalues, n);
@@ -144,14 +150,6 @@ namespace mfem_mgis {
           return {};
         }
         amplitudes[n] = *ov;
-      }
-      for (const auto& f : b.thermodynamic_forces) {
-        if (!amplitudes.contains(f.name)) {
-          return ctx.registerErrorMessage(
-              "no reference amplitude has been provided for the thermodynamic "
-              "force '" +
-              f.name + "'");
-        }
       }
       for (const auto& [n, v] : amplitudes) {
         std::ignore = v;
@@ -185,6 +183,48 @@ namespace mfem_mgis {
     }
     return base->setReferenceThermodynamicForceAmplitudes(ctx, *amplitudes);
   }  // end of setReferenceThermodynamicForceAmplitudes
+
+  /*!
+   * \brief generate a behaviour integrator using the given generator, after
+   * having extracted the reference thermodynamic force amplitudes from the
+   * given parameters, if the `ReferenceThermodynamicForceAmplitude` parameter
+   * is set
+   *
+   * \param[in, out] ctx: execution context
+   * \param[in] fed: finite element discretization
+   * \param[in] m: material attribute
+   * \param[in] b: behaviour
+   * \param[in] params: parameters
+   * \param[in] generator: generator of the behaviour integrator
+   * \return the generated behaviour integrator, a null pointer on failure
+   */
+  template <typename GeneratorType>
+  [[nodiscard]] static std::unique_ptr<AbstractBehaviourIntegrator>
+  generateBehaviourIntegratorWithReferenceAmplitudes(
+      Context& ctx,
+      const FiniteElementDiscretization& fed,
+      const size_type m,
+      std::unique_ptr<const Behaviour> b,
+      const Parameters& params,
+      GeneratorType&& generator) noexcept {
+    std::optional<std::map<std::string, real>> amplitudes;
+    if (contains(params, ReferenceThermodynamicForceAmplitude)) {
+      amplitudes =
+          extractReferenceThermodynamicForceAmplitudes(ctx, params, *b);
+      if (isInvalid(amplitudes)) {
+        return {};  // the error message has been registered
+      }
+    }
+    std::unique_ptr<AbstractBehaviourIntegrator> bi =
+        generator(fed, m, std::move(b));
+    if (isInvalid(bi)) {
+      return {};
+    }
+    if (!setReferenceThermodynamicForceAmplitudes(ctx, amplitudes, bi)) {
+      return {};
+    }
+    return bi;
+  }  // end of generateBehaviourIntegratorWithReferenceAmplitudes
 
   /*!
    * \brief declare behaviour integrators valid for all modelling hypotheses
@@ -344,13 +384,21 @@ namespace mfem_mgis {
           return std::make_unique<TransientHeatTransferBehaviourIntegrator>(
               fed, m, std::move(b));
         });
-    f.addGenerator(may_abort, "MicromorphicDamage",  //
-                   [](const FiniteElementDiscretization& fed, const size_type m,
-                      std::unique_ptr<const Behaviour> b) {
-                     return std::make_unique<
-                         TridimensionalMicromorphicDamageBehaviourIntegrator>(
-                         fed, m, std::move(b));
-                   });
+    f.addGenerator(
+        may_abort, "MicromorphicDamage",  //
+        [](Context& ctx, const FiniteElementDiscretization& fed,
+           const size_type m, std::unique_ptr<const Behaviour> b,
+           const Parameters& params)
+            -> std::unique_ptr<AbstractBehaviourIntegrator> {
+          return generateBehaviourIntegratorWithReferenceAmplitudes(
+              ctx, fed, m, std::move(b), params,
+              [](const FiniteElementDiscretization& nfed, const size_type nm,
+                 std::unique_ptr<const Behaviour> nb) {
+                return std::make_unique<
+                    TridimensionalMicromorphicDamageBehaviourIntegrator>(
+                    nfed, nm, std::move(nb));
+              });
+        });
   }  // end of buildFactory
 
   [[nodiscard]] static std::unique_ptr<AbstractBehaviourIntegrator>
@@ -494,17 +542,24 @@ namespace mfem_mgis {
     f.addGenerator(
         may_abort,
         "MicromorphicDamage",  //
-        [](const FiniteElementDiscretization& fed, const size_type m,
-           std::unique_ptr<const Behaviour> b)
+        [](Context& ctx, const FiniteElementDiscretization& fed,
+           const size_type m, std::unique_ptr<const Behaviour> b,
+           const Parameters& params)
             -> std::unique_ptr<AbstractBehaviourIntegrator> {
-          if (b->symmetry == Behaviour::ISOTROPIC) {
-            return std::make_unique<
-                BidimensionalMicromorphicDamageBehaviourIntegrator>(
-                fed, m, std::move(b));
-          }
-          return std::make_unique<
-              OrthotropicBidimensionalMicromorphicDamageBehaviourIntegrator>(
-              fed, m, std::move(b));
+          return generateBehaviourIntegratorWithReferenceAmplitudes(
+              ctx, fed, m, std::move(b), params,
+              [](const FiniteElementDiscretization& nfed, const size_type nm,
+                 std::unique_ptr<const Behaviour> nb)
+                  -> std::unique_ptr<AbstractBehaviourIntegrator> {
+                if (nb->symmetry == Behaviour::ISOTROPIC) {
+                  return std::make_unique<
+                      BidimensionalMicromorphicDamageBehaviourIntegrator>(
+                      nfed, nm, std::move(nb));
+                }
+                return std::make_unique<
+                    OrthotropicBidimensionalMicromorphicDamageBehaviourIntegrator>(
+                    nfed, nm, std::move(nb));
+              });
         });
   }  // end of buildFactory
 
@@ -639,17 +694,24 @@ namespace mfem_mgis {
     f.addGenerator(
         may_abort,
         "MicromorphicDamage",  //
-        [](const FiniteElementDiscretization& fed, const size_type m,
-           std::unique_ptr<const Behaviour> b)
+        [](Context& ctx, const FiniteElementDiscretization& fed,
+           const size_type m, std::unique_ptr<const Behaviour> b,
+           const Parameters& params)
             -> std::unique_ptr<AbstractBehaviourIntegrator> {
-          if (b->symmetry == Behaviour::ISOTROPIC) {
-            return std::make_unique<
-                BidimensionalMicromorphicDamageBehaviourIntegrator>(
-                fed, m, std::move(b));
-          }
-          return std::make_unique<
-              OrthotropicBidimensionalMicromorphicDamageBehaviourIntegrator>(
-              fed, m, std::move(b));
+          return generateBehaviourIntegratorWithReferenceAmplitudes(
+              ctx, fed, m, std::move(b), params,
+              [](const FiniteElementDiscretization& nfed, const size_type nm,
+                 std::unique_ptr<const Behaviour> nb)
+                  -> std::unique_ptr<AbstractBehaviourIntegrator> {
+                if (nb->symmetry == Behaviour::ISOTROPIC) {
+                  return std::make_unique<
+                      BidimensionalMicromorphicDamageBehaviourIntegrator>(
+                      nfed, nm, std::move(nb));
+                }
+                return std::make_unique<
+                    OrthotropicBidimensionalMicromorphicDamageBehaviourIntegrator>(
+                    nfed, nm, std::move(nb));
+              });
         });
   }  // end of buildFactory
 

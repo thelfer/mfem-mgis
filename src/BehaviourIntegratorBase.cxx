@@ -856,6 +856,11 @@ namespace mfem_mgis {
 
   bool BehaviourIntegratorBase::setReferenceThermodynamicForceAmplitudes(
       Context& ctx, const std::map<std::string, real>& amplitudes) noexcept {
+    if (amplitudes.empty()) {
+      return ctx.registerErrorMessage(
+          "at least one reference thermodynamic force amplitude must be "
+          "provided");
+    }
     for (const auto& [n, amplitude] : amplitudes) {
       if (amplitude <= real{}) {
         return ctx.registerErrorMessage(
@@ -866,14 +871,6 @@ namespace mfem_mgis {
         return ctx.registerErrorMessage(
             "the behaviour does not declare a thermodynamic force named '" + n +
             "'");
-      }
-    }
-    for (const auto& f : this->b.thermodynamic_forces) {
-      if (!amplitudes.contains(f.name)) {
-        return ctx.registerErrorMessage(
-            "no reference amplitude has been provided for the thermodynamic "
-            "force '" +
-            f.name + "'");
       }
     }
     this->reference_thermodynamic_force_amplitudes = amplitudes;
@@ -910,14 +907,11 @@ namespace mfem_mgis {
             f.name + "'");
         return {};
       }
+      // a thermodynamic force whose reference amplitude has not been provided
+      // does not contribute to the reference load families: its components
+      // are set to zero
       const auto oamp = amplitudes.find(f.name);
-      if (oamp == amplitudes.end()) {
-        std::ignore = ctx.registerErrorMessage(
-            "no reference amplitude has been provided for the thermodynamic "
-            "force '" +
-            f.name + "'");
-        return {};
-      }
+      const auto amplitude = oamp != amplitudes.end() ? oamp->second : real{};
       if (offset + *ofsize > stride) {
         std::ignore = ctx.registerErrorMessage(
             "the sum of the sizes of the thermodynamic forces exceeds the "
@@ -925,7 +919,7 @@ namespace mfem_mgis {
         return {};
       }
       for (auto i = size_type{}; i != *ofsize; ++i) {
-        component_amplitudes[offset++] = oamp->second;
+        component_amplitudes[offset++] = amplitude;
       }
     }
     if (offset != stride) {
