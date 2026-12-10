@@ -9,11 +9,19 @@
 #define LIB_MFEM_MGIS_NONLINEARSOLVERS_CONSTRAINEDNEWTONSOLVER_HXX
 
 #include <memory>
+#include <vector>
 #include <mfem/linalg/sparsemat.hpp>
 #include <mfem/linalg/vector.hpp>
 #include <mfem/general/array.hpp>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/NonLinearSolvers/NewtonSolver.hxx"
+
+namespace mfem {
+  // forward declarations
+  class Eliminator;
+  class EliminationProjection;
+  class HypreParMatrix;
+} // namespace mfem
 
 namespace mfem_mgis {
 
@@ -33,18 +41,29 @@ namespace mfem_mgis {
    * (free) degrees of freedom and secondary (slaved) degrees of freedom, one
    * per constraint row, such that each block of constraints defined by the
    * row starts of the constraint matrix can be solved independently:
-   * `u_s = B_s^{-1} (d - B_p u_p)`. The solution is then parameterized as
+   * `u_s = B_s^{-1} (d - B_p u_p)`.
+   *
+   * In sequential computations, the solution is parameterized as
    * `u = g + T u_p`, where `g` is a particular solution of `C g = d` and `T`
-   * is a lifting map such that `C T = 0`.
+   * is a lifting map such that `C T = 0`. At each Newton iteration, the
+   * residual is projected onto the null space of the constraints,
+   * `r_c = T^T r`, and the jacobian is reduced, `J_c = T^T J T`. The linear
+   * system `J_c c_p = r_c` is solved with the linear solver set in the
+   * problem and the correction is lifted back to the full space,
+   * `c = T c_p`, so that the constraints are satisfied exactly at each
+   * iteration.
    *
-   * At each Newton iteration, the residual is projected onto the null space
-   * of the constraints, `r_c = T^T r`, and the jacobian is reduced,
-   * `J_c = T^T J T`. The linear system `J_c c_p = r_c` is solved with the
-   * linear solver set in the problem and the correction is lifted back to
-   * the full space, `c = T c_p`, so that the constraints are satisfied
-   * exactly at each iteration.
+   * In parallel computations, the same strategy is applied using the
+   * processor-local projection operator `P` associated with the elimination:
+   * the residual is projected onto the null space of the constraints,
+   * `r_c = P^T r`, and the jacobian is reduced, `J_c = P^T J P`, the zero
+   * rows introduced by the slaved degrees of freedom being replaced by
+   * identity rows. The correction is finally lifted back to the full space,
+   * `c = P c_c`. Each block of constraints must be processor-local, i.e. the
+   * degrees of freedom involved in a block must be owned by the same process,
+   * and blocks must not share degrees of freedom. This is ensured by
+   * `NormalSlidingConstraint`, where blocks are grouped per boundary node.
    *
-   * \warning only sequential computations are supported for the moment
    * \warning the right-hand side `d` of the constraints must be zero and
    * must not depend on the solution
    * \warning the constrained degrees of freedom must not be handled by
@@ -56,8 +75,6 @@ namespace mfem_mgis {
     /*!
      * \brief constructor
      * \param[in] p: non linear evolution problem
-     * \warning an exception is thrown, as parallel computations are not
-     * supported for the moment
      */
     ConstrainedNewtonSolver(NonLinearEvolutionProblemImplementation<true>& p);
 #endif /* MFEM_USE_MPI */
@@ -89,8 +106,10 @@ namespace mfem_mgis {
     /*!
      * \brief return the jacobian of the system
      * \param[in] u: current estimate of the unknowns
-     * \return the reduced jacobian `T^T J T`, where `J` is the jacobian of
-     * the problem at `u` and `T` is the lifting map of the constraints
+     * \return the reduced jacobian of the problem at `u`, i.e. `T^T J T` in
+     * sequential computations and `P^T J P` in parallel computations, where
+     * `J` is the jacobian of the problem at `u` and `T` and `P` are respectively
+     * the lifting map and the projection operator of the constraints
      */
     mfem::Operator& getJacobian(const mfem::Vector& u) const override;
     /*!
@@ -122,8 +141,14 @@ namespace mfem_mgis {
     void project(mfem::Vector& u) const noexcept;
     //! \brief pointer to the non linear evolution problem
     NonLinearEvolutionProblemImplementationBase* const problem_ptr;
+    //! \brief boolean stating if the computations are parallel
+    const bool is_parallel_computation;
     //! \brief boolean stating if the constraint data has been built
     mutable bool constraint_data_is_built = false;
+    //! \brief eliminators associated with the blocks of constraints
+    mutable std::vector<std::unique_ptr<mfem::Eliminator>> eliminators;
+    //! \brief projection operator associated with the elimination
+    mutable std::unique_ptr<mfem::EliminationProjection> projector;
     //! \brief primary (free) degrees of freedom, i.e. true degrees of
     //! freedom that are not slaved by the constraints
     mutable mfem::Array<int> primary_dofs;
@@ -131,11 +156,17 @@ namespace mfem_mgis {
     mutable std::unique_ptr<mfem::SparseMatrix> lifting_map;
     //! \brief transpose of the lifting map
     mutable std::unique_ptr<mfem::SparseMatrix> lifting_map_transpose;
-    //! \brief reduced jacobian, `T^T J T`
+    //! \brief reduced jacobian, `T^T J T`, sequential computations
     mutable std::unique_ptr<mfem::SparseMatrix> reduced_jacobian;
+    //! \brief reduced jacobian, `P^T J P`, parallel computations
+    mutable std::unique_ptr<mfem::HypreParMatrix> reduced_jacobian_parallel;
     //! \brief work vector, sized as the number of primary degrees of freedom
+    //! in sequential computations and as the local vector size in parallel
+    //! computations
     mutable mfem::Vector work_primary;
     //! \brief work vector, sized as the number of primary degrees of freedom
+    //! in sequential computations and as the local vector size in parallel
+    //! computations
     mutable mfem::Vector work_correction;
   };  // end of struct ConstrainedNewtonSolver
 

@@ -6,11 +6,13 @@
  */
 
 #include <algorithm>
+#include <vector>
 #include <mfem/mesh/mesh.hpp>
 #include <mfem/fem/fespace.hpp>
 #include <mfem/linalg/constraints.hpp>
 #ifdef MFEM_USE_MPI
 #include <mfem/fem/pfespace.hpp>
+#include <mpi.h>
 #endif /* MFEM_USE_MPI */
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
@@ -24,19 +26,35 @@ namespace mfem_mgis {
     void checkBoundaryAttributes(const FiniteElementDiscretization& fed,
                                  const std::vector<size_type>& atts) {
       auto& mesh = fed.getMesh<parallel>();
-      for (const auto att : atts) {
-        bool found = false;
-        for (int i = 0; i != mesh.GetNBE(); ++i) {
-          if (mesh.GetBdrAttribute(i) == static_cast<int>(att)) {
-            found = true;
+      // local presence of each attribute
+      auto local_found = std::vector<int>(atts.size(), 0);
+      for (size_type i = 0; i != atts.size(); ++i) {
+        for (int b = 0; b != mesh.GetNBE(); ++b) {
+          if (mesh.GetBdrAttribute(b) == static_cast<int>(atts[i])) {
+            local_found[i] = 1;
             break;
           }
         }
-        if (!found) {
-          raise(
-              "NormalSlidingConstraint::NormalSlidingConstraint: boundary "
-              "attribute " +
-              std::to_string(att) + " does not match any boundary element");
+      }
+#ifdef MFEM_USE_MPI
+      if constexpr (parallel) {
+        // in parallel computations, the mesh is partitioned, hence an
+        // attribute may be absent from a given process while being present
+        // elsewhere. The check is therefore done globally
+        auto& fespace = fed.getFiniteElementSpace<parallel>();
+        const auto comm = fespace.GetComm();
+        auto global_found = std::vector<int>(atts.size(), 0);
+        MPI_Allreduce(local_found.data(), global_found.data(),
+                      local_found.size(), MPI_INT, MPI_MAX, comm);
+        local_found = std::move(global_found);
+      }
+#endif /* MFEM_USE_MPI */
+      for (size_type i = 0; i != atts.size(); ++i) {
+        if (local_found[i] == 0) {
+          raise("NormalSlidingConstraint::NormalSlidingConstraint: boundary "
+                "attribute " +
+                std::to_string(atts[i]) +
+                " does not match any boundary element");
         }
       }
     }  // end of checkBoundaryAttributes
