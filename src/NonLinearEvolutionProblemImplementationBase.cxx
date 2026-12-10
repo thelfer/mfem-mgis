@@ -331,6 +331,11 @@ namespace mfem_mgis {
     if (c.get() == nullptr) {
       return ctx.registerErrorMessage("invalid multi-point constraint");
     }
+    if (usePETSc()) {
+      return ctx.registerErrorMessage(
+          "addConstraint: multi-point constraints are not supported when "
+          "PETSc is used");
+    }
     this->constraints.push_back(std::move(c));
     return true;
   }  // end of addConstraint
