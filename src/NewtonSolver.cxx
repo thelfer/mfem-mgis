@@ -170,6 +170,9 @@ namespace mfem_mgis {
           is_converged = is_converged && satisfied;
         }
       } else {
+        // safety net: the default L2 criterion built from the tolerances of
+        // the solver is created by setSolverParameters, but the solver may be
+        // used without this method being called
         is_converged = norm <= norm_goal;
       }
       //

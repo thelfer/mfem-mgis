@@ -29,6 +29,10 @@ struct ConvergenceCriteriaTest final : public tfel::tests::TestCase {
   ConvergenceCriteriaTest()
       : tfel::tests::TestCase("MFEMMGIS", "ConvergenceCriteriaTest") {}
   tfel::tests::TestResult execute() override {
+    this->testDefaultCriterion();
+    this->testDefaultCriterionWithZeroTolerances();
+    this->testDefaultCriterionRefreshed();
+    this->testUserCriterionNotReplaced();
     this->testMultipleCriteria();
     this->testMutuallyExclusiveParameters();
     this->testEmptyList();
@@ -86,6 +90,165 @@ struct ConvergenceCriteriaTest final : public tfel::tests::TestCase {
         or_raise;
     unit_tests::setLinearSolver(may_abort, ctx, problem, params);
   }  // end of setup_problem
+
+  /*!
+   * \brief when no convergence criterion is configured through the
+   * ConvergenceCriterion or ConvergenceCriteria parameter, the resolution
+   * converges: the default L2 criterion built from the tolerances of the
+   * solver is used
+   */
+  void testDefaultCriterion() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto or_raise = ctx.getThrowingFailureHandler();
+    auto oproblem = construct<NonLinearEvolutionProblem>(
+        ctx, Parameters{{"MeshFileName", params.mesh_file},
+                        {"FiniteElementFamily", "H1"},
+                        {"FiniteElementOrder", 1},
+                        {"UnknownsSize", 3},
+                        {"Hypothesis", "Tridimensional"},
+                        {"Parallel", bool(params.parallel)}});
+    TFEL_TESTS_ASSERT(isValid(oproblem));
+    auto& problem = *oproblem;
+    setup_problem(ctx, problem);
+    problem.setSolverParameters(
+        ctx, {{"VerbosityLevel", 0},
+              {"RelativeTolerance", 1e-8},
+              {"AbsoluteTolerance", 0.},
+              {"MaximumNumberOfIterations", 50}}) |
+        or_raise;
+    const auto output = problem.solve(ctx, 0, 1);
+    if (!output.status) {
+      mfem_mgis::getErrorStream()
+          << "the resolution with the default convergence criterion did not "
+             "converge: "
+          << ctx.getErrorMessage() << '\n';
+    }
+    TFEL_TESTS_CHECK(output.status);
+  }  // end of testDefaultCriterion
+
+  /*!
+   * \brief the default L2 criterion is built from the tolerances of the
+   * solver: zero tolerances prevent the convergence
+   */
+  void testDefaultCriterionWithZeroTolerances() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto or_raise = ctx.getThrowingFailureHandler();
+    auto oproblem = construct<NonLinearEvolutionProblem>(
+        ctx, Parameters{{"MeshFileName", params.mesh_file},
+                        {"FiniteElementFamily", "H1"},
+                        {"FiniteElementOrder", 1},
+                        {"UnknownsSize", 3},
+                        {"Hypothesis", "Tridimensional"},
+                        {"Parallel", bool(params.parallel)}});
+    TFEL_TESTS_ASSERT(isValid(oproblem));
+    auto& problem = *oproblem;
+    setup_problem(ctx, problem);
+    constexpr auto max_iter = 3;
+    problem.setSolverParameters(
+        ctx, {{"VerbosityLevel", 0},
+              {"RelativeTolerance", 0.},
+              {"AbsoluteTolerance", 0.},
+              {"MaximumNumberOfIterations", max_iter}}) |
+        or_raise;
+    const auto output = problem.solve(ctx, 0, 1);
+    // the default L2 criterion built from zero tolerances is never satisfied,
+    // so the convergence is prevented until the maximum number of iterations
+    // is reached
+    TFEL_TESTS_CHECK(!output.status);
+    TFEL_TESTS_CHECK(output.iterations == max_iter);
+  }  // end of testDefaultCriterionWithZeroTolerances
+
+  /*!
+   * \brief the default L2 criterion is refreshed at each call to
+   * setSolverParameters passing only solver parameters, so that the last
+   * tolerances are the ones used by the resolution
+   */
+  void testDefaultCriterionRefreshed() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto or_raise = ctx.getThrowingFailureHandler();
+    auto oproblem = construct<NonLinearEvolutionProblem>(
+        ctx, Parameters{{"MeshFileName", params.mesh_file},
+                        {"FiniteElementFamily", "H1"},
+                        {"FiniteElementOrder", 1},
+                        {"UnknownsSize", 3},
+                        {"Hypothesis", "Tridimensional"},
+                        {"Parallel", bool(params.parallel)}});
+    TFEL_TESTS_ASSERT(isValid(oproblem));
+    auto& problem = *oproblem;
+    setup_problem(ctx, problem);
+    // the default L2 criterion is first built from zero tolerances...
+    problem.setSolverParameters(
+        ctx, {{"VerbosityLevel", 0},
+              {"RelativeTolerance", 0.},
+              {"AbsoluteTolerance", 0.},
+              {"MaximumNumberOfIterations", 3}}) |
+        or_raise;
+    // ...and refreshed from the new tolerances passed by the next call, which
+    // passes only solver parameters: the resolution converges, as the
+    // criterion built from the zero tolerances would have prevented it
+    problem.setSolverParameters(
+        ctx, {{"VerbosityLevel", 0},
+              {"RelativeTolerance", 1e-8},
+              {"AbsoluteTolerance", 0.},
+              {"MaximumNumberOfIterations", 50}}) |
+        or_raise;
+    const auto output = problem.solve(ctx, 0, 1);
+    if (!output.status) {
+      mfem_mgis::getErrorStream()
+          << "the resolution with the refreshed default convergence criterion "
+             "did not converge: "
+          << ctx.getErrorMessage() << '\n';
+    }
+    TFEL_TESTS_CHECK(output.status);
+  }  // end of testDefaultCriterionRefreshed
+
+  /*!
+   * \brief a criterion configured through the ConvergenceCriterion parameter
+   * is not replaced by the default L2 criterion by a subsequent call to
+   * setSolverParameters passing only solver parameters
+   */
+  void testUserCriterionNotReplaced() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto or_raise = ctx.getThrowingFailureHandler();
+    auto oproblem = construct<NonLinearEvolutionProblem>(
+        ctx, Parameters{{"MeshFileName", params.mesh_file},
+                        {"FiniteElementFamily", "H1"},
+                        {"FiniteElementOrder", 1},
+                        {"UnknownsSize", 3},
+                        {"Hypothesis", "Tridimensional"},
+                        {"Parallel", bool(params.parallel)}});
+    TFEL_TESTS_ASSERT(isValid(oproblem));
+    auto& problem = *oproblem;
+    setup_problem(ctx, problem);
+    constexpr auto max_iter = 3;
+    problem.setSolverParameters(
+        ctx, {{"VerbosityLevel", 0},
+              {"RelativeTolerance", 1e-12},
+              {"AbsoluteTolerance", 0.},
+              {"MaximumNumberOfIterations", max_iter},
+              {"ConvergenceCriterion",
+               Parameters{{"ElementaryResidual",
+                           Parameters{{"RelativeTolerance", 0.},
+                                      {"AbsoluteTolerance", 0.}}}}}}) |
+        or_raise;
+    // this call passes only solver parameters: the criterion configured by
+    // the user shall be kept
+    problem.setSolverParameters(
+        ctx, {{"VerbosityLevel", 0},
+              {"RelativeTolerance", 1e-8},
+              {"AbsoluteTolerance", 0.},
+              {"MaximumNumberOfIterations", max_iter}}) |
+        or_raise;
+    // the elementary residual criterion is never satisfied, so the resolution
+    // fails even though the tolerances of the solver are lenient
+    const auto output = problem.solve(ctx, 0, 1);
+    TFEL_TESTS_CHECK(!output.status);
+    TFEL_TESTS_CHECK(output.iterations == max_iter);
+  }  // end of testUserCriterionNotReplaced
 
   /*!
    * \brief several convergence criteria can be configured through the

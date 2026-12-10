@@ -68,6 +68,11 @@ namespace mfem_mgis {
      *                              { ElementaryResidual = {} } ] }`.
      *   The non linear solver converges when all the criteria are satisfied.
      *   This parameter is mutually exclusive with `ConvergenceCriterion`
+     *
+     * \note when neither `ConvergenceCriterion` nor `ConvergenceCriteria` is
+     * passed and no criterion has been configured by the user yet, a default
+     * `L2` criterion is built from the `RelativeTolerance` and
+     * `AbsoluteTolerance` parameters of the solver
      */
     [[nodiscard]] bool setSolverParameters(
         Context &ctx, const Parameters &params) noexcept override;
@@ -177,6 +182,17 @@ namespace mfem_mgis {
      */
     std::vector<std::unique_ptr<AbstractNonLinearSolverConvergenceCriterion>>
         convergence_criteria;
+    /*!
+     * \brief boolean stating if the convergence criteria have been configured
+     * by the user through the `ConvergenceCriterion` or `ConvergenceCriteria`
+     * parameter
+     *
+     * \note when this flag is false, the default L2 criterion built from the
+     * tolerances of the solver is refreshed at each call to
+     * `setSolverParameters`, so that a criterion configured by the user is
+     * never replaced by a subsequent call passing only solver parameters.
+     */
+    bool convergence_criteria_are_user_defined = false;
     /*!
      * \brief function generating a convergence criterion through the
      * `NonLinearSolverConvergenceCriterionFactory` factory

@@ -280,10 +280,11 @@ inequality given above. It accepts the following parameters:
 
    When neither the :param:`ConvergenceCriterion` nor the
    :param:`ConvergenceCriteria` parameter is passed to
-   :cxx:`setSolverParameters`, the Newton algorithm performs the check
-   of the :cxx:`L2ConvergenceCriterion` criterion using its
-   :param:`RelativeTolerance` and :param:`AbsoluteTolerance`
-   parameters.
+   :cxx:`setSolverParameters`, a default :cxx:`L2ConvergenceCriterion`
+   is built internally from the :param:`RelativeTolerance` and
+   :param:`AbsoluteTolerance` parameters of the solver, so that the
+   Newton algorithm performs the check of the L2 norm of the residual
+   described above.
 
 Element-wise norm of the residual (:cxx:`ElementaryResidualConvergenceCriterion`)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
