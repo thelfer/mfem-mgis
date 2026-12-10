@@ -889,12 +889,12 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST ConstrainedSlidingTestP PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
-  # ConstrainedSlidingNonLinearTest executable: reproduces MFEM Example 28
+  # ImposedNormalDisplacementTest executable: reproduces MFEM Example 28
   # with a non linear (finite strain) resolution. Direct solvers are used, so
   # that the linear systems arising at each Newton iteration are solved
   # exactly.
-  add_test_executable(ConstrainedSlidingNonLinearTest)
-  set(ConstrainedSlidingNonLinearTestParameters
+  add_test_executable(ImposedNormalDisplacementTest)
+  set(ImposedNormalDisplacementTestParameters
       "--mesh"
       "${CMAKE_CURRENT_SOURCE_DIR}/trapezoid.msh"
       "--library"
@@ -903,18 +903,18 @@ if(MFEM_MGIS_HAVE_TFEL)
       SaintVenantKirchhoffElasticityV2
       "--reference-file"
       "${CMAKE_CURRENT_SOURCE_DIR}/references/ConstrainedSlidingTest.ref")
-  add_test(NAME ConstrainedSlidingNonLinearTest
-           COMMAND ./ConstrainedSlidingNonLinearTest
-                   ${ConstrainedSlidingNonLinearTestParameters} "--parallel"
+  add_test(NAME ImposedNormalDisplacementTest
+           COMMAND ./ImposedNormalDisplacementTest
+                   ${ImposedNormalDisplacementTestParameters} "--parallel"
                    "0" "--linearsolver" "2")
-  set_property(TEST ConstrainedSlidingNonLinearTest
+  set_property(TEST ImposedNormalDisplacementTest
                PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
-    add_test(NAME ConstrainedSlidingNonLinearTestP
-             COMMAND mpirun -n 2 ./ConstrainedSlidingNonLinearTest
-                     ${ConstrainedSlidingNonLinearTestParameters} "--parallel"
+    add_test(NAME ImposedNormalDisplacementTestP
+             COMMAND mpirun -n 2 ./ImposedNormalDisplacementTest
+                     ${ImposedNormalDisplacementTestParameters} "--parallel"
                      "1" "--linearsolver" "3")
-    set_property(TEST ConstrainedSlidingNonLinearTestP
+    set_property(TEST ImposedNormalDisplacementTestP
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 

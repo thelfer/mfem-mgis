@@ -1,5 +1,5 @@
 /*!
- * \file   tests/ConstrainedSlidingNonLinearTest.cxx
+ * \file   tests/ImposedNormalDisplacementTest.cxx
  * \brief  Test of the multi-point constraints with a non linear resolution.
  * It reproduces the problem solved by MFEM Example 28 with a finite strain
  * Saint Venant Kirchhoff material and an incremental loading.
