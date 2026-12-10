@@ -12,6 +12,7 @@
 #include "MFEMMGIS/BoundaryUtilities.hxx"
 #include "MFEMMGIS/AbstractBoundaryCondition.hxx"
 #include "MFEMMGIS/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/AbstractConstraint.hxx"
 #include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/QPEvaluator/QPEvaluators.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
@@ -284,6 +285,11 @@ namespace mfem_mgis {
       std::unique_ptr<AbstractDirichletBoundaryCondition> bc) noexcept {
     return this->pimpl->addBoundaryCondition(ctx, std::move(bc));
   }  // end of NonLinearEvolutionProblem::addBoundaryCondition
+
+  bool NonLinearEvolutionProblem::addConstraint(
+      Context& ctx, std::unique_ptr<AbstractConstraint> c) noexcept {
+    return this->pimpl->addConstraint(ctx, std::move(c));
+  }  // end of NonLinearEvolutionProblem::addConstraint
 
   bool NonLinearEvolutionProblem::addUniformDirichletBoundaryCondition(
       Context& ctx, const Parameters& params) noexcept {

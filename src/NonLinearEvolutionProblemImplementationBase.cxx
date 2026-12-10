@@ -15,6 +15,7 @@
 #include "MFEMMGIS/IntegrationType.hxx"
 #include "MFEMMGIS/AbstractBoundaryCondition.hxx"
 #include "MFEMMGIS/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/AbstractConstraint.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/MultiMaterialNonLinearIntegrator.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
@@ -323,6 +324,21 @@ namespace mfem_mgis {
       const noexcept {
     return this->dirichlet_boundary_conditions;
   }  // end of getDirichletBoundaryConditions
+
+  bool NonLinearEvolutionProblemImplementationBase::addConstraint(
+      Context& ctx, std::unique_ptr<AbstractConstraint> c) noexcept {
+    if (c.get() == nullptr) {
+      return ctx.registerErrorMessage("invalid multi-point constraint");
+    }
+    this->constraints.push_back(std::move(c));
+    return true;
+  }  // end of addConstraint
+
+  const std::vector<std::unique_ptr<AbstractConstraint>>&
+  NonLinearEvolutionProblemImplementationBase::getConstraints()
+      const noexcept {
+    return this->constraints;
+  }  // end of getConstraints
 
   const std::vector<std::unique_ptr<AbstractBoundaryCondition>>&
   NonLinearEvolutionProblemImplementationBase::getBoundaryConditions()

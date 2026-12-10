@@ -27,6 +27,7 @@ namespace mfem_mgis {
   struct Parameters;
   struct FiniteElementDiscretization;
   struct AbstractDirichletBoundaryCondition;
+  struct AbstractConstraint;
   struct AbstractBehaviourIntegrator;
   struct Material;
   struct AbstractBoundaryCondition;
@@ -537,6 +538,18 @@ namespace mfem_mgis {
     [[nodiscard]] virtual bool addBoundaryCondition(
         Context &ctx,
         std::unique_ptr<AbstractDirichletBoundaryCondition> bc) = 0;
+    /*!
+     * \brief add a multi-point constraint
+     * \param[in, out] ctx: execution context
+     * \param[in] c: multi-point constraint
+     * \return true on success
+     * \note the default implementation reports an error, as multi-point
+     * constraints are not supported by all the implementations of this
+     * interface. See `AbstractConstraint` for more details on multi-point
+     * constraints.
+     */
+    [[nodiscard]] virtual bool addConstraint(
+        Context &ctx, std::unique_ptr<AbstractConstraint> c) noexcept;
     /*!
      * \brief add a new post-processing
      * \param[in, out] ctx: execution context

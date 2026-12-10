@@ -182,6 +182,15 @@ namespace mfem_mgis {
         Context &ctx,
         std::unique_ptr<AbstractBoundaryCondition> f) noexcept override;
     /*!
+     * \brief add a multi-point constraint
+     * \param[in, out] ctx: execution context
+     * \param[in] c: multi-point constraint
+     * \return true on success
+     * \see AbstractConstraint
+     */
+    [[nodiscard]] bool addConstraint(
+        Context &ctx, std::unique_ptr<AbstractConstraint> c) noexcept override;
+    /*!
      * \brief add a uniform Dirichlet boundary condition
      * \param[in, out] ctx: execution context
      * \param[in] params: parameters defining the boundary condition
