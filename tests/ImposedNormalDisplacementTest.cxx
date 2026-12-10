@@ -51,7 +51,8 @@ namespace {
       const mfem_mgis::unit_tests::TestParameters& parameters,
       const mfem_mgis::real load,
       const mfem_mgis::size_type nbsteps,
-      const mfem_mgis::NormalSlidingConstraint& check_constraint) {
+      const mfem_mgis::NormalSlidingConstraint& check_constraint,
+      const bool export_results = false) {
     auto or_die = ctx.getFatalFailureHandler();
     constexpr const auto dim = mfem_mgis::size_type{2};
     // building the non linear problem
@@ -120,6 +121,16 @@ namespace {
                                       {"AbsoluteTolerance", 1e-14},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
+    // Paraview export of the results, so that the deformed configuration can
+    // be inspected. In Paraview, the *Warp By Vector* filter applied to the
+    // displacement field provides the displaced mesh, as MFEM Example 28's
+    // displaced.mesh does for GLVis.
+    if (export_results) {
+      problem.addPostProcessing(ctx, "ParaviewExportResults",
+                                {{"OutputFileName",
+                                  "ImposedNormalDisplacement"}}) |
+          or_die;
+    }
     // time loop
     auto output = RunOutput{};
     const auto& B = check_constraint.getConstraintMatrix();
@@ -144,6 +155,7 @@ namespace {
         output.max_constraint_violation =
             std::max(output.max_constraint_violation, violation);
       }
+      problem.executePostProcessings(ctx, t, dt) | or_die;
       problem.update(ctx) | or_die;
       t += dt;
     }
@@ -277,8 +289,11 @@ int main(int argc, char** argv) {
       if (!ref) {
         success = false;
       } else {
-        // first run: the full load, as in MFEM Example 28
-        auto ofull = run(ctx, parameters, full_load, nbsteps, check_constraint);
+        // first run: the full load, as in MFEM Example 28. The results are
+        // exported to Paraview so that the deformed configuration can be
+        // inspected
+        auto ofull =
+            run(ctx, parameters, full_load, nbsteps, check_constraint, true);
         // second and third runs: reduced loads, used to check that the non
         // linear solution converges towards the linear reference solution as
         // the load goes to zero. The relative difference between the non

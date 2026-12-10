@@ -150,6 +150,54 @@ int main(int argc, char** argv) {
       if (err > 1e-8 * ref_norm) {
         success = false;
       }
+      // recovering the Lagrange multipliers associated with the multi-point
+      // constraints and comparing them with the reference values. The
+      // multipliers are obtained in the convention A x + C^T lambda = f
+      if ((parameters.lambda_reference_file != nullptr) &&
+          (parameters.lambda_reference_file[0] != '\0')) {
+        mfem::Vector lambda;
+        if (!problem.getConstraintMultipliers(ctx, lambda)) {
+          mfem_mgis::getErrorStream()
+              << "cannot recover the Lagrange multipliers\n"
+              << ctx.getErrorMessage() << "\n";
+          return EXIT_FAILURE;
+        }
+        std::ifstream lam_in(parameters.lambda_reference_file);
+        if (!lam_in) {
+          mfem_mgis::getErrorStream()
+              << "cannot open Lagrange multipliers reference file\n";
+          return EXIT_FAILURE;
+        }
+        mfem_mgis::real lam_err = 0.0;
+        mfem_mgis::real lam_norm = 0.0;
+        index = mfem_mgis::size_type{};
+        while (lam_in >> value) {
+          if (index >= lambda.Size()) {
+            mfem_mgis::getErrorStream() << "the Lagrange multipliers "
+                                        << "reference file has more values "
+                                        << "than the solution\n";
+            return EXIT_FAILURE;
+          }
+          const auto diff = lambda(index) - value;
+          lam_err += diff * diff;
+          lam_norm += value * value;
+          ++index;
+        }
+        if (index != lambda.Size()) {
+          mfem_mgis::getErrorStream()
+              << "the Lagrange multipliers reference file has less values "
+              << "than the solution\n";
+          return EXIT_FAILURE;
+        }
+        lam_err = std::sqrt(lam_err);
+        lam_norm = std::sqrt(lam_norm);
+        mfem_mgis::getOutputStream()
+            << "L2 error on the Lagrange multipliers: " << lam_err
+            << " (reference norm: " << lam_norm << ")\n";
+        if (lam_err > 1e-8 * lam_norm) {
+          success = false;
+        }
+      }
     } else {
       mfem_mgis::getErrorStream() << "no reference file specified\n";
       success = false;

@@ -879,6 +879,8 @@ if(MFEM_MGIS_HAVE_TFEL)
       "${CMAKE_CURRENT_SOURCE_DIR}/references/ConstrainedSlidingTest.ref")
   add_test(NAME ConstrainedSlidingTest
            COMMAND ./ConstrainedSlidingTest ${ConstrainedSlidingTestParameters}
+                   "--reference-lambda-file"
+                   "${CMAKE_CURRENT_SOURCE_DIR}/references/ConstrainedSlidingTest-lambda.ref"
                    "--parallel" "0" "--linearsolver" "2")
   set_property(TEST ConstrainedSlidingTest PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
@@ -917,6 +919,22 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST ImposedNormalDisplacementTestP
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
+
+  # ImposedNormalDisplacementEvolutionTest executable: checks that an
+  # evolving normal displacement imposed through a multi-point constraint is
+  # correctly enforced, by comparing the solution with the analytical
+  # solution of the associated linear elasticity problem. Parallel
+  # computations are not supported for the moment, hence no MPI variant of
+  # this test.
+  add_test_executable(ImposedNormalDisplacementEvolutionTest)
+  add_test(NAME ImposedNormalDisplacementEvolutionTest
+           COMMAND ./ImposedNormalDisplacementEvolutionTest "--mesh"
+                   "${CMAKE_CURRENT_SOURCE_DIR}/rectangle.msh" "--library"
+                   "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+                   IsotropicLinearElasticity "--parallel" "0" "--linearsolver"
+                   "2")
+  set_property(TEST ImposedNormalDisplacementEvolutionTest
+               PROPERTY DEPENDS BehaviourTest)
 
 endif(MFEM_MGIS_HAVE_TFEL)
 
