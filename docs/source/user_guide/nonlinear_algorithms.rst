@@ -219,8 +219,6 @@ The convergence criterion can be changed by passing the
 
    problem.setSolverParameters(
        ctx, {{"VerbosityLevel", 0},
-             {"RelativeTolerance", 1e-12},
-             {"AbsoluteTolerance", 0.},
              {"MaximumNumberOfIterations", 50},
              {"ConvergenceCriterion",
               mfem_mgis::Parameters{{"ElementaryResidual",
@@ -230,7 +228,11 @@ The convergence criterion can be changed by passing the
 
 The :param:`ConvergenceCriterion` parameter must be a dictionary with
 a unique entry, whose key is the name of the criterion and whose value
-is a dictionary holding the parameters of the criterion.
+is a dictionary holding the parameters of the criterion. The
+:param:`RelativeTolerance` and :param:`AbsoluteTolerance` parameters
+are mutually exclusive with the :param:`ConvergenceCriterion` and
+:param:`ConvergenceCriteria` parameters, as criteria carry their own
+tolerances.
 
 Several convergence criteria can be configured at the same time by
 passing the :param:`ConvergenceCriteria` parameter, which accepts a
@@ -241,8 +243,6 @@ satisfied:
 
    problem.setSolverParameters(
        ctx, {{"VerbosityLevel", 0},
-             {"RelativeTolerance", 1e-12},
-             {"AbsoluteTolerance", 0.},
              {"MaximumNumberOfIterations", 50},
              {"ConvergenceCriteria",
               mfem_mgis::list{
@@ -284,7 +284,12 @@ inequality given above. It accepts the following parameters:
    is built internally from the :param:`RelativeTolerance` and
    :param:`AbsoluteTolerance` parameters of the solver, so that the
    Newton algorithm performs the check of the L2 norm of the residual
-   described above.
+   described above. These two parameters are forwarded to the criterion
+   by the subsequent calls to :cxx:`setSolverParameters`, which shall
+   not configure a criterion, as the :param:`RelativeTolerance` and
+   :param:`AbsoluteTolerance` parameters are mutually exclusive with
+   the :param:`ConvergenceCriterion` and
+   :param:`ConvergenceCriteria` parameters.
 
 Element-wise norm of the residual (:cxx:`ElementaryResidualConvergenceCriterion`)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

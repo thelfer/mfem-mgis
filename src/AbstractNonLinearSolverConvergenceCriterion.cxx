@@ -24,6 +24,20 @@ namespace mfem_mgis {
     return std::nullopt;
   }  // end of getGlobalResidualReferenceNorm
 
+  bool AbstractNonLinearSolverConvergenceCriterion::setRelativeTolerance(
+      Context& ctx, const real) noexcept {
+    return ctx.registerErrorMessage(
+        "the convergence criterion does not support the RelativeTolerance "
+        "parameter");
+  }  // end of setRelativeTolerance
+
+  bool AbstractNonLinearSolverConvergenceCriterion::setAbsoluteTolerance(
+      Context& ctx, const real) noexcept {
+    return ctx.registerErrorMessage(
+        "the convergence criterion does not support the AbsoluteTolerance "
+        "parameter");
+  }  // end of setAbsoluteTolerance
+
   void AbstractNonLinearSolverConvergenceCriterion::prepareStep(
       Context&) noexcept {
   }  // end of prepareStep
