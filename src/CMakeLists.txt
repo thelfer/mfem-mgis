@@ -31,7 +31,7 @@ list(APPEND MFEMMGIS_SOURCES
   DirichletBoundaryConditionBase.cxx
   UniformDirichletBoundaryCondition.cxx
   AbstractConstraint.cxx
-  NormalSlidingConstraint.cxx
+  ImposedNormalDisplacementConstraint.cxx
   AbstractBoundaryCondition.cxx
   UniformHeatSourceBoundaryCondition.cxx
   UniformImposedPressureBoundaryCondition.cxx

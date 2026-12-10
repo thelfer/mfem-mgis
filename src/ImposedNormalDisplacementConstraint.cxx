@@ -1,6 +1,6 @@
 /*!
- * \file   src/NormalSlidingConstraint.cxx
- * \brief  This file implements the `NormalSlidingConstraint` class
+ * \file   src/ImposedNormalDisplacementConstraint.cxx
+ * \brief  This file implements the `ImposedNormalDisplacementConstraint` class
  * \author Thomas Helfer
  * \date   10/12/2026
  */
@@ -19,7 +19,7 @@
 #include "MGIS/Raise.hxx"
 #include "MGIS/ErrorBacktrace.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
-#include "MFEMMGIS/NormalSlidingConstraint.hxx"
+#include "MFEMMGIS/ImposedNormalDisplacementConstraint.hxx"
 
 namespace mfem_mgis {
 
@@ -54,10 +54,11 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
       for (size_type i = 0; i != atts.size(); ++i) {
         if (local_found[i] == 0) {
-          raise("NormalSlidingConstraint::NormalSlidingConstraint: boundary "
-                "attribute " +
-                std::to_string(atts[i]) +
-                " does not match any boundary element");
+          raise(
+              "ImposedNormalDisplacementConstraint::"
+              "ImposedNormalDisplacementConstraint: boundary "
+              "attribute " +
+              std::to_string(atts[i]) + " does not match any boundary element");
         }
       }
     }  // end of checkBoundaryAttributes
@@ -86,7 +87,8 @@ namespace mfem_mgis {
         mfem::Array<int>& row_starts) {
       if (atts.empty()) {
         raise(
-            "NormalSlidingConstraint::NormalSlidingConstraint: at least one "
+            "ImposedNormalDisplacementConstraint::"
+            "ImposedNormalDisplacementConstraint: at least one "
             "boundary attribute is required");
       }
       if (fed.describesAParallelComputation()) {
@@ -95,7 +97,8 @@ namespace mfem_mgis {
         return buildNormalConstraints<true>(fed, atts, row_starts);
 #else  /* MFEM_USE_MPI */
         raise(
-            "NormalSlidingConstraint::NormalSlidingConstraint: unsupported "
+            "ImposedNormalDisplacementConstraint::"
+            "ImposedNormalDisplacementConstraint: unsupported "
             "parallel computations");
 #endif /* MFEM_USE_MPI */
       }
@@ -105,7 +108,7 @@ namespace mfem_mgis {
 
   }  // end of anonymous namespace
 
-  NormalSlidingConstraint::NormalSlidingConstraint(
+  ImposedNormalDisplacementConstraint::ImposedNormalDisplacementConstraint(
       const FiniteElementDiscretization& fed,
       std::vector<size_type> boundary_attributes)
       : boundary_attributes(std::move(boundary_attributes)),
@@ -127,18 +130,21 @@ namespace mfem_mgis {
       }
       this->row_scales[r] = std::sqrt(norm);
     }
-  }  // end of NormalSlidingConstraint::NormalSlidingConstraint
+  }  // end of
+     // ImposedNormalDisplacementConstraint::ImposedNormalDisplacementConstraint
 
-  NormalSlidingConstraint::NormalSlidingConstraint(
+  ImposedNormalDisplacementConstraint::ImposedNormalDisplacementConstraint(
       const FiniteElementDiscretization& fed,
       std::vector<size_type> boundary_attributes,
       std::function<real(const real)> normal_displacement)
-      : NormalSlidingConstraint(fed, std::move(boundary_attributes)) {
+      : ImposedNormalDisplacementConstraint(fed,
+                                            std::move(boundary_attributes)) {
     this->normal_displacement = std::move(normal_displacement);
-  }  // end of NormalSlidingConstraint::NormalSlidingConstraint
+  }  // end of
+     // ImposedNormalDisplacementConstraint::ImposedNormalDisplacementConstraint
 
-  bool NormalSlidingConstraint::updateConstraintRHS(Context& ctx,
-                                                    const real t) noexcept {
+  bool ImposedNormalDisplacementConstraint::updateConstraintRHS(
+      Context& ctx, const real t) noexcept {
     try {
       if (this->normal_displacement) {
         const auto g = this->normal_displacement(t);
@@ -153,21 +159,22 @@ namespace mfem_mgis {
     }
   }  // end of updateConstraintRHS
 
-  const mfem::SparseMatrix& NormalSlidingConstraint::getConstraintMatrix()
-      const noexcept {
+  const mfem::SparseMatrix&
+  ImposedNormalDisplacementConstraint::getConstraintMatrix() const noexcept {
     return *this->constraint_matrix;
   }  // end of getConstraintMatrix
 
-  const mfem::Array<int>& NormalSlidingConstraint::getRowStarts()
+  const mfem::Array<int>& ImposedNormalDisplacementConstraint::getRowStarts()
       const noexcept {
     return this->row_starts;
   }  // end of getRowStarts
 
-  const mfem::Vector& NormalSlidingConstraint::getConstraintRHS()
+  const mfem::Vector& ImposedNormalDisplacementConstraint::getConstraintRHS()
       const noexcept {
     return this->constraint_rhs;
   }  // end of getConstraintRHS
 
-  NormalSlidingConstraint::~NormalSlidingConstraint() = default;
+  ImposedNormalDisplacementConstraint::~ImposedNormalDisplacementConstraint() =
+      default;
 
 }  // end of namespace mfem_mgis

@@ -32,7 +32,7 @@ namespace mfem_mgis {
    * independently of the other blocks. Such a block structure is required by
    * elimination-based solvers, see `ConstrainedNewtonSolver`.
    *
-   * \see NormalSlidingConstraint
+   * \see ImposedNormalDisplacementConstraint
    */
   struct MFEM_MGIS_EXPORT AbstractConstraint {
     /*!

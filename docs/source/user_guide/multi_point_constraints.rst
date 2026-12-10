@@ -35,7 +35,7 @@ the :cxx:`addConstraint` method, which mirrors the
 .. code-block:: c++
 
    problem.addConstraint(
-       ctx, std::make_unique<mfem_mgis::NormalSlidingConstraint>(
+       ctx, std::make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
                 ctx, problem.getFiniteElementDiscretization(),
                 std::vector<mfem_mgis::size_type>{1, 4})) |
        or_die;
@@ -54,30 +54,42 @@ nonlinear solvers.
    be handled by Dirichlet boundary conditions. An error is reported when
    this is not the case.
 
-The :cxx:`NormalSlidingConstraint` class
-----------------------------------------
+The :cxx:`ImposedNormalDisplacementConstraint` class
+----------------------------------------------------
 
-The :cxx:`NormalSlidingConstraint` class constrains the normal component
+The :cxx:`ImposedNormalDisplacementConstraint` class constrains the normal component
 of the displacement on a set of boundaries, while leaving the tangential
 component free. It is the multi-point counterpart of the sliding boundary
 conditions demonstrated by MFEM Example 28: for each boundary node of the
 selected boundary attributes, one row of the constraint matrix is added
 for each selected attribute. The entries of the row are the components of
-the outward unit normal to the boundary, scaled by the local size of the
-boundary element, so that the constrained quantity reads
+the normal to the boundary element associated with the node, scaled by a
+local factor, so that the constrained quantity reads
 
 .. math::
 
    h\,\vec{n}\,\cdot\,\mathbb{u} = 0
 
-where :math:`h` is the local boundary element size and :math:`\vec{n}`
-the outward unit normal in the reference configuration. The constraint
-matrices are built with |MFEM|'s :cxx:`BuildNormalConstraints` function.
+where :math:`\vec{n}` is the unit normal and :math:`h` a local scale
+factor. The constraint matrices are built with |MFEM|'s
+:cxx:`BuildNormalConstraints` function, which computes the normal from
+the Jacobian of the boundary element with the :cxx:`CalcOrtho` function:
+
+- in 2D, for a segment element whose vertices are :math:`v_0` and
+  :math:`v_1`, the tangent is :math:`\vec{t} = d\vec{x}/d\xi` and the
+  normal is :math:`(t_y, -t_x)`, i.e. the tangent rotated clockwise by
+  90 degrees, scaled by the magnitude of the Jacobian;
+- in 3D, for a surface element, the normal is the cross product of the
+  two parametric tangent vectors, scaled by the parametric area.
 
 .. warning::
 
-   The normals are those of the reference configuration and are hence
-   independent of the current estimate of the solution.
+   The direction of the normal depends on the ordering of the nodes of
+   the boundary elements, i.e. on their orientation, and is not necessarily
+   outward. It is computed in the reference configuration and is hence
+   independent of the current estimate of the solution. When a node is
+   shared by several boundary elements of the same attribute, the normals
+   are averaged.
 
 In parallel computations, the mesh is partitioned and a given process may
 own no boundary element associated with a given attribute, or no
@@ -92,7 +104,7 @@ whose attributes are ``1`` and ``4``:
 .. code-block:: c++
 
    problem.addConstraint(
-       ctx, std::make_unique<mfem_mgis::NormalSlidingConstraint>(
+       ctx, std::make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
                 ctx, problem.getFiniteElementDiscretization(),
                 std::vector<mfem_mgis::size_type>{1, 4})) |
        or_die;
@@ -105,7 +117,7 @@ The :cxx:`updateConstraintRHS` method of :cxx:`AbstractConstraint` is
 called at the beginning of each time step, with the time at the end of the
 time step, and shall update the right-hand side accordingly.
 
-The :cxx:`NormalSlidingConstraint` class provides a constructor taking the
+The :cxx:`ImposedNormalDisplacementConstraint` class provides a constructor taking the
 imposed normal displacement as a function of the time at the end of the
 time step. The constrained quantity reads
 
@@ -120,7 +132,7 @@ attribute is ``3``:
 .. code-block:: c++
 
    problem.addConstraint(
-       ctx, std::make_unique<mfem_mgis::NormalSlidingConstraint>(
+       ctx, std::make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
                 ctx, problem.getFiniteElementDiscretization(),
                 std::vector<mfem_mgis::size_type>{3},
                 [](const mfem_mgis::real t) noexcept { return 1e-2 * t; })) |
@@ -128,11 +140,8 @@ attribute is ``3``:
 
 .. warning::
 
-   The normal vector associated with a boundary element depends on the
-   orientation of the boundary elements of the mesh: for a segment whose
-   vertices are ``v0`` and ``v1``, the normal is orthogonal to the tangent
-   ``v1 - v0``. The sign of the imposed normal displacement therefore
-   depends on this orientation.
+   The sign of the imposed normal displacement depends on the orientation
+   of the boundary elements, see the warning above.
 
 Lagrange multipliers
 --------------------

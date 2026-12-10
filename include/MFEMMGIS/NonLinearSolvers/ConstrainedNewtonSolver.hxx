@@ -22,7 +22,7 @@ namespace mfem {
   class Eliminator;
   class EliminationProjection;
   class HypreParMatrix;
-} // namespace mfem
+}  // namespace mfem
 
 namespace mfem_mgis {
 
@@ -64,7 +64,8 @@ namespace mfem_mgis {
    * `c = P c_c`. Each block of constraints must be processor-local, i.e. the
    * degrees of freedom involved in a block must be owned by the same process,
    * and blocks must not share degrees of freedom. This is ensured by
-   * `NormalSlidingConstraint`, where blocks are grouped per boundary node.
+   * `ImposedNormalDisplacementConstraint`, where blocks are grouped per
+   * boundary node.
    *
    * \warning the right-hand side `d` of the constraints must be zero and
    * must not depend on the solution
@@ -106,8 +107,8 @@ namespace mfem_mgis {
      * last call to `Mult`. In parallel computations, the multipliers are
      * stored on the processes owning the associated constraint rows.
      */
-    [[nodiscard]] bool getLagrangeMultipliers(Context& ctx,
-                                              mfem::Vector& lambda) const noexcept;
+    [[nodiscard]] bool getLagrangeMultipliers(
+        Context& ctx, mfem::Vector& lambda) const noexcept;
     //! \brief destructor
     ~ConstrainedNewtonSolver() override;
 
@@ -125,8 +126,9 @@ namespace mfem_mgis {
      * \param[in] u: current estimate of the unknowns
      * \return the reduced jacobian of the problem at `u`, i.e. `T^T J T` in
      * sequential computations and `P^T J P` in parallel computations, where
-     * `J` is the jacobian of the problem at `u` and `T` and `P` are respectively
-     * the lifting map and the projection operator of the constraints
+     * `J` is the jacobian of the problem at `u` and `T` and `P` are
+     * respectively the lifting map and the projection operator of the
+     * constraints
      */
     mfem::Operator& getJacobian(const mfem::Vector& u) const override;
     /*!

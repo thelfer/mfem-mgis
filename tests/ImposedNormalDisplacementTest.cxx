@@ -19,7 +19,7 @@
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
-#include "MFEMMGIS/NormalSlidingConstraint.hxx"
+#include "MFEMMGIS/ImposedNormalDisplacementConstraint.hxx"
 #include "MFEMMGIS/UniformImposedPressureBoundaryCondition.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "UnitTestingUtilities.hxx"
@@ -51,7 +51,7 @@ namespace {
       const mfem_mgis::unit_tests::TestParameters& parameters,
       const mfem_mgis::real load,
       const mfem_mgis::size_type nbsteps,
-      const mfem_mgis::NormalSlidingConstraint& check_constraint,
+      const mfem_mgis::ImposedNormalDisplacementConstraint& check_constraint,
       const bool export_results = false) {
     auto or_die = ctx.getFatalFailureHandler();
     constexpr const auto dim = mfem_mgis::size_type{2};
@@ -105,11 +105,11 @@ namespace {
     // multi-point constraints: the normal displacement is constrained on the
     // bottom (attribute 1) and on the left (attribute 4) boundaries, while
     // the tangential displacement is free, as in MFEM Example 28
-    problem.addConstraint(ctx,
-                          make_unique<mfem_mgis::NormalSlidingConstraint>(
-                              ctx, problem.getFiniteElementDiscretization(),
-                              std::vector<mfem_mgis::size_type>{1, 4}) |
-                              or_die) |
+    problem.addConstraint(
+        ctx, make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
+                 ctx, problem.getFiniteElementDiscretization(),
+                 std::vector<mfem_mgis::size_type>{1, 4}) |
+                 or_die) |
         or_die;
     // set the linear solver. The UMFPack direct solver is used in sequential
     // computations and MUMPS in parallel computations, so that the linear
@@ -126,9 +126,9 @@ namespace {
     // displacement field provides the displaced mesh, as MFEM Example 28's
     // displaced.mesh does for GLVis.
     if (export_results) {
-      problem.addPostProcessing(ctx, "ParaviewExportResults",
-                                {{"OutputFileName",
-                                  "ImposedNormalDisplacement"}}) |
+      problem.addPostProcessing(
+          ctx, "ParaviewExportResults",
+          {{"OutputFileName", "ImposedNormalDisplacement"}}) |
           or_die;
     }
     // time loop
@@ -245,15 +245,14 @@ int main(int argc, char** argv) {
     auto fed =
         mfem_mgis::construct<mfem_mgis::FiniteElementDiscretization>(
             ctx,
-            mfem_mgis::Parameters{
-                {"MeshFileName", parameters.mesh_file},
-                {"FiniteElementFamily", "H1"},
-                {"FiniteElementOrder", parameters.order},
-                {"UnknownsSize", dim},
-                {"Parallel", bool(parameters.parallel)}}) |
+            mfem_mgis::Parameters{{"MeshFileName", parameters.mesh_file},
+                                  {"FiniteElementFamily", "H1"},
+                                  {"FiniteElementOrder", parameters.order},
+                                  {"UnknownsSize", dim},
+                                  {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     auto check_constraint =
-        mfem_mgis::construct<mfem_mgis::NormalSlidingConstraint>(
+        mfem_mgis::construct<mfem_mgis::ImposedNormalDisplacementConstraint>(
             ctx, fed, std::vector<mfem_mgis::size_type>{1, 4}) |
         or_die;
     if (parameters.parallel != 0) {
@@ -321,10 +320,8 @@ int main(int argc, char** argv) {
             }
           }
           // checking the consistency with the linear reference solution
-          const auto err1 =
-              relative_difference(orun1->u, scaled(*ref, scale1));
-          const auto err2 =
-              relative_difference(orun2->u, scaled(*ref, scale2));
+          const auto err1 = relative_difference(orun1->u, scaled(*ref, scale1));
+          const auto err2 = relative_difference(orun2->u, scaled(*ref, scale2));
           mfem_mgis::getOutputStream()
               << "relative difference with the linear reference solution: "
               << err1 << " (load " << full_load * scale1 << "), " << err2
@@ -346,11 +343,11 @@ int main(int argc, char** argv) {
               << " (full load), " << orun1->nb_iterations
               << " (reduced load 1), " << orun2->nb_iterations
               << " (reduced load 2)\n";
-          mfem_mgis::getOutputStream() << "maximum constraint violations: "
-                                       << ofull->max_constraint_violation
-                                       << ", " << orun1->max_constraint_violation
-                                       << ", " << orun2->max_constraint_violation
-                                       << "\n";
+          mfem_mgis::getOutputStream()
+              << "maximum constraint violations: "
+              << ofull->max_constraint_violation << ", "
+              << orun1->max_constraint_violation << ", "
+              << orun2->max_constraint_violation << "\n";
         }
       }
     }

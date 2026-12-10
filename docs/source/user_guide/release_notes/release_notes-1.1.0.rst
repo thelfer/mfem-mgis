@@ -46,7 +46,7 @@ Highlights
   mechanical behaviour integrators, see
   :cxx:`AbstractBehaviourIntegrator::canComputeReferenceElementaryResidualNorm`.
 - Support for multi-point constraints has been introduced (see Issue
-  518). The first supported constraint, ``NormalSlidingConstraint``,
+  518). The first supported constraint, ``ImposedNormalDisplacementConstraint``,
   constrains the normal component of the displacement on a set of
   boundaries, while leaving the tangential component free, which
   reproduces the sliding boundary conditions demonstrated by MFEM
@@ -605,7 +605,7 @@ of the problem. Constraints are added to a nonlinear evolution problem
 with the :cxx:`addConstraint` method, which mirrors the
 :cxx:`addBoundaryCondition` method.
 
-The first supported constraint is :cxx:`NormalSlidingConstraint`, which
+The first supported constraint is :cxx:`ImposedNormalDisplacementConstraint`, which
 constrains the normal component of the displacement on a set of
 boundaries, while leaving the tangential component free. It reproduces
 the sliding boundary conditions demonstrated by MFEM Example 28:
@@ -613,7 +613,7 @@ the sliding boundary conditions demonstrated by MFEM Example 28:
 .. code:: c++
 
    problem.addConstraint(
-       ctx, std::make_unique<mfem_mgis::NormalSlidingConstraint>(
+       ctx, std::make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
                 ctx, problem.getFiniteElementDiscretization(),
                 std::vector<mfem_mgis::size_type>{1, 4})) |
        or_die;

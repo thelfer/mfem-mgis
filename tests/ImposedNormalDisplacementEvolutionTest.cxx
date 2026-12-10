@@ -23,7 +23,7 @@
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
-#include "MFEMMGIS/NormalSlidingConstraint.hxx"
+#include "MFEMMGIS/ImposedNormalDisplacementConstraint.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "UnitTestingUtilities.hxx"
 
@@ -91,24 +91,22 @@ int main(int argc, char** argv) {
     //   segments of the left boundary, so that blocks of constraints do not
     //   share degrees of freedom
     problem.addConstraint(
-        ctx,
-        make_unique<mfem_mgis::NormalSlidingConstraint>(
-            ctx, problem.getFiniteElementDiscretization(),
-            std::vector<mfem_mgis::size_type>{1, 4}) |
-            or_die) |
+        ctx, make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
+                 ctx, problem.getFiniteElementDiscretization(),
+                 std::vector<mfem_mgis::size_type>{1, 4}) |
+                 or_die) |
         or_die;
     // - an evolving normal displacement is imposed on the top boundary
     //   (attribute 3). The normal of the top boundary points upward, hence
     //   the imposed normal displacement is positive upward
     problem.addConstraint(
-        ctx,
-        make_unique<mfem_mgis::NormalSlidingConstraint>(
-            ctx, problem.getFiniteElementDiscretization(),
-            std::vector<mfem_mgis::size_type>{3},
-            [g_final](const mfem_mgis::real t) noexcept {
-              return g_final * t;
-            }) |
-            or_die) |
+        ctx, make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
+                 ctx, problem.getFiniteElementDiscretization(),
+                 std::vector<mfem_mgis::size_type>{3},
+                 [g_final](const mfem_mgis::real t) noexcept {
+                   return g_final * t;
+                 }) |
+                 or_die) |
         or_die;
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
@@ -168,9 +166,10 @@ int main(int argc, char** argv) {
       }
       err = std::sqrt(err);
       ref_norm = std::sqrt(ref_norm);
-      mfem_mgis::getOutputStream() << "step " << i + 1 << ": g = " << g
-                                   << ", L2 error on the displacement: " << err
-                                   << " (analytical norm: " << ref_norm << ")\n";
+      mfem_mgis::getOutputStream()
+          << "step " << i + 1 << ": g = " << g
+          << ", L2 error on the displacement: " << err
+          << " (analytical norm: " << ref_norm << ")\n";
       if (err > 1e-8 * ref_norm) {
         success = false;
       }
