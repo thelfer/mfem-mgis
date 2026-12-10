@@ -105,6 +105,10 @@ namespace mfem_mgis {
       }
       this->discardLinearSolverFailure = *ob;
     }
+    if (contains(params, "ConvergenceCriterion") ||
+        contains(params, "ConvergenceCriteria")) {
+      this->convergence_criteria_are_user_defined = true;
+    }
     if (contains(params, "ConvergenceCriterion")) {
       const auto ocparams =
           get<Parameters>(ctx, params, "ConvergenceCriterion");
@@ -152,6 +156,19 @@ namespace mfem_mgis {
         criteria.push_back(std::move(criterion));
       }
       this->convergence_criteria = std::move(criteria);
+    } else if (!this->convergence_criteria_are_user_defined) {
+      // no convergence criterion has been configured by the user: the default
+      // L2 criterion is built from the tolerances of the solver, which have
+      // been set by the call to mfem_mgis::setSolverParameters above
+      auto criterion = this->convergence_criterion_generator(
+          ctx, "L2",
+          Parameters{{"RelativeTolerance", this->rel_tol},
+                     {"AbsoluteTolerance", this->abs_tol}});
+      if (isInvalid(criterion)) {
+        return false;  // the error message has been registered by the factory
+      }
+      this->convergence_criteria.clear();
+      this->convergence_criteria.push_back(std::move(criterion));
     }
     return true;
   }  // end of setSolverParameters

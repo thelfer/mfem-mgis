@@ -480,11 +480,14 @@ handle pluggable convergence criteria deriving from
 :cxx:`AbstractNonLinearSolverConvergenceCriterion`. The criteria are
 built by the :cxx:`NonLinearSolverConvergenceCriterionFactory` and are
 selected through the ``ConvergenceCriterion`` parameter of
-:cxx:`setSolverParameters`. When this parameter is not passed, the
-behaviour of the previous versions is kept: the iterations are pursued
-while the L2 norm of the residual exceeds the greater between the
-product of the relative tolerance by the norm of the reference
-residual and the absolute tolerance.
+:cxx:`setSolverParameters`. When no criterion is configured through this
+parameter or through the ``ConvergenceCriteria`` parameter, a default
+:cxx:`L2ConvergenceCriterion` is built from the relative and absolute
+tolerance parameters of the solver, so that the behaviour of the
+previous versions is kept: the iterations are pursued while the L2 norm
+of the residual exceeds the greater between the product of the relative
+tolerance by the norm of the reference residual and the absolute
+tolerance.
 
 Several convergence criteria can be set at the same time through the
 ``ConvergenceCriteria`` parameter, which accepts a list of criteria.
