@@ -881,6 +881,22 @@ if(MFEM_MGIS_HAVE_TFEL)
       "--parallel" "0" "--linearsolver" "2")
   set_property(TEST ConstrainedSlidingTest PROPERTY DEPENDS BehaviourTest)
 
+  # ConstrainedSlidingNonLinearTest executable: reproduces MFEM Example 28
+  # with a non linear (finite strain) resolution. Parallel computations are
+  # not supported for the moment, hence no MPI variant of this test.
+  add_test_executable(ConstrainedSlidingNonLinearTest)
+  add_test(
+    NAME ConstrainedSlidingNonLinearTest
+    COMMAND
+      ./ConstrainedSlidingNonLinearTest --mesh
+      ${CMAKE_CURRENT_SOURCE_DIR}/trapezoid.msh --library
+      "$<TARGET_FILE:BehaviourTest>" --behaviour
+      SaintVenantKirchhoffElasticityV2 --reference-file
+      ${CMAKE_CURRENT_SOURCE_DIR}/references/ConstrainedSlidingTest.ref
+      "--parallel" "0")
+  set_property(TEST ConstrainedSlidingNonLinearTest
+               PROPERTY DEPENDS BehaviourTest)
+
 endif(MFEM_MGIS_HAVE_TFEL)
 
 # Install the example 1, based on UniaxialTensileTest
