@@ -342,6 +342,14 @@ namespace mfem_mgis {
   std::optional<real>
   NonLinearEvolutionProblemImplementation<true>::computePrediction(
       Context& ctx, const real t, const real dt) noexcept {
+#ifdef MFEM_USE_PETSC
+    // the prediction requires a linear solver, which cannot be set when PETSc
+    // is used, so the prediction is not supported in that mode
+    if (usePETSc()) {
+      return ctx.registerErrorMessage(
+          "prediction is not supported when PETSc is used");
+    }
+#endif /* MFEM_USE_PETSC */
     if (this->linear_solver.get() == nullptr) {
       return ctx.registerErrorMessage("linear solver not initialized");
     }
@@ -353,8 +361,11 @@ namespace mfem_mgis {
     }();
     const auto oresult = ::mfem_mgis::computePrediction<true>(
         ctx, *this, *(this->linear_solver), t, dt, discardLinearSolverFailure);
-#pragma message("required ?")
-    this->solver->setLinearSolver(*(this->linear_solver));
+    // defensive test: `this->solver` is null when PETSc is used (see the
+    // constructor), although the prediction is rejected earlier in that case
+    if (this->solver.get() != nullptr) {
+      this->solver->setLinearSolver(*(this->linear_solver));
+    }
     if (isInvalid(oresult)) {
       return {};
     }
@@ -576,6 +587,14 @@ namespace mfem_mgis {
   std::optional<real>
   NonLinearEvolutionProblemImplementation<false>::computePrediction(
       Context& ctx, const real t, const real dt) noexcept {
+#ifdef MFEM_USE_PETSC
+    // the prediction requires a linear solver, which cannot be set when PETSc
+    // is used, so the prediction is not supported in that mode
+    if (usePETSc()) {
+      return ctx.registerErrorMessage(
+          "prediction is not supported when PETSc is used");
+    }
+#endif /* MFEM_USE_PETSC */
     if (this->linear_solver.get() == nullptr) {
       return ctx.registerErrorMessage("linear solver not initialized");
     }
@@ -587,7 +606,10 @@ namespace mfem_mgis {
     }();
     const auto oresult = ::mfem_mgis::computePrediction<false>(
         ctx, *this, *(this->linear_solver), t, dt, discardLinearSolverFailure);
-    this->solver->setLinearSolver(*(this->linear_solver));
+    // defensive test: `this->solver` is always set by the constructor
+    if (this->solver.get() != nullptr) {
+      this->solver->setLinearSolver(*(this->linear_solver));
+    }
     if (isInvalid(oresult)) {
       return {};
     }
