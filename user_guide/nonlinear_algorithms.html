@@ -365,10 +365,11 @@ inequality given above. It accepts the following parameters:</p>
 <p class="admonition-title">Note</p>
 <p>When neither the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriterion</span></code> nor the
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriteria</span></code> parameter is passed to
-<code class="code highlight c++ docutils literal highlight-c++"><span class="n">setSolverParameters</span></code>, the Newton algorithm performs the check
-of the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">L2ConvergenceCriterion</span></code> criterion using its
-<code class="code highlight c++ docutils literal highlight-c++"><span class="n">RelativeTolerance</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbsoluteTolerance</span></code>
-parameters.</p>
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">setSolverParameters</span></code>, a default <code class="code highlight c++ docutils literal highlight-c++"><span class="n">L2ConvergenceCriterion</span></code>
+is built internally from the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">RelativeTolerance</span></code> and
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbsoluteTolerance</span></code> parameters of the solver, so that the
+Newton algorithm performs the check of the L2 norm of the residual
+described above.</p>
 </div>
 </section>
 <section id="element-wise-norm-of-the-residual-elementaryresidualconvergencecriterion">
