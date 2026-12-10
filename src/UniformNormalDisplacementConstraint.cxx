@@ -172,6 +172,16 @@ namespace mfem_mgis {
     this->row_starts.Append(this->constraint_matrix->Height());
     this->constraint_rhs.SetSize(this->constraint_matrix->Height());
     this->constraint_rhs = 0.0;
+    // storing the normalized row of the reference node, used to recover the
+    // common normal displacement
+    this->reference_row = mfem::SparseMatrix(1, normal_constraints->Width());
+    for (int j = 0; j != normal_constraints->RowSize(0); ++j) {
+      const auto v = normal_constraints->GetRowEntries(0)[j] / row_scales[0];
+      if (v != 0.0) {
+        this->reference_row.Add(0, normal_constraints->GetRowColumns(0)[j], v);
+      }
+    }
+    this->reference_row.Finalize();
   }  // end of
      // UniformNormalDisplacementConstraint::UniformNormalDisplacementConstraint
 
@@ -196,6 +206,13 @@ namespace mfem_mgis {
       const noexcept {
     return this->constraint_rhs;
   }  // end of getConstraintRHS
+
+  real UniformNormalDisplacementConstraint::getUniformNormalDisplacement(
+      const mfem::Vector& u) const noexcept {
+    mfem::Vector value(1);
+    this->reference_row.Mult(u, value);
+    return value[0];
+  }  // end of getUniformNormalDisplacement
 
   UniformNormalDisplacementConstraint::~UniformNormalDisplacementConstraint() =
       default;
