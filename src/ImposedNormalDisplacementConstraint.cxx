@@ -24,6 +24,8 @@
 #include "MGIS/Raise.hxx"
 #include "MGIS/ErrorBacktrace.hxx"
 #include "MFEMMGIS/MPI.hxx"
+#include "MFEMMGIS/Parameter.hxx"
+#include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/ImposedNormalDisplacementConstraint.hxx"
 
@@ -362,6 +364,52 @@ namespace mfem_mgis {
       }
     }  // end of checkTrueOutwardBoundariesDispatch
 
+    /*!
+     * \brief extract the `BoundaryAttributes` parameter
+     * \param[in] may_throw: dummy attribute to indicate that this function
+     * may throw an exception
+     * \param[in] params: parameters of the constraint
+     * \return the identifiers of the constrained boundaries
+     * \throws std::runtime_error if the parameter is missing or invalid
+     */
+    std::vector<size_type> getBoundaryAttributes(attributes::Throwing may_throw,
+                                                 const Parameters& params) {
+      checkParameters(
+          may_throw, params,
+          std::vector<std::string>{"BoundaryAttributes", "NormalDisplacement"});
+      if (!contains(params, "BoundaryAttributes")) {
+        raise(
+            "ImposedNormalDisplacementConstraint: missing "
+            "BoundaryAttributes parameter");
+      }
+      const auto& p = get(may_throw, params, "BoundaryAttributes");
+      auto atts = std::vector<size_type>{};
+      if (is<int>(p)) {
+        atts.push_back(get<int>(may_throw, p));
+      } else if (is<std::vector<Parameter>>(p)) {
+        for (const auto& v : get<std::vector<Parameter>>(may_throw, p)) {
+          if (!is<int>(v)) {
+            raise(
+                "ImposedNormalDisplacementConstraint: invalid "
+                "BoundaryAttributes parameter: one of the elements is not "
+                "an integer");
+          }
+          const auto att = get<int>(may_throw, v);
+          if (att < 0) {
+            raise(
+                "ImposedNormalDisplacementConstraint: invalid "
+                "BoundaryAttributes parameter: negative boundary attribute");
+          }
+          atts.push_back(att);
+        }
+      } else {
+        raise(
+            "ImposedNormalDisplacementConstraint: invalid "
+            "BoundaryAttributes parameter");
+      }
+      return atts;
+    }  // end of getBoundaryAttributes
+
   }  // end of anonymous namespace
 
   ImposedNormalDisplacementConstraint::ImposedNormalDisplacementConstraint(
@@ -401,6 +449,22 @@ namespace mfem_mgis {
     // true boundary, i.e. that each constrained boundary element belongs to
     // a unique volume element
     checkTrueOutwardBoundariesDispatch(fed, this->boundary_attributes);
+  }  // end of
+     // ImposedNormalDisplacementConstraint::ImposedNormalDisplacementConstraint
+
+  ImposedNormalDisplacementConstraint::ImposedNormalDisplacementConstraint(
+      const FiniteElementDiscretization& fed, const Parameters& params)
+      : ImposedNormalDisplacementConstraint(
+            fed, getBoundaryAttributes(may_throw, params)) {
+    if (contains(params, "NormalDisplacement")) {
+      this->normal_displacement = get<std::function<real(const real)>>(
+          may_throw, params, "NormalDisplacement");
+      // a non-null imposed normal displacement requires the normal to be
+      // oriented outward, which presupposes that the constrained boundary is
+      // a true boundary, i.e. that each constrained boundary element belongs
+      // to a unique volume element
+      checkTrueOutwardBoundariesDispatch(fed, this->boundary_attributes);
+    }
   }  // end of
      // ImposedNormalDisplacementConstraint::ImposedNormalDisplacementConstraint
 

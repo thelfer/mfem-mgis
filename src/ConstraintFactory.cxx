@@ -1,0 +1,68 @@
+/*!
+ * \file   src/ConstraintFactory.cxx
+ * \brief  This file implements the `ConstraintFactory` class
+ * \author Thomas Helfer
+ * \date   10/12/2026
+ */
+
+#include "MFEMMGIS/ConstraintFactory.hxx"
+#include "MFEMMGIS/ImposedNormalDisplacementConstraint.hxx"
+
+namespace mfem_mgis {
+
+  AbstractConstraintGenerator::~AbstractConstraintGenerator() noexcept =
+      default;
+
+  ConstraintFactory& ConstraintFactory::get() noexcept {
+    static ConstraintFactory f;
+    return f;
+  }
+
+  ConstraintFactory::ConstraintFactory() noexcept {
+    auto ctx = Context{};
+    auto or_die = ctx.getFatalFailureHandler();
+    auto g =
+        make_unique<
+            StandardConstraintGenerator<ImposedNormalDisplacementConstraint>>(
+            ctx) |
+        or_die;
+    this->add(ctx, "ImposedNormalDisplacement", std::move(g)) | or_die;
+  }  // end of ConstraintFactory::ConstraintFactory
+
+  bool ConstraintFactory::add(
+      Context& ctx,
+      std::string_view n,
+      std::unique_ptr<AbstractConstraintGenerator> g) noexcept {
+    if (g.get() == nullptr) {
+      return ctx.registerErrorMessage("invalid generator");
+    }
+    if (this->generators.contains(n)) {
+      return ctx.registerErrorMessage("a multi-point constraint named '" +
+                                      std::string{n} +
+                                      "' has already been declared");
+    }
+    this->generators.insert({std::string{n}, std::move(g)});
+    return true;
+  }  // end of add
+
+  std::unique_ptr<AbstractConstraint> ConstraintFactory::generate(
+      Context& ctx,
+      std::string_view n,
+      const FiniteElementDiscretization& fed,
+      const Parameters& parameters) const noexcept {
+    const auto pg = this->generators.find(n);
+    if (pg == this->generators.end()) {
+      return ctx.registerErrorMessage("no multi-point constraint named '" +
+                                      std::string{n} + "' declared");
+    }
+    auto ptr = pg->second->operator()(ctx, fed, parameters);
+    if (isInvalid(ptr)) {
+      return ctx.registerErrorMessage("generation of multi-point constraint '" +
+                                      std::string{n} + "' failed");
+    }
+    return ptr;
+  }  // end of generate
+
+  ConstraintFactory::~ConstraintFactory() = default;
+
+}  // end of namespace mfem_mgis

@@ -3,7 +3,8 @@
  * \brief  Test of the multi-point constraints with an evolving right-hand
  * side. An evolving normal displacement is imposed on the top boundary of a
  * unit square, while the normal displacement is constrained on the bottom
- * and left boundaries. The solution is compared with the analytical
+ * and left boundaries. The constraints are created through the
+ * `ConstraintFactory`. The solution is compared with the analytical
  * solution of the associated linear elasticity problem, obtained for
  * lambda = mu = 1:
  *
@@ -22,8 +23,8 @@
 #include <vector>
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
+#include "MFEMMGIS/ConstraintFactory.hxx"
 #include "MFEMMGIS/Material.hxx"
-#include "MFEMMGIS/ImposedNormalDisplacementConstraint.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "UnitTestingUtilities.hxx"
 
@@ -91,22 +92,27 @@ int main(int argc, char** argv) {
     //   segments of the left boundary, so that blocks of constraints do not
     //   share degrees of freedom
     problem.addConstraint(
-        ctx, make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
-                 ctx, problem.getFiniteElementDiscretization(),
-                 std::vector<mfem_mgis::size_type>{1, 4}) |
+        ctx, mfem_mgis::ConstraintFactory::get().generate(
+                 ctx, "ImposedNormalDisplacement",
+                 problem.getFiniteElementDiscretization(),
+                 mfem_mgis::Parameters{
+                     {"BoundaryAttributes", mfem_mgis::list{1, 4}}}) |
                  or_die) |
         or_die;
     // - an evolving normal displacement is imposed on the top boundary
     //   (attribute 3). The normal of the top boundary points upward, hence
     //   the imposed normal displacement is positive upward
     problem.addConstraint(
-        ctx, make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
-                 ctx, problem.getFiniteElementDiscretization(),
-                 std::vector<mfem_mgis::size_type>{3},
-                 [g_final](const mfem_mgis::real t) noexcept {
-                   return g_final * t;
-                 }) |
-                 or_die) |
+        ctx,
+        mfem_mgis::ConstraintFactory::get().generate(
+            ctx, "ImposedNormalDisplacement",
+            problem.getFiniteElementDiscretization(),
+            mfem_mgis::Parameters{{"BoundaryAttributes", mfem_mgis::list{3}},
+                                  {"NormalDisplacement",
+                                   [g_final](const mfem_mgis::real t) noexcept {
+                                     return g_final * t;
+                                   }}}) |
+            or_die) |
         or_die;
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,

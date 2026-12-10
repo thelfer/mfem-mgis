@@ -21,6 +21,8 @@ namespace mfem_mgis {
 
   // forward declarations
   struct FiniteElementDiscretization;
+  struct Parameters;
+  struct ConstraintFactory;
 
   /*!
    * \brief a multi-point constraint constraining the normal displacement on
@@ -82,6 +84,27 @@ namespace mfem_mgis {
         const FiniteElementDiscretization& fed,
         std::vector<size_type> boundary_attributes,
         std::function<real(const real)> normal_displacement);
+    /*!
+     * \brief constructor taking the parameters of the constraint
+     * \param[in] fed: finite element discretization
+     * \param[in] params: parameters of the constraint. The following
+     * parameters are accepted:
+     * - `BoundaryAttributes`: identifiers of the boundaries on which the
+     * normal displacement is constrained. A single identifier or a list of
+     * identifiers is accepted;
+     * - `NormalDisplacement`: function returning the imposed normal
+     * displacement at the end of the time step, see the constructor imposing
+     * an evolving normal displacement. The normal displacement is zero if
+     * this parameter is absent.
+     * \warning an exception is thrown if `BoundaryAttributes` is missing,
+     * empty or if one of the identifiers does not correspond to any boundary
+     * element of the mesh. The warnings associated with the constructor
+     * imposing an evolving normal displacement also apply when
+     * `NormalDisplacement` is present.
+     * \see ConstraintFactory
+     */
+    ImposedNormalDisplacementConstraint(const FiniteElementDiscretization& fed,
+                                        const Parameters& params);
     //! \brief deleted copy constructor
     ImposedNormalDisplacementConstraint(
         const ImposedNormalDisplacementConstraint&) = delete;
