@@ -369,8 +369,6 @@ struct ElementaryResidualConvergenceCriterionTest final
     auto or_raise = ctx.getThrowingFailureHandler();
     problem.setSolverParameters(
         ctx, {{"VerbosityLevel", 0},
-              {"RelativeTolerance", 1e-12},
-              {"AbsoluteTolerance", 0.},
               {"MaximumNumberOfIterations", 50},
               {"ConvergenceCriterion",
                Parameters{{"ElementaryResidual",
@@ -397,8 +395,6 @@ struct ElementaryResidualConvergenceCriterionTest final
     auto or_raise = ctx.getThrowingFailureHandler();
     problem.setSolverParameters(
         ctx, {{"VerbosityLevel", 0},
-              {"RelativeTolerance", 1e-12},
-              {"AbsoluteTolerance", 0.},
               {"MaximumNumberOfIterations", 3},
               {"ConvergenceCriterion",
                Parameters{{"ElementaryResidual",

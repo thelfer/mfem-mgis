@@ -46,9 +46,11 @@ namespace mfem_mgis {
      * \note the following parameters are supported:
      * - `VerbosityLevel`: the verbosity level,
      * - `RelativeTolerance`: the relative tolerance on the norm of the
-     *   residual,
+     *   residual. This parameter is mutually exclusive with
+     *   `ConvergenceCriterion` and `ConvergenceCriteria`,
      * - `AbsoluteTolerance`: the absolute tolerance on the norm of the
-     *   residual,
+     *   residual. This parameter is mutually exclusive with
+     *   `ConvergenceCriterion` and `ConvergenceCriteria`,
      * - `MaximumNumberOfIterations`: the maximum number of iterations,
      * - `DiscardLinearSolverFailure`: if true, the failure of the linear
      *   solver is discarded,
@@ -72,7 +74,9 @@ namespace mfem_mgis {
      * \note when neither `ConvergenceCriterion` nor `ConvergenceCriteria` is
      * passed and no criterion has been configured by the user yet, a default
      * `L2` criterion is built from the `RelativeTolerance` and
-     * `AbsoluteTolerance` parameters of the solver
+     * `AbsoluteTolerance` parameters of the solver. These parameters are
+     * forwarded to the criterion by the subsequent calls, which shall not
+     * configure a criterion, as the criteria carry their own tolerances
      */
     [[nodiscard]] bool setSolverParameters(
         Context &ctx, const Parameters &params) noexcept override;
@@ -187,10 +191,9 @@ namespace mfem_mgis {
      * by the user through the `ConvergenceCriterion` or `ConvergenceCriteria`
      * parameter
      *
-     * \note when this flag is false, the default L2 criterion built from the
-     * tolerances of the solver is refreshed at each call to
-     * `setSolverParameters`, so that a criterion configured by the user is
-     * never replaced by a subsequent call passing only solver parameters.
+     * \note when this flag is true, the `RelativeTolerance` and
+     * `AbsoluteTolerance` parameters are not allowed anymore, as the criteria
+     * carry their own tolerances.
      */
     bool convergence_criteria_are_user_defined = false;
     /*!

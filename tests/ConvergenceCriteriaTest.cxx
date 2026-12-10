@@ -35,6 +35,7 @@ struct ConvergenceCriteriaTest final : public tfel::tests::TestCase {
     this->testUserCriterionNotReplaced();
     this->testMultipleCriteria();
     this->testMutuallyExclusiveParameters();
+    this->testTolerancesNotAllowedWithCriteria();
     this->testEmptyList();
     this->testUnsatisfiableCriterion();
     return this->result;
@@ -227,8 +228,6 @@ struct ConvergenceCriteriaTest final : public tfel::tests::TestCase {
     constexpr auto max_iter = 3;
     problem.setSolverParameters(
         ctx, {{"VerbosityLevel", 0},
-              {"RelativeTolerance", 1e-12},
-              {"AbsoluteTolerance", 0.},
               {"MaximumNumberOfIterations", max_iter},
               {"ConvergenceCriterion",
                Parameters{{"ElementaryResidual",
@@ -239,12 +238,10 @@ struct ConvergenceCriteriaTest final : public tfel::tests::TestCase {
     // the user shall be kept
     problem.setSolverParameters(
         ctx, {{"VerbosityLevel", 0},
-              {"RelativeTolerance", 1e-8},
-              {"AbsoluteTolerance", 0.},
               {"MaximumNumberOfIterations", max_iter}}) |
         or_raise;
     // the elementary residual criterion is never satisfied, so the resolution
-    // fails even though the tolerances of the solver are lenient
+    // fails
     const auto output = problem.solve(ctx, 0, 1);
     TFEL_TESTS_CHECK(!output.status);
     TFEL_TESTS_CHECK(output.iterations == max_iter);
@@ -271,8 +268,6 @@ struct ConvergenceCriteriaTest final : public tfel::tests::TestCase {
     setup_problem(ctx, problem);
     problem.setSolverParameters(
         ctx, {{"VerbosityLevel", 0},
-              {"RelativeTolerance", 1e-12},
-              {"AbsoluteTolerance", 0.},
               {"MaximumNumberOfIterations", 50},
               {"ConvergenceCriteria",
                list{Parameters{{"L2", Parameters{{"RelativeTolerance", 1e-8}}}},
@@ -312,6 +307,45 @@ struct ConvergenceCriteriaTest final : public tfel::tests::TestCase {
               {"ConvergenceCriteria",
                list{Parameters{{"L2", Parameters{}}}}}})));
   }  // end of testMutuallyExclusiveParameters
+
+  /*!
+   * \brief the RelativeTolerance and AbsoluteTolerance parameters are
+   * mutually exclusive with the ConvergenceCriterion and ConvergenceCriteria
+   * parameters, whether they are passed in the same call or in a call coming
+   * after the configuration of a criterion
+   */
+  void testTolerancesNotAllowedWithCriteria() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto or_raise = ctx.getThrowingFailureHandler();
+    auto oproblem = construct<NonLinearEvolutionProblem>(
+        ctx, Parameters{{"MeshFileName", params.mesh_file},
+                        {"FiniteElementFamily", "H1"},
+                        {"FiniteElementOrder", 1},
+                        {"UnknownsSize", 3},
+                        {"Hypothesis", "Tridimensional"},
+                        {"Parallel", bool(params.parallel)}});
+    TFEL_TESTS_ASSERT(isValid(oproblem));
+    auto& problem = *oproblem;
+    setup_problem(ctx, problem);
+    // the tolerances are not allowed in a call configuring a criterion
+    TFEL_TESTS_CHECK(isInvalid(problem.setSolverParameters(
+        ctx, {{"RelativeTolerance", 1e-8},
+              {"ConvergenceCriterion", Parameters{{"L2", Parameters{}}}}})));
+    TFEL_TESTS_CHECK(isInvalid(problem.setSolverParameters(
+        ctx, {{"AbsoluteTolerance", 0.},
+              {"ConvergenceCriteria",
+               list{Parameters{{"L2", Parameters{}}}}}})));
+    // configure a criterion...
+    problem.setSolverParameters(
+        ctx, {{"ConvergenceCriterion", Parameters{{"L2", Parameters{}}}}}) |
+        or_raise;
+    // ...the tolerances are not allowed anymore
+    TFEL_TESTS_CHECK(isInvalid(problem.setSolverParameters(
+        ctx, {{"RelativeTolerance", 1e-8}})));
+    TFEL_TESTS_CHECK(isInvalid(problem.setSolverParameters(
+        ctx, {{"AbsoluteTolerance", 0.}})));
+  }  // end of testTolerancesNotAllowedWithCriteria
 
   /*!
    * \brief the ConvergenceCriteria parameter must not be empty
@@ -355,8 +389,6 @@ struct ConvergenceCriteriaTest final : public tfel::tests::TestCase {
     constexpr auto max_iter = 3;
     problem.setSolverParameters(
         ctx, {{"VerbosityLevel", 0},
-              {"RelativeTolerance", 1e-12},
-              {"AbsoluteTolerance", 0.},
               {"MaximumNumberOfIterations", max_iter},
               {"ConvergenceCriteria",
                list{Parameters{{"L2", Parameters{{"RelativeTolerance", 1e-8}}}},

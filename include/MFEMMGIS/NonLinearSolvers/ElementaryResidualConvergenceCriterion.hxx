@@ -113,6 +113,22 @@ namespace mfem_mgis {
     [[nodiscard]] std::optional<real> getGlobalResidualReferenceNorm()
         const noexcept override;
     /*!
+     * \brief set the relative tolerance
+     * \param[in] ctx: execution context, unused
+     * \param[in] v: relative tolerance
+     * \return true
+     */
+    [[nodiscard]] bool setRelativeTolerance(
+        Context& ctx, const real v) noexcept override;
+    /*!
+     * \brief set the absolute tolerance
+     * \param[in] ctx: execution context, unused
+     * \param[in] v: absolute tolerance
+     * \return true
+     */
+    [[nodiscard]] bool setAbsoluteTolerance(
+        Context& ctx, const real v) noexcept override;
+    /*!
      * \brief check that the norm of the restriction of the residual to each
      * element does not exceed the greater between the product of the relative
      * tolerance by the reference residual associated with the element and the

@@ -87,6 +87,18 @@ namespace mfem_mgis {
     return this->global_residual_reference_norm;
   }  // end of getGlobalResidualReferenceNorm
 
+  bool L2ConvergenceCriterion::setRelativeTolerance(
+      Context&, const real v) noexcept {
+    this->relative_tolerance = v;
+    return true;
+  }  // end of setRelativeTolerance
+
+  bool L2ConvergenceCriterion::setAbsoluteTolerance(
+      Context&, const real v) noexcept {
+    this->absolute_tolerance = v;
+    return true;
+  }  // end of setAbsoluteTolerance
+
   bool L2ConvergenceCriterion::isSatisfied(
       Context&, const CheckArguments& s) const noexcept {
 #ifdef MFEM_USE_MPI

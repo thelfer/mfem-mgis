@@ -93,6 +93,36 @@ namespace mfem_mgis {
     [[nodiscard]] virtual std::optional<real> getGlobalResidualReferenceNorm()
         const noexcept;
     /*!
+     * \brief set the relative tolerance used by the criterion
+     *
+     * \param[in, out] ctx: execution context
+     * \param[in] v: relative tolerance
+     * \return true on success
+     *
+     * \note this method is called by the non linear solvers to forward the
+     * `RelativeTolerance` parameter of `setSolverParameters` to the criteria
+     * that support it, without generating a new criterion. The default
+     * implementation registers an error message and returns false, since not
+     * all criteria rely on tolerances.
+     */
+    [[nodiscard]] virtual bool setRelativeTolerance(
+        Context& ctx, const real v) noexcept;
+    /*!
+     * \brief set the absolute tolerance used by the criterion
+     *
+     * \param[in, out] ctx: execution context
+     * \param[in] v: absolute tolerance
+     * \return true on success
+     *
+     * \note this method is called by the non linear solvers to forward the
+     * `AbsoluteTolerance` parameter of `setSolverParameters` to the criteria
+     * that support it, without generating a new criterion. The default
+     * implementation registers an error message and returns false, since not
+     * all criteria rely on tolerances.
+     */
+    [[nodiscard]] virtual bool setAbsoluteTolerance(
+        Context& ctx, const real v) noexcept;
+    /*!
      * \brief prepare a time step
      *
      * Called by `NonLinearEvolutionProblemImplementationBase::setup`, via

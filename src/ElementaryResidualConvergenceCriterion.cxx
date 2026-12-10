@@ -107,6 +107,18 @@ namespace mfem_mgis {
     return {};
   }  // end of getGlobalResidualReferenceNorm
 
+  bool ElementaryResidualConvergenceCriterion::setRelativeTolerance(
+      Context&, const real v) noexcept {
+    this->relative_tolerance = v;
+    return true;
+  }  // end of setRelativeTolerance
+
+  bool ElementaryResidualConvergenceCriterion::setAbsoluteTolerance(
+      Context&, const real v) noexcept {
+    this->absolute_tolerance = v;
+    return true;
+  }  // end of setAbsoluteTolerance
+
   template <typename ProblemType>
   bool ElementaryResidualConvergenceCriterion::computeReferenceResiduals(
       Context& ctx, ProblemType& p) const noexcept {
