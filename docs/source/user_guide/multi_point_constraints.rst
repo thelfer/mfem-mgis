@@ -207,7 +207,8 @@ It is represented by the differences with respect to a reference node:
 
 which fits the constraint representation :math:`\mathbb{C}\,\mathbb{u} =
 \mathbb{d}` with :math:`\mathbb{d} = 0`. The common value is recovered a
-posteriori as :math:`c = \vec{n}_{\mathrm{ref}}\,\cdot\,\mathbb{u}_{\mathrm{ref}}`.
+posteriori as :math:`c = \vec{n}_{\mathrm{ref}}\,\cdot\,\mathbb{u}_{\mathrm{ref}}`,
+with the :cxx:`getUniformNormalDisplacement` method of the constraint.
 All the rows of the constraint matrix being tied to the same reference
 node, they form a single block of constraints. Note that the common mode
 remains in the trial space: the constraint removes the differences between

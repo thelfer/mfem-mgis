@@ -111,6 +111,19 @@ namespace mfem_mgis {
     const mfem::SparseMatrix& getConstraintMatrix() const noexcept override;
     const mfem::Array<int>& getRowStarts() const noexcept override;
     const mfem::Vector& getConstraintRHS() const noexcept override;
+    /*!
+     * \brief get the common normal displacement
+     * \param[in] u: true degrees of freedom of the finite element space of
+     * the problem to which the constraint is added
+     * \return the common normal displacement `c`, i.e. the normal displacement
+     * `n_ref . u_ref` at the reference node of the constraint. All the
+     * constrained nodes giving the same value when the constraints are
+     * satisfied, this value is otherwise an indicator of the constraint
+     * violation.
+     * \note `u` shall be sized as the width of the constraint matrix
+     */
+    [[nodiscard]] real getUniformNormalDisplacement(
+        const mfem::Vector& u) const noexcept;
     //! \brief destructor
     ~UniformNormalDisplacementConstraint() override;
 
@@ -123,6 +136,9 @@ namespace mfem_mgis {
     std::unique_ptr<mfem::SparseMatrix> constraint_matrix;
     //! \brief right-hand side of the constraints, identically zero
     mfem::Vector constraint_rhs;
+    //! \brief normalized row of the reference node, used to recover the common
+    //! normal displacement
+    mfem::SparseMatrix reference_row;
   };  // end of struct UniformNormalDisplacementConstraint
 
 }  // end of namespace mfem_mgis
