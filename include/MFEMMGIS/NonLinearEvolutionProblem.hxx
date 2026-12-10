@@ -160,9 +160,9 @@ namespace mfem_mgis {
     [[nodiscard]] bool setSolverParameters(
         Context &ctx, const Parameters &params) noexcept override;
     [[nodiscard]] bool addAdditionalConvergenceCriterion(
-        Context& ctx,
-        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
-        noexcept override;
+        Context &ctx,
+        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion>
+            criterion) noexcept override;
     [[nodiscard]] bool setLinearSolver(Context &ctx,
                                        LinearSolverHandler s) noexcept override;
     [[nodiscard]] bool setLinearSolver(
@@ -181,6 +181,8 @@ namespace mfem_mgis {
     [[nodiscard]] bool addBoundaryCondition(
         Context &ctx,
         std::unique_ptr<AbstractBoundaryCondition> f) noexcept override;
+    //! \brief expose the other addConstraint overloads of the base class
+    using AbstractNonLinearEvolutionProblem::addConstraint;
     /*!
      * \brief add a multi-point constraint
      * \param[in, out] ctx: execution context
