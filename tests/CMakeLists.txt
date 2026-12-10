@@ -936,6 +936,20 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST ImposedNormalDisplacementEvolutionTest
                PROPERTY DEPENDS BehaviourTest)
 
+  # ImposedNormalDisplacement3DTest executable: checks the multi-point
+  # constraints in three dimensions against the analytical solution of the
+  # associated linear elasticity problem. Parallel computations are not
+  # supported for the moment, hence no MPI variant of this test.
+  add_test_executable(ImposedNormalDisplacement3DTest)
+  add_test(NAME ImposedNormalDisplacement3DTest
+           COMMAND ./ImposedNormalDisplacement3DTest "--mesh"
+                   "${CMAKE_CURRENT_SOURCE_DIR}/cube3d.msh" "--library"
+                   "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+                   IsotropicLinearElasticity "--parallel" "0" "--linearsolver"
+                   "2")
+  set_property(TEST ImposedNormalDisplacement3DTest
+               PROPERTY DEPENDS BehaviourTest)
+
 endif(MFEM_MGIS_HAVE_TFEL)
 
 # Install the example 1, based on UniaxialTensileTest

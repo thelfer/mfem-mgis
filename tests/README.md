@@ -36,6 +36,12 @@ Multi-point constraints
   constrained on the bottom and left boundaries. The solution is compared
   with the analytical solution of the associated linear elasticity
   problem.
+- `ImposedNormalDisplacement3DTest`: this test checks the multi-point
+  constraints in three dimensions. An evolving normal displacement is
+  imposed on the top face of a unit cube, while the normal displacement
+  is constrained on the bottom face and on the interior of the left and
+  front faces. The solution is compared with the analytical solution of
+  the associated linear elasticity problem.
 
 Heat transfer
 =============
