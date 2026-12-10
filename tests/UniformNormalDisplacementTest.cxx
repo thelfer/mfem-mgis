@@ -42,6 +42,8 @@
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/UniformImposedPressureBoundaryCondition.hxx"
+#include "MFEMMGIS/ConstraintFactory.hxx"
+#include "MFEMMGIS/UniformNormalDisplacementConstraint.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "UnitTestingUtilities.hxx"
 
@@ -128,11 +130,19 @@ int main(int argc, char** argv) {
         or_die;
     // - the normal displacement is uniform on the top boundary (attribute 4).
     //   The common value is unknown and results from the solution of the
-    //   problem: it is equal to -3 p / 8 for lambda = mu = 1
-    problem.addConstraint(
-        ctx, "UniformNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4}}}) |
+    //   problem: it is equal to -3 p / 8 for lambda = mu = 1. The constraint
+    //   is built explicitly so that the common normal displacement can be
+    //   recovered afterwards
+    auto uniform_c =
+        mfem_mgis::ConstraintFactory::get().generate(
+            ctx, "UniformNormalDisplacement",
+            problem.getFiniteElementDiscretization(),
+            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4}}}) |
         or_die;
+    auto* uniform_ptr =
+        dynamic_cast<mfem_mgis::UniformNormalDisplacementConstraint*>(
+            uniform_c.get());
+    problem.addConstraint(ctx, std::move(uniform_c)) | or_die;
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
                                            parameters);
@@ -191,11 +201,20 @@ int main(int argc, char** argv) {
       }
       err = std::sqrt(err);
       ref_norm = std::sqrt(ref_norm);
+      // recovering the common normal displacement and comparing it with the
+      // analytical value -3 p / 8
+      const auto c = uniform_ptr->getUniformNormalDisplacement(u);
+      const auto c_ref = -(3.0 * p / 8.0);
+      const auto c_err = std::abs(c - c_ref);
       mfem_mgis::getOutputStream()
           << "step " << i + 1 << ": p = " << p
           << ", L2 error on the displacement: " << err
-          << " (analytical norm: " << ref_norm << ")\n";
+          << " (analytical norm: " << ref_norm << "), common normal "
+          << "displacement: " << c << " (analytical: " << c_ref << ")\n";
       if (err > 1e-8 * ref_norm) {
+        success = false;
+      }
+      if (c_err > 1e-8 * std::abs(c_ref) + 1e-14) {
         success = false;
       }
     }
