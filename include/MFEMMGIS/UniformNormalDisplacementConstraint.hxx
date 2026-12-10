@@ -1,0 +1,130 @@
+/*!
+ * \file   include/MFEMMGIS/UniformNormalDisplacementConstraint.hxx
+ * \brief  This file declares the `UniformNormalDisplacementConstraint` class
+ * \author Thomas Helfer
+ * \date   10/12/2026
+ */
+
+#ifndef LIB_MFEM_MGIS_UNIFORMNORMALDISPLACEMENTCONSTRAINT_HXX
+#define LIB_MFEM_MGIS_UNIFORMNORMALDISPLACEMENTCONSTRAINT_HXX
+
+#include <memory>
+#include <vector>
+#include <mfem/linalg/sparsemat.hpp>
+#include <mfem/linalg/vector.hpp>
+#include <mfem/general/array.hpp>
+#include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/ConstraintBase.hxx"
+
+namespace mfem_mgis {
+
+  // forward declarations
+  struct FiniteElementDiscretization;
+  struct Parameters;
+  struct ConstraintFactory;
+
+  /*!
+   * \brief a multi-point constraint imposing a uniform normal displacement on
+   * a set of boundaries, the common value being unknown
+   *
+   * This constraint states that all the normal displacements on the
+   * constrained boundaries are equal:
+   *
+   * `n_i . u_i = c` for all the constrained nodes `i`,
+   *
+   * where `n_i` is the normal at the constrained node `i` and `c` an unknown
+   * scalar resulting from the solution of the problem. It is the counterpart
+   * of `ImposedNormalDisplacementConstraint`, where the normal displacement
+   * is imposed through a known right-hand side.
+   *
+   * The constraint is represented by the differences with respect to a
+   * reference node (the first constrained node of the constraint matrix):
+   *
+   * `n_i . u_i - n_ref . u_ref = 0` for all the constrained nodes `i` other
+   * than the reference node,
+   *
+   * which fits the constraint representation `C u = d` with `d = 0`. The
+   * common value `c` is recovered a posteriori as `n_ref . u_ref`, all the
+   * constrained nodes giving the same value by construction. The rows of the
+   * constraint matrix are built from the rows of `mfem::BuildNormalConstraints`
+   * divided by their norms, so that the enforced quantity is the normal
+   * displacement itself, independently of the local scaling factors.
+   *
+   * All the constrained nodes being tied to the same reference node, the
+   * rows of the constraint matrix form a single block, which is handled by
+   * the elimination strategy of `ConstrainedNewtonSolver`. Note that the
+   * common mode `c` remains in the trial space: the constraint removes the
+   * differences between the normal displacements, but not their common value,
+   * which is determined by the loads and by the remaining boundary conditions.
+   * If nothing determines the common value, the reduced system is singular,
+   * like a Neumann problem with a non-balanced load.
+   *
+   * \warning the sign of the recovered value `c` depends on the orientation
+   * of the boundary elements, like for `ImposedNormalDisplacementConstraint`
+   * \warning parallel computations are not supported for the moment, since
+   * the single block of constraints spans all the constrained nodes of the
+   * boundaries, hence crosses the processor boundaries
+   * \see ImposedNormalDisplacementConstraint
+   */
+  struct MFEM_MGIS_EXPORT UniformNormalDisplacementConstraint
+      : public ConstraintBase {
+    /*!
+     * \brief constructor
+     * \param[in] fed: finite element discretization
+     * \param[in] boundary_attributes: identifiers of the boundaries on which
+     * the normal displacement is uniform
+     * \warning an exception is thrown if `boundary_attributes` is empty or
+     * if one of the identifiers does not correspond to any boundary element
+     * of the mesh, or if the computation is parallel
+     */
+    UniformNormalDisplacementConstraint(
+        const FiniteElementDiscretization& fed,
+        std::vector<size_type> boundary_attributes);
+    /*!
+     * \brief constructor taking the parameters of the constraint
+     * \param[in] fed: finite element discretization
+     * \param[in] params: parameters of the constraint. The following
+     * parameters are accepted:
+     * - `Boundary` or `Boundaries`: identifiers or names of the boundaries on
+     * which the normal displacement is uniform. Integers are interpreted as
+     * boundary identifiers and strings as regular expressions selecting
+     * boundaries by names. Both parameters are mutually exclusive;
+     * \warning an exception is thrown if no boundary is selected or if one
+     * of the selected boundaries does not correspond to any boundary element
+     * of the mesh, or if the computation is parallel
+     * \see ConstraintFactory
+     */
+    UniformNormalDisplacementConstraint(const FiniteElementDiscretization& fed,
+                                        const Parameters& params);
+    //! \brief deleted copy constructor
+    UniformNormalDisplacementConstraint(
+        const UniformNormalDisplacementConstraint&) = delete;
+    //! \brief deleted copy assignment operator
+    UniformNormalDisplacementConstraint& operator=(
+        const UniformNormalDisplacementConstraint&) = delete;
+    //! \brief move constructor
+    UniformNormalDisplacementConstraint(UniformNormalDisplacementConstraint&&) =
+        default;
+    //! \brief move assignment operator
+    UniformNormalDisplacementConstraint& operator=(
+        UniformNormalDisplacementConstraint&&) = default;
+    const mfem::SparseMatrix& getConstraintMatrix() const noexcept override;
+    const mfem::Array<int>& getRowStarts() const noexcept override;
+    const mfem::Vector& getConstraintRHS() const noexcept override;
+    //! \brief destructor
+    ~UniformNormalDisplacementConstraint() override;
+
+   private:
+    //! \brief identifiers of the constrained boundaries
+    std::vector<size_type> boundary_attributes;
+    //! \brief block structure of the constraint matrix
+    mfem::Array<int> row_starts;
+    //! \brief the constraint matrix `C` such that `C u = d`
+    std::unique_ptr<mfem::SparseMatrix> constraint_matrix;
+    //! \brief right-hand side of the constraints, identically zero
+    mfem::Vector constraint_rhs;
+  };  // end of struct UniformNormalDisplacementConstraint
+
+}  // end of namespace mfem_mgis
+
+#endif /* LIB_MFEM_MGIS_UNIFORMNORMALDISPLACEMENTCONSTRAINT_HXX */
