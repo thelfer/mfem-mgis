@@ -16,7 +16,6 @@
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
-#include "MFEMMGIS/ImposedNormalDisplacementConstraint.hxx"
 #include "MFEMMGIS/UniformImposedPressureBoundaryCondition.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "UnitTestingUtilities.hxx"
@@ -86,10 +85,8 @@ int main(int argc, char** argv) {
     // bottom (attribute 1) and on the left (attribute 4) boundaries, while
     // the tangential displacement is free, as in MFEM Example 28
     problem.addConstraint(
-        ctx, make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
-                 ctx, problem.getFiniteElementDiscretization(),
-                 std::vector<mfem_mgis::size_type>{1, 4}) |
-                 or_die) |
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"BoundaryAttributes", mfem_mgis::list{1, 4}}}) |
         or_die;
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,

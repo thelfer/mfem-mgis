@@ -285,9 +285,9 @@ namespace mfem_mgis {
      * are not supported
      */
     [[nodiscard]] virtual bool addAdditionalConvergenceCriterion(
-        Context& ctx,
-        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
-        noexcept = 0;
+        Context &ctx,
+        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion>
+            criterion) noexcept = 0;
     /*!
      * \brief set the linear solver
      * \param[in, out] ctx: execution context
@@ -550,6 +550,20 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual bool addConstraint(
         Context &ctx, std::unique_ptr<AbstractConstraint> c) noexcept;
+    /*!
+     * \brief add a multi-point constraint
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the multi-point constraint
+     * \param[in] p: parameters of the multi-point constraint
+     * \return true on success
+     * \note the multi-point constraint is built by the `ConstraintFactory`
+     * with the finite element discretization of the problem. See
+     * `AbstractConstraint` for more details on multi-point constraints.
+     * \see addConstraint(Context&, std::unique_ptr<AbstractConstraint>)
+     */
+    [[nodiscard]] virtual bool addConstraint(Context &ctx,
+                                             std::string_view n,
+                                             const Parameters &p) noexcept;
     /*!
      * \brief get the Lagrange multipliers associated with the multi-point
      * constraints

@@ -19,7 +19,7 @@
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
-#include "MFEMMGIS/ImposedNormalDisplacementConstraint.hxx"
+#include "MFEMMGIS/ConstraintFactory.hxx"
 #include "MFEMMGIS/UniformImposedPressureBoundaryCondition.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "UnitTestingUtilities.hxx"
@@ -51,7 +51,7 @@ namespace {
       const mfem_mgis::unit_tests::TestParameters& parameters,
       const mfem_mgis::real load,
       const mfem_mgis::size_type nbsteps,
-      const mfem_mgis::ImposedNormalDisplacementConstraint& check_constraint,
+      const mfem_mgis::AbstractConstraint& check_constraint,
       const bool export_results = false) {
     auto or_die = ctx.getFatalFailureHandler();
     constexpr const auto dim = mfem_mgis::size_type{2};
@@ -106,10 +106,8 @@ namespace {
     // bottom (attribute 1) and on the left (attribute 4) boundaries, while
     // the tangential displacement is free, as in MFEM Example 28
     problem.addConstraint(
-        ctx, make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
-                 ctx, problem.getFiniteElementDiscretization(),
-                 std::vector<mfem_mgis::size_type>{1, 4}) |
-                 or_die) |
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"BoundaryAttributes", mfem_mgis::list{1, 4}}}) |
         or_die;
     // set the linear solver. The UMFPack direct solver is used in sequential
     // computations and MUMPS in parallel computations, so that the linear
@@ -252,8 +250,10 @@ int main(int argc, char** argv) {
                                   {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     auto check_constraint =
-        mfem_mgis::construct<mfem_mgis::ImposedNormalDisplacementConstraint>(
-            ctx, fed, std::vector<mfem_mgis::size_type>{1, 4}) |
+        mfem_mgis::ConstraintFactory::get().generate(
+            ctx, "ImposedNormalDisplacement", fed,
+            mfem_mgis::Parameters{
+                {"BoundaryAttributes", mfem_mgis::list{1, 4}}}) |
         or_die;
     if (parameters.parallel != 0) {
 #ifdef MFEM_USE_MPI

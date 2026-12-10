@@ -23,7 +23,6 @@
 #include <vector>
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
-#include "MFEMMGIS/ConstraintFactory.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "UnitTestingUtilities.hxx"
@@ -92,27 +91,19 @@ int main(int argc, char** argv) {
     //   segments of the left boundary, so that blocks of constraints do not
     //   share degrees of freedom
     problem.addConstraint(
-        ctx, mfem_mgis::ConstraintFactory::get().generate(
-                 ctx, "ImposedNormalDisplacement",
-                 problem.getFiniteElementDiscretization(),
-                 mfem_mgis::Parameters{
-                     {"BoundaryAttributes", mfem_mgis::list{1, 4}}}) |
-                 or_die) |
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"BoundaryAttributes", mfem_mgis::list{1, 4}}}) |
         or_die;
     // - an evolving normal displacement is imposed on the top boundary
     //   (attribute 3). The normal of the top boundary points upward, hence
     //   the imposed normal displacement is positive upward
     problem.addConstraint(
-        ctx,
-        mfem_mgis::ConstraintFactory::get().generate(
-            ctx, "ImposedNormalDisplacement",
-            problem.getFiniteElementDiscretization(),
-            mfem_mgis::Parameters{{"BoundaryAttributes", mfem_mgis::list{3}},
-                                  {"NormalDisplacement",
-                                   [g_final](const mfem_mgis::real t) noexcept {
-                                     return g_final * t;
-                                   }}}) |
-            or_die) |
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"BoundaryAttributes", mfem_mgis::list{3}},
+                              {"NormalDisplacement",
+                               [g_final](const mfem_mgis::real t) noexcept {
+                                 return g_final * t;
+                               }}}) |
         or_die;
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,

@@ -152,18 +152,15 @@ Creation from parameters
 ------------------------
 
 Multi-point constraints can also be created from a dictionary of parameters
-with the :cxx:`ConstraintFactory` class, which mirrors
-:cxx:`NonLinearSolverFactory`. The following snippet is equivalent to the
-snippet above:
+with the :cxx:`addConstraint` overload taking the name of the constraint and
+its parameters. The following snippet is equivalent to the snippet above:
 
 .. code-block:: c++
 
    problem.addConstraint(
-       ctx, mfem_mgis::ConstraintFactory::get().generate(
-                ctx, "ImposedNormalDisplacement",
-                problem.getFiniteElementDiscretization(),
-                mfem_mgis::Parameters{
-                    {"BoundaryAttributes", mfem_mgis::list{1, 4}}})) |
+       ctx, "ImposedNormalDisplacement",
+       mfem_mgis::Parameters{
+           {"BoundaryAttributes", mfem_mgis::list{1, 4}}}) |
        or_die;
 
 The parameters accepted by the ``ImposedNormalDisplacement`` constraint are
@@ -176,9 +173,11 @@ the following:
   at the end of the time step, see `An evolving right-hand side`. The normal
   displacement is zero if this parameter is absent.
 
-New constraints can be registered in the factory with the ``add`` method,
-which takes the name of the constraint and a generator, as for
-:cxx:`NonLinearSolverFactory`.
+This overload builds the constraint with the :cxx:`ConstraintFactory` class,
+which mirrors :cxx:`NonLinearSolverFactory` and can be used directly, e.g.
+to build a constraint that is not attached to a problem. New constraints can
+be registered in the factory with its ``add`` method, which takes the name
+of the constraint and a generator.
 
 Lagrange multipliers
 --------------------

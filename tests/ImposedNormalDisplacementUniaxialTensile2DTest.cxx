@@ -25,7 +25,6 @@
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
-#include "MFEMMGIS/ImposedNormalDisplacementConstraint.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "UnitTestingUtilities.hxx"
 
@@ -104,20 +103,17 @@ int main(int argc, char** argv) {
     //   The corner node shared by the left and bottom boundaries belongs to a
     //   single block of constraints with two rows.
     problem.addConstraint(
-        ctx, make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
-                 ctx, problem.getFiniteElementDiscretization(),
-                 std::vector<mfem_mgis::size_type>{1, 2}) |
-                 or_die) |
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"BoundaryAttributes", mfem_mgis::list{1, 2}}}) |
         or_die;
     // - an evolving normal displacement is imposed on the right boundary
     //   (attribute 3). The normal of the right boundary points in the positive
     //   x direction, hence the imposed normal displacement is positive in the
     //   positive x direction
     problem.addConstraint(
-        ctx, make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
-                 ctx, problem.getFiniteElementDiscretization(),
-                 std::vector<mfem_mgis::size_type>{3}, axial_displacement) |
-                 or_die) |
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"BoundaryAttributes", mfem_mgis::list{3}},
+                              {"NormalDisplacement", axial_displacement}}) |
         or_die;
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,

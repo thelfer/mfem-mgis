@@ -53,8 +53,10 @@ Highlights
   Example 28. The constraints are enforced by the new
   ``ConstrainedNewtonSolver`` nonlinear solver, which relies on an
   elimination strategy and works in sequential and parallel computations.
-  Constraints can also be created from a dictionary of parameters with
-  the new ``ConstraintFactory`` class.
+  Constraints can also be created from a dictionary of parameters with the
+  new ``addConstraint`` overload taking the name of the constraint and its
+  parameters, which builds the constraint with the new ``ConstraintFactory``
+  class.
 
 Known incompatibilites
 ======================
@@ -644,17 +646,16 @@ on the time, through the :cxx:`updateConstraintRHS` method of
 the constraints, which represent the forces required to enforce them, can
 be recovered with the :cxx:`getConstraintMultipliers` method of the
 problem. Constraints can also be created from a dictionary of parameters
-with the :cxx:`ConstraintFactory` class, which mirrors
-:cxx:`NonLinearSolverFactory`:
+with the :cxx:`addConstraint` overload taking the name of the constraint and
+its parameters, which builds the constraint with the
+:cxx:`ConstraintFactory` class:
 
 .. code:: c++
 
    problem.addConstraint(
-       ctx, mfem_mgis::ConstraintFactory::get().generate(
-                ctx, "ImposedNormalDisplacement",
-                problem.getFiniteElementDiscretization(),
-                mfem_mgis::Parameters{
-                    {"BoundaryAttributes", mfem_mgis::list{1, 4}}})) |
+       ctx, "ImposedNormalDisplacement",
+       mfem_mgis::Parameters{
+           {"BoundaryAttributes", mfem_mgis::list{1, 4}}}) |
        or_die;
 
 The constrained degrees of freedom must not be handled by

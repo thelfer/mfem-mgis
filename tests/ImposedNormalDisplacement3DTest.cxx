@@ -32,7 +32,6 @@
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
-#include "MFEMMGIS/ImposedNormalDisplacementConstraint.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "UnitTestingUtilities.hxx"
 
@@ -98,23 +97,20 @@ int main(int argc, char** argv) {
     //   free. Together with the top face constraint, these constraints
     //   remove all the rigid body modes, which makes the problem well
     //   posed
-    problem.addConstraint(
-        ctx, make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
-                 ctx, problem.getFiniteElementDiscretization(),
-                 std::vector<mfem_mgis::size_type>{1, 3, 4}) |
-                 or_die) |
+    problem.addConstraint(ctx, "ImposedNormalDisplacement",
+                          mfem_mgis::Parameters{{"BoundaryAttributes",
+                                                 mfem_mgis::list{1, 3, 4}}}) |
         or_die;
     // - an evolving normal displacement is imposed on the top face
     //   (attribute 2). The normal of the top face points upward, hence the
     //   imposed normal displacement is positive upward
     problem.addConstraint(
-        ctx, make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
-                 ctx, problem.getFiniteElementDiscretization(),
-                 std::vector<mfem_mgis::size_type>{2},
-                 [g_final](const mfem_mgis::real t) noexcept {
-                   return g_final * t;
-                 }) |
-                 or_die) |
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"BoundaryAttributes", mfem_mgis::list{2}},
+                              {"NormalDisplacement",
+                               [g_final](const mfem_mgis::real t) noexcept {
+                                 return g_final * t;
+                               }}}) |
         or_die;
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
