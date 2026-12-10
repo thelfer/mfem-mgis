@@ -61,6 +61,21 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual const mfem::Vector& getConstraintRHS()
         const noexcept = 0;
+    /*!
+     * \brief update the right-hand side of the constraints
+     * \param[in, out] ctx: execution context
+     * \param[in] t: time at the end of the time step
+     * \return true on success
+     * \note this method is called at the beginning of each time step, with
+     * the time at the end of the time step, before the non linear solver is
+     * called. The default implementation does nothing, which means that the
+     * right-hand side is fixed. Constraints whose right-hand side depends
+     * on the time shall override this method.
+     */
+    [[nodiscard]] virtual bool updateConstraintRHS(Context&,
+                                                   const real) noexcept {
+      return true;
+    }
     //! \brief destructor
     virtual ~AbstractConstraint() noexcept;
   };  // end of struct AbstractConstraint

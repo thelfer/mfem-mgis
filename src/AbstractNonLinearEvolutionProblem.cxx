@@ -33,6 +33,13 @@ namespace mfem_mgis {
         "problem");
   }  // end of AbstractNonLinearEvolutionProblem::addConstraint
 
+  bool AbstractNonLinearEvolutionProblem::getConstraintMultipliers(
+      Context& ctx, mfem::Vector&) noexcept {
+    return ctx.registerErrorMessage(
+        "getConstraintMultipliers: the Lagrange multipliers of the "
+        "multi-point constraints are not available for this problem");
+  }  // end of AbstractNonLinearEvolutionProblem::getConstraintMultipliers
+
   std::optional<size_type> getMaterialIdentifier(
       Context &ctx,
       const AbstractNonLinearEvolutionProblem &p,

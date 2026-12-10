@@ -16,6 +16,7 @@
 #include "MFEMMGIS/AbstractBoundaryCondition.hxx"
 #include "MFEMMGIS/AbstractDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/AbstractConstraint.hxx"
+#include "MFEMMGIS/NonLinearSolvers/ConstrainedNewtonSolver.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/MultiMaterialNonLinearIntegrator.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
@@ -334,6 +335,23 @@ namespace mfem_mgis {
     return true;
   }  // end of addConstraint
 
+  bool NonLinearEvolutionProblemImplementationBase::getConstraintMultipliers(
+      Context& ctx, mfem::Vector& lambda) noexcept {
+    if (usePETSc()) {
+      return ctx.registerErrorMessage(
+          "getConstraintMultipliers: multi-point constraints are not "
+          "supported when PETSc is used");
+    }
+    auto* cns = dynamic_cast<ConstrainedNewtonSolver*>(this->solver.get());
+    if (cns == nullptr) {
+      return ctx.registerErrorMessage(
+          "getConstraintMultipliers: the Lagrange multipliers of the "
+          "multi-point constraints are only available when the constraints "
+          "are enforced by the ConstrainedNewtonSolver nonlinear solver");
+    }
+    return cns->getLagrangeMultipliers(ctx, lambda);
+  }  // end of getConstraintMultipliers
+
   const std::vector<std::unique_ptr<AbstractConstraint>>&
   NonLinearEvolutionProblemImplementationBase::getConstraints()
       const noexcept {
@@ -360,6 +378,11 @@ namespace mfem_mgis {
       this->initialization_phase = false;
       for (const auto& bc : this->dirichlet_boundary_conditions) {
         bc->updateImposedValues(this->u1, t + dt);
+      }
+      for (const auto& c : this->constraints) {
+        if (!c->updateConstraintRHS(ctx, t + dt)) {
+          return false;
+        }
       }
       for (const auto& bc : this->boundary_conditions) {
         if (!bc->setup(ctx, t, dt)) {

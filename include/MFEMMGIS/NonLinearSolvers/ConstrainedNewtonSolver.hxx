@@ -11,6 +11,7 @@
 #include <memory>
 #include <vector>
 #include <mfem/linalg/sparsemat.hpp>
+#include <mfem/linalg/densemat.hpp>
 #include <mfem/linalg/vector.hpp>
 #include <mfem/general/array.hpp>
 #include "MFEMMGIS/Config.hxx"
@@ -29,6 +30,7 @@ namespace mfem_mgis {
   template <bool parallel>
   struct NonLinearEvolutionProblemImplementation;
   struct NonLinearEvolutionProblemImplementationBase;
+  struct AbstractConstraint;
 
   /*!
    * \brief implementation of the Newton solver accounting for multi-point
@@ -91,6 +93,21 @@ namespace mfem_mgis {
      * the constraints before running the Newton iterations
      */
     void Mult(const mfem::Vector& b, mfem::Vector& x) const override;
+    /*!
+     * \brief get the Lagrange multipliers associated with the multi-point
+     * constraints
+     * \param[in, out] ctx: execution context
+     * \param[out] lambda: the Lagrange multipliers, sized as the total
+     * number of constraint rows, ordered as the constraint rows. They
+     * represent the forces required to enforce the constraints, in the
+     * convention `A x + C^T lambda = f`.
+     * \return true on success
+     * \note the multipliers are recovered from the solution provided by the
+     * last call to `Mult`. In parallel computations, the multipliers are
+     * stored on the processes owning the associated constraint rows.
+     */
+    [[nodiscard]] bool getLagrangeMultipliers(Context& ctx,
+                                              mfem::Vector& lambda) const noexcept;
     //! \brief destructor
     ~ConstrainedNewtonSolver() override;
 
@@ -126,6 +143,23 @@ namespace mfem_mgis {
                                  const mfem::Vector& u) const noexcept override;
 
    private:
+    //! \brief a block of constraints that can be eliminated independently
+    struct ConstraintBlock {
+      //! \brief the constraint owning the block
+      const AbstractConstraint* constraint_ptr;
+      //! \brief offset of the constraint rows in the global row numbering
+      int row_offset;
+      //! \brief index of the first row of the block in the constraint matrix
+      int first_row;
+      //! \brief index of the last row of the block, excluded
+      int last_row;
+      //! \brief slaved (secondary) degrees of freedom, one per constraint row
+      mfem::Array<int> secondary_dofs;
+      //! \brief primary degrees of freedom involved in the block
+      mfem::Array<int> primary_dofs;
+      //! \brief elimination map `-B_s^{-1} B_p`
+      mfem::DenseMatrix elimination_map;
+    };  // end of struct ConstraintBlock
     /*!
      * \brief build the data required to enforce the constraints
      * \return true on success
@@ -133,6 +167,12 @@ namespace mfem_mgis {
      * been called yet
      */
     [[nodiscard]] bool buildConstraintData() const noexcept;
+    /*!
+     * \brief compute the particular solution of `C g = d`
+     * \note this method is called at the beginning of each call to `Mult`,
+     * since the right-hand side of the constraints may have been updated
+     */
+    void computeParticularSolution() const noexcept;
     /*!
      * \brief project the unknowns onto the feasible set defined by the
      * constraints
@@ -147,8 +187,14 @@ namespace mfem_mgis {
     mutable bool constraint_data_is_built = false;
     //! \brief eliminators associated with the blocks of constraints
     mutable std::vector<std::unique_ptr<mfem::Eliminator>> eliminators;
+    //! \brief blocks of constraints
+    mutable std::vector<ConstraintBlock> blocks;
     //! \brief projection operator associated with the elimination
     mutable std::unique_ptr<mfem::EliminationProjection> projector;
+    //! \brief particular solution of `C g = d`
+    mutable mfem::Vector particular_solution;
+    //! \brief solution provided by the last call to `Mult`
+    mutable mfem::Vector last_solution;
     //! \brief primary (free) degrees of freedom, i.e. true degrees of
     //! freedom that are not slaved by the constraints
     mutable mfem::Array<int> primary_dofs;

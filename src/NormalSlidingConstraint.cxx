@@ -6,6 +6,8 @@
  */
 
 #include <algorithm>
+#include <cmath>
+#include <tuple>
 #include <vector>
 #include <mfem/mesh/mesh.hpp>
 #include <mfem/fem/fespace.hpp>
@@ -15,6 +17,7 @@
 #include <mpi.h>
 #endif /* MFEM_USE_MPI */
 #include "MGIS/Raise.hxx"
+#include "MGIS/ErrorBacktrace.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/NormalSlidingConstraint.hxx"
 
@@ -106,13 +109,49 @@ namespace mfem_mgis {
       const FiniteElementDiscretization& fed,
       std::vector<size_type> boundary_attributes)
       : boundary_attributes(std::move(boundary_attributes)),
+        row_starts{},
         constraint_matrix(buildNormalConstraintsDispatch(
             fed, this->boundary_attributes, this->row_starts)),
         constraint_rhs(this->constraint_matrix->Height()) {
     // NOTE: members are initialized in declaration order, hence `row_starts`
     // is initialized before `constraint_matrix`, which requires it
     this->constraint_rhs = 0.0;
+    // the scale factor of each constraint row is the norm of the row, i.e.
+    // the local boundary element size times the norm of the unit normal
+    this->row_scales.resize(this->constraint_matrix->Height());
+    for (int r = 0; r != this->constraint_matrix->Height(); ++r) {
+      auto norm = real{};
+      for (int j = 0; j != this->constraint_matrix->RowSize(r); ++j) {
+        const auto v = this->constraint_matrix->GetRowEntries(r)[j];
+        norm += v * v;
+      }
+      this->row_scales[r] = std::sqrt(norm);
+    }
   }  // end of NormalSlidingConstraint::NormalSlidingConstraint
+
+  NormalSlidingConstraint::NormalSlidingConstraint(
+      const FiniteElementDiscretization& fed,
+      std::vector<size_type> boundary_attributes,
+      std::function<real(const real)> normal_displacement)
+      : NormalSlidingConstraint(fed, std::move(boundary_attributes)) {
+    this->normal_displacement = std::move(normal_displacement);
+  }  // end of NormalSlidingConstraint::NormalSlidingConstraint
+
+  bool NormalSlidingConstraint::updateConstraintRHS(Context& ctx,
+                                                    const real t) noexcept {
+    try {
+      if (this->normal_displacement) {
+        const auto g = this->normal_displacement(t);
+        for (std::size_t r = 0; r != this->row_scales.size(); ++r) {
+          this->constraint_rhs[r] = this->row_scales[r] * g;
+        }
+      }
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of updateConstraintRHS
 
   const mfem::SparseMatrix& NormalSlidingConstraint::getConstraintMatrix()
       const noexcept {

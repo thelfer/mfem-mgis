@@ -190,6 +190,18 @@ namespace mfem_mgis {
     [[nodiscard]] bool addConstraint(
         Context& ctx, std::unique_ptr<AbstractConstraint> c) noexcept override;
     /*!
+     * \brief get the Lagrange multipliers associated with the multi-point
+     * constraints
+     * \param[in, out] ctx: execution context
+     * \param[out] lambda: the Lagrange multipliers, sized as the total
+     * number of constraint rows
+     * \return true on success
+     * \note the multipliers are only available when the constraints are
+     * enforced by the :cxx:`ConstrainedNewtonSolver` nonlinear solver
+     */
+    [[nodiscard]] bool getConstraintMultipliers(
+        Context& ctx, mfem::Vector& lambda) noexcept override;
+    /*!
      * \return the list of registered multi-point constraints
      * \warning the returned constraints must not be modified
      */

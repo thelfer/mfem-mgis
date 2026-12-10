@@ -291,6 +291,11 @@ namespace mfem_mgis {
     return this->pimpl->addConstraint(ctx, std::move(c));
   }  // end of NonLinearEvolutionProblem::addConstraint
 
+  bool NonLinearEvolutionProblem::getConstraintMultipliers(
+      Context& ctx, mfem::Vector& lambda) noexcept {
+    return this->pimpl->getConstraintMultipliers(ctx, lambda);
+  }  // end of NonLinearEvolutionProblem::getConstraintMultipliers
+
   bool NonLinearEvolutionProblem::addUniformDirichletBoundaryCondition(
       Context& ctx, const Parameters& params) noexcept {
     auto ptr =

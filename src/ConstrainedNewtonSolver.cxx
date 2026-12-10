@@ -29,20 +29,6 @@
 
 namespace mfem_mgis {
 
-  namespace {
-
-    //! \brief a block of constraints that can be eliminated independently
-    struct ConstraintBlock {
-      //! \brief slaved (secondary) degrees of freedom, one per constraint row
-      mfem::Array<int> secondary_dofs;
-      //! \brief primary degrees of freedom involved in the block
-      mfem::Array<int> primary_dofs;
-      //! \brief elimination map `-B_s^{-1} B_p`
-      mfem::DenseMatrix elimination_map;
-    };  // end of struct ConstraintBlock
-
-  }  // end of anonymous namespace
-
 #ifdef MFEM_USE_MPI
 
   ConstrainedNewtonSolver::ConstrainedNewtonSolver(
@@ -100,13 +86,6 @@ namespace mfem_mgis {
                      "of the constraint right-hand side does not match the "
                      "number of constraint rows");
       }
-      for (int i = 0; i != d.Size(); ++i) {
-        if (std::abs(d(i)) > 0.0) {
-          return error("ConstrainedNewtonSolver::buildConstraintData: "
-                       "non-zero constraint right-hand sides are not "
-                       "supported for the moment");
-        }
-      }
     }
     //
     // essential degrees of freedom, which must not be involved in the
@@ -116,11 +95,12 @@ namespace mfem_mgis {
                                              ess_dofs.end()};
     //
     // splitting the constraints into independent blocks
-    auto blocks = std::vector<ConstraintBlock>{};
+    this->blocks.clear();
     // each degree of freedom must belong to a single block, as required by
     // the elimination strategy, see the documentation of
     // mfem::EliminationProjection
     std::map<size_type, size_type> block_of_dof;
+    auto row_offset = 0;
     for (const auto& c : constraints) {
       const auto& B = c->getConstraintMatrix();
       if (B.Height() == 0) {
@@ -205,11 +185,16 @@ namespace mfem_mgis {
         mfem::DenseMatrix elimination_map;
         this->eliminators.back()->ExplicitAssembly(elimination_map);
         auto block = ConstraintBlock{};
+        block.constraint_ptr = c.get();
+        block.row_offset = row_offset;
+        block.first_row = first_row;
+        block.last_row = last_row;
         block.secondary_dofs = std::move(secondary);
         block.primary_dofs = std::move(primary);
         block.elimination_map = std::move(elimination_map);
-        blocks.push_back(std::move(block));
+        this->blocks.push_back(std::move(block));
       }
+      row_offset += B.Height();
     }
     if (this->is_parallel_computation) {
       //
@@ -229,7 +214,7 @@ namespace mfem_mgis {
       // degrees of freedom that are not slaved
       this->primary_dofs.DeleteAll();
       std::set<size_type> secondary_dofs;
-      for (const auto& block : blocks) {
+      for (const auto& block : this->blocks) {
         for (const auto s : block.secondary_dofs) {
           secondary_dofs.insert(s);
         }
@@ -250,7 +235,7 @@ namespace mfem_mgis {
         T->Add(p, i, 1.0);
         primary_index[p] = i;
       }
-      for (const auto& block : blocks) {
+      for (const auto& block : this->blocks) {
         for (int r = 0; r != block.secondary_dofs.Size(); ++r) {
           const auto s = block.secondary_dofs[r];
           for (int j = 0; j != block.primary_dofs.Size(); ++j) {
@@ -291,17 +276,45 @@ namespace mfem_mgis {
     return true;
   }  // end of buildConstraintData
 
+  void ConstrainedNewtonSolver::computeParticularSolution() const noexcept {
+    // computing the particular solution `g` of `C g = d`, block per block:
+    // `g_s = B_s^{-1} d`
+    this->particular_solution.SetSize(this->Height());
+    this->particular_solution = 0.0;
+    for (std::size_t k = 0; k != this->blocks.size(); ++k) {
+      const auto& block = this->blocks[k];
+      const auto& d = block.constraint_ptr->getConstraintRHS();
+      const auto n_rows = block.last_row - block.first_row;
+      auto subrhs = mfem::Vector(n_rows);
+      for (int r = 0; r != n_rows; ++r) {
+        subrhs[r] = d[block.first_row + r];
+      }
+      auto subg = mfem::Vector(n_rows);
+      this->eliminators[k]->LagrangeSecondary(subrhs, subg);
+      for (int r = 0; r != n_rows; ++r) {
+        this->particular_solution[this->eliminators[k]->SecondaryDofs()[r]] =
+            subg[r];
+      }
+    }
+  }  // end of computeParticularSolution
+
   void ConstrainedNewtonSolver::project(mfem::Vector& u) const noexcept {
     if (this->is_parallel_computation) {
-      // u <- P u
-      this->projector->Mult(u, this->work_correction);
-      u = this->work_correction;
+      // u <- g + P (u - g)
+      this->work_correction = u;
+      this->work_correction -= this->particular_solution;
+      this->projector->Mult(this->work_correction, this->work_primary);
+      u = this->particular_solution;
+      u += this->work_primary;
     } else {
-      // u <- T u_p
+      // u <- g + T (u - g)_p
       for (int i = 0; i != this->work_primary.Size(); ++i) {
-        this->work_primary[i] = u[this->primary_dofs[i]];
+        this->work_primary[i] =
+            u[this->primary_dofs[i]] -
+            this->particular_solution[this->primary_dofs[i]];
       }
       this->lifting_map->Mult(this->work_primary, u);
+      u += this->particular_solution;
     }
   }  // end of project
 
@@ -323,9 +336,59 @@ namespace mfem_mgis {
         return;
       }
     }
+    // the right-hand side of the constraints may have been updated since the
+    // last time step
+    this->computeParticularSolution();
     this->project(x);
     NewtonSolver::Mult(b, x);
+    this->last_solution = x;
   }  // end of Mult
+
+  bool ConstrainedNewtonSolver::getLagrangeMultipliers(
+      Context& ctx, mfem::Vector& lambda) const noexcept {
+    auto profiler = this->ctx_ptr != nullptr
+                        ? this->ctx_ptr->startNewProfiling(
+                              "CNS::getLagrangeMultipliers",
+                              this->ctx_ptr->isProfilingEnabled())
+                        : mgis::ProfilingSection{};
+    if (!this->constraint_data_is_built) {
+      return ctx.registerErrorMessage(
+          "ConstrainedNewtonSolver::getLagrangeMultipliers: the constraint "
+          "data has not been built yet, please call `Mult` first");
+    }
+    if (this->last_solution.Size() == 0) {
+      return ctx.registerErrorMessage(
+          "ConstrainedNewtonSolver::getLagrangeMultipliers: no solution has "
+          "been computed yet");
+    }
+    // number of constraint rows, ordered as the constraint rows
+    auto n_rows = 0;
+    for (const auto& c : this->problem_ptr->getConstraints()) {
+      n_rows += c->getConstraintMatrix().Height();
+    }
+    lambda.SetSize(n_rows);
+    lambda = 0.0;
+    // at the solution, the residual belongs to the range of `C^T`, i.e.
+    // `r = -C^T lambda`, hence, block per block,
+    // `lambda_k = -B_s^{-T} r_s`, where `r_s` are the components of the
+    // residual associated with the slaved degrees of freedom of the block
+    auto residual = mfem::Vector(this->Height());
+    this->oper->Mult(this->last_solution, residual);
+    for (std::size_t k = 0; k != this->blocks.size(); ++k) {
+      const auto& block = this->blocks[k];
+      const auto n_rows_k = block.last_row - block.first_row;
+      auto subrhs = mfem::Vector(n_rows_k);
+      for (int r = 0; r != n_rows_k; ++r) {
+        subrhs[r] = residual[this->eliminators[k]->SecondaryDofs()[r]];
+      }
+      auto sublambda = mfem::Vector(n_rows_k);
+      this->eliminators[k]->LagrangeSecondaryTranspose(subrhs, sublambda);
+      for (int r = 0; r != n_rows_k; ++r) {
+        lambda[block.row_offset + block.first_row + r] = -sublambda[r];
+      }
+    }
+    return true;
+  }  // end of getLagrangeMultipliers
 
   void ConstrainedNewtonSolver::computeResidual(mfem::Vector& r,
                                                 const mfem::Vector& u) const {

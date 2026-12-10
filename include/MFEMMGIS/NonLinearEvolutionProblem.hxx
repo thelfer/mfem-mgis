@@ -191,6 +191,17 @@ namespace mfem_mgis {
     [[nodiscard]] bool addConstraint(
         Context &ctx, std::unique_ptr<AbstractConstraint> c) noexcept override;
     /*!
+     * \brief get the Lagrange multipliers associated with the multi-point
+     * constraints
+     * \param[in, out] ctx: execution context
+     * \param[out] lambda: the Lagrange multipliers, sized as the total
+     * number of constraint rows
+     * \return true on success
+     * \see AbstractNonLinearEvolutionProblem::getConstraintMultipliers
+     */
+    [[nodiscard]] bool getConstraintMultipliers(
+        Context &ctx, mfem::Vector &lambda) noexcept override;
+    /*!
      * \brief add a uniform Dirichlet boundary condition
      * \param[in, out] ctx: execution context
      * \param[in] params: parameters defining the boundary condition
