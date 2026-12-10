@@ -13,6 +13,7 @@
 #include <fstream>
 #include <iostream>
 #include <optional>
+#include <tuple>
 #include <vector>
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
@@ -67,7 +68,7 @@ namespace {
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
                      {"ConstrainedNewton", mfem_mgis::Parameters{}}}},
-                {"Parallel", false}}) |
+                {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     // materials: Saint Venant Kirchhoff material with a Young's modulus and
     // a Poisson's ratio such that the first and the second Lamé coefficients
@@ -109,9 +110,11 @@ namespace {
                               std::vector<mfem_mgis::size_type>{1, 4}) |
                               or_die) |
         or_die;
-    // the UMFPack direct solver is used, so that the linear systems arising
-    // at each Newton iteration are solved exactly
-    problem.setLinearSolver(ctx, "UMFPackSolver", {}) | or_die;
+    // set the linear solver. The UMFPack direct solver is used in sequential
+    // computations and MUMPS in parallel computations, so that the linear
+    // systems arising at each Newton iteration are solved exactly
+    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
+                                           parameters);
     problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
                                       {"RelativeTolerance", 1e-10},
                                       {"AbsoluteTolerance", 1e-14},
@@ -125,7 +128,8 @@ namespace {
     for (mfem_mgis::size_type i = 0; i != nbsteps; ++i) {
       auto r = problem.solve(ctx, t, dt);
       if (!r) {
-        ctx.registerErrorMessage("non linear solver did not converge");
+        std::ignore =
+            ctx.registerErrorMessage("non linear solver did not converge");
         return {};
       }
       output.nb_iterations += r.iterations;
@@ -163,7 +167,7 @@ namespace {
       const mfem_mgis::unit_tests::TestParameters& parameters) {
     std::ifstream in(parameters.reference_file);
     if (!in) {
-      ctx.registerErrorMessage("cannot open reference file");
+      std::ignore = ctx.registerErrorMessage("cannot open reference file");
       return {};
     }
     auto ref = std::vector<mfem_mgis::real>{};
@@ -217,92 +221,122 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
   auto success = true;
-  if (parameters.parallel != 0) {
-    mfem_mgis::getErrorStream()
-        << "parallel computations are not supported for the moment\n";
-    return EXIT_FAILURE;
-  }
   {
     constexpr const auto dim = mfem_mgis::size_type{2};
+    // magnitude of the push force applied in MFEM Example 28
+    constexpr const auto full_load = mfem_mgis::real(5e-2);
+    constexpr const auto nbsteps = mfem_mgis::size_type{10};
     // constraint used to check the constraint violation. It is built on a
     // standalone finite element discretization built from the same
     // parameters, hence the constraint matrix is the same as the one held
     // by the problems solved below
     auto fed =
         mfem_mgis::construct<mfem_mgis::FiniteElementDiscretization>(
-            ctx, mfem_mgis::Parameters{{"MeshFileName", parameters.mesh_file},
-                                       {"FiniteElementFamily", "H1"},
-                                       {"FiniteElementOrder", parameters.order},
-                                       {"UnknownsSize", dim},
-                                       {"Parallel", false}}) |
+            ctx,
+            mfem_mgis::Parameters{
+                {"MeshFileName", parameters.mesh_file},
+                {"FiniteElementFamily", "H1"},
+                {"FiniteElementOrder", parameters.order},
+                {"UnknownsSize", dim},
+                {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     auto check_constraint =
         mfem_mgis::construct<mfem_mgis::NormalSlidingConstraint>(
             ctx, fed, std::vector<mfem_mgis::size_type>{1, 4}) |
         or_die;
-    // linear reference solution, obtained as in ConstrainedSlidingTest
-    auto ref = read_reference(ctx, parameters);
-    if (!ref) {
-      success = false;
-    } else {
-      // magnitude of the push force applied in MFEM Example 28
-      constexpr const auto full_load = mfem_mgis::real(5e-2);
-      constexpr const auto nbsteps = mfem_mgis::size_type{10};
-      // first run: the full load, as in MFEM Example 28
+    if (parameters.parallel != 0) {
+#ifdef MFEM_USE_MPI
+      // In parallel computations, the dof numbering differs from the
+      // sequential one, hence the comparison with the linear reference
+      // solution is skipped and the test only checks that the full load
+      // resolution converges and that the constraints are satisfied
       auto ofull = run(ctx, parameters, full_load, nbsteps, check_constraint);
-      // second and third runs: reduced loads, used to check that the non
-      // linear solution converges towards the linear reference solution as
-      // the load goes to zero. The relative difference between the non
-      // linear solution and the linear reference solution scaled by the
-      // load level must behave like O(load)
-      constexpr const auto scale1 = mfem_mgis::real(1e-2);
-      constexpr const auto scale2 = mfem_mgis::real(1e-3);
-      auto orun1 =
-          run(ctx, parameters, full_load * scale1, nbsteps, check_constraint);
-      auto orun2 =
-          run(ctx, parameters, full_load * scale2, nbsteps, check_constraint);
-      if (!ofull || !orun1 || !orun2) {
+      if (!ofull) {
         mfem_mgis::getErrorStream() << "a resolution failed\n"
                                     << ctx.getErrorMessage() << "\n";
         success = false;
       } else {
-        // checking the constraint violations
         constexpr const auto max_violation = mfem_mgis::real(1e-12);
-        for (const auto& o : {*ofull, *orun1, *orun2}) {
-          if (o.max_constraint_violation > max_violation) {
+        if (ofull->max_constraint_violation > max_violation) {
+          mfem_mgis::getErrorStream()
+              << "the constraints are not satisfied: maximum violation = "
+              << ofull->max_constraint_violation << "\n";
+          success = false;
+        }
+        mfem_mgis::getOutputStream()
+            << "parallel computation: convergence checked\n";
+      }
+#else  /* MFEM_USE_MPI */
+      mfem_mgis::getErrorStream()
+          << "parallel computations are not supported\n";
+      success = false;
+#endif /* MFEM_USE_MPI */
+    } else {
+      // linear reference solution, obtained as in ConstrainedSlidingTest
+      auto ref = read_reference(ctx, parameters);
+      if (!ref) {
+        success = false;
+      } else {
+        // first run: the full load, as in MFEM Example 28
+        auto ofull = run(ctx, parameters, full_load, nbsteps, check_constraint);
+        // second and third runs: reduced loads, used to check that the non
+        // linear solution converges towards the linear reference solution as
+        // the load goes to zero. The relative difference between the non
+        // linear solution and the linear reference solution scaled by the
+        // load level must behave like O(load)
+        constexpr const auto scale1 = mfem_mgis::real(1e-2);
+        constexpr const auto scale2 = mfem_mgis::real(1e-3);
+        auto orun1 =
+            run(ctx, parameters, full_load * scale1, nbsteps, check_constraint);
+        auto orun2 =
+            run(ctx, parameters, full_load * scale2, nbsteps, check_constraint);
+        if (!ofull || !orun1 || !orun2) {
+          mfem_mgis::getErrorStream() << "a resolution failed\n"
+                                      << ctx.getErrorMessage() << "\n";
+          success = false;
+        } else {
+          // checking the constraint violations
+          constexpr const auto max_violation = mfem_mgis::real(1e-12);
+          for (const auto& o : {*ofull, *orun1, *orun2}) {
+            if (o.max_constraint_violation > max_violation) {
+              mfem_mgis::getErrorStream()
+                  << "the constraints are not satisfied: maximum violation = "
+                  << o.max_constraint_violation << "\n";
+              success = false;
+            }
+          }
+          // checking the consistency with the linear reference solution
+          const auto err1 =
+              relative_difference(orun1->u, scaled(*ref, scale1));
+          const auto err2 =
+              relative_difference(orun2->u, scaled(*ref, scale2));
+          mfem_mgis::getOutputStream()
+              << "relative difference with the linear reference solution: "
+              << err1 << " (load " << full_load * scale1 << "), " << err2
+              << " (load " << full_load * scale2 << ")\n";
+          if (!(err2 < 0.5 * err1)) {
             mfem_mgis::getErrorStream()
-                << "the constraints are not satisfied: maximum violation = "
-                << o.max_constraint_violation << "\n";
+                << "the non linear solution does not converge towards the "
+                   "linear reference solution at the expected rate\n";
             success = false;
           }
+          if (!(err2 < 1e-3)) {
+            mfem_mgis::getErrorStream()
+                << "the non linear solution is too far away from the linear "
+                   "reference solution\n";
+            success = false;
+          }
+          mfem_mgis::getOutputStream()
+              << "Newton iterations: " << ofull->nb_iterations
+              << " (full load), " << orun1->nb_iterations
+              << " (reduced load 1), " << orun2->nb_iterations
+              << " (reduced load 2)\n";
+          mfem_mgis::getOutputStream() << "maximum constraint violations: "
+                                       << ofull->max_constraint_violation
+                                       << ", " << orun1->max_constraint_violation
+                                       << ", " << orun2->max_constraint_violation
+                                       << "\n";
         }
-        // checking the consistency with the linear reference solution
-        const auto err1 = relative_difference(orun1->u, scaled(*ref, scale1));
-        const auto err2 = relative_difference(orun2->u, scaled(*ref, scale2));
-        mfem_mgis::getOutputStream()
-            << "relative difference with the linear reference solution: "
-            << err1 << " (load " << full_load * scale1 << "), " << err2
-            << " (load " << full_load * scale2 << ")\n";
-        if (!(err2 < 0.5 * err1)) {
-          mfem_mgis::getErrorStream()
-              << "the non linear solution does not converge towards the "
-                 "linear reference solution at the expected rate\n";
-          success = false;
-        }
-        if (!(err2 < 1e-3)) {
-          mfem_mgis::getErrorStream()
-              << "the non linear solution is too far away from the linear "
-                 "reference solution\n";
-          success = false;
-        }
-        mfem_mgis::getOutputStream()
-            << "Newton iterations: " << ofull->nb_iterations << " (full load), "
-            << orun1->nb_iterations << " (reduced load 1), "
-            << orun2->nb_iterations << " (reduced load 2)\n";
-        mfem_mgis::getOutputStream() << "maximum constraint violations: "
-                                     << ofull->max_constraint_violation << ", "
-                                     << orun1->max_constraint_violation << ", "
-                                     << orun2->max_constraint_violation << "\n";
       }
     }
   }

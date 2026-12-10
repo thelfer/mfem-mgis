@@ -30,11 +30,6 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
   auto success = true;
-  if (parameters.parallel != 0) {
-    mfem_mgis::getErrorStream()
-        << "parallel computations are not supported for the moment\n";
-    return EXIT_FAILURE;
-  }
   {
     // building the non linear problem
     auto problem =
@@ -50,7 +45,7 @@ int main(int argc, char** argv) {
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
                      {"ConstrainedNewton", mfem_mgis::Parameters{}}}},
-                {"Parallel", false}}) |
+                {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     // materials: linear elasticity with lambda = mu = 1, as in MFEM Example
     // 28
@@ -114,9 +109,14 @@ int main(int argc, char** argv) {
       return EXIT_FAILURE;
     }
     // comparing the solution with the reference values obtained with MFEM
-    // Example 28
-    if ((parameters.reference_file != nullptr) &&
-        (parameters.reference_file[0] != '\0')) {
+    // Example 28. In parallel computations, the dof numbering differs from
+    // the sequential one, hence the comparison is skipped and the test only
+    // checks that the resolution converges.
+    if (parameters.parallel != 0) {
+      mfem_mgis::getOutputStream()
+          << "parallel computation: convergence checked\n";
+    } else if ((parameters.reference_file != nullptr) &&
+               (parameters.reference_file[0] != '\0')) {
       const auto& u = problem.getUnknowns(mfem_mgis::ets);
       std::ifstream in(parameters.reference_file);
       if (!in) {

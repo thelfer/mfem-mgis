@@ -865,37 +865,58 @@ if(MFEM_MGIS_HAVE_TFEL)
   endif(MFEM_USE_MPI)
 
   # ConstrainedSlidingTest executable: reproduces MFEM Example 28 with
-  # multi-point constraints. Parallel computations are not supported for the
-  # moment, hence no MPI variant of this test. The UMFPack direct solver is
-  # used, so that the linear systems arising at each Newton iteration are
-  # solved exactly.
+  # multi-point constraints. Direct solvers are used, so that the linear
+  # systems arising at each Newton iteration are solved exactly.
   add_test_executable(ConstrainedSlidingTest)
-  add_test(
-    NAME ConstrainedSlidingTest
-    COMMAND
-      ./ConstrainedSlidingTest --mesh
-      ${CMAKE_CURRENT_SOURCE_DIR}/trapezoid.msh --library
-      "$<TARGET_FILE:BehaviourTest>" --behaviour IsotropicLinearElasticity
-      --reference-file
-      ${CMAKE_CURRENT_SOURCE_DIR}/references/ConstrainedSlidingTest.ref
-      "--parallel" "0" "--linearsolver" "2")
+  set(ConstrainedSlidingTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/trapezoid.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity
+      "--reference-file"
+      "${CMAKE_CURRENT_SOURCE_DIR}/references/ConstrainedSlidingTest.ref")
+  add_test(NAME ConstrainedSlidingTest
+           COMMAND ./ConstrainedSlidingTest ${ConstrainedSlidingTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
   set_property(TEST ConstrainedSlidingTest PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME ConstrainedSlidingTestP
+             COMMAND mpirun -n 2 ./ConstrainedSlidingTest
+                     ${ConstrainedSlidingTestParameters} "--parallel" "1"
+                     "--linearsolver" "3")
+    set_property(TEST ConstrainedSlidingTestP PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
 
   # ConstrainedSlidingNonLinearTest executable: reproduces MFEM Example 28
-  # with a non linear (finite strain) resolution. Parallel computations are
-  # not supported for the moment, hence no MPI variant of this test.
+  # with a non linear (finite strain) resolution. Direct solvers are used, so
+  # that the linear systems arising at each Newton iteration are solved
+  # exactly.
   add_test_executable(ConstrainedSlidingNonLinearTest)
-  add_test(
-    NAME ConstrainedSlidingNonLinearTest
-    COMMAND
-      ./ConstrainedSlidingNonLinearTest --mesh
-      ${CMAKE_CURRENT_SOURCE_DIR}/trapezoid.msh --library
-      "$<TARGET_FILE:BehaviourTest>" --behaviour
-      SaintVenantKirchhoffElasticityV2 --reference-file
-      ${CMAKE_CURRENT_SOURCE_DIR}/references/ConstrainedSlidingTest.ref
-      "--parallel" "0")
+  set(ConstrainedSlidingNonLinearTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/trapezoid.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      SaintVenantKirchhoffElasticityV2
+      "--reference-file"
+      "${CMAKE_CURRENT_SOURCE_DIR}/references/ConstrainedSlidingTest.ref")
+  add_test(NAME ConstrainedSlidingNonLinearTest
+           COMMAND ./ConstrainedSlidingNonLinearTest
+                   ${ConstrainedSlidingNonLinearTestParameters} "--parallel"
+                   "0" "--linearsolver" "2")
   set_property(TEST ConstrainedSlidingNonLinearTest
                PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME ConstrainedSlidingNonLinearTestP
+             COMMAND mpirun -n 2 ./ConstrainedSlidingNonLinearTest
+                     ${ConstrainedSlidingNonLinearTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST ConstrainedSlidingNonLinearTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
 
 endif(MFEM_MGIS_HAVE_TFEL)
 
