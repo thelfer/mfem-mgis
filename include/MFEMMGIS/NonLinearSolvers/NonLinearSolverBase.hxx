@@ -34,6 +34,10 @@ namespace mfem_mgis {
     //
     void addNewUnknownsEstimateActions(
         std::function<bool(const mfem::Vector &)> a) noexcept override final;
+    //
+    void addAdditionalConvergenceCriterion(
+        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
+        noexcept override final;
     /*!
      * \brief set the solver parameters
      * \param[in, out] ctx: execution context
@@ -111,6 +115,33 @@ namespace mfem_mgis {
      * available
      */
     std::vector<std::function<bool(const mfem::Vector &)>> nue_actions;
+
+    bool processAdditionalConvergenceCriterionIsSatisfied(
+        Context&, const bool,
+        const AbstractNonLinearSolverConvergenceCriterion::CheckArguments&)
+        const noexcept override final;
+
+    void processAdditionalConvergenceCriterionAfterPrediction(
+        Context&) noexcept override final;
+
+    void processAdditionalConvergenceCriterionPrepareStep(
+        Context&) noexcept override final;
+
+#ifdef MFEM_USE_MPI
+    /*!
+     * \brief MPI communicator of the finite element space of the non linear
+     * evolution problem
+     *
+     * \note it is used to synchronize the results of the additional
+     * convergence criteria, so that they are the same on all processes, see
+     * `processAdditionalConvergenceCriterionIsSatisfied`
+     */
+    MPI_Comm comm = MPI_COMM_NULL;
+#endif /* MFEM_USE_MPI */
+
+    //! \brief additional convergence criteria registered on the solver
+    std::vector<std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> >
+        additional_convergence_criteria;
     /*!
      * \brief information collected during the iterations
      * This vector is meant to be cleared at the beginning of the Mult method

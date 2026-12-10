@@ -118,11 +118,11 @@ namespace mfem_mgis {
      * tolerance by the reference residual associated with the element and the
      * absolute tolerance
      * \param[in, out] ctx: execution context
-     * \param[in] r: residual
+     * \param[in] s: current state of the non linear solver
      * \return true if the criterion is satisfied
      */
     [[nodiscard]] bool isSatisfied(
-        Context& ctx, const mfem::Vector& r) const noexcept override;
+        Context& ctx, const CheckArguments& s) const noexcept override;
     //! \brief destructor
     ~ElementaryResidualConvergenceCriterion() noexcept override;
 

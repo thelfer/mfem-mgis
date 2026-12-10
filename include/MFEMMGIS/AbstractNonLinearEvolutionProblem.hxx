@@ -30,6 +30,7 @@ namespace mfem_mgis {
   struct AbstractBehaviourIntegrator;
   struct Material;
   struct AbstractBoundaryCondition;
+  struct AbstractNonLinearSolverConvergenceCriterion;
   enum struct IntegrationType;
 
   /*!
@@ -265,6 +266,27 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual bool setSolverParameters(
         Context &ctx, const Parameters &params) noexcept = 0;
+    /*!
+     * \brief register an additional convergence criterion
+     *
+     * The registered criteria are checked at each iteration of the non
+     * linear solver, in addition to the criterion configured through the
+     * `ConvergenceCriterion` parameter, and can prevent its convergence,
+     * see `AbstractNonLinearSolverConvergenceCriterion`.
+     *
+     * \param[in, out] ctx: execution context
+     * \param[in] criterion: additional convergence criterion
+     * \return true on success
+     *
+     * \warning this method fails when PETSc is used, since
+     * `mfem::PetscNonlinearSolver` does not derive from
+     * `AbstractNonLinearSolver` and the additional convergence criteria
+     * are not supported
+     */
+    [[nodiscard]] virtual bool addAdditionalConvergenceCriterion(
+        Context& ctx,
+        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
+        noexcept = 0;
     /*!
      * \brief set the linear solver
      * \param[in, out] ctx: execution context

@@ -346,3 +346,94 @@ The criterion accepts the following parameters:
    current process, and the results are combined over all the
    processes so that the criterion is satisfied at the same
    iterations everywhere.
+
+Additional convergence criteria
+===============================
+
+The convergence criteria configured through the :param:`ConvergenceCriterion`
+parameter only depend on the residual. Some use cases require a deeper
+access to the state of the non linear solver, e.g. to manipulate the
+parameters of the problem until a target is achieved during the
+resolution. This is the purpose of the additional convergence criteria,
+which are registered on the non linear solver and checked in addition
+to the configured criterion. They are implemented by deriving from
+:cxx:`AbstractNonLinearSolverConvergenceCriterion`, the same base class
+as the criteria registered in the factory.
+
+A criterion implements :cxx:`isSatisfied`, which is called at each
+iteration of the non linear solver, see :cxx:`NewtonSolver::Mult`, and
+may optionally override two hooks whose default implementations do
+nothing:
+
+- :cxx:`prepareStep`, which is called by
+  :cxx:`NonLinearEvolutionProblemImplementationBase::setup` and can be
+  used to ensure that some parameters are set correctly for the
+  prediction,
+- :cxx:`afterPrediction`, which is called by
+  :cxx:`NonLinearEvolutionProblemImplementationBase::solve` once the
+  prediction has been computed and before the iterations start, and can
+  be used to set the parameters to another value for the non linear
+  solver iterations.
+
+A criterion is registered using
+:cxx:`AbstractNonLinearEvolutionProblem::addAdditionalConvergenceCriterion`,
+which registers the criterion on the non linear solver of the problem:
+
+.. code-block:: c++
+
+   problem.addAdditionalConvergenceCriterion(
+       ctx, std::make_shared<MyCriterion>()) |
+       or_die;
+
+The :cxx:`isSatisfied` method receives a
+:cxx:`AbstractNonLinearSolverConvergenceCriterion::CheckArguments`
+structure holding the current state of the non linear solver:
+
+- :cxx:`r`: the residual,
+- :cxx:`reference_residual_norm`: the norm of the residual obtained in
+  the prediction or at the first iteration,
+- :cxx:`iter`: the current iteration number,
+- :cxx:`max_iter`: the maximum number of iterations,
+- :cxx:`u`: the current estimate of the unknowns.
+
+The non linear solver converges when the configured criterion (or the
+default convergence check, see `Convergence criteria`_) and all the
+registered additional criteria are satisfied. Returning `false`
+prevents the convergence. A criterion that is not able to evaluate
+itself shall register an explicit error message in the execution
+context and return `false`, so that the non linear solver does not
+converge and the failure is made visible.
+
+For instance, the following criterion refuses the convergence until the
+third iteration is reached:
+
+.. code-block:: c++
+
+   struct MyCriterion : public mfem_mgis::AbstractNonLinearSolverConvergenceCriterion {
+     [[nodiscard]] bool isSatisfied(
+         mfem_mgis::Context& ctx,
+         const mfem_mgis::AbstractNonLinearSolverConvergenceCriterion::CheckArguments& s)
+         const noexcept override {
+       return s.iter >= 3;  // the convergence is refused during the first iterations
+     }
+   };  // end of struct MyCriterion
+
+.. warning::
+
+   The additional convergence criteria are only supported by the built-in
+   non linear solvers. Registering a criterion fails when PETSc is used,
+   since :cxx:`mfem::PetscNonlinearSolver` does not derive from
+   :cxx:`AbstractNonLinearSolver`. Registered criteria remain registered
+   for the lifetime of the non linear solver.
+
+.. note::
+
+   In parallel, the values returned by the :cxx:`isSatisfied` methods
+   must be the same on all processes, since the non linear solver
+   decides from them whether to iterate again. As a safety net, the
+   combination of the results of the configured criterion and of all
+   the registered additional criteria is synchronized over the
+   communicator of the finite element space of the problem: the
+   convergence requires that all the processes agree. The side effects
+   of the criteria, e.g. the manipulation of the problem parameters,
+   are not synchronized and shall be consistent across the processes.

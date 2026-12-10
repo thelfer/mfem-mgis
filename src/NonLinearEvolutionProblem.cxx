@@ -167,6 +167,14 @@ namespace mfem_mgis {
     return this->pimpl->setSolverParameters(ctx, params);
   }  // end of setSolverParameters
 
+  bool NonLinearEvolutionProblem::addAdditionalConvergenceCriterion(
+      Context& ctx,
+      std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
+      noexcept {
+    return this->pimpl->addAdditionalConvergenceCriterion(ctx,
+                                                          std::move(criterion));
+  }  // end of addAdditionalConvergenceCriterion
+
   bool NonLinearEvolutionProblem::setLinearSolver(
       Context& ctx, LinearSolverHandler s) noexcept {
     return this->pimpl->setLinearSolver(ctx, std::move(s));

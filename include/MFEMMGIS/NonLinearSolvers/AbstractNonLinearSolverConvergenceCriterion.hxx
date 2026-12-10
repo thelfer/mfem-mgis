@@ -11,6 +11,7 @@
 #define LIB_MFEMMGIS_NONLINEARSOLVERS_ABSTRACTNONLINEARSOLVERCONVERGENCECRITERION_HXX
 
 #include <optional>
+#include "mfem/linalg/vector.hpp"
 #include "MFEMMGIS/Config.hxx"
 
 namespace mfem_mgis {
@@ -23,8 +24,36 @@ namespace mfem_mgis {
    * its constructor, while the global reference residual norm, which is used
    * to scale the tolerance when a relative tolerance is considered, is set
    * with `setGlobalResidualReferenceNorm`.
+   *
+   * \note a criterion can be configured through the `ConvergenceCriterion`
+   * parameter of `setSolverParameters`, or registered on an existing solver
+   * with `AbstractNonLinearSolver::addAdditionalConvergenceCriterion`. The
+   * criteria registered on the solver are checked in addition to the
+   * configured criterion: the non linear solver converges when all of them
+   * are satisfied.
    */
   struct MFEM_MGIS_EXPORT AbstractNonLinearSolverConvergenceCriterion {
+    /*!
+     * \brief structure holding the state of the non linear solver when a
+     * convergence criterion is checked
+     */
+    struct CheckArguments {
+      //! \brief residual
+      const mfem::Vector& r;
+      /*!
+       * \brief reference value for the norm of the residual
+       *
+       * It is the norm of the residual evaluated at the predicted state, or
+       * at the first iteration if no prediction is performed.
+       */
+      const real reference_residual_norm;
+      //! \brief current iteration number
+      const int iter;
+      //! \brief maximum number of iterations allowed by the non linear solver
+      const int max_iter;
+      //! \brief current estimate of the unknowns
+      const mfem::Vector& u;
+    };  // end of struct CheckArguments
     /*!
      * \brief set the global reference value for the norm of the residual
      *
@@ -43,31 +72,71 @@ namespace mfem_mgis {
      * \return true on success
      *
      * \note some criteria do not rely on such a global value and ignore it.
+     * The default implementation does nothing and returns true.
      */
     [[nodiscard]] virtual bool setGlobalResidualReferenceNorm(
-        Context& ctx, const real v) noexcept = 0;
+        Context& ctx, const real v) noexcept;
     //! \brief unset the global reference residual norm
-    virtual void unsetGlobalResidualReferenceNorm() noexcept = 0;
+    /*!
+     * \note the default implementation does nothing
+     */
+    virtual void unsetGlobalResidualReferenceNorm() noexcept;
     /*!
      * \brief return the global reference value for the norm of the residual
      * \return the reference value if it is set, an empty optional otherwise
      *
      * \note some criteria do not rely on such a global value and always
-     * return an empty optional.
+     * return an empty optional, which is what the default implementation
+     * does.
      */
     [[nodiscard]] virtual std::optional<real> getGlobalResidualReferenceNorm()
-        const noexcept = 0;
+        const noexcept;
+    /*!
+     * \brief prepare a time step
+     *
+     * Called by `NonLinearEvolutionProblemImplementationBase::setup`, via
+     * `AbstractNonLinearSolver::processAdditionalConvergenceCriterionPrepareStep`.
+     * Can be used to ensure that some parameters are set correctly for the
+     * prediction.
+     *
+     * \param[in, out] ctx: execution context
+     *
+     * \note the default implementation does nothing
+     */
+    virtual void prepareStep(Context& ctx) noexcept;
+    /*!
+     * \brief called once the prediction has been computed
+     *
+     * Called by `NonLinearEvolutionProblemImplementationBase::solve`, via
+     * `AbstractNonLinearSolver::processAdditionalConvergenceCriterionAfterPrediction`.
+     * Can be used to set the parameters to another value for the non linear
+     * solver iterations.
+     *
+     * \param[in, out] ctx: execution context
+     *
+     * \note the default implementation does nothing
+     */
+    virtual void afterPrediction(Context& ctx) noexcept;
     /*!
      * \brief return if the criterion is satisfied
      * \param[in, out] ctx: execution context
-     * \param[in] r: residual
+     * \param[in] s: current state of the non linear solver
      * \return true if the criterion is satisfied
+     *
+     * \note a criterion that is not able to evaluate itself shall register
+     * an explicit error message in `ctx` and return false, so that the
+     * non linear solver does not converge and the failure is made visible.
      *
      * \note in parallel, the returned value must be the same on all processes,
      * since the nonlinear solver decides from it whether to iterate again.
+     * As a safety net, the combination of the results of all the criteria
+     * checked by the solver is synchronized over the communicator of the
+     * finite element space of the problem, but the side effects of the
+     * criteria (e.g. the manipulation of the problem parameters) are not
+     * synchronized.
      */
     [[nodiscard]] virtual bool isSatisfied(
-        Context& ctx, const mfem::Vector& r) const noexcept = 0;
+        Context& ctx, const CheckArguments& s) const noexcept = 0;
     //! \brief destructor
     virtual ~AbstractNonLinearSolverConvergenceCriterion() noexcept;
   };  // end of AbstractNonLinearSolverConvergenceCriterion

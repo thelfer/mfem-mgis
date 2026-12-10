@@ -128,12 +128,11 @@ namespace mfem_mgis {
 
     const auto norm_goal =
         std::max(rel_tol * (*(this->global_residual_reference_norm)), abs_tol);
-    // the convergence criterion requires an execution context. `Mult` may be
+    // the convergence criteria require an execution context. `Mult` may be
     // called without one (see `setContext`), so a fallback context is created
     // when needed
     auto fallback_ctx = std::unique_ptr<Context>{};
-    if ((this->convergence_criterion != nullptr) &&
-        (this->ctx_ptr == nullptr)) {
+    if (this->ctx_ptr == nullptr) {
       fallback_ctx = std::make_unique<Context>();
     }
     auto it = size_type{};
@@ -154,16 +153,29 @@ namespace mfem_mgis {
       this->Monitor(it, norm, r, x);
       //
       auto is_converged = false;
+      const AbstractNonLinearSolverConvergenceCriterion::CheckArguments args{
+          .r = r,
+          .reference_residual_norm = *(this->global_residual_reference_norm),
+          .iter = it,
+          .max_iter = this->max_iter,
+          .u = x};
       if (this->convergence_criterion != nullptr) {
         auto &criterion_ctx =
             this->ctx_ptr != nullptr ? *(this->ctx_ptr) : *(fallback_ctx);
         is_converged =
-            this->convergence_criterion->isSatisfied(criterion_ctx, r);
+            this->convergence_criterion->isSatisfied(criterion_ctx, args);
       } else {
         is_converged = norm <= norm_goal;
       }
-      if (is_converged) {
-        this->converged = 1;
+      //
+      auto &additional_criterion_ctx =
+          this->ctx_ptr != nullptr ? *(this->ctx_ptr) : *(fallback_ctx);
+      this->converged =
+          this->processAdditionalConvergenceCriterionIsSatisfied(
+              additional_criterion_ctx, is_converged, args)
+              ? 1
+              : 0;
+      if (this->converged) {
         break;
       }
       //
@@ -211,7 +223,6 @@ namespace mfem_mgis {
           break;
         }
       }
-
       updateResidual();
       previous_norms[0] = previous_norms[1];
       previous_norms[1] = norm;

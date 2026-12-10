@@ -11,6 +11,7 @@
 #include "MGIS/Raise.hxx"
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
+#include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/IntegrationType.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
@@ -38,6 +39,7 @@ namespace mfem_mgis {
     this->height = p.Height();
     this->width = p.Width();
     this->iterative_mode = true;
+    this->comm = p.getFiniteElementSpace().GetComm();
     this->addNewUnknownsEstimateActions([&p](const mfem::Vector &u) {
       return p.integrate(
           u, IntegrationType::INTEGRATION_CONSISTENT_TANGENT_OPERATOR, {});
@@ -143,15 +145,17 @@ namespace mfem_mgis {
                                                                        v)) {
         return false;
       }
-      // the value is mirrored to keep `GetInitialNorm` and the logging
-      // consistent
-      this->global_residual_reference_norm = v;
-      return true;
-    }
-    if (v <= 0) {
+    } else if (v <= 0) {
       return ctx.registerErrorMessage(
           "non positive value given for the reference norm of the residual");
     }
+    for (const auto& criterion : this->additional_convergence_criteria) {
+      if (!criterion->setGlobalResidualReferenceNorm(ctx, v)) {
+        return false;
+      }
+    }
+    // the value is mirrored to keep `GetInitialNorm` and the logging
+    // consistent
     this->global_residual_reference_norm = v;
     return true;
   }  // end of setGlobalResidualReferenceNorm
@@ -159,6 +163,9 @@ namespace mfem_mgis {
   void NonLinearSolverBase::unsetGlobalResidualReferenceNorm() noexcept {
     if (this->convergence_criterion != nullptr) {
       this->convergence_criterion->unsetGlobalResidualReferenceNorm();
+    }
+    for (const auto& criterion : this->additional_convergence_criteria) {
+      criterion->unsetGlobalResidualReferenceNorm();
     }
     this->global_residual_reference_norm.reset();
   }  // end of unsetGlobalResidualReferenceNorm
@@ -223,6 +230,59 @@ namespace mfem_mgis {
     }
     return true;
   }  // end of processNewUnknownsEstimate
+
+  void NonLinearSolverBase::addAdditionalConvergenceCriterion(
+      std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
+      noexcept {
+    this->additional_convergence_criteria.push_back(std::move(criterion));
+  }  // end of addAdditionalConvergenceCriterion
+
+  bool
+  NonLinearSolverBase::processAdditionalConvergenceCriterionIsSatisfied(
+      Context& ctx, const bool base_converged,
+      const AbstractNonLinearSolverConvergenceCriterion::CheckArguments& s)
+      const noexcept {
+    auto profiler =
+        this->ctx_ptr != nullptr
+            ? this->ctx_ptr->startNewProfiling(
+                  "NS::processAdditionalConvergenceCriterionIsSatisfied",
+                  this->ctx_ptr->isProfilingEnabled())
+            : mgis::ProfilingSection{};
+    bool cv = base_converged;
+    // isSatisfied must be called for each element of the list, in case it
+    // manipulates some values as a side effect
+    for (const auto& criterion : this->additional_convergence_criteria) {
+      const auto satisfied = criterion->isSatisfied(ctx, s);
+      cv = cv && satisfied;
+    }
+#ifdef MFEM_USE_MPI
+    if (!this->additional_convergence_criteria.empty() &&
+        (this->comm != MPI_COMM_NULL)) {
+      // the convergence state must be the same on all processes, since the
+      // solver decides from it whether to iterate again (see the contract of
+      // `AbstractNonLinearSolverConvergenceCriterion::isSatisfied`). The
+      // results are therefore synchronized: convergence requires that all
+      // processes agree
+      cv = isTrueOnAllProcesses(this->comm, cv);
+    }
+#endif /* MFEM_USE_MPI */
+    return cv;
+  }  // end of processAdditionalConvergenceCriterionIsSatisfied
+
+  void
+  NonLinearSolverBase::processAdditionalConvergenceCriterionAfterPrediction(
+      Context& ctx) noexcept {
+    for (auto& criterion : this->additional_convergence_criteria) {
+      criterion->afterPrediction(ctx);
+    }
+  }  // end of processAdditionalConvergenceCriterionAfterPrediction
+
+  void NonLinearSolverBase::processAdditionalConvergenceCriterionPrepareStep(
+      Context& ctx) noexcept {
+    for (auto& criterion : this->additional_convergence_criteria) {
+      criterion->prepareStep(ctx);
+    }
+  }  // end of processAdditionalConvergenceCriterionPrepareStep
 
   NonLinearSolverBase::~NonLinearSolverBase() = default;
 

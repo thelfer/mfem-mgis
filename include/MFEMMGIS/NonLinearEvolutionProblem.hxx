@@ -159,6 +159,10 @@ namespace mfem_mgis {
         const TimeStepStage ts) const noexcept override;
     [[nodiscard]] bool setSolverParameters(
         Context &ctx, const Parameters &params) noexcept override;
+    [[nodiscard]] bool addAdditionalConvergenceCriterion(
+        Context& ctx,
+        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
+        noexcept override;
     [[nodiscard]] bool setLinearSolver(Context &ctx,
                                        LinearSolverHandler s) noexcept override;
     [[nodiscard]] bool setLinearSolver(

@@ -357,6 +357,11 @@ namespace mfem_mgis {
       }
       return true;
     }();
+    // the additional convergence criteria are only supported by the built-in
+    // non linear solvers and are therefore skipped when PETSc is used
+    if (!usePETSc()) {
+      this->getSolver().processAdditionalConvergenceCriterionPrepareStep(ctx);
+    }
     return isTrueOnAllProcesses(this->fe_discretization, success);
   }  // end of setup
 
@@ -432,10 +437,29 @@ namespace mfem_mgis {
     return this->prediction_policy;
   }  // end of getPredictionPolicy
 
+  bool NonLinearEvolutionProblemImplementationBase::addAdditionalConvergenceCriterion(
+      Context& ctx,
+      std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
+      noexcept {
+#ifdef MFEM_USE_PETSC
+    if (usePETSc()) {
+      return ctx.registerErrorMessage(
+          "additional convergence criteria are not supported when PETSc is used");
+    }
+#endif /* MFEM_USE_PETSC */
+    this->getSolver().addAdditionalConvergenceCriterion(std::move(criterion));
+    return true;
+  }  // end of addAdditionalConvergenceCriterion
+
+  AbstractNonLinearSolver& NonLinearEvolutionProblemImplementationBase::getSolver() noexcept {
+    return *this->solver;
+  }  // end of getSolver
+
   NonLinearResolutionOutput NonLinearEvolutionProblemImplementationBase::solve(
       Context& ctx, const real t, const real dt) noexcept {
     CatchTimeSection(ctx, "NLEPIB::solve");
     NonLinearResolutionOutput output;
+
     if (this->prediction_policy.strategy !=
         PredictionStrategy::DEFAULT_PREDICTION) {
       const auto onorm = this->computePrediction(ctx, t, dt);
@@ -449,6 +473,12 @@ namespace mfem_mgis {
           return output;
         }
       }
+    }
+    // see `setup`: the additional convergence criteria are skipped when
+    // PETSc is used
+    if (!usePETSc()) {
+      this->getSolver().processAdditionalConvergenceCriterionAfterPrediction(
+          ctx);
     }
     auto fill_output = [&output](auto& s) {
       output.status = s.GetConverged();

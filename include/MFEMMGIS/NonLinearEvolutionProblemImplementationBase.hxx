@@ -19,6 +19,7 @@
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolver.hxx"
 
 namespace mfem_mgis {
 
@@ -182,8 +183,28 @@ namespace mfem_mgis {
     void setPredictionPolicy(const PredictionPolicy& p) noexcept override;
     [[nodiscard]] bool setSolverParameters(
         Context& ctx, const Parameters& params) noexcept override;
+    /*!
+     * \brief register an additional convergence criterion
+     * \param[in, out] ctx: execution context
+     * \param[in] criterion: additional convergence criterion
+     * \return true on success
+     * \note this method fails when PETSc is used, since the additional
+     * convergence criteria are not supported by `mfem::PetscNonlinearSolver`
+     */
+    [[nodiscard]] bool addAdditionalConvergenceCriterion(
+        Context& ctx,
+        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
+        noexcept override;
     [[nodiscard]] PredictionPolicy getPredictionPolicy()
         const noexcept override;
+    /*!
+     * \brief get the non linear solver
+     * \warning this method shall not be called when PETSc is used: the
+     * non-linear solver is then not available, since
+     * `mfem::PetscNonlinearSolver` does not derive from
+     * `AbstractNonLinearSolver`
+     */
+    [[nodiscard]] AbstractNonLinearSolver& getSolver() noexcept;
     /*!
      * \brief solve the non linear problem over the given time step
      * \param[in, out] ctx: execution context
