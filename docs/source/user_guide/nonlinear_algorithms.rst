@@ -232,6 +232,35 @@ The :param:`ConvergenceCriterion` parameter must be a dictionary with
 a unique entry, whose key is the name of the criterion and whose value
 is a dictionary holding the parameters of the criterion.
 
+Several convergence criteria can be configured at the same time by
+passing the :param:`ConvergenceCriteria` parameter, which accepts a
+list of criteria. The nonlinear solver converges when all of them are
+satisfied:
+
+.. code-block:: c++
+
+   problem.setSolverParameters(
+       ctx, {{"VerbosityLevel", 0},
+             {"RelativeTolerance", 1e-12},
+             {"AbsoluteTolerance", 0.},
+             {"MaximumNumberOfIterations", 50},
+             {"ConvergenceCriteria",
+              mfem_mgis::list{
+                  mfem_mgis::dict{{"L2",
+                                   mfem_mgis::dict{{"RelativeTolerance",
+                                                   1e-8}}}},
+                  mfem_mgis::dict{{"ElementaryResidual",
+                                   mfem_mgis::dict{{"RelativeTolerance",
+                                                   1e-8}}}}}}}}) |
+       or_die;
+
+Each entry of the list must be a dictionary with a unique entry, whose
+key is the name of the criterion and whose value is a dictionary
+holding the parameters of the criterion, as for the
+:param:`ConvergenceCriterion` parameter. The
+:param:`ConvergenceCriteria` and :param:`ConvergenceCriterion`
+parameters are mutually exclusive and the list shall not be empty.
+
 Available criteria
 ------------------
 
@@ -249,7 +278,8 @@ inequality given above. It accepts the following parameters:
 
 .. note::
 
-   When the :param:`ConvergenceCriterion` parameter is not passed to
+   When neither the :param:`ConvergenceCriterion` nor the
+   :param:`ConvergenceCriteria` parameter is passed to
    :cxx:`setSolverParameters`, the Newton algorithm performs the check
    of the :cxx:`L2ConvergenceCriterion` criterion using its
    :param:`RelativeTolerance` and :param:`AbsoluteTolerance`
@@ -350,8 +380,9 @@ The criterion accepts the following parameters:
 Additional convergence criteria
 ===============================
 
-The convergence criteria configured through the :param:`ConvergenceCriterion`
-parameter only depend on the residual. Some use cases require a deeper
+The convergence criteria configured through the
+:param:`ConvergenceCriterion` or :param:`ConvergenceCriteria` parameters
+only depend on the residual. Some use cases require a deeper
 access to the state of the non linear solver, e.g. to manipulate the
 parameters of the problem until a target is achieved during the
 resolution. This is the purpose of the additional convergence criteria,

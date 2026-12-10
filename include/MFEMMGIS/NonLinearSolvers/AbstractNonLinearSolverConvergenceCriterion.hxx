@@ -26,10 +26,11 @@ namespace mfem_mgis {
    * with `setGlobalResidualReferenceNorm`.
    *
    * \note a criterion can be configured through the `ConvergenceCriterion`
-   * parameter of `setSolverParameters`, or registered on an existing solver
-   * with `AbstractNonLinearSolver::addAdditionalConvergenceCriterion`. The
+   * or `ConvergenceCriteria` parameter of `setSolverParameters`, or
+   * registered on an existing solver with
+   * `AbstractNonLinearSolver::addAdditionalConvergenceCriterion`. The
    * criteria registered on the solver are checked in addition to the
-   * configured criterion: the non linear solver converges when all of them
+   * configured criteria: the non linear solver converges when all of them
    * are satisfied.
    */
   struct MFEM_MGIS_EXPORT AbstractNonLinearSolverConvergenceCriterion {
