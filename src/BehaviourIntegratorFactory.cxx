@@ -165,15 +165,9 @@ namespace mfem_mgis {
     return amplitudes;
   }  // end of extractReferenceThermodynamicForceAmplitudes
 
-  /*!
-   * \brief set the reference thermodynamic force amplitudes of the given
-   * behaviour integrator if they are set
-   * \param[in, out] ctx: execution context
-   * \param[in] amplitudes: reference thermodynamic force amplitudes
-   * \param[in] bi: behaviour integrator
-   * \return true on success
-   */
-  [[nodiscard]] static bool setReferenceThermodynamicForceAmplitudes(
+  // this function is a friend of BehaviourIntegratorBase, see its declaration
+  // in include/MFEMMGIS/BehaviourIntegratorBase.hxx
+  bool setReferenceThermodynamicForceAmplitudes(
       Context& ctx,
       const std::optional<std::map<std::string, real>>& amplitudes,
       const std::unique_ptr<AbstractBehaviourIntegrator>& bi) noexcept {

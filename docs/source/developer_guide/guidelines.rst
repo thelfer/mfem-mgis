@@ -229,6 +229,11 @@ Class Design
    different story: their meaning is usually clear from the signature and their scope is
    short, so short names such as ``ctx``, ``n``, ``m`` or ``p`` are acceptable.
 
+8. **Public interface of derived classes**: Most of the time, the public interface of a
+   class deriving from an abstract class shall be the one defined by the abstract class.
+   Methods that are not part of this interface shall not be public: they shall be private
+   or protected. Friendship may be granted to a specific client that requires access.
+
 Testing
 -------
 
