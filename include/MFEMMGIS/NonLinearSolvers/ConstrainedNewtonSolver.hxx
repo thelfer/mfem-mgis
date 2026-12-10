@@ -1,0 +1,144 @@
+/*!
+ * \file   MFEMMGIS/NonLinearSolvers/ConstrainedNewtonSolver.hxx
+ * \brief  This file declares the `ConstrainedNewtonSolver` class
+ * \author Thomas Helfer
+ * \date   10/12/2026
+ */
+
+#ifndef LIB_MFEM_MGIS_NONLINEARSOLVERS_CONSTRAINEDNEWTONSOLVER_HXX
+#define LIB_MFEM_MGIS_NONLINEARSOLVERS_CONSTRAINEDNEWTONSOLVER_HXX
+
+#include <memory>
+#include <mfem/linalg/sparsemat.hpp>
+#include <mfem/linalg/vector.hpp>
+#include <mfem/general/array.hpp>
+#include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/NonLinearSolvers/NewtonSolver.hxx"
+
+namespace mfem_mgis {
+
+  // forward declarations
+  template <bool parallel>
+  struct NonLinearEvolutionProblemImplementation;
+  struct NonLinearEvolutionProblemImplementationBase;
+
+  /*!
+   * \brief implementation of the Newton solver accounting for multi-point
+   * constraints
+   *
+   * The multi-point constraints registered in the problem, i.e. constraints
+   * reading `C u = d`, where `C` is a sparse matrix whose columns are
+   * numbered in the true degrees of freedom of the finite element space, are
+   * enforced by elimination. The degrees of freedom are split into primary
+   * (free) degrees of freedom and secondary (slaved) degrees of freedom, one
+   * per constraint row, such that each block of constraints defined by the
+   * row starts of the constraint matrix can be solved independently:
+   * `u_s = B_s^{-1} (d - B_p u_p)`. The solution is then parameterized as
+   * `u = g + T u_p`, where `g` is a particular solution of `C g = d` and `T`
+   * is a lifting map such that `C T = 0`.
+   *
+   * At each Newton iteration, the residual is projected onto the null space
+   * of the constraints, `r_c = T^T r`, and the jacobian is reduced,
+   * `J_c = T^T J T`. The linear system `J_c c_p = r_c` is solved with the
+   * linear solver set in the problem and the correction is lifted back to
+   * the full space, `c = T c_p`, so that the constraints are satisfied
+   * exactly at each iteration.
+   *
+   * \warning only sequential computations are supported for the moment
+   * \warning the right-hand side `d` of the constraints must be zero and
+   * must not depend on the solution
+   * \warning the constrained degrees of freedom must not be handled by
+   * Dirichlet boundary conditions
+   * \see AbstractConstraint
+   */
+  struct MFEM_MGIS_EXPORT ConstrainedNewtonSolver : public NewtonSolver {
+#ifdef MFEM_USE_MPI
+    /*!
+     * \brief constructor
+     * \param[in] p: non linear evolution problem
+     * \warning an exception is thrown, as parallel computations are not
+     * supported for the moment
+     */
+    ConstrainedNewtonSolver(NonLinearEvolutionProblemImplementation<true>& p);
+#endif /* MFEM_USE_MPI */
+    /*!
+     * \brief constructor
+     * \param[in] p: non linear evolution problem
+     */
+    ConstrainedNewtonSolver(NonLinearEvolutionProblemImplementation<false>& p);
+    /*!
+     * \brief solve the non linear problem
+     * \param[in] b: right hand side, unused
+     * \param[in, out] x: initial guess, then solution
+     * \note the initial guess is projected onto the feasible set defined by
+     * the constraints before running the Newton iterations
+     */
+    void Mult(const mfem::Vector& b, mfem::Vector& x) const override;
+    //! \brief destructor
+    ~ConstrainedNewtonSolver() override;
+
+   protected:
+    /*!
+     * \brief compute the residual
+     * \param[out] r: residual, projected onto the null space of the
+     * constraints. The entries associated with the slaved degrees of freedom
+     * are set to zero.
+     * \param[in] u: current estimate of the unknowns
+     */
+    void computeResidual(mfem::Vector& r, const mfem::Vector& u) const override;
+    /*!
+     * \brief return the jacobian of the system
+     * \param[in] u: current estimate of the unknowns
+     * \return the reduced jacobian `T^T J T`, where `J` is the jacobian of
+     * the problem at `u` and `T` is the lifting map of the constraints
+     */
+    mfem::Operator& getJacobian(const mfem::Vector& u) const override;
+    /*!
+     * \brief compute the correction associated with the given residual
+     * \param[out] c: opposite of the Newton correction, lifted back to the
+     * full space
+     * \param[in] r: residual, projected onto the null space of the
+     * constraints
+     * \param[in] u: current estimate of the unknowns
+     * \return true on success
+     */
+    bool computeNewtonCorrection(mfem::Vector& c,
+                                 const mfem::Vector& r,
+                                 const mfem::Vector& u) const noexcept override;
+
+   private:
+    /*!
+     * \brief build the data required to enforce the constraints
+     * \return true on success
+     * \note this method is called at the first call to `Mult` if it has not
+     * been called yet
+     */
+    [[nodiscard]] bool buildConstraintData() const noexcept;
+    /*!
+     * \brief project the unknowns onto the feasible set defined by the
+     * constraints
+     * \param[in, out] u: unknowns
+     */
+    void project(mfem::Vector& u) const noexcept;
+    //! \brief pointer to the non linear evolution problem
+    NonLinearEvolutionProblemImplementationBase* const problem_ptr;
+    //! \brief boolean stating if the constraint data has been built
+    mutable bool constraint_data_is_built = false;
+    //! \brief primary (free) degrees of freedom, i.e. true degrees of
+    //! freedom that are not slaved by the constraints
+    mutable mfem::Array<int> primary_dofs;
+    //! \brief lifting map such that `u = g + T u_p` implies `C u = d`
+    mutable std::unique_ptr<mfem::SparseMatrix> lifting_map;
+    //! \brief transpose of the lifting map
+    mutable std::unique_ptr<mfem::SparseMatrix> lifting_map_transpose;
+    //! \brief reduced jacobian, `T^T J T`
+    mutable std::unique_ptr<mfem::SparseMatrix> reduced_jacobian;
+    //! \brief work vector, sized as the number of primary degrees of freedom
+    mutable mfem::Vector work_primary;
+    //! \brief work vector, sized as the number of primary degrees of freedom
+    mutable mfem::Vector work_correction;
+  };  // end of struct ConstrainedNewtonSolver
+
+}  // end of namespace mfem_mgis
+
+#endif /* LIB_MFEM_MGIS_NONLINEARSOLVERS_CONSTRAINEDNEWTONSOLVER_HXX */
