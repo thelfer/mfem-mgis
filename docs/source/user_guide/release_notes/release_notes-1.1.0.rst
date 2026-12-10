@@ -787,6 +787,13 @@ called respectively before and after the prediction of the solution.
 Those criteria are not supported when the nonlinear solver is provided
 by `PETSc`.
 
+A second constraint, :cxx:`UniformNormalDisplacementConstraint`, states
+that all the normal displacements on the constrained boundaries are equal,
+the common value being unknown and resulting from the solution of the
+problem. It is represented by the differences with respect to a reference
+node, which form a single block of constraints. Parallel computations are
+not supported for the moment.
+
 Issues fixed
 ============
 
