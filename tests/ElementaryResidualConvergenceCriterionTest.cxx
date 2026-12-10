@@ -41,7 +41,7 @@ struct ElementaryResidualConvergenceCriterionTest final
   tfel::tests::TestResult execute() override {
     using namespace mfem_mgis;
     auto ctx = Context{};
-    auto or_die = ctx.getFatalFailureHandler();
+    auto or_raise = ctx.getThrowingFailureHandler();
     auto oproblem = construct<NonLinearEvolutionProblem>(
         ctx, Parameters{{"MeshFileName", params.mesh_file},
                         {"FiniteElementFamily", "H1"},
@@ -61,16 +61,16 @@ struct ElementaryResidualConvergenceCriterionTest final
           ctx, "Mechanics", m, params.library, params.behaviour,
           Parameters{{"ReferenceThermodynamicForceAmplitude",
                       Parameters{{"Value", reference_amplitude}}}}) |
-          or_die;
-      auto& mat = problem.getMaterial(ctx, m, 0) | or_die;
+          or_raise;
+      auto& mat = problem.getMaterial(ctx, m, 0) | or_raise;
       for (auto* s : {&mat.s0, &mat.s1}) {
         mgis::behaviour::setExternalStateVariable(ctx, *s, "Temperature",
                                                   293.15) |
-            or_die;
+            or_raise;
         mgis::behaviour::setMaterialProperty(ctx, *s, "YoungModulus", 200e9) |
-            or_die;
+            or_raise;
         mgis::behaviour::setMaterialProperty(ctx, *s, "PoissonRatio", 0.3) |
-            or_die;
+            or_raise;
       }
     }
     // clamped on the first boundary, displacement along x on the second one
@@ -78,15 +78,15 @@ struct ElementaryResidualConvergenceCriterionTest final
     for (size_type c = 0; c != 3; ++c) {
       problem.addBoundaryCondition(
           ctx, make_unique<UniformDirichletBoundaryCondition>(ctx, fed, 1, c) |
-                   or_die) |
-          or_die;
+                   or_raise) |
+          or_raise;
     }
     problem.addBoundaryCondition(
         ctx,
         make_unique<UniformDirichletBoundaryCondition>(
             ctx, fed, 2, 0, [](const real t) noexcept { return 1e-3 * t; }) |
-            or_die) |
-        or_die;
+            or_raise) |
+        or_raise;
     unit_tests::setLinearSolver(may_abort, ctx, problem, params);
 
     const auto run_direct_tests = [&]<typename Impl>(Impl& impl) {
@@ -224,7 +224,7 @@ struct ElementaryResidualConvergenceCriterionTest final
   void test6() {
     using namespace mfem_mgis;
     auto ctx = Context{};
-    auto or_die = ctx.getFatalFailureHandler();
+    auto or_raise = ctx.getThrowingFailureHandler();
     auto oproblem = construct<NonLinearEvolutionProblem>(
         ctx, Parameters{{"MeshFileName", params.mesh_file},
                         {"FiniteElementFamily", "H1"},
@@ -237,7 +237,7 @@ struct ElementaryResidualConvergenceCriterionTest final
     // force amplitude parameter
     oproblem->addBehaviourIntegrator(ctx, "Mechanics", 1, params.library,
                                      params.behaviour) |
-        or_die;
+        or_raise;
     const auto check = [&]<typename Impl>(Impl& impl) {
       auto lctx = Context{};
       ElementaryResidualConvergenceCriterion criterion(impl, {});
@@ -264,7 +264,7 @@ struct ElementaryResidualConvergenceCriterionTest final
   void testValues() {
     using namespace mfem_mgis;
     auto ctx = Context{};
-    auto or_die = ctx.getFatalFailureHandler();
+    auto or_raise = ctx.getThrowingFailureHandler();
     auto oproblem = construct<NonLinearEvolutionProblem>(
         ctx, Parameters{{"MeshFileName", params.mesh_file},
                         {"FiniteElementFamily", "H1"},
@@ -283,16 +283,16 @@ struct ElementaryResidualConvergenceCriterionTest final
               {"ReferenceThermodynamicForceAmplitude",
                Parameters{{"Values", Parameters{{"FirstPiolaKirchhoffStress",
                                                  reference_amplitude}}}}}}) |
-          or_die;
-      auto& mat = problem.getMaterial(ctx, m, 0) | or_die;
+          or_raise;
+      auto& mat = problem.getMaterial(ctx, m, 0) | or_raise;
       for (auto* s : {&mat.s0, &mat.s1}) {
         mgis::behaviour::setExternalStateVariable(ctx, *s, "Temperature",
                                                   293.15) |
-            or_die;
+            or_raise;
         mgis::behaviour::setMaterialProperty(ctx, *s, "YoungModulus", 200e9) |
-            or_die;
+            or_raise;
         mgis::behaviour::setMaterialProperty(ctx, *s, "PoissonRatio", 0.3) |
-            or_die;
+            or_raise;
       }
     }
     const auto check = [&]<typename Impl>(Impl& impl) {
@@ -350,7 +350,7 @@ struct ElementaryResidualConvergenceCriterionTest final
   void test7(mfem_mgis::NonLinearEvolutionProblem& problem) {
     using namespace mfem_mgis;
     auto ctx = Context{};
-    auto or_die = ctx.getFatalFailureHandler();
+    auto or_raise = ctx.getThrowingFailureHandler();
     problem.setSolverParameters(
         ctx, {{"VerbosityLevel", 0},
               {"RelativeTolerance", 1e-12},
@@ -359,7 +359,7 @@ struct ElementaryResidualConvergenceCriterionTest final
               {"ConvergenceCriterion",
                Parameters{{"ElementaryResidual",
                            Parameters{{"RelativeTolerance", 1e-8}}}}}}) |
-        or_die;
+        or_raise;
     const auto output = problem.solve(ctx, 0, 1);
     if (!output.status) {
       mfem_mgis::getErrorStream()
@@ -378,7 +378,7 @@ struct ElementaryResidualConvergenceCriterionTest final
   void test8(mfem_mgis::NonLinearEvolutionProblem& problem) {
     using namespace mfem_mgis;
     auto ctx = Context{};
-    auto or_die = ctx.getFatalFailureHandler();
+    auto or_raise = ctx.getThrowingFailureHandler();
     problem.setSolverParameters(
         ctx, {{"VerbosityLevel", 0},
               {"RelativeTolerance", 1e-12},
@@ -388,7 +388,7 @@ struct ElementaryResidualConvergenceCriterionTest final
                Parameters{{"ElementaryResidual",
                            Parameters{{"RelativeTolerance", 0.},
                                       {"AbsoluteTolerance", 0.}}}}}}) |
-        or_die;
+        or_raise;
     const auto output = problem.solve(ctx, 0, 1);
     TFEL_TESTS_CHECK(!output.status);
   }  // end of test8
