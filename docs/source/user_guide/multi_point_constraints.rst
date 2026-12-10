@@ -181,6 +181,57 @@ to build a constraint that is not attached to a problem. New constraints can
 be registered in the factory with its ``add`` method, which takes the name
 of the constraint and a generator.
 
+Uniform normal displacement
+---------------------------
+
+The :cxx:`UniformNormalDisplacementConstraint` class states that all the
+normal displacements on the constrained boundaries are equal, the common
+value being unknown and resulting from the solution of the problem:
+
+.. math::
+
+   \vec{n}_i\,\cdot\,\mathbb{u}_i = c \quad \forall i \in \Gamma,
+
+where :math:`\Gamma` is the set of the constrained nodes and :math:`c` an
+unknown scalar. This constraint is the counterpart of
+:cxx:`ImposedNormalDisplacementConstraint`, where the normal displacement
+is imposed through a known right-hand side.
+
+It is represented by the differences with respect to a reference node:
+
+.. math::
+
+   \vec{n}_i\,\cdot\,\mathbb{u}_i -
+   \vec{n}_{\mathrm{ref}}\,\cdot\,\mathbb{u}_{\mathrm{ref}} = 0
+   \quad \forall i \neq \mathrm{ref},
+
+which fits the constraint representation :math:`\mathbb{C}\,\mathbb{u} =
+\mathbb{d}` with :math:`\mathbb{d} = 0`. The common value is recovered a
+posteriori as :math:`c = \vec{n}_{\mathrm{ref}}\,\cdot\,\mathbb{u}_{\mathrm{ref}}`.
+All the rows of the constraint matrix being tied to the same reference
+node, they form a single block of constraints. Note that the common mode
+remains in the trial space: the constraint removes the differences between
+the normal displacements, but not their common value, which is determined
+by the loads and by the remaining boundary conditions. If nothing determines
+the common value, the reduced system is singular, like a Neumann problem
+with a non-balanced load.
+
+.. warning::
+
+   Parallel computations are not supported for the moment, since the single
+   block of constraints spans all the constrained nodes of the boundaries,
+   hence crosses the processor boundaries.
+
+The following snippet imposes a uniform normal displacement on the boundary
+whose attribute is ``4``:
+
+.. code-block:: c++
+
+   problem.addConstraint(ctx, "UniformNormalDisplacement",
+                         mfem_mgis::Parameters{
+                             {"Boundaries", mfem_mgis::list{4}}}) |
+       or_die;
+
 Lagrange multipliers
 --------------------
 

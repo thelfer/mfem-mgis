@@ -662,6 +662,13 @@ The constrained degrees of freedom must not be handled by
 Dirichlet boundary conditions. See
 :ref:`mfem_mgis_multi_point_constraints` for details.
 
+A second constraint, :cxx:`UniformNormalDisplacementConstraint`, states
+that all the normal displacements on the constrained boundaries are equal,
+the common value being unknown and resulting from the solution of the
+problem. It is represented by the differences with respect to a reference
+node, which form a single block of constraints. Parallel computations are
+not supported for the moment.
+
 Issues fixed
 ============
 
