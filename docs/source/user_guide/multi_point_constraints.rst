@@ -64,6 +64,35 @@ taking the name of the constraint and its parameters:
                              {"Strategy", "LagrangeMultipliers"}}) |
        or_die;
 
+The ``Strategy`` parameter also accepts a dictionary whose single key is
+the name of the strategy and whose value is a dictionary of the method
+parameters of the strategy, for instance to select the Schur complement
+method of the elimination strategy:
+
+.. code-block:: c++
+
+   problem.addBoundaryCondition(
+       ctx, "ImposedNormalDisplacement",
+       mfem_mgis::Parameters{
+           {"Boundaries", mfem_mgis::list{1, 4}},
+           {"Strategy", mfem_mgis::Parameters{
+                            {"Elimination",
+                             mfem_mgis::Parameters{
+                                 {"Method", "SchurComplement"}}}}}) |
+       or_die;
+
+The method of a strategy is selected by the ``Method`` parameter of the
+method dictionary. It defaults to the default method of the strategy
+(``LiftingMap`` for ``Elimination`` and ``KKT`` for
+``LagrangeMultipliers``) when the ``Strategy`` parameter is a plain
+string or when the method dictionary does not contain ``Method``. The
+``SchurComplement`` method of the ``Elimination`` strategy is accepted by
+the parameter parsing but is not implemented yet: the enforcement
+machinery rejects it with a meaningful error message, see issue #543.
+Unknown strategy names, unknown methods and unknown method parameters are
+rejected. The strategies and the methods are described in the theory
+manual, see :ref:`mfem_mgis_theory_constraint_enforcement`.
+
 Unlike Dirichlet boundary conditions, which prescribe the value of some
 degrees of freedom, multi-point constraints relate several degrees of
 freedom to each other. They are enforced by the
