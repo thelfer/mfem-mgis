@@ -8,6 +8,7 @@
 #ifndef LIB_MFEM_MGIS_FRACTURESURFACECONSTRAINT_HXX
 #define LIB_MFEM_MGIS_FRACTURESURFACECONSTRAINT_HXX
 
+#include <functional>
 #include <memory>
 #include <vector>
 #include <mfem/linalg/sparsemat.hpp>
@@ -32,34 +33,44 @@ namespace mfem_mgis {
    * normal displacement (`n . u = g`), this constraint imposes the inequality
    *
    * ```
-   * n_i . u_i <= 0
+   * n_i . u_i <= gap(x_i, y_i, [z_i,] t)
    * ```
    *
-   * for each constrained node `i`, where `n_i` is the outward normal.
-   * Physically, it models a fracture surface that cannot interpenetrate: with
-   * the normals oriented into the crack, a face moving along its normal (`n . u
-   * > 0`) would interpenetrate the opposite face and is forbidden, while motion
-   * against the normal (`n . u < 0`) opens the crack and is free.
+   * for each constrained node `i`, where `n_i` is the outward normal,
+   * `(x_i, y_i, [z_i,])` are the coordinates of the node and `t` the time. The
+   * admissible maximal normal displacement is zero unless it is set with the
+   * `addGap` method. Physically, it models a fracture surface that cannot
+   * interpenetrate: with the normals oriented into the crack, a face moving
+   * along its normal (`n . u` greater than the admissible gap) would
+   * interpenetrate the opposite face and is forbidden, while motion against the
+   * normal opens the crack and is free.
    *
    * The constraint is handled by an active-set method implemented in
    * `ConstrainedNewtonSolver`: the candidate rows (one per constrained node,
    * built as in `ImposedNormalDisplacementConstraint`) are stored internally,
-   * and the rows of the active set `A = {i : n_i . u_i >= -tol}` are exposed to
-   * the solver as equalities `n_i . u_i = 0`. The active set is updated from
-   * the current solution estimate after each non linear solve, until it
-   * stabilises. The Lagrange multipliers returned by
+   * and the rows of the active set `A = {i : n_i . u_i - gap_i >= -tol}` are
+   * exposed to the solver as equalities `n_i . u_i = gap_i`. The active set is
+   * updated from the current solution estimate after each non linear solve,
+   * until it stabilises. The Lagrange multipliers returned by
    * `NonLinearEvolutionProblemImplementationBase::getConstraintMultipliers`
    * are the contact pressures on the active rows.
    *
-   * \warning the direction of the normal depends on the ordering of the nodes
-   * of the boundary elements, i.e. on their orientation, and the inequality
-   * `n . u <= 0` presumes that the normals are oriented outward; the
-   * constrained boundary shall therefore be a true boundary whose normals point
-   * outward. \note the vector dimension of the finite element space must be
+   * \warning the constrained boundary shall be a true boundary whose normals
+   * point outward, as the direction of the inequality presumes that the normals
+   * are oriented outward; an exception is thrown otherwise, as in
+   * `ImposedNormalDisplacementConstraint` when a non zero normal displacement
+   * is imposed. \note the vector dimension of the finite element space must be
    * equal to the spatial dimension of the mesh, as required by
    * mfem::BuildNormalConstraints, which computes the normals with
-   * mfem::CalcOrtho; an exception is thrown otherwise \see
-   * ImposedNormalDisplacementConstraint
+   * mfem::CalcOrtho; an exception is thrown otherwise
+   * \note the admissible maximal normal displacement can only be set with the
+   * `addGap` method, i.e. the constraint shall be instantiated by hand and not
+   * built by the `ConstraintFactory`. The gap may be time dependent; a gap
+   * which does not depend on the time is obtained by ignoring the time
+   * argument. The right-hand side of the active rows is refreshed at the
+   * beginning of each time step with the time at the end of the time step, see
+   * `AbstractConstraint::updateConstraintValue`
+   * \see ImposedNormalDisplacementConstraint
    */
   struct MFEM_MGIS_EXPORT FractureSurfaceConstraint : public ConstraintBase {
     /*!
@@ -89,6 +100,31 @@ namespace mfem_mgis {
      */
     FractureSurfaceConstraint(const FiniteElementDiscretization& fed,
                               const Parameters& params);
+    /*!
+     * \brief set the admissible maximal normal displacement in 2D
+     * \param[in] gap: function returning the admissible maximal normal
+     * displacement `gap(x, y, t)` at the time `t`, where `(x, y)` are the
+     * coordinates of the boundary node associated with each constrained row
+     * \note a gap which does not depend on the time is obtained by ignoring
+     * the time argument
+     * \warning an exception is thrown if the mesh is not two dimensional
+     * \throws std::runtime_error if the evaluation of the gap at the time zero
+     * fails
+     */
+    void addGap(std::function<real(real, real, real)> gap);
+    /*!
+     * \brief set the admissible maximal normal displacement in 3D
+     * \param[in] gap: function returning the admissible maximal normal
+     * displacement `gap(x, y, z, t)` at the time `t`, where `(x, y, z)` are
+     * the coordinates of the boundary node associated with each constrained
+     * row
+     * \note a gap which does not depend on the time is obtained by ignoring
+     * the time argument
+     * \warning an exception is thrown if the mesh is not three dimensional
+     * \throws std::runtime_error if the evaluation of the gap at the time zero
+     * fails
+     */
+    void addGap(std::function<real(real, real, real, real)> gap);
     //! \brief deleted copy constructor
     FractureSurfaceConstraint(const FractureSurfaceConstraint&) = delete;
     //! \brief deleted copy assignment operator
@@ -104,6 +140,7 @@ namespace mfem_mgis {
     bool isUnilateral() const noexcept override;
     const mfem::SparseMatrix* getCandidateConstraintMatrix()
         const noexcept override;
+    bool updateConstraintValue(Context& ctx, const real t) noexcept override;
     bool updateActiveSet(Context& ctx, const mfem::Vector& u) noexcept override;
     //! \brief destructor
     ~FractureSurfaceConstraint() override;
@@ -114,6 +151,18 @@ namespace mfem_mgis {
      * right-hand side) from the active set
      */
     void rebuildExposedData() noexcept;
+    /*!
+     * \brief compute the scaled admissible maximal normal displacement
+     * `h_i gap_i(t)` of each candidate row
+     * \param[in] t: time at the end of the time step
+     * \throws std::runtime_error if the evaluation of the gap fails
+     */
+    void computeRowGaps(const real t);
+    /*!
+     * \brief refresh the right-hand side of the exposed constraints from the
+     * scaled gaps of the active rows
+     */
+    void fillExposedRHS() noexcept;
     //! \brief identifiers of the constrained boundaries
     std::vector<size_type> boundary_attributes;
     //! \brief block structure of the candidate matrix
@@ -125,13 +174,24 @@ namespace mfem_mgis {
     //! \brief scale factor of each candidate row, i.e. the norm of each row of
     //! the candidate matrix
     std::vector<real> row_scales;
+    //! \brief spatial dimension of the mesh
+    size_type mesh_dimension;
+    //! \brief coordinates of the boundary node associated with each candidate
+    //! row
+    std::vector<mfem::Vector> row_coordinates;
+    //! \brief scaled admissible maximal normal displacement `h_i gap_i(t)` of
+    //! each candidate row, at the time at the end of the last time step
+    std::vector<real> row_gaps;
     //! \brief the active set, one boolean per candidate row
     std::vector<char> active_rows;
+    //! \brief admissible maximal normal displacement, as a function of the
+    //! coordinates of the boundary node and of the time, if any
+    std::function<real(const mfem::Vector&, const real)> gap_function;
     //! \brief the exposed constraint matrix, holding the rows of the active set
     std::unique_ptr<mfem::SparseMatrix> constraint_matrix;
     //! \brief block structure of the exposed constraint matrix
     mfem::Array<int> row_starts;
-    //! \brief right-hand side of the exposed constraints (zero)
+    //! \brief right-hand side of the exposed constraints
     mfem::Vector constraint_rhs;
     //! \brief work vector used to compute the gaps `n_i . u_i`
     mutable mfem::Vector gap_work;
