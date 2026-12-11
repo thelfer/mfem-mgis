@@ -1,0 +1,255 @@
+/*!
+ * \file   include/MFEMMGIS/ConstraintEnforcement.hxx
+ * \brief  This file declares the `ConstraintEnforcement` class
+ * \author Thomas Helfer
+ * \date   11/12/2026
+ */
+
+#ifndef LIB_MFEM_MGIS_CONSTRAINTENFORCEMENT_HXX
+#define LIB_MFEM_MGIS_CONSTRAINTENFORCEMENT_HXX
+
+#include <memory>
+#include <vector>
+#include <mfem/general/array.hpp>
+#include <mfem/linalg/constraints.hpp>
+#include <mfem/linalg/densemat.hpp>
+#include <mfem/linalg/sparsemat.hpp>
+#include <mfem/linalg/vector.hpp>
+#include "MFEMMGIS/Config.hxx"
+
+#ifdef MFEM_USE_MPI
+namespace mfem {
+  // forward declaration
+  class HypreParMatrix;
+}  // namespace mfem
+#endif /* MFEM_USE_MPI */
+
+namespace mfem_mgis {
+
+  // forward declarations
+  struct Context;
+  struct AbstractConstraint;
+  struct FiniteElementDiscretization;
+
+  /*!
+   * \brief enforcement mechanism of the multi-point constraints
+   *
+   * This class encapsulates the machinery used to enforce the multi-point
+   * constraints registered in a nonlinear evolution problem, so that it can
+   * be shared by the nonlinear solvers, by the prediction and, in the
+   * future, by the solvers which do not require the jacobian of the problem,
+   * like the Broyden-type ones. The constraints are split by strategy:
+   *
+   * - the constraints whose strategy is `Strategy::Elimination` are
+   *   eliminated: the degrees of freedom are split into primary (free)
+   *   degrees of freedom and secondary (slaved) degrees of freedom, one per
+   *   constraint row, block per block, with `mfem::Eliminator`; in sequential
+   *   computations the elimination is parameterized by the lifting map `T`
+   *   such that `u = g + T u_p` implies `C u = d`, and in parallel
+   *   computations by the processor-local projection operator
+   *   `mfem::EliminationProjection`;
+   * - the constraints whose strategy is `Strategy::LagrangeMultipliers` are
+   *   enforced by Lagrange multipliers: their rows form the constraint matrix
+   *   `M` of the coupled KKT system. The multipliers are first-class
+   *   unknowns, which can be warm started. They are sequential-only, as for
+   *   the constrained Newton solver.
+   *
+   * The class provides the particular solution of the constraints, the
+   * projection of the unknowns onto the feasible set and of the residual onto
+   * its null space, the lifting of a correction, the reduced jacobian and the
+   * assembly of the coupled KKT system
+   *
+   * ```
+   * [ T^T J T + B^T B   B^T ] [ du_p ]   [ -T^T ( r + M^T lambda ) ]
+   * [ B                 0   ] [ dlambda ] = [ d~ - B u_p             ]
+   * ```
+   *
+   * where `B = M T`, `r` is the residual of the problem and `d~` the lifted
+   * right-hand side of the multiplier constraints.
+   *
+   * \warning the constrained degrees of freedom must not be handled by
+   * Dirichlet boundary conditions, as checked by the guards of
+   * `addBoundaryCondition`
+   * \see ConstrainedNewtonSolver, UnconstrainedNewtonSolver
+   */
+  struct MFEM_MGIS_EXPORT ConstraintEnforcement {
+    /*!
+     * \brief a block of constraints which can be eliminated independently
+     */
+    struct Block {
+      //! \brief the constraint owning the block
+      const AbstractConstraint* constraint;
+      //! \brief index of the first row of the block in the constraint matrix
+      int first_row;
+      //! \brief index of the last row of the block, excluded
+      int last_row;
+      //! \brief slaved (secondary) degrees of freedom, one per constraint row
+      mfem::Array<int> secondary;
+      //! \brief primary degrees of freedom involved in the block
+      mfem::Array<int> primary;
+      //! \brief elimination map `-B_s^{-1} B_p`
+      mfem::DenseMatrix elimination_map;
+    };  // end of struct Block
+
+    /*!
+     * \brief build the enforcement data from the constraints registered in
+     * the problem
+     * \param[in, out] ctx: execution context
+     * \param[in] constraints: multi-point constraints, in the order in which
+     * they were added to the problem
+     * \param[in] fed: finite element discretization
+     * \param[in] essential_dofs: degrees of freedom handled by the Dirichlet
+     * boundary conditions
+     * \param[in] par: boolean stating if the computation is parallel
+     * \return true on success
+     * \note the Lagrange multipliers are preserved, so that a prediction can
+     * warm start the next resolution
+     */
+    [[nodiscard]] bool build(
+        Context& ctx,
+        const std::vector<std::unique_ptr<AbstractConstraint>>& constraints,
+        const FiniteElementDiscretization& fed,
+        const std::vector<size_type>& essential_dofs,
+        bool par) noexcept;
+    //! \return true if the enforcement data have been built
+    [[nodiscard]] bool isBuilt() const noexcept { return built; }
+    //! \return true if the computation is parallel
+    [[nodiscard]] bool isParallel() const noexcept { return parallel; }
+
+    //! \brief blocks of constraints
+    std::vector<Block> blocks;
+    //! \brief eliminators associated with the blocks, in block order
+    std::vector<std::unique_ptr<mfem::Eliminator>> eliminators;
+    //! \brief rows of the constraints enforced by Lagrange multipliers
+    mfem::SparseMatrix multiplier_matrix;
+    //! \brief Lagrange multipliers associated with the rows of
+    //! `multiplier_matrix`, which can be warm started
+    mfem::Vector multipliers;
+
+    /*!
+     * \brief compute the particular solution `g` of `C g = rhs` and the
+     * lifted right-hand side `d~` of the multiplier constraints, block per
+     * block with `mfem::Eliminator::LagrangeSecondary`
+     * \param[in] rhs: right-hand side of each constraint, in constraint
+     * order
+     * \param[out] g: particular solution, sized as the true vsize of the
+     * finite element space; it is stored internally and used by `project`
+     */
+    void particularSolution(const std::vector<const mfem::Vector*>& rhs,
+                            mfem::Vector& g) const noexcept;
+    /*!
+     * \brief project the unknowns onto the feasible set defined by the
+     * constraints enforced by elimination: `u = g + T (u - g)_p`, `T` being
+     * the lifting map in sequential computations and the projection operator
+     * in parallel computations
+     * \param[in, out] u: unknowns
+     */
+    void project(mfem::Vector& u) const noexcept;
+    /*!
+     * \brief project the residual onto the null space of the constraints
+     * enforced by elimination
+     * \param[in] r: residual, sized as the true vsize
+     * \param[out] w: projected residual, sized as the number of primary
+     * degrees of freedom in sequential computations and as the true vsize in
+     * parallel computations
+     */
+    void projectTranspose(const mfem::Vector& r, mfem::Vector& w) const noexcept;
+    /*!
+     * \brief lift a correction expressed in the primary degrees of freedom
+     * \param[in] du_p: correction, sized as the number of primary degrees of
+     * freedom in sequential computations and as the true vsize in parallel
+     * computations
+     * \param[out] du: lifted correction
+     */
+    void lift(const mfem::Vector& du_p, mfem::Vector& du) const noexcept;
+    //! \return the primary degrees of freedom, i.e. the degrees of freedom
+    //! which are neither slaved by a constraint nor handled by a Dirichlet
+    //! boundary condition
+    [[nodiscard]] const mfem::Array<int>& primaryDofs() const noexcept {
+      return primary_dofs;
+    }
+    /*!
+     * \brief compute the reduced jacobian `T^T J T` of sequential
+     * computations, cached
+     * \param[in] J: jacobian of the problem, sparse matrix
+     * \return the reduced jacobian, owned by the enforcement
+     */
+    [[nodiscard]] const mfem::SparseMatrix*
+    reducedJacobian(const mfem::SparseMatrix& J) const noexcept;
+#ifdef MFEM_USE_MPI
+    /*!
+     * \brief compute the reduced jacobian `P^T J P` of parallel computations,
+     * the zero rows associated with the slaved degrees of freedom being
+     * replaced by identity rows, cached
+     * \param[in] J: jacobian of the problem, hypre parallel matrix
+     * \return the reduced jacobian, owned by the enforcement
+     */
+    [[nodiscard]] const mfem::HypreParMatrix*
+    reducedJacobianParallel(const mfem::HypreParMatrix& J) const noexcept;
+    /*!
+     * \brief build the processor-local projection operator associated with
+     * the elimination
+     * \param[in] oper: operator of the projection, e.g. the problem operator
+     * or the assembled prediction matrix
+     */
+    void prepareProjector(const mfem::Operator& oper) noexcept;
+#endif /* MFEM_USE_MPI */
+
+    //! \return the rows of the constraints enforced by Lagrange multipliers
+    [[nodiscard]] const mfem::SparseMatrix& multiplierMatrix() const noexcept {
+      return multiplier_matrix;
+    }
+    /*!
+     * \brief assemble the coupled KKT system
+     * \param[in] reduced: reduced jacobian `T^T J T`, sequential computations
+     * \param[in] r_p: projected residual
+     * \param[in] u: current estimate of the unknowns
+     * \param[out] A: coupled operator `[[reduced + B^T B, B^T], [B, 0]]`
+     * \param[out] b: right-hand side `[-r_p; d~ - B u_p]`
+     */
+    void assembleCoupledSystem(const mfem::SparseMatrix& reduced,
+                               const mfem::Vector& r_p, const mfem::Vector& u,
+                               mfem::SparseMatrix& A,
+                               mfem::Vector& b) const noexcept;
+    //! \brief destructor
+    ~ConstraintEnforcement();
+
+   private:
+    //! \brief true if the enforcement data have been built
+    bool built = false;
+    //! \brief true if the computation is parallel
+    bool parallel = false;
+    //! \brief true vsize of the finite element space
+    size_type N = 0;
+    //! \brief constraints, in the order in which they were added
+    std::vector<const AbstractConstraint*> constraints_order;
+    //! \brief primary degrees of freedom
+    mfem::Array<int> primary_dofs;
+    //! \brief lifting map, sequential computations
+    std::unique_ptr<mfem::SparseMatrix> lifting_map;
+    //! \brief transpose of the lifting map
+    std::unique_ptr<mfem::SparseMatrix> lifting_map_transpose;
+    //! \brief projection operator, parallel computations
+    std::unique_ptr<mfem::EliminationProjection> projector;
+    //! \brief particular solution of the constraints
+    mutable mfem::Vector particular_solution;
+    //! \brief cached reduced jacobian, sequential computations
+    mutable std::unique_ptr<mfem::SparseMatrix> reduced_jacobian;
+#ifdef MFEM_USE_MPI
+    //! \brief cached reduced jacobian, parallel computations
+    mutable std::unique_ptr<mfem::HypreParMatrix> reduced_jacobian_parallel;
+#endif /* MFEM_USE_MPI */
+    //! \brief lifted rows of the multiplier constraints, `B = M T`, sequential
+    //! computations
+    std::unique_ptr<mfem::SparseMatrix> lifted_multiplier_matrix;
+    //! \brief lifted right-hand side `d~` of the multiplier constraints
+    mutable mfem::Vector lifted_multiplier_rhs;
+    //! \brief work vector, sized as the number of multiplier rows
+    mutable mfem::Vector work_rows;
+    //! \brief work vector, sized as the true vsize
+    mutable mfem::Vector work_vector;
+  };  // end of struct ConstraintEnforcement
+
+}  // end of namespace mfem_mgis
+
+#endif /* LIB_MFEM_MGIS_CONSTRAINTENFORCEMENT_HXX */

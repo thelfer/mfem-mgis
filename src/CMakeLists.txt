@@ -37,6 +37,7 @@ list(APPEND MFEMMGIS_SOURCES
   FractureSurfaceConstraint.cxx
   RigidBodyUnilateralContact.cxx
   ConstraintFactory.cxx
+  ConstraintEnforcement.cxx
   AbstractBoundaryCondition.cxx
   UniformHeatSourceBoundaryCondition.cxx
   UniformImposedPressureBoundaryCondition.cxx
