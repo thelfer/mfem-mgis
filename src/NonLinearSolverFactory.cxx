@@ -6,6 +6,7 @@
  */
 
 #include "MFEMMGIS/NonLinearSolvers/ConstrainedNewtonSolver.hxx"
+#include "MFEMMGIS/NonLinearSolvers/NewtonSolver.hxx"
 #include "MFEMMGIS/NonLinearSolvers/UnconstrainedNewtonSolver.hxx"
 #include "MFEMMGIS/NonLinearSolvers/NonLinearSolverFactory.hxx"
 
@@ -22,10 +23,13 @@ namespace mfem_mgis {
   NonLinearSolverFactory::NonLinearSolverFactory() noexcept {
     auto ctx = Context{};
     auto or_die = ctx.getFatalFailureHandler();
-    auto g = make_unique<StandardNonLinearSolverGenerator<
-        UnconstrainedNewtonSolver>>(ctx) |
+    auto g = make_unique<StandardNonLinearSolverGenerator<NewtonSolver>>(ctx) |
              or_die;
     this->add(ctx, "Newton", std::move(g)) | or_die;
+    auto gu = make_unique<StandardNonLinearSolverGenerator<
+        UnconstrainedNewtonSolver>>(ctx) |
+              or_die;
+    this->add(ctx, "UnconstrainedNewton", std::move(gu)) | or_die;
     auto gc = make_unique<StandardNonLinearSolverGenerator<
         ConstrainedNewtonSolver>>(ctx) | or_die;
     this->add(ctx, "ConstrainedNewton", std::move(gc)) | or_die;
