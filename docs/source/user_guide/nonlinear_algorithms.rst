@@ -486,7 +486,7 @@ Newton algorithm with multi-point constraints
 
 When multi-point constraints, see :ref:`mfem_mgis_multi_point_constraints`,
 are added to a nonlinear evolution problem, the constraints are enforced
-by the :cxx:`ConstrainedNewtonSolver` nonlinear solver, which is selected
+by one of the two constrained Newton solvers of the library, selected
 through the ``NonLinearSolver`` parameter of the problem:
 
 .. code-block:: c++
@@ -550,12 +550,71 @@ jacobian is reduced, :math:`\mathbb{K}_{c}=\mathbb{P}^{T}\,\mathbb{K}\,
 being replaced by identity rows, and the correction is lifted back to the
 full space, :math:`\mathbb{c}=\mathbb{P}\,\mathbb{c}_{c}`.
 
+Enforcing the constraints by Lagrange multipliers
+-------------------------------------------------
+
+The :cxx:`LagrangeMultiplierConstrainedNewtonSolver` nonlinear solver,
+selected through the ``NonLinearSolver`` parameter under the name
+``LagrangeMultiplierConstrainedNewton``, enforces the constraints by
+Lagrange multipliers instead of eliminating the constrained degrees of
+freedom. At each Newton iteration, the coupled KKT system
+
+.. math::
+
+   \begin{bmatrix} \mathbb{K} + \mathbb{C}^{T}\,\mathbb{C}
+   & \mathbb{C}^{T} \\ \mathbb{C} & \mathbb{0} \end{bmatrix}
+   \cdot
+   \begin{bmatrix} \delta\mathbb{u} \\ \delta\boldsymbol{\lambda}
+   \end{bmatrix}
+   =
+   \begin{bmatrix} -\mathbb{r} - \mathbb{C}^{T}\left(\boldsymbol{\lambda}
+   + \mathbb{C}\,\mathbb{u} - \mathbb{d}\right) \\ \mathbb{d} - \mathbb{C}
+   \,\mathbb{u} \end{bmatrix}
+
+is solved with the linear solver set in the problem, where
+:math:`\mathbb{K}` and :math:`\mathbb{r}` are the jacobian and the
+residual of the problem and :math:`\boldsymbol{\lambda}` the Lagrange
+multipliers, which are updated at each iteration. The constrained
+degrees of freedom remain unknowns: there is no lifting map, and the
+multipliers are first-class unknowns, returned by the
+:cxx:`getConstraintMultipliers` method of the problem.
+
+The residual monitored by the Newton iterations is augmented with the
+transposed constraint residual :math:`\mathbb{C}^{T}\left(\mathbb{C}\,
+\mathbb{u} - \mathbb{d}\right)`, so that it does not vanish at an
+estimate of the solution which satisfies the equilibrium equations
+without satisfying the constraints, which would prevent the Newton
+iterations from enforcing them. The :math:`(1, 1)` block of the coupled
+system is the associated jacobian :math:`\mathbb{K} + \mathbb{C}^{T}\,
+\mathbb{C}`. The fixed points of the iterations are the solutions of the
+classical KKT system
+
+.. math::
+
+   \mathbb{A}\,\mathbb{u}+\mathbb{C}^{T}\,\boldsymbol{\lambda}
+   =\mathbb{f},\quad \mathbb{C}\,\mathbb{u}=\mathbb{d}
+
+The unilateral constraints are handled by the same active-set method as
+in the :cxx:`ConstrainedNewtonSolver` nonlinear solver and the
+multipliers on the active rows are the contact pressures.
+
+.. warning::
+
+   The coupled KKT system is indefinite: the linear solver set in the
+   problem must be able to handle indefinite systems, e.g.
+   :cxx:`UMFPackSolver` in sequential computations. Only sequential
+   computations are supported for the moment: in parallel computations,
+   the construction of the solver fails, the rows of the coupled system
+   mixing the degrees of freedom of the finite element space with the
+   constraint rows not fitting into the row and column structure of
+   :cxx:`mfem::HypreParMatrix`.
+
 .. warning::
 
    The value of the constraints may depend on the time, but not
    on the solution. The degrees of freedom involved in a constraint must
    not be handled by Dirichlet boundary conditions. The constrained Newton
-   solver is not supported when PETSc is used, since
+   solvers are not supported when PETSc is used, since
    :cxx:`mfem::PetscNonlinearSolver` bypasses the nonlinear solvers of the
    library. The Lagrange multipliers associated with the constraints can
    be recovered with the :cxx:`getConstraintMultipliers` method of the
