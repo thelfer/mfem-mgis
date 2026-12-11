@@ -86,9 +86,23 @@ The methods of the elimination strategy are:
   constraint block is eliminated at the linear-solve level with the Schur
   complement formulation of MFEM.
 
-The Lagrange multipliers strategy has a single method, ``KKT``, which
-assembles the coupled KKT system described below; it does not accept
-method parameters: its method dictionary must be empty.
+The Lagrange multipliers strategy has a single method,
+``KarushKuhnTucker``, which assembles the coupled KKT system described
+below; it has no ``Method`` parameter. It exposes the
+``MultiplierResidualTolerance`` parameter (real greater than or equal to
+zero, the tolerances of the non linear solver by default, absolute
+tolerance of the convergence check of the constraints enforced by
+Lagrange multipliers) and the common parameters.
+
+The common parameters, read by the resolution from the first constraint
+of the problem, are: ``MaxActiveSetIterations`` (integer greater than or
+equal to one, 100 by default, maximum number of active-set iterations of
+the unilateral constraints) and ``LinearSolver`` (non-empty string, the
+linear solver of the problem by default, name of the linear solver
+registered in the :cxx:`LinearSolverFactory` factory, which overrides the
+linear solver of the problem for the constrained resolution, i.e. for
+the reduced system of the elimination strategy and for the coupled KKT
+system of the Lagrange multipliers strategy).
 
 The methods which are not implemented yet are accepted by the parameter
 parsing — so that the parameter form can be used before the methods are

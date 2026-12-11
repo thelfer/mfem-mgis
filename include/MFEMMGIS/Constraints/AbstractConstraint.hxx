@@ -35,7 +35,7 @@ namespace mfem_mgis {
   //! \brief name of the default method of the elimination strategy
   constexpr const auto elimination_default_method = "LiftingMap";
   //! \brief name of the method of the Lagrange multipliers strategy
-  constexpr const auto lagrange_multipliers_method = "KKT";
+  constexpr const auto lagrange_multipliers_method = "KarushKuhnTucker";
   //! \brief name of the Schur complement method of the elimination strategy
   constexpr const auto elimination_schur_complement_method = "SchurComplement";
 
@@ -265,9 +265,20 @@ namespace mfem_mgis {
    * cannot be interpreted: the parameter is neither a string nor a
    * dictionary with a single entry whose value is a dictionary of the
    * method parameters; the strategy name is unknown; the method dictionary
-   * of the elimination strategy contains an unknown key or an unknown
-   * method; the method dictionary of the Lagrange multipliers strategy is
-   * not empty
+   * of the elimination strategy contains an unknown key, an unknown method
+   * or an invalid value (`Tolerance` must be a real greater than zero,
+   * `CoarseCoupling` must be a boolean); the method dictionary of the
+   * Lagrange multipliers strategy contains the `Method` key or an unknown
+   * key; a common parameter has an invalid value (`MaxActiveSetIterations`
+   * must be an integer greater than or equal to one, `LinearSolver` must be
+   * a non-empty string, `MultiplierResidualTolerance` must be a real
+   * greater than or equal to zero)
+   * \note the method dictionaries are:
+   * - elimination strategies: `Method` (LiftingMap, the default, or
+   *   SchurComplement), `Tolerance`, `CoarseCoupling`;
+   * - Lagrange multipliers strategy (KarushKuhnTucker, the single method):
+   *   no `Method` key;
+   * - all methods: `MaxActiveSetIterations`, `LinearSolver`
    * \note the `Strategy` parameter reads either a string, the name of the
    * strategy, or a dictionary whose single key is the name of the strategy
    * and whose value is a dictionary of the method parameters of the
@@ -291,6 +302,60 @@ namespace mfem_mgis {
   MFEM_MGIS_EXPORT bool extractStrategySpec(Context& ctx,
                                             const Parameters& params,
                                             StrategySpec& spec) noexcept;
+  /*!
+   * \brief get the tolerance used by the elimination strategy to decide
+   * whether a component of a constraint matrix is nonzero
+   * \param[in] ctx: execution context
+   * \param[in] c: constraint
+   * \return the tolerance, 1e-12 when the Tolerance method parameter is
+   * absent
+   */
+  MFEM_MGIS_EXPORT real
+  getMethodTolerance(Context& ctx, const AbstractConstraint& c) noexcept;
+  /*!
+   * \brief get whether the coarse couplings of a constraint are enforced by
+   * the elimination strategy in parallel computations
+   * \param[in] ctx: execution context
+   * \param[in] c: constraint
+   * \return true by default, false when the CoarseCoupling method parameter
+   * is set to false
+   */
+  MFEM_MGIS_EXPORT bool getMethodCoarseCoupling(
+      Context& ctx, const AbstractConstraint& c) noexcept;
+  /*!
+   * \brief get the maximum number of active-set iterations of the unilateral
+   * constraints
+   * \param[in] ctx: execution context
+   * \param[in] c: constraint
+   * \return 100 by default, the value of the MaxActiveSetIterations method
+   * parameter otherwise
+   * \note the common method parameters, i.e. MaxActiveSetIterations,
+   * LinearSolver and MultiplierResidualTolerance, are read from the first
+   * constraint of the problem
+   */
+  MFEM_MGIS_EXPORT size_type getMethodMaxActiveSetIterations(
+      Context& ctx, const AbstractConstraint& c) noexcept;
+  /*!
+   * \brief get the name of the linear solver used for the constrained
+   * resolution, overriding the linear solver of the problem
+   * \param[in] ctx: execution context
+   * \param[in] c: constraint
+   * \return the empty string when the LinearSolver method parameter is
+   * absent
+   */
+  MFEM_MGIS_EXPORT std::string getMethodLinearSolver(
+      Context& ctx, const AbstractConstraint& c) noexcept;
+  /*!
+   * \brief get the absolute tolerance of the residual check of the
+   * constraints enforced by Lagrange multipliers
+   * \param[in] ctx: execution context
+   * \param[in] c: constraint
+   * \return -1 when the MultiplierResidualTolerance method parameter is
+   * absent, which means that the tolerances of the non linear solver are
+   * used
+   */
+  MFEM_MGIS_EXPORT real getMethodMultiplierResidualTolerance(
+      Context& ctx, const AbstractConstraint& c) noexcept;
 
 }  // end of namespace mfem_mgis
 
