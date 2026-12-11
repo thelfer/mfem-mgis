@@ -10,9 +10,11 @@
 
 #include <vector>
 #include <fstream>
+#include <string_view>
 #include "mfem/general/optparser.hpp"
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Profiler.hxx"
+#include "MFEMMGIS/AbstractConstraint.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
@@ -39,6 +41,8 @@ namespace mfem_mgis::unit_tests {
     int linearsolver = 0;
     //! \brief name of the nonlinear solver
     const char* nonlinear_solver = "ConstrainedNewton";
+    //! \brief enforcement strategy of the multi-point constraints
+    const char* constraint_strategy = "Elimination";
     //! \brief finite element order
     int order = 1;
     //! \brief serial if 0, parallel if 1
@@ -97,6 +101,9 @@ namespace mfem_mgis::unit_tests {
                    "4 -> HypreGMRES");
     args.AddOption(&params.nonlinear_solver, "-nls", "--nonlinear-solver",
                    "Name of the nonlinear solver.");
+    args.AddOption(&params.constraint_strategy, "-cs", "--constraint-strategy",
+                   "enforcement strategy of the multi-point constraints: "
+                   "Elimination or LagrangeMultipliers");
     args.AddOption(&params.order, "-o", "--order",
                    "Finite element order (polynomial degree).");
     args.AddOption(&params.parallel, "-p", "--parallel",
@@ -114,6 +121,20 @@ namespace mfem_mgis::unit_tests {
     }
     // args.PrintOptions(mfem_mgis::getOutputStream());
   }  // end of parseCommandLineOptions
+
+  /*!
+   * \brief return the enforcement strategy selected by the `constraint_strategy`
+   * test parameter
+   * \param[in] parameters: test parameters
+   * \return the enforcement strategy
+   */
+  [[maybe_unused]] static mfem_mgis::Strategy constraintStrategy(
+      const TestParameters& parameters) {
+    return std::string_view{parameters.constraint_strategy} ==
+                   "LagrangeMultipliers"
+               ? mfem_mgis::Strategy::LagrangeMultipliers
+               : mfem_mgis::Strategy::Elimination;
+  }  // end of constraintStrategy
 
   /*!
    * \brief create the linear solver selected by the `linearsolver` test

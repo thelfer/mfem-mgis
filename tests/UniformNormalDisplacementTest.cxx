@@ -133,7 +133,8 @@ int main(int argc, char** argv) {
         mfem_mgis::ConstraintFactory::get().generate(
             ctx, "UniformNormalDisplacement",
             problem.getFiniteElementDiscretization(),
-            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4}}}) |
+            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4}},
+                                  {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     auto* uniform_ptr =
         dynamic_cast<mfem_mgis::UniformNormalDisplacementConstraint*>(
