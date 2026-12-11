@@ -8,6 +8,7 @@
 #include "MFEMMGIS/Constraints/ConstraintFactory.hxx"
 #include "MFEMMGIS/Constraints/ImposedNormalDisplacementConstraint.hxx"
 #include "MFEMMGIS/Constraints/UniformNormalDisplacementConstraint.hxx"
+#include "MFEMMGIS/Constraints/FractureSurfaceConstraint.hxx"
 
 namespace mfem_mgis {
 
@@ -34,6 +35,11 @@ namespace mfem_mgis {
             ctx) |
         or_die;
     this->add(ctx, "UniformNormalDisplacement", std::move(gu)) | or_die;
+    auto gf =
+        make_unique<StandardConstraintGenerator<FractureSurfaceConstraint>>(
+            ctx) |
+        or_die;
+    this->add(ctx, "FractureSurface", std::move(gf)) | or_die;
   }  // end of ConstraintFactory::ConstraintFactory
 
   bool ConstraintFactory::add(
