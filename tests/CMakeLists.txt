@@ -1070,6 +1070,38 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # RigidBodyUnilateralContactTest executable: checks the unilateral contact
+  # of the top boundary of a unit square on a flat rigid punch descending with
+  # a constant speed, against the analytical solutions of the associated
+  # linear elasticity problems. Before the contact the constraint is inactive
+  # and the solution vanishes; once the contact is active the normal
+  # displacement on the top boundary is equal to the gap and the recovered
+  # Lagrange multipliers are the positive contact pressures. In parallel
+  # computations, the per-node comparison is skipped, as for
+  # FractureSurfaceTest.
+  add_test_executable(RigidBodyUnilateralContactTest)
+  set(RigidBodyUnilateralContactTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactTest
+           COMMAND ./RigidBodyUnilateralContactTest
+                   ${RigidBodyUnilateralContactTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME RigidBodyUnilateralContactTestP
+             COMMAND mpirun -n 2 ./RigidBodyUnilateralContactTest
+                     ${RigidBodyUnilateralContactTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST RigidBodyUnilateralContactTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
 endif(MFEM_MGIS_HAVE_TFEL)
 
 # Install the example 1, based on UniaxialTensileTest
