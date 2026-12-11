@@ -226,8 +226,8 @@ the predicted Lagrange multipliers, which warm start the resolution.
 For a linear problem the constrained prediction is the exact solution
 of the constrained linear problem, multipliers included: the Newton
 iterations then converge at the first iteration, which is checked by
-:cxx:`PredictionWithConstraintsTest` and by the first load case of
-:cxx:`FractureSurfaceTest`.
+``PredictionWithConstraintsTest`` and by the first load case of
+``FractureSurfaceTest``.
 
 The active set of the unilateral constraints
 ============================================
@@ -324,10 +324,10 @@ inactive (positive gap) carries no pressure. The multipliers of the
 active rows are the contact pressures; they are returned by
 :cxx:`AbstractNonLinearEvolutionProblem::getConstraintMultipliers` and
 checked against the analytical solutions by
-:cxx:`FractureSurfaceTest` (the pressure is :math:`p/3` in the interior
+``FractureSurfaceTest`` (the pressure is :math:`p/3` in the interior
 of the contact boundary and :math:`p/6` at the corners for the pressure
 :math:`p` of the active load case) and by
-:cxx:`RigidBodyUnilateralContactTest`.
+``RigidBodyUnilateralContactTest``.
 
 Unilateral constraints and Lagrange multipliers
 -----------------------------------------------
@@ -340,8 +340,8 @@ multipliers are preserved by :cxx:`ConstraintEnforcement::build`, which
 resizes them while preserving the values of the first rows). The mixed
 strategies — some constraints enforced by elimination, some by Lagrange
 multipliers, unilateral or not — are checked by
-:cxx:`HybridConstraintStrategyTest` and by
-:cxx:`FractureSurfaceTest` with the ``LagrangeMultipliers`` strategy.
+``HybridConstraintStrategyTest`` and by
+``FractureSurfaceTest`` with the ``LagrangeMultipliers`` strategy.
 
 Unilateral constraints and the prediction
 -----------------------------------------
@@ -352,7 +352,7 @@ set changes at the contact transitions, which the prediction cannot
 foresee: the time steps in which the active set changes require at least
 one Newton iteration, the others converge at the first iteration for a
 linear problem, which is checked by the first load case of
-:cxx:`FractureSurfaceTest` (the constraint is inactive and the active
+``FractureSurfaceTest`` (the constraint is inactive and the active
 set is stable).
 
 Guards and limitations
@@ -376,17 +376,17 @@ Verification
 
 The enforcement machinery is checked against the analytical solutions of
 the associated linear elasticity problems by
-:cxx:`ConstrainedSlidingTest` (MFEM Example 28),
-:cxx:`ImposedNormalDisplacementTest`,
-:cxx:`ImposedNormalDisplacementEvolutionTest`,
-:cxx:`ImposedNormalDisplacementUniaxialTensile2DTest`,
-:cxx:`ImposedNormalDisplacementUniaxialTensile3DTest`,
-:cxx:`UniformNormalDisplacementTest`,
-:cxx:`UniformNormalDisplacement3DTest`,
-:cxx:`ImposedNormalDisplacement3DTest`,
-:cxx:`FractureSurfaceTest`,
-:cxx:`RigidBodyUnilateralContactTest`,
-:cxx:`HybridConstraintStrategyTest` and
-:cxx:`PredictionWithConstraintsTest`; the commented examples of
+``ConstrainedSlidingTest`` (MFEM Example 28),
+``ImposedNormalDisplacementTest``,
+``ImposedNormalDisplacementEvolutionTest``,
+``ImposedNormalDisplacementUniaxialTensile2DTest``,
+``ImposedNormalDisplacementUniaxialTensile3DTest``,
+``UniformNormalDisplacementTest``,
+``UniformNormalDisplacement3DTest``,
+``ImposedNormalDisplacement3DTest``,
+``FractureSurfaceTest``,
+``RigidBodyUnilateralContactTest``,
+``HybridConstraintStrategyTest`` and
+``PredictionWithConstraintsTest``; the commented examples of
 :ref:`mfem_mgis_basic_tests` document the same setups with their schemes
 and results.
