@@ -73,6 +73,17 @@ Highlights
   method implemented in the ``ConstrainedNewtonSolver`` nonlinear solver
   and the Lagrange multipliers associated with the active rows are the
   contact pressures.
+- The guards ensuring that a degree of freedom is handled by at most one
+  essential boundary condition or by one multi-point constraint have been
+  strengthened (see Issue 532): the check, done when a boundary condition
+  or a constraint is added to the problem, rejects an essential boundary
+  condition sharing degrees of freedom with another essential boundary
+  condition or with a multi-point constraint, as well as a multi-point
+  constraint sharing degrees of freedom with an essential boundary
+  condition. The check being done degree of freedom by degree of freedom,
+  two essential boundary conditions prescribing different components of the
+  same boundary, and two multi-point constraints on adjacent boundaries
+  sharing a corner node, are accepted.
 - The multi-point constraints can now also be enforced by Lagrange
   multipliers (see Issues 528 and 530). The unique
   ``ConstrainedNewtonSolver`` nonlinear solver enforces the constraints
