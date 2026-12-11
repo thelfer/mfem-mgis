@@ -32,7 +32,7 @@
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/MultiMaterialNonLinearIntegrator.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
-#include "MFEMMGIS/NonLinearSolvers/NewtonSolver.hxx"
+#include "MFEMMGIS/NonLinearSolvers/UnconstrainedNewtonSolver.hxx"
 #include "MFEMMGIS/NonLinearSolvers/NonLinearSolverFactory.hxx"
 #include "MFEMMGIS/PostProcessing/NonLinearEvolutionProblemPostProcessingBase.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
@@ -320,7 +320,7 @@ namespace mfem_mgis {
         auto& f = NonLinearSolverFactory::get();
         this->solver = f.generate(ctx, n, *this, params) | or_raise;
       } else {
-        this->solver = std::make_unique<NewtonSolver>(*this);
+        this->solver = std::make_unique<UnconstrainedNewtonSolver>(*this);
       }
     };
 #ifdef MFEM_USE_PETSC
@@ -585,7 +585,7 @@ namespace mfem_mgis {
       auto& f = NonLinearSolverFactory::get();
       this->solver = f.generate(ctx, n, *this, params) | or_raise;
     } else {
-      this->solver = std::make_unique<NewtonSolver>(*this);
+      this->solver = std::make_unique<UnconstrainedNewtonSolver>(*this);
     }
   }  // end of NonLinearEvolutionProblemImplementation
 

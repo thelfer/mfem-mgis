@@ -31,7 +31,6 @@ namespace mfem_mgis {
   struct Material;
   struct AbstractBehaviourIntegrator;
   struct MultiMaterialNonLinearIntegrator;
-  struct NewtonSolver;
   enum struct IntegrationType;
   struct LinearSolverHandler;
   struct AbstractNonLinearSolver;
