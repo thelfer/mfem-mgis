@@ -1073,7 +1073,12 @@ if(MFEM_MGIS_HAVE_TFEL)
   # FractureSurfaceTest executable: checks the fracture surface constraint,
   # i.e. the unilateral constraint n . u <= 0 handled by an active-set method,
   # against the analytical solutions of the associated linear elasticity
-  # problems. The first load case checks that the constraint is inactive when
+  # problems. The prediction for the state at the beginning of the time step
+  # is enabled: it takes the multi-point constraints into account, with the
+  # strategies of the constraints. In the first load case the active set is
+  # empty and stable and the problem is linear, hence the prediction is exact
+  # and the test checks that the Newton iterations converge at the first
+  # iteration. The first load case checks that the constraint is inactive when
   # the gap is negative everywhere, the second one checks that the constraint
   # becomes active when the Poisson effect pushes the constrained boundary
   # outward and that the recovered Lagrange multipliers are the positive
