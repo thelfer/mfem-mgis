@@ -86,7 +86,9 @@ namespace mfem_mgis {
     this->lifting_map.reset();
     this->lifting_map_transpose.reset();
     this->reduced_jacobian.reset();
+#ifdef MFEM_USE_MPI
     this->reduced_jacobian_parallel.reset();
+#endif /* MFEM_USE_MPI */
     this->primary_dofs.DeleteAll();
     //
     // checking the constraint matrices and right-hand sides
