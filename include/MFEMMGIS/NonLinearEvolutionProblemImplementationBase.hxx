@@ -186,8 +186,10 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] c: multi-point constraint
      * \return true on success
+     * \note multi-point constraints are boundary conditions from the user
+     * point of view, although their internal treatment is totally different
      */
-    [[nodiscard]] bool addConstraint(
+    [[nodiscard]] bool addBoundaryCondition(
         Context& ctx, std::unique_ptr<AbstractConstraint> c) noexcept override;
     /*!
      * \brief get the Lagrange multipliers associated with the multi-point
@@ -220,8 +222,8 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool addAdditionalConvergenceCriterion(
         Context& ctx,
-        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
-        noexcept override;
+        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion>
+            criterion) noexcept override;
     [[nodiscard]] PredictionPolicy getPredictionPolicy()
         const noexcept override;
     /*!

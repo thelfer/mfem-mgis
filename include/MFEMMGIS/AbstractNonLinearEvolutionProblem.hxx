@@ -543,29 +543,39 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] c: multi-point constraint
      * \return true on success
-     * \note the default implementation reports an error, as multi-point
-     * constraints are not supported by all the implementations of this
-     * interface. See `AbstractConstraint` for more details on multi-point
-     * constraints. Degrees of freedom must not be shared by distinct
-     * constraints, as required by the elimination strategy, see
-     * `ConstrainedNewtonSolver`.
+     * \note from the user point of view, multi-point constraints are
+     * boundary conditions, although their internal treatment is totally
+     * different: boundary conditions contribute to the weak form of the
+     * problem, while multi-point constraints are enforced by elimination
+     * in the `ConstrainedNewtonSolver` nonlinear solver. The default
+     * implementation reports an error, as multi-point constraints are not
+     * supported by all the implementations of this interface. See
+     * `AbstractConstraint` for more details on multi-point constraints.
+     * Degrees of freedom must not be shared by distinct constraints, as
+     * required by the elimination strategy, see `ConstrainedNewtonSolver`.
      */
-    [[nodiscard]] virtual bool addConstraint(
+    [[nodiscard]] virtual bool addBoundaryCondition(
         Context &ctx, std::unique_ptr<AbstractConstraint> c) noexcept;
     /*!
-     * \brief add a multi-point constraint
+     * \brief add a boundary condition or a multi-point constraint from its
+     * name and parameters
      * \param[in, out] ctx: execution context
-     * \param[in] n: name of the multi-point constraint
-     * \param[in] p: parameters of the multi-point constraint
+     * \param[in] n: name of the boundary condition or of the multi-point
+     * constraint
+     * \param[in] p: parameters of the boundary condition or of the
+     * multi-point constraint
      * \return true on success
-     * \note the multi-point constraint is built by the `ConstraintFactory`
-     * with the finite element discretization of the problem. See
-     * `AbstractConstraint` for more details on multi-point constraints.
-     * \see addConstraint(Context&, std::unique_ptr<AbstractConstraint>)
+     * \note the method checks whether the name refers to a multi-point
+     * constraint or to a boundary condition: the name is looked up in the
+     * `ConstraintFactory`; boundary conditions cannot yet be built from
+     * parameters, as there is no `BoundaryConditionFactory`, and a name
+     * which is neither a declared constraint nor a boundary condition yields
+     * an error. See `AbstractConstraint` for more details on multi-point
+     * constraints.
+     * \see addBoundaryCondition(Context&, std::unique_ptr<AbstractConstraint>)
      */
-    [[nodiscard]] virtual bool addConstraint(Context &ctx,
-                                             std::string_view n,
-                                             const Parameters &p) noexcept;
+    [[nodiscard]] virtual bool addBoundaryCondition(
+        Context &ctx, std::string_view n, const Parameters &p) noexcept;
     /*!
      * \brief get the Lagrange multipliers associated with the multi-point
      * constraints
