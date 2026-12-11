@@ -265,7 +265,9 @@ namespace mfem_mgis {
    * cannot be interpreted: the parameter is neither a string nor a
    * dictionary with a single entry whose value is a dictionary of the
    * method parameters; the strategy name is unknown; the method dictionary
-   * contains an unknown key or an unknown method
+   * of the elimination strategy contains an unknown key or an unknown
+   * method; the method dictionary of the Lagrange multipliers strategy is
+   * not empty
    * \note the `Strategy` parameter reads either a string, the name of the
    * strategy, or a dictionary whose single key is the name of the strategy
    * and whose value is a dictionary of the method parameters of the

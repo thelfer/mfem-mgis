@@ -71,11 +71,11 @@ dictionary of the method parameters of the strategy, for instance
                      mfem_mgis::Parameters{{"Method", "SchurComplement"}}}}}
 
 The strategy is the algebra used to enforce the constraint; the method is
-the linear algebra route used within the strategy. The method is selected
-by the ``Method`` parameter of the method dictionary and defaults to the
-default method of the strategy: ``LiftingMap`` for ``Elimination`` and
-``KKT`` for ``LagrangeMultipliers``. The plain string form and the string
-form of the dictionary both select the default method.
+the linear algebra route used within the strategy. The method of the
+elimination strategy is selected by the ``Method`` parameter of the
+method dictionary and defaults to ``LiftingMap`` when the ``Strategy``
+parameter is a plain string or when the method dictionary does not
+contain ``Method``.
 
 The methods of the elimination strategy are:
 
@@ -87,7 +87,8 @@ The methods of the elimination strategy are:
   complement formulation of MFEM.
 
 The Lagrange multipliers strategy has a single method, ``KKT``, which
-assembles the coupled KKT system described below.
+assembles the coupled KKT system described below; it does not accept
+method parameters: its method dictionary must be empty.
 
 The methods which are not implemented yet are accepted by the parameter
 parsing — so that the parameter form can be used before the methods are

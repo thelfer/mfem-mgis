@@ -87,17 +87,26 @@ namespace mfem_mgis {
     }
     // validating the method parameters and resolving the method
     std::string method = defaultMethodOf(s);
-    for (const auto& [name, value] : method_parameters) {
-      if (name != "Method") {
-        raise("unknown method parameter '" + name + "' of the strategy '" +
-              strategyNameOf(s) + "': expected 'Method'");
+    if (s == Strategy::LagrangeMultipliers) {
+      // the Lagrange multipliers strategy has a single method and does not
+      // accept method parameters
+      if (!method_parameters.empty()) {
+        raise(
+            "the strategy 'LagrangeMultipliers' does not accept method "
+            "parameters, got " +
+            std::to_string(method_parameters.size()) + " entries");
       }
-      if (!is<std::string>(value)) {
-        raise("the Method parameter of the strategy '" + strategyNameOf(s) +
-              "' must be a string");
-      }
-      method = get<std::string>(throwing, method_parameters, "Method");
-      if (s == Strategy::Elimination) {
+    } else {
+      for (const auto& [name, value] : method_parameters) {
+        if (name != "Method") {
+          raise("unknown method parameter '" + name + "' of the strategy '" +
+                strategyNameOf(s) + "': expected 'Method'");
+        }
+        if (!is<std::string>(value)) {
+          raise("the Method parameter of the strategy '" + strategyNameOf(s) +
+                "' must be a string");
+        }
+        method = get<std::string>(throwing, method_parameters, "Method");
         if (method != elimination_default_method &&
             method != elimination_schur_complement_method) {
           raise("invalid method '" + method +
@@ -106,11 +115,6 @@ namespace mfem_mgis {
                 std::string(elimination_default_method) + "' or '" +
                 std::string(elimination_schur_complement_method) + "'");
         }
-      } else if (method != lagrange_multipliers_method) {
-        raise("invalid method '" + method +
-              "' for the strategy "
-              "'LagrangeMultipliers': expected '" +
-              std::string(lagrange_multipliers_method) + "'");
       }
     }
     return {s, method, method_parameters};
