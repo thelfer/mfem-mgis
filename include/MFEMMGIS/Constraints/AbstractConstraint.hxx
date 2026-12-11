@@ -176,7 +176,7 @@ namespace mfem_mgis {
    * \throws std::runtime_error if the `Strategy` parameter is present but
    * does not read `Elimination` or `LagrangeMultipliers`
    */
-  MFEM_MGIS_EXPORT Strategy extractStrategy(attributes::Throwing,
+  MFEM_MGIS_EXPORT Strategy extractStrategy(attributes::Throwing throwing,
                                             const Parameters& params);
   /*!
    * \brief extract the enforcement strategy from the parameters of a
