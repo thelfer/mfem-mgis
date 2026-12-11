@@ -1,0 +1,392 @@
+.. _mfem_mgis_theory_constraint_enforcement:
+
+======================
+Constraint enforcement
+======================
+
+.. contents::
+    :depth: 3
+    :local:
+    :backlinks: none
+
+This page describes in depth how the multi-point constraints are
+enforced by the library: the enforcement strategies, the linear algebra
+behind them, the active-set method which handles the unilateral
+constraints and the place of the prediction in the resolution. The
+user-facing documentation of the constraints is found in
+:ref:`mfem_mgis_multi_point_constraints`, and the nonlinear solvers in
+:ref:`mfem_mgis_nonlinear_algorithms`; this page explains the machinery
+they rely on.
+
+Notation
+========
+
+Let :math:`\mathbb{u}` denote the true degrees of freedom of the finite
+element space of the problem, of size :math:`N`. A multi-point constraint
+reads
+
+.. math::
+
+   \mathbb{C}\,\mathbb{u} = \mathbb{d}
+
+where :math:`\mathbb{C}` is a sparse matrix whose columns are numbered in
+the true degrees of freedom and :math:`\mathbb{d}` is a known
+right-hand side. The rows of :math:`\mathbb{C}` are grouped into
+independent blocks by the row starts of the constraint
+(:cxx:`AbstractConstraint::getRowStarts`); a block is a set of rows which
+can be eliminated independently of the other blocks. Each constraint
+accepts a ``Strategy`` parameter, either ``Elimination`` (the default) or
+``LagrangeMultipliers``, see :cxx:`AbstractConstraint::getStrategy`.
+
+The enforcement machinery is encapsulated in the
+:cxx:`ConstraintEnforcement` class, which is owned by the nonlinear
+evolution problem (:cxx:`NonLinearEvolutionProblemImplementationBase`),
+shared by the :cxx:`ConstrainedNewtonSolver` nonlinear solver and by the
+prediction, so that the Lagrange multipliers predicted at the beginning
+of the time step warm start the resolution. The class is built by the
+:cxx:`ConstraintEnforcement::build` method, which splits the constraints
+by strategy, builds the elimination data of the constraints enforced by
+elimination and the multiplier rows of the constraints enforced by
+Lagrange multipliers, and preserves the Lagrange multipliers across
+rebuilds, so that they can be warm started.
+
+The unilateral constraints, which read :math:`\mathbb{C}\,\mathbb{u}
+\leq \mathbb{d}`, are handled by an active-set method which exposes a
+subset of the rows of the constraint — the active set — as equalities,
+and iterates the nonlinear solves until the active set stabilizes; the
+last section of this page is devoted to them.
+
+The constraints enforced by elimination
+=======================================
+
+Blocks, slaved and primary degrees of freedom
+---------------------------------------------
+
+Each block of the constraint matrix is handled by
+:cxx:`mfem::Eliminator`. For a block, the slaved (secondary) degrees of
+freedom are the first nonzero of each row which has not been slaved by a
+previous row of the same block: one slaved degree of freedom per row.
+The other degrees of freedom involved in the block are the primary
+degrees of freedom of the block. The elimination map
+:math:`-\mathbb{B}_s^{-1}\,\mathbb{B}_p` expresses the slaved degrees of
+freedom through the primary ones: the rows of the block read
+
+.. math::
+
+   \mathbb{B}_s\,\mathbb{u}_s + \mathbb{B}_p\,\mathbb{u}_p = \mathbb{d}_b
+
+and are solved for :math:`\mathbb{u}_s`.
+
+The lifting map and the particular solution
+-------------------------------------------
+
+The degrees of freedom which are neither slaved by a constraint nor
+handled by a Dirichlet boundary condition are the primary degrees of
+freedom. In sequential computations the elimination is parameterized by
+the lifting map :math:`\mathbb{T}` (of size :math:`N \times N_p`, where
+:math:`N_p` is the number of primary degrees of freedom) such that the
+identity column of the primary degrees of freedom and the elimination
+map of the slaved ones give
+
+.. math::
+
+   \mathbb{C}\,\mathbb{T} = 0
+
+and by the particular solution :math:`\mathbb{g}` of
+
+.. math::
+
+   \mathbb{C}\,\mathbb{g} = \mathbb{d}
+
+computed block per block with
+:cxx:`mfem::Eliminator::LagrangeSecondary`. Every vector of the form
+
+.. math::
+
+   \mathbb{u} = \mathbb{g} + \mathbb{T}\,\mathbb{u}_p
+
+satisfies the constraints for any :math:`\mathbb{u}_p`, which is the
+decomposition used by the projection of the unknowns onto the feasible
+set (:cxx:`ConstraintEnforcement::project`) and by the prediction of the
+state at the beginning of the time step.
+
+The reduced system
+------------------
+
+The nonlinear system is solved in the primary degrees of freedom: the
+residual :math:`\mathbb{r}` of the problem is projected onto the null
+space of the constraints (:cxx:`ConstraintEnforcement::projectTranspose`,
+:math:`\mathbb{T}^{T}\,\mathbb{r}` in sequential computations) and the
+jacobian is reduced (:cxx:`ConstraintEnforcement::reducedJacobian`,
+:math:`\mathbb{T}^{T}\,\mathbb{J}\,\mathbb{T}`); the correction is
+lifted back to the full space
+(:cxx:`ConstraintEnforcement::lift`). The reduced jacobian depends on
+the current estimate of the unknowns and is computed again at each
+Newton iteration.
+
+Parallel computations
+---------------------
+
+In parallel computations the elimination is performed with the
+processor-local projection operator :cxx:`mfem::EliminationProjection`,
+which is built by :cxx:`ConstraintEnforcement::prepareProjector` from
+the eliminators of the blocks; the reduced jacobian is
+:math:`\mathbb{P}^{T}\,\mathbb{J}\,\mathbb{P}` with identity rows in
+place of the zero rows associated with the slaved degrees of freedom, so
+that the system remains square and nonsingular
+(:cxx:`ConstraintEnforcement::reducedJacobianParallel`).
+
+Some constraints tie degrees of freedom which span several MPI
+processes, so that their block structure is not processor-local: the
+local elimination leaves the values taken by these constraints on the
+different processes free. The constraint then exposes a coarse row
+(:cxx:`AbstractConstraint::getCoarseRow`) defining the scalar quantity
+which must take the same value on all the processes, and
+:cxx:`ConstrainedNewtonSolver::applyCoarseCorrection` ties these values
+together by solving a bordered system with a star-topology Schur
+complement, the reference process being rank 0.
+
+The constraints enforced by Lagrange multipliers
+================================================
+
+The rows of the constraints whose strategy is ``LagrangeMultipliers``
+form the multiplier matrix :math:`\mathbb{M}` and the coupled KKT system
+
+.. math::
+
+   \begin{bmatrix}
+   \mathbb{T}^{T}\,\mathbb{J}\,\mathbb{T}
+   + \mathbb{B}^{T}\,\mathbb{B} & \mathbb{B}^{T} \\
+   \mathbb{B} & 0
+   \end{bmatrix}
+   \begin{bmatrix}
+   \Delta\mathbb{u}_p \\
+   \Delta\boldsymbol{\lambda}
+   \end{bmatrix}
+   =
+   \begin{bmatrix}
+   -\mathbb{T}^{T}\left(\mathbb{r} +
+   \mathbb{M}^{T}\boldsymbol{\lambda}\right) \\
+   \mathbb{d}\!\!~ - \mathbb{B}\,\mathbb{u}_p
+   \end{bmatrix}
+
+is assembled by :cxx:`ConstraintEnforcement::assembleCoupledSystem`,
+where :math:`\mathbb{B} = \mathbb{M}\,\mathbb{T}` is the lifted
+multiplier matrix, :math:`\mathbb{d}\!\!~` the lifted right-hand side of
+the multiplier constraints (see below) and
+:math:`\boldsymbol{\lambda}` the Lagrange multipliers. The second block
+row enforces the multiplier constraints at the new estimate, and the
+first block row is the projected stationarity of the energy; the
+:math:`\mathbb{B}^{T}\,\mathbb{B}` augmentation of the (1,1) block is
+compensated by the constraint equation and improves the conditioning of
+the system, which is otherwise symmetric indefinite: the linear solver
+must be able to handle indefinite systems.
+
+The Lagrange multipliers are first-class unknowns: they are stored in
+the enforcement (:cxx:`ConstraintEnforcement::multipliers`), preserved
+across rebuilds, and warm started by the prediction. The multipliers
+associated with the constraints enforced by elimination are recovered
+from the residual at the solution: at the solution the residual belongs
+to the range of :math:`\mathbb{C}^{T}`, i.e.
+:math:`\mathbb{r} = -\mathbb{C}^{T}\,\boldsymbol{\lambda}`, hence, block
+per block, :math:`\boldsymbol{\lambda}_k =
+-\mathbb{B}_{s,k}^{-T}\,\mathbb{r}_{s,k}`; both are returned by
+:cxx:`ConstrainedNewtonSolver::getLagrangeMultipliers`, exposed by
+:cxx:`AbstractNonLinearEvolutionProblem::getConstraintMultipliers`.
+
+Constraints enforced by Lagrange multipliers are sequential only:
+:cxx:`ConstraintEnforcement::build` rejects them in parallel computations.
+
+The lifted right-hand side of the multiplier constraints
+--------------------------------------------------------
+
+The right-hand side of the multiplier constraints entering the coupled
+system is the lifted right-hand side
+:math:`\mathbb{d}\!\!~ = \mathbb{d}_M - \mathbb{M}\,\mathbb{g}`, set by
+:cxx:`ConstraintEnforcement::particularSolution`, where
+:math:`\mathbb{d}_M` is the right-hand side of the multiplier
+constraints and :math:`\mathbb{g}` the particular solution of the
+elimination constraints. It expresses the constraint on the primary
+degrees of freedom: the multiplier constraints read
+:math:`\mathbb{B}\,\mathbb{u}_p = \mathbb{d}\!\!~`.
+
+The prediction
+==============
+
+The prediction of the state at the beginning of the time step solves a
+linearized system which takes the constraints into account with their
+own strategies: the constraints enforced by elimination are eliminated
+in the prediction linear system, the reduced right-hand side being
+:math:`-\mathbb{T}^{T}\left(\mathbb{B} + \mathbb{A}\,\mathbb{g}\right)`,
+where :math:`\mathbb{B}` is the assembled linear form (the residual of
+the problem at the beginning of the time step) and :math:`\mathbb{A}`
+the tangent stiffness; the constraints enforced by Lagrange multipliers
+enter the coupled KKT system of the prediction, whose solution yields
+the predicted Lagrange multipliers, which warm start the resolution.
+For a linear problem the constrained prediction is the exact solution
+of the constrained linear problem, multipliers included: the Newton
+iterations then converge at the first iteration, which is checked by
+:cxx:`PredictionWithConstraintsTest` and by the first load case of
+:cxx:`FractureSurfaceTest`.
+
+The active set of the unilateral constraints
+============================================
+
+Statement
+---------
+
+A unilateral constraint reads
+
+.. math::
+
+   \mathbb{C}\,\mathbb{u} \leq \mathbb{d}
+
+: each row prescribes that the corresponding quantity must not exceed
+the right-hand side. For the contact constraints of the library
+(:cxx:`FractureSurfaceConstraint` and :cxx:`RigidBodyUnilateralContact`),
+the rows prescribe that the normal displacement on the selected
+boundaries must not exceed an admissible maximal normal displacement,
+the gap, which may depend on the time through the gap function
+(:cxx:`FractureSurfaceConstraint::addGap`). The rows of the constraint
+matrix are then the candidate rows of the constraint
+(:cxx:`AbstractConstraint::getCandidateConstraintMatrix`): the rows which
+may become active.
+
+The constraint matrix exposed by the constraint
+(:cxx:`AbstractConstraint::getConstraintMatrix`) holds a subset of the
+candidate rows — the active set — and is rebuilt by
+:cxx:`FractureSurfaceConstraint::rebuildExposedData` (resp. the analogous
+method of :cxx:`RigidBodyUnilateralContact`) whenever the active set
+changes: the exposed matrix, the row starts and the right-hand side
+contain only the active rows. The guard which checks that a degree of
+freedom is handled by at most one constraint uses the candidate rows,
+since the constraint may expose any of them.
+
+.. figure:: img/ActiveSetScheme.png
+   :width: 70%
+   :align: center
+
+   The active set of a unilateral constraint: the candidate rows of the
+   contact boundary (the top boundary, badge 4), a subset of which is
+   active (thick line) and is treated as an equality by the solver; the
+   inactive rows (thin line) are not enforced. The rigid punch (badge 2)
+   descends towards the contact boundary; the gap between the punch and
+   the contact boundary is the admissible maximal normal displacement
+   (badge 3). The normal displacement is constrained on the left and
+   bottom boundaries (badge 1, sliding supports).
+
+The active-set method
+---------------------
+
+The unilateral constraints are handled by an active-set method
+implemented in :cxx:`ConstrainedNewtonSolver::Mult`: the nonlinear
+problem is solved repeatedly with the current active set, the active set
+being updated from the solution provided by the previous solve, until it
+stabilizes:
+
+.. figure:: img/ActiveSetLoop.png
+   :width: 70%
+   :align: center
+
+   The active-set iteration of :cxx:`ConstrainedNewtonSolver::Mult`.
+
+1. the nonlinear system is solved with the current active set: the
+   active rows are treated as equalities by the enforcement strategies
+   described above, and the inactive rows are not enforced;
+2. the active set is updated from the solution estimate by
+   :cxx:`AbstractConstraint::updateActiveSet`: the rows whose gap is
+   violated are activated and the satisfied ones are deactivated; the
+   method returns whether the exposed constraint data changed;
+3. in parallel computations the stability of the iteration is
+   synchronized across the processes, else the nonlinear solves would
+   not be synchronized;
+4. if the active set changed, the enforcement data are rebuilt
+   (:cxx:`ConstraintEnforcement::build`) and the iteration restarts at
+   step 1, at most
+   :cxx:`ConstrainedNewtonSolver::max_active_set_iterations` times;
+   otherwise the iteration stops.
+
+An empty active set is valid: it corresponds to a constraint which is
+inactive everywhere, and in parallel computations a process may own no
+constrained degree of freedom at all; :cxx:`ConstraintEnforcement::build`
+skips the constraints whose exposed matrix is empty.
+
+The KKT conditions and the contact pressures
+--------------------------------------------
+
+At the solution of the active-set iteration, the exposed rows satisfy
+the equilibrium equations with the multipliers, and the complementarity
+conditions hold on the candidate rows: the gap is non-negative, the
+multiplier associated with a row is non-negative (the contact pressure
+cannot pull) and the product of the gap and of the multiplier vanishes:
+a row which is active (zero gap) carries the pressure, a row which is
+inactive (positive gap) carries no pressure. The multipliers of the
+active rows are the contact pressures; they are returned by
+:cxx:`AbstractNonLinearEvolutionProblem::getConstraintMultipliers` and
+checked against the analytical solutions by
+:cxx:`FractureSurfaceTest` (the pressure is :math:`p/3` in the interior
+of the contact boundary and :math:`p/6` at the corners for the pressure
+:math:`p` of the active load case) and by
+:cxx:`RigidBodyUnilateralContactTest`.
+
+Unilateral constraints and Lagrange multipliers
+-----------------------------------------------
+
+A unilateral constraint whose strategy is ``LagrangeMultipliers`` exposes
+its active rows as the multiplier rows of the coupled KKT system: the
+contact pressures are then first-class unknowns of the system, warm
+started across the time steps and across the active-set updates (the
+multipliers are preserved by :cxx:`ConstraintEnforcement::build`, which
+resizes them while preserving the values of the first rows). The mixed
+strategies — some constraints enforced by elimination, some by Lagrange
+multipliers, unilateral or not — are checked by
+:cxx:`HybridConstraintStrategyTest` and by
+:cxx:`FractureSurfaceTest` with the ``LagrangeMultipliers`` strategy.
+
+Unilateral constraints and the prediction
+-----------------------------------------
+
+The prediction uses the active set exposed by the previous resolution:
+the predicted state satisfies the active rows as equalities. The active
+set changes at the contact transitions, which the prediction cannot
+foresee: the time steps in which the active set changes require at least
+one Newton iteration, the others converge at the first iteration for a
+linear problem, which is checked by the first load case of
+:cxx:`FractureSurfaceTest` (the constraint is inactive and the active
+set is stable).
+
+Guards and limitations
+======================
+
+- a degree of freedom must be handled by at most one essential boundary
+  condition or by one multi-point constraint; the check, done when a
+  boundary condition or a constraint is added to the problem, uses the
+  candidate rows of the unilateral constraints;
+- the constrained degrees of freedom must not be handled by Dirichlet
+  boundary conditions, as checked by the guards of
+  :cxx:`AbstractNonLinearEvolutionProblem::addBoundaryCondition` and by
+  :cxx:`ConstraintEnforcement::build`;
+- the constraints enforced by Lagrange multipliers are sequential only;
+- the coarse couplings of the elimination strategy are enforced by
+  :cxx:`ConstrainedNewtonSolver::applyCoarseCorrection`; the prediction
+  skips them, the prediction being an approximate initial guess.
+
+Verification
+============
+
+The enforcement machinery is checked against the analytical solutions of
+the associated linear elasticity problems by
+:cxx:`ConstrainedSlidingTest` (MFEM Example 28),
+:cxx:`ImposedNormalDisplacementTest`,
+:cxx:`ImposedNormalDisplacementEvolutionTest`,
+:cxx:`ImposedNormalDisplacementUniaxialTensile2DTest`,
+:cxx:`ImposedNormalDisplacementUniaxialTensile3DTest`,
+:cxx:`UniformNormalDisplacementTest`,
+:cxx:`UniformNormalDisplacement3DTest`,
+:cxx:`ImposedNormalDisplacement3DTest`,
+:cxx:`FractureSurfaceTest`,
+:cxx:`RigidBodyUnilateralContactTest`,
+:cxx:`HybridConstraintStrategyTest` and
+:cxx:`PredictionWithConstraintsTest`; the commented examples of
+:ref:`mfem_mgis_basic_tests` document the same setups with their schemes
+and results.

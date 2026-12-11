@@ -109,24 +109,25 @@ Highlights
   through the coupled KKT system, in a single Newton solve. Each
   constraint accepts a ``Strategy`` parameter, whose value is
   ``Elimination`` (the default) or ``LagrangeMultipliers``. The Lagrange
-  multipliers are first-class unknowns of the coupled KKT system, which
-  is solved with a linear solver able to handle indefinite systems, and
-  the constrained degrees of freedom of the multiplier constraints remain
-  unknowns. Constraints enforced by Lagrange multipliers are sequential
-  only.
- - The multi-point constraint enforcement mechanism is exposed through the
-   new ``ConstraintEnforcement`` class (see Issue 541): it encapsulates
-   the split of the constraints by strategy, the blocks and eliminators,
-   the lifting map, the particular solution, the projections, the reduced
-   Jacobians and the assembly of the coupled KKT system. It is owned by
-   the problem and shared by the ``ConstrainedNewtonSolver`` nonlinear
-   solver, which has been refactored onto it, and by the prediction. The
-   prediction now enforces each constraint with its own strategy: the
-   constraints enforced by elimination are eliminated in the prediction
-   linear system and the constraints enforced by Lagrange multipliers
-   enter the coupled KKT system of the prediction, whose solution yields
-   the predicted Lagrange multipliers, which warm start the next
-   resolution.
+   multipliers are first-class unknowns of the coupled KKT system, which
+   is solved with a linear solver able to handle indefinite systems, and
+   the constrained degrees of freedom of the multiplier constraints remain
+   unknowns. Constraints enforced by Lagrange multipliers are sequential
+   only.
+
+- The multi-point constraint enforcement mechanism is exposed through the
+  new ``ConstraintEnforcement`` class (see Issue 541): it encapsulates
+  the split of the constraints by strategy, the blocks and eliminators,
+  the lifting map, the particular solution, the projections, the reduced
+  Jacobians and the assembly of the coupled KKT system. It is owned by
+  the problem and shared by the ``ConstrainedNewtonSolver`` nonlinear
+  solver, which has been refactored onto it, and by the prediction. The
+  prediction now enforces each constraint with its own strategy: the
+  constraints enforced by elimination are eliminated in the prediction
+  linear system and the constraints enforced by Lagrange multipliers
+  enter the coupled KKT system of the prediction, whose solution yields
+  the predicted Lagrange multipliers, which warm start the next
+  resolution.
 
 Known incompatibilites
 ======================

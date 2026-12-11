@@ -1,3 +1,5 @@
+.. _mfem_mgis_basic_tests:
+
 Basic Tests
 ===========
 

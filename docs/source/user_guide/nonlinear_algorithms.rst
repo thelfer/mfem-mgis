@@ -643,7 +643,9 @@ the constraints, whatever their strategy.
 
 The unilateral constraints are handled by the same active-set method for
 both strategies and the multipliers on the active rows are the contact
-pressures.
+pressures. The active-set method and the enforcement machinery are
+described in depth in the theory manual, see
+:ref:`mfem_mgis_theory_constraint_enforcement`.
 
 .. warning::
 
