@@ -17,7 +17,11 @@
  * boundary (attribute 3) of a unit square, while the normal displacement is
  * constrained on the bottom (attribute 1) and on the left (attribute 4)
  * boundaries. The solution is compared with the analytical solution of the
- * associated linear elasticity problem in sequential computations.
+ * associated linear elasticity problem in sequential computations. In
+ * sequential computations, the test also checks that the prediction takes
+ * the constraints into account: for this linear problem the constrained
+ * prediction is the exact solution of the constrained linear problem, hence
+ * the Newton iterations converge at the first iteration.
  * \author Thomas Helfer
  * \date   11/12/2026
  */
@@ -154,6 +158,18 @@ int main(int argc, char** argv) {
             << "Non convergence of the nonlinear algorithm\n"
             << ctx.getErrorMessage() << "\n";
         return EXIT_FAILURE;
+      }
+      // the prediction takes the constraints into account: for this linear
+      // problem the constrained prediction is the exact solution of the
+      // constrained linear problem, hence the residual evaluated at the
+      // predicted state vanishes and the Newton iterations converge at the
+      // first iteration; an unconstrained prediction would need one iteration
+      if (sequential && r.iterations != 0) {
+        mfem_mgis::getErrorStream()
+            << "the prediction should take the constraints into account "
+               "(number of Newton iterations: "
+            << r.iterations << ")\n";
+        success = false;
       }
       problem.update(ctx) | or_die;
       t += dt;
