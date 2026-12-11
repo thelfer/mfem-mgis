@@ -73,8 +73,8 @@ namespace mfem_mgis {
      * \return false, the constraint not being unilateral and the exposed
      * constraint data being left unchanged
      */
-    [[nodiscard]] bool updateActiveSet(Context&,
-                                       const mfem::Vector&) noexcept override {
+    [[nodiscard]] bool updateActiveSet(
+        Context& ctx, const mfem::Vector& u) noexcept override {
       return false;
     }
     //! \brief destructor
