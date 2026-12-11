@@ -35,6 +35,7 @@ list(APPEND MFEMMGIS_SOURCES
   ImposedNormalDisplacementConstraint.cxx
   UniformNormalDisplacementConstraint.cxx
   FractureSurfaceConstraint.cxx
+  RigidBodyUnilateralContact.cxx
   ConstraintFactory.cxx
   AbstractBoundaryCondition.cxx
   UniformHeatSourceBoundaryCondition.cxx
