@@ -340,12 +340,40 @@ namespace mfem_mgis {
           "when "
           "PETSc is used");
     }
-    // a degree of freedom must be involved in at most one constraint, as
-    // required by the elimination strategy, see ConstrainedNewtonSolver. The
-    // result of the check must be the same on all the processes, else the
-    // computation would be desynchronized. For unilateral constraints, the
-    // candidate rows are checked, since the exposed rows may grow up to the
-    // full candidate set
+    // a degree of freedom must be handled by at most one essential boundary
+    // condition or by one multi-point constraint, see checkDofsAreNotShared.
+    // For unilateral constraints, the candidate rows are checked, since the
+    // exposed rows may grow up to the full candidate set
+    auto new_dofs = std::vector<size_type>{};
+    {
+      const mfem::SparseMatrix* B =
+          c->getCandidateConstraintMatrix() != nullptr
+              ? c->getCandidateConstraintMatrix()
+              : &c->getConstraintMatrix();
+      for (int r = 0; r != B->Height(); ++r) {
+        for (int j = 0; j != B->RowSize(r); ++j) {
+          new_dofs.push_back(B->GetRowColumns(r)[j]);
+        }
+      }
+    }
+    if (!this->checkDofsAreNotShared(ctx, new_dofs)) {
+      return false;
+    }
+    this->constraints.push_back(std::move(c));
+    return true;
+  }  // end of addBoundaryCondition
+
+  bool NonLinearEvolutionProblemImplementationBase::checkDofsAreNotShared(
+      Context& ctx, const std::vector<size_type>& dofs) const noexcept {
+    // a degree of freedom must be handled by at most one essential boundary
+    // condition or by one multi-point constraint. The elimination strategy
+    // used by ConstrainedNewtonSolver requires that the blocks of constraints
+    // do not share degrees of freedom, and a degree of freedom handled by an
+    // essential boundary condition cannot be slaved by a multi-point
+    // constraint. In parallel computations, the result of the check must be
+    // the same on all the processes, else the computation would be
+    // desynchronized. For unilateral constraints, the candidate rows are
+    // checked, since the exposed rows may grow up to the full candidate set
     const auto& fed = this->getFiniteElementDiscretization();
     auto involved_dofs = [](const AbstractConstraint& c) {
       auto dofs = std::set<size_type>{};
@@ -359,11 +387,23 @@ namespace mfem_mgis {
       }
       return dofs;
     };
-    auto new_dofs = involved_dofs(*c);
+    const std::set<size_type> new_dofs{dofs.begin(), dofs.end()};
     auto shared_dof = std::optional<size_type>{};
-    for (const auto& existing : this->constraints) {
-      const auto existing_dofs = involved_dofs(*existing);
-      for (const auto col : existing_dofs) {
+    // essential boundary conditions
+    for (const auto& bc : this->dirichlet_boundary_conditions) {
+      for (const auto d : bc->getHandledDegreesOfFreedom()) {
+        if (new_dofs.contains(d)) {
+          shared_dof = d;
+          break;
+        }
+      }
+      if (shared_dof) {
+        break;
+      }
+    }
+    // multi-point constraints
+    for (const auto& c : this->constraints) {
+      for (const auto col : involved_dofs(*c)) {
         if (new_dofs.contains(col)) {
           shared_dof = col;
           break;
@@ -376,9 +416,9 @@ namespace mfem_mgis {
     const auto ok = isTrueOnAllProcesses(fed, !shared_dof);
     if (!ok) {
       auto msg = std::string{
-          "addBoundaryCondition: multi-point constraints must not share "
-          "degrees of "
-          "freedom"};
+          "addBoundaryCondition: a degree of freedom must be handled by at "
+          "most one essential boundary condition or by one multi-point "
+          "constraint"};
       if (shared_dof) {
         msg += " (degree of freedom " + std::to_string(*shared_dof) + ")";
       } else {
@@ -386,9 +426,8 @@ namespace mfem_mgis {
       }
       return ctx.registerErrorMessage(msg);
     }
-    this->constraints.push_back(std::move(c));
     return true;
-  }  // end of addBoundaryCondition
+  }  // end of checkDofsAreNotShared
 
   bool NonLinearEvolutionProblemImplementationBase::getConstraintMultipliers(
       Context& ctx, mfem::Vector& lambda) noexcept {
