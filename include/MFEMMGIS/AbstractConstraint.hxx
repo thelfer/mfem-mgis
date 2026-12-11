@@ -72,8 +72,8 @@ namespace mfem_mgis {
      * constraint values are fixed. Constraints whose value depends on the
      * time shall override this method.
      */
-    [[nodiscard]] virtual bool updateConstraintValue(Context&,
-                                                     const real) noexcept {
+    [[nodiscard]] virtual bool updateConstraintValue(Context& ctx,
+                                                     const real t) noexcept {
       return true;
     }
     //! \brief destructor
