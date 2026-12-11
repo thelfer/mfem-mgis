@@ -154,7 +154,7 @@ int main(int argc, char** argv) {
     //   (attribute 1) and on the bottom boundary (attribute 2), while the
     //   tangential displacement is free. These constraints remove the rigid
     //   body modes, which makes the problem well posed
-    problem.addConstraint(
+    problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
         or_die;
@@ -166,7 +166,7 @@ int main(int argc, char** argv) {
         or_die;
     auto* fs_ptr = dynamic_cast<mfem_mgis::FractureSurfaceConstraint*>(
         fracture_surface.get());
-    problem.addConstraint(ctx, std::move(fracture_surface)) | or_die;
+    problem.addBoundaryCondition(ctx, std::move(fracture_surface)) | or_die;
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
                                            parameters);
@@ -279,7 +279,7 @@ int main(int argc, char** argv) {
                  or_die) |
         or_die;
     // multi-point constraints: as in the first load case
-    problem.addConstraint(
+    problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
         or_die;
@@ -290,7 +290,7 @@ int main(int argc, char** argv) {
         or_die;
     auto* fs_ptr = dynamic_cast<mfem_mgis::FractureSurfaceConstraint*>(
         fracture_surface.get());
-    problem.addConstraint(ctx, std::move(fracture_surface)) | or_die;
+    problem.addBoundaryCondition(ctx, std::move(fracture_surface)) | or_die;
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
                                            parameters);
@@ -434,7 +434,7 @@ int main(int argc, char** argv) {
                  }) |
                  or_die) |
         or_die;
-    problem.addConstraint(
+    problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
         or_die;
@@ -447,7 +447,7 @@ int main(int argc, char** argv) {
         [](const mfem_mgis::real, const mfem_mgis::real,
            const mfem_mgis::real) noexcept { return gap_value; });
     auto* fs_ptr = fracture_surface.get();
-    problem.addConstraint(ctx, std::move(fracture_surface)) | or_die;
+    problem.addBoundaryCondition(ctx, std::move(fracture_surface)) | or_die;
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
                                            parameters);
     problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
@@ -586,7 +586,7 @@ int main(int argc, char** argv) {
                  }) |
                  or_die) |
         or_die;
-    problem.addConstraint(
+    problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
         or_die;
@@ -599,7 +599,7 @@ int main(int argc, char** argv) {
         [](const mfem_mgis::real, const mfem_mgis::real,
            const mfem_mgis::real t) noexcept { return gap_rate * t; });
     auto* fs_ptr = fracture_surface.get();
-    problem.addConstraint(ctx, std::move(fracture_surface)) | or_die;
+    problem.addBoundaryCondition(ctx, std::move(fracture_surface)) | or_die;
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
                                            parameters);
     problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},

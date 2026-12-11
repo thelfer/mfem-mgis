@@ -111,7 +111,7 @@ namespace mfem_mgis {
      * candidate rows. The candidate rows must be used to check the guards that
      * apply to the whole set of rows that the constraint may expose, such as
      * the disjointness of the degrees of freedom involved in the constraints.
-     * See `NonLinearEvolutionProblemImplementationBase::addConstraint`.
+     * See `NonLinearEvolutionProblemImplementationBase::addBoundaryCondition`.
      * The default implementation provided by `ConstraintBase` returns
      * `nullptr`.
      */
