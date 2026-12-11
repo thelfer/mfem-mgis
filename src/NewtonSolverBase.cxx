@@ -1,8 +1,8 @@
 /*!
- * \file   src/NewtonSolver.cxx
- * \brief  This file implements the `NewtonSolver` class
+ * \file   src/NewtonSolverBase.cxx
+ * \brief  This file implements the `NewtonSolverBase` class
  * \author Thomas Helfer
- * \date   29/03/2021
+ * \date   11/12/2026
  */
 
 #include <array>
@@ -10,40 +10,31 @@
 #include <memory>
 #include <utility>
 #include "MFEMMGIS/Parameters.hxx"
-#include "MGIS/Raise.hxx"
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
-#include "MFEMMGIS/IntegrationType.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolverConvergenceCriterion.hxx"
-#include "MFEMMGIS/NonLinearSolvers/NewtonSolver.hxx"
+#include "MFEMMGIS/NonLinearSolvers/NewtonSolverBase.hxx"
 
 namespace mfem_mgis {
 
-  template <bool parallel>
-  static void checkSolverOperator(
-      const NonLinearEvolutionProblemImplementation<parallel> &p) {
-    MFEM_ASSERT(p.Height() == p.Width(),
-                "checkSolverOperator: "
-                "a square operator is required.");
-    static_cast<void>(p);
-  }  // end of checkSolverOperator
-
 #ifdef MFEM_USE_MPI
 
-  NewtonSolver::NewtonSolver(NonLinearEvolutionProblemImplementation<true> &p)
-      : NonLinearSolverBase(p) {}  // end of NewtonSolver
+  NewtonSolverBase::NewtonSolverBase(
+      NonLinearEvolutionProblemImplementation<true> &p)
+      : NonLinearSolverBase(p) {}  // end of NewtonSolverBase
 
 #endif /* MFEM_USE_MPI */
 
-  NewtonSolver::NewtonSolver(NonLinearEvolutionProblemImplementation<false> &p)
-      : NonLinearSolverBase(p) {}  // end of NewtonSolver
+  NewtonSolverBase::NewtonSolverBase(
+      NonLinearEvolutionProblemImplementation<false> &p)
+      : NonLinearSolverBase(p) {}  // end of NewtonSolverBase
 
-  void NewtonSolver::Mult(const mfem::Vector &, mfem::Vector &x) const {
+  void NewtonSolverBase::Mult(const mfem::Vector &, mfem::Vector &x) const {
     auto profiler_mult =
         this->ctx_ptr != nullptr
             ? this->ctx_ptr->startNewProfiling(
-                  "NS::Mult", this->ctx_ptr->isProfilingEnabled())
+                  "NSB::Mult", this->ctx_ptr->isProfilingEnabled())
             : mgis::ProfilingSection{};  // fallback RAII
     MFEM_ASSERT(this->oper != nullptr,
                 "the Operator is not set (use SetOperator).");
@@ -101,7 +92,7 @@ namespace mfem_mgis {
 
     auto updateResidual = [this, &r, &x] {
       if (this->ctx_ptr != nullptr) {
-        CatchTimeSection(*(this->ctx_ptr), "NS::computeResidual");
+        CatchTimeSection(*(this->ctx_ptr), "NSB::computeResidual");
         this->computeResidual(r, x);
       } else {
         this->computeResidual(r, x);
@@ -142,7 +133,8 @@ namespace mfem_mgis {
       auto profiler_while =
           this->ctx_ptr != nullptr
               ? this->ctx_ptr->startNewProfiling(
-                    "NS::Mult::WhileLoop", this->ctx_ptr->isProfilingEnabled())
+                    "NSB::Mult::WhileLoop",
+                    this->ctx_ptr->isProfilingEnabled())
               : mgis::ProfilingSection{};
       MFEM_ASSERT(mfem::IsFinite(norm), "norm = " << norm);
       if (shall_print) {
@@ -266,13 +258,13 @@ namespace mfem_mgis {
     }
   }  // end of Mult
 
-  bool NewtonSolver::computeNewtonCorrection(
+  bool NewtonSolverBase::computeNewtonCorrection(
       mfem::Vector &c,
       const mfem::Vector &r,
       const mfem::Vector &u) const noexcept {
     auto profiler = this->ctx_ptr != nullptr
                         ? this->ctx_ptr->startNewProfiling(
-                              "NS::computeNewtonCorrection",
+                              "NSB::computeNewtonCorrection",
                               this->ctx_ptr->isProfilingEnabled())
                         : mgis::ProfilingSection{};
     MFEM_ASSERT(this->oper != nullptr,
@@ -295,6 +287,6 @@ namespace mfem_mgis {
     return hasConverged(*(this->prec));
   }  // end of computeNewtonCorrection
 
-  NewtonSolver::~NewtonSolver() = default;
+  NewtonSolverBase::~NewtonSolverBase() = default;
 
 }  // end of namespace mfem_mgis

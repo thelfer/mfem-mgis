@@ -404,7 +404,7 @@ to the configured criterion. They are implemented by deriving from
 as the criteria registered in the factory.
 
 A criterion implements :cxx:`isSatisfied`, which is called at each
-iteration of the non linear solver, see :cxx:`NewtonSolver::Mult`, and
+iteration of the non linear solver, see :cxx:`NewtonSolverBase::Mult`, and
 may optionally override two hooks whose default implementations do
 nothing:
 
