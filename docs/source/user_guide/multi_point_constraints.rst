@@ -34,13 +34,14 @@ active-set method implemented in the :cxx:`ConstrainedNewtonSolver`
 nonlinear solver, see `Fracture surface` and
 `Rigid body unilateral contact`.
 
-Multi-point constraints are added to a nonlinear evolution problem with
-the :cxx:`addConstraint` method, which mirrors the
-:cxx:`addBoundaryCondition` method:
+From the user point of view, multi-point constraints are boundary
+conditions, although their internal treatment is totally different: they
+are added to a nonlinear evolution problem with the
+:cxx:`addBoundaryCondition` method, like the boundary conditions:
 
 .. code-block:: c++
 
-   problem.addConstraint(
+   problem.addBoundaryCondition(
        ctx, std::make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
                 ctx, problem.getFiniteElementDiscretization(),
                 std::vector<mfem_mgis::size_type>{1, 4})) |
@@ -109,7 +110,7 @@ whose attributes are ``1`` and ``4``:
 
 .. code-block:: c++
 
-   problem.addConstraint(
+   problem.addBoundaryCondition(
        ctx, std::make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
                 ctx, problem.getFiniteElementDiscretization(),
                 std::vector<mfem_mgis::size_type>{1, 4})) |
@@ -137,7 +138,7 @@ attribute is ``3``:
 
 .. code-block:: c++
 
-   problem.addConstraint(
+   problem.addBoundaryCondition(
        ctx, std::make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
                 ctx, problem.getFiniteElementDiscretization(),
                 std::vector<mfem_mgis::size_type>{3},
@@ -158,12 +159,14 @@ Creation from parameters
 ------------------------
 
 Multi-point constraints can also be created from a dictionary of parameters
-with the :cxx:`addConstraint` overload taking the name of the constraint and
-its parameters. The following snippet is equivalent to the snippet above:
+with the :cxx:`addBoundaryCondition` overload taking the name of the
+constraint and its parameters, the method checking whether the name refers
+to a multi-point constraint or to a boundary condition. The following
+snippet is equivalent to the snippet above:
 
 .. code-block:: c++
 
-   problem.addConstraint(
+   problem.addBoundaryCondition(
        ctx, "ImposedNormalDisplacement",
        mfem_mgis::Parameters{
            {"Boundaries", mfem_mgis::list{1, 4}}}) |
@@ -237,7 +240,7 @@ whose attribute is ``4``:
 
 .. code-block:: c++
 
-   problem.addConstraint(ctx, "UniformNormalDisplacement",
+   problem.addBoundaryCondition(ctx, "UniformNormalDisplacement",
                          mfem_mgis::Parameters{
                              {"Boundaries", mfem_mgis::list{4}}}) |
        or_die;
@@ -300,7 +303,7 @@ displacement is zero:
 
 .. code-block:: c++
 
-   problem.addConstraint(ctx, "FractureSurface",
+   problem.addBoundaryCondition(ctx, "FractureSurface",
                          mfem_mgis::Parameters{
                              {"Boundaries", mfem_mgis::list{4}}}) |
        or_die;
@@ -324,7 +327,7 @@ following snippet:
           const mfem_mgis::real t) noexcept {
          return 1e-2 - 1e-3 * t;
        });
-   problem.addConstraint(ctx, std::move(fracture_surface)) | or_die;
+   problem.addBoundaryCondition(ctx, std::move(fracture_surface)) | or_die;
 
 The right-hand side of the active rows is refreshed at the beginning of
 each time step with the time at the end of the time step, so that the gap
@@ -422,7 +425,7 @@ attribute is ``4`` on a flat rigid punch located at
           const mfem_mgis::real) noexcept {
          return -1.0;
        });
-   problem.addConstraint(ctx, std::move(contact)) | or_die;
+   problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
 
 In parallel computations, the candidate rows are node-local, hence no
 coarse stage is required and the stability of the active-set iteration
