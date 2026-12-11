@@ -199,8 +199,7 @@ namespace mfem_mgis {
      * number of constraint rows
      * \return true on success
      * \note the multipliers are only available when the constraints are
-     * enforced by the :cxx:`ConstrainedNewtonSolver` or
-     * :cxx:`LagrangeMultiplierConstrainedNewtonSolver` nonlinear solver
+     * enforced by the :cxx:`ConstrainedNewtonSolver` nonlinear solver
      */
     [[nodiscard]] bool getConstraintMultipliers(
         Context& ctx, mfem::Vector& lambda) noexcept override;

@@ -65,7 +65,6 @@ list(APPEND MFEMMGIS_SOURCES
   NonLinearSolverConvergenceCriterionFactory.cxx
   NewtonSolver.cxx
   ConstrainedNewtonSolver.cxx
-  LagrangeMultiplierConstrainedNewtonSolver.cxx
   AnalyticalTests.cxx
   IsotropicTridimensionalStandardFiniteStrainMechanicsBehaviourIntegrator.cxx
   IsotropicTridimensionalStandardSmallStrainMechanicsBehaviourIntegrator.cxx
