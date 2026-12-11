@@ -1038,6 +1038,38 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # FractureSurfaceTest executable: checks the fracture surface constraint,
+  # i.e. the unilateral constraint n . u <= 0 handled by an active-set method,
+  # against the analytical solutions of the associated linear elasticity
+  # problems. The first load case checks that the constraint is inactive when
+  # the gap is negative everywhere, the second one checks that the constraint
+  # becomes active when the Poisson effect pushes the constrained boundary
+  # outward and that the recovered Lagrange multipliers are the positive
+  # contact pressures. In parallel computations, the per-node comparison is
+  # skipped, as for UniformNormalDisplacementTest.
+  add_test_executable(FractureSurfaceTest)
+  set(FractureSurfaceTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME FractureSurfaceTest
+           COMMAND ./FractureSurfaceTest
+                   ${FractureSurfaceTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST FractureSurfaceTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME FractureSurfaceTestP
+             COMMAND mpirun -n 2 ./FractureSurfaceTest
+                     ${FractureSurfaceTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST FractureSurfaceTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
 endif(MFEM_MGIS_HAVE_TFEL)
 
 # Install the example 1, based on UniaxialTensileTest
