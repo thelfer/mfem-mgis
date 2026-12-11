@@ -17,6 +17,7 @@
 #endif /* MFEM_USE_PETSC */
 
 #include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/ConstraintEnforcement.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolver.hxx"
@@ -206,6 +207,16 @@ namespace mfem_mgis {
     [[nodiscard]] bool getConstraintMultipliers(
         Context& ctx, mfem::Vector& lambda) noexcept override;
     /*!
+     * \brief return the multi-point constraint enforcement mechanism
+     * \return the enforcement mechanism, shared by the constrained Newton
+     * solver and by the prediction
+     * \note this method is meant for the nonlinear solvers and for the
+     * prediction; end users shall not need it
+     */
+    ConstraintEnforcement& getConstraintEnforcement() noexcept {
+      return constraint_enforcement;
+    }
+    /*!
      * \return the list of registered multi-point constraints
      * \warning the returned constraints must not be modified
      */
@@ -302,6 +313,9 @@ namespace mfem_mgis {
         dirichlet_boundary_conditions;
     //! \brief list of multi-point constraints
     std::vector<std::unique_ptr<AbstractConstraint>> constraints;
+    //! \brief multi-point constraint enforcement mechanism, shared by the
+    //! constrained Newton solver and by the prediction
+    ConstraintEnforcement constraint_enforcement;
     /*!
      * \brief a boolean value to specify if the initialization phase is still
      * open.
