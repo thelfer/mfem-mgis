@@ -160,14 +160,14 @@ int main(int argc, char** argv) {
               {"Elimination", mfem_mgis::dict{{"Method", "LiftingMap"},
                                               {"Tolerance", 1e-10},
                                               {"CoarseCoupling", false},
-                                              {"MaxActiveSetIterations", 5},
+                                              {"MaximumActiveSetIterations", 5},
                                               {"LinearSolver", "CGSolver"}}}}}},
         true, mfem_mgis::Strategy::Elimination,
         mfem_mgis::elimination_default_method);
   check({{"Strategy",
           mfem_mgis::dict{
               {"LagrangeMultipliers",
-               mfem_mgis::dict{{"MaxActiveSetIterations", 5},
+               mfem_mgis::dict{{"MaximumActiveSetIterations", 5},
                                {"LinearSolver", "CGSolver"},
                                {"MultiplierResidualTolerance", 1e-8}}}}}},
         true, mfem_mgis::Strategy::LagrangeMultipliers,
@@ -205,17 +205,19 @@ int main(int argc, char** argv) {
       {{"Strategy", mfem_mgis::dict{{"Elimination",
                                      mfem_mgis::dict{{"CoarseCoupling", 1}}}}}},
       false, mfem_mgis::Strategy::Elimination, std::string{});
-  check({{"Strategy",
-          mfem_mgis::dict{{"Elimination",
-                           mfem_mgis::dict{{"MaxActiveSetIterations", 0}}}}}},
-        false, mfem_mgis::Strategy::Elimination, std::string{});
+  check(
+      {{"Strategy",
+        mfem_mgis::dict{{"Elimination",
+                         mfem_mgis::dict{{"MaximumActiveSetIterations", 0}}}}}},
+      false, mfem_mgis::Strategy::Elimination, std::string{});
   check({{"Strategy",
           mfem_mgis::dict{{"LagrangeMultipliers",
                            mfem_mgis::dict{{"Method", "KarushKuhnTucker"}}}}}},
         false, mfem_mgis::Strategy::Elimination, std::string{});
   check({{"Strategy",
-          mfem_mgis::dict{{"LagrangeMultipliers",
-                           mfem_mgis::dict{{"MaxActiveSetIterations", "x"}}}}}},
+          mfem_mgis::dict{
+              {"LagrangeMultipliers",
+               mfem_mgis::dict{{"MaximumActiveSetIterations", "x"}}}}}},
         false, mfem_mgis::Strategy::Elimination, std::string{});
   check(
       {{"Strategy", mfem_mgis::dict{{"LagrangeMultipliers",

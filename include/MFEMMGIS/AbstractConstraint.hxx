@@ -45,12 +45,12 @@ namespace mfem_mgis {
    * The strategy is the algebra used to enforce the constraint, see
    * Strategy; the method is the linear algebra route used within the
    * strategy. The method is selected by the `Method` parameter of the
-   * method dictionary, see `extractStrategySpec`; the default method of a
-   * strategy is used when the `Strategy` parameter is a plain string or
+   * method dictionary, see `extractStrategySpecifications`; the default method
+   * of a strategy is used when the `Strategy` parameter is a plain string or
    * when the method dictionary does not contain the `Method` parameter.
-   * \see extractStrategySpec
+   * \see extractStrategySpecifications
    */
-  struct MFEM_MGIS_EXPORT StrategySpec {
+  struct MFEM_MGIS_EXPORT StrategySpecifications {
     //! \brief strategy used to enforce the constraint
     Strategy strategy;
     //! \brief method used within the strategy
@@ -199,7 +199,7 @@ namespace mfem_mgis {
      * \return the name of the method, the default method of the strategy
      * when the `Strategy` parameter is a plain string or when the method
      * dictionary does not contain the `Method` parameter
-     * \see StrategySpec
+     * \see StrategySpecifications
      */
     [[nodiscard]] virtual const std::string& getStrategyMethod()
         const noexcept = 0;
@@ -207,7 +207,7 @@ namespace mfem_mgis {
      * \brief get the method parameters of the strategy
      * \return the method parameters, empty when the `Strategy` parameter is
      * a plain string
-     * \see StrategySpec
+     * \see StrategySpecifications
      */
     [[nodiscard]] virtual const Parameters& getStrategyMethodParameters()
         const noexcept = 0;
@@ -215,15 +215,16 @@ namespace mfem_mgis {
      * \brief set the strategy used to enforce the constraint
      * \param[in] s: strategy
      * \note the method is reset to the default method of the strategy; use
-     * `setStrategySpec` to set the method and its parameters
+     * `setStrategySpecifications` to set the method and its parameters
      */
     virtual void setStrategy(const Strategy s) noexcept = 0;
     /*!
      * \brief set the enforcement strategy and method of the constraint
      * \param[in] spec: strategy specification
-     * \see StrategySpec
+     * \see StrategySpecifications
      */
-    virtual void setStrategySpec(const StrategySpec& spec) noexcept = 0;
+    virtual void setStrategySpecifications(
+        const StrategySpecifications& spec) noexcept = 0;
     //! \brief destructor
     virtual ~AbstractConstraint() noexcept;
   };  // end of struct AbstractConstraint
@@ -269,7 +270,7 @@ namespace mfem_mgis {
    * or an invalid value (`Tolerance` must be a real greater than zero,
    * `CoarseCoupling` must be a boolean); the method dictionary of the
    * Lagrange multipliers strategy contains the `Method` key or an unknown
-   * key; a common parameter has an invalid value (`MaxActiveSetIterations`
+   * key; a common parameter has an invalid value (`MaximumActiveSetIterations`
    * must be an integer greater than or equal to one, `LinearSolver` must be
    * a non-empty string, `MultiplierResidualTolerance` must be a real
    * greater than or equal to zero)
@@ -278,17 +279,17 @@ namespace mfem_mgis {
    *   SchurComplement), `Tolerance`, `CoarseCoupling`;
    * - Lagrange multipliers strategy (KarushKuhnTucker, the single method):
    *   no `Method` key;
-   * - all methods: `MaxActiveSetIterations`, `LinearSolver`
+   * - all methods: `MaximumActiveSetIterations`, `LinearSolver`
    * \note the `Strategy` parameter reads either a string, the name of the
    * strategy, or a dictionary whose single key is the name of the strategy
    * and whose value is a dictionary of the method parameters of the
    * strategy, for instance
    * `{"Strategy", dict{{"Elimination", dict{{"Method",
    * "SchurComplement"}}}}}`
-   * \see StrategySpec
+   * \see StrategySpecifications
    */
-  MFEM_MGIS_EXPORT StrategySpec
-  extractStrategySpec(attributes::Throwing throwing, const Parameters& params);
+  MFEM_MGIS_EXPORT StrategySpecifications extractStrategySpecifications(
+      attributes::Throwing throwing, const Parameters& params);
   /*!
    * \brief extract the enforcement strategy and method of a constraint from
    * the parameters of a constraint
@@ -297,11 +298,12 @@ namespace mfem_mgis {
    * \param[out] spec: the extracted strategy specification
    * \return true on success, the default strategy and default method being
    * used when the `Strategy` parameter is absent
-   * \see StrategySpec
+   * \see StrategySpecifications
    */
-  MFEM_MGIS_EXPORT bool extractStrategySpec(Context& ctx,
-                                            const Parameters& params,
-                                            StrategySpec& spec) noexcept;
+  MFEM_MGIS_EXPORT bool extractStrategySpecifications(
+      Context& ctx,
+      const Parameters& params,
+      StrategySpecifications& spec) noexcept;
   /*!
    * \brief get the tolerance used by the elimination strategy to decide
    * whether a component of a constraint matrix is nonzero
@@ -327,13 +329,13 @@ namespace mfem_mgis {
    * constraints
    * \param[in] ctx: execution context
    * \param[in] c: constraint
-   * \return 100 by default, the value of the MaxActiveSetIterations method
+   * \return 100 by default, the value of the MaximumActiveSetIterations method
    * parameter otherwise
-   * \note the common method parameters, i.e. MaxActiveSetIterations,
+   * \note the common method parameters, i.e. MaximumActiveSetIterations,
    * LinearSolver and MultiplierResidualTolerance, are read from the first
    * constraint of the problem
    */
-  MFEM_MGIS_EXPORT size_type getMethodMaxActiveSetIterations(
+  MFEM_MGIS_EXPORT size_type getMethodMaximumActiveSetIterations(
       Context& ctx, const AbstractConstraint& c) noexcept;
   /*!
    * \brief get the name of the linear solver used for the constrained

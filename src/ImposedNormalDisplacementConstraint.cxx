@@ -464,7 +464,7 @@ namespace mfem_mgis {
       const FiniteElementDiscretization& fed, const Parameters& params)
       : ImposedNormalDisplacementConstraint(
             fed, getBoundaryIdentifiers(may_throw, fed, params)) {
-    this->setStrategySpec(extractStrategySpec(may_throw, params));
+    this->setStrategySpecifications(extractStrategySpecifications(may_throw, params));
     if (contains(params, "NormalDisplacement")) {
       this->normal_displacement = get<std::function<real(const real)>>(
           may_throw, params, "NormalDisplacement");

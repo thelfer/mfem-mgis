@@ -201,11 +201,11 @@ namespace mfem_mgis {
     };
     const auto& constraints = this->problem_ptr->getConstraints();
     // maximum number of active-set iterations, set by the
-    // MaxActiveSetIterations method parameter of the first constraint
-    const size_type max_active_set_iterations =
+    // MaximumActiveSetIterations method parameter of the first constraint
+    const size_type maximum_active_set_iterations =
         constraints.empty()
             ? 100
-            : getMethodMaxActiveSetIterations(ctx, *constraints.front());
+            : getMethodMaximumActiveSetIterations(ctx, *constraints.front());
     // unilateral constraints are handled by an active-set method: the non
     // linear problem is solved repeatedly, the active set of each unilateral
     // constraint being updated from the solution provided by the previous
@@ -228,7 +228,8 @@ namespace mfem_mgis {
     }
     auto is_active_set_stable = false;
     for (auto outer_iteration = 0;
-         !is_active_set_stable && outer_iteration < max_active_set_iterations;
+         !is_active_set_stable &&
+         outer_iteration < maximum_active_set_iterations;
          ++outer_iteration) {
       this->computeParticularSolution();
       this->project(x);
@@ -261,7 +262,7 @@ namespace mfem_mgis {
         is_active_set_stable = true;
         break;
       }
-      if (outer_iteration + 1 == max_active_set_iterations) {
+      if (outer_iteration + 1 == maximum_active_set_iterations) {
         break;
       }
       if (!this->buildConstraintData()) {

@@ -671,7 +671,7 @@ namespace mfem_mgis {
       const FiniteElementDiscretization& fed, const Parameters& params)
       : RigidBodyUnilateralContact(
             fed, getBoundaryIdentifiers(may_throw, fed, params)) {
-    this->setStrategySpec(extractStrategySpec(may_throw, params));
+    this->setStrategySpecifications(extractStrategySpecifications(may_throw, params));
   }  // end of
      // RigidBodyUnilateralContact::RigidBodyUnilateralContact
 

@@ -139,7 +139,7 @@ Highlights
   ``Tolerance`` and ``CoarseCoupling``, the KarushKuhnTucker method of
   the Lagrange multipliers strategy exposes
   ``MultiplierResidualTolerance``, and all the methods expose
-  ``MaxActiveSetIterations`` and ``LinearSolver``. The methods which are
+  ``MaximumActiveSetIterations`` and ``LinearSolver``. The methods which are
   not implemented yet are accepted by the parameter parsing but rejected
   by the enforcement machinery with a meaningful error message.
 

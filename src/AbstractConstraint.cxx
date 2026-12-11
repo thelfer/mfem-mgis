@@ -54,8 +54,8 @@ namespace mfem_mgis {
     return elimination;  // unreachable
   }                      // end of defaultMethodOf
 
-  StrategySpec extractStrategySpec(const attributes::Throwing throwing,
-                                   const Parameters& params) {
+  StrategySpecifications extractStrategySpecifications(
+      const attributes::Throwing throwing, const Parameters& params) {
     if (!contains(params, "Strategy")) {
       return {Strategy::Elimination, defaultMethodOf(Strategy::Elimination),
               Parameters{}};
@@ -89,24 +89,25 @@ namespace mfem_mgis {
     // validating the method parameters and resolving the method
     std::string method = defaultMethodOf(s);
     // common parameters, read by the resolution from the first constraint
-    if (contains(method_parameters, "MaxActiveSetIterations")) {
+    if (contains(method_parameters, "MaximumActiveSetIterations")) {
       const auto& v =
-          get(throwing, method_parameters, "MaxActiveSetIterations");
+          get(throwing, method_parameters, "MaximumActiveSetIterations");
       real n = 0.0;
       if (is<size_type>(v)) {
         n = static_cast<real>(get<size_type>(throwing, method_parameters,
-                                             "MaxActiveSetIterations"));
+                                             "MaximumActiveSetIterations"));
       } else if (is<real>(v)) {
-        n = get<real>(throwing, method_parameters, "MaxActiveSetIterations");
+        n = get<real>(throwing, method_parameters,
+                      "MaximumActiveSetIterations");
       } else {
-        raise("the MaxActiveSetIterations parameter must be an integer");
+        raise("the MaximumActiveSetIterations parameter must be an integer");
       }
       if (n < 1.0 || n != std::floor(n)) {
         raise(
-            "the MaxActiveSetIterations parameter must be an integer "
+            "the MaximumActiveSetIterations parameter must be an integer "
             "greater than or equal to one");
       }
-      method_parameters.replaceOrInsert("MaxActiveSetIterations",
+      method_parameters.replaceOrInsert("MaximumActiveSetIterations",
                                         size_type{static_cast<size_type>(n)});
     }
     if (contains(method_parameters, "LinearSolver")) {
@@ -124,11 +125,11 @@ namespace mfem_mgis {
       // parameter does not make sense and the resolution parameters are
       // accepted
       for (const auto& [name, value] : method_parameters) {
-        if (name != "MaxActiveSetIterations" && name != "LinearSolver" &&
+        if (name != "MaximumActiveSetIterations" && name != "LinearSolver" &&
             name != "MultiplierResidualTolerance") {
           raise("unknown method parameter '" + name +
                 "' of the strategy 'LagrangeMultipliers': expected "
-                "'MaxActiveSetIterations', 'LinearSolver' or "
+                "'MaximumActiveSetIterations', 'LinearSolver' or "
                 "'MultiplierResidualTolerance'");
         }
       }
@@ -175,18 +176,19 @@ namespace mfem_mgis {
             raise("the CoarseCoupling parameter of the strategy '" +
                   strategyNameOf(s) + "' must be a boolean");
           }
-        } else if (name == "MaxActiveSetIterations" || name == "LinearSolver") {
+        } else if (name == "MaximumActiveSetIterations" ||
+                   name == "LinearSolver") {
           // common parameters, validated above
         } else {
           raise("unknown method parameter '" + name + "' of the strategy '" +
                 strategyNameOf(s) +
                 "': expected 'Method', 'Tolerance', 'CoarseCoupling', "
-                "'MaxActiveSetIterations' or 'LinearSolver'");
+                "'MaximumActiveSetIterations' or 'LinearSolver'");
         }
       }
     }
     return {s, method, method_parameters};
-  }  // end of extractStrategySpec
+  }  // end of extractStrategySpecifications
 
   real getMethodTolerance(Context& ctx, const AbstractConstraint& c) noexcept {
     const auto& mp = c.getStrategyMethodParameters();
@@ -207,15 +209,15 @@ namespace mfem_mgis {
     return isInvalid(o) ? true : *o;
   }  // end of getMethodCoarseCoupling
 
-  size_type getMethodMaxActiveSetIterations(
+  size_type getMethodMaximumActiveSetIterations(
       Context& ctx, const AbstractConstraint& c) noexcept {
     const auto& mp = c.getStrategyMethodParameters();
-    if (!contains(mp, "MaxActiveSetIterations")) {
+    if (!contains(mp, "MaximumActiveSetIterations")) {
       return 100;
     }
-    auto o = get<size_type>(ctx, mp, "MaxActiveSetIterations");
+    auto o = get<size_type>(ctx, mp, "MaximumActiveSetIterations");
     return isInvalid(o) ? 100 : *o;
-  }  // end of getMethodMaxActiveSetIterations
+  }  // end of getMethodMaximumActiveSetIterations
 
   std::string getMethodLinearSolver(Context& ctx,
                                     const AbstractConstraint& c) noexcept {
@@ -239,29 +241,29 @@ namespace mfem_mgis {
 
   Strategy extractStrategy(const attributes::Throwing throwing,
                            const Parameters& params) {
-    return extractStrategySpec(throwing, params).strategy;
+    return extractStrategySpecifications(throwing, params).strategy;
   }  // end of extractStrategy
 
   bool extractStrategy(Context& ctx,
                        const Parameters& params,
                        Strategy& s) noexcept {
-    StrategySpec spec{};
-    if (!extractStrategySpec(ctx, params, spec)) {
+    StrategySpecifications spec{};
+    if (!extractStrategySpecifications(ctx, params, spec)) {
       return false;
     }
     s = spec.strategy;
     return true;
   }  // end of extractStrategy
 
-  bool extractStrategySpec(Context& ctx,
-                           const Parameters& params,
-                           StrategySpec& spec) noexcept {
+  bool extractStrategySpecifications(Context& ctx,
+                                     const Parameters& params,
+                                     StrategySpecifications& spec) noexcept {
     try {
-      spec = extractStrategySpec(attributes::Throwing{}, params);
+      spec = extractStrategySpecifications(attributes::Throwing{}, params);
     } catch (...) {
       return mgis::registerExceptionInErrorBacktrace(ctx);
     }
     return true;
-  }  // end of extractStrategySpec
+  }  // end of extractStrategySpecifications
 
 }  // end of namespace mfem_mgis
