@@ -12,12 +12,67 @@
 #include <vector>
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
-#include "MFEMMGIS/AbstractConstraint.hxx"
+#include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/Constraints/ConstraintEnforcement.hxx"
 
 namespace mfem_mgis {
+
+  /*!
+   * \brief select the slaved degrees of freedom of a block of constraints
+   *
+   * The degrees of freedom are selected by a Gaussian elimination of the rows
+   * of the block. Selecting the largest entry of each row keeps the
+   * elimination map well conditioned.
+   * \return the slaved degrees of freedom, one per row. The returned array is
+   * empty if the rows of the block are linearly dependent.
+   * \param[in] B: constraint matrix
+   * \param[in] rows: rows of the block
+   * \param[in] columns: degrees of freedom involved in the block
+   */
+  static mfem::Array<int> selectSecondaryDegreesOfFreedom(
+      const mfem::SparseMatrix& B,
+      const mfem::Array<int>& rows,
+      const mfem::Array<int>& columns) {
+    const auto n = rows.Size();
+    const auto m = columns.Size();
+    if (n > m) {
+      return {};
+    }
+    auto secondary = mfem::Array<int>{};
+    mfem::DenseMatrix A(n, m);
+    B.GetSubMatrix(rows, columns, A);
+    const auto get_largest_entry = [&A, m](const int r) {
+      int c = 0;
+      for (int j = 1; j != m; ++j) {
+        if (std::abs(A(r, j)) > std::abs(A(r, c))) {
+          c = j;
+        }
+      }
+      return c;
+    };
+    // magnitude of the rows, before the elimination
+    auto scales = mfem::Vector(n);
+    for (int r = 0; r != n; ++r) {
+      scales[r] = std::abs(A(r, get_largest_entry(r)));
+    }
+    for (int r = 0; r != n; ++r) {
+      const auto c = get_largest_entry(r);
+      if (!(std::abs(A(r, c)) > 1e-10 * scales[r])) {
+        return {};
+      }
+      secondary.Append(columns[c]);
+      for (int i = r + 1; i != n; ++i) {
+        const auto factor = A(i, c) / A(r, c);
+        for (int j = 0; j != m; ++j) {
+          A(i, j) -= factor * A(r, j);
+        }
+        A(i, c) = 0.;
+      }
+    }
+    return secondary;
+  }  // end of selectSecondaryDegreesOfFreedom
 
   bool ConstraintEnforcement::build(
       Context& ctx,
@@ -29,8 +84,9 @@ namespace mfem_mgis {
       return ctx.registerErrorMessage(msg);
     };
     if (constraints.empty()) {
-      return error("ConstraintEnforcement::build: no multi-point constraint "
-                   "has been added to the problem");
+      return error(
+          "ConstraintEnforcement::build: no multi-point constraint "
+          "has been added to the problem");
     }
     this->parallel = par;
 #ifdef MFEM_USE_MPI
@@ -73,8 +129,7 @@ namespace mfem_mgis {
         // the active set of a unilateral constraint may be empty; in parallel
         // computations, a process may own no constrained degree of freedom
         if (!par && !c->isUnilateral()) {
-          return error(
-              "ConstraintEnforcement::build: empty constraint matrix");
+          return error("ConstraintEnforcement::build: empty constraint matrix");
         }
         continue;
       }
@@ -104,8 +159,9 @@ namespace mfem_mgis {
             has_nonzero |= std::abs(B.GetRowEntries(r)[j]) > 1.0e-12;
           }
           if (!has_nonzero) {
-            return error("ConstraintEnforcement::build: degenerate "
-                         "constraint row");
+            return error(
+                "ConstraintEnforcement::build: degenerate "
+                "constraint row");
           }
         }
         multiplier_rows += B.Height();
@@ -113,8 +169,9 @@ namespace mfem_mgis {
       }
       const auto& rs = c->getRowStarts();
       if (rs.Size() < 2 || rs[0] != 0 || rs[rs.Size() - 1] != B.Height()) {
-        return error("ConstraintEnforcement::build: invalid constraint row "
-                     "starts");
+        return error(
+            "ConstraintEnforcement::build: invalid constraint row "
+            "starts");
       }
     }
     //
@@ -172,34 +229,25 @@ namespace mfem_mgis {
         if (last_row <= first_row) {
           continue;
         }
-        // slaved degrees of freedom: the first nonzero of each row that has
-        // not been slaved by a previous row of the same block, as done by
-        // MFEM's EliminationSolver
-        auto secondary = mfem::Array<int>{};
-        std::set<size_type> secondary_block;
-        for (int r = first_row; r != last_row; ++r) {
-          int found = -1;
-          for (int j = 0; j != B.RowSize(r); ++j) {
-            const int col = B.GetRowColumns(r)[j];
-            if (std::abs(B.GetRowEntries(r)[j]) > 1.0e-12 &&
-                secondary_block.find(col) == secondary_block.end()) {
-              found = col;
-              break;
-            }
-          }
-          if (found < 0) {
-            return error("ConstraintEnforcement::build: degenerate "
-                         "constraint row");
-          }
-          secondary_block.insert(found);
-          secondary.Append(found);
-        }
-        // columns involved in the block
+        // rows and columns involved in the block
+        auto rows = mfem::Array<int>{};
         auto columns = std::set<size_type>{};
         for (int r = first_row; r != last_row; ++r) {
+          rows.Append(r);
           for (int j = 0; j != B.RowSize(r); ++j) {
             columns.insert(B.GetRowColumns(r)[j]);
           }
+        }
+        // slaved degrees of freedom
+        auto block_dofs = mfem::Array<int>{};
+        for (const auto col : columns) {
+          block_dofs.Append(col);
+        }
+        auto secondary =
+            selectSecondaryDegreesOfFreedom(B, rows, block_dofs);
+        if (secondary.Size() != rows.Size()) {
+          return error("ConstraintEnforcement::build: the "
+                       "constraints of a block are not independent");
         }
         // checking that the degrees of freedom of the block belong to no
         // other block
@@ -225,22 +273,18 @@ namespace mfem_mgis {
         // primary degrees of freedom: involved columns that are not slaved
         auto primary = mfem::Array<int>{};
         for (const auto col : columns) {
-          if (secondary_block.find(col) == secondary_block.end()) {
+          if (secondary.Find(col) == -1) {
             primary.Append(col);
           }
         }
         // computing the elimination map
-        auto rows = mfem::Array<int>{};
-        for (int r = first_row; r != last_row; ++r) {
-          rows.Append(r);
-        }
         this->eliminators.push_back(
             std::make_unique<mfem::Eliminator>(B, rows, primary, secondary));
         mfem::DenseMatrix elimination_map;
         this->eliminators.back()->ExplicitAssembly(elimination_map);
-        this->blocks.push_back(
-            Block{c.get(), first_row, last_row, std::move(secondary),
-                  std::move(primary), std::move(elimination_map)});
+        this->blocks.push_back(Block{c.get(), first_row, last_row,
+                                     std::move(secondary), std::move(primary),
+                                     std::move(elimination_map)});
       }
     }
     if (par) {
@@ -293,16 +337,14 @@ namespace mfem_mgis {
       }
       T->Finalize();
       this->lifting_map = std::move(T);
-      this->lifting_map_transpose.reset(
-          mfem::Transpose(*this->lifting_map));
+      this->lifting_map_transpose.reset(mfem::Transpose(*this->lifting_map));
       //
       // checking that `C T = 0` for the constraints enforced by elimination
       for (const auto& c : constraints) {
         if (c->getStrategy() == Strategy::LagrangeMultipliers) {
           continue;
         }
-        auto* CT =
-            mfem::Mult(c->getConstraintMatrix(), *this->lifting_map);
+        auto* CT = mfem::Mult(c->getConstraintMatrix(), *this->lifting_map);
         auto max_abs = 0.0;
         for (int r = 0; r != CT->Height(); ++r) {
           for (int j = 0; j != CT->RowSize(r); ++j) {
@@ -310,7 +352,7 @@ namespace mfem_mgis {
           }
         }
         delete CT;
-        if (max_abs > 1.0e-10) {
+        if (max_abs > 1.0e-10 * c->getConstraintMatrix().MaxNorm()) {
           return error(
               "ConstraintEnforcement::build: internal error: the lifting "
               "map does not preserve the constraints");
@@ -319,14 +361,16 @@ namespace mfem_mgis {
       if (multiplier_rows != 0) {
         // the multiplier constraints act on the primary unknowns through
         // `B = M T`
-        this->lifted_multiplier_matrix.reset(mfem::Mult(
-            this->multiplier_matrix, *this->lifting_map));
+        this->lifted_multiplier_matrix.reset(
+            mfem::Mult(this->multiplier_matrix, *this->lifting_map));
       }
     }
     this->particular_solution.SetSize(this->N);
     this->particular_solution = 0.0;
     this->lifted_multiplier_rhs.SetSize(multiplier_rows);
     this->lifted_multiplier_rhs = 0.0;
+    this->multiplier_rhs.SetSize(multiplier_rows);
+    this->multiplier_rhs = 0.0;
     this->built = true;
     return true;
   }  // end of build
@@ -370,13 +414,14 @@ namespace mfem_mgis {
         }
         const auto& d = *rhs[i];
         for (int r = 0; r != d.Size(); ++r) {
-          this->lifted_multiplier_rhs[row + r] = d[r];
+          this->multiplier_rhs[row + r] = d[r];
         }
         row += d.Size();
       }
       this->multiplier_matrix.Mult(g, this->work_rows);
       for (int r = 0; r != this->multiplier_matrix.Height(); ++r) {
-        this->lifted_multiplier_rhs[r] -= this->work_rows[r];
+        this->lifted_multiplier_rhs[r] =
+            this->multiplier_rhs[r] - this->work_rows[r];
       }
     }
   }  // end of particularSolution
@@ -404,8 +449,8 @@ namespace mfem_mgis {
     }
   }  // end of project
 
-  void ConstraintEnforcement::projectTranspose(
-      const mfem::Vector& r, mfem::Vector& w) const noexcept {
+  void ConstraintEnforcement::projectTranspose(const mfem::Vector& r,
+                                               mfem::Vector& w) const noexcept {
     if (this->parallel) {
       this->projector->MultTranspose(r, w);
     } else {
@@ -413,8 +458,8 @@ namespace mfem_mgis {
     }
   }  // end of projectTranspose
 
-  void ConstraintEnforcement::lift(
-      const mfem::Vector& du_p, mfem::Vector& du) const noexcept {
+  void ConstraintEnforcement::lift(const mfem::Vector& du_p,
+                                   mfem::Vector& du) const noexcept {
     if (this->parallel) {
       this->projector->Mult(du_p, du);
     } else {
@@ -422,37 +467,39 @@ namespace mfem_mgis {
     }
   }  // end of lift
 
-  const mfem::SparseMatrix* ConstraintEnforcement::reducedJacobian(
+  mfem::SparseMatrix* ConstraintEnforcement::reducedJacobian(
       const mfem::SparseMatrix& J) const noexcept {
-    if (this->reduced_jacobian == nullptr) {
-      auto* TtJ = mfem::TransposeMult(*this->lifting_map, J);
-      auto* Jt = mfem::Mult(*TtJ, *this->lifting_map);
-      delete TtJ;
-      this->reduced_jacobian.reset(Jt);
-    }
+    // NOTE: the reduced jacobian is not cached: it depends on the current
+    // estimate of the unknowns and is computed again at each Newton
+    // iteration
+    auto* TtJ = mfem::TransposeMult(*this->lifting_map, J);
+    auto* Jt = mfem::Mult(*TtJ, *this->lifting_map);
+    delete TtJ;
+    this->reduced_jacobian.reset(Jt);
     return this->reduced_jacobian.get();
   }  // end of reducedJacobian
 
 #ifdef MFEM_USE_MPI
 
-  const mfem::HypreParMatrix* ConstraintEnforcement::reducedJacobianParallel(
+  mfem::HypreParMatrix* ConstraintEnforcement::reducedJacobianParallel(
       const mfem::HypreParMatrix& J) const noexcept {
-    if (this->reduced_jacobian_parallel == nullptr) {
-      auto* P_sparse = this->projector->AssembleExact();
-      mfem::HypreParMatrix P_hypre(J.GetComm(), J.GetGlobalNumRows(),
-                                   J.GetRowStarts(), P_sparse);
-      P_hypre.CopyRowStarts();
-      P_hypre.CopyColStarts();
-      auto* Jred = mfem::RAP(&J, &P_hypre);
-      // the rows associated with the slaved degrees of freedom are zero
-      // rows, replaced by identity rows so that the system remains square
-      // and nonsingular
-      Jred->EliminateZeroRows();
-      Jred->CopyRowStarts();
-      Jred->CopyColStarts();
-      delete P_sparse;
-      this->reduced_jacobian_parallel.reset(Jred);
-    }
+    // NOTE: the reduced jacobian is not cached: it depends on the current
+    // estimate of the unknowns and is computed again at each Newton
+    // iteration
+    auto* P_sparse = this->projector->AssembleExact();
+    mfem::HypreParMatrix P_hypre(J.GetComm(), J.GetGlobalNumRows(),
+                                 J.GetRowStarts(), P_sparse);
+    P_hypre.CopyRowStarts();
+    P_hypre.CopyColStarts();
+    auto* Jred = mfem::RAP(&J, &P_hypre);
+    // the rows associated with the slaved degrees of freedom are zero
+    // rows, replaced by identity rows so that the system remains square
+    // and nonsingular
+    Jred->EliminateZeroRows();
+    Jred->CopyRowStarts();
+    Jred->CopyColStarts();
+    delete P_sparse;
+    this->reduced_jacobian_parallel.reset(Jred);
     return this->reduced_jacobian_parallel.get();
   }  // end of reducedJacobianParallel
 
@@ -469,8 +516,10 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
 
   void ConstraintEnforcement::assembleCoupledSystem(
-      const mfem::SparseMatrix& reduced, const mfem::Vector& r_p,
-      const mfem::Vector& u, mfem::SparseMatrix& A,
+      const mfem::SparseMatrix& reduced,
+      const mfem::Vector& r_p,
+      const mfem::Vector& u,
+      mfem::SparseMatrix& A,
       mfem::Vector& b) const noexcept {
     const auto R = this->multiplier_matrix.Height();
     const auto Np = r_p.Size();

@@ -122,6 +122,18 @@ namespace mfem_mgis {
     std::vector<std::unique_ptr<mfem::Eliminator>> eliminators;
     //! \brief rows of the constraints enforced by Lagrange multipliers
     mfem::SparseMatrix multiplier_matrix;
+    //! \brief projection operator associated with the elimination, parallel
+    //! computations; it is built by `prepareProjector`
+    std::unique_ptr<mfem::EliminationProjection> projector;
+    //! \brief right-hand side of the constraints enforced by Lagrange
+    //! multipliers, set by `particularSolution`, ordered as
+    //! `multiplier_matrix`
+    mutable mfem::Vector multiplier_rhs;
+    //! \brief lifted right-hand side `d~` of the multiplier constraints, set
+    //! by `particularSolution`
+    mutable mfem::Vector lifted_multiplier_rhs;
+    //! \brief constraints, in the order in which they were added
+    std::vector<const AbstractConstraint*> constraints_order;
     //! \brief Lagrange multipliers associated with the rows of
     //! `multiplier_matrix`, which can be warm started
     mfem::Vector multipliers;
@@ -153,7 +165,8 @@ namespace mfem_mgis {
      * degrees of freedom in sequential computations and as the true vsize in
      * parallel computations
      */
-    void projectTranspose(const mfem::Vector& r, mfem::Vector& w) const noexcept;
+    void projectTranspose(const mfem::Vector& r,
+                          mfem::Vector& w) const noexcept;
     /*!
      * \brief lift a correction expressed in the primary degrees of freedom
      * \param[in] du_p: correction, sized as the number of primary degrees of
@@ -170,22 +183,26 @@ namespace mfem_mgis {
     }
     /*!
      * \brief compute the reduced jacobian `T^T J T` of sequential
-     * computations, cached
+     * computations
      * \param[in] J: jacobian of the problem, sparse matrix
      * \return the reduced jacobian, owned by the enforcement
+     * \note the reduced jacobian depends on the current estimate of the
+     * unknowns and is computed again at each call
      */
-    [[nodiscard]] const mfem::SparseMatrix*
-    reducedJacobian(const mfem::SparseMatrix& J) const noexcept;
+    [[nodiscard]] mfem::SparseMatrix* reducedJacobian(
+        const mfem::SparseMatrix& J) const noexcept;
 #ifdef MFEM_USE_MPI
     /*!
      * \brief compute the reduced jacobian `P^T J P` of parallel computations,
      * the zero rows associated with the slaved degrees of freedom being
-     * replaced by identity rows, cached
+     * replaced by identity rows
      * \param[in] J: jacobian of the problem, hypre parallel matrix
      * \return the reduced jacobian, owned by the enforcement
+     * \note the reduced jacobian depends on the current estimate of the
+     * unknowns and is computed again at each call
      */
-    [[nodiscard]] const mfem::HypreParMatrix*
-    reducedJacobianParallel(const mfem::HypreParMatrix& J) const noexcept;
+    [[nodiscard]] mfem::HypreParMatrix* reducedJacobianParallel(
+        const mfem::HypreParMatrix& J) const noexcept;
     /*!
      * \brief build the processor-local projection operator associated with
      * the elimination
@@ -208,7 +225,8 @@ namespace mfem_mgis {
      * \param[out] b: right-hand side `[-r_p; d~ - B u_p]`
      */
     void assembleCoupledSystem(const mfem::SparseMatrix& reduced,
-                               const mfem::Vector& r_p, const mfem::Vector& u,
+                               const mfem::Vector& r_p,
+                               const mfem::Vector& u,
                                mfem::SparseMatrix& A,
                                mfem::Vector& b) const noexcept;
     //! \brief destructor
@@ -221,29 +239,25 @@ namespace mfem_mgis {
     bool parallel = false;
     //! \brief true vsize of the finite element space
     size_type N = 0;
-    //! \brief constraints, in the order in which they were added
-    std::vector<const AbstractConstraint*> constraints_order;
     //! \brief primary degrees of freedom
     mfem::Array<int> primary_dofs;
     //! \brief lifting map, sequential computations
     std::unique_ptr<mfem::SparseMatrix> lifting_map;
     //! \brief transpose of the lifting map
     std::unique_ptr<mfem::SparseMatrix> lifting_map_transpose;
-    //! \brief projection operator, parallel computations
-    std::unique_ptr<mfem::EliminationProjection> projector;
     //! \brief particular solution of the constraints
     mutable mfem::Vector particular_solution;
-    //! \brief cached reduced jacobian, sequential computations
+    //! \brief storage for the last computed reduced jacobian, sequential
+    //! computations
     mutable std::unique_ptr<mfem::SparseMatrix> reduced_jacobian;
 #ifdef MFEM_USE_MPI
-    //! \brief cached reduced jacobian, parallel computations
+    //! \brief storage for the last computed reduced jacobian, parallel
+    //! computations
     mutable std::unique_ptr<mfem::HypreParMatrix> reduced_jacobian_parallel;
 #endif /* MFEM_USE_MPI */
     //! \brief lifted rows of the multiplier constraints, `B = M T`, sequential
     //! computations
     std::unique_ptr<mfem::SparseMatrix> lifted_multiplier_matrix;
-    //! \brief lifted right-hand side `d~` of the multiplier constraints
-    mutable mfem::Vector lifted_multiplier_rhs;
     //! \brief work vector, sized as the number of multiplier rows
     mutable mfem::Vector work_rows;
     //! \brief work vector, sized as the true vsize
