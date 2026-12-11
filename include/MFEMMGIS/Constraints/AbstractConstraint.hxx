@@ -131,7 +131,7 @@ namespace mfem_mgis {
      * false; only unilateral constraints override it.
      */
     [[nodiscard]] virtual bool updateActiveSet(
-        Context&, const mfem::Vector&) noexcept = 0;
+        Context& ctx, const mfem::Vector& u) noexcept = 0;
     //! \brief destructor
     virtual ~AbstractConstraint() noexcept;
   };  // end of struct AbstractConstraint
