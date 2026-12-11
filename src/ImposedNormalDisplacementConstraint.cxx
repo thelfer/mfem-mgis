@@ -400,7 +400,8 @@ namespace mfem_mgis {
         const Parameters& params) {
       checkParameters(may_throw, params,
                       std::vector<std::string>{"Boundary", "Boundaries",
-                                               "NormalDisplacement"});
+                                               "NormalDisplacement",
+                                               "Strategy"});
       if (contains(params, "Boundary") && contains(params, "Boundaries")) {
         raise(
             "ImposedNormalDisplacementConstraint: both Boundary and "
