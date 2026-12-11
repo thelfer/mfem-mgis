@@ -14,9 +14,11 @@
 #include <mfem/linalg/densemat.hpp>
 #include <mfem/linalg/vector.hpp>
 #include <mfem/general/array.hpp>
+#include <optional>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/AbstractConstraint.hxx"
 #include "MFEMMGIS/ConstraintEnforcement.hxx"
+#include "MFEMMGIS/LinearSolverHandler.hxx"
 #include "MFEMMGIS/NonLinearSolvers/UnconstrainedNewtonSolver.hxx"
 
 namespace mfem {
@@ -250,6 +252,12 @@ namespace mfem_mgis {
     mutable mfem::Vector coupled_solution;
     //! \brief work vector, sized as the number of multiplier constraint rows
     mutable mfem::Vector work_multiplier_rows;
+    /*!
+     * \brief linear solver selected by the LinearSolver method parameter of
+     * the constraints, overriding the linear solver of the problem for the
+     * constrained resolution
+     */
+    mutable std::optional<LinearSolverHandler> method_linear_solver;
   };  // end of struct ConstrainedNewtonSolver
 
 }  // end of namespace mfem_mgis

@@ -5,6 +5,7 @@
  * \date   10/12/2026
  */
 
+#include <cmath>
 #include <string>
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/AbstractConstraint.hxx"
@@ -87,38 +88,154 @@ namespace mfem_mgis {
     }
     // validating the method parameters and resolving the method
     std::string method = defaultMethodOf(s);
-    if (s == Strategy::LagrangeMultipliers) {
-      // the Lagrange multipliers strategy has a single method and does not
-      // accept method parameters
-      if (!method_parameters.empty()) {
+    // common parameters, read by the resolution from the first constraint
+    if (contains(method_parameters, "MaxActiveSetIterations")) {
+      const auto& v =
+          get(throwing, method_parameters, "MaxActiveSetIterations");
+      real n = 0.0;
+      if (is<size_type>(v)) {
+        n = static_cast<real>(get<size_type>(throwing, method_parameters,
+                                             "MaxActiveSetIterations"));
+      } else if (is<real>(v)) {
+        n = get<real>(throwing, method_parameters, "MaxActiveSetIterations");
+      } else {
+        raise("the MaxActiveSetIterations parameter must be an integer");
+      }
+      if (n < 1.0 || n != std::floor(n)) {
         raise(
-            "the strategy 'LagrangeMultipliers' does not accept method "
-            "parameters, got " +
-            std::to_string(method_parameters.size()) + " entries");
+            "the MaxActiveSetIterations parameter must be an integer "
+            "greater than or equal to one");
+      }
+      method_parameters.replaceOrInsert("MaxActiveSetIterations",
+                                        size_type{static_cast<size_type>(n)});
+    }
+    if (contains(method_parameters, "LinearSolver")) {
+      const auto& v = get(throwing, method_parameters, "LinearSolver");
+      if (!is<std::string>(v)) {
+        raise("the LinearSolver parameter must be a string");
+      }
+      if (get<std::string>(throwing, method_parameters, "LinearSolver")
+              .empty()) {
+        raise("the LinearSolver parameter must be a non-empty string");
+      }
+    }
+    if (s == Strategy::LagrangeMultipliers) {
+      // the Lagrange multipliers strategy has a single method: the Method
+      // parameter does not make sense and the resolution parameters are
+      // accepted
+      for (const auto& [name, value] : method_parameters) {
+        if (name != "MaxActiveSetIterations" && name != "LinearSolver" &&
+            name != "MultiplierResidualTolerance") {
+          raise("unknown method parameter '" + name +
+                "' of the strategy 'LagrangeMultipliers': expected "
+                "'MaxActiveSetIterations', 'LinearSolver' or "
+                "'MultiplierResidualTolerance'");
+        }
+      }
+      if (contains(method_parameters, "MultiplierResidualTolerance")) {
+        const auto& v =
+            get(throwing, method_parameters, "MultiplierResidualTolerance");
+        if (!is<real>(v)) {
+          raise("the MultiplierResidualTolerance parameter must be a real");
+        }
+        if (get<real>(throwing, method_parameters,
+                      "MultiplierResidualTolerance") < 0.0) {
+          raise(
+              "the MultiplierResidualTolerance parameter must not be "
+              "negative");
+        }
       }
     } else {
       for (const auto& [name, value] : method_parameters) {
-        if (name != "Method") {
+        if (name == "Method") {
+          if (!is<std::string>(value)) {
+            raise("the Method parameter of the strategy '" + strategyNameOf(s) +
+                  "' must be a string");
+          }
+          method = get<std::string>(throwing, method_parameters, "Method");
+          if (method != elimination_default_method &&
+              method != elimination_schur_complement_method) {
+            raise("invalid method '" + method +
+                  "' for the strategy 'Elimination"
+                  "': expected '" +
+                  std::string(elimination_default_method) + "' or '" +
+                  std::string(elimination_schur_complement_method) + "'");
+          }
+        } else if (name == "Tolerance") {
+          if (!is<real>(value)) {
+            raise("the Tolerance parameter of the strategy '" +
+                  strategyNameOf(s) + "' must be a real");
+          }
+          if (get<real>(throwing, method_parameters, "Tolerance") <= 0.0) {
+            raise("the Tolerance parameter of the strategy '" +
+                  strategyNameOf(s) + "' must be greater than zero");
+          }
+        } else if (name == "CoarseCoupling") {
+          if (!is<bool>(value)) {
+            raise("the CoarseCoupling parameter of the strategy '" +
+                  strategyNameOf(s) + "' must be a boolean");
+          }
+        } else if (name == "MaxActiveSetIterations" || name == "LinearSolver") {
+          // common parameters, validated above
+        } else {
           raise("unknown method parameter '" + name + "' of the strategy '" +
-                strategyNameOf(s) + "': expected 'Method'");
-        }
-        if (!is<std::string>(value)) {
-          raise("the Method parameter of the strategy '" + strategyNameOf(s) +
-                "' must be a string");
-        }
-        method = get<std::string>(throwing, method_parameters, "Method");
-        if (method != elimination_default_method &&
-            method != elimination_schur_complement_method) {
-          raise("invalid method '" + method +
-                "' for the strategy 'Elimination"
-                "': expected '" +
-                std::string(elimination_default_method) + "' or '" +
-                std::string(elimination_schur_complement_method) + "'");
+                strategyNameOf(s) +
+                "': expected 'Method', 'Tolerance', 'CoarseCoupling', "
+                "'MaxActiveSetIterations' or 'LinearSolver'");
         }
       }
     }
     return {s, method, method_parameters};
   }  // end of extractStrategySpec
+
+  real getMethodTolerance(Context& ctx, const AbstractConstraint& c) noexcept {
+    const auto& mp = c.getStrategyMethodParameters();
+    if (!contains(mp, "Tolerance")) {
+      return 1e-12;
+    }
+    auto o = get<real>(ctx, mp, "Tolerance");
+    return isInvalid(o) ? 1e-12 : *o;
+  }  // end of getMethodTolerance
+
+  bool getMethodCoarseCoupling(Context& ctx,
+                               const AbstractConstraint& c) noexcept {
+    const auto& mp = c.getStrategyMethodParameters();
+    if (!contains(mp, "CoarseCoupling")) {
+      return true;
+    }
+    auto o = get<bool>(ctx, mp, "CoarseCoupling");
+    return isInvalid(o) ? true : *o;
+  }  // end of getMethodCoarseCoupling
+
+  size_type getMethodMaxActiveSetIterations(
+      Context& ctx, const AbstractConstraint& c) noexcept {
+    const auto& mp = c.getStrategyMethodParameters();
+    if (!contains(mp, "MaxActiveSetIterations")) {
+      return 100;
+    }
+    auto o = get<size_type>(ctx, mp, "MaxActiveSetIterations");
+    return isInvalid(o) ? 100 : *o;
+  }  // end of getMethodMaxActiveSetIterations
+
+  std::string getMethodLinearSolver(Context& ctx,
+                                    const AbstractConstraint& c) noexcept {
+    const auto& mp = c.getStrategyMethodParameters();
+    if (!contains(mp, "LinearSolver")) {
+      return std::string{};
+    }
+    auto o = get<std::string>(ctx, mp, "LinearSolver");
+    return isInvalid(o) ? std::string{} : *o;
+  }  // end of getMethodLinearSolver
+
+  real getMethodMultiplierResidualTolerance(
+      Context& ctx, const AbstractConstraint& c) noexcept {
+    const auto& mp = c.getStrategyMethodParameters();
+    if (!contains(mp, "MultiplierResidualTolerance")) {
+      return -1.0;
+    }
+    auto o = get<real>(ctx, mp, "MultiplierResidualTolerance");
+    return isInvalid(o) ? -1.0 : *o;
+  }  // end of getMethodMultiplierResidualTolerance
 
   Strategy extractStrategy(const attributes::Throwing throwing,
                            const Parameters& params) {

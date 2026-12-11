@@ -154,6 +154,24 @@ int main(int argc, char** argv) {
           mfem_mgis::dict{{"LagrangeMultipliers", mfem_mgis::dict{}}}}},
         true, mfem_mgis::Strategy::LagrangeMultipliers,
         mfem_mgis::lagrange_multipliers_method);
+  // the resolution parameters of each method
+  check({{"Strategy",
+          mfem_mgis::dict{
+              {"Elimination", mfem_mgis::dict{{"Method", "LiftingMap"},
+                                              {"Tolerance", 1e-10},
+                                              {"CoarseCoupling", false},
+                                              {"MaxActiveSetIterations", 5},
+                                              {"LinearSolver", "CGSolver"}}}}}},
+        true, mfem_mgis::Strategy::Elimination,
+        mfem_mgis::elimination_default_method);
+  check({{"Strategy",
+          mfem_mgis::dict{
+              {"LagrangeMultipliers",
+               mfem_mgis::dict{{"MaxActiveSetIterations", 5},
+                               {"LinearSolver", "CGSolver"},
+                               {"MultiplierResidualTolerance", 1e-8}}}}}},
+        true, mfem_mgis::Strategy::LagrangeMultipliers,
+        mfem_mgis::lagrange_multipliers_method);
   // the invalid forms
   check({{"Strategy", "Unknown"}}, false, mfem_mgis::Strategy::Elimination,
         std::string{});
@@ -179,6 +197,34 @@ int main(int argc, char** argv) {
   check({{"Strategy",
           mfem_mgis::dict{{"Elimination", mfem_mgis::dict{}},
                           {"LagrangeMultipliers", mfem_mgis::dict{}}}}},
+        false, mfem_mgis::Strategy::Elimination, std::string{});
+  check({{"Strategy", mfem_mgis::dict{{"Elimination",
+                                       mfem_mgis::dict{{"Tolerance", 0.0}}}}}},
+        false, mfem_mgis::Strategy::Elimination, std::string{});
+  check(
+      {{"Strategy", mfem_mgis::dict{{"Elimination",
+                                     mfem_mgis::dict{{"CoarseCoupling", 1}}}}}},
+      false, mfem_mgis::Strategy::Elimination, std::string{});
+  check({{"Strategy",
+          mfem_mgis::dict{{"Elimination",
+                           mfem_mgis::dict{{"MaxActiveSetIterations", 0}}}}}},
+        false, mfem_mgis::Strategy::Elimination, std::string{});
+  check({{"Strategy",
+          mfem_mgis::dict{{"LagrangeMultipliers",
+                           mfem_mgis::dict{{"Method", "KarushKuhnTucker"}}}}}},
+        false, mfem_mgis::Strategy::Elimination, std::string{});
+  check({{"Strategy",
+          mfem_mgis::dict{{"LagrangeMultipliers",
+                           mfem_mgis::dict{{"MaxActiveSetIterations", "x"}}}}}},
+        false, mfem_mgis::Strategy::Elimination, std::string{});
+  check(
+      {{"Strategy", mfem_mgis::dict{{"LagrangeMultipliers",
+                                     mfem_mgis::dict{{"LinearSolver", ""}}}}}},
+      false, mfem_mgis::Strategy::Elimination, std::string{});
+  check({{"Strategy",
+          mfem_mgis::dict{
+              {"LagrangeMultipliers",
+               mfem_mgis::dict{{"MultiplierResidualTolerance", -1.0}}}}}},
         false, mfem_mgis::Strategy::Elimination, std::string{});
   if (!success) {
     mfem_mgis::getErrorStream() << "test failed\n";

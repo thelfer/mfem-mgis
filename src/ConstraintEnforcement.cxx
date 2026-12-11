@@ -102,6 +102,7 @@ namespace mfem_mgis {
               "Lagrange multipliers are not supported in parallel "
               "computations");
         }
+        const real tol = getMethodTolerance(ctx, *c);
         for (int r = 0; r != B.Height(); ++r) {
           auto has_nonzero = false;
           for (int j = 0; j != B.RowSize(r); ++j) {
@@ -113,7 +114,7 @@ namespace mfem_mgis {
                   "freedom cannot be handled by Dirichlet boundary "
                   "conditions");
             }
-            has_nonzero |= std::abs(B.GetRowEntries(r)[j]) > 1.0e-12;
+            has_nonzero |= std::abs(B.GetRowEntries(r)[j]) > tol;
           }
           if (!has_nonzero) {
             return error(
@@ -180,6 +181,7 @@ namespace mfem_mgis {
         continue;
       }
       const auto& rs = c->getRowStarts();
+      const real tol = getMethodTolerance(ctx, *c);
       for (int k = 0; k + 1 != rs.Size(); ++k) {
         const int first_row = rs[k];
         const int last_row = rs[k + 1];
@@ -195,7 +197,7 @@ namespace mfem_mgis {
           int found = -1;
           for (int j = 0; j != B.RowSize(r); ++j) {
             const int col = B.GetRowColumns(r)[j];
-            if (std::abs(B.GetRowEntries(r)[j]) > 1.0e-12 &&
+            if (std::abs(B.GetRowEntries(r)[j]) > tol &&
                 secondary_block.find(col) == secondary_block.end()) {
               found = col;
               break;
