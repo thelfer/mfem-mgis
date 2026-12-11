@@ -95,7 +95,7 @@ tolerance of the convergence check of the constraints enforced by
 Lagrange multipliers) and the common parameters.
 
 The common parameters, read by the resolution from the first constraint
-of the problem, are: ``MaxActiveSetIterations`` (integer greater than or
+of the problem, are: ``MaximumActiveSetIterations`` (integer greater than or
 equal to one, 100 by default, maximum number of active-set iterations of
 the unilateral constraints) and ``LinearSolver`` (non-empty string, the
 linear solver of the problem by default, name of the linear solver
@@ -358,7 +358,7 @@ stabilizes:
 4. if the active set changed, the enforcement data are rebuilt
    (:cxx:`ConstraintEnforcement::build`) and the iteration restarts at
    step 1, at most
-   :cxx:`ConstrainedNewtonSolver::max_active_set_iterations` times;
+   :cxx:`ConstrainedNewtonSolver::maximum_active_set_iterations` times;
    otherwise the iteration stops.
 
 An empty active set is valid: it corresponds to a constraint which is

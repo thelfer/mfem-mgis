@@ -25,8 +25,8 @@ namespace mfem_mgis {
    * `getCandidateConstraintMatrix` returns `nullptr` and `updateActiveSet`
    * returns false, and the enforcement strategy is `Strategy::Elimination`
    * with its default method, which can be changed with `setStrategy` or
-   * `setStrategySpec`. Constraints whose value depends on the time shall
-   * override `updateConstraintValue`.
+   * `setStrategySpecifications`. Constraints whose value depends on the time
+   * shall override `updateConstraintValue`.
    *
    * The constraint matrix, its row starts and its right-hand side remain pure
    * virtual: a concrete constraint shall provide them.
@@ -91,7 +91,7 @@ namespace mfem_mgis {
      * \brief get the method used to enforce the constraint within the
      * strategy
      * \return the name of the method
-     * \see StrategySpec
+     * \see StrategySpecifications
      */
     [[nodiscard]] const std::string& getStrategyMethod()
         const noexcept override {
@@ -100,7 +100,7 @@ namespace mfem_mgis {
     /*!
      * \brief get the method parameters of the strategy
      * \return the method parameters
-     * \see StrategySpec
+     * \see StrategySpecifications
      */
     [[nodiscard]] const Parameters& getStrategyMethodParameters()
         const noexcept override {
@@ -110,7 +110,7 @@ namespace mfem_mgis {
      * \brief set the strategy used to enforce the constraint
      * \param[in] s: strategy
      * \note the method is reset to the default method of the strategy; use
-     * `setStrategySpec` to set the method and its parameters
+     * `setStrategySpecifications` to set the method and its parameters
      */
     void setStrategy(const Strategy s) noexcept override {
       strategy = s;
@@ -120,9 +120,10 @@ namespace mfem_mgis {
     /*!
      * \brief set the enforcement strategy and method of the constraint
      * \param[in] spec: strategy specification
-     * \see StrategySpec
+     * \see StrategySpecifications
      */
-    void setStrategySpec(const StrategySpec& spec) noexcept override {
+    void setStrategySpecifications(
+        const StrategySpecifications& spec) noexcept override {
       strategy = spec.strategy;
       strategy_method = spec.method;
       strategy_method_parameters = spec.method_parameters;
