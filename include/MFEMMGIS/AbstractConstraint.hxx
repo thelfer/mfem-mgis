@@ -153,6 +153,12 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual bool isUnilateral() const noexcept = 0;
     /*!
+     * \brief returns true if the constraint involves friction
+     * \return false by default; the unilateral contact constraints involving
+     * friction override it, see RigidBodyUnilateralContact::hasFriction
+     */
+    [[nodiscard]] virtual bool hasFriction() const noexcept { return false; }
+    /*!
      * \brief get the candidate rows of a unilateral constraint
      * \return the matrix holding all the candidate rows, i.e. the rows that
      * may become active, or `nullptr` if the constraint is not unilateral

@@ -412,6 +412,25 @@ multipliers, unilateral or not — are checked by
 ``HybridConstraintStrategyTest`` and by
 ``FractureSurfaceTest`` with the ``LagrangeMultipliers`` strategy.
 
+Friction
+--------
+
+The unilateral contact constraints are frictionless by default. Coulomb
+friction is selected by the ``FrictionModel`` parameter, whose value is
+a dictionary with a single key, the name of the friction model,
+associated with a dictionary of the parameters of the model, as
+extracted by :cxx:`extractFactoryArgument`; the only valid key is
+currently ``Coulomb``, whose dictionary shall contain a single key named
+``FrictionCoefficient`` associated with a strictly positive value.
+
+The friction law is not implemented yet: when a constraint involves
+friction (:cxx:`AbstractConstraint::hasFriction`), the enforcement
+machinery rejects it with a meaningful error message, so that a friction
+contact cannot be solved silently as a frictionless one, see issue
+#547. The friction law will be added to the active-set method: the
+tangential rows of the active contact rows will be subject to the
+Coulomb bound, the slip being projected back onto the friction cone.
+
 Unilateral constraints and the prediction
 -----------------------------------------
 

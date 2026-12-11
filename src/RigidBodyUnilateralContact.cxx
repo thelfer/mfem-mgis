@@ -55,9 +55,9 @@ namespace mfem_mgis {
         attributes::Throwing may_throw,
         const FiniteElementDiscretization& fed,
         const Parameters& params) {
-      checkParameters(
-          may_throw, params,
-          std::vector<std::string>{"Boundary", "Boundaries", "Strategy"});
+      checkParameters(may_throw, params,
+                      std::vector<std::string>{"Boundary", "Boundaries",
+                                               "Strategy", "FrictionModel"});
       if (contains(params, "Boundary") && contains(params, "Boundaries")) {
         raise(
             "RigidBodyUnilateralContact: both Boundary and "
@@ -671,7 +671,41 @@ namespace mfem_mgis {
       const FiniteElementDiscretization& fed, const Parameters& params)
       : RigidBodyUnilateralContact(
             fed, getBoundaryIdentifiers(may_throw, fed, params)) {
-    this->setStrategySpecifications(extractStrategySpecifications(may_throw, params));
+    this->setStrategySpecifications(
+        extractStrategySpecifications(may_throw, params));
+    // the friction model is selected by the FrictionModel parameter, whose
+    // value is a dictionary with a single key, the name of the friction
+    // model, associated with a dictionary of the parameters of the model
+    if (contains(params, "FrictionModel")) {
+      const auto& fm = get<Parameters>(may_throw, params, "FrictionModel");
+      const auto [model, model_parameters] =
+          extractFactoryArgument(may_throw, fm);
+      if (model != "Coulomb") {
+        raise("invalid friction model '" + model + "': expected 'Coulomb'");
+      }
+      if (model_parameters.size() != 1) {
+        raise(
+            "the parameters of the Coulomb friction model must have a "
+            "single entry, got " +
+            std::to_string(model_parameters.size()));
+      }
+      if (!contains(model_parameters, "FrictionCoefficient")) {
+        raise(
+            "the Coulomb friction model requires the FrictionCoefficient "
+            "parameter");
+      }
+      const auto& v = get(may_throw, model_parameters, "FrictionCoefficient");
+      if (!is<real>(v)) {
+        raise("the FrictionCoefficient parameter must be a real");
+      }
+      const auto c =
+          get<real>(may_throw, model_parameters, "FrictionCoefficient");
+      if (c <= 0.0) {
+        raise("the FrictionCoefficient parameter must be strictly positive");
+      }
+      this->friction_model = model;
+      this->friction_coefficient = c;
+    }
   }  // end of
      // RigidBodyUnilateralContact::RigidBodyUnilateralContact
 

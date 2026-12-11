@@ -431,6 +431,25 @@ normal of the rigid body outer surface:
 dimension mismatch, a vanishing gradient or a gradient orthogonal to the
 boundary normal at one of the contacted nodes yields an error.
 
+The contact is frictionless by default. Coulomb friction is selected by
+the ``FrictionModel`` parameter, whose value is a dictionary with a
+single key, the name of the friction model, associated with a dictionary
+of the parameters of the model, as extracted by
+:cxx:`extractFactoryArgument`, for instance
+
+.. code-block:: c++
+
+   {"FrictionModel", mfem_mgis::dict{
+                        {"Coulomb",
+                         mfem_mgis::dict{{"FrictionCoefficient", 0.7}}}}}
+
+The only valid key is currently ``Coulomb`` and the associated
+dictionary shall contain a single key named ``FrictionCoefficient``
+associated with a strictly positive value; any other form is rejected
+when the constraint is created. The friction law is not implemented yet:
+a contact with a ``FrictionModel`` parameter is rejected by the
+enforcement machinery with a meaningful error message, see issue #547.
+
 For each node :math:`i` of the contacted boundary, with
 :math:`\vec{n}_i` the outward unit normal of the elastic boundary and
 :math:`\vec{x}_i` the reference position of the node, the normal of the

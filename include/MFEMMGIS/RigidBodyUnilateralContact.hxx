@@ -166,6 +166,33 @@ namespace mfem_mgis {
         const noexcept override;
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
     bool updateActiveSet(Context& ctx, const mfem::Vector& u) noexcept override;
+    /*!
+     * \brief returns true if the contact involves friction
+     * \see getFrictionModel and getFrictionCoefficient
+     */
+    [[nodiscard]] bool hasFriction() const noexcept override {
+      return !friction_model.empty();
+    }
+    /*!
+     * \brief get the name of the friction model selected by the
+     * FrictionModel parameter
+     * \return the name of the friction model, the empty string when the
+     * contact is frictionless
+     * \see getFrictionCoefficient
+     */
+    [[nodiscard]] const std::string& getFrictionModel() const noexcept {
+      return friction_model;
+    }
+    /*!
+     * \brief get the friction coefficient selected by the FrictionModel
+     * parameter
+     * \return the friction coefficient, zero when the contact is
+     * frictionless
+     * \see getFrictionModel
+     */
+    [[nodiscard]] real getFrictionCoefficient() const noexcept {
+      return friction_coefficient;
+    }
     //! \brief destructor
     ~RigidBodyUnilateralContact() override;
 
@@ -243,6 +270,11 @@ namespace mfem_mgis {
     mfem::Vector constraint_rhs;
     //! \brief work vector used to compute the gaps `h_i n_r,i . u_i`
     mutable mfem::Vector gap_work;
+    //! \brief name of the friction model, the empty string when the contact
+    //! is frictionless
+    std::string friction_model;
+    //! \brief friction coefficient, zero when the contact is frictionless
+    real friction_coefficient = 0.0;
   };  // end of struct RigidBodyUnilateralContact
 
 }  // end of namespace mfem_mgis

@@ -33,6 +33,14 @@ namespace mfem_mgis {
           "ConstraintEnforcement::build: no multi-point constraint "
           "has been added to the problem");
     }
+    // friction is not implemented yet, see issue #547
+    for (const auto& c : constraints) {
+      if (c->hasFriction()) {
+        return error(
+            "ConstraintEnforcement::build: friction is not implemented "
+            "yet, see issue #547");
+      }
+    }
     // methods other than the default method of the strategy are not
     // implemented yet, see issue #543
     for (const auto& c : constraints) {

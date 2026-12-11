@@ -1158,6 +1158,31 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # RigidBodyFrictionModelTest executable: checks the FrictionModel parameter
+  # of the RigidBodyUnilateralContact constraint and the rejection of the
+  # friction, which is not implemented yet, see issue #547
+  add_test_executable(RigidBodyFrictionModelTest)
+  set(RigidBodyFrictionModelTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyFrictionModelTest
+           COMMAND ./RigidBodyFrictionModelTest
+                   ${RigidBodyFrictionModelTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST RigidBodyFrictionModelTest PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME RigidBodyFrictionModelTestP
+             COMMAND mpirun -n 2 ./RigidBodyFrictionModelTest
+                     ${RigidBodyFrictionModelTestParameters} "--parallel" "1"
+                     "--linearsolver" "3")
+    set_property(TEST RigidBodyFrictionModelTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
   # HybridConstraintStrategyTest executable: checks the mixed enforcement
   # strategies of the multi-point constraints in the
   # ConstrainedNewtonSolver nonlinear solver: the constraints whose strategy

@@ -149,6 +149,12 @@ Highlights
   coupled system is better conditioned when the row norms vary over the
   mesh; no scaling parameter is exposed (see Issue 545).
 
+- The unilateral contact constraints accept a ``FrictionModel`` parameter
+  selecting the friction model (Coulomb, with its friction coefficient);
+  the friction law is not implemented yet and the enforcement machinery
+  rejects a contact with a friction model with a meaningful error
+  message (see Issue 547).
+
 Known incompatibilites
 ======================
 
