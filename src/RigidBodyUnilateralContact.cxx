@@ -683,28 +683,47 @@ namespace mfem_mgis {
       if (model != "Coulomb") {
         raise("invalid friction model '" + model + "': expected 'Coulomb'");
       }
-      if (model_parameters.size() != 1) {
-        raise(
-            "the parameters of the Coulomb friction model must have a "
-            "single entry, got " +
-            std::to_string(model_parameters.size()));
+      // the friction resolution method is selected by the optional Method
+      // parameter of the model dictionary, FrictionForce by default
+      auto method = std::string{"FrictionForce"};
+      auto coefficient_found = false;
+      for (const auto& [name, value] : model_parameters) {
+        if (name == "Method") {
+          if (!is<std::string>(value)) {
+            raise("the Method parameter of the friction model '" + model +
+                  "' must be a string");
+          }
+          method = get<std::string>(may_throw, model_parameters, "Method");
+          if (method != "FrictionForce" && method != "FixedMultiplier" &&
+              method != "Regularized") {
+            raise("invalid friction method '" + method +
+                  "': expected "
+                  "'FrictionForce', 'FixedMultiplier' or 'Regularized'");
+          }
+        } else if (name == "FrictionCoefficient") {
+          if (!is<real>(value)) {
+            raise("the FrictionCoefficient parameter must be a real");
+          }
+          const auto c =
+              get<real>(may_throw, model_parameters, "FrictionCoefficient");
+          if (c <= 0.0) {
+            raise(
+                "the FrictionCoefficient parameter must be strictly positive");
+          }
+          this->friction_coefficient = c;
+          coefficient_found = true;
+        } else {
+          raise("unknown parameter '" + name + "' of the friction model '" +
+                model + "': expected 'Method' and/or 'FrictionCoefficient'");
+        }
       }
-      if (!contains(model_parameters, "FrictionCoefficient")) {
+      if (!coefficient_found) {
         raise(
             "the Coulomb friction model requires the FrictionCoefficient "
             "parameter");
       }
-      const auto& v = get(may_throw, model_parameters, "FrictionCoefficient");
-      if (!is<real>(v)) {
-        raise("the FrictionCoefficient parameter must be a real");
-      }
-      const auto c =
-          get<real>(may_throw, model_parameters, "FrictionCoefficient");
-      if (c <= 0.0) {
-        raise("the FrictionCoefficient parameter must be strictly positive");
-      }
       this->friction_model = model;
-      this->friction_coefficient = c;
+      this->friction_method = method;
     }
   }  // end of
      // RigidBodyUnilateralContact::RigidBodyUnilateralContact

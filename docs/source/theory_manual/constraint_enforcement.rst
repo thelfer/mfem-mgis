@@ -420,8 +420,11 @@ friction is selected by the ``FrictionModel`` parameter, whose value is
 a dictionary with a single key, the name of the friction model,
 associated with a dictionary of the parameters of the model, as
 extracted by :cxx:`extractFactoryArgument`; the only valid key is
-currently ``Coulomb``, whose dictionary shall contain a single key named
-``FrictionCoefficient`` associated with a strictly positive value.
+currently ``Coulomb``, whose dictionary accepts the required
+``FrictionCoefficient`` key, associated with a strictly positive value,
+and the optional ``Method`` key, selecting the friction resolution
+method among ``FrictionForce`` (the default), ``FixedMultiplier`` and
+``Regularized``.
 
 The friction law is not implemented yet: when a constraint involves
 friction (:cxx:`AbstractConstraint::hasFriction`), the enforcement

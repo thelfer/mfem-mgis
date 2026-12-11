@@ -193,6 +193,15 @@ namespace mfem_mgis {
     [[nodiscard]] real getFrictionCoefficient() const noexcept {
       return friction_coefficient;
     }
+    /*!
+     * \brief get the name of the friction resolution method selected by the
+     * Method parameter of the Coulomb friction model
+     * \return the name of the method, `FrictionForce` by default
+     * \see getFrictionModel and getFrictionCoefficient
+     */
+    [[nodiscard]] const std::string& getFrictionMethod() const noexcept {
+      return friction_method;
+    }
     //! \brief destructor
     ~RigidBodyUnilateralContact() override;
 
@@ -275,6 +284,9 @@ namespace mfem_mgis {
     std::string friction_model;
     //! \brief friction coefficient, zero when the contact is frictionless
     real friction_coefficient = 0.0;
+    //! \brief name of the friction resolution method selected by the Method
+    //! parameter of the Coulomb friction model, `FrictionForce` by default
+    std::string friction_method = "FrictionForce";
   };  // end of struct RigidBodyUnilateralContact
 
 }  // end of namespace mfem_mgis
