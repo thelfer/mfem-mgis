@@ -2,26 +2,32 @@
  * \file   tests/PredictionWithConstraintsTest.cxx
  * \brief  Test of the prediction in the presence of multi-point constraints.
  *
- * A prediction strategy other than the default one solves a linearized
- * system which ignores the multi-point constraints: the predicted state
- * violates the constraints and is projected back onto the feasible set by
- * the constrained Newton solver at the beginning of the Newton iterations.
- * In a problem without external load, loaded only by multi-point
- * constraints, the residual of the prediction vanishes at the first time
- * step: the residual reference norm is then left unset and the default L2
- * convergence criterion uses the residual evaluated at the first iteration,
- * see issue #537.
+ * The prediction takes the constraints into account, with the strategies of
+ * the constraints: the constraints enforced by elimination are eliminated in
+ * the prediction linear system and the constraints enforced by Lagrange
+ * multipliers enter the coupled KKT system of the prediction, whose solution
+ * yields the predicted Lagrange multipliers, which warm start the next
+ * resolution. In a problem without external load, loaded only by multi-point
+ * constraints, an unconstrained prediction would leave a state that violates
+ * the constraints, whereas the constrained prediction is then the exact
+ * solution of the constrained linear problem: the residual evaluated at the
+ * predicted state vanishes and the Newton iterations converge at the first
+ * iteration.
  *
  * The test reproduces the setup of ImposedNormalDisplacementEvolutionTest:
  * an evolving normal displacement g(t) = 1e-2 t is imposed on the top
  * boundary (attribute 3) of a unit square, while the normal displacement is
  * constrained on the bottom (attribute 1) and on the left (attribute 4)
- * boundaries. The solution is compared with the analytical solution of the
- * associated linear elasticity problem in sequential computations. In
- * sequential computations, the test also checks that the prediction takes
- * the constraints into account: for this linear problem the constrained
- * prediction is the exact solution of the constrained linear problem, hence
- * the Newton iterations converge at the first iteration.
+ * boundaries. Three cases are run in sequential computations: all the
+ * constraints are enforced by elimination, the constraint imposing the
+ * evolving normal displacement is enforced by Lagrange multipliers while the
+ * other constraints are enforced by elimination, and all the constraints are
+ * enforced by Lagrange multipliers. Only the first case is run in parallel
+ * computations, as the constraints enforced by Lagrange multipliers are
+ * sequential-only. In sequential computations, the solution is compared with
+ * the analytical solution of the associated linear elasticity problem at
+ * every step, and the test checks that the Newton iterations converge at the
+ * first iteration.
  * \author Thomas Helfer
  * \date   11/12/2026
  */
@@ -29,6 +35,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <string>
 #include <vector>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Profiler.hxx"
@@ -73,21 +80,31 @@ namespace {
     return true;
   }  // end of addMaterial
 
-}  // end of anonymous namespace
-
-int main(int argc, char** argv) {
-  auto ctx = mgis::Context{};
-  auto or_die = ctx.getFatalFailureHandler();
-  constexpr const auto dim = mfem_mgis::size_type{2};
-  auto parameters = mfem_mgis::unit_tests::TestParameters{};
-  // options treatment
-  mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
-  auto success = true;
-  // magnitude of the imposed normal displacement at the end of the ramp
-  constexpr const auto g_final = mfem_mgis::real(1e-2);
-  constexpr const auto nbsteps = mfem_mgis::size_type{10};
-  {
+  /*!
+   * \brief run a case: the normal displacement is constrained on the bottom
+   * (attribute 1) and on the left (attribute 4) boundaries and an evolving
+   * normal displacement is imposed on the top boundary (attribute 3); the
+   * strategy of the constraints enforcing the normal displacement is
+   * `bottom_strategy` and the strategy of the constraint imposing the
+   * evolving normal displacement is `top_strategy`
+   * \param[in, out] ctx: execution context
+   * \param[in] parameters: test parameters
+   * \param[in] bottom_strategy: strategy of the constraints constraining the
+   * normal displacement
+   * \param[in] top_strategy: strategy of the constraint imposing the evolving
+   * normal displacement
+   * \param[in, out] success: state of the test
+   */
+  void runCase(mgis::Context& ctx,
+               const mfem_mgis::unit_tests::TestParameters& parameters,
+               const std::string& bottom_strategy,
+               const std::string& top_strategy,
+               bool& success) {
+    auto or_die = ctx.getFatalFailureHandler();
+    constexpr const auto dim = mfem_mgis::size_type{2};
+    // magnitude of the imposed normal displacement at the end of the ramp
+    constexpr const auto g_final = mfem_mgis::real(1e-2);
+    constexpr const auto nbsteps = mfem_mgis::size_type{10};
     auto problem =
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
             ctx,
@@ -109,11 +126,13 @@ int main(int argc, char** argv) {
     // is free
     if (!problem.addBoundaryCondition(
             ctx, "ImposedNormalDisplacement",
-            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}}})) {
+            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}},
+                                  {"Strategy", bottom_strategy}})) {
       mfem_mgis::getErrorStream()
           << "the multi-point constraint should be accepted\n"
           << ctx.getErrorMessage() << "\n";
       success = false;
+      return;
     }
     // an evolving normal displacement is imposed on the top boundary
     // (attribute 3). The normal of the top boundary points upward, hence the
@@ -121,14 +140,14 @@ int main(int argc, char** argv) {
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}},
+                              {"Strategy", top_strategy},
                               {"NormalDisplacement",
                                [g_final](const mfem_mgis::real t) noexcept {
                                  return g_final * t;
                                }}}) |
         or_die;
-    // a prediction strategy other than the default one is used: the predicted
-    // state violates the multi-point constraints and is projected back onto
-    // the feasible set by the constrained Newton solver
+    // a prediction strategy other than the default one is used: the
+    // prediction takes the constraints into account, with their strategies
     problem.setPredictionPolicy(
         {.strategy =
              mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
@@ -157,19 +176,22 @@ int main(int argc, char** argv) {
         mfem_mgis::getErrorStream()
             << "Non convergence of the nonlinear algorithm\n"
             << ctx.getErrorMessage() << "\n";
-        return EXIT_FAILURE;
+        success = false;
+        return;
       }
       // the prediction takes the constraints into account: for this linear
       // problem the constrained prediction is the exact solution of the
       // constrained linear problem, hence the residual evaluated at the
       // predicted state vanishes and the Newton iterations converge at the
-      // first iteration; an unconstrained prediction would need one iteration
+      // first iteration; a prediction ignoring the constraints would need
+      // one iteration
       if (sequential && r.iterations != 0) {
         mfem_mgis::getErrorStream()
             << "the prediction should take the constraints into account "
                "(number of Newton iterations: "
             << r.iterations << ")\n";
         success = false;
+        return;
       }
       problem.update(ctx) | or_die;
       t += dt;
@@ -181,7 +203,8 @@ int main(int argc, char** argv) {
       if (u.Size() != 2 * nvs) {
         mfem_mgis::getErrorStream()
             << "the test requires a finite element order of 1\n";
-        return EXIT_FAILURE;
+        success = false;
+        return;
       }
       const auto g = g_final * t;
       mfem_mgis::real err = 0.0;
@@ -207,13 +230,41 @@ int main(int argc, char** argv) {
       err = std::sqrt(err);
       ref_norm = std::sqrt(ref_norm);
       mfem_mgis::getOutputStream()
-          << "step " << i + 1 << ": g = " << g
-          << ", L2 error on the displacement: " << err
+          << "bottom strategy: " << bottom_strategy
+          << ", top strategy: " << top_strategy << ", step " << i + 1
+          << ": g = " << g << ", L2 error on the displacement: " << err
           << " (analytical norm: " << ref_norm << ")\n";
       if (err > 1e-8 * ref_norm + 1e-14) {
         success = false;
+        return;
       }
     }
+  }  // end of runCase
+
+}  // end of anonymous namespace
+
+int main(int argc, char** argv) {
+  auto ctx = mgis::Context{};
+  auto parameters = mfem_mgis::unit_tests::TestParameters{};
+  // options treatment
+  mfem_mgis::initialize(argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  auto success = true;
+  // all the constraints are enforced by elimination: the prediction solves
+  // the reduced system; this is the only supported case in parallel
+  // computations, as the constraints enforced by Lagrange multipliers are
+  // sequential-only
+  runCase(ctx, parameters, "Elimination", "Elimination", success);
+  if (parameters.parallel == 0) {
+    // the constraint imposing the evolving normal displacement is enforced by
+    // Lagrange multipliers, the other constraints by elimination: the
+    // prediction solves the coupled KKT system of the multiplier constraints
+    runCase(ctx, parameters, "Elimination", "LagrangeMultipliers", success);
+    // all the constraints are enforced by Lagrange multipliers: the
+    // prediction solves the coupled KKT system, and the predicted multipliers
+    // warm start the resolution
+    runCase(ctx, parameters, "LagrangeMultipliers", "LagrangeMultipliers",
+            success);
   }
   if (!success) {
     mfem_mgis::getErrorStream() << "test failed\n";

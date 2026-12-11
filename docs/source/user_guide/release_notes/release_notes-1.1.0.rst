@@ -75,10 +75,9 @@ Highlights
   contact pressures.
 - The prediction takes the multi-point constraints into account (see Issue
   539): the linearized prediction system is solved on the states satisfying
-  the constraints at the end of the time step, the constraints being
-  enforced by elimination, whatever their enforcement strategy. For a linear
-  problem the constrained prediction is the exact solution of the
-  constrained linear problem.
+  the constraints at the end of the time step. For a linear problem the
+  constrained prediction is the exact solution of the constrained linear
+  problem.
 - The nonlinear solver hierarchy has been restructured (see Issues 534
   and 535): ``NewtonSolver`` is a facade inheriting directly from
   ``AbstractNonLinearSolver`` which dispatches, depending on the problem,
@@ -115,6 +114,19 @@ Highlights
   the constrained degrees of freedom of the multiplier constraints remain
   unknowns. Constraints enforced by Lagrange multipliers are sequential
   only.
+ - The multi-point constraint enforcement mechanism is exposed through the
+   new ``ConstraintEnforcement`` class (see Issue 541): it encapsulates
+   the split of the constraints by strategy, the blocks and eliminators,
+   the lifting map, the particular solution, the projections, the reduced
+   Jacobians and the assembly of the coupled KKT system. It is owned by
+   the problem and shared by the ``ConstrainedNewtonSolver`` nonlinear
+   solver, which has been refactored onto it, and by the prediction. The
+   prediction now enforces each constraint with its own strategy: the
+   constraints enforced by elimination are eliminated in the prediction
+   linear system and the constraints enforced by Lagrange multipliers
+   enter the coupled KKT system of the prediction, whose solution yields
+   the predicted Lagrange multipliers, which warm start the next
+   resolution.
 
 Known incompatibilites
 ======================

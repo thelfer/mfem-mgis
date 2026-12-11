@@ -1226,12 +1226,13 @@ if(MFEM_MGIS_HAVE_TFEL)
   endif(MFEM_USE_MPI)
 
   # PredictionWithConstraintsTest executable: checks that the prediction
-  # works in the presence of multi-point constraints: the predicted state
-  # violates the constraints and is projected back onto the feasible set,
-  # and the residual reference norm vanishes in a problem loaded only by
-  # multi-point constraints. In parallel computations, the per-node
-  # comparison is skipped and the test only checks that the resolutions
-  # converge
+  # takes the multi-point constraints into account, with the strategies of
+  # the constraints: the predicted state satisfies the constraints and the
+  # Newton iterations converge at the first iteration. In parallel
+  # computations, only the case where all the constraints are enforced by
+  # elimination is run, as the constraints enforced by Lagrange multipliers
+  # are sequential-only, and the per-node comparison is skipped: the test
+  # only checks that the resolutions converge
   add_test_executable(PredictionWithConstraintsTest)
   set(PredictionWithConstraintsTestParameters
       "--mesh"
