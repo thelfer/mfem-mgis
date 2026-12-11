@@ -260,6 +260,7 @@ namespace mfem_mgis {
       const FiniteElementDiscretization& fed, const Parameters& params)
       : UniformNormalDisplacementConstraint(
             fed, getBoundaryIdentifiers(may_throw, fed, params)) {
+    this->setStrategy(extractStrategy(may_throw, params));
   }  // end of
      // UniformNormalDisplacementConstraint::UniformNormalDisplacementConstraint
 

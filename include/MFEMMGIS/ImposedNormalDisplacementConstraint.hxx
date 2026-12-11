@@ -102,6 +102,8 @@ namespace mfem_mgis {
      * displacement at the end of the time step, see the constructor imposing
      * an evolving normal displacement. The normal displacement is zero if
      * this parameter is absent.
+     * - `Strategy`: enforcement strategy, `Elimination` (the default) or
+     * `LagrangeMultipliers`, see `AbstractConstraint::getStrategy`.
      * \warning an exception is thrown if no boundary is selected or if one
      * of the selected boundaries does not correspond to any boundary element
      * of the mesh. The warnings associated with the constructor imposing an

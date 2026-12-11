@@ -9,6 +9,7 @@
 #include "MFEMMGIS/ImposedNormalDisplacementConstraint.hxx"
 #include "MFEMMGIS/UniformNormalDisplacementConstraint.hxx"
 #include "MFEMMGIS/FractureSurfaceConstraint.hxx"
+#include "MFEMMGIS/RigidBodyUnilateralContact.hxx"
 
 namespace mfem_mgis {
 
@@ -40,6 +41,11 @@ namespace mfem_mgis {
             ctx) |
         or_die;
     this->add(ctx, "FractureSurface", std::move(gf)) | or_die;
+    auto gr =
+        make_unique<StandardConstraintGenerator<RigidBodyUnilateralContact>>(
+            ctx) |
+        or_die;
+    this->add(ctx, "RigidBodyUnilateralContact", std::move(gr)) | or_die;
   }  // end of ConstraintFactory::ConstraintFactory
 
   bool ConstraintFactory::add(

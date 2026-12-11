@@ -25,6 +25,8 @@
 #include "MGIS/ErrorBacktrace.hxx"
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/MPI.hxx"
+#include "MFEMMGIS/Parameter.hxx"
+#include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/RigidBodyUnilateralContact.hxx"
 
@@ -37,6 +39,39 @@ namespace mfem_mgis {
      * whether a node of the contacted boundary belongs to the active set
      */
     constexpr const auto gap_tolerance = real{1e-10};
+
+    /*!
+     * \brief extract the identifiers of the constrained boundaries from the
+     * parameters of the constraint
+     * \param[in] may_throw: dummy attribute to indicate that this function
+     * may throw an exception
+     * \param[in] fed: finite element discretization
+     * \param[in] params: parameters of the constraint
+     * \return the identifiers of the constrained boundaries
+     * \throws std::runtime_error if no boundary is selected or if the
+     * parameters are invalid
+     */
+    std::vector<size_type> getBoundaryIdentifiers(
+        attributes::Throwing may_throw,
+        const FiniteElementDiscretization& fed,
+        const Parameters& params) {
+      checkParameters(may_throw, params,
+                      std::vector<std::string>{"Boundary", "Boundaries"});
+      if (contains(params, "Boundary") && contains(params, "Boundaries")) {
+        raise(
+            "RigidBodyUnilateralContact: both Boundary and "
+            "Boundaries parameters specified");
+      }
+      if (!contains(params, "Boundary") && !contains(params, "Boundaries")) {
+        raise(
+            "RigidBodyUnilateralContact: no parameter named "
+            "Boundary nor Boundaries given");
+      }
+      const auto& p = contains(params, "Boundary")
+                          ? get(may_throw, params, "Boundary")
+                          : get(may_throw, params, "Boundaries");
+      return getBoundariesIdentifiers(may_throw, fed, p);
+    }  // end of getBoundaryIdentifiers
 
     template <bool parallel>
     void checkBoundaryAttributes(const FiniteElementDiscretization& fed,
@@ -628,6 +663,14 @@ namespace mfem_mgis {
     this->candidate_matrix =
         std::make_unique<mfem::SparseMatrix>(0, this->true_vsize);
     this->row_starts.Append(0);
+  }  // end of
+     // RigidBodyUnilateralContact::RigidBodyUnilateralContact
+
+  RigidBodyUnilateralContact::RigidBodyUnilateralContact(
+      const FiniteElementDiscretization& fed, const Parameters& params)
+      : RigidBodyUnilateralContact(
+            fed, getBoundaryIdentifiers(may_throw, fed, params)) {
+    this->setStrategy(extractStrategy(may_throw, params));
   }  // end of
      // RigidBodyUnilateralContact::RigidBodyUnilateralContact
 
