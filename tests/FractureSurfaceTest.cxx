@@ -37,6 +37,13 @@
  * hence the per-node comparison is skipped and the test only checks that the
  * resolution converges and that the multipliers associated with the fracture
  * surface are the positive contact pressures.
+ *
+ * Two additional load cases check the admissible maximal normal displacement
+ * set with the `addGap` method, the constraint being then instantiated by
+ * hand: a constant gap, for which the constraint is inactive as long as the
+ * Poisson effect remains below the gap and active otherwise, and a gap growing
+ * linearly with time, for which the right-hand side of the active rows is
+ * refreshed at the beginning of each time step.
  * \author Thomas Helfer
  * \date   11/12/2026
  */
@@ -379,6 +386,305 @@ int main(int argc, char** argv) {
         }
         mfem_mgis::getOutputStream()
             << ", contact pressures: [" << lam_min << ", " << lam_max << "]\n";
+        if (lam_min < lambda_tolerance) {
+          mfem_mgis::getErrorStream()
+              << "the contact pressure must be non negative (lambda = "
+              << lam_min << ")\n";
+          success = false;
+        }
+        if (lam_max <= 1e-8) {
+          mfem_mgis::getErrorStream()
+              << "the contact pressure must be positive (lambda = " << lam_max
+              << ")\n";
+          success = false;
+        }
+      }
+    }
+  }
+  {
+    // === third load case: constant admissible maximal normal displacement ===
+    // the fracture surface is instantiated by hand and the admissible maximal
+    // normal displacement is set with the `addGap` method. The pressure imposed
+    // on the top boundary pushes the right boundary outward: as long as the
+    // outward motion driven by the Poisson effect remains below the admissible
+    // gap the constraint is inactive, otherwise it becomes active and the
+    // normal displacement is equal to the gap
+    constexpr const auto gap_value = p_final / 32.0;
+    auto problem =
+        mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+            ctx,
+            mfem_mgis::Parameters{
+                {"MeshFileName", parameters.mesh_file},
+                {"FiniteElementFamily", "H1"},
+                {"FiniteElementOrder", parameters.order},
+                {"UnknownsSize", dim},
+                {"NumberOfUniformRefinements", 0},  // faster for testing
+                {"Hypothesis", "PlaneStrain"},
+                {"NonLinearSolver",
+                 mfem_mgis::Parameters{
+                     {"ConstrainedNewton", mfem_mgis::Parameters{}}}},
+                {"Parallel", bool(parameters.parallel)}}) |
+        or_die;
+    addMaterial(ctx, problem, parameters) | or_die;
+    problem.addBoundaryCondition(
+        ctx, make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
+                 ctx, problem.getFiniteElementDiscretization(), 4,
+                 [p_final](const mfem_mgis::real t) noexcept {
+                   return p_final * t;
+                 }) |
+                 or_die) |
+        or_die;
+    problem.addConstraint(
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
+        or_die;
+    auto fracture_surface =
+        mfem_mgis::make_unique<mfem_mgis::FractureSurfaceConstraint>(
+            ctx, problem.getFiniteElementDiscretization(),
+            std::vector<mfem_mgis::size_type>{3}) |
+        or_die;
+    fracture_surface->addGap(
+        [](const mfem_mgis::real, const mfem_mgis::real,
+           const mfem_mgis::real) noexcept { return gap_value; });
+    auto* fs_ptr = fracture_surface.get();
+    problem.addConstraint(ctx, std::move(fracture_surface)) | or_die;
+    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
+                                           parameters);
+    problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                      {"RelativeTolerance", 1e-10},
+                                      {"AbsoluteTolerance", 1e-14},
+                                      {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+    auto fed = problem.getFiniteElementDiscretization();
+    const bool sequential = parameters.parallel == 0;
+    const auto* mesh = sequential ? &fed.getMesh<false>() : nullptr;
+    const auto nvs = sequential ? mesh->GetNV() : 0;
+    const auto n_candidates = fs_ptr->getCandidateConstraintMatrix()->Height();
+    // time loop
+    auto t = 0.0;
+    const auto dt = 1.0 / nbsteps;
+    for (mfem_mgis::size_type i = 0; i != nbsteps; ++i) {
+      auto r = problem.solve(ctx, t, dt);
+      if (!r) {
+        mfem_mgis::getErrorStream()
+            << "Non convergence of the nonlinear algorithm\n"
+            << ctx.getErrorMessage() << "\n";
+        return EXIT_FAILURE;
+      }
+      problem.update(ctx) | or_die;
+      t += dt;
+      const auto& u = problem.getUnknowns(mfem_mgis::ets);
+      if (sequential && u.Size() != 2 * nvs) {
+        mfem_mgis::getErrorStream()
+            << "the test requires a finite element order of 1\n";
+        return EXIT_FAILURE;
+      }
+      const auto p = p_final * t;
+      // the constraint is active when the outward motion driven by the
+      // Poisson effect (p / 8 on the right boundary) exceeds the admissible
+      // gap: the normal displacement is then equal to the gap
+      const auto is_active = p / 8.0 > gap_value;
+      mfem_mgis::real err = 0.0;
+      mfem_mgis::real ref_norm = 0.0;
+      if (sequential) {
+        for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
+          const auto* vertex = mesh->GetVertex(node);
+          const auto x = vertex[0];
+          const auto y = vertex[1];
+          // analytical solution for lambda = mu = 1: when the constraint is
+          // inactive the horizontal strain is p / 8 and the vertical strain is
+          // -3 p / 8; when it is active the normal displacement on the right
+          // boundary is equal to the gap, hence the horizontal strain is
+          // gap_value and the vertical strain is -(p + gap_value) / 3
+          const auto expected_x = is_active ? gap_value * x : (p / 8.0) * x;
+          const auto expected_y =
+              is_active ? -(p + gap_value) * y / 3.0 : -(3.0 * p / 8.0) * y;
+          const auto diff_x = u(node) - expected_x;
+          const auto diff_y = u(nvs + node) - expected_y;
+          err += diff_x * diff_x + diff_y * diff_y;
+          ref_norm += expected_x * expected_x + expected_y * expected_y;
+        }
+        err = std::sqrt(err);
+        ref_norm = std::sqrt(ref_norm);
+      }
+      mfem::Vector lambda;
+      if (!problem.getConstraintMultipliers(ctx, lambda)) {
+        mfem_mgis::getErrorStream()
+            << "cannot recover the Lagrange multipliers\n"
+            << ctx.getErrorMessage() << "\n";
+        return EXIT_FAILURE;
+      }
+      const auto n_active = fs_ptr->getConstraintMatrix().Height();
+      const auto expected_n_active = is_active ? n_candidates : 0;
+      mfem_mgis::getOutputStream()
+          << "constant gap case, step " << i + 1 << ": p = " << p
+          << ", L2 error on the displacement: " << err
+          << " (analytical norm: " << ref_norm << "), active rows: " << n_active
+          << " (expected: " << expected_n_active << ")\n";
+      if (sequential && err > 1e-8 * ref_norm + 1e-14) {
+        success = false;
+      }
+      if (n_active != expected_n_active) {
+        mfem_mgis::getErrorStream()
+            << "the number of active rows does not match the expected value\n";
+        success = false;
+      }
+      if (n_active != 0) {
+        // NOTE: in parallel computations, a process may own no constrained
+        // degree of freedom, hence no multiplier to check
+        auto lam_min = std::numeric_limits<mfem_mgis::real>::max();
+        auto lam_max = std::numeric_limits<mfem_mgis::real>::lowest();
+        for (auto k = lambda.Size() - n_active; k != lambda.Size(); ++k) {
+          lam_min = std::min(lam_min, lambda(k));
+          lam_max = std::max(lam_max, lambda(k));
+        }
+        if (lam_min < lambda_tolerance) {
+          mfem_mgis::getErrorStream()
+              << "the contact pressure must be non negative (lambda = "
+              << lam_min << ")\n";
+          success = false;
+        }
+        if (lam_max <= 1e-8) {
+          mfem_mgis::getErrorStream()
+              << "the contact pressure must be positive (lambda = " << lam_max
+              << ")\n";
+          success = false;
+        }
+      }
+    }
+  }
+  {
+    // === fourth load case: time dependent admissible maximal normal
+    // displacement === the admissible gap grows linearly with time, hence the
+    // right-hand side of the active rows is refreshed at the beginning of each
+    // time step. The Poisson effect driven by the pressure imposed on the top
+    // boundary always exceeds the gap, hence the constraint is active from the
+    // first step and the normal displacement on the right boundary is equal to
+    // the gap
+    constexpr const auto gap_rate = p_final / 32.0;
+    auto problem =
+        mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+            ctx,
+            mfem_mgis::Parameters{
+                {"MeshFileName", parameters.mesh_file},
+                {"FiniteElementFamily", "H1"},
+                {"FiniteElementOrder", parameters.order},
+                {"UnknownsSize", dim},
+                {"NumberOfUniformRefinements", 0},  // faster for testing
+                {"Hypothesis", "PlaneStrain"},
+                {"NonLinearSolver",
+                 mfem_mgis::Parameters{
+                     {"ConstrainedNewton", mfem_mgis::Parameters{}}}},
+                {"Parallel", bool(parameters.parallel)}}) |
+        or_die;
+    addMaterial(ctx, problem, parameters) | or_die;
+    problem.addBoundaryCondition(
+        ctx, make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
+                 ctx, problem.getFiniteElementDiscretization(), 4,
+                 [p_final](const mfem_mgis::real t) noexcept {
+                   return p_final * t;
+                 }) |
+                 or_die) |
+        or_die;
+    problem.addConstraint(
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
+        or_die;
+    auto fracture_surface =
+        mfem_mgis::make_unique<mfem_mgis::FractureSurfaceConstraint>(
+            ctx, problem.getFiniteElementDiscretization(),
+            std::vector<mfem_mgis::size_type>{3}) |
+        or_die;
+    fracture_surface->addGap(
+        [](const mfem_mgis::real, const mfem_mgis::real,
+           const mfem_mgis::real t) noexcept { return gap_rate * t; });
+    auto* fs_ptr = fracture_surface.get();
+    problem.addConstraint(ctx, std::move(fracture_surface)) | or_die;
+    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
+                                           parameters);
+    problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                      {"RelativeTolerance", 1e-10},
+                                      {"AbsoluteTolerance", 1e-14},
+                                      {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+    auto fed = problem.getFiniteElementDiscretization();
+    const bool sequential = parameters.parallel == 0;
+    const auto* mesh = sequential ? &fed.getMesh<false>() : nullptr;
+    const auto nvs = sequential ? mesh->GetNV() : 0;
+    // time loop
+    auto t = 0.0;
+    const auto dt = 1.0 / nbsteps;
+    for (mfem_mgis::size_type i = 0; i != nbsteps; ++i) {
+      auto r = problem.solve(ctx, t, dt);
+      if (!r) {
+        mfem_mgis::getErrorStream()
+            << "Non convergence of the nonlinear algorithm\n"
+            << ctx.getErrorMessage() << "\n";
+        return EXIT_FAILURE;
+      }
+      problem.update(ctx) | or_die;
+      t += dt;
+      const auto& u = problem.getUnknowns(mfem_mgis::ets);
+      if (sequential && u.Size() != 2 * nvs) {
+        mfem_mgis::getErrorStream()
+            << "the test requires a finite element order of 1\n";
+        return EXIT_FAILURE;
+      }
+      const auto p = p_final * t;
+      const auto gap = gap_rate * t;
+      mfem_mgis::real err = 0.0;
+      mfem_mgis::real ref_norm = 0.0;
+      if (sequential) {
+        for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
+          const auto* vertex = mesh->GetVertex(node);
+          const auto x = vertex[0];
+          const auto y = vertex[1];
+          // analytical solution for lambda = mu = 1: the normal displacement
+          // on the right boundary is equal to the gap, hence the horizontal
+          // strain is equal to the gap (the horizontal displacement vanishing
+          // on the left boundary) and the vertical strain is -(p + gap) / 3
+          const auto expected_x = gap * x;
+          const auto expected_y = -(p + gap) * y / 3.0;
+          const auto diff_x = u(node) - expected_x;
+          const auto diff_y = u(nvs + node) - expected_y;
+          err += diff_x * diff_x + diff_y * diff_y;
+          ref_norm += expected_x * expected_x + expected_y * expected_y;
+        }
+        err = std::sqrt(err);
+        ref_norm = std::sqrt(ref_norm);
+      }
+      mfem::Vector lambda;
+      if (!problem.getConstraintMultipliers(ctx, lambda)) {
+        mfem_mgis::getErrorStream()
+            << "cannot recover the Lagrange multipliers\n"
+            << ctx.getErrorMessage() << "\n";
+        return EXIT_FAILURE;
+      }
+      const auto n_active = fs_ptr->getConstraintMatrix().Height();
+      const auto n_candidates =
+          fs_ptr->getCandidateConstraintMatrix()->Height();
+      mfem_mgis::getOutputStream()
+          << "evolving gap case, step " << i + 1 << ": p = " << p
+          << ", gap = " << gap << ", L2 error on the displacement: " << err
+          << " (analytical norm: " << ref_norm << "), active rows: " << n_active
+          << '\n';
+      if (sequential && err > 1e-8 * ref_norm + 1e-14) {
+        success = false;
+      }
+      if (sequential && n_active != n_candidates) {
+        mfem_mgis::getErrorStream()
+            << "the fracture surface constraint should be active\n";
+        success = false;
+      }
+      if (n_active != 0) {
+        // NOTE: in parallel computations, a process may own no constrained
+        // degree of freedom, hence no multiplier to check
+        auto lam_min = std::numeric_limits<mfem_mgis::real>::max();
+        auto lam_max = std::numeric_limits<mfem_mgis::real>::lowest();
+        for (auto k = lambda.Size() - n_active; k != lambda.Size(); ++k) {
+          lam_min = std::min(lam_min, lambda(k));
+          lam_max = std::max(lam_max, lambda(k));
+        }
         if (lam_min < lambda_tolerance) {
           mfem_mgis::getErrorStream()
               << "the contact pressure must be non negative (lambda = "
