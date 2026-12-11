@@ -1173,6 +1173,32 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST HybridConstraintStrategyTest
                PROPERTY DEPENDS BehaviourTest)
 
+  # BoundaryConditionDisjointnessTest executable: checks the guard ensuring
+  # that a degree of freedom is handled by at most one essential boundary
+  # condition or by one multi-point constraint
+  add_test_executable(BoundaryConditionDisjointnessTest)
+  set(BoundaryConditionDisjointnessTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/rectangle.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME BoundaryConditionDisjointnessTest
+           COMMAND ./BoundaryConditionDisjointnessTest
+                   ${BoundaryConditionDisjointnessTestParameters} "--parallel"
+                   "0" "--linearsolver" "2")
+  set_property(TEST BoundaryConditionDisjointnessTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME BoundaryConditionDisjointnessTestP
+             COMMAND mpirun -n 2 ./BoundaryConditionDisjointnessTest
+                     ${BoundaryConditionDisjointnessTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST BoundaryConditionDisjointnessTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
 endif(MFEM_MGIS_HAVE_TFEL)
 
 # Install the example 1, based on UniaxialTensileTest

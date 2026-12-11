@@ -1,0 +1,265 @@
+/*!
+ * \file   tests/BoundaryConditionDisjointnessTest.cxx
+ * \brief  Test of the guard ensuring that a degree of freedom is handled by
+ * at most one essential boundary condition or by one multi-point constraint.
+ *
+ * A degree of freedom handled by an essential boundary condition cannot be
+ * slaved by a multi-point constraint, the elimination strategy used by the
+ * ConstrainedNewtonSolver nonlinear solver requiring that the blocks of
+ * constraints do not share degrees of freedom. The guard is checked when a
+ * boundary condition or a constraint is added to the problem:
+ *
+ * - a multi-point constraint is rejected when it handles degrees of freedom
+ *   already handled by an essential boundary condition or by another
+ *   multi-point constraint;
+ * - an essential boundary condition is rejected when it handles degrees of
+ *   freedom already handled by another essential boundary condition or by a
+ *   multi-point constraint;
+ *
+ * the check being done degree of freedom by degree of freedom, two essential
+ * boundary conditions prescribing different components of the same boundary
+ * are accepted, as well as two multi-point constraints on adjacent boundaries
+ * sharing a corner node, these constraints handling different degrees of
+ * freedom at this node.
+ * \author Thomas Helfer
+ * \date   11/12/2026
+ */
+
+#include <cstdlib>
+#include <iostream>
+#include <memory>
+#include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/Profiler.hxx"
+#include "MFEMMGIS/Parameters.hxx"
+#include "MFEMMGIS/Material.hxx"
+#include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
+#include "UnitTestingUtilities.hxx"
+
+namespace {
+
+  /*!
+   * \brief add the linear elastic material (lambda = mu = 1) to the problem
+   * \param[in, out] ctx: execution context
+   * \param[in] problem: non linear evolution problem
+   * \param[in] parameters: test parameters
+   * \return true on success
+   */
+  bool addMaterial(mgis::Context& ctx,
+                   mfem_mgis::NonLinearEvolutionProblem& problem,
+                   const mfem_mgis::unit_tests::TestParameters& parameters) {
+    auto or_die = ctx.getFatalFailureHandler();
+    problem.addBehaviourIntegrator(ctx, "Mechanics", 1, parameters.library,
+                                   parameters.behaviour) |
+        or_die;
+    auto& m1 = problem.getMaterial(ctx, 1, 0) | or_die;
+    mgis::behaviour::setMaterialProperty(ctx, m1.s0, "FirstLameCoefficient",
+                                         1.0) |
+        or_die;
+    mgis::behaviour::setMaterialProperty(ctx, m1.s0, "ShearModulus",
+                                         1.0) |
+        or_die;
+    mgis::behaviour::setMaterialProperty(ctx, m1.s1, "FirstLameCoefficient",
+                                         1.0) |
+        or_die;
+    mgis::behaviour::setMaterialProperty(ctx, m1.s1, "ShearModulus",
+                                         1.0) |
+        or_die;
+    mgis::behaviour::setExternalStateVariable(ctx, m1.s0, "Temperature",
+                                              293.15) |
+        or_die;
+    mgis::behaviour::setExternalStateVariable(ctx, m1.s1, "Temperature",
+                                              293.15) |
+        or_die;
+    return true;
+  }  // end of addMaterial
+
+  /*!
+   * \brief build a nonlinear evolution problem on the mesh selected by the
+   * test parameters
+   * \param[in, out] ctx: execution context
+   * \param[in] parameters: test parameters
+   * \return the problem, invalid on failure
+   */
+  std::optional<mfem_mgis::NonLinearEvolutionProblem> buildProblem(
+      mgis::Context& ctx,
+      const mfem_mgis::unit_tests::TestParameters& parameters) {
+    auto or_die = ctx.getFatalFailureHandler();
+    constexpr const auto dim = mfem_mgis::size_type{2};
+    return mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+        ctx,
+        mfem_mgis::Parameters{
+            {"MeshFileName", parameters.mesh_file},
+            {"FiniteElementFamily", "H1"},
+            {"FiniteElementOrder", parameters.order},
+            {"UnknownsSize", dim},
+            {"NumberOfUniformRefinements", 0},  // faster for testing
+            {"Hypothesis", "PlaneStrain"},
+            {"NonLinearSolver",
+             mfem_mgis::Parameters{
+                 {parameters.nonlinear_solver,
+                  mfem_mgis::Parameters{}}}},
+            {"Parallel", bool(parameters.parallel)}}) |
+        or_die;
+  }  // end of buildProblem
+
+  /*!
+   * \brief add an essential boundary condition prescribing the component `c`
+   * of the unknowns on the boundary `bid`
+   * \param[in, out] ctx: execution context
+   * \param[in, out] problem: non linear evolution problem
+   * \param[in] fed: finite element discretization
+   * \param[in] bid: identifier of the boundary
+   * \param[in] c: component of the unknowns
+   * \return true on success
+   */
+  bool addEssentialBoundaryCondition(mgis::Context& ctx,
+                                     mfem_mgis::NonLinearEvolutionProblem&
+                                         problem,
+                                     const mfem_mgis::size_type bid,
+                                     const mfem_mgis::size_type c) {
+    return problem.addBoundaryCondition(
+        ctx, mfem_mgis::make_unique<
+                 mfem_mgis::UniformDirichletBoundaryCondition>(
+                 ctx, problem.getFiniteElementDiscretization(), bid, c));
+  }  // end of addEssentialBoundaryCondition
+
+}  // end of anonymous namespace
+
+int main(int argc, char** argv) {
+  auto ctx = mgis::Context{};
+  auto or_die = ctx.getFatalFailureHandler();
+  auto parameters = mfem_mgis::unit_tests::TestParameters{};
+  // options treatment
+  mfem_mgis::initialize(argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  auto success = true;
+  // the normal displacement is constrained on the bottom boundary (attribute
+  // 1) by a multi-point constraint, hence the y-component of the unknowns on
+  // this boundary is handled: an essential boundary condition prescribing the
+  // same component is rejected
+  {
+    auto problem = buildProblem(ctx, parameters) | or_die;
+    addMaterial(ctx, problem, parameters) | or_die;
+    if (!problem.addBoundaryCondition(
+            ctx, "ImposedNormalDisplacement",
+            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1}}})) {
+      mfem_mgis::getErrorStream()
+          << "the multi-point constraint should be accepted\n"
+          << ctx.getErrorMessage() << "\n";
+      success = false;
+    }
+    if (addEssentialBoundaryCondition(ctx, problem, 1, 1)) {
+      mfem_mgis::getErrorStream()
+          << "the essential boundary condition should be rejected\n";
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "the essential boundary condition sharing degrees of freedom "
+             "with a multi-point constraint is rejected: "
+          << ctx.getErrorMessage() << "\n";
+    }
+  }
+  // the essential boundary condition is added first, and the multi-point
+  // constraint sharing degrees of freedom with it is rejected
+  {
+    auto problem = buildProblem(ctx, parameters) | or_die;
+    addMaterial(ctx, problem, parameters) | or_die;
+    if (!addEssentialBoundaryCondition(ctx, problem, 1, 1)) {
+      mfem_mgis::getErrorStream()
+          << "the essential boundary condition should be accepted\n"
+          << ctx.getErrorMessage() << "\n";
+      success = false;
+    }
+    if (problem.addBoundaryCondition(
+            ctx, "ImposedNormalDisplacement",
+            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1}}})) {
+      mfem_mgis::getErrorStream()
+          << "the multi-point constraint should be rejected\n";
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "the multi-point constraint sharing degrees of freedom with an "
+             "essential boundary condition is rejected: "
+          << ctx.getErrorMessage() << "\n";
+    }
+  }
+  // two essential boundary conditions sharing degrees of freedom are
+  // rejected, two essential boundary conditions prescribing different
+  // components of the same boundary are accepted
+  {
+    auto problem = buildProblem(ctx, parameters) | or_die;
+    addMaterial(ctx, problem, parameters) | or_die;
+    if (!addEssentialBoundaryCondition(ctx, problem, 1, 0)) {
+      mfem_mgis::getErrorStream()
+          << "the first essential boundary condition should be accepted\n"
+          << ctx.getErrorMessage() << "\n";
+      success = false;
+    }
+    if (addEssentialBoundaryCondition(ctx, problem, 1, 0)) {
+      mfem_mgis::getErrorStream()
+          << "the second essential boundary condition should be rejected\n";
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "the essential boundary condition sharing degrees of freedom "
+             "with another essential boundary condition is rejected: "
+          << ctx.getErrorMessage() << "\n";
+    }
+    if (!addEssentialBoundaryCondition(ctx, problem, 1, 1)) {
+      mfem_mgis::getErrorStream()
+          << "the essential boundary condition prescribing another component "
+             "should be accepted\n"
+          << ctx.getErrorMessage() << "\n";
+      success = false;
+    }
+  }
+  // two multi-point constraints on adjacent boundaries sharing a corner node
+  // are accepted, these constraints handling different degrees of freedom at
+  // this node, and the problem is well posed
+  {
+    auto problem = buildProblem(ctx, parameters) | or_die;
+    addMaterial(ctx, problem, parameters) | or_die;
+    if (!problem.addBoundaryCondition(
+            ctx, "ImposedNormalDisplacement",
+            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1}}})) {
+      mfem_mgis::getErrorStream()
+          << "the multi-point constraint on the bottom boundary should be "
+             "accepted\n"
+          << ctx.getErrorMessage() << "\n";
+      success = false;
+    }
+    if (!problem.addBoundaryCondition(
+            ctx, "ImposedNormalDisplacement",
+            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{2}}})) {
+      mfem_mgis::getErrorStream()
+          << "the multi-point constraint on the right boundary should be "
+             "accepted\n"
+          << ctx.getErrorMessage() << "\n";
+      success = false;
+    }
+    // the problem is solved to check that the accepted set of constraints is
+    // well posed
+    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
+                                           parameters);
+    problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                      {"RelativeTolerance", 1e-10},
+                                      {"AbsoluteTolerance", 1e-14},
+                                      {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+    auto r = problem.solve(ctx, 0.0, 1.0);
+    if (!r) {
+      mfem_mgis::getErrorStream()
+          << "Non convergence of the nonlinear algorithm\n"
+          << ctx.getErrorMessage() << "\n";
+      success = false;
+    }
+  }
+  if (!success) {
+    mfem_mgis::getErrorStream() << "test failed\n";
+    mfem_mgis::finalize();
+    return EXIT_FAILURE;
+  }
+  mfem_mgis::finalize();
+  return EXIT_SUCCESS;
+}  // end of main
