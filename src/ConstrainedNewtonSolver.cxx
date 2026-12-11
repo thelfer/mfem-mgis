@@ -414,6 +414,7 @@ namespace mfem_mgis {
   mfem::Operator& ConstrainedNewtonSolver::getJacobian(
       const mfem::Vector& u) const {
     auto& J = this->oper->GetGradient(u);
+#ifdef MFEM_USE_MPI
     if (this->is_parallel_computation) {
       auto* Jh = dynamic_cast<mfem::HypreParMatrix*>(&J);
       MFEM_VERIFY(Jh != nullptr,
@@ -436,6 +437,7 @@ namespace mfem_mgis {
       this->reduced_jacobian_parallel.reset(Jred);
       return *this->reduced_jacobian_parallel;
     }
+#endif /* MFEM_USE_MPI */
     auto* Jsp = dynamic_cast<mfem::SparseMatrix*>(&J);
     MFEM_VERIFY(Jsp != nullptr,
                 "ConstrainedNewtonSolver::getJacobian: the jacobian of the "

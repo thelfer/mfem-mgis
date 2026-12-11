@@ -207,8 +207,10 @@ namespace mfem_mgis {
     mutable std::unique_ptr<mfem::SparseMatrix> lifting_map_transpose;
     //! \brief reduced jacobian, `T^T J T`, sequential computations
     mutable std::unique_ptr<mfem::SparseMatrix> reduced_jacobian;
+#ifdef MFEM_USE_MPI
     //! \brief reduced jacobian, `P^T J P`, parallel computations
     mutable std::unique_ptr<mfem::HypreParMatrix> reduced_jacobian_parallel;
+#endif /* MFEM_USE_MPI */
     //! \brief work vector, sized as the number of primary degrees of freedom
     //! in sequential computations and as the local vector size in parallel
     //! computations
