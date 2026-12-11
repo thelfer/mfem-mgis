@@ -20,7 +20,6 @@
 #include "MFEMMGIS/AbstractDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/AbstractConstraint.hxx"
 #include "MFEMMGIS/NonLinearSolvers/ConstrainedNewtonSolver.hxx"
-#include "MFEMMGIS/NonLinearSolvers/LagrangeMultiplierConstrainedNewtonSolver.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/MultiMaterialNonLinearIntegrator.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
@@ -398,17 +397,12 @@ namespace mfem_mgis {
           "getConstraintMultipliers: multi-point constraints are not "
           "supported when PETSc is used");
     }
-    if (auto* lm = dynamic_cast<LagrangeMultiplierConstrainedNewtonSolver*>(
-            this->solver.get())) {
-      return lm->getLagrangeMultipliers(ctx, lambda);
-    }
     auto* cns = dynamic_cast<ConstrainedNewtonSolver*>(this->solver.get());
     if (cns == nullptr) {
       return ctx.registerErrorMessage(
           "getConstraintMultipliers: the Lagrange multipliers of the "
           "multi-point constraints are only available when the constraints "
-          "are enforced by the ConstrainedNewtonSolver or "
-          "LagrangeMultiplierConstrainedNewtonSolver nonlinear solver");
+          "are enforced by the ConstrainedNewtonSolver nonlinear solver");
     }
     return cns->getLagrangeMultipliers(ctx, lambda);
   }  // end of getConstraintMultipliers
@@ -430,18 +424,12 @@ namespace mfem_mgis {
     this->setTimeIncrement(dt);
     const auto success = [this, &ctx, t, dt] {
       // multi-point constraints are enforced only by the
-      // ConstrainedNewtonSolver and LagrangeMultiplierConstrainedNewtonSolver
-      // nonlinear solvers
-      const auto is_constraint_aware =
-          dynamic_cast<ConstrainedNewtonSolver*>(this->solver.get()) !=
-              nullptr ||
-          dynamic_cast<LagrangeMultiplierConstrainedNewtonSolver*>(
-              this->solver.get()) != nullptr;
-      if (!this->constraints.empty() && !is_constraint_aware) {
+      // ConstrainedNewtonSolver nonlinear solver
+      if (!this->constraints.empty() && dynamic_cast<ConstrainedNewtonSolver*>(
+                                            this->solver.get()) == nullptr) {
         std::ignore = ctx.registerErrorMessage(
             "setup: multi-point constraints are enforced only by the "
-            "ConstrainedNewtonSolver and "
-            "LagrangeMultiplierConstrainedNewtonSolver nonlinear solvers");
+            "ConstrainedNewtonSolver nonlinear solver");
         return false;
       }
       if (this->initialization_phase) {
