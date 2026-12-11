@@ -617,7 +617,14 @@ namespace mfem_mgis {
         return output;
       }
       if (!usePETSc()) {
-        if (!this->solver->setGlobalResidualReferenceNorm(ctx, *onorm)) {
+        // the residual norm of the prediction can vanish, e.g. for a problem
+        // without external load whose state at the beginning of the time step
+        // is in equilibrium, as a problem loaded only by multi-point
+        // constraints, which the unconstrained linearized predictor ignores:
+        // the reference norm is then left unset and the default L2 criterion
+        // uses the residual evaluated at the first iteration
+        if ((*onorm > real{}) &&
+            !this->solver->setGlobalResidualReferenceNorm(ctx, *onorm)) {
           output.status = false;
           return output;
         }

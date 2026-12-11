@@ -1225,6 +1225,36 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST NewtonSolverFacadeTestP PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # PredictionWithConstraintsTest executable: checks that the prediction
+  # works in the presence of multi-point constraints: the predicted state
+  # violates the constraints and is projected back onto the feasible set,
+  # and the residual reference norm vanishes in a problem loaded only by
+  # multi-point constraints. In parallel computations, the per-node
+  # comparison is skipped and the test only checks that the resolutions
+  # converge
+  add_test_executable(PredictionWithConstraintsTest)
+  set(PredictionWithConstraintsTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/rectangle.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME PredictionWithConstraintsTest
+           COMMAND ./PredictionWithConstraintsTest
+                   ${PredictionWithConstraintsTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST PredictionWithConstraintsTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME PredictionWithConstraintsTestP
+             COMMAND mpirun -n 2 ./PredictionWithConstraintsTest
+                     ${PredictionWithConstraintsTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST PredictionWithConstraintsTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
 endif(MFEM_MGIS_HAVE_TFEL)
 
 # Install the example 1, based on UniaxialTensileTest
