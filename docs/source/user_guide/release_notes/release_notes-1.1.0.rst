@@ -143,6 +143,12 @@ Highlights
   not implemented yet are accepted by the parameter parsing but rejected
   by the enforcement machinery with a meaningful error message.
 
+- The rows of the multiplier matrix of the coupled KKT system are
+  equilibrated internally (each row divided by its norm, the multipliers
+  divided by the stored norms when they are returned), so that the
+  coupled system is better conditioned when the row norms vary over the
+  mesh; no scaling parameter is exposed (see Issue 545).
+
 Known incompatibilites
 ======================
 

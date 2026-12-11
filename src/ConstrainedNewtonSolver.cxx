@@ -476,7 +476,11 @@ namespace mfem_mgis {
         }
         const auto h = constraints[ci]->getConstraintMatrix().Height();
         for (int r = 0; r != h; ++r) {
-          lambda[offsets[ci] + r] = this->enforcement.multipliers[moff + r];
+          // the multipliers are conjugate to the equilibrated rows: divide
+          // them by the stored norms so that they keep their physical units
+          lambda[offsets[ci] + r] =
+              this->enforcement.multipliers[moff + r] /
+              this->enforcement.multiplier_row_scales[moff + r];
         }
         moff += h;
       }
