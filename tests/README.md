@@ -91,6 +91,17 @@ Multi-point constraints
   rows is refreshed at the beginning of each time step. In all cases the
   Lagrange multipliers associated with the active rows are the positive
   contact pressures.
+- `RigidBodyUnilateralContactTest`: this test checks the unilateral
+  contact of the top boundary of a unit square in the hypothesis of
+  plane strain on a flat rigid punch described by the implicit surface
+  `f(x, y, t) = 1 + g0 - v t - y`, descending with a constant speed. The
+  normal displacement is constrained on the left and bottom boundaries.
+  Before the contact the constraint is inactive and the solution vanishes;
+  once the punch has reached the top boundary the contact is active, the
+  normal displacement on the top boundary is equal to the gap and the
+  recovered Lagrange multipliers are the positive contact pressures. The
+  solution is compared with the analytical solutions of the associated
+  linear elasticity problems.
 
 Heat transfer
 =============
