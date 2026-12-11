@@ -237,6 +237,20 @@ compensated by the constraint equation and improves the conditioning of
 the system, which is otherwise symmetric indefinite: the linear solver
 must be able to handle indefinite systems.
 
+The rows of the multiplier matrix are equilibrated internally: each row
+is divided by its norm and the norms are stored
+(:cxx:`ConstraintEnforcement::multiplier_row_scales`), so that the
+coupled system is better conditioned when the norms of the rows vary
+over the mesh, which is the case for the weak-form row weightings of the
+contact and normal-displacement constraints on refined or anisotropic
+meshes. The multipliers of the coupled system are conjugate to the
+equilibrated rows: they are stored and updated in the equilibrated
+convention and divided by the stored norms when the multipliers are
+returned by :cxx:`AbstractNonLinearEvolutionProblem::getConstraintMultipliers`,
+so that they keep their physical units, the contact pressures. No
+scaling parameter is exposed, the equilibration being an internal
+numerical choice, see issue #545.
+
 The Lagrange multipliers are first-class unknowns: they are stored in
 the enforcement (:cxx:`ConstraintEnforcement::multipliers`), preserved
 across rebuilds, and warm started by the prediction. The multipliers

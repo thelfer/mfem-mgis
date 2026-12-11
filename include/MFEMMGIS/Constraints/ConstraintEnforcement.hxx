@@ -65,7 +65,11 @@ namespace mfem_mgis {
    * ```
    *
    * where `B = M T`, `r` is the residual of the problem and `d~` the lifted
-   * right-hand side of the multiplier constraints.
+   * right-hand side of the multiplier constraints. The rows of the
+   * multiplier matrix are equilibrated in `build`: each row is divided by
+   * its norm, the multipliers of the equilibrated rows are conjugate to the
+   * coupled system and divided by the stored norms when the multipliers are
+   * returned, see `multiplier_row_scales`.
    *
    * \warning the constrained degrees of freedom must not be handled by
    * Dirichlet boundary conditions, as checked by the guards of
@@ -135,8 +139,16 @@ namespace mfem_mgis {
     //! \brief constraints, in the order in which they were added
     std::vector<const AbstractConstraint*> constraints_order;
     //! \brief Lagrange multipliers associated with the rows of
-    //! `multiplier_matrix`, which can be warm started
+    //! `multiplier_matrix`, which can be warm started. The multipliers are
+    //! conjugate to the equilibrated rows, see `multiplier_row_scales`
     mfem::Vector multipliers;
+    //! \brief norms of the rows of `multiplier_matrix` before equilibration:
+    //! each row of `multiplier_matrix` is divided by its norm in `build` so
+    //! that the coupled KKT system is better conditioned when the norms of
+    //! the rows vary over the mesh; the multipliers returned by
+    //! `ConstrainedNewtonSolver::getLagrangeMultipliers` are divided by these
+    //! norms so that they keep their physical units
+    mfem::Vector multiplier_row_scales;
 
     /*!
      * \brief compute the particular solution `g` of `C g = rhs` and the
