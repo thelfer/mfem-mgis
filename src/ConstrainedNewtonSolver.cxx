@@ -392,6 +392,21 @@ namespace mfem_mgis {
   }  // end of buildConstraintData
 
   void ConstrainedNewtonSolver::computeParticularSolution() const noexcept {
+    // refreshing the right-hand side of the constraints enforced by Lagrange
+    // multipliers, which may have been updated since the last time step
+    {
+      auto row = 0;
+      for (const auto& c : this->problem_ptr->getConstraints()) {
+        if (c->getStrategy() != Strategy::LagrangeMultipliers) {
+          continue;
+        }
+        const auto& d = c->getConstraintRHS();
+        for (int r = 0; r != d.Size(); ++r) {
+          this->multiplier_rhs[row + r] = d[r];
+        }
+        row += d.Size();
+      }
+    }
     // computing the particular solution `g` of `C g = d`, block per block:
     // `g_s = B_s^{-1} d`
     this->particular_solution.SetSize(this->Height());
