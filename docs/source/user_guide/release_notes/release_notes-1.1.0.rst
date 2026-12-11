@@ -57,6 +57,13 @@ Highlights
   new ``addConstraint`` overload taking the name of the constraint and its
   parameters, which builds the constraint with the new ``ConstraintFactory``
   class.
+- The first unilateral constraint, ``FractureSurfaceConstraint``, has been
+  introduced (see Issue 522): the normal displacement on the selected
+  boundaries must not exceed an admissible maximal normal displacement,
+  which models a fracture surface that cannot interpenetrate. It is
+  handled by an active-set method implemented in the
+  ``ConstrainedNewtonSolver`` nonlinear solver and the Lagrange
+  multipliers associated with the active rows are the contact pressures.
 
 Known incompatibilites
 ======================
@@ -672,8 +679,34 @@ through which the :cxx:`ConstrainedNewtonSolver` nonlinear solver ties
 together, with a coarse stage, the normal displacements at the reference
 nodes of the different processes.
 
+The first unilateral constraint is :cxx:`FractureSurfaceConstraint`, the
+counterpart of :cxx:`ImposedNormalDisplacementConstraint`: the normal
+displacement on the selected boundaries must not exceed an admissible
+maximal normal displacement (see Issue 522):
+
+.. math::
+
+   h_i\,\vec{n}_i\,\cdot\,\mathbb{u}_i \leq h_i\,g_i(\vec{x}_i, t)
+
+where :math:`\vec{n}_i` is the outward unit normal at the boundary node
+:math:`i`, :math:`h_i` a local scale factor, :math:`\vec{x}_i` the
+reference position of the node and :math:`g_i` the admissible maximal
+normal displacement, a function of the coordinates of the boundary node
+and of the time whose default value is zero, set with the :cxx:`addGap`
+method. This constraint models a fracture surface that cannot
+interpenetrate: a face moving along its normal would interpenetrate the
+opposite face and is forbidden, while motion against the normal opens the
+crack and is free. It is handled by an active-set method implemented in
+the :cxx:`ConstrainedNewtonSolver` nonlinear solver: the rows of the
+active set are exposed to the solver as equalities and the Lagrange
+multipliers associated with the active rows are the contact pressures.
+The contacted boundary shall be a true boundary whose normals point
+outward.
+
 Issues fixed
 ============
+
+- Issue 522: Add the FractureSurface constraint
 
 - Issue 518: Add support for multi-point constraints
 - Issue 512: Allow to set several convergence criteria to a non linear
