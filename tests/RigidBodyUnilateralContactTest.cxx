@@ -99,7 +99,8 @@ int main(int argc, char** argv) {
     //   body modes, which makes the problem well posed
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}},
+                              {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     // - the unilateral contact with the rigid punch is prescribed on the
     //   top boundary (attribute 4). The constraint is instantiated by hand
@@ -112,6 +113,7 @@ int main(int argc, char** argv) {
             ctx, problem.getFiniteElementDiscretization(),
             std::vector<mfem_mgis::size_type>{4}) |
         or_die;
+    contact->setStrategy(mfem_mgis::unit_tests::constraintStrategy(parameters));
     contact->defineRigidBodyOuterSurface(
         [g0, v](const mfem_mgis::real, const mfem_mgis::real y,
                 const mfem_mgis::real t) noexcept {

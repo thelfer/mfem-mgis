@@ -890,8 +890,8 @@ if(MFEM_MGIS_HAVE_TFEL)
            COMMAND ./ConstrainedSlidingTest ${ConstrainedSlidingTestParameters}
                    "--reference-lambda-file"
                    "${CMAKE_CURRENT_SOURCE_DIR}/references/ConstrainedSlidingTest-lambda.ref"
-                   "--parallel" "0" "--linearsolver" "2" "--nonlinear-solver"
-                   "LagrangeMultiplierConstrainedNewton")
+                   "--parallel" "0" "--linearsolver" "2" "--nonlinear-solver" "ConstrainedNewton" "--constraint-strategy"
+                   "LagrangeMultipliers")
   set_property(TEST ConstrainedSlidingTestLM PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME ConstrainedSlidingTestP
@@ -953,8 +953,8 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "${CMAKE_CURRENT_SOURCE_DIR}/rectangle.msh" "--library"
                    "$<TARGET_FILE:BehaviourTest>" "--behaviour"
                    IsotropicLinearElasticity "--parallel" "0" "--linearsolver"
-                   "2" "--nonlinear-solver"
-                   "LagrangeMultiplierConstrainedNewton")
+                   "2" "--nonlinear-solver" "ConstrainedNewton" "--constraint-strategy"
+                   "LagrangeMultipliers")
   set_property(TEST ImposedNormalDisplacementEvolutionTestLM
                PROPERTY DEPENDS BehaviourTest)
 
@@ -1031,8 +1031,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   add_test(NAME UniformNormalDisplacementTestLM
            COMMAND ./UniformNormalDisplacementTest
                    ${UniformNormalDisplacementTestParameters} "--parallel" "0"
-                   "--linearsolver" "2" "--nonlinear-solver"
-                   "LagrangeMultiplierConstrainedNewton")
+                   "--linearsolver" "2" "--nonlinear-solver" "ConstrainedNewton" "--constraint-strategy"
+                   "LagrangeMultipliers")
   set_property(TEST UniformNormalDisplacementTestLM
                PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
@@ -1099,8 +1099,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   # on the active rows being the contact pressures.
   add_test(NAME FractureSurfaceTestLM
            COMMAND ./FractureSurfaceTest ${FractureSurfaceTestParameters}
-                   "--parallel" "0" "--linearsolver" "2" "--nonlinear-solver"
-                   "LagrangeMultiplierConstrainedNewton")
+                   "--parallel" "0" "--linearsolver" "2" "--nonlinear-solver" "ConstrainedNewton" "--constraint-strategy"
+                   "LagrangeMultipliers")
   set_property(TEST FractureSurfaceTestLM PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME FractureSurfaceTestP
@@ -1140,8 +1140,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   add_test(NAME RigidBodyUnilateralContactTestLM
            COMMAND ./RigidBodyUnilateralContactTest
                    ${RigidBodyUnilateralContactTestParameters} "--parallel" "0"
-                   "--linearsolver" "2" "--nonlinear-solver"
-                   "LagrangeMultiplierConstrainedNewton")
+                   "--linearsolver" "2" "--nonlinear-solver" "ConstrainedNewton" "--constraint-strategy"
+                   "LagrangeMultipliers")
   set_property(TEST RigidBodyUnilateralContactTestLM
                PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
@@ -1152,6 +1152,26 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST RigidBodyUnilateralContactTestP
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
+
+  # HybridConstraintStrategyTest executable: checks the mixed enforcement
+  # strategies of the multi-point constraints in the
+  # ConstrainedNewtonSolver nonlinear solver: the constraints whose strategy
+  # is Elimination are enforced by elimination and the constraints whose
+  # strategy is LagrangeMultipliers are enforced by Lagrange multipliers, in
+  # a single Newton solve. The solutions are compared with the analytical
+  # solutions of the associated linear elasticity problems and the contact
+  # pressures of the active fracture surface case are recovered. Only
+  # sequential computations are supported, as constraints enforced by
+  # Lagrange multipliers are sequential-only.
+  add_test_executable(HybridConstraintStrategyTest)
+  add_test(NAME HybridConstraintStrategyTest
+           COMMAND ./HybridConstraintStrategyTest "--mesh"
+                   "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh" "--library"
+                   "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+                   IsotropicLinearElasticity "--parallel" "0" "--linearsolver"
+                   "2")
+  set_property(TEST HybridConstraintStrategyTest
+               PROPERTY DEPENDS BehaviourTest)
 
 endif(MFEM_MGIS_HAVE_TFEL)
 
