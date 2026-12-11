@@ -260,7 +260,7 @@ int main(int argc, char** argv) {
       // sequential one, hence the comparison with the linear reference
       // solution is skipped and the test only checks that the full load
       // resolution converges and that the constraints are satisfied
-      auto ofull = run(ctx, parameters, full_load, nbsteps, check_constraint);
+      auto ofull = run(ctx, parameters, full_load, nbsteps, *check_constraint);
       if (!ofull) {
         mfem_mgis::getErrorStream() << "a resolution failed\n"
                                     << ctx.getErrorMessage() << "\n";
@@ -291,7 +291,7 @@ int main(int argc, char** argv) {
         // exported to Paraview so that the deformed configuration can be
         // inspected
         auto ofull =
-            run(ctx, parameters, full_load, nbsteps, check_constraint, true);
+            run(ctx, parameters, full_load, nbsteps, *check_constraint, true);
         // second and third runs: reduced loads, used to check that the non
         // linear solution converges towards the linear reference solution as
         // the load goes to zero. The relative difference between the non
@@ -300,9 +300,9 @@ int main(int argc, char** argv) {
         constexpr const auto scale1 = mfem_mgis::real(1e-2);
         constexpr const auto scale2 = mfem_mgis::real(1e-3);
         auto orun1 =
-            run(ctx, parameters, full_load * scale1, nbsteps, check_constraint);
+            run(ctx, parameters, full_load * scale1, nbsteps, *check_constraint);
         auto orun2 =
-            run(ctx, parameters, full_load * scale2, nbsteps, check_constraint);
+            run(ctx, parameters, full_load * scale2, nbsteps, *check_constraint);
         if (!ofull || !orun1 || !orun2) {
           mfem_mgis::getErrorStream() << "a resolution failed\n"
                                       << ctx.getErrorMessage() << "\n";
