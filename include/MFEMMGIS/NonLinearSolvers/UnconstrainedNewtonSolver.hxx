@@ -49,6 +49,13 @@ namespace mfem_mgis {
     UnconstrainedNewtonSolver(NonLinearEvolutionProblemImplementation<false>& p);
     //! \brief destructor
     ~UnconstrainedNewtonSolver() override;
+
+   public:
+    // the protected convergence-criterion hooks of the base class are exposed
+    // as public, so that the NewtonSolver facade can forward the calls made
+    // by the problem to the inner solver
+    using NewtonSolverBase::processAdditionalConvergenceCriterionAfterPrediction;
+    using NewtonSolverBase::processAdditionalConvergenceCriterionPrepareStep;
   };  // end of struct UnconstrainedNewtonSolver
 
 }  // end of namespace mfem_mgis

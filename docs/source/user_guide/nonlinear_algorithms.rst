@@ -141,7 +141,21 @@ The following operators are available:
 Newton algorithm
 ================
 
-The default nonlinear solver is the Newton's algorithm.
+The default nonlinear solver is the Newton's algorithm. It is selected
+through the ``Newton`` name of the nonlinear solver factory, which maps
+to the :cxx:`NewtonSolver` facade: this facade internally instantiates,
+depending on the problem, :cxx:`UnconstrainedNewtonSolver`, for the
+problems without multi-point constraints, and
+:cxx:`ConstrainedNewtonSolver`, for the problems with multi-point
+constraints; the multi-point constraints can therefore be added after
+the solver is selected, see `Newton algorithm with multi-point
+constraints`_. The inner solvers are also available directly, through
+the ``UnconstrainedNewton`` and ``ConstrainedNewton`` names. Both solvers
+inherit from :cxx:`NewtonSolverBase`, which holds the Newton iteration
+loop, itself inheriting from the algorithm-neutral
+:cxx:`NonLinearSolverBase`, so that the future solvers which do not
+require the jacobian of the problem, like the Broyden-type ones, inherit
+from :cxx:`NonLinearSolverBase` without inheriting the Newton loop.
 
 Let :math:`\mathbb{u}^{(n)}` be the estimate of the solution at the
 :math:`n^{\text{th}}` iteration. The Newton's algorithm determines a new
@@ -488,7 +502,10 @@ When multi-point constraints, see :ref:`mfem_mgis_multi_point_constraints`,
 are added to a nonlinear evolution problem, the constraints are enforced
 by the :cxx:`ConstrainedNewtonSolver` nonlinear solver, the unique
 constrained solver of the library, selected through the ``NonLinearSolver``
-parameter of the problem. Each constraint chooses its enforcement
+parameter of the problem or, when the ``Newton`` name of the nonlinear
+solver factory, or no name at all, is used, by the :cxx:`NewtonSolver`
+facade dispatching to it as soon as the problem has constraints, see
+`Newton algorithm`_. Each constraint chooses its enforcement
 strategy, see :cxx:`AbstractConstraint::getStrategy`: the constraints
 whose strategy is ``Elimination`` (the default) are enforced by
 elimination and the constraints whose strategy is ``LagrangeMultipliers``
