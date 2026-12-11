@@ -30,8 +30,8 @@ used to enforce the constraints, see
 
 Some multi-point constraints are unilateral, i.e. they read
 :math:`\mathbb{C}\,\mathbb{u} \leq \mathbb{d}`. They are handled by an
-active-set method implemented in the :cxx:`ConstrainedNewtonSolver`
-nonlinear solver, see `Fracture surface` and
+active-set method implemented in the constrained Newton solvers of the
+library, see `Fracture surface` and
 `Rigid body unilateral contact`.
 
 From the user point of view, multi-point constraints are boundary
@@ -49,10 +49,11 @@ are added to a nonlinear evolution problem with the
 
 Unlike Dirichlet boundary conditions, which prescribe the value of some
 degrees of freedom, multi-point constraints relate several degrees of
-freedom to each other. They are enforced by the
-:cxx:`ConstrainedNewtonSolver` nonlinear solver, see
-:ref:`mfem_mgis_nonlinear_algorithms`, and are not supported by the other
-nonlinear solvers.
+freedom to each other. They are enforced by the constrained Newton
+solvers of the library, :cxx:`ConstrainedNewtonSolver` (elimination) and
+:cxx:`LagrangeMultiplierConstrainedNewtonSolver` (Lagrange multipliers),
+see :ref:`mfem_mgis_nonlinear_algorithms`, and are not supported by the
+other nonlinear solvers.
 
 .. warning::
 
@@ -268,7 +269,7 @@ along its normal would interpenetrate the opposite face and is forbidden,
 while motion against the normal opens the crack and is free.
 
 The constraint is handled by an active-set method implemented in the
-:cxx:`ConstrainedNewtonSolver` nonlinear solver: the candidate rows (one
+constrained Newton solvers of the library: the candidate rows (one
 row per constrained node, built as in
 :cxx:`ImposedNormalDisplacementConstraint`) are stored internally, and
 the rows of the active set
@@ -434,8 +435,8 @@ is synchronized across the processes of the communicator.
 Lagrange multipliers
 --------------------
 
-When the constraints are enforced by the :cxx:`ConstrainedNewtonSolver`
-nonlinear solver, the Lagrange multipliers associated with the
+When the constraints are enforced by the constrained Newton solvers of
+the library, the Lagrange multipliers associated with the
 constraints can be recovered after a resolution with the
 :cxx:`getConstraintMultipliers` method. They represent the forces required
 to enforce the constraints, in the convention
@@ -445,9 +446,11 @@ to enforce the constraints, in the convention
    \mathbb{A}\,\mathbb{u}+\mathbb{C}^{T}\,\boldsymbol{\lambda}=\mathbb{f}
 
 where :math:`\mathbb{A}` and :math:`\mathbb{f}` are the stiffness matrix
-and the right-hand side of the problem. In parallel computations, the
+and the right-hand side of the problem. With
+:cxx:`ConstrainedNewtonSolver`, in parallel computations, the
 multipliers are stored on the processes owning the associated constraint
-rows.
+rows; :cxx:`LagrangeMultiplierConstrainedNewtonSolver`, which is limited
+to sequential computations, stores them locally.
 
 .. code-block:: c++
 
