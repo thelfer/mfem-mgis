@@ -17,6 +17,18 @@ namespace mfem_mgis {
 
   // forward declarations
   struct Context;
+  struct Parameters;
+
+  /*!
+   * \brief strategy used to enforce a multi-point constraint
+   * \see AbstractConstraint::getStrategy and `ConstrainedNewtonSolver`
+   */
+  enum class Strategy {
+    //! \brief the constraint is enforced by elimination
+    Elimination,
+    //! \brief the constraint is enforced by Lagrange multipliers
+    LagrangeMultipliers
+  };
 
   /*!
    * \brief abstract base class for multi-point constraints
@@ -132,9 +144,52 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual bool updateActiveSet(
         Context& ctx, const mfem::Vector& u) noexcept = 0;
+    /*!
+     * \brief get the strategy used to enforce the constraint
+     * \return the strategy
+     * \note the default strategy is `Strategy::Elimination`, see
+     * `ConstraintBase`. The strategy is read from the `Strategy` parameter of
+     * the parameters constructor of the constraints, see `ConstraintFactory`,
+     * and can be changed with the `setStrategy` method. The unique constrained
+     * Newton solver of the library enforces the constraints whose strategy is
+     * `Strategy::Elimination` by elimination and the constraints whose
+     * strategy is `Strategy::LagrangeMultipliers` by Lagrange multipliers.
+     */
+    [[nodiscard]] virtual Strategy getStrategy() const noexcept = 0;
+    /*!
+     * \brief set the strategy used to enforce the constraint
+     * \param[in] s: strategy
+     */
+    virtual void setStrategy(const Strategy s) noexcept = 0;
     //! \brief destructor
     virtual ~AbstractConstraint() noexcept;
   };  // end of struct AbstractConstraint
+
+  /*!
+   * \brief extract the enforcement strategy from the parameters of a
+   * constraint
+   * \param[in] throwing: dummy attribute to indicate that this function may
+   * throw an exception
+   * \param[in] params: parameters of the constraint
+   * \return the strategy, `Strategy::Elimination` if the `Strategy`
+   * parameter is absent
+   * \throws std::runtime_error if the `Strategy` parameter is present but
+   * does not read `Elimination` or `LagrangeMultipliers`
+   */
+  MFEM_MGIS_EXPORT Strategy extractStrategy(attributes::Throwing,
+                                            const Parameters& params);
+  /*!
+   * \brief extract the enforcement strategy from the parameters of a
+   * constraint
+   * \param[in, out] ctx: execution context
+   * \param[in] params: parameters of the constraint
+   * \param[out] s: the extracted strategy
+   * \return true on success, `Strategy::Elimination` being used when the
+   * `Strategy` parameter is absent
+   */
+  MFEM_MGIS_EXPORT bool extractStrategy(Context& ctx,
+                                        const Parameters& params,
+                                        Strategy& s) noexcept;
 
 }  // end of namespace mfem_mgis
 

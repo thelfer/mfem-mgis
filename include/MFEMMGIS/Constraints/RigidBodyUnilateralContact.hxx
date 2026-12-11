@@ -88,6 +88,28 @@ namespace mfem_mgis {
     RigidBodyUnilateralContact(const FiniteElementDiscretization& fed,
                                std::vector<size_type> boundary_attributes);
     /*!
+     * \brief constructor taking the parameters of the constraint
+     * \param[in] fed: finite element discretization
+     * \param[in] params: parameters of the constraint. The following
+     * parameters are accepted:
+     * - `Boundary` or `Boundaries`: identifiers or names of the boundaries
+     * on which the unilateral contact is prescribed. Integers are
+     * interpreted as boundary identifiers and strings as regular
+     * expressions selecting boundaries by names. Both parameters are
+     * mutually exclusive;
+     * - `Strategy`: enforcement strategy, `Elimination` (the default) or
+     * `LagrangeMultipliers`, see `AbstractConstraint::getStrategy`.
+     * \warning an exception is thrown if no boundary is selected or if one
+     * of the selected boundaries does not correspond to any boundary element
+     * of the mesh. The rigid body outer surface shall be defined with
+     * `defineRigidBodyOuterSurface` before the constraint is added to the
+     * problem, else a failure is registered when the constraint values are
+     * updated
+     * \see ConstraintFactory
+     */
+    RigidBodyUnilateralContact(const FiniteElementDiscretization& fed,
+                               const Parameters& params);
+    /*!
      * \brief define the outer surface of the rigid body in 2D
      * \param[in] f: function defining the outer surface of the rigid body:
      * the surface reads `f(x, y, t) = 0`
