@@ -56,6 +56,46 @@ subset of the rows of the constraint — the active set — as equalities,
 and iterates the nonlinear solves until the active set stabilizes; the
 last section of this page is devoted to them.
 
+Strategies and methods
+======================
+
+The ``Strategy`` parameter of a constraint reads either the name of the
+strategy (``Elimination`` or ``LagrangeMultipliers``) or a dictionary
+whose single key is the name of the strategy and whose value is a
+dictionary of the method parameters of the strategy, for instance
+
+.. code-block:: c++
+
+   {"Strategy", mfem_mgis::Parameters{
+                    {"Elimination",
+                     mfem_mgis::Parameters{{"Method", "SchurComplement"}}}}}
+
+The strategy is the algebra used to enforce the constraint; the method is
+the linear algebra route used within the strategy. The method is selected
+by the ``Method`` parameter of the method dictionary and defaults to the
+default method of the strategy: ``LiftingMap`` for ``Elimination`` and
+``KKT`` for ``LagrangeMultipliers``. The plain string form and the string
+form of the dictionary both select the default method.
+
+The methods of the elimination strategy are:
+
+- ``LiftingMap`` (the default): the rows of the constraint are eliminated
+  with the lifting map / the projection operator and the reduced system
+  is solved, as described below;
+- ``SchurComplement`` (not implemented yet, see issue #543): the
+  constraint block is eliminated at the linear-solve level with the Schur
+  complement formulation of MFEM.
+
+The Lagrange multipliers strategy has a single method, ``KKT``, which
+assembles the coupled KKT system described below.
+
+The methods which are not implemented yet are accepted by the parameter
+parsing — so that the parameter form can be used before the methods are
+available — but they are rejected by :cxx:`ConstraintEnforcement::build`
+with a meaningful error message. Unknown strategy names, unknown methods
+and unknown method parameters are rejected when the constraint is
+created.
+
 The constraints enforced by elimination
 =======================================
 
