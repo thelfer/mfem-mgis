@@ -8,6 +8,7 @@
 #ifndef LIB_MFEM_MGIS_CONSTRAINTBASE_HXX
 #define LIB_MFEM_MGIS_CONSTRAINTBASE_HXX
 
+#include <string>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/AbstractConstraint.hxx"
 
@@ -22,9 +23,10 @@ namespace mfem_mgis {
    * coupling, i.e. `getCoarseRow` returns `nullptr`, the constraint is not
    * unilateral, i.e. `isUnilateral` returns false,
    * `getCandidateConstraintMatrix` returns `nullptr` and `updateActiveSet`
-   * returns false, and the enforcement strategy is `Strategy::Elimination`,
-   * which can be changed with `setStrategy`. Constraints whose value depends
-   * on the time shall override `updateConstraintValue`.
+   * returns false, and the enforcement strategy is `Strategy::Elimination`
+   * with its default method, which can be changed with `setStrategy` or
+   * `setStrategySpec`. Constraints whose value depends on the time shall
+   * override `updateConstraintValue`.
    *
    * The constraint matrix, its row starts and its right-hand side remain pure
    * virtual: a concrete constraint shall provide them.
@@ -86,16 +88,55 @@ namespace mfem_mgis {
       return strategy;
     }
     /*!
+     * \brief get the method used to enforce the constraint within the
+     * strategy
+     * \return the name of the method
+     * \see StrategySpec
+     */
+    [[nodiscard]] const std::string& getStrategyMethod()
+        const noexcept override {
+      return strategy_method;
+    }
+    /*!
+     * \brief get the method parameters of the strategy
+     * \return the method parameters
+     * \see StrategySpec
+     */
+    [[nodiscard]] const Parameters& getStrategyMethodParameters()
+        const noexcept override {
+      return strategy_method_parameters;
+    }
+    /*!
      * \brief set the strategy used to enforce the constraint
      * \param[in] s: strategy
+     * \note the method is reset to the default method of the strategy; use
+     * `setStrategySpec` to set the method and its parameters
      */
-    void setStrategy(const Strategy s) noexcept override { strategy = s; }
+    void setStrategy(const Strategy s) noexcept override {
+      strategy = s;
+      strategy_method = defaultMethodOf(s);
+      strategy_method_parameters = Parameters{};
+    }
+    /*!
+     * \brief set the enforcement strategy and method of the constraint
+     * \param[in] spec: strategy specification
+     * \see StrategySpec
+     */
+    void setStrategySpec(const StrategySpec& spec) noexcept override {
+      strategy = spec.strategy;
+      strategy_method = spec.method;
+      strategy_method_parameters = spec.method_parameters;
+    }
     //! \brief destructor
     ~ConstraintBase() override;
 
    protected:
     //! \brief strategy used to enforce the constraint
     Strategy strategy = Strategy::Elimination;
+    //! \brief method used within the strategy
+    std::string strategy_method = defaultMethodOf(Strategy::Elimination);
+    //! \brief method parameters of the strategy
+    Parameters strategy_method_parameters;
   };  // end of struct ConstraintBase
 
 }  // end of namespace mfem_mgis

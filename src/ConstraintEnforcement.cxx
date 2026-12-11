@@ -33,6 +33,18 @@ namespace mfem_mgis {
           "ConstraintEnforcement::build: no multi-point constraint "
           "has been added to the problem");
     }
+    // methods other than the default method of the strategy are not
+    // implemented yet, see issue #543
+    for (const auto& c : constraints) {
+      if (c->getStrategyMethod() != defaultMethodOf(c->getStrategy())) {
+        return error("ConstraintEnforcement::build: the method '" +
+                     c->getStrategyMethod() + "' of the strategy '" +
+                     (c->getStrategy() == Strategy::Elimination
+                          ? "Elimination"
+                          : "LagrangeMultipliers") +
+                     "' is not implemented yet, see issue #543");
+      }
+    }
     this->parallel = par;
 #ifdef MFEM_USE_MPI
     this->N = par ? fed.getFiniteElementSpace<true>().GetTrueVSize()

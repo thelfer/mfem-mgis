@@ -11,7 +11,9 @@
 #include <mfem/linalg/sparsemat.hpp>
 #include <mfem/linalg/vector.hpp>
 #include <mfem/general/array.hpp>
+#include <string>
 #include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/Parameters.hxx"
 
 namespace mfem_mgis {
 
@@ -29,6 +31,41 @@ namespace mfem_mgis {
     //! \brief the constraint is enforced by Lagrange multipliers
     LagrangeMultipliers
   };
+
+  //! \brief name of the default method of the elimination strategy
+  constexpr const auto elimination_default_method = "LiftingMap";
+  //! \brief name of the method of the Lagrange multipliers strategy
+  constexpr const auto lagrange_multipliers_method = "KKT";
+  //! \brief name of the Schur complement method of the elimination strategy
+  constexpr const auto elimination_schur_complement_method = "SchurComplement";
+
+  /*!
+   * \brief enforcement strategy and method of a multi-point constraint
+   *
+   * The strategy is the algebra used to enforce the constraint, see
+   * Strategy; the method is the linear algebra route used within the
+   * strategy. The method is selected by the `Method` parameter of the
+   * method dictionary, see `extractStrategySpec`; the default method of a
+   * strategy is used when the `Strategy` parameter is a plain string or
+   * when the method dictionary does not contain the `Method` parameter.
+   * \see extractStrategySpec
+   */
+  struct MFEM_MGIS_EXPORT StrategySpec {
+    //! \brief strategy used to enforce the constraint
+    Strategy strategy;
+    //! \brief method used within the strategy
+    std::string method;
+    //! \brief method parameters, including the `Method` parameter when present
+    Parameters method_parameters;
+  };
+
+  /*!
+   * \brief name of the default method of the given strategy
+   * \param[in] s: strategy
+   * \return the name of the default method
+   */
+  MFEM_MGIS_EXPORT const std::string& defaultMethodOf(
+      const Strategy s) noexcept;
 
   /*!
    * \brief abstract base class for multi-point constraints
@@ -157,10 +194,36 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual Strategy getStrategy() const noexcept = 0;
     /*!
+     * \brief get the method used to enforce the constraint within the
+     * strategy
+     * \return the name of the method, the default method of the strategy
+     * when the `Strategy` parameter is a plain string or when the method
+     * dictionary does not contain the `Method` parameter
+     * \see StrategySpec
+     */
+    [[nodiscard]] virtual const std::string& getStrategyMethod()
+        const noexcept = 0;
+    /*!
+     * \brief get the method parameters of the strategy
+     * \return the method parameters, empty when the `Strategy` parameter is
+     * a plain string
+     * \see StrategySpec
+     */
+    [[nodiscard]] virtual const Parameters& getStrategyMethodParameters()
+        const noexcept = 0;
+    /*!
      * \brief set the strategy used to enforce the constraint
      * \param[in] s: strategy
+     * \note the method is reset to the default method of the strategy; use
+     * `setStrategySpec` to set the method and its parameters
      */
     virtual void setStrategy(const Strategy s) noexcept = 0;
+    /*!
+     * \brief set the enforcement strategy and method of the constraint
+     * \param[in] spec: strategy specification
+     * \see StrategySpec
+     */
+    virtual void setStrategySpec(const StrategySpec& spec) noexcept = 0;
     //! \brief destructor
     virtual ~AbstractConstraint() noexcept;
   };  // end of struct AbstractConstraint
@@ -190,6 +253,42 @@ namespace mfem_mgis {
   MFEM_MGIS_EXPORT bool extractStrategy(Context& ctx,
                                         const Parameters& params,
                                         Strategy& s) noexcept;
+  /*!
+   * \brief extract the enforcement strategy and method of a constraint from
+   * the parameters of a constraint
+   * \param[in] throwing: dummy attribute to indicate that this function may
+   * throw an exception
+   * \param[in] params: parameters of the constraint
+   * \return the strategy specification, the default strategy and default
+   * method being used when the `Strategy` parameter is absent
+   * \throws std::runtime_error if the `Strategy` parameter is present but
+   * cannot be interpreted: the parameter is neither a string nor a
+   * dictionary with a single entry whose value is a dictionary of the
+   * method parameters; the strategy name is unknown; the method dictionary
+   * contains an unknown key or an unknown method
+   * \note the `Strategy` parameter reads either a string, the name of the
+   * strategy, or a dictionary whose single key is the name of the strategy
+   * and whose value is a dictionary of the method parameters of the
+   * strategy, for instance
+   * `{"Strategy", dict{{"Elimination", dict{{"Method",
+   * "SchurComplement"}}}}}`
+   * \see StrategySpec
+   */
+  MFEM_MGIS_EXPORT StrategySpec
+  extractStrategySpec(attributes::Throwing throwing, const Parameters& params);
+  /*!
+   * \brief extract the enforcement strategy and method of a constraint from
+   * the parameters of a constraint
+   * \param[in, out] ctx: execution context
+   * \param[in] params: parameters of the constraint
+   * \param[out] spec: the extracted strategy specification
+   * \return true on success, the default strategy and default method being
+   * used when the `Strategy` parameter is absent
+   * \see StrategySpec
+   */
+  MFEM_MGIS_EXPORT bool extractStrategySpec(Context& ctx,
+                                            const Parameters& params,
+                                            StrategySpec& spec) noexcept;
 
 }  // end of namespace mfem_mgis
 
