@@ -276,14 +276,23 @@ namespace mfem_mgis {
     }
     auto g = mfem::Vector(N_true);
     enforcement.particularSolution(rhs, g);
-    // right-hand side w = B - A g
+    // right-hand side of the reduced prediction system: the residual of the
+    // problem at u_0, for the loads at the end of the time step, is B, and
+    // the prediction is a constrained Newton step: the projected residual at
+    // the predicted unknowns u_0 + g + T du_p is T^T (B + A g) + T^T A T du_p,
+    // hence the reduced right-hand side is w = -(B + A g). NOTE: B vanishes
+    // in the directions projected out by T^T when the problem is loaded only
+    // by the constraints, so that this right-hand side does not distinguish
+    // the sign conventions of the loaded and of the constraint-driven
+    // problems; the FractureSurfaceTest checks the loaded case.
     mfem::Vector w(B.Size());
     w = B;
     {
       auto Ag = mfem::Vector(N_true);
       A.Mult(g, Ag);
-      w -= Ag;
+      w += Ag;
     }
+    w *= real{-1};
     const auto R = enforcement.multiplier_matrix.Height();
     if (R == 0) {
       // no multiplier constraint: the prediction is the solution of the
@@ -334,9 +343,10 @@ namespace mfem_mgis {
         mfem::Vector b_coupled;
         // the prediction solves the coupled KKT system
         //   [[T^T A T + B^T B, B^T], [B, 0]] [du_p; x_lambda]
-        //     = [-T^T (B + A g); d~],
-        // where d~ = lifted_multiplier_rhs is the lifted right-hand side of
-        // the multiplier constraints. The right-hand side passed to the
+        //     = [T^T w; d~],
+        // where w = -(B + A g) is the reduced right-hand side and
+        // d~ = lifted_multiplier_rhs is the lifted right-hand side of the
+        // multiplier constraints. The right-hand side passed to the
         // enforcement being the increment of the imposed values, the primary
         // part of the current solution must not be subtracted from the
         // multiplier right-hand side: a null solution is passed. The first
@@ -346,12 +356,9 @@ namespace mfem_mgis {
         // u_0 + g + T du_p is B + A (g + T du_p), whose projection is
         // T^T (B + A g) + T^T A T du_p, and the multiplier contribution
         // B^T x_lambda + B^T d~ completes the KKT system.
-        auto Ag = mfem::Vector(N_true);
-        A.Mult(g, Ag);
-        auto w_plus = B;
-        w_plus += Ag;
         auto r_p = mfem::Vector(enforcement.primaryDofs().Size());
-        enforcement.projectTranspose(w_plus, r_p);
+        enforcement.projectTranspose(w, r_p);
+        r_p *= real{-1};
         auto u_null = mfem::Vector(N_true);
         u_null = 0.0;
         enforcement.assembleCoupledSystem(*J_red, r_p, u_null, A_coupled,
