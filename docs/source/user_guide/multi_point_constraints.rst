@@ -81,11 +81,12 @@ method of the elimination strategy:
                                  {"Method", "SchurComplement"}}}}}) |
        or_die;
 
-The method of a strategy is selected by the ``Method`` parameter of the
-method dictionary. It defaults to the default method of the strategy
-(``LiftingMap`` for ``Elimination`` and ``KKT`` for
-``LagrangeMultipliers``) when the ``Strategy`` parameter is a plain
-string or when the method dictionary does not contain ``Method``. The
+The method of the elimination strategy is selected by the ``Method``
+parameter of the method dictionary; it defaults to ``LiftingMap`` when
+the ``Strategy`` parameter is a plain string or when the method
+dictionary does not contain ``Method``. The ``LagrangeMultipliers``
+strategy has a single method and does not accept method parameters: its
+method dictionary must be empty. The
 ``SchurComplement`` method of the ``Elimination`` strategy is accepted by
 the parameter parsing but is not implemented yet: the enforcement
 machinery rejects it with a meaningful error message, see issue #543.

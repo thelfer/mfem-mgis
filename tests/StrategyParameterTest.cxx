@@ -150,8 +150,8 @@ int main(int argc, char** argv) {
                            mfem_mgis::dict{{"Method", "SchurComplement"}}}}}},
         true, mfem_mgis::Strategy::Elimination,
         mfem_mgis::elimination_schur_complement_method);
-  check({{"Strategy", mfem_mgis::dict{{"LagrangeMultipliers",
-                                       mfem_mgis::dict{{"Method", "KKT"}}}}}},
+  check({{"Strategy",
+          mfem_mgis::dict{{"LagrangeMultipliers", mfem_mgis::dict{}}}}},
         true, mfem_mgis::Strategy::LagrangeMultipliers,
         mfem_mgis::lagrange_multipliers_method);
   // the invalid forms
@@ -172,6 +172,9 @@ int main(int argc, char** argv) {
         false, mfem_mgis::Strategy::Elimination, std::string{});
   check({{"Strategy", mfem_mgis::dict{{"LagrangeMultipliers",
                                        mfem_mgis::dict{{"Foo", 1}}}}}},
+        false, mfem_mgis::Strategy::Elimination, std::string{});
+  check({{"Strategy", mfem_mgis::dict{{"LagrangeMultipliers",
+                                       mfem_mgis::dict{{"Method", "KKT"}}}}}},
         false, mfem_mgis::Strategy::Elimination, std::string{});
   check({{"Strategy",
           mfem_mgis::dict{{"Elimination", mfem_mgis::dict{}},

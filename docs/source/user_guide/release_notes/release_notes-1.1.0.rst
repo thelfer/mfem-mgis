@@ -134,7 +134,9 @@ Highlights
   value is a dictionary of the method parameters of the strategy, for
   instance ``{"Strategy", {"Elimination", {"Method", "SchurComplement"}}}``
   (see Issue 543). The plain string form is kept and selects the default
-  method of the strategy. The methods which are not implemented yet are
+  method of the strategy. The ``LagrangeMultipliers`` strategy has a
+  single method and does not accept method parameters: its method
+  dictionary must be empty. The methods which are not implemented yet are
   accepted by the parameter parsing but rejected by the enforcement
   machinery with a meaningful error message.
 
