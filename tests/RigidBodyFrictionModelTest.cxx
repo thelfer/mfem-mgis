@@ -136,9 +136,9 @@ int main(int argc, char** argv) {
   check({{"Boundaries", mfem_mgis::list{4}},
          {"FrictionModel",
           mfem_mgis::dict{
-              {"Coulomb", mfem_mgis::dict{{"Method", "SemismoothNewton"},
+              {"Coulomb", mfem_mgis::dict{{"Method", "SemiSmoothNewton"},
                                           {"FrictionCoefficient", 0.7}}}}}},
-        true, "Coulomb", 0.7, "SemismoothNewton");
+        true, "Coulomb", 0.7, "SemiSmoothNewton");
   // the invalid forms
   check({{"Boundaries", mfem_mgis::list{4}},
          {"FrictionModel",
@@ -268,7 +268,7 @@ int main(int argc, char** argv) {
       success = false;
     }
   }
-  // the SemismoothNewton friction resolution method is not implemented
+  // the SemiSmoothNewton friction resolution method is not implemented
   // yet: the enforcement machinery rejects a contact involving it. A
   // dedicated problem is used, since the contact of the block above is
   // already added to the main problem.
@@ -297,7 +297,7 @@ int main(int argc, char** argv) {
                 {"FrictionModel",
                  mfem_mgis::dict{
                      {"Coulomb",
-                      mfem_mgis::dict{{"Method", "SemismoothNewton"},
+                      mfem_mgis::dict{{"Method", "SemiSmoothNewton"},
                                       {"FrictionCoefficient", 0.7}}}}}}) |
         or_die;
     contact->defineRigidBodyOuterSurface(
@@ -320,7 +320,7 @@ int main(int argc, char** argv) {
     auto r = problem2.solve(ctx, 0.0, 0.1);
     if (r) {
       mfem_mgis::getErrorStream()
-          << "the resolution should fail: the SemismoothNewton method is not "
+          << "the resolution should fail: the SemiSmoothNewton method is not "
           << "implemented yet\n";
       success = false;
     } else if (ctx.getErrorMessage().find("not implemented yet") ==

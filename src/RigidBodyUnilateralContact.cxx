@@ -740,10 +740,10 @@ namespace mfem_mgis {
           }
           method = get<std::string>(may_throw, model_parameters, "Method");
           if (method != "FrictionForce" && method != "FixedMultiplier" &&
-              method != "Regularized" && method != "SemismoothNewton") {
+              method != "Regularized" && method != "SemiSmoothNewton") {
             raise("invalid friction method '" + method +
                   "': expected 'FrictionForce', 'FixedMultiplier', "
-                  "'Regularized' or 'SemismoothNewton'");
+                  "'Regularized' or 'SemiSmoothNewton'");
           }
         } else if (name == "FrictionCoefficient") {
           if (!is<real>(value)) {
