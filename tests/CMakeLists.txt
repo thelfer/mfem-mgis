@@ -883,6 +883,16 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "${CMAKE_CURRENT_SOURCE_DIR}/references/ConstrainedSlidingTest-lambda.ref"
                    "--parallel" "0" "--linearsolver" "2")
   set_property(TEST ConstrainedSlidingTest PROPERTY DEPENDS BehaviourTest)
+  # ConstrainedSlidingTestLM: same problem as ConstrainedSlidingTest, with
+  # the multi-point constraints enforced by Lagrange multipliers. The coupled
+  # KKT system is indefinite, hence the direct UMFPack solver is used.
+  add_test(NAME ConstrainedSlidingTestLM
+           COMMAND ./ConstrainedSlidingTest ${ConstrainedSlidingTestParameters}
+                   "--reference-lambda-file"
+                   "${CMAKE_CURRENT_SOURCE_DIR}/references/ConstrainedSlidingTest-lambda.ref"
+                   "--parallel" "0" "--linearsolver" "2" "--nonlinear-solver"
+                   "LagrangeMultiplierConstrainedNewton")
+  set_property(TEST ConstrainedSlidingTestLM PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME ConstrainedSlidingTestP
              COMMAND mpirun -n 2 ./ConstrainedSlidingTest
@@ -934,6 +944,18 @@ if(MFEM_MGIS_HAVE_TFEL)
                    IsotropicLinearElasticity "--parallel" "0" "--linearsolver"
                    "2")
   set_property(TEST ImposedNormalDisplacementEvolutionTest
+               PROPERTY DEPENDS BehaviourTest)
+  # ImposedNormalDisplacementEvolutionTestLM: same test as
+  # ImposedNormalDisplacementEvolutionTest, with the multi-point constraints
+  # enforced by Lagrange multipliers.
+  add_test(NAME ImposedNormalDisplacementEvolutionTestLM
+           COMMAND ./ImposedNormalDisplacementEvolutionTest "--mesh"
+                   "${CMAKE_CURRENT_SOURCE_DIR}/rectangle.msh" "--library"
+                   "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+                   IsotropicLinearElasticity "--parallel" "0" "--linearsolver"
+                   "2" "--nonlinear-solver"
+                   "LagrangeMultiplierConstrainedNewton")
+  set_property(TEST ImposedNormalDisplacementEvolutionTestLM
                PROPERTY DEPENDS BehaviourTest)
 
   # ImposedNormalDisplacement3DTest executable: checks the multi-point
@@ -1003,6 +1025,16 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "--linearsolver" "2")
   set_property(TEST UniformNormalDisplacementTest
                PROPERTY DEPENDS BehaviourTest)
+  # UniformNormalDisplacementTestLM: same test as
+  # UniformNormalDisplacementTest, with the multi-point constraints enforced
+  # by Lagrange multipliers.
+  add_test(NAME UniformNormalDisplacementTestLM
+           COMMAND ./UniformNormalDisplacementTest
+                   ${UniformNormalDisplacementTestParameters} "--parallel" "0"
+                   "--linearsolver" "2" "--nonlinear-solver"
+                   "LagrangeMultiplierConstrainedNewton")
+  set_property(TEST UniformNormalDisplacementTestLM
+               PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME UniformNormalDisplacementTestP
              COMMAND mpirun -n 2 ./UniformNormalDisplacementTest
@@ -1061,6 +1093,15 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "--linearsolver" "2")
   set_property(TEST FractureSurfaceTest
                PROPERTY DEPENDS BehaviourTest)
+  # FractureSurfaceTestLM: same test as FractureSurfaceTest, with the
+  # multi-point constraints enforced by Lagrange multipliers. The unilateral
+  # constraints are handled by the same active-set method, the multipliers
+  # on the active rows being the contact pressures.
+  add_test(NAME FractureSurfaceTestLM
+           COMMAND ./FractureSurfaceTest ${FractureSurfaceTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--nonlinear-solver"
+                   "LagrangeMultiplierConstrainedNewton")
+  set_property(TEST FractureSurfaceTestLM PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME FractureSurfaceTestP
              COMMAND mpirun -n 2 ./FractureSurfaceTest
@@ -1092,6 +1133,16 @@ if(MFEM_MGIS_HAVE_TFEL)
                    ${RigidBodyUnilateralContactTestParameters} "--parallel" "0"
                    "--linearsolver" "2")
   set_property(TEST RigidBodyUnilateralContactTest
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactTestLM: same test as
+  # RigidBodyUnilateralContactTest, with the multi-point constraints enforced
+  # by Lagrange multipliers.
+  add_test(NAME RigidBodyUnilateralContactTestLM
+           COMMAND ./RigidBodyUnilateralContactTest
+                   ${RigidBodyUnilateralContactTestParameters} "--parallel" "0"
+                   "--linearsolver" "2" "--nonlinear-solver"
+                   "LagrangeMultiplierConstrainedNewton")
+  set_property(TEST RigidBodyUnilateralContactTestLM
                PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME RigidBodyUnilateralContactTestP

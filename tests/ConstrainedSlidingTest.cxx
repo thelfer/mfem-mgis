@@ -43,7 +43,8 @@ int main(int argc, char** argv) {
                 {"Hypothesis", "PlaneStrain"},
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
-                     {"ConstrainedNewton", mfem_mgis::Parameters{}}}},
+                     {parameters.nonlinear_solver,
+                      mfem_mgis::Parameters{}}}},
                 {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     // materials: linear elasticity with lambda = mu = 1, as in MFEM Example

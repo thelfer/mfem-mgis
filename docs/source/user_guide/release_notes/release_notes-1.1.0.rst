@@ -73,6 +73,14 @@ Highlights
   method implemented in the ``ConstrainedNewtonSolver`` nonlinear solver
   and the Lagrange multipliers associated with the active rows are the
   contact pressures.
+- The multi-point constraints can now also be enforced by Lagrange
+  multipliers, through the new ``LagrangeMultiplierConstrainedNewtonSolver``
+  nonlinear solver, selected through the ``NonLinearSolver`` parameter of
+  the problem under the name ``LagrangeMultiplierConstrainedNewton`` (see
+  Issue 528). The Lagrange multipliers are first-class unknowns of the
+  coupled KKT system, which is solved with a linear solver able to handle
+  indefinite systems, and the constrained degrees of freedom remain
+  unknowns. Only sequential computations are supported for the moment.
 
 Known incompatibilites
 ======================
