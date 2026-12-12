@@ -227,7 +227,8 @@ namespace mfem_mgis {
      * that the active-set loop must iterate again
      * \return true on success
      */
-    [[nodiscard]] bool updateFrictionStates(const mfem::Vector& u,
+    [[nodiscard]] bool updateFrictionStates(const mfem::Vector& u_ref,
+                                            const mfem::Vector& u,
                                             bool& changed,
                                             bool& moved) const noexcept;
     /*!

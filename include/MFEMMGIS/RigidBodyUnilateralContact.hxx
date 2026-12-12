@@ -182,6 +182,7 @@ namespace mfem_mgis {
         mfem::Array<real>& coeffs) noexcept override;
     bool updateFrictionState(Context& ctx,
                              const mfem::Vector& u,
+                             const mfem::Vector& u_ref,
                              const mfem::Vector& multipliers,
                              bool& changed,
                              bool& moved) noexcept override;

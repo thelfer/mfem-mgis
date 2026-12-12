@@ -499,8 +499,17 @@ rows is the friction traction, and the Newton iteration differentiates
 the lock directly. After each internal solve, the Coulomb bound is checked
 against the normal force supported by the node: when the bound is
 violated the node enters the slip regime, the tangential rows are removed
-and the saturated traction :math:`\mu \lambda_N` antiparallel to the slip
-is applied as a nodal force. This force is lagged across the internal
+and the saturated traction :math:`\mu \lambda_N` antiparallel to the
+current relative motion of the node is applied as a nodal force. The
+slip direction follows the slip increment over the time step, measured
+with respect to the predictor state, rather than the accumulated slip:
+under reversal or unloading the accumulated direction would make the
+kinetic friction push the node along its motion instead of resisting it.
+The direction is updated by an under-relaxed blend toward the slip
+increment direction, because the raw increment mixes the physical slip
+with the transient of the solver itself and would make the direction flip
+from one active-set iteration to the next, which makes the friction force
+oscillate. This force is lagged across the internal
 solves and the active-set loop iterates while it moves, so that the
 friction state converges to a fixed point. The contacted nodes shared
 with a boundary element carrying another attribute are not locked
@@ -655,9 +664,12 @@ solves. The ``Prescribed`` route prescribes the multipliers of the
 coupled system and is therefore supported by the ``LagrangeMultipliers``
 strategy only. The extension to three dimensional meshes, which
 requires a three dimensional test scenario with boundary attributes, and
-the re-stick of the slipping nodes under unloading, which is limited by
-the friction direction following the accumulated slip, are the remaining
-work of issue #549.
+the re-stick of the slipping nodes, which requires a demand-based
+criterion detecting that the tangential reaction would remain below the
+Coulomb bound, are the remaining work of issue #549. The friction
+direction following the slip increment, under-relaxed to prevent the
+chatter of the active-set iteration, resolves the kinetic push of the
+accumulated slip direction under reversal and unloading.
 
 Unilateral constraints and the prediction
 -----------------------------------------

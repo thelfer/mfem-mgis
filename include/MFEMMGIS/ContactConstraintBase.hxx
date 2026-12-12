@@ -103,6 +103,9 @@ namespace mfem_mgis {
      * solve
      * \param[in, out] ctx: execution context
      * \param[in] u: solution provided by the last internal solve
+     * \param[in] u_ref: reference state of the resolution, i.e. the predictor
+     * state at the beginning of the time step: the slip increment which sets
+     * the friction direction is measured with respect to it
      * \param[in] multipliers: multipliers conjugate to the exposed rows of
      * the constraint, as provided by the solver
      * \param[out] changed: set to true if the friction state changed, i.e. if
@@ -116,6 +119,7 @@ namespace mfem_mgis {
     [[nodiscard]] virtual bool updateFrictionState(
         Context& ctx,
         const mfem::Vector& u,
+        const mfem::Vector& u_ref,
         const mfem::Vector& multipliers,
         bool& changed,
         bool& moved) noexcept {

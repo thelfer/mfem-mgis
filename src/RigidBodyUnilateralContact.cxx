@@ -1353,6 +1353,7 @@ namespace mfem_mgis {
   bool RigidBodyUnilateralContact::updateFrictionState(
       Context& ctx,
       const mfem::Vector& u,
+      const mfem::Vector& u_ref,
       const mfem::Vector& multipliers,
       bool& changed,
       bool& moved) noexcept {
@@ -1423,20 +1424,58 @@ namespace mfem_mgis {
           u_node[d] = u[this->row_dofs[r][d]];
         }
         const auto& n = this->row_contact_normals[r];
+        // the slip increment over the time step, measured with respect to
+        // the predictor state: the friction direction follows the current
+        // relative motion of the node, so that the saturated kinetic
+        // friction always opposes it, even under reversal or unloading,
+        // where the accumulated slip direction would make the friction push
+        // the node along its motion
+        mfem::Vector du_node(this->mesh_dimension);
+        mfem::Vector u_ref_node(this->mesh_dimension);
+        for (int d = 0; d != this->mesh_dimension; ++d) {
+          u_ref_node[d] = u_ref[this->row_dofs[r][d]];
+          du_node[d] = u_node[d] - u_ref_node[d];
+        }
         auto normal_disp = real{};
         for (int d = 0; d != this->mesh_dimension; ++d) {
-          normal_disp += u_node[d] * n[d];
+          normal_disp += du_node[d] * n[d];
         }
         mfem::Vector s(this->mesh_dimension);
         auto s_sq = real{};
         for (int d = 0; d != this->mesh_dimension; ++d) {
-          s[d] = u_node[d] - normal_disp * n[d];
+          s[d] = du_node[d] - normal_disp * n[d];
           s_sq += s[d] * s[d];
         }
-        if (s_sq > 0.0) {
+        // a degenerate increment, as at the beginning of the time step where
+        // the predictor state is close to the previous solution, keeps the
+        // direction recorded at the previous update: the active-set loop
+        // iterates until the direction stabilizes
+        constexpr const auto slip_increment_tolerance = real{1e-12};
+        if (s_sq > slip_increment_tolerance * slip_increment_tolerance) {
+          // the direction is updated by an under-relaxed blend toward the
+          // increment direction: the raw increment mixes the physical slip
+          // with the transient of the solver itself, so using it directly
+          // makes the direction flip from one active-set iteration to the
+          // next and the friction force oscillate around the predictor
+          // state; the blend contracts this period-2 oscillation, whose
+          // damping factor is |1 - 2 theta| < 1 for theta in (0, 1), and
+          // converges to the self-consistent direction
+          constexpr const auto direction_relaxation = real{0.5};
           s_sq = std::sqrt(s_sq);
+          auto blended_sq = real{};
+          mfem::Vector blended(this->mesh_dimension);
           for (int d = 0; d != this->mesh_dimension; ++d) {
-            this->row_slip_directions[r][d] = s[d] / s_sq;
+            blended[d] =
+                (1.0 - direction_relaxation) * this->row_slip_directions[r][d] +
+                direction_relaxation * (s[d] / s_sq);
+            blended_sq += blended[d] * blended[d];
+          }
+          if (blended_sq >
+              slip_increment_tolerance * slip_increment_tolerance) {
+            blended_sq = std::sqrt(blended_sq);
+            for (int d = 0; d != this->mesh_dimension; ++d) {
+              this->row_slip_directions[r][d] = blended[d] / blended_sq;
+            }
           }
         }
         if (this->friction_method == "SemiSmoothNewton") {

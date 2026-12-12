@@ -221,6 +221,10 @@ namespace {
    * force of the slipping nodes in equilibrium
    * \param[in] tangential_multiplier: the TangentialMultiplier parameter of
    * the Coulomb friction model, empty when it is absent
+   * \param[in] trapezoidal: ramp the tangential drive up to `delta` during
+   * the first half of the time loop and down to zero during the second half:
+   * the unloading phase reverses the slip of the contacting nodes, which
+   * exercises the friction direction following the slip increment
    * \return the diagnostics of the resolution, empty on failure
    */
   std::optional<CaseResults> run_case(
@@ -232,7 +236,8 @@ namespace {
       const std::string& estimate = std::string{},
       const std::string& method = "Regularized",
       const bool lateral_tie = false,
-      const std::string& tangential_multiplier = std::string{}) {
+      const std::string& tangential_multiplier = std::string{},
+      const bool trapezoidal = false) {
     auto or_die = ctx.getFatalFailureHandler();
     // building the non linear problem
     auto problem =
@@ -268,12 +273,21 @@ namespace {
     //   whose normal points outward, i.e. in the positive x direction
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}},
-                              {"Strategy", strategy},
-                              {"NormalDisplacement",
-                               [delta](const mfem_mgis::real t) noexcept {
-                                 return delta * t;
-                               }}}) |
+        mfem_mgis::Parameters{
+            {"Boundaries", mfem_mgis::list{3}},
+            {"Strategy", strategy},
+            {"NormalDisplacement",
+             [delta, trapezoidal](const mfem_mgis::real t) noexcept {
+               if (!trapezoidal) {
+                 return delta * t;
+               }
+               // ramp up to delta during the first half of
+               // the time loop, ramp down to zero during
+               // the second half
+               const auto half = 0.5;
+               return t <= half ? delta * t / half
+                                : delta * (1.0 - (t - half) / half);
+             }}}) |
         or_die;
     if (lateral_tie) {
       // tangential constraint on the left boundary (attribute 1), whose
@@ -1245,6 +1259,36 @@ int main(int argc, char** argv) {
             << "SemiSmoothNewton, Elimination: the block should slide in the "
             << "direction of the drive and lag behind it: slip = " << r.slip_max
             << " for delta = " << delta_slip_1 << "\n";
+        success = false;
+      }
+    }
+  }
+  // sequential-only: the per-node slip comparison is sequential-only
+  if (sequential) {
+    // unloading: the tangential drive is ramped up to the slip-regime drive
+    // and then ramped down to zero, which reverses the slip of the contacting
+    // nodes. The friction direction follows the slip increment, so the
+    // saturated kinetic friction keeps opposing the current motion of the
+    // nodes instead of pushing them along it, as the accumulated slip
+    // direction would: the resolution must converge through the unloading
+    // phase, where it failed with the accumulated slip direction
+    auto unloading =
+        run_case(ctx, parameters, delta_slip_1, mu_f_1, "LagrangeMultipliers",
+                 std::string{}, "SemiSmoothNewton", true, std::string{}, true);
+    if (!unloading) {
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "unloading: slip = " << unloading->slip_max << ", pressure "
+          << "range: [" << unloading->lambda_min << ", "
+          << unloading->lambda_max << "], active rows: " << unloading->n_active
+          << " (candidates: " << unloading->n_candidates << ")\n";
+      success = check_contact_diagnostics(*unloading, "unloading") && success;
+      const auto& r = *unloading;
+      if (!(r.slip_max >= 0.0) || r.slip_max >= delta_slip_1) {
+        mfem_mgis::getErrorStream()
+            << "unloading: the interface slip should remain bounded by the "
+            << "peak drive: slip = " << r.slip_max << "\n";
         success = false;
       }
     }
