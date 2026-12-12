@@ -225,6 +225,11 @@ namespace {
    * the first half of the time loop and down to zero during the second half:
    * the unloading phase reverses the slip of the contacting nodes, which
    * exercises the friction direction following the slip increment
+   * \param[in] staged: ramp the tangential drive up to `delta` during the
+   * first third of the time loop, down to zero during the second third, and
+   * hold it at zero during the last third: the hold phase exercises the
+   * re-stick of the slipping nodes, which must settle into a static
+   * equilibrium instead of being fed the kinetic friction force
    * \return the diagnostics of the resolution, empty on failure
    */
   std::optional<CaseResults> run_case(
@@ -237,7 +242,8 @@ namespace {
       const std::string& method = "Regularized",
       const bool lateral_tie = false,
       const std::string& tangential_multiplier = std::string{},
-      const bool trapezoidal = false) {
+      const bool trapezoidal = false,
+      const bool staged = false) {
     auto or_die = ctx.getFatalFailureHandler();
     // building the non linear problem
     auto problem =
@@ -277,7 +283,18 @@ namespace {
             {"Boundaries", mfem_mgis::list{3}},
             {"Strategy", strategy},
             {"NormalDisplacement",
-             [delta, trapezoidal](const mfem_mgis::real t) noexcept {
+             [delta, trapezoidal, staged](const mfem_mgis::real t) noexcept {
+               if (staged) {
+                 // ramp up to delta over the first third, ramp down to zero
+                 // over the second third, hold at zero over the last third
+                 if (t <= 1.0 / 3.0) {
+                   return delta * (3.0 * t);
+                 }
+                 if (t <= 2.0 / 3.0) {
+                   return delta * (2.0 - 3.0 * t);
+                 }
+                 return 0.0;
+               }
                if (!trapezoidal) {
                  return delta * t;
                }
@@ -1289,6 +1306,43 @@ int main(int argc, char** argv) {
         mfem_mgis::getErrorStream()
             << "unloading: the interface slip should remain bounded by the "
             << "peak drive: slip = " << r.slip_max << "\n";
+        success = false;
+      }
+    }
+  }
+  // sequential-only: constraints enforced by Lagrange
+  // multipliers are sequential-only
+  if (sequential) {
+    // staged hold scenario: load past yield, unload to zero, hold at zero.
+    // The hold phase is where a slipping node that has come to rest must
+    // stick again: under pure ratcheting it keeps being fed the kinetic
+    // friction force, which makes the answer depend on the number of time
+    // steps — a rate-independence violation, since Coulomb friction is
+    // rate-independent. The refinement study (not encoded here) showed the
+    // ratcheting slip varying by ~2% with the time step count, which is the
+    // validation target of the re-stick: a rate-consistent resolution must
+    // give a step-independent answer. This case documents the scenario and
+    // checks that it resolves with a bounded slip
+    auto staged_ssn = run_case(
+        ctx, parameters, delta_slip_1, mu_f_1, "LagrangeMultipliers",
+        std::string{}, "SemiSmoothNewton", true, std::string{}, false, true);
+    if (!staged_ssn) {
+      mfem_mgis::getErrorStream()
+          << "staged hold: the resolution should converge\n";
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "staged hold, SemiSmoothNewton: slip = " << staged_ssn->slip_max
+          << ", pressure range: [" << staged_ssn->lambda_min << ", "
+          << staged_ssn->lambda_max
+          << "], active rows: " << staged_ssn->n_active
+          << " (candidates: " << staged_ssn->n_candidates
+          << "), ||u|| = " << staged_ssn->u_norm << "\n";
+      if (!(staged_ssn->slip_max >= 0.0) ||
+          staged_ssn->slip_max >= delta_slip_1) {
+        mfem_mgis::getErrorStream()
+            << "staged hold: the interface slip should remain bounded by the "
+            << "peak drive: slip = " << staged_ssn->slip_max << "\n";
         success = false;
       }
     }
