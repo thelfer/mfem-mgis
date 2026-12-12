@@ -26,6 +26,15 @@ method, as follows:
    mechanics.setPredictionPolicy(
       {.strategy = PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
 
+When multi-point constraints are added to the problem, the prediction
+takes them into account: the linearized prediction system is solved on the
+states satisfying the constraints at the end of the time step, the
+constraints being enforced by elimination, whatever their enforcement
+strategy, since elimination is a valid enforcement of any constraint set
+and it works in sequential and in parallel computations. For a linear
+problem, the constrained prediction is then the exact solution of the
+constrained linear problem. See :ref:`mfem_mgis_multi_point_constraints`.
+
 Available strategies
 --------------------
 
