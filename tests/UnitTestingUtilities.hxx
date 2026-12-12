@@ -30,6 +30,9 @@ namespace mfem_mgis::unit_tests {
     //! \brief reference file, no comparison if empty. Not null, since
     //! mfem::OptionsParser::PrintUsage stops at the first null string
     const char* reference_file = "";
+    //! \brief reference file for the Lagrange multipliers of the multi-point
+    //! constraints, no comparison if empty
+    const char* lambda_reference_file = "";
     //! \brief name of the internal state variable to be post-processed
     const char* isv_name = nullptr;
     //! \brief identifier of the linear solver
@@ -76,6 +79,10 @@ namespace mfem_mgis::unit_tests {
     args.AddOption(&params.mesh_file, "-m", "--mesh", "Mesh file to use.");
     args.AddOption(&params.reference_file, "-r", "--reference-file",
                    "Reference file.");
+    args.AddOption(&params.lambda_reference_file, "-rl",
+                   "--reference-lambda-file",
+                   "Reference file for the Lagrange multipliers of the "
+                   "multi-point constraints.");
     args.AddOption(&params.behaviour, "-b", "--behaviour",
                    "Name of the behaviour.");
     args.AddOption(&params.isv_name, "-v", "--internal-state-variable",

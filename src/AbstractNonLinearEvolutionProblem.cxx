@@ -7,7 +7,9 @@
 
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Parameters.hxx"
+#include "MFEMMGIS/ConstraintFactory.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/AbstractConstraint.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
 
 namespace mfem_mgis {
@@ -24,6 +26,30 @@ namespace mfem_mgis {
 
   AbstractNonLinearEvolutionProblem::~AbstractNonLinearEvolutionProblem() =
       default;
+
+  bool AbstractNonLinearEvolutionProblem::addConstraint(
+      Context &ctx, std::unique_ptr<AbstractConstraint>) noexcept {
+    return ctx.registerErrorMessage(
+        "addConstraint: multi-point constraints are not supported by this "
+        "problem");
+  }  // end of AbstractNonLinearEvolutionProblem::addConstraint
+
+  bool AbstractNonLinearEvolutionProblem::addConstraint(
+      Context &ctx, std::string_view n, const Parameters &p) noexcept {
+    auto c = ConstraintFactory::get().generate(
+        ctx, n, this->getFiniteElementDiscretization(), p);
+    if (isInvalid(c)) {
+      return false;
+    }
+    return this->addConstraint(ctx, std::move(c));
+  }  // end of AbstractNonLinearEvolutionProblem::addConstraint
+
+  bool AbstractNonLinearEvolutionProblem::getConstraintMultipliers(
+      Context &ctx, mfem::Vector &) noexcept {
+    return ctx.registerErrorMessage(
+        "getConstraintMultipliers: the Lagrange multipliers of the "
+        "multi-point constraints are not available for this problem");
+  }  // end of AbstractNonLinearEvolutionProblem::getConstraintMultipliers
 
   std::optional<size_type> getMaterialIdentifier(
       Context &ctx,

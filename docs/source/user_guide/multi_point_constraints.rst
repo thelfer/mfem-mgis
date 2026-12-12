@@ -1,0 +1,234 @@
+.. _mfem_mgis_multi_point_constraints:
+
+=======================
+Multi-point constraints
+=======================
+
+.. contents::
+    :depth: 3
+    :local:
+    :backlinks: none
+
+General purpose
+===============
+
+A multi-point constraint reads
+
+.. math::
+
+   \mathbb{C}\,\mathbb{u} = \mathbb{d}
+
+where :math:`\mathbb{C}` is a sparse matrix whose columns are numbered in
+the true degrees of freedom of the finite element space of the problem
+and :math:`\mathbb{d}` is a known right-hand side. Each row of
+:math:`\mathbb{C}` may involve several degrees of freedom, which is why
+such constraints are called *multi-point* constraints. The rows of
+:math:`\mathbb{C}` can be grouped into independent blocks through row
+starts, a block structure which is required by the elimination strategy
+used to enforce the constraints, see
+:ref:`mfem_mgis_nonlinear_algorithms`.
+
+Multi-point constraints are added to a nonlinear evolution problem with
+the :cxx:`addConstraint` method, which mirrors the
+:cxx:`addBoundaryCondition` method:
+
+.. code-block:: c++
+
+   problem.addConstraint(
+       ctx, std::make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
+                ctx, problem.getFiniteElementDiscretization(),
+                std::vector<mfem_mgis::size_type>{1, 4})) |
+       or_die;
+
+Unlike Dirichlet boundary conditions, which prescribe the value of some
+degrees of freedom, multi-point constraints relate several degrees of
+freedom to each other. They are enforced by the
+:cxx:`ConstrainedNewtonSolver` nonlinear solver, see
+:ref:`mfem_mgis_nonlinear_algorithms`, and are not supported by the other
+nonlinear solvers.
+
+.. warning::
+
+   The value of a constraint may depend on the time, but not on
+   the solution. The degrees of freedom involved in a constraint must not
+   be handled by Dirichlet boundary conditions. An error is reported when
+   this is not the case.
+
+The :cxx:`ImposedNormalDisplacementConstraint` class
+----------------------------------------------------
+
+The :cxx:`ImposedNormalDisplacementConstraint` class constrains the normal component
+of the displacement on a set of boundaries, while leaving the tangential
+component free. It is the multi-point counterpart of the sliding boundary
+conditions demonstrated by MFEM Example 28: for each boundary node of the
+selected boundary attributes, one row of the constraint matrix is added
+for each selected attribute. The entries of the row are the components of
+the normal to the boundary element associated with the node, scaled by a
+local factor, so that the constrained quantity reads
+
+.. math::
+
+   h\,\vec{n}\,\cdot\,\mathbb{u} = 0
+
+where :math:`\vec{n}` is the unit normal and :math:`h` a local scale
+factor. The constraint matrices are built with |MFEM|'s
+:cxx:`BuildNormalConstraints` function, which computes the normal from
+the Jacobian of the boundary element with the :cxx:`CalcOrtho` function:
+
+- in 2D, for a segment element whose vertices are :math:`v_0` and
+  :math:`v_1`, the tangent is :math:`\vec{t} = d\vec{x}/d\xi` and the
+  normal is :math:`(t_y, -t_x)`, i.e. the tangent rotated clockwise by
+  90 degrees, scaled by the magnitude of the Jacobian;
+- in 3D, for a surface element, the normal is the cross product of the
+  two parametric tangent vectors, scaled by the parametric area.
+
+.. warning::
+
+   The direction of the normal depends on the ordering of the nodes of
+   the boundary elements, i.e. on their orientation, and is not necessarily
+   outward. It is computed in the reference configuration and is hence
+   independent of the current estimate of the solution. When a node is
+   shared by several boundary elements of the same attribute, the normals
+   are averaged.
+
+In parallel computations, the mesh is partitioned and a given process may
+own no boundary element associated with a given attribute, or no
+constrained degree of freedom at all. The check of the boundary attributes
+is therefore performed globally and empty constraint matrices are allowed.
+Each block of constraints is processor-local, since blocks are grouped per
+boundary node, as required by the elimination strategy.
+
+The following snippet constrains the normal displacement on the boundaries
+whose attributes are ``1`` and ``4``:
+
+.. code-block:: c++
+
+   problem.addConstraint(
+       ctx, std::make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
+                ctx, problem.getFiniteElementDiscretization(),
+                std::vector<mfem_mgis::size_type>{1, 4})) |
+       or_die;
+
+An evolving constraint value
+----------------------------
+
+The value of a multi-point constraint may depend on the time.
+The :cxx:`updateConstraintValue` method of :cxx:`AbstractConstraint` is
+called at the beginning of each time step, with the time at the end of the
+time step, and shall update the constraint value accordingly.
+
+The :cxx:`ImposedNormalDisplacementConstraint` class provides a constructor taking the
+imposed normal displacement as a function of the time at the end of the
+time step. The constrained quantity reads
+
+.. math::
+
+   h\,\vec{n}\,\cdot\,\mathbb{u} = h\,g(t)
+
+so that the imposed normal displacement is :math:`g(t)`. The following
+snippet imposes an evolving normal displacement on the boundary whose
+attribute is ``3``:
+
+.. code-block:: c++
+
+   problem.addConstraint(
+       ctx, std::make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
+                ctx, problem.getFiniteElementDiscretization(),
+                std::vector<mfem_mgis::size_type>{3},
+                [](const mfem_mgis::real t) noexcept { return 1e-2 * t; })) |
+       or_die;
+
+.. warning::
+
+   The sign of the imposed normal displacement depends on the orientation
+   of the boundary elements, see the warning above. A non-zero imposed
+   normal displacement requires the normal to be oriented outward, which
+   presupposes that the constrained boundary is a true boundary, i.e. that
+   each constrained boundary element belongs to a unique volume element.
+   Both requirements are checked when the constraint is created and an
+   error is reported if this is not the case.
+
+Creation from parameters
+------------------------
+
+Multi-point constraints can also be created from a dictionary of parameters
+with the :cxx:`addConstraint` overload taking the name of the constraint and
+its parameters. The following snippet is equivalent to the snippet above:
+
+.. code-block:: c++
+
+   problem.addConstraint(
+       ctx, "ImposedNormalDisplacement",
+       mfem_mgis::Parameters{
+           {"Boundaries", mfem_mgis::list{1, 4}}}) |
+       or_die;
+
+The parameters accepted by the ``ImposedNormalDisplacement`` constraint are
+the following:
+
+- ``Boundary`` or ``Boundaries``: identifiers or names of the boundaries on
+  which the normal displacement is constrained. Integers are interpreted as
+  boundary identifiers and strings as regular expressions selecting
+  boundaries by names, as for the other objects built from parameters; both
+  parameters are mutually exclusive;
+- ``NormalDisplacement``: function returning the imposed normal displacement
+  at the end of the time step, see `An evolving constraint value`. The normal
+  displacement is zero if this parameter is absent.
+
+This overload builds the constraint with the :cxx:`ConstraintFactory` class,
+which mirrors :cxx:`NonLinearSolverFactory` and can be used directly, e.g.
+to build a constraint that is not attached to a problem. New constraints can
+be registered in the factory with its ``add`` method, which takes the name
+of the constraint and a generator.
+
+Lagrange multipliers
+--------------------
+
+When the constraints are enforced by the :cxx:`ConstrainedNewtonSolver`
+nonlinear solver, the Lagrange multipliers associated with the
+constraints can be recovered after a resolution with the
+:cxx:`getConstraintMultipliers` method. They represent the forces required
+to enforce the constraints, in the convention
+
+.. math::
+
+   \mathbb{A}\,\mathbb{u}+\mathbb{C}^{T}\,\boldsymbol{\lambda}=\mathbb{f}
+
+where :math:`\mathbb{A}` and :math:`\mathbb{f}` are the stiffness matrix
+and the right-hand side of the problem. In parallel computations, the
+multipliers are stored on the processes owning the associated constraint
+rows.
+
+.. code-block:: c++
+
+   mfem::Vector lambda;
+   problem.getConstraintMultipliers(ctx, lambda) | or_die;
+
+Writing a custom constraint
+---------------------------
+
+Custom multi-point constraints can be written by deriving from the
+:cxx:`ConstraintBase` class, which implements the optional features of
+the :cxx:`AbstractConstraint` interface: the constraint matrix
+:math:`\mathbb{C}`, its row starts and its right-hand side
+:math:`\mathbb{d}` remain to be provided. The columns of the constraint
+matrix must be numbered in the true degrees of freedom of the finite
+element space, as done by :cxx:`DirichletBoundaryConditionBase` for
+Dirichlet boundary conditions.
+
+Limitations
+===========
+
+- Distinct constraints must not share degrees of freedom. This is checked
+  when a constraint is added to a problem, and by the
+  :cxx:`ConstrainedNewtonSolver` nonlinear solver, which also requires that
+  the blocks of constraints do not share degrees of freedom.
+- The constrained degrees of freedom must not be handled by Dirichlet
+  boundary conditions.
+- Multi-point constraints are enforced only by the
+  :cxx:`ConstrainedNewtonSolver` nonlinear solver, which is selected through
+  the ``NonLinearSolver`` parameter of the problem. An error is reported
+  when constraints are registered while another nonlinear solver is used.
+- Multi-point constraints are not supported when |MFEM|'s PETSc interface
+  is used, since :cxx:`mfem::PetscNonlinearSolver` bypasses the nonlinear
+  solvers of the library.

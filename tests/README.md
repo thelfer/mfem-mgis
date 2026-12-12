@@ -11,6 +11,52 @@ Mechanical tests
 - `ImposedPressureTest`: a simple test to check that the imposed
   pressure boundary condition works as expected.
 	   
+Multi-point constraints
+=======================
+
+- `ConstrainedSlidingTest`: this test reproduces the linear elasticity
+  problem solved by MFEM Example 28 with multi-point constraints: a
+  trapezoid is pushed into a rigid notch, the normal displacement being
+  constrained on the bottom and on the left boundaries, while the
+  tangential displacement is free. The solution is compared with a
+  reference solution obtained by solving the associated constrained
+  linear system with a dense LU factorization of the full KKT system.
+- `ImposedNormalDisplacementTest`: this test reproduces the problem
+  solved by MFEM Example 28 with a non linear resolution: a finite
+  strain Saint Venant Kirchhoff material and an incremental loading are
+  used. The material parameters are such that the small strain limit
+  coincides with the linear problem solved by MFEM Example 28, which
+  allows to check the consistency between the non linear solution and
+  the linear reference solution. The results of the full load resolution
+  are exported to Paraview.
+- `ImposedNormalDisplacementEvolutionTest`: this test checks that an
+  evolving normal displacement imposed through a multi-point constraint
+  is correctly enforced. An evolving normal displacement is imposed on
+  the top boundary of a unit square, while the normal displacement is
+  constrained on the bottom and left boundaries. The solution is compared
+  with the analytical solution of the associated linear elasticity
+  problem.
+- `ImposedNormalDisplacement3DTest`: this test checks the multi-point
+  constraints in three dimensions. An evolving normal displacement is
+  imposed on the top face of a unit cube, while the normal displacement
+  is constrained on the bottom face and on the interior of the left and
+  front faces. The solution is compared with the analytical solution of
+  the associated linear elasticity problem.
+- `ImposedNormalDisplacementUniaxialTensile2DTest`: this test reproduces
+  a cyclic uniaxial tensile test on a unit square in the hypothesis of
+  plane strain, with all the boundary conditions imposed through
+  multi-point constraints. The axial displacement is imposed on the
+  right boundary, while the normal displacement is constrained on the
+  left and bottom boundaries. The solution is compared with the
+  analytical solution of the associated linear elasticity problem.
+- `ImposedNormalDisplacementUniaxialTensile3DTest`: this test reproduces
+  a cyclic uniaxial tensile test on a unit cube, with all the boundary
+  conditions imposed through multi-point constraints. The axial
+  displacement is imposed on the right face, while the normal
+  displacement is constrained on the left, front and bottom faces. The
+  solution is compared with the analytical solution of the associated
+  linear elasticity problem.
+
 Heat transfer
 =============
 

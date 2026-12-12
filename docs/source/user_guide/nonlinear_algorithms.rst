@@ -480,3 +480,83 @@ third iteration is reached:
    convergence requires that all the processes agree. The side effects
    of the criteria, e.g. the manipulation of the problem parameters,
    are not synchronized and shall be consistent across the processes.
+
+Newton algorithm with multi-point constraints
+=============================================
+
+When multi-point constraints, see :ref:`mfem_mgis_multi_point_constraints`,
+are added to a nonlinear evolution problem, the constraints are enforced
+by the :cxx:`ConstrainedNewtonSolver` nonlinear solver, which is selected
+through the ``NonLinearSolver`` parameter of the problem:
+
+.. code-block:: c++
+
+   auto problem = mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+       ctx,
+       mfem_mgis::Parameters{
+           ...,
+           {"NonLinearSolver",
+            mfem_mgis::Parameters{{"ConstrainedNewton",
+                                   mfem_mgis::Parameters{}}}},
+           ...}) |
+       or_die;
+
+Like any other nonlinear solver of the library, this solver accepts the
+``VerbosityLevel``, ``RelativeTolerance``, ``AbsoluteTolerance`` and
+``MaximumNumberOfIterations`` parameters, as well as the
+``ConvergenceCriterion`` and ``ConvergenceCriteria`` parameters. These
+parameters can be passed as sub-parameters of the ``NonLinearSolver``
+parameter or set with the :cxx:`setSolverParameters` method of the problem.
+The tolerances parameterize the default L2 convergence criterion, which is
+evaluated on the residual projected onto the null space of the constraints.
+
+The constraints :math:`\mathbb{C}\,\mathbb{u} = \mathbb{d}` are enforced
+by elimination. The degrees of freedom are split into primary (free)
+degrees of freedom and secondary (slaved) degrees of freedom, one per
+constraint row, such that each block of constraints can be solved
+independently:
+
+.. math::
+
+   \mathbb{u}_{s} = \mathbb{B}_{s}^{-1}\left(\mathbb{d} -
+   \mathbb{B}_{p}\,\mathbb{u}_{p}\right)
+
+In sequential computations, the solution is parameterized as
+:math:`\mathbb{u} = \mathbb{g}+\mathbb{T}\,\mathbb{u}_{p}`, where
+:math:`\mathbb{g}` is a particular solution of
+:math:`\mathbb{C}\,\mathbb{g} = \mathbb{d}` and :math:`\mathbb{T}` is a
+lifting map such that :math:`\mathbb{C}\,\mathbb{T} = 0`. At each Newton
+iteration, the residual is projected onto the null space of the
+constraints, :math:`\mathbb{r}_{c}=\mathbb{T}^{T}\,\mathbb{r}`, and the
+jacobian is reduced, :math:`\mathbb{K}_{c}=\mathbb{T}^{T}\,\mathbb{K}\,
+\mathbb{T}`. The linear system
+
+.. math::
+
+   \mathbb{K}_{c}\,\cdot\,\mathbb{c}_{p}=\mathbb{r}_{c}
+
+is solved with the linear solver set in the problem and the correction is
+lifted back to the full space, :math:`\mathbb{c}=\mathbb{T}\,
+\mathbb{c}_{p}`, so that the constraints are satisfied exactly at each
+iteration. The initial guess is projected onto the feasible set defined
+by the constraints before running the Newton iterations.
+
+In parallel computations, the same strategy is applied using the
+processor-local projection operator :math:`\mathbb{P}` associated with
+the elimination: the residual is projected onto the null space of the
+constraints, :math:`\mathbb{r}_{c}=\mathbb{P}^{T}\,\mathbb{r}`, and the
+jacobian is reduced, :math:`\mathbb{K}_{c}=\mathbb{P}^{T}\,\mathbb{K}\,
+\mathbb{P}`, the zero rows associated with the slaved degrees of freedom
+being replaced by identity rows, and the correction is lifted back to the
+full space, :math:`\mathbb{c}=\mathbb{P}\,\mathbb{c}_{c}`.
+
+.. warning::
+
+   The value of the constraints may depend on the time, but not
+   on the solution. The degrees of freedom involved in a constraint must
+   not be handled by Dirichlet boundary conditions. The constrained Newton
+   solver is not supported when PETSc is used, since
+   :cxx:`mfem::PetscNonlinearSolver` bypasses the nonlinear solvers of the
+   library. The Lagrange multipliers associated with the constraints can
+   be recovered with the :cxx:`getConstraintMultipliers` method of the
+   problem, see :ref:`mfem_mgis_multi_point_constraints`.

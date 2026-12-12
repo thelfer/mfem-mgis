@@ -864,6 +864,124 @@ if(MFEM_MGIS_HAVE_TFEL)
     add_test(NAME HypreBoomerAMGTestP COMMAND mpirun -n 2 ./HypreBoomerAMGTest)
   endif(MFEM_USE_MPI)
 
+  # ConstrainedSlidingTest executable: reproduces MFEM Example 28 with
+  # multi-point constraints. Direct solvers are used, so that the linear
+  # systems arising at each Newton iteration are solved exactly.
+  add_test_executable(ConstrainedSlidingTest)
+  set(ConstrainedSlidingTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/trapezoid.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity
+      "--reference-file"
+      "${CMAKE_CURRENT_SOURCE_DIR}/references/ConstrainedSlidingTest.ref")
+  add_test(NAME ConstrainedSlidingTest
+           COMMAND ./ConstrainedSlidingTest ${ConstrainedSlidingTestParameters}
+                   "--reference-lambda-file"
+                   "${CMAKE_CURRENT_SOURCE_DIR}/references/ConstrainedSlidingTest-lambda.ref"
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST ConstrainedSlidingTest PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME ConstrainedSlidingTestP
+             COMMAND mpirun -n 2 ./ConstrainedSlidingTest
+                     ${ConstrainedSlidingTestParameters} "--parallel" "1"
+                     "--linearsolver" "3")
+    set_property(TEST ConstrainedSlidingTestP PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
+  # ImposedNormalDisplacementTest executable: reproduces MFEM Example 28
+  # with a non linear (finite strain) resolution. Direct solvers are used, so
+  # that the linear systems arising at each Newton iteration are solved
+  # exactly.
+  add_test_executable(ImposedNormalDisplacementTest)
+  set(ImposedNormalDisplacementTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/trapezoid.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      SaintVenantKirchhoffElasticityV2
+      "--reference-file"
+      "${CMAKE_CURRENT_SOURCE_DIR}/references/ConstrainedSlidingTest.ref")
+  add_test(NAME ImposedNormalDisplacementTest
+           COMMAND ./ImposedNormalDisplacementTest
+                   ${ImposedNormalDisplacementTestParameters} "--parallel"
+                   "0" "--linearsolver" "2")
+  set_property(TEST ImposedNormalDisplacementTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME ImposedNormalDisplacementTestP
+             COMMAND mpirun -n 2 ./ImposedNormalDisplacementTest
+                     ${ImposedNormalDisplacementTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST ImposedNormalDisplacementTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
+  # ImposedNormalDisplacementEvolutionTest executable: checks that an
+  # evolving normal displacement imposed through a multi-point constraint is
+  # correctly enforced, by comparing the solution with the analytical
+  # solution of the associated linear elasticity problem. Parallel
+  # computations are not supported for the moment, hence no MPI variant of
+  # this test.
+  add_test_executable(ImposedNormalDisplacementEvolutionTest)
+  add_test(NAME ImposedNormalDisplacementEvolutionTest
+           COMMAND ./ImposedNormalDisplacementEvolutionTest "--mesh"
+                   "${CMAKE_CURRENT_SOURCE_DIR}/rectangle.msh" "--library"
+                   "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+                   IsotropicLinearElasticity "--parallel" "0" "--linearsolver"
+                   "2")
+  set_property(TEST ImposedNormalDisplacementEvolutionTest
+               PROPERTY DEPENDS BehaviourTest)
+
+  # ImposedNormalDisplacement3DTest executable: checks the multi-point
+  # constraints in three dimensions against the analytical solution of the
+  # associated linear elasticity problem. Parallel computations are not
+  # supported for the moment, hence no MPI variant of this test.
+  add_test_executable(ImposedNormalDisplacement3DTest)
+  add_test(NAME ImposedNormalDisplacement3DTest
+           COMMAND ./ImposedNormalDisplacement3DTest "--mesh"
+                   "${CMAKE_CURRENT_SOURCE_DIR}/cube3d.msh" "--library"
+                   "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+                   IsotropicLinearElasticity "--parallel" "0" "--linearsolver"
+                   "2")
+  set_property(TEST ImposedNormalDisplacement3DTest
+               PROPERTY DEPENDS BehaviourTest)
+
+  # ImposedNormalDisplacementUniaxialTensile2DTest executable: reproduces a
+  # cyclic uniaxial tensile test on a unit square in the hypothesis of plane
+  # strain, with all the boundary conditions imposed through multi-point
+  # constraints. The solution is compared with the analytical solution of the
+  # associated linear elasticity problem. Parallel computations are not
+  # supported for the moment, hence no MPI variant of this test.
+  add_test_executable(ImposedNormalDisplacementUniaxialTensile2DTest)
+  add_test(NAME ImposedNormalDisplacementUniaxialTensile2DTest
+           COMMAND ./ImposedNormalDisplacementUniaxialTensile2DTest "--mesh"
+                   "${CMAKE_CURRENT_SOURCE_DIR}/uniaxial2d.msh" "--library"
+                   "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+                   IsotropicLinearElasticity "--parallel" "0" "--linearsolver"
+                   "2")
+  set_property(TEST ImposedNormalDisplacementUniaxialTensile2DTest
+               PROPERTY DEPENDS BehaviourTest)
+
+  # ImposedNormalDisplacementUniaxialTensile3DTest executable: reproduces a
+  # cyclic uniaxial tensile test on a unit cube, with all the boundary
+  # conditions imposed through multi-point constraints. The solution is
+  # compared with the analytical solution of the associated linear elasticity
+  # problem. Parallel computations are not supported for the moment, hence no
+  # MPI variant of this test.
+  add_test_executable(ImposedNormalDisplacementUniaxialTensile3DTest)
+  add_test(NAME ImposedNormalDisplacementUniaxialTensile3DTest
+           COMMAND ./ImposedNormalDisplacementUniaxialTensile3DTest "--mesh"
+                   "${CMAKE_CURRENT_SOURCE_DIR}/uniaxial3d.msh" "--library"
+                   "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+                   IsotropicLinearElasticity "--parallel" "0" "--linearsolver"
+                   "2")
+  set_property(TEST ImposedNormalDisplacementUniaxialTensile3DTest
+               PROPERTY DEPENDS BehaviourTest)
+
 endif(MFEM_MGIS_HAVE_TFEL)
 
 # Install the example 1, based on UniaxialTensileTest
