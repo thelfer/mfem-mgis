@@ -532,6 +532,43 @@ see issue #547. The exact solution of the Coulomb friction
 complementarity problem by a semismooth Newton method is tracked by
 issue #549.
 
+Semismooth Newton resolution of the friction complementarity problem
+--------------------------------------------------------------------
+
+The three resolution methods of the previous section avoid solving the
+friction complementarity problem directly: ``FrictionForce`` and
+``FixedMultiplier`` apply the saturated traction, which depends on the
+normal multiplier, as a lagged quantity refreshed by the outer active-set
+iteration, and ``Regularized`` smooths the friction cone. Issue #549
+formulates the exact solution of the complementarity problem as a non
+smooth equation system solved by a semismooth Newton method.
+
+At each contacted node, with :math:`\lambda_N` the normal contact force,
+:math:`\lambda_t` the tangential traction, :math:`g` the gap and
+:math:`\mathbf{s}` the slip, the Coulomb law reads:
+
+.. math::
+
+   \lambda_N \ge 0, \quad g \ge 0, \quad \lambda_N g = 0, \quad
+   |\lambda_t| \le \mu \lambda_N, \quad \lambda_t \cdot \mathbf{s} = 0,
+
+the tangential complementarity being expressed by the projection of the
+tangential traction onto the friction disk of radius :math:`\mu
+\lambda_N`. The complementarity conditions are recast as a single non
+smooth equation using the projection onto the friction cone, or a
+complementarity function such as the Fischer-Burmeister function, so that
+the frictional contact system reads :math:`F(z) = 0` with :math:`F`
+semismooth, :math:`z` gathering the displacements and the contact
+multipliers, which the multi-point constraint machinery already carries
+as first-class unknowns in the coupled KKT system. The semismooth Newton
+method linearizes :math:`F` with a generalized Jacobian and solves the
+resulting linear system, updating the stick/slip state and the
+multipliers simultaneously. It converges locally superlinearly without
+lagging the friction force and without regularizing the friction cone,
+and the Coulomb bound is satisfied exactly at the solution. This
+resolution method is selected by the ``Method`` key of the ``Coulomb``
+friction model, see issue #549.
+
 Unilateral constraints and the prediction
 -----------------------------------------
 
