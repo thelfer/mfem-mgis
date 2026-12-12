@@ -1073,7 +1073,12 @@ if(MFEM_MGIS_HAVE_TFEL)
   # FractureSurfaceTest executable: checks the fracture surface constraint,
   # i.e. the unilateral constraint n . u <= 0 handled by an active-set method,
   # against the analytical solutions of the associated linear elasticity
-  # problems. The first load case checks that the constraint is inactive when
+  # problems. The prediction for the state at the beginning of the time step
+  # is enabled: it takes the multi-point constraints into account, with the
+  # strategies of the constraints. In the first load case the active set is
+  # empty and stable and the problem is linear, hence the prediction is exact
+  # and the test checks that the Newton iterations converge at the first
+  # iteration. The first load case checks that the constraint is inactive when
   # the gap is negative everywhere, the second one checks that the constraint
   # becomes active when the Poisson effect pushes the constrained boundary
   # outward and that the recovered Lagrange multipliers are the positive
@@ -1226,12 +1231,13 @@ if(MFEM_MGIS_HAVE_TFEL)
   endif(MFEM_USE_MPI)
 
   # PredictionWithConstraintsTest executable: checks that the prediction
-  # works in the presence of multi-point constraints: the predicted state
-  # violates the constraints and is projected back onto the feasible set,
-  # and the residual reference norm vanishes in a problem loaded only by
-  # multi-point constraints. In parallel computations, the per-node
-  # comparison is skipped and the test only checks that the resolutions
-  # converge
+  # takes the multi-point constraints into account, with the strategies of
+  # the constraints: the predicted state satisfies the constraints and the
+  # Newton iterations converge at the first iteration. In parallel
+  # computations, only the case where all the constraints are enforced by
+  # elimination is run, as the constraints enforced by Lagrange multipliers
+  # are sequential-only, and the per-node comparison is skipped: the test
+  # only checks that the resolutions converge
   add_test_executable(PredictionWithConstraintsTest)
   set(PredictionWithConstraintsTestParameters
       "--mesh"

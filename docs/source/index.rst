@@ -10,6 +10,7 @@ The ``MFEM/MGIS`` project
 
    installation_guide/installation_guide.rst
    user_guide/user_guide.rst
+   theory_manual/theory_manual.rst
    commented_examples/index.rst
    developer_guide/developer_guide.rst
 

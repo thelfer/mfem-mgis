@@ -38,6 +38,18 @@
  * resolution converges and that the multipliers associated with the fracture
  * surface are the positive contact pressures.
  *
+ * The prediction for the state at the beginning of the time step is enabled:
+ * it takes the multi-point constraints into account, with the strategies of
+ * the constraints. In the first load case the active set of the unilateral
+ * constraint is empty and stable and the problem is linear, hence the
+ * prediction is the exact solution of the constrained linear problem and the
+ * Newton iterations converge at the first iteration; this checks that the
+ * unilateral constraints are handled exactly by the prediction, including
+ * the sign convention of the reduced right-hand side of loaded problems. In
+ * the other load cases the active set changes at the contact transitions,
+ * which the prediction cannot foresee: the test only checks that the
+ * resolutions converge.
+ *
  * Two additional load cases check the admissible maximal normal displacement
  * set with the `addGap` method, the constraint being then instantiated by
  * hand: a constant gap, for which the constraint is inactive as long as the
@@ -134,8 +146,7 @@ int main(int argc, char** argv) {
                 {"Hypothesis", "PlaneStrain"},
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
-                     {parameters.nonlinear_solver,
-                      mfem_mgis::Parameters{}}}},
+                     {parameters.nonlinear_solver, mfem_mgis::Parameters{}}}},
                 {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     addMaterial(ctx, problem, parameters) | or_die;
@@ -164,8 +175,9 @@ int main(int argc, char** argv) {
     auto fracture_surface =
         mfem_mgis::ConstraintFactory::get().generate(
             ctx, "FractureSurface", problem.getFiniteElementDiscretization(),
-            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}},
-                                  {"Strategy", parameters.constraint_strategy}}) |
+            mfem_mgis::Parameters{
+                {"Boundaries", mfem_mgis::list{3}},
+                {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     auto* fs_ptr = dynamic_cast<mfem_mgis::FractureSurfaceConstraint*>(
         fracture_surface.get());
@@ -179,6 +191,9 @@ int main(int argc, char** argv) {
                                       {"AbsoluteTolerance", 1e-14},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
+    problem.setPredictionPolicy(
+        {.strategy =
+             mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
     // mesh, used to evaluate the analytical solution in sequential
     // computations. The finite element order shall be 1, so that each node
     // carries one degree of freedom per component
@@ -195,6 +210,19 @@ int main(int argc, char** argv) {
         mfem_mgis::getErrorStream()
             << "Non convergence of the nonlinear algorithm\n"
             << ctx.getErrorMessage() << "\n";
+        return EXIT_FAILURE;
+      }
+      // the prediction takes the unilateral constraint into account: the
+      // active set is empty and stable in this load case and the problem is
+      // linear, hence the prediction is the exact solution of the
+      // constrained linear problem and the Newton iterations converge at
+      // the first iteration; see the sign convention of the reduced
+      // right-hand side in the prediction
+      if (r.iterations != 0) {
+        mfem_mgis::getErrorStream()
+            << "the prediction should take the constraint into account "
+               "(number of Newton iterations: "
+            << r.iterations << ")\n";
         return EXIT_FAILURE;
       }
       problem.update(ctx) | or_die;
@@ -268,8 +296,7 @@ int main(int argc, char** argv) {
                 {"Hypothesis", "PlaneStrain"},
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
-                     {parameters.nonlinear_solver,
-                      mfem_mgis::Parameters{}}}},
+                     {parameters.nonlinear_solver, mfem_mgis::Parameters{}}}},
                 {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     addMaterial(ctx, problem, parameters) | or_die;
@@ -291,8 +318,9 @@ int main(int argc, char** argv) {
     auto fracture_surface =
         mfem_mgis::ConstraintFactory::get().generate(
             ctx, "FractureSurface", problem.getFiniteElementDiscretization(),
-            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}},
-                                  {"Strategy", parameters.constraint_strategy}}) |
+            mfem_mgis::Parameters{
+                {"Boundaries", mfem_mgis::list{3}},
+                {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     auto* fs_ptr = dynamic_cast<mfem_mgis::FractureSurfaceConstraint*>(
         fracture_surface.get());
@@ -306,6 +334,9 @@ int main(int argc, char** argv) {
                                       {"AbsoluteTolerance", 1e-14},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
+    problem.setPredictionPolicy(
+        {.strategy =
+             mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
     auto fed = problem.getFiniteElementDiscretization();
     const bool sequential = parameters.parallel == 0;
     const auto* mesh = sequential ? &fed.getMesh<false>() : nullptr;
@@ -428,8 +459,7 @@ int main(int argc, char** argv) {
                 {"Hypothesis", "PlaneStrain"},
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
-                     {parameters.nonlinear_solver,
-                      mfem_mgis::Parameters{}}}},
+                     {parameters.nonlinear_solver, mfem_mgis::Parameters{}}}},
                 {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     addMaterial(ctx, problem, parameters) | or_die;
@@ -465,6 +495,9 @@ int main(int argc, char** argv) {
                                       {"AbsoluteTolerance", 1e-14},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
+    problem.setPredictionPolicy(
+        {.strategy =
+             mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
     auto fed = problem.getFiniteElementDiscretization();
     const bool sequential = parameters.parallel == 0;
     const auto* mesh = sequential ? &fed.getMesh<false>() : nullptr;
@@ -584,8 +617,7 @@ int main(int argc, char** argv) {
                 {"Hypothesis", "PlaneStrain"},
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
-                     {parameters.nonlinear_solver,
-                      mfem_mgis::Parameters{}}}},
+                     {parameters.nonlinear_solver, mfem_mgis::Parameters{}}}},
                 {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     addMaterial(ctx, problem, parameters) | or_die;
@@ -621,6 +653,9 @@ int main(int argc, char** argv) {
                                       {"AbsoluteTolerance", 1e-14},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
+    problem.setPredictionPolicy(
+        {.strategy =
+             mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
     auto fed = problem.getFiniteElementDiscretization();
     const bool sequential = parameters.parallel == 0;
     const auto* mesh = sequential ? &fed.getMesh<false>() : nullptr;
