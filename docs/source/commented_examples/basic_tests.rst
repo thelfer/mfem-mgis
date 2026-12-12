@@ -455,9 +455,11 @@ The multi-point constraints are enforced by the
 options are accepted: ``--mesh`` (mesh file), ``--library`` (material
 library), ``--behaviour`` (name of the behaviour), ``--order`` (finite
 element order), ``--parallel`` (sequential or parallel run) and
-``--linearsolver`` (linear solver: 2 selects UMFPackSolver in sequential
-computations and MUMPSSolver in parallel computations). The other
-multi-point constraint tests described below accept the same options.
+``--linearsolver`` (linear solver: in sequential computations 2 selects
+UMFPackSolver; in parallel computations 2 selects HypreFGMRES and 3
+selects MUMPSSolver, or HyprePCG when MFEM is built without MUMPS). The
+other multi-point constraint tests described below accept the same
+options.
 
 ImposedNormalDisplacementTest
 -----------------------------
