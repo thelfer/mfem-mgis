@@ -1204,9 +1204,11 @@ namespace mfem_mgis {
         }
         return true;
       }
-      // only the Regularized method is implemented at this point, see issue
-      // #547; the other methods are still rejected by the enforcement
-      // machinery
+      // the FixedMultiplier method prescribes the saturated traction
+      // through the multiplier of the tangential rows, which enters the
+      // equilibrium through the term M^T lambda, hence nothing is added
+      // here; only the Regularized method contributes its force and its
+      // tangent to the residual and to the jacobian
       if (this->friction_method != "Regularized") {
         return true;
       }

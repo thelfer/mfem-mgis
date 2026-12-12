@@ -1114,29 +1114,39 @@ The sources of this example live in mfem-mgis, in
 
 Description:
 
-This test checks the regularized Coulomb friction of the unilateral
-contact of the bottom boundary of a unit square in the hypothesis of
-plane strain on a flat rigid foundation rising with a constant speed. The
-block is compressed by the normal displacement imposed on the top
-boundary and sheared by the normal displacement imposed on the right
-boundary, which squeezes it against the foundation. The friction is
-selected by the ``FrictionModel`` parameter of the
-``RigidBodyUnilateralContact`` constraint: Coulomb model, ``Regularized``
-resolution method, friction coefficient and regularization parameter. In
-the stick regime, i.e. when the shear stress at the interface remains
-below the Coulomb bound, the regularized law behaves as a stiff
+This test checks the Coulomb friction of the unilateral contact of the
+bottom boundary of a unit square in the hypothesis of plane strain on a
+flat rigid foundation rising with a constant speed. The block is
+compressed by the normal displacement imposed on the top boundary and
+sheared by the normal displacement imposed on the right boundary, which
+squeezes it against the foundation. The friction is selected by the
+``FrictionModel`` parameter of the ``RigidBodyUnilateralContact``
+constraint: Coulomb model, resolution method and friction coefficient.
+The three resolution methods are checked. With the ``Regularized``
+method, in the stick regime, i.e. when the shear stress at the interface
+remains below the Coulomb bound, the regularized law behaves as a stiff
 tangential spring, hence the interface slip is proportional to the
 regularization parameter and inversely proportional to the friction
 coefficient; in the slip regime the friction force saturates at the
-Coulomb bound and any increment of the drive is converted into slip. An
-analytical displacement field is not available: the uniform shear stress
-which would transmit the tangential drive to the foundation entails a
-shear traction on the free lateral boundaries, hence the checks are
-relational. The contact is checked when it is enforced by Lagrange
-multipliers and when it is enforced by elimination, for which the two
-estimates of the normal contact multipliers selected by the
-``MultiplierEstimate`` method parameter of the ``Elimination`` strategy
-converge to the same interface slip.
+Coulomb bound and any increment of the drive is converted into slip.
+With the ``FrictionForce`` method, the stick is enforced by tangential
+rows locking the tangential displacement of the contacted nodes and the
+slip is released with the saturated friction traction applied as a lagged
+nodal force: the interface slip in the stick regime is the tangential
+displacement of the contacted nodes when they enter the active set,
+identical for both friction coefficients, and the slip increment to
+drive increment ratio is one in the slip regime. With the
+``FixedMultiplier`` method, restricted to the Lagrange-multipliers
+strategy, the saturated traction is prescribed through the multiplier of
+the tangential rows: the interface slip in the stick regime is identical
+to the ``FrictionForce`` one. An analytical displacement field is not
+available: the uniform shear stress which would transmit the tangential
+drive to the foundation entails a shear traction on the free lateral
+boundaries, hence the checks are relational. The contact is checked when
+it is enforced by Lagrange multipliers and when it is enforced by
+elimination, for which the two estimates of the normal contact
+multipliers selected by the ``MultiplierEstimate`` method parameter of
+the ``Elimination`` strategy converge to the same interface slip.
 
 .. figure:: img/RigidBodyFrictionScheme.png
     :alt: Scheme of the block sheared on a rising rigid foundation with friction.
