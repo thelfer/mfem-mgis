@@ -406,6 +406,12 @@ ote the tangential rows locking the tangential displacement of the
     //! rows exposed along with its normal row, only meaningful for the
     //! FrictionForce friction resolution method
     std::vector<char> sticking_rows;
+    //! \brief one boolean per candidate row: 1 if the contacted node came to
+    //! rest during the last update of the friction state, i.e. its tangential
+    //! slip increment vanishes: a slipping node at rest is a re-stick
+    //! candidate for the elastic predictor trial, whereas a slipping node
+    //! that is still moving is not, see prepareFrictionTrial
+    std::vector<char> row_at_rest;
     //! \brief tangential displacement locked by the tangential rows of each
     //! candidate row, one component per tangent: the tangential displacement
     //! of the contacted node when it entered the stick state

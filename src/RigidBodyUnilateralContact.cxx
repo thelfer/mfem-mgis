@@ -933,6 +933,7 @@ namespace mfem_mgis {
     const auto n_tangents = static_cast<int>(this->mesh_dimension - 1);
     this->row_tangents.resize(n_rows);
     this->sticking_rows.assign(n_rows, 1);
+    this->row_at_rest.assign(n_rows, 0);
     this->row_stick_locks.resize(n_rows);
     this->row_friction_targets.resize(n_rows);
     this->row_friction_forces.resize(n_rows);
@@ -1372,6 +1373,16 @@ namespace mfem_mgis {
       // active-set loop iterates while the force moves, so that it converges
       // to a fixed point
       constexpr const auto force_tolerance = real{1e-6};
+      // a slipping node is a re-stick candidate for the elastic predictor
+      // trial when it has come to rest, i.e. its tangential slip increment
+      // over the last update vanishes: a node that is still moving is fed
+      // the kinetic friction force and is not probed. The tolerance separates
+      // the solver noise of a node at rest from the slip of a moving node
+      constexpr const auto rest_tolerance = real{1e-6};
+      // candidate rows whose stick to slip transitioned during this update:
+      // their slip vanishes at the transition, so they are not evaluated for
+      // the rest state in this update
+      std::vector<char> transitioned(this->active_rows.size(), 0);
       // stick to slip transition: the Coulomb bound is violated when the
       // norm of the tangential reaction, which sustains the stick, exceeds
       // the friction bound set by the normal force
@@ -1393,6 +1404,8 @@ namespace mfem_mgis {
         norm = std::sqrt(norm);
         if (norm > mu * multipliers[nr]) {
           this->sticking_rows[r] = 0;
+          this->row_at_rest[r] = 0;
+          transitioned[r] = 1;
           changed = true;
           // the slip direction is not recorded here: the slip vanishes at
           // the transition, hence it is established from the slip of the
@@ -1445,6 +1458,14 @@ namespace mfem_mgis {
         for (int d = 0; d != this->mesh_dimension; ++d) {
           s[d] = du_node[d] - normal_disp * n[d];
           s_sq += s[d] * s[d];
+        }
+        if (!transitioned[r]) {
+          // the node was already slipping before this update: it is at rest
+          // when its slip increment vanishes, hence it is a re-stick
+          // candidate for the elastic predictor trial, whereas a node that
+          // is still moving is not probed
+          this->row_at_rest[r] =
+              s_sq <= rest_tolerance * rest_tolerance ? 1 : 0;
         }
         // a degenerate increment, as at the beginning of the time step where
         // the predictor state is close to the previous solution, keeps the
@@ -1576,10 +1597,11 @@ namespace mfem_mgis {
       }
       for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
         if (!this->active_rows[r] || this->sticking_rows[r] ||
-            this->row_shared[r]) {
-          // only the active slipping nodes whose tangential degree of
-          // freedom is not prescribed by another constraint are probed: the
-          // stick to slip transition and the re-stick of a shared node would
+            this->row_shared[r] || !this->row_at_rest[r]) {
+          // only the active slipping nodes that have come to rest and whose
+          // tangential degree of freedom is not prescribed by another
+          // constraint are probed: a node that is still moving is fed the
+          // kinetic friction force, and the re-stick of a shared node would
           // make the constraint blocks share degrees of freedom, which the
           // coupled system does not support
           continue;

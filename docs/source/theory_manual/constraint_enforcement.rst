@@ -668,28 +668,41 @@ work of issue #549.
 
 The re-stick of the slipping nodes is resolved by an elastic predictor
 trial, run once per time step before the active-set loop: the tangential
-rows of the slipping nodes are exposed, locking their tangential
-displacement at the reference state, the increment is solved once with
-this trial row structure, and a probed node whose tie reaction, the
-friction required to hold it, remains within the Coulomb bound sticks
-again. The trial is a dedicated solve: the stick to slip bound test and
-the re-stick decision never see the same solve, which prevents the
-period-2 oscillation of the re-evaluated rules, since an over-bound node
-tied down is stationary yet demands to slide. The trial solve is required
-because the tie reaction of a slipping node is not recoverable from the
-solve of the mixed state: at the kinetic fixed point the elastic force
-balances the saturated friction force exactly, hence the tie reaction
-sits exactly at the friction bound and the stick/slip branch cannot be
-decided from it. A time step refinement study of the staged load, unload
-and hold scenario shows that the trial reduces the step dependence of the
-answer from about two percent with a fluctuating character, pure
-ratcheting, to about half a percent, structured and concentrated in the
-re-stick of the nodes whose tie reaction sits at the friction bound: the
-rate consistency of the marginal re-stick decisions is the remaining work
-of issue #551. The friction direction following the slip increment,
-under-relaxed to prevent the chatter of the active-set iteration,
-resolves the kinetic push of the accumulated slip direction under
-reversal and unloading.
+rows of the slipping nodes which have come to rest are exposed, locking
+their tangential displacement at the reference state, the increment is
+solved once with this trial row structure, and a probed node whose tie
+reaction, the friction required to hold it, remains within the Coulomb
+bound sticks again. A slipping node is probed only when it has come to
+rest, i.e. when its tangential slip increment over the last update
+vanishes: a node that is still moving is fed the kinetic friction force
+and is not a re-stick candidate. This gate is essential, since re-sticking
+a moving node during the unload ramp freezes the interface before the
+elastic recovery has taken place, and the answer of the unloading scenario
+becomes strongly step-dependent. The trial is a dedicated solve: the stick
+to slip bound test and the re-stick decision never see the same solve,
+which prevents the period-2 oscillation of the re-evaluated rules, since
+an over-bound node tied down is stationary yet demands to slide. The trial
+solve is required because the tie reaction of a slipping node is not
+recoverable from the solve of the mixed state: at the kinetic fixed point
+the elastic force balances the saturated friction force exactly, hence the
+tie reaction sits exactly at the friction bound and the stick/slip branch
+cannot be decided from it. The hold phase of the staged scenario is a true
+hold, with a constant normal force: the compression is held constant over
+the hold third, since with a ramping compression the Poisson drift of the
+contacting nodes keeps their tangential slip increment away from zero and
+no node is ever detected at rest. A time step refinement study shows that
+the trial makes the unloading scenario rate-independent, and reduces the
+step dependence of the staged hold from about two percent with a
+fluctuating character, pure ratcheting, to about one and a half percent,
+concentrated in the re-stick of the nodes whose tie reaction sits at the
+friction bound. An increment-based rest criterion is inherently
+step-scale-dependent, since the slip increments scale with the inverse of
+the number of time steps: resolving the marginal re-stick decisions
+consistently, by a primal-dual active-set iteration on the friction active
+set, is the remaining work of issue #551. The friction direction following
+the slip increment, under-relaxed to prevent the chatter of the active-set
+iteration, resolves the kinetic push of the accumulated slip direction
+under reversal and unloading.
 
 Unilateral constraints and the prediction
 -----------------------------------------

@@ -269,11 +269,27 @@ namespace {
     //   the block;
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{
-            {"Boundaries", mfem_mgis::list{4}},
-            {"Strategy", strategy},
-            {"NormalDisplacement",
-             [](const mfem_mgis::real t) noexcept { return -g0 * t; }}}) |
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4}},
+                              {"Strategy", strategy},
+                              {"NormalDisplacement",
+                               [staged](const mfem_mgis::real t) noexcept {
+                                 if (staged) {
+                                   // ramp the compression over the first two
+                                   // thirds of the time loop and hold it
+                                   // constant over the last third: the hold
+                                   // phase is then a true hold, with a constant
+                                   // normal force and hence a constant friction
+                                   // bound, so that the slipping nodes which
+                                   // have come to rest can re-stick; with a
+                                   // ramping compression the Poisson drift of
+                                   // the contacting nodes keeps their
+                                   // tangential slip increment away from zero
+                                   // and no node is ever detected at rest
+                                   return -g0 *
+                                          (t <= 2.0 / 3.0 ? t : 2.0 / 3.0);
+                                 }
+                                 return -g0 * t;
+                               }}}) |
         or_die;
     // - the tangential drive is imposed on the right boundary (attribute 3),
     //   whose normal points outward, i.e. in the positive x direction
@@ -1318,12 +1334,20 @@ int main(int argc, char** argv) {
     // stick again: under pure ratcheting it keeps being fed the kinetic
     // friction force, which makes the answer depend on the number of time
     // steps — a rate-independence violation, since Coulomb friction is
-    // rate-independent. The elastic predictor trial resolving the re-stick
-    // (issue #551) reduces the step dependence from ~2% (pure ratcheting,
-    // fluctuating with the step count) to ~0.6% (structured, concentrated in
-    // the re-stick of the nodes whose tie reaction sits at the friction
-    // bound), which is the remaining work of issue #551: a rate-consistent
-    // resolution must give a step-independent answer. This case documents
+    // rate-independent. The compression is staged as well (constant over the
+    // hold third), so that the hold is a true hold with a constant normal
+    // force: with a ramping compression the Poisson drift of the contacting
+    // nodes keeps their tangential slip increment away from zero and no node
+    // is ever detected at rest. The elastic predictor trial resolving the
+    // re-stick (issue #551) probes only the slipping nodes which have come to
+    // rest and re-sticks those whose tie reaction remains within the friction
+    // bound: the step dependence drops from ~2% (pure ratcheting) to ~1.5%,
+    // concentrated in the re-stick of the nodes whose tie reaction sits at
+    // the friction bound. An increment-based rest criterion is inherently
+    // step-scale-dependent, since the slip increments scale with the inverse
+    // of the number of time steps: resolving the marginal re-stick decisions
+    // consistently, by a primal-dual active-set iteration on the friction
+    // active set, is the remaining work of issue #551. This case documents
     // the scenario and checks that it resolves with a bounded slip
     auto staged_ssn = run_case(
         ctx, parameters, delta_slip_1, mu_f_1, "LagrangeMultipliers",
