@@ -740,10 +740,10 @@ namespace mfem_mgis {
           }
           method = get<std::string>(may_throw, model_parameters, "Method");
           if (method != "FrictionForce" && method != "FixedMultiplier" &&
-              method != "Regularized") {
+              method != "Regularized" && method != "SemiSmoothNewton") {
             raise("invalid friction method '" + method +
-                  "': expected "
-                  "'FrictionForce', 'FixedMultiplier' or 'Regularized'");
+                  "': expected 'FrictionForce', 'FixedMultiplier', "
+                  "'Regularized' or 'SemiSmoothNewton'");
           }
         } else if (name == "FrictionCoefficient") {
           if (!is<real>(value)) {
@@ -1118,6 +1118,7 @@ namespace mfem_mgis {
     this->constraint_rhs.SetSize(n_active);
     this->exposed_candidate_rows.resize(n_active);
     this->exposed_normal_rows.assign(this->active_rows.size(), -1);
+    this->row_first_tangent_row.assign(this->active_rows.size(), -1);
     this->row_starts.DeleteAll();
     this->row_starts.Append(0);
     auto new_row = 0;
@@ -1142,6 +1143,7 @@ namespace mfem_mgis {
         this->exposed_normal_rows[r] = new_row;
         ++new_row;
         if (this->exposesTangentialRows(r)) {
+          this->row_first_tangent_row[r] = new_row;
           for (const auto& t : this->row_tangents[r]) {
             for (int d = 0; d != this->mesh_dimension; ++d) {
               const auto v = this->row_scales[r] * t[d];

@@ -36,12 +36,22 @@ namespace mfem_mgis {
     }
     // the FixedMultiplier friction resolution method prescribes the
     // multipliers of the coupled system, hence it is supported only by the
-    // LagrangeMultipliers strategy, see issue #547
+    // LagrangeMultipliers strategy, see issue #547; the SemiSmoothNewton
+    // method is not implemented yet, see issue #549
     for (const auto& c : constraints) {
       if (const auto* contact =
               dynamic_cast<const ContactConstraintBase*>(c.get())) {
-        if (contact->hasFriction() &&
-            contact->getFrictionMethod() == "FixedMultiplier" &&
+        if (!contact->hasFriction()) {
+          continue;
+        }
+        const auto& method = contact->getFrictionMethod();
+        if (method == "SemiSmoothNewton") {
+          return error(
+              "ConstraintEnforcement::build: the friction "
+              "resolution method '" +
+              method + "' is not implemented yet, see issue #549");
+        }
+        if (method == "FixedMultiplier" &&
             c->getStrategy() != Strategy::LagrangeMultipliers) {
           return error(
               "ConstraintEnforcement::build: the FixedMultiplier friction "
@@ -591,24 +601,28 @@ namespace mfem_mgis {
     }
     // (1, 1) block: += B^T B, (1, 2) block: B^T and (2, 1) block: B
     for (int row = 0; row != R; ++row) {
-      if (is_prescribed(row)) {
-        // the multiplier of the row is prescribed: its equality row is
-        // replaced by a Dirichlet row on the multiplier increment, and the
-        // row no longer couples the displacement increment to the
-        // equilibrium
-        A.Add(Np + row, Np + row, 1.0);
-        continue;
-      }
+      const auto replaced = is_prescribed(row);
       const auto row_size = this->lifted_multiplier_matrix->RowSize(row);
       for (int j = 0; j != row_size; ++j) {
         const auto col = this->lifted_multiplier_matrix->GetRowColumns(row)[j];
         const auto v = this->lifted_multiplier_matrix->GetRowEntries(row)[j];
-        A.Add(Np + row, col, v);
+        // (1, 2) block: the multiplier increment enters the equilibrium even
+        // when the equality row is replaced, since the traction acts on the
+        // nodes
         A.Add(col, Np + row, v);
-        for (int k = 0; k != row_size; ++k) {
-          A.Add(col, this->lifted_multiplier_matrix->GetRowColumns(row)[k],
-                v * this->lifted_multiplier_matrix->GetRowEntries(row)[k]);
+        if (!replaced) {
+          // (1, 1) block: += B^T B and (2, 1) block: B
+          A.Add(Np + row, col, v);
+          for (int k = 0; k != row_size; ++k) {
+            A.Add(col, this->lifted_multiplier_matrix->GetRowColumns(row)[k],
+                  v * this->lifted_multiplier_matrix->GetRowEntries(row)[k]);
+          }
         }
+      }
+      if (is_prescribed(row)) {
+        // the multiplier of the row is prescribed: its equality row is
+        // replaced by a Dirichlet row on the multiplier increment
+        A.Add(Np + row, Np + row, 1.0);
       }
     }
     A.Finalize();

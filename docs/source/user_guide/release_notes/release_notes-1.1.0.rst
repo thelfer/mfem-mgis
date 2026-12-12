@@ -175,7 +175,10 @@ Highlights
   saturated friction traction is prescribed through the multiplier of the
   tangential rows, which enters the equilibrium through the term
   :math:`M^T \lambda` (see Issue 547). It is rejected for the constraints
-  enforced by elimination.
+  enforced by elimination. The ``SemiSmoothNewton`` method, which solves
+  the friction complementarity problem directly, is accepted by the
+  parameter parsing but is not implemented yet: it is rejected with a
+  meaningful error message, see Issue 549.
 
 Known incompatibilites
 ======================

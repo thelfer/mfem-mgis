@@ -153,6 +153,10 @@ namespace {
     mfem_mgis::real slip_max = 0.0;
     //! \brief norm of the solution at the end of the time loop
     mfem_mgis::real u_norm = 0.0;
+    //! \brief excess of the tangential reaction over the Coulomb bound
+    //! mu*lambda_N, over the nodes carrying an exposed tangential row: it is
+    //! negative or zero when the bound is satisfied at the solution
+    mfem_mgis::real bound_excess = 0.0;
     //! \brief smallest recovered contact pressure
     mfem_mgis::real lambda_min = 0.0;
     //! \brief largest recovered contact pressure
@@ -386,6 +390,21 @@ namespace {
       const auto k = base + normal_rows[r];
       results.lambda_min = std::min(results.lambda_min, lambda[k]);
       results.lambda_max = std::max(results.lambda_max, lambda[k]);
+    }
+    if (mu_f) {
+      // excess of the tangential reaction over the Coulomb bound mu*lambda_N
+      // on the nodes carrying an exposed tangential row
+      const auto& tangent_rows = contact_ptr->getExposedTangentRows();
+      for (std::size_t r = 0; r != normal_rows.size(); ++r) {
+        const int nr = normal_rows[r];
+        const int tr = tangent_rows[r];
+        if (nr < 0 || tr < 0) {
+          continue;
+        }
+        const auto excess =
+            std::abs(lambda[base + tr]) - mu_f.value() * lambda[base + nr];
+        results.bound_excess = std::max(results.bound_excess, excess);
+      }
     }
     // interface slip: tangential displacement of the bottom boundary nodes
     // away from the lateral boundaries, whose tangential displacement is
@@ -656,6 +675,12 @@ int main(int argc, char** argv) {
            {std::pair{"FrictionForce, mu_f = 0.5", *ff_stick_1},
             std::pair{"FrictionForce, mu_f = 0.25", *ff_stick_2}}) {
         success = check_contact_diagnostics(r, name) && success;
+        if (r.bound_excess > 1e-10) {
+          mfem_mgis::getErrorStream()
+              << name << ": the Coulomb bound should be satisfied exactly at "
+              << "the solution: excess = " << r.bound_excess << "\n";
+          success = false;
+        }
       }
       // the tangential rows lock the tangential displacement independently
       // of the friction coefficient: the interface slip is identical
@@ -867,6 +892,12 @@ int main(int argc, char** argv) {
            {std::pair{"FixedMultiplier, mu_f = 0.5", *fm_stick_1},
             std::pair{"FixedMultiplier, mu_f = 0.25", *fm_stick_2}}) {
         success = check_contact_diagnostics(r, name) && success;
+        if (r.bound_excess > 1e-10) {
+          mfem_mgis::getErrorStream()
+              << name << ": the Coulomb bound should be satisfied exactly at "
+              << "the solution: excess = " << r.bound_excess << "\n";
+          success = false;
+        }
       }
       // the tangential rows lock the tangential displacement independently
       // of the friction coefficient: the interface slip is identical

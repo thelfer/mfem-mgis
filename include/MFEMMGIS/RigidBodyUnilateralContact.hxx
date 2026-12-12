@@ -182,7 +182,7 @@ namespace mfem_mgis {
                                   mfem::Array<int>& rows,
                                   mfem::Vector& targets) noexcept override;
     /*!
-     * rief indices of the exposed rows constraining the normal
+     * \brief indices of the exposed rows constraining the normal
      * displacement, ordered as the candidate rows, or -1 for the candidate
      * rows which are not exposed
      *
@@ -194,6 +194,17 @@ ote the tangential rows locking the tangential displacement of the
     [[nodiscard]] const std::vector<int>& getExposedNormalRows()
         const noexcept {
       return this->exposed_normal_rows;
+    }
+    /*!
+     * \brief index of the first exposed tangential row of each candidate
+     * row, or -1 if the candidate row exposes no tangential row: the tangential
+     * rows are exposed for the sticking nodes of the FrictionForce and
+     * SemiSmoothNewton methods and for every non shared active node of the
+     * FixedMultiplier method
+     */
+    [[nodiscard]] const std::vector<int>& getExposedTangentRows()
+        const noexcept {
+      return this->row_first_tangent_row;
     }
     /*!
      * \brief returns true if the contact involves friction
@@ -377,6 +388,9 @@ ote the tangential rows locking the tangential displacement of the
     //! the contacted nodes to the normal row of the exposed constraint
     //! matrix, see rebuildExposedData
     std::vector<int> exposed_normal_rows;
+    //! \brief index of the first exposed tangential row of each candidate
+    //! row, or -1 if the candidate row exposes no tangential row
+    std::vector<int> row_first_tangent_row;
     //! \brief the outer surface of the rigid body, as a function of the
     //! coordinates of the boundary node and of the time, if defined
     std::function<real(const mfem::Vector&, const real)> surface_function;

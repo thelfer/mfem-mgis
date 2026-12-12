@@ -423,8 +423,9 @@ extracted by :cxx:`extractFactoryArgument`; the only valid key is
 currently ``Coulomb``, whose dictionary accepts the required
 ``FrictionCoefficient`` key, associated with a strictly positive value,
 the optional ``Method`` key, selecting the friction resolution method
-among ``FrictionForce`` (the default), ``FixedMultiplier`` and
-``Regularized``, and the ``Regularization`` key, associated with a
+among ``FrictionForce`` (the default), ``FixedMultiplier``,
+``Regularized`` and ``SemiSmoothNewton`` (not implemented yet, see issue
+#549), and the ``Regularization`` key, associated with a
 strictly positive value, which is the regularization parameter of the
 ``Regularized`` method and is required for it.
 
@@ -531,6 +532,95 @@ constraints enforced by elimination, with a meaningful error message,
 see issue #547. The exact solution of the Coulomb friction
 complementarity problem by a semismooth Newton method is tracked by
 issue #549.
+
+Semismooth Newton resolution of the friction complementarity problem
+--------------------------------------------------------------------
+
+The three resolution methods of the previous section avoid solving the
+friction complementarity problem directly: ``FrictionForce`` and
+``FixedMultiplier`` apply the saturated traction, which depends on the
+normal multiplier, as a lagged quantity refreshed by the outer active-set
+iteration, and ``Regularized`` smooths the friction cone. Issue #549
+formulates the exact solution of the complementarity problem as a non
+smooth equation system solved by a semismooth Newton method.
+
+At each contacted node, with :math:`\lambda_N` the normal contact force,
+:math:`\lambda_t` the tangential traction, :math:`g` the gap and
+:math:`\mathbf{s}` the slip, the Coulomb law reads:
+
+.. math::
+
+   \lambda_N \ge 0, \quad g \ge 0, \quad \lambda_N g = 0, \quad
+   |\lambda_t| \le \mu \lambda_N, \quad \lambda_t \cdot \mathbf{s} = 0,
+
+the tangential complementarity being expressed by the projection of the
+tangential traction onto the friction disk of radius :math:`\mu
+\lambda_N`. The complementarity conditions are recast as a single non
+smooth equation using the projection onto the friction cone, or a
+complementarity function such as the Fischer-Burmeister function, so that
+the frictional contact system reads :math:`F(z) = 0` with :math:`F`
+semismooth, :math:`z` gathering the displacements and the contact
+multipliers, which the multi-point constraint machinery already carries
+as first-class unknowns in the coupled KKT system. The semismooth Newton
+method linearizes :math:`F` with a generalized Jacobian and solves the
+resulting linear system, updating the stick/slip state and the
+multipliers simultaneously. It converges locally superlinearly without
+lagging the friction force and without regularizing the friction cone,
+and the Coulomb bound is satisfied exactly at the solution. This
+resolution method is selected by the ``Method`` key of the ``Coulomb``
+friction model, see issue #549.
+
+A first implementation of this resolution method, evaluating the
+saturated traction explicitly from the slip and from the normal force at
+each Newton iteration, was investigated and found unsound: the friction
+contributions are evaluated during the Newton iterations, where the
+contact multipliers and the slip are not converged yet, so an explicit
+evaluation creates a feedback loop between the friction force and the
+current iterate, which destabilizes the Newton iterations as soon as the
+slip is small. A stable semismooth Newton method therefore requires the
+stick/slip state and the tangential traction to be part of the
+linearized system itself, i.e. to be resolved together with the
+displacements in the coupled system, as in a primal-dual active-set
+method where the state transitions are resolved by the linear algebra
+rather than by an explicit evaluation. The formulation itself was
+validated on a one dimensional analytical benchmark (an elastic node on a
+Coulomb foundation), where the semismooth Newton method converges to the
+exact solution in both the stick and the slip regimes from arbitrary
+initial guesses. A first integration of the normal map equation into the
+coupled system, where the equation of the tangential rows is the
+linearized friction law solved simultaneously with the displacements and
+the multipliers, was investigated and exhibits a branch chatter: the
+Newton iteration converges and then becomes unstable, the residual
+growing geometrically, because the branch switches are not stabilized.
+Three stabilization strategies were then investigated, and each of them
+exposed a more precise obstruction:
+
+- evaluating the branch of the generalized Jacobian at every Newton
+  iteration produces a limit cycle of the residual: the branch switches
+  are consistent with the iterate but not with the linearized system
+  built at the previous iterate;
+- freezing the branch and the sign of the normal map argument for the
+  whole Newton solve makes each internal solve a linear problem solved
+  at the first iteration, but the branch and the sign must then be
+  refreshed by the active set loop, which iterates until they stabilize:
+  the iteration becomes unstable when the normal multiplier crosses
+  zero, because the friction disk then inverts and the friction law
+  amplifies the perturbation instead of damping it;
+- with the branch frozen, the linear solve of the internal iteration
+  fails in the slip regime: the friction law equation of a slipping row
+  is an equation of the tangential and normal multiplier increments
+  only, with no displacement increment, and the coupled system becomes
+  nearly singular along the tangential motion of the contacting body:
+  the residual remains tiny while the correction grows geometrically,
+  which no residual based line search can detect.
+
+The exact resolution of the Coulomb law therefore requires a row
+structure of the coupled system that is different from the replacement
+of the tangential equality rows, e.g. the elimination of the tangential
+multipliers from the equilibrium instead of their replacement, or a
+linear complementarity solver for the contact patch. This, together
+with the stabilization of the branch selection, is the remaining work
+of issue #549.
 
 Unilateral constraints and the prediction
 -----------------------------------------
