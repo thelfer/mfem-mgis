@@ -73,6 +73,24 @@ Multi-point constraints
   solution of the associated linear elasticity problem, and the common
   normal displacement is recovered with the
   `getUniformNormalDisplacement` method of the constraint.
+- `FractureSurfaceTest`: this test checks the fracture surface
+  constraint, i.e. the unilateral constraint which prescribes that the
+  normal displacement on the right boundary of a unit square in the
+  hypothesis of plane strain must not exceed an admissible maximal
+  normal displacement, against the analytical solutions of the associated
+  linear elasticity problems. With a zero admissible gap, the test checks
+  both the inactive case (a compressive pressure imposed on the right
+  boundary pushes it inward and the constraint is inactive) and the
+  active case (a compressive pressure imposed on the top boundary pushes
+  the right boundary outward through the Poisson effect and the
+  constraint becomes active). Two additional load cases check the
+  admissible maximal normal displacement set with the `addGap` method: a
+  constant gap, for which the constraint is inactive as long as the
+  Poisson effect remains below the gap and active otherwise, and a gap
+  growing linearly with time, for which the right-hand side of the active
+  rows is refreshed at the beginning of each time step. In all cases the
+  Lagrange multipliers associated with the active rows are the positive
+  contact pressures.
 
 Heat transfer
 =============

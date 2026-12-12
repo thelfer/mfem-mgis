@@ -92,6 +92,46 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual const mfem::SparseMatrix* getCoarseRow()
         const noexcept = 0;
+    /*!
+     * \brief returns true if the constraint is unilateral, i.e. if it reads
+     * `C u <= d`
+     * \return true if the constraint is an inequality, false if it reads
+     * `C u = d`
+     * \note unilateral constraints are handled by an active-set method in
+     * `ConstrainedNewtonSolver`, which exposes to the solver only the rows of
+     * the active set, treated as equalities. See `FractureSurfaceConstraint`.
+     * The default implementation provided by `ConstraintBase` returns false.
+     */
+    [[nodiscard]] virtual bool isUnilateral() const noexcept = 0;
+    /*!
+     * \brief get the candidate rows of a unilateral constraint
+     * \return the matrix holding all the candidate rows, i.e. the rows that
+     * may become active, or `nullptr` if the constraint is not unilateral
+     * \note the rows exposed by a unilateral constraint are a subset of its
+     * candidate rows. The candidate rows must be used to check the guards that
+     * apply to the whole set of rows that the constraint may expose, such as
+     * the disjointness of the degrees of freedom involved in the constraints.
+     * See `NonLinearEvolutionProblemImplementationBase::addConstraint`.
+     * The default implementation provided by `ConstraintBase` returns
+     * `nullptr`.
+     */
+    [[nodiscard]] virtual const mfem::SparseMatrix*
+    getCandidateConstraintMatrix() const noexcept = 0;
+    /*!
+     * \brief update the active set of a unilateral constraint
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the solution
+     * \return true if the exposed constraint data (matrix, row starts and
+     * right-hand side) changed, false otherwise
+     * \note this method is called by `ConstrainedNewtonSolver` after each
+     * non linear solve, with the current estimate of the solution. For a
+     * unilateral constraint, it determines the active set from the solution
+     * and rebuilds the exposed constraint data accordingly. The default
+     * implementation provided by `ConstraintBase` does nothing and returns
+     * false; only unilateral constraints override it.
+     */
+    [[nodiscard]] virtual bool updateActiveSet(
+        Context& ctx, const mfem::Vector& u) noexcept = 0;
     //! \brief destructor
     virtual ~AbstractConstraint() noexcept;
   };  // end of struct AbstractConstraint

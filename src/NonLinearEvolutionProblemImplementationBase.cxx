@@ -342,25 +342,30 @@ namespace mfem_mgis {
     // a degree of freedom must be involved in at most one constraint, as
     // required by the elimination strategy, see ConstrainedNewtonSolver. The
     // result of the check must be the same on all the processes, else the
-    // computation would be desynchronized
+    // computation would be desynchronized. For unilateral constraints, the
+    // candidate rows are checked, since the exposed rows may grow up to the
+    // full candidate set
     const auto& fed = this->getFiniteElementDiscretization();
-    auto new_dofs = std::set<size_type>{};
-    const auto& B = c->getConstraintMatrix();
-    for (int r = 0; r != B.Height(); ++r) {
-      for (int j = 0; j != B.RowSize(r); ++j) {
-        new_dofs.insert(B.GetRowColumns(r)[j]);
+    auto involved_dofs = [](const AbstractConstraint& c) {
+      auto dofs = std::set<size_type>{};
+      const mfem::SparseMatrix* B = c.getCandidateConstraintMatrix() != nullptr
+                                        ? c.getCandidateConstraintMatrix()
+                                        : &c.getConstraintMatrix();
+      for (int r = 0; r != B->Height(); ++r) {
+        for (int j = 0; j != B->RowSize(r); ++j) {
+          dofs.insert(B->GetRowColumns(r)[j]);
+        }
       }
-    }
+      return dofs;
+    };
+    auto new_dofs = involved_dofs(*c);
     auto shared_dof = std::optional<size_type>{};
     for (const auto& existing : this->constraints) {
-      const auto& E = existing->getConstraintMatrix();
-      for (int r = 0; r != E.Height() && !shared_dof; ++r) {
-        for (int j = 0; j != E.RowSize(r); ++j) {
-          const auto col = E.GetRowColumns(r)[j];
-          if (new_dofs.contains(col)) {
-            shared_dof = col;
-            break;
-          }
+      const auto existing_dofs = involved_dofs(*existing);
+      for (const auto col : existing_dofs) {
+        if (new_dofs.contains(col)) {
+          shared_dof = col;
+          break;
         }
       }
       if (shared_dof) {

@@ -28,6 +28,11 @@ starts, a block structure which is required by the elimination strategy
 used to enforce the constraints, see
 :ref:`mfem_mgis_nonlinear_algorithms`.
 
+Some multi-point constraints are unilateral, i.e. they read
+:math:`\mathbb{C}\,\mathbb{u} \leq \mathbb{d}`. They are handled by an
+active-set method implemented in the :cxx:`ConstrainedNewtonSolver`
+nonlinear solver, see `Fracture surface`.
+
 Multi-point constraints are added to a nonlinear evolution problem with
 the :cxx:`addConstraint` method, which mirrors the
 :cxx:`addBoundaryCondition` method:
@@ -236,6 +241,94 @@ whose attribute is ``4``:
                              {"Boundaries", mfem_mgis::list{4}}}) |
        or_die;
 
+Fracture surface
+----------------
+
+The :cxx:`FractureSurfaceConstraint` class is the unilateral counterpart
+of :cxx:`ImposedNormalDisplacementConstraint`: instead of prescribing the
+normal displacement on the selected boundaries, it states that the normal
+displacement must not exceed an admissible maximal normal displacement:
+
+.. math::
+
+   h_i\,\vec{n}_i\,\cdot\,\mathbb{u}_i \leq h_i\,g_i(\vec{x}_i, t)
+
+where :math:`\vec{n}_i` is the outward unit normal at the boundary node
+:math:`i`, :math:`h_i` a local scale factor,
+:math:`\vec{x}_i` the reference position of the node and
+:math:`g_i` the admissible maximal normal displacement, a function of the
+coordinates of the boundary node and of the time whose default value is
+zero. Physically, this constraint models a fracture surface that cannot
+interpenetrate: with the normals oriented into the crack, a face moving
+along its normal would interpenetrate the opposite face and is forbidden,
+while motion against the normal opens the crack and is free.
+
+The constraint is handled by an active-set method implemented in the
+:cxx:`ConstrainedNewtonSolver` nonlinear solver: the candidate rows (one
+row per constrained node, built as in
+:cxx:`ImposedNormalDisplacementConstraint`) are stored internally, and
+the rows of the active set
+
+.. math::
+
+   A = \left\{i : \vec{n}_i\,\cdot\,\mathbb{u}_i - g_i \geq -\epsilon\right\}
+
+are exposed to the solver as equalities, the active set being updated
+from the current solution estimate after each non linear solve, until it
+stabilises. Nodes already belonging to the active set are kept, so that
+the active set grows monotonically, which prevents chattering. The
+Lagrange multipliers associated with the active rows, recovered with the
+:cxx:`getConstraintMultipliers` method, are the contact pressures.
+
+.. warning::
+
+   The direction of the inequality presumes that the normals are oriented
+   outward, which presupposes that the contacted boundary is a true
+   boundary, i.e. that each constrained boundary element belongs to a
+   unique volume element. Both requirements are checked when the
+   constraint is created and an error is reported if this is not the
+   case.
+
+In parallel computations, the candidate rows are node-local, hence no
+coarse stage is required and the stability of the active-set iteration
+is synchronized across the processes of the communicator.
+
+The constraint can be created from parameters, like the other normal
+displacement constraints, in which case the admissible maximal normal
+displacement is zero:
+
+.. code-block:: c++
+
+   problem.addConstraint(ctx, "FractureSurface",
+                         mfem_mgis::Parameters{
+                             {"Boundaries", mfem_mgis::list{4}}}) |
+       or_die;
+
+A non zero admissible maximal normal displacement is set with the
+:cxx:`addGap` method, which accepts the gap function
+:math:`g(x, y, t)` in 2D and :math:`g(x, y, z, t)` in 3D; a gap which
+does not depend on the time is obtained by ignoring the time argument.
+The constraint must then be instantiated by hand, as shown in the
+following snippet:
+
+.. code-block:: c++
+
+   auto fracture_surface =
+       mfem_mgis::make_unique<mfem_mgis::FractureSurfaceConstraint>(
+           ctx, problem.getFiniteElementDiscretization(),
+           std::vector<mfem_mgis::size_type>{4}) |
+       or_die;
+   fracture_surface->addGap(
+       [](const mfem_mgis::real x, const mfem_mgis::real y,
+          const mfem_mgis::real t) noexcept {
+         return 1e-2 - 1e-3 * t;
+       });
+   problem.addConstraint(ctx, std::move(fracture_surface)) | or_die;
+
+The right-hand side of the active rows is refreshed at the beginning of
+each time step with the time at the end of the time step, so that the gap
+may depend on the time.
+
 Lagrange multipliers
 --------------------
 
@@ -269,7 +362,9 @@ the :cxx:`AbstractConstraint` interface: the constraint matrix
 :math:`\mathbb{d}` remain to be provided. The columns of the constraint
 matrix must be numbered in the true degrees of freedom of the finite
 element space, as done by :cxx:`DirichletBoundaryConditionBase` for
-Dirichlet boundary conditions.
+Dirichlet boundary conditions. Unilateral constraints derive from the
+same class and implement the :cxx:`isUnilateral`, :cxx:`updateActiveSet`
+and :cxx:`getCandidateConstraintMatrix` methods, see `Fracture surface`.
 
 Limitations
 ===========

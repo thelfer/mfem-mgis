@@ -29,6 +29,16 @@
 
 namespace mfem_mgis {
 
+  namespace {
+
+    /*!
+     * \brief maximum number of active-set iterations performed by
+     * `ConstrainedNewtonSolver::Mult` for unilateral constraints
+     */
+    constexpr const auto max_active_set_iterations = 100;
+
+  }  // end of anonymous namespace
+
 #ifdef MFEM_USE_MPI
 
   ConstrainedNewtonSolver::ConstrainedNewtonSolver(
@@ -67,14 +77,29 @@ namespace mfem_mgis {
     }
     const auto N = this->Height();
     //
+    // resetting the data built by a previous call, so that this method can be
+    // called again when the active set of a unilateral constraint changed
+    this->constraint_data_is_built = false;
+    this->blocks.clear();
+    this->eliminators.clear();
+    this->projector.reset();
+    this->lifting_map.reset();
+    this->lifting_map_transpose.reset();
+    this->reduced_jacobian.reset();
+#ifdef MFEM_USE_MPI
+    this->reduced_jacobian_parallel.reset();
+#endif /* MFEM_USE_MPI */
+    this->primary_dofs.DeleteAll();
+    //
     // checking the constraint matrices and right-hand sides
     for (const auto& c : constraints) {
       const auto& B = c->getConstraintMatrix();
       const auto& d = c->getConstraintRHS();
       if (B.Height() == 0) {
         // in parallel computations, a process may own no constrained degree
-        // of freedom, hence an empty constraint matrix is valid
-        if (!this->is_parallel_computation) {
+        // of freedom, hence an empty constraint matrix is valid; the active
+        // set of a unilateral constraint may also be empty
+        if (!this->is_parallel_computation && !c->isUnilateral()) {
           return error(
               "ConstrainedNewtonSolver::buildConstraintData: empty "
               "constraint matrix");
@@ -95,7 +120,6 @@ namespace mfem_mgis {
     const std::set<size_type> essential_dofs{ess_dofs.begin(), ess_dofs.end()};
     //
     // splitting the constraints into independent blocks
-    this->blocks.clear();
     // each degree of freedom must belong to a single block, as required by
     // the elimination strategy, see the documentation of
     // mfem::EliminationProjection
@@ -342,12 +366,86 @@ namespace mfem_mgis {
         return;
       }
     }
-    // the right-hand side of the constraints may have been updated since the
-    // last time step
-    this->computeParticularSolution();
-    this->project(x);
-    NewtonSolver::Mult(b, x);
-    this->last_solution = x;
+    const auto& constraints = this->problem_ptr->getConstraints();
+    // unilateral constraints are handled by an active-set method: the non
+    // linear problem is solved repeatedly, the active set of each unilateral
+    // constraint being updated from the solution provided by the previous
+    // solve, until the active sets stabilize
+    auto has_unilateral = false;
+    for (const auto& c : constraints) {
+      has_unilateral |= c->isUnilateral();
+    }
+    if (!has_unilateral) {
+      // the right-hand side of the constraints may have been updated since
+      // the last time step
+      this->computeParticularSolution();
+      this->project(x);
+      NewtonSolver::Mult(b, x);
+      this->last_solution = x;
+      return;
+    }
+    // the error messages require an execution context; `Mult` may be called
+    // without one, so a fallback context is created when needed
+    auto fallback_ctx = std::unique_ptr<Context>{};
+    auto& ctx = this->ctx_ptr != nullptr
+                    ? *(this->ctx_ptr)
+                    : *(fallback_ctx = std::make_unique<Context>());
+    auto is_active_set_stable = false;
+    for (auto outer_iteration = 0;
+         !is_active_set_stable && outer_iteration < max_active_set_iterations;
+         ++outer_iteration) {
+      // the right-hand side of the constraints may have been updated since
+      // the last time step
+      this->computeParticularSolution();
+      this->project(x);
+      NewtonSolver::Mult(b, x);
+      this->last_solution = x;
+      if (!this->converged) {
+        // the non linear solve failed; the failure is propagated
+        return;
+      }
+      // updating the active sets of the unilateral constraints
+      auto changed = false;
+      for (const auto& c : constraints) {
+        if (c->isUnilateral()) {
+          changed |= c->updateActiveSet(ctx, x);
+        }
+      }
+#ifdef MFEM_USE_MPI
+      if (this->is_parallel_computation) {
+        // the stability of the active-set iteration must be the same on all
+        // the processes, else the non linear solves would not be synchronized
+        changed = isTrueOnAnyProcess(this->comm, changed);
+      }
+#endif /* MFEM_USE_MPI */
+      if (!changed) {
+        is_active_set_stable = true;
+        break;
+      }
+      if (outer_iteration + 1 == max_active_set_iterations) {
+        break;
+      }
+      auto built = this->buildConstraintData();
+#ifdef MFEM_USE_MPI
+      if (this->is_parallel_computation) {
+        built = isTrueOnAllProcesses(this->comm, built);
+      }
+#endif /* MFEM_USE_MPI */
+      if (!built) {
+        this->converged = false;
+        this->final_iter = 0;
+        this->final_norm = std::numeric_limits<real>::max();
+        return;
+      }
+    }
+    if (!is_active_set_stable) {
+      std::ignore = ctx.registerErrorMessage(
+          "ConstrainedNewtonSolver::Mult: the active sets of the unilateral "
+          "constraints did not stabilize");
+      this->converged = false;
+      this->final_iter = 0;
+      this->final_norm = std::numeric_limits<real>::max();
+    }
   }  // end of Mult
 
   bool ConstrainedNewtonSolver::getLagrangeMultipliers(

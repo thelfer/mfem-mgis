@@ -18,9 +18,12 @@ namespace mfem_mgis {
    *
    * This class provides the default implementations of the optional features
    * declared by `AbstractConstraint`: the constraint values are fixed, i.e.
-   * `updateConstraintValue` does nothing, and the constraint has no coarse
-   * coupling, i.e. `getCoarseRow` returns `nullptr`. Constraints whose value
-   * depends on the time shall override `updateConstraintValue`.
+   * `updateConstraintValue` does nothing, the constraint has no coarse
+   * coupling, i.e. `getCoarseRow` returns `nullptr`, and the constraint is
+   * not unilateral, i.e. `isUnilateral` returns false,
+   * `getCandidateConstraintMatrix` returns `nullptr` and `updateActiveSet`
+   * returns false. Constraints whose value depends on the time shall
+   * override `updateConstraintValue`.
    *
    * The constraint matrix, its row starts and its right-hand side remain pure
    * virtual: a concrete constraint shall provide them.
@@ -48,6 +51,31 @@ namespace mfem_mgis {
     [[nodiscard]] const mfem::SparseMatrix* getCoarseRow()
         const noexcept override {
       return nullptr;
+    }
+    /*!
+     * \brief returns true if the constraint is unilateral, i.e. if it reads
+     * `C u <= d`
+     * \return false, the constraint reading `C u = d`
+     */
+    [[nodiscard]] bool isUnilateral() const noexcept override { return false; }
+    /*!
+     * \brief get the candidate rows of a unilateral constraint
+     * \return `nullptr`, the constraint not being unilateral
+     */
+    [[nodiscard]] const mfem::SparseMatrix* getCandidateConstraintMatrix()
+        const noexcept override {
+      return nullptr;
+    }
+    /*!
+     * \brief update the active set of a unilateral constraint
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the solution
+     * \return false, the constraint not being unilateral and the exposed
+     * constraint data being left unchanged
+     */
+    [[nodiscard]] bool updateActiveSet(
+        Context& ctx, const mfem::Vector& u) noexcept override {
+      return false;
     }
     //! \brief destructor
     ~ConstraintBase() override;
