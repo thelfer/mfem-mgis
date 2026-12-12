@@ -613,7 +613,7 @@ required by the elimination strategy.
     :alt: Scheme of the unit cube with the imposed normal displacement.
 
 .. figure:: img/ImposedNormalDisplacement3DResult.png
-    :alt: Deformed mesh of the unit cube.
+    :alt: Undeformed and deformed meshes of the unit cube side by side.
 
 Problem solved
 ~~~~~~~~~~~~~~
@@ -752,7 +752,7 @@ time step.
     :alt: Scheme of the cyclic uniaxial tensile test on the unit cube.
 
 .. figure:: img/ImposedNormalDisplacementUniaxialTensile3DResult.png
-    :alt: Deformed mesh at the end of the cycle.
+    :alt: Undeformed and deformed meshes at the end of the cycle side by side.
 
 Problem solved
 ~~~~~~~~~~~~~~
@@ -902,7 +902,7 @@ and the common normal displacement is
       displacement.
 
 .. figure:: img/UniformNormalDisplacement3DResult.png
-    :alt: Deformed mesh of the unit cube.
+    :alt: Undeformed and deformed meshes of the pressurised unit cube side by side.
 
 Problem solved
 ~~~~~~~~~~~~~~
