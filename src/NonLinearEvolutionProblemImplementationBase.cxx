@@ -20,6 +20,7 @@
 #include "MFEMMGIS/AbstractDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/AbstractConstraint.hxx"
 #include "MFEMMGIS/NonLinearSolvers/ConstrainedNewtonSolver.hxx"
+#include "MFEMMGIS/NonLinearSolvers/NewtonSolver.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/MultiMaterialNonLinearIntegrator.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
@@ -436,6 +437,9 @@ namespace mfem_mgis {
           "getConstraintMultipliers: multi-point constraints are not "
           "supported when PETSc is used");
     }
+    if (auto* f = dynamic_cast<NewtonSolver*>(this->solver.get())) {
+      return f->getLagrangeMultipliers(ctx, lambda);
+    }
     auto* cns = dynamic_cast<ConstrainedNewtonSolver*>(this->solver.get());
     if (cns == nullptr) {
       return ctx.registerErrorMessage(
@@ -463,9 +467,10 @@ namespace mfem_mgis {
     this->setTimeIncrement(dt);
     const auto success = [this, &ctx, t, dt] {
       // multi-point constraints are enforced only by the
-      // ConstrainedNewtonSolver nonlinear solver
-      if (!this->constraints.empty() && dynamic_cast<ConstrainedNewtonSolver*>(
-                                            this->solver.get()) == nullptr) {
+      // ConstrainedNewtonSolver and NewtonSolver (facade) nonlinear solvers
+      if (!this->constraints.empty() &&
+          dynamic_cast<ConstrainedNewtonSolver*>(this->solver.get()) == nullptr &&
+          dynamic_cast<NewtonSolver*>(this->solver.get()) == nullptr) {
         std::ignore = ctx.registerErrorMessage(
             "setup: multi-point constraints are enforced only by the "
             "ConstrainedNewtonSolver nonlinear solver");

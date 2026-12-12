@@ -1199,6 +1199,32 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # NewtonSolverFacadeTest executable: checks that the NewtonSolver facade,
+  # selected by the Newton name of the nonlinear solver factory and by the
+  # default solver of the problems, dispatches to the unconstrained or the
+  # constrained Newton solver depending on the problem, and that the explicit
+  # names of the inner solvers reject the mismatching cases
+  add_test_executable(NewtonSolverFacadeTest)
+  set(NewtonSolverFacadeTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/rectangle.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME NewtonSolverFacadeTest
+           COMMAND ./NewtonSolverFacadeTest
+                   ${NewtonSolverFacadeTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST NewtonSolverFacadeTest PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME NewtonSolverFacadeTestP
+             COMMAND mpirun -n 2 ./NewtonSolverFacadeTest
+                     ${NewtonSolverFacadeTestParameters} "--parallel" "1"
+                     "--linearsolver" "3")
+    set_property(TEST NewtonSolverFacadeTestP PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
 endif(MFEM_MGIS_HAVE_TFEL)
 
 # Install the example 1, based on UniaxialTensileTest

@@ -16,7 +16,7 @@
 #include <mfem/general/array.hpp>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/AbstractConstraint.hxx"
-#include "MFEMMGIS/NonLinearSolvers/NewtonSolver.hxx"
+#include "MFEMMGIS/NonLinearSolvers/UnconstrainedNewtonSolver.hxx"
 
 namespace mfem {
   // forward declarations
@@ -104,7 +104,8 @@ namespace mfem_mgis {
    * Dirichlet boundary conditions
    * \see AbstractConstraint
    */
-  struct MFEM_MGIS_EXPORT ConstrainedNewtonSolver : public NewtonSolver {
+  struct MFEM_MGIS_EXPORT ConstrainedNewtonSolver
+      : public UnconstrainedNewtonSolver {
 #ifdef MFEM_USE_MPI
     /*!
      * \brief constructor

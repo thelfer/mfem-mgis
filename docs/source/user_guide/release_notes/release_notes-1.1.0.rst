@@ -73,6 +73,18 @@ Highlights
   method implemented in the ``ConstrainedNewtonSolver`` nonlinear solver
   and the Lagrange multipliers associated with the active rows are the
   contact pressures.
+- The nonlinear solver hierarchy has been restructured (see Issues 534
+  and 535): ``NewtonSolver`` is a facade inheriting directly from
+  ``AbstractNonLinearSolver`` which dispatches, depending on the problem,
+  to ``UnconstrainedNewtonSolver`` (the current Newton solver) or to
+  ``ConstrainedNewtonSolver``; the ``Newton`` name of the nonlinear
+  solver factory and the default solver of the problems select the
+  facade, hence multi-point constraints can be added after the solver is
+  selected; the inner solvers are available through the
+  ``UnconstrainedNewton`` and ``ConstrainedNewton`` names; both inherit
+  from the new ``NewtonSolverBase``, which holds the Newton iteration
+  loop, itself inheriting from the algorithm-neutral
+  ``NonLinearSolverBase``.
 - The guards ensuring that a degree of freedom is handled by at most one
   essential boundary condition or by one multi-point constraint have been
   strengthened (see Issue 532): the check, done when a boundary condition
