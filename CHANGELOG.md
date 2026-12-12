@@ -59,6 +59,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   set with the `addGap` method, as a function of the coordinates of the
   boundary node and of the time. The contacted boundary shall be a true
   boundary whose normals point outward
+- the `RigidBodyUnilateralContact` multi-point constraint: the unilateral
+  contact of a boundary on a rigid body whose outer surface is defined by
+  the implicit surface `f(x, y, z, t) = 0`. The constraint is
+  instantiated by hand and the rigid body outer surface is defined with
+  the `defineRigidBodyOuterSurface` method, which accepts the surface
+  function together with the derivatives of this function with respect
+  to the spatial coordinates, used to define the normal of the rigid body
+  outer surface. This normal is oriented using the normal of the elastic
+  boundary so that the initial gap is positive, and the contact condition
+  is handled by the same active-set method as the `FractureSurface`
+  constraint, the contact normal being frozen at its initial evaluation
+  (small sliding linearization) and the gap being refreshed at the
+  beginning of each time step
 
 ### Changed
 

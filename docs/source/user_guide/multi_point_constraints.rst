@@ -31,7 +31,8 @@ used to enforce the constraints, see
 Some multi-point constraints are unilateral, i.e. they read
 :math:`\mathbb{C}\,\mathbb{u} \leq \mathbb{d}`. They are handled by an
 active-set method implemented in the :cxx:`ConstrainedNewtonSolver`
-nonlinear solver, see `Fracture surface`.
+nonlinear solver, see `Fracture surface` and
+`Rigid body unilateral contact`.
 
 Multi-point constraints are added to a nonlinear evolution problem with
 the :cxx:`addConstraint` method, which mirrors the
@@ -328,6 +329,104 @@ following snippet:
 The right-hand side of the active rows is refreshed at the beginning of
 each time step with the time at the end of the time step, so that the gap
 may depend on the time.
+
+Rigid body unilateral contact
+-----------------------------
+
+The :cxx:`RigidBodyUnilateralContact` class describes the unilateral
+contact of a boundary on a rigid body whose outer surface is defined by
+the implicit surface
+
+.. math::
+
+   f(\vec{x}, t) = 0
+
+The constraint is instantiated by hand and the rigid body outer surface
+is defined with the :cxx:`defineRigidBodyOuterSurface` method, which
+accepts the surface function together with the derivatives of this
+function with respect to the spatial coordinates, used to define the
+normal of the rigid body outer surface:
+:cxx:`defineRigidBodyOuterSurface(f, df_dx, df_dy)` in 2D and
+:cxx:`defineRigidBodyOuterSurface(f, df_dx, df_dy, df_dz)` in 3D. A
+dimension mismatch, a vanishing gradient or a gradient orthogonal to the
+boundary normal at one of the contacted nodes yields an error.
+
+For each node :math:`i` of the contacted boundary, with
+:math:`\vec{n}_i` the outward unit normal of the elastic boundary and
+:math:`\vec{x}_i` the reference position of the node, the normal of the
+rigid body outer surface is oriented as
+
+.. math::
+
+   \sigma_i = \mathrm{sign}\left(\nabla f(\vec{x}_i, 0)
+   \cdot \vec{n}_i\right), \quad
+   \vec{n}_{r,i} = \sigma_i
+   \frac{\nabla f(\vec{x}_i, 0)}{|\nabla f(\vec{x}_i, 0)|}
+
+so that it is aligned with the boundary normal and the initial gap
+
+.. math::
+
+   g_i(t) = -\sigma_i
+   \frac{f(\vec{x}_i, t)}{|\nabla f(\vec{x}_i, t)|}
+
+is positive. The contact condition reads
+
+.. math::
+
+   \vec{n}_{r,i}\,\cdot\,\mathbb{u}_i \leq g_i(t)
+
+: the node may move away from the rigid body freely, but it cannot
+penetrate it. The constraint is handled by the same active-set method as
+the :cxx:`FractureSurfaceConstraint`: the rows of the active set are
+exposed to the solver as equalities
+:math:`h_i\,\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i = h_i\,g_i(t)`, where
+:math:`h_i` is the boundary element scale of the node, and the Lagrange
+multipliers associated with the active rows are the contact pressures.
+
+.. warning::
+
+   The contact normal is frozen at its initial evaluation, which
+   corresponds to a small sliding linearization: the motion of the rigid
+   body enters through the time dependent gap, which is refreshed at the
+   beginning of each time step with the time at the end of the time
+   step. For a rigid body translating without rotating, e.g. a flat
+   punch, the frozen normal is exact.
+
+The contacted boundary shall be a true boundary whose normals point
+outward, as for the :cxx:`FractureSurfaceConstraint`.
+
+The following snippet prescribes the contact of the boundary whose
+attribute is ``4`` on a flat rigid punch located at
+:math:`y = 1 + g_0 - v\, t`, descending with the speed ``v``:
+
+.. code-block:: c++
+
+   constexpr const auto g0 = 1e-2;  // initial gap
+   constexpr const auto v = 3e-2;   // downward speed of the punch
+   auto contact =
+       mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
+           ctx, problem.getFiniteElementDiscretization(),
+           std::vector<mfem_mgis::size_type>{4}) |
+       or_die;
+   contact->defineRigidBodyOuterSurface(
+       [g0, v](const mfem_mgis::real, const mfem_mgis::real y,
+               const mfem_mgis::real t) noexcept {
+         return 1.0 + g0 - v * t - y;
+       },
+       [](const mfem_mgis::real, const mfem_mgis::real,
+          const mfem_mgis::real) noexcept {
+         return 0.0;
+       },
+       [](const mfem_mgis::real, const mfem_mgis::real,
+          const mfem_mgis::real) noexcept {
+         return -1.0;
+       });
+   problem.addConstraint(ctx, std::move(contact)) | or_die;
+
+In parallel computations, the candidate rows are node-local, hence no
+coarse stage is required and the stability of the active-set iteration
+is synchronized across the processes of the communicator.
 
 Lagrange multipliers
 --------------------

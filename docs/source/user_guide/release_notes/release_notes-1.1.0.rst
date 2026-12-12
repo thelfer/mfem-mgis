@@ -57,13 +57,17 @@ Highlights
   new ``addConstraint`` overload taking the name of the constraint and its
   parameters, which builds the constraint with the new ``ConstraintFactory``
   class.
-- The first unilateral constraint, ``FractureSurfaceConstraint``, has been
-  introduced (see Issue 522): the normal displacement on the selected
-  boundaries must not exceed an admissible maximal normal displacement,
-  which models a fracture surface that cannot interpenetrate. It is
-  handled by an active-set method implemented in the
-  ``ConstrainedNewtonSolver`` nonlinear solver and the Lagrange
-  multipliers associated with the active rows are the contact pressures.
+- The first unilateral constraints have been introduced:
+  ``FractureSurfaceConstraint``, the counterpart of
+  ``ImposedNormalDisplacementConstraint``, which prescribes that the
+  normal displacement on the selected boundaries must not exceed an
+  admissible maximal normal displacement (see Issue 522), and
+  ``RigidBodyUnilateralContact``, which describes the unilateral contact
+  of a boundary on a rigid body whose outer surface is defined by an
+  implicit surface (see Issue 524). They are handled by an active-set
+  method implemented in the ``ConstrainedNewtonSolver`` nonlinear solver
+  and the Lagrange multipliers associated with the active rows are the
+  contact pressures.
 
 Known incompatibilites
 ======================
@@ -703,9 +707,27 @@ multipliers associated with the active rows are the contact pressures.
 The contacted boundary shall be a true boundary whose normals point
 outward.
 
+The :cxx:`RigidBodyUnilateralContact` constraint describes the unilateral
+contact of a boundary on a rigid body whose outer surface is defined by
+the implicit surface :math:`f(\vec{x}, t) = 0` (see Issue 524). The
+constraint is instantiated by hand and the rigid body outer surface is
+defined with the :cxx:`defineRigidBodyOuterSurface` method, which accepts
+the surface function together with its derivatives with respect to the
+spatial coordinates, used to define the normal of the rigid body outer
+surface. This normal is oriented using the normal of the elastic boundary
+so that the initial gap is positive, and the contact condition reads
+:math:`\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i \leq g_i(t)`, where
+:math:`g_i(t)` is the distance between the boundary node and the rigid
+body outer surface. The constraint is handled by the same active-set
+method as :cxx:`FractureSurfaceConstraint`, the contact normal being
+frozen at its initial evaluation (small sliding linearization) and the
+gap being refreshed at the beginning of each time step, so that the rigid
+body may move.
+
 Issues fixed
 ============
 
+- Issue 524: Add the RigidBodyUnilateralContact constraint
 - Issue 522: Add the FractureSurface constraint
 
 - Issue 518: Add support for multi-point constraints
