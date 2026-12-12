@@ -1178,6 +1178,33 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST HybridConstraintStrategyTest
                PROPERTY DEPENDS BehaviourTest)
 
+  # StrategyParameterTest executable: checks the Strategy parameter of the
+  # multi-point constraints, which reads either the name of the strategy or
+  # a dictionary whose single key is the name of the strategy and whose
+  # value is a dictionary of the method parameters of the strategy, and the
+  # rejection by the enforcement machinery of the methods which are not
+  # implemented yet, see issue #543
+  add_test_executable(StrategyParameterTest)
+  set(StrategyParameterTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/rectangle.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME StrategyParameterTest
+           COMMAND ./StrategyParameterTest
+                   ${StrategyParameterTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST StrategyParameterTest PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME StrategyParameterTestP
+             COMMAND mpirun -n 2 ./StrategyParameterTest
+                     ${StrategyParameterTestParameters} "--parallel" "1"
+                     "--linearsolver" "3")
+    set_property(TEST StrategyParameterTestP PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
   # BoundaryConditionDisjointnessTest executable: checks the guard ensuring
   # that a degree of freedom is handled by at most one essential boundary
   # condition or by one multi-point constraint

@@ -6,7 +6,7 @@
  */
 
 #include <utility>
-#include<optional>
+#include <optional>
 #include <cstdlib>
 #include "mfem/linalg/solvers.hpp"
 #include "mfem/linalg/petsc.hpp"
@@ -60,7 +60,7 @@ namespace mfem_mgis::internals {
     const bool ordered_by_nodes;
   };  // end of struct SystemHypreBoomerAMG
 
-  #if MFEM_HYPRE_VERSION >= 21900
+#if MFEM_HYPRE_VERSION >= 21900
   /*!
    * \brief HypreILU preconditioner which keeps its options
    *
@@ -84,6 +84,7 @@ namespace mfem_mgis::internals {
       mfem::HypreILU::SetOperator(op);
       this->applyOptions();
     }
+
    private:
     //! \brief apply the options to the underlying hypre object
     void applyOptions() {
@@ -116,9 +117,10 @@ namespace mfem_mgis {
                                   const Parameters& opts) noexcept {
     using Problem = AbstractNonLinearEvolutionProblem;
     auto amg = std::make_unique<mfem::HypreBoomerAMG>();
-    if (!checkParameters(ctx, opts,
-                         std::vector<std::string>{
-                             "Strategy","StrongThreshold", Problem::SolverVerbosityLevel})) {
+    if (!checkParameters(
+            ctx, opts,
+            std::vector<std::string>{"Strategy", "StrongThreshold",
+                                     Problem::SolverVerbosityLevel})) {
       return {};
     }
     if (contains(opts, "Strategy")) {
@@ -156,16 +158,18 @@ namespace mfem_mgis {
         amg = std::make_unique<internals::SystemHypreBoomerAMG>(fespace);
       }
     }
-    if (contains(opts,"StrongThreshold")){
+    if (contains(opts, "StrongThreshold")) {
       const auto osth = get<double>(ctx, opts, "StrongThreshold");
       if (isInvalid(osth)) {
         return {};
       }
-      if (*osth < 0 || *osth > 1){
+      if (*osth < 0 || *osth > 1) {
         return ctx.registerErrorMessage(
             "setLinearSolverParameters: "
             "invalid value of \"StrongThreshold\" ()" +
-            std::to_string(*osth) + ") for preconditioner HypreBoomerAMG. Should be between 0 (included) and 1 (included)");
+            std::to_string(*osth) +
+            ") for preconditioner HypreBoomerAMG. Should be between 0 "
+            "(included) and 1 (included)");
       }
       amg->SetStrengthThresh(*osth);
     }
@@ -469,12 +473,12 @@ namespace mfem_mgis {
         s->SetTol(*otol);
       }
       if (contains(params, Problem::SolverMaximumNumberOfIterations)) {
-        const auto oiterMax =
+        const auto oMaximumNumberOfIterations =
             get<int>(ctx, params, Problem::SolverMaximumNumberOfIterations);
-        if (isInvalid(oiterMax)) {
+        if (isInvalid(oMaximumNumberOfIterations)) {
           return {};
         }
-        s->SetMaxIter(*oiterMax);
+        s->SetMaxIter(*oMaximumNumberOfIterations);
       }
       auto prec = std::unique_ptr<mfem::Solver>{};
       if (contains(params, Preconditioner)) {
@@ -552,12 +556,12 @@ namespace mfem_mgis {
         s->SetKDim(*odim);
       }
       if (contains(params, Problem::SolverMaximumNumberOfIterations)) {
-        const auto oiterMax =
+        const auto oMaximumNumberOfIterations =
             get<int>(ctx, params, Problem::SolverMaximumNumberOfIterations);
-        if (isInvalid(oiterMax)) {
+        if (isInvalid(oMaximumNumberOfIterations)) {
           return {};
         }
-        s->SetMaxIter(*oiterMax);
+        s->SetMaxIter(*oMaximumNumberOfIterations);
       }
       auto prec = std::unique_ptr<mfem::Solver>{};
       if (contains(params, Preconditioner)) {
@@ -631,12 +635,12 @@ namespace mfem_mgis {
         s->SetKDim(*odim);
       }
       if (contains(params, Problem::SolverMaximumNumberOfIterations)) {
-        const auto oiterMax =
+        const auto oMaximumNumberOfIterations =
             get<int>(ctx, params, Problem::SolverMaximumNumberOfIterations);
-        if (isInvalid(oiterMax)) {
+        if (isInvalid(oMaximumNumberOfIterations)) {
           return {};
         }
-        s->SetMaxIter(*oiterMax);
+        s->SetMaxIter(*oMaximumNumberOfIterations);
       }
       auto prec = std::unique_ptr<mfem::Solver>{};
       if (contains(params, Preconditioner)) {

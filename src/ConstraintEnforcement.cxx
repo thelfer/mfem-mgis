@@ -33,6 +33,18 @@ namespace mfem_mgis {
           "ConstraintEnforcement::build: no multi-point constraint "
           "has been added to the problem");
     }
+    // methods other than the default method of the strategy are not
+    // implemented yet, see issue #543
+    for (const auto& c : constraints) {
+      if (c->getStrategyMethod() != defaultMethodOf(c->getStrategy())) {
+        return error("ConstraintEnforcement::build: the method '" +
+                     c->getStrategyMethod() + "' of the strategy '" +
+                     (c->getStrategy() == Strategy::Elimination
+                          ? "Elimination"
+                          : "LagrangeMultipliers") +
+                     "' is not implemented yet, see issue #543");
+      }
+    }
     this->parallel = par;
 #ifdef MFEM_USE_MPI
     this->N = par ? fed.getFiniteElementSpace<true>().GetTrueVSize()
@@ -90,6 +102,7 @@ namespace mfem_mgis {
               "Lagrange multipliers are not supported in parallel "
               "computations");
         }
+        const real tol = getMethodTolerance(ctx, *c);
         for (int r = 0; r != B.Height(); ++r) {
           auto has_nonzero = false;
           for (int j = 0; j != B.RowSize(r); ++j) {
@@ -101,7 +114,7 @@ namespace mfem_mgis {
                   "freedom cannot be handled by Dirichlet boundary "
                   "conditions");
             }
-            has_nonzero |= std::abs(B.GetRowEntries(r)[j]) > 1.0e-12;
+            has_nonzero |= std::abs(B.GetRowEntries(r)[j]) > tol;
           }
           if (!has_nonzero) {
             return error(
@@ -168,6 +181,7 @@ namespace mfem_mgis {
         continue;
       }
       const auto& rs = c->getRowStarts();
+      const real tol = getMethodTolerance(ctx, *c);
       for (int k = 0; k + 1 != rs.Size(); ++k) {
         const int first_row = rs[k];
         const int last_row = rs[k + 1];
@@ -183,7 +197,7 @@ namespace mfem_mgis {
           int found = -1;
           for (int j = 0; j != B.RowSize(r); ++j) {
             const int col = B.GetRowColumns(r)[j];
-            if (std::abs(B.GetRowEntries(r)[j]) > 1.0e-12 &&
+            if (std::abs(B.GetRowEntries(r)[j]) > tol &&
                 secondary_block.find(col) == secondary_block.end()) {
               found = col;
               break;

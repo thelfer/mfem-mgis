@@ -21,22 +21,14 @@
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/AbstractConstraint.hxx"
 #include "MFEMMGIS/ConstraintEnforcement.hxx"
+#include "MFEMMGIS/LinearSolverFactory.hxx"
+#include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementationBase.hxx"
 #include "MFEMMGIS/NonLinearSolvers/ConstrainedNewtonSolver.hxx"
 
 namespace mfem_mgis {
-
-  namespace {
-
-    /*!
-     * \brief maximum number of active-set iterations performed by
-     * `ConstrainedNewtonSolver::Mult` for unilateral constraints
-     */
-    constexpr const auto max_active_set_iterations = 100;
-
-  }  // end of anonymous namespace
 
 #ifdef MFEM_USE_MPI
 
@@ -73,7 +65,9 @@ namespace mfem_mgis {
     const auto& constraints = this->problem_ptr->getConstraints();
     const auto essential_dofs =
         this->problem_ptr->getEssentialDegreesOfFreedom();
-    const auto& fed = this->problem_ptr->getFiniteElementDiscretization();
+    // a mutable copy is needed to generate the linear solver from the
+    // finite element space of the method parameter
+    auto fed = this->problem_ptr->getFiniteElementDiscretization();
     auto built = this->enforcement.build(ctx, constraints, fed, essential_dofs,
                                          this->is_parallel_computation);
 #ifdef MFEM_USE_MPI
@@ -99,6 +93,39 @@ namespace mfem_mgis {
     }
     this->work_multiplier_rows.SetSize(
         this->enforcement.multiplier_matrix.Height());
+    // the LinearSolver method parameter of the constraints, when present,
+    // overrides the linear solver of the problem for the constrained
+    // resolution
+    this->method_linear_solver.reset();
+    if (!constraints.empty()) {
+      const auto name = getMethodLinearSolver(ctx, *constraints.front());
+      if (!name.empty()) {
+        auto handler = LinearSolverHandler{};
+#ifdef MFEM_USE_MPI
+        if (this->is_parallel_computation) {
+          handler = LinearSolverFactory<true>::getFactory().generate(
+              ctx, name, fed.getFiniteElementSpace<true>(), Parameters{});
+        } else
+#endif /* MFEM_USE_MPI */
+        {
+          handler = LinearSolverFactory<false>::getFactory().generate(
+              ctx, name, fed.getFiniteElementSpace<false>(), Parameters{});
+        }
+        if (isInvalid(handler)) {
+          return ctx.registerErrorMessage(
+              "ConstrainedNewtonSolver::buildConstraintData: the linear "
+              "solver '" +
+              name + "' is not registered in the linear solver factory");
+        }
+        if (handler.preconditioner) {
+          if (auto* it = dynamic_cast<mfem::IterativeSolver*>(
+                  handler.linear_solver.get())) {
+            it->SetPreconditioner(*(handler.preconditioner));
+          }
+        }
+        this->method_linear_solver = std::move(handler);
+      }
+    }
     this->constraint_data_is_built = true;
     return true;
   }  // end of buildConstraintData
@@ -157,8 +184,13 @@ namespace mfem_mgis {
         d_max =
             std::max(d_max, std::abs(this->enforcement.multiplier_rhs[row]));
       }
+      const auto& cs = this->problem_ptr->getConstraints();
+      const auto mrt =
+          cs.empty() ? -1.0
+                     : getMethodMultiplierResidualTolerance(ctx, *cs.front());
+      const real abs_tol = mrt >= 0.0 ? mrt : this->abs_tol;
       if (violation >
-          std::max(this->abs_tol, this->rel_tol * std::max(real{1.0}, d_max))) {
+          std::max(abs_tol, this->rel_tol * std::max(real{1.0}, d_max))) {
         std::ignore = ctx.registerErrorMessage(
             "ConstrainedNewtonSolver::Mult: the residual of the constraints "
             "enforced by Lagrange multipliers did not converge (violation = " +
@@ -168,6 +200,12 @@ namespace mfem_mgis {
       return true;
     };
     const auto& constraints = this->problem_ptr->getConstraints();
+    // maximum number of active-set iterations, set by the
+    // MaximumActiveSetIterations method parameter of the first constraint
+    const size_type maximum_active_set_iterations =
+        constraints.empty()
+            ? 100
+            : getMethodMaximumActiveSetIterations(ctx, *constraints.front());
     // unilateral constraints are handled by an active-set method: the non
     // linear problem is solved repeatedly, the active set of each unilateral
     // constraint being updated from the solution provided by the previous
@@ -190,7 +228,8 @@ namespace mfem_mgis {
     }
     auto is_active_set_stable = false;
     for (auto outer_iteration = 0;
-         !is_active_set_stable && outer_iteration < max_active_set_iterations;
+         !is_active_set_stable &&
+         outer_iteration < maximum_active_set_iterations;
          ++outer_iteration) {
       this->computeParticularSolution();
       this->project(x);
@@ -223,7 +262,7 @@ namespace mfem_mgis {
         is_active_set_stable = true;
         break;
       }
-      if (outer_iteration + 1 == max_active_set_iterations) {
+      if (outer_iteration + 1 == maximum_active_set_iterations) {
         break;
       }
       if (!this->buildConstraintData()) {
@@ -310,12 +349,18 @@ namespace mfem_mgis {
                         : mgis::ProfilingSection{};
     MFEM_ASSERT(this->oper != nullptr,
                 "the Operator is not set (use SetOperator).");
-    MFEM_ASSERT(this->prec != nullptr,
+    MFEM_ASSERT(this->prec != nullptr || this->method_linear_solver,
                 "the Solver is not set (use setLinearSolver).");
+    // the linear solver used for the constrained resolution: the one
+    // selected by the LinearSolver method parameter when present, the
+    // linear solver of the problem otherwise
+    LinearSolver& ls = this->method_linear_solver.has_value()
+                           ? *(this->method_linear_solver->linear_solver)
+                           : *(this->prec);
 #ifdef MFEM_USE_MPI
     if (this->is_parallel_computation) {
-      this->prec->SetOperator(this->getJacobian(u));
-      this->prec->Mult(r, this->work_correction);
+      ls.SetOperator(this->getJacobian(u));
+      ls.Mult(r, this->work_correction);
       // lifting the correction back to the full space: c = P c_c
       this->applyCoarseCorrection(this->work_correction, u, c);
     } else
@@ -327,8 +372,8 @@ namespace mfem_mgis {
       }
       const auto R = this->enforcement.multiplier_matrix.Height();
       if (R == 0) {
-        this->prec->SetOperator(this->getJacobian(u));
-        this->prec->Mult(this->work_primary, this->work_correction);
+        ls.SetOperator(this->getJacobian(u));
+        ls.Mult(this->work_primary, this->work_correction);
         // lifting the correction back to the full space: c = T c_p
         this->enforcement.lift(this->work_correction, c);
       } else {
@@ -342,9 +387,9 @@ namespace mfem_mgis {
         this->enforcement.assembleCoupledSystem(*J_red, this->work_primary, u,
                                                 *this->coupled_operator,
                                                 this->coupled_rhs);
-        this->prec->SetOperator(*this->coupled_operator);
+        ls.SetOperator(*this->coupled_operator);
         this->coupled_solution.SetSize(this->work_primary.Size() + R);
-        this->prec->Mult(this->coupled_rhs, this->coupled_solution);
+        ls.Mult(this->coupled_rhs, this->coupled_solution);
         // updating the Lagrange multipliers and extracting the correction:
         // the caller computes x <- x − c, hence c = −T du_p
         for (int row = 0; row != R; ++row) {
@@ -450,13 +495,23 @@ namespace mfem_mgis {
                               "CNS::applyCoarseCorrection",
                               this->ctx_ptr->isProfilingEnabled())
                         : mgis::ProfilingSection{};
+    // the error messages require an execution context; `Mult` may be called
+    // without one, so a fallback context is created when needed
+    auto fallback_ctx = std::unique_ptr<Context>{};
+    auto& ctx = this->ctx_ptr != nullptr
+                    ? *(this->ctx_ptr)
+                    : *(fallback_ctx = std::make_unique<Context>());
     const auto comm = this->comm;
     const auto rank = getMPIRank(comm);
     const auto size = getMPISize(comm);
     const auto N = this->Height();
-    // collecting the coarse rows of the constraints
+    // collecting the coarse rows of the constraints whose coarse couplings
+    // are enforced (CoarseCoupling method parameter)
     std::vector<const mfem::SparseMatrix*> coarse_rows;
     for (const auto& constraint : this->problem_ptr->getConstraints()) {
+      if (!getMethodCoarseCoupling(ctx, *constraint)) {
+        continue;
+      }
       if (const auto* row = constraint->getCoarseRow()) {
         coarse_rows.push_back(row);
       }

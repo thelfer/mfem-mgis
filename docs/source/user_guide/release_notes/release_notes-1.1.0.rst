@@ -129,6 +129,20 @@ Highlights
   the predicted Lagrange multipliers, which warm start the next
   resolution.
 
+- The ``Strategy`` parameter of the multi-point constraints also accepts
+  a dictionary whose single key is the name of the strategy and whose
+  value is a dictionary of the method parameters of the strategy, for
+  instance ``{"Strategy", {"Elimination", {"Method", "SchurComplement"}}}``
+  (see Issue 543). The plain string form is kept and selects the default
+  method of the strategy. Each method exposes the parameters which
+  parametrize its resolution: the elimination strategies expose
+  ``Tolerance`` and ``CoarseCoupling``, the KarushKuhnTucker method of
+  the Lagrange multipliers strategy exposes
+  ``MultiplierResidualTolerance``, and all the methods expose
+  ``MaximumActiveSetIterations`` and ``LinearSolver``. The methods which are
+  not implemented yet are accepted by the parameter parsing but rejected
+  by the enforcement machinery with a meaningful error message.
+
 Known incompatibilites
 ======================
 

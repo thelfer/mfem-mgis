@@ -55,9 +55,9 @@ namespace mfem_mgis {
         attributes::Throwing may_throw,
         const FiniteElementDiscretization& fed,
         const Parameters& params) {
-      checkParameters(may_throw, params,
-                      std::vector<std::string>{"Boundary", "Boundaries",
-                                               "Strategy"});
+      checkParameters(
+          may_throw, params,
+          std::vector<std::string>{"Boundary", "Boundaries", "Strategy"});
       if (contains(params, "Boundary") && contains(params, "Boundaries")) {
         raise(
             "RigidBodyUnilateralContact: both Boundary and "
@@ -671,7 +671,7 @@ namespace mfem_mgis {
       const FiniteElementDiscretization& fed, const Parameters& params)
       : RigidBodyUnilateralContact(
             fed, getBoundaryIdentifiers(may_throw, fed, params)) {
-    this->setStrategy(extractStrategy(may_throw, params));
+    this->setStrategySpecifications(extractStrategySpecifications(may_throw, params));
   }  // end of
      // RigidBodyUnilateralContact::RigidBodyUnilateralContact
 
