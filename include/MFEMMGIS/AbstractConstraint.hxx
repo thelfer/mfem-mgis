@@ -78,6 +78,20 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual bool updateConstraintValue(Context& ctx,
                                                      const real t) noexcept = 0;
+    /*!
+     * \brief get the local row defining the coarse coupling of the constraint
+     * \return the local row `b` defining the scalar quantity `b u` that must
+     * take the same value on all the MPI processes, or `nullptr` if the
+     * constraint has no coarse coupling
+     * \note some constraints tie degrees of freedom that span several MPI
+     * processes, so that their block structure is not processor-local. The
+     * elimination-based solvers use this row to tie together, through a
+     * coarse stage, the values taken by the quantity `b u` on the different
+     * processes. See `UniformNormalDisplacementConstraint`. The default
+     * implementation provided by `ConstraintBase` returns `nullptr`.
+     */
+    [[nodiscard]] virtual const mfem::SparseMatrix* getCoarseRow()
+        const noexcept = 0;
     //! \brief destructor
     virtual ~AbstractConstraint() noexcept;
   };  // end of struct AbstractConstraint

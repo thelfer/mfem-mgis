@@ -46,6 +46,10 @@ namespace mfem_mgis {
    * configuration and are hence independent of the current estimate of
    * the solution. When a node is shared by several boundary elements of
    * the same attribute, the normals are averaged.
+   * \note the vector dimension of the finite element space must be equal to
+   * the spatial dimension of the mesh, as required by
+   * mfem::BuildNormalConstraints, which computes the normals with
+   * mfem::CalcOrtho; an exception is thrown otherwise
    */
   struct MFEM_MGIS_EXPORT ImposedNormalDisplacementConstraint
       : public ConstraintBase {

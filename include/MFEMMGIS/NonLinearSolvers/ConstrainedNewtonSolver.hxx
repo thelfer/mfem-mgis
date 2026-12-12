@@ -186,6 +186,26 @@ namespace mfem_mgis {
     NonLinearEvolutionProblemImplementationBase* const problem_ptr;
     //! \brief boolean stating if the computations are parallel
     const bool is_parallel_computation;
+#ifdef MFEM_USE_MPI
+    /*!
+     * \brief enforce the coarse couplings of the constraints
+     * \param[in, out] z_f: on input the solution `J_c^{-1} r` of the reduced
+     * system issued from the local elimination only; on output the corrected
+     * reduced solution `dy_c`
+     * \param[in] u: current estimate of the unknowns
+     * \param[out] c: the Newton correction lifted back to the full space
+     * \note some constraints tie degrees of freedom that span several MPI
+     * processes, so that their block structure is not processor-local. The
+     * local elimination leaves the values taken by these constraints on the
+     * different processes free. This method ties them together by solving a
+     * bordered system with a star-topology Schur complement, where the
+     * reference process is rank 0 and the inner solves are performed with the
+     * linear solver set in the problem. See `AbstractConstraint::getCoarseRow`.
+     */
+    void applyCoarseCorrection(mfem::Vector& z_f,
+                               const mfem::Vector& u,
+                               mfem::Vector& c) const noexcept;
+#endif /* MFEM_USE_MPI */
     //! \brief boolean stating if the constraint data has been built
     mutable bool constraint_data_is_built = false;
     //! \brief eliminators associated with the blocks of constraints

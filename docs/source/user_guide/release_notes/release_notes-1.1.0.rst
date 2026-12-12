@@ -662,6 +662,16 @@ The constrained degrees of freedom must not be handled by
 Dirichlet boundary conditions. See
 :ref:`mfem_mgis_multi_point_constraints` for details.
 
+A second constraint, :cxx:`UniformNormalDisplacementConstraint`, states
+that all the normal displacements on the constrained boundaries are equal,
+the common value being unknown and resulting from the solution of the
+problem. It is represented by the differences with respect to a reference
+node, which form a single block of constraints. In parallel computations,
+this block is not processor-local, so the constraint provides a coarse row
+through which the :cxx:`ConstrainedNewtonSolver` nonlinear solver ties
+together, with a coarse stage, the normal displacements at the reference
+nodes of the different processes.
+
 Issues fixed
 ============
 

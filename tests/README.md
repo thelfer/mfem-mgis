@@ -56,6 +56,23 @@ Multi-point constraints
   displacement is constrained on the left, front and bottom faces. The
   solution is compared with the analytical solution of the associated
   linear elasticity problem.
+- `UniformNormalDisplacementTest`: this test checks the uniform normal
+  displacement constraint, which states that all the normal
+  displacements on the constrained boundaries are equal, the common
+  value being unknown and resulting from the solution of the problem.
+  The normal displacement is uniform on the top boundary of a unit
+  square submitted to a uniform pressure, while the normal displacement
+  is constrained on the bottom and left boundaries. The solution is
+  compared with the analytical solution of the associated linear
+  elasticity problem.
+- `UniformNormalDisplacement3DTest`: this test checks the uniform normal
+  displacement constraint in three dimensions. The normal displacement
+  is uniform on the top face of a unit cube submitted to a uniform
+  pressure, while the normal displacement is constrained on the bottom,
+  front and left faces. The solution is compared with the analytical
+  solution of the associated linear elasticity problem, and the common
+  normal displacement is recovered with the
+  `getUniformNormalDisplacement` method of the constraint.
 
 Heat transfer
 =============
