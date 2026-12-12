@@ -167,6 +167,12 @@ namespace mfem_mgis {
         const noexcept override;
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
     bool updateActiveSet(Context& ctx, const mfem::Vector& u) noexcept override;
+    bool addFrictionContribution(
+        Context& ctx,
+        const mfem::Vector& u,
+        const mfem::Vector& normal_multipliers,
+        mfem::Vector& residual,
+        mfem::SparseMatrix& jacobian) noexcept override;
     /*!
      * \brief returns true if the contact involves friction
      * \see getFrictionModel and getFrictionCoefficient
@@ -267,6 +273,14 @@ namespace mfem_mgis {
     //! \brief outward unit normal of the elastic boundary at the node
     //! associated with each candidate row, ordered by component
     std::vector<mfem::Vector> row_boundary_normals;
+    //! \brief unit normal of the rigid body outer surface at the node
+    //! associated with each candidate row, ordered by component; it defines
+    //! the contact normal, hence the tangential plane of the friction
+    std::vector<mfem::Vector> row_contact_normals;
+    //! \brief candidate row of each exposed row, ordered as the exposed
+    //! constraint matrix; it maps the multipliers of the exposed rows back to
+    //! the contacted nodes, see rebuildExposedData
+    std::vector<int> exposed_candidate_rows;
     //! \brief the candidate constraint matrix, holding one row per contacted
     //! node; empty until the rigid body outer surface is defined
     std::unique_ptr<mfem::SparseMatrix> candidate_matrix;

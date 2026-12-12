@@ -815,7 +815,9 @@ namespace mfem_mgis {
     this->candidate_matrix =
         std::make_unique<mfem::SparseMatrix>(n_rows, this->true_vsize);
     this->row_sigmas.resize(n_rows);
+    this->row_contact_normals.resize(n_rows);
     for (int r = 0; r != n_rows; ++r) {
+      this->row_contact_normals[r].SetSize(this->mesh_dimension);
       const auto& x = this->row_coordinates[r];
       // gradient of the rigid body outer surface at the initial time, used
       // to define the contact normal, which is frozen (small sliding
@@ -851,6 +853,7 @@ namespace mfem_mgis {
       this->row_sigmas[r] = sigma;
       for (int d = 0; d != this->mesh_dimension; ++d) {
         const auto nr = sigma * grad[d] / grad_norm;
+        this->row_contact_normals[r][d] = nr;
         if (nr != 0.0) {
           this->candidate_matrix->Add(r, this->row_dofs[r][d],
                                       this->row_scales[r] * nr);
@@ -956,6 +959,7 @@ namespace mfem_mgis {
     this->constraint_matrix =
         std::make_unique<mfem::SparseMatrix>(n_active, width);
     this->constraint_rhs.SetSize(n_active);
+    this->exposed_candidate_rows.resize(n_active);
     this->row_starts.DeleteAll();
     this->row_starts.Append(0);
     auto new_row = 0;
@@ -976,6 +980,7 @@ namespace mfem_mgis {
               new_row, this->candidate_matrix->GetRowColumns(r)[j],
               this->candidate_matrix->GetRowEntries(r)[j]);
         }
+        this->exposed_candidate_rows[new_row] = r;
         ++new_row;
       }
       if (new_row > block_first_row) {
@@ -996,6 +1001,67 @@ namespace mfem_mgis {
       }
     }
   }  // end of fillExposedRHS
+
+  bool RigidBodyUnilateralContact::addFrictionContribution(
+      Context& ctx, const mfem::Vector& u,
+      const mfem::Vector& normal_multipliers, mfem::Vector& residual,
+      mfem::SparseMatrix& jacobian) noexcept {
+    try {
+      // only the Regularized method is implemented at this point, see issue
+      // #547; the other methods are still rejected by the enforcement machinery
+      if (this->friction_method != "Regularized") {
+        return true;
+      }
+      const auto mu = this->friction_coefficient;
+      const auto eps = this->regularization;
+      const auto n_exposed =
+          static_cast<int>(this->exposed_candidate_rows.size());
+      for (int j = 0; j != n_exposed; ++j) {
+        const int r = this->exposed_candidate_rows[j];
+        // the normal contact multiplier of the exposed row
+        const auto lambda_N = normal_multipliers[j];
+        // the node displacement and the slip, i.e. the tangential component
+        // of the displacement with respect to the frozen contact normal
+        mfem::Vector u_node(this->mesh_dimension);
+        for (int d = 0; d != this->mesh_dimension; ++d) {
+          u_node[d] = u[this->row_dofs[r][d]];
+        }
+        const auto& n_r = this->row_contact_normals[r];
+        auto normal_disp = 0.0;
+        for (int d = 0; d != this->mesh_dimension; ++d) {
+          normal_disp += u_node[d] * n_r[d];
+        }
+        mfem::Vector s(this->mesh_dimension);
+        for (int d = 0; d != this->mesh_dimension; ++d) {
+          s[d] = u_node[d] - normal_disp * n_r[d];
+        }
+        auto s_sq = 0.0;
+        for (int d = 0; d != this->mesh_dimension; ++d) {
+          s_sq += s[d] * s[d];
+        }
+        const auto denom = std::sqrt(s_sq + eps * eps);
+        const auto denom3 = denom * denom * denom;
+        // the friction force opposes the slip and saturates at mu*lambda_N;
+        // it is added to the residual as an external load and its consistent
+        // tangent to the jacobian, so that the Newton iteration differentiates
+        // it, see issue #547
+        for (int d1 = 0; d1 != this->mesh_dimension; ++d1) {
+          const auto col1 = this->row_dofs[r][d1];
+          residual[col1] += mu * lambda_N * s[d1] / denom;
+          for (int d2 = 0; d2 != this->mesh_dimension; ++d2) {
+            const auto col2 = this->row_dofs[r][d2];
+            const auto P = (d1 == d2 ? 1.0 : 0.0) - n_r[d1] * n_r[d2];
+            jacobian.Add(col1, col2,
+                         mu * lambda_N * (P / denom - s[d1] * s[d2] / denom3));
+          }
+        }
+      }
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of addFrictionContribution
 
   const mfem::SparseMatrix& RigidBodyUnilateralContact::getConstraintMatrix()
       const noexcept {
