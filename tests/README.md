@@ -102,6 +102,18 @@ Multi-point constraints
   recovered Lagrange multipliers are the positive contact pressures. The
   solution is compared with the analytical solutions of the associated
   linear elasticity problems.
+- `RigidBodyFrictionTest`: this test checks the regularized Coulomb
+  friction of the unilateral contact of the bottom boundary of a unit
+  square in the hypothesis of plane strain on a flat rigid foundation
+  rising with a constant speed, the contact being enforced by Lagrange
+  multipliers. The block is compressed by the normal displacement imposed
+  on the top boundary and sheared by the normal displacement imposed on
+  the right boundary. In the stick regime the interface slip is
+  proportional to the regularization parameter and inversely proportional
+  to the friction coefficient, which is checked against a frictionless
+  reference resolution; in the slip regime the friction force saturates at
+  the Coulomb bound and any increment of the drive is converted into slip.
+  The recovered Lagrange multipliers are the positive contact pressures.
 
 Heat transfer
 =============

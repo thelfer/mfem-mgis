@@ -10,8 +10,10 @@
  * resolution method among FrictionForce, FixedMultiplier and Regularized, and
  * the Regularization key, associated with a strictly positive value, which is
  * the regularization parameter of the Regularized method and is required for
- * it. The friction law is not implemented yet: a contact with a FrictionModel
- * parameter is rejected by the enforcement machinery with a meaningful error
+ * it. The Regularized method is implemented for the contact constraints
+ * enforced by Lagrange multipliers, see RigidBodyFrictionTest; the other
+ * resolution methods and the contact constraints enforced by elimination
+ * are still rejected by the enforcement machinery with a meaningful error
  * message, see issue #547.
  * \author Thomas Helfer
  * \date   12/12/2026

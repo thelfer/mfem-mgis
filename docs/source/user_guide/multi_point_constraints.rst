@@ -450,10 +450,20 @@ resolution method among ``FrictionForce`` (the default),
 ``FixedMultiplier`` and ``Regularized``. The ``Regularization`` key,
 associated with a strictly positive value, is the regularization
 parameter of the ``Regularized`` method, for which it is required. Any
-other form is rejected when the constraint is created. The friction law
-is not implemented yet: a contact with a ``FrictionModel`` parameter is
-rejected by the enforcement machinery with a meaningful error message,
-see issue #547.
+other form is rejected when the constraint is created.
+
+The ``Regularized`` method is implemented for the contact constraints
+enforced by the ``LagrangeMultipliers`` strategy: the friction force
+opposes the slip of the contacted nodes with respect to the contact
+normal and saturates at the Coulomb bound given by the friction
+coefficient times the normal contact multiplier, the smoothness of the
+regularized law allowing the Newton iteration to differentiate the
+friction law directly, see the theory manual. The other friction
+resolution methods and the contact constraints enforced by the
+``Elimination`` strategy are not implemented yet: a contact involving
+friction which cannot be enforced is rejected by the enforcement
+machinery with a meaningful error message, so that it cannot be solved
+silently as a frictionless one, see issue #547.
 
 For each node :math:`i` of the contacted boundary, with
 :math:`\vec{n}_i` the outward unit normal of the elastic boundary and

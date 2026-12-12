@@ -1160,7 +1160,8 @@ if(MFEM_MGIS_HAVE_TFEL)
 
   # RigidBodyFrictionModelTest executable: checks the FrictionModel parameter
   # of the RigidBodyUnilateralContact constraint and the rejection of the
-  # friction, which is not implemented yet, see issue #547
+  # friction resolution methods and of the friction enforced by elimination,
+  # which are not implemented yet, see issue #547
   add_test_executable(RigidBodyFrictionModelTest)
   set(RigidBodyFrictionModelTestParameters
       "--mesh"

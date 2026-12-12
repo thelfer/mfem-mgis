@@ -151,9 +151,14 @@ Highlights
 
 - The unilateral contact constraints accept a ``FrictionModel`` parameter
   selecting the friction model (Coulomb, with its friction coefficient, an
-  optional resolution method and a regularization parameter); the friction
-  law is not implemented yet and the enforcement machinery rejects a contact
-  with a friction model with a meaningful error message (see Issue 547).
+  optional resolution method and a regularization parameter). The
+  ``Regularized`` resolution method is implemented for the contact
+  constraints enforced by Lagrange multipliers: the friction force opposes
+  the slip of the contacted nodes and saturates at the Coulomb bound, the
+  Newton iteration differentiating the friction law directly (see Issue
+  547). The other resolution methods and the contact constraints enforced
+  by elimination are still rejected by the enforcement machinery with a
+  meaningful error message.
 
 Known incompatibilites
 ======================

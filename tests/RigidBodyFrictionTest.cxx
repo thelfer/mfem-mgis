@@ -78,6 +78,10 @@ namespace {
   // tangential drive imposed on the right boundary in the stick regime: the
   // interface shear stress remains below the Coulomb bound
   constexpr const auto delta_stick = mfem_mgis::real(0.002);
+  // tangential drives imposed on the right boundary in the slip regime, well
+  // above the stick limit
+  constexpr const auto delta_slip_1 = mfem_mgis::real(0.05);
+  constexpr const auto delta_slip_2 = mfem_mgis::real(0.1);
   // regularization parameter of the Regularized friction resolution method
   constexpr const auto eps = mfem_mgis::real(1e-3);
   // number of time steps
@@ -94,6 +98,12 @@ namespace {
   // perturbation of the stress state induced by the friction
   constexpr const auto slip_ratio_max = mfem_mgis::real(4.0);
   constexpr const auto slip_ratio_min = mfem_mgis::real(1.2);
+  // admissible range of the ratio between the slip increment and the drive
+  // increment in the slip regime: the friction force saturates at the Coulomb
+  // bound, hence any increment of the drive is converted into slip and the
+  // ratio is 1
+  constexpr const auto slip_slope_max = mfem_mgis::real(1.3);
+  constexpr const auto slip_slope_min = mfem_mgis::real(0.7);
 
   /*!
    * \brief diagnostics of a single resolution
@@ -315,6 +325,36 @@ namespace {
     return results;
   }  // end of run_case
 
+  /*!
+   * \brief check the contact diagnostics of a single resolution: the contact
+   * must be fully active and the contact pressures must be positive
+   * \param[in] r: diagnostics of the resolution
+   * \param[in] case_name: name of the resolution, used in the error messages
+   * \return true on success
+   */
+  bool check_contact_diagnostics(const CaseResults& r,
+                                 const std::string& case_name) {
+    auto success = true;
+    if (r.n_active != r.n_candidates || r.n_candidates == 0) {
+      mfem_mgis::getErrorStream()
+          << case_name << ": the contact should be fully active\n";
+      success = false;
+    }
+    if (r.lambda_min < lambda_tolerance) {
+      mfem_mgis::getErrorStream()
+          << case_name << ": the contact pressure must be non negative "
+          << "(lambda = " << r.lambda_min << ")\n";
+      success = false;
+    }
+    if (r.lambda_max <= 1e-8) {
+      mfem_mgis::getErrorStream()
+          << case_name << ": the contact pressure must be positive (lambda = "
+          << r.lambda_max << ")\n";
+      success = false;
+    }
+    return success;
+  }  // end of check_contact_diagnostics
+
 }  // end of anonymous namespace
 
 int main(int argc, char** argv) {
@@ -333,25 +373,12 @@ int main(int argc, char** argv) {
   } else {
     mfem_mgis::getOutputStream()
         << "frictionless: slip = " << frictionless->slip_max
-        << ", active rows: " << frictionless->n_active
+        << ", pressure range: [" << frictionless->lambda_min << ", "
+        << frictionless->lambda_max
+        << "], active rows: " << frictionless->n_active
         << " (candidates: " << frictionless->n_candidates << ")\n";
-    if (frictionless->n_active != frictionless->n_candidates ||
-        frictionless->n_candidates == 0) {
-      mfem_mgis::getErrorStream() << "the contact should be fully active\n";
-      success = false;
-    }
-    if (frictionless->lambda_min < lambda_tolerance) {
-      mfem_mgis::getErrorStream()
-          << "the contact pressure must be non negative (lambda = "
-          << frictionless->lambda_min << ")\n";
-      success = false;
-    }
-    if (frictionless->lambda_max <= 1e-8) {
-      mfem_mgis::getErrorStream()
-          << "the contact pressure must be positive (lambda = "
-          << frictionless->lambda_max << ")\n";
-      success = false;
-    }
+    success =
+        check_contact_diagnostics(*frictionless, "frictionless") && success;
   }
   // stick regime: two friction coefficients, the slip being inversely
   // proportional to the friction coefficient
@@ -372,30 +399,16 @@ int main(int argc, char** argv) {
         << ", pressure range: [" << stick_2->lambda_min << ", "
         << stick_2->lambda_max << "], active rows: " << stick_2->n_active
         << " (candidates: " << stick_2->n_candidates << ")\n";
-    for (const auto& r : {*stick_1, *stick_2}) {
-      if (r.n_active != r.n_candidates || r.n_candidates == 0) {
-        mfem_mgis::getErrorStream() << "the contact should be fully active\n";
-        success = false;
-      }
-      if (r.lambda_min < lambda_tolerance) {
-        mfem_mgis::getErrorStream()
-            << "the contact pressure must be non negative (lambda = "
-            << r.lambda_min << ")\n";
-        success = false;
-      }
-      if (r.lambda_max <= 1e-8) {
-        mfem_mgis::getErrorStream()
-            << "the contact pressure must be positive (lambda = "
-            << r.lambda_max << ")\n";
-        success = false;
-      }
+    for (const auto& [name, r] : {std::pair{"mu_f = 0.5", *stick_1},
+                                  std::pair{"mu_f = 0.25", *stick_2}}) {
+      success = check_contact_diagnostics(r, name) && success;
       // stick: the friction must reduce the interface slip drastically with
       // respect to the frictionless resolution
       if (frictionless &&
           r.slip_max > slip_reduction_max * frictionless->slip_max) {
         mfem_mgis::getErrorStream()
-            << "the friction should reduce the interface slip: slip = "
-            << r.slip_max << " vs " << frictionless->slip_max
+            << name << ": the friction should reduce the interface slip: "
+            << "slip = " << r.slip_max << " vs " << frictionless->slip_max
             << " (frictionless)\n";
         success = false;
       }
@@ -412,6 +425,53 @@ int main(int argc, char** argv) {
     } else {
       mfem_mgis::getErrorStream()
           << "the interface slip vanishes, the ratio cannot be checked\n";
+      success = false;
+    }
+  }
+  // slip regime: two tangential drives well above the stick limit, for which
+  // the friction force saturates at the Coulomb bound: any increment of the
+  // drive is converted into slip
+  auto slip_1 = run_case(ctx, parameters, delta_slip_1, mu_f_1);
+  auto slip_2 = run_case(ctx, parameters, delta_slip_2, mu_f_1);
+  if (!slip_1 || !slip_2) {
+    success = false;
+  } else {
+    mfem_mgis::getOutputStream()
+        << "slip regime, delta = " << delta_slip_1
+        << ": slip = " << slip_1->slip_max << ", pressure range: ["
+        << slip_1->lambda_min << ", " << slip_1->lambda_max
+        << "], active rows: " << slip_1->n_active
+        << " (candidates: " << slip_1->n_candidates << ")\n";
+    mfem_mgis::getOutputStream()
+        << "slip regime, delta = " << delta_slip_2
+        << ": slip = " << slip_2->slip_max << ", pressure range: ["
+        << slip_2->lambda_min << ", " << slip_2->lambda_max
+        << "], active rows: " << slip_2->n_active
+        << " (candidates: " << slip_2->n_candidates << ")\n";
+    success = check_contact_diagnostics(*slip_1, "slip regime, delta = 0.05") &&
+              success;
+    success = check_contact_diagnostics(*slip_2, "slip regime, delta = 0.1") &&
+              success;
+    // the block slides in the direction of the drive and lags behind it
+    for (const auto& [delta, r] :
+         {std::pair{delta_slip_1, *slip_1}, std::pair{delta_slip_2, *slip_2}}) {
+      if (!(r.slip_max > 0.0) || r.slip_max >= delta) {
+        mfem_mgis::getErrorStream()
+            << "the block should slide in the direction of the drive and lag "
+            << "behind it: slip = " << r.slip_max << " for delta = " << delta
+            << "\n";
+        success = false;
+      }
+    }
+    // saturation signature: the friction force being saturated at the Coulomb
+    // bound, any increment of the drive is converted into slip
+    const auto slope =
+        (slip_2->slip_max - slip_1->slip_max) / (delta_slip_2 - delta_slip_1);
+    if (slope < slip_slope_min || slope > slip_slope_max) {
+      mfem_mgis::getErrorStream()
+          << "the friction force should saturate at the Coulomb bound: the "
+          << "slip increment to drive increment ratio = " << slope
+          << " instead of ~1\n";
       success = false;
     }
   }
