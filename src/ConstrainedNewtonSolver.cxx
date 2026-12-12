@@ -449,12 +449,13 @@ namespace mfem_mgis {
           }
           changed |= c_changed;
           moved |= c_moved;
-          if (contact->getFrictionMethod() == "FixedMultiplier") {
+          if (contact->prescribesSlipMultipliers()) {
             // the multipliers prescribed by the slipping nodes replace their
             // equality rows in the coupled system
             auto rows = mfem::Array<int>{};
             auto targets = mfem::Vector{};
-            if (!contact->getPrescribedMultipliers(ctx, rows, targets)) {
+            if (!contact->getPrescribedMultipliers(ctx, multipliers, rows,
+                                                   targets)) {
               return false;
             }
             for (int i = 0; i != rows.Size(); ++i) {
@@ -808,23 +809,45 @@ namespace mfem_mgis {
                 auto normal_multipliers = mfem::Vector{};
                 this->fillConstraintFrictionMultipliers(
                     *c, row_offset, multiplier_row_offset, normal_multipliers);
-                auto normal_rows = mfem::Array<int>{};
-                auto cols = mfem::Array<int>{};
-                auto coeffs = mfem::Array<real>{};
-                if (!contact->addFrictionEquilibriumCouplings(
-                        ctx, u, normal_multipliers, normal_rows, cols,
-                        coeffs)) {
-                  this->converged = false;
-                  return false;
-                }
-                for (int i = 0; i != normal_rows.Size(); ++i) {
-                  const auto col = primary_index[cols[i]];
-                  const auto gn = multiplier_row_offset + normal_rows[i];
-                  if (col < 0 || gn < 0 ||
-                      gn >= equilibrium_couplings.NumCols()) {
-                    continue;
+                if (contact->prescribesSlipMultipliers()) {
+                  // the targets prescribed by the slipping nodes are
+                  // refreshed from the current normal multipliers at each
+                  // Newton iteration: the lag on the friction bound vanishes
+                  // at convergence, hence the Coulomb law is satisfied
+                  // exactly at the solution
+                  auto rows = mfem::Array<int>{};
+                  auto targets = mfem::Vector{};
+                  if (!contact->getPrescribedMultipliers(
+                          ctx, normal_multipliers, rows, targets)) {
+                    this->converged = false;
+                    return false;
                   }
-                  equilibrium_couplings.Add(col, gn, coeffs[i]);
+                  for (int i = 0; i != rows.Size(); ++i) {
+                    const auto global_row = multiplier_row_offset + rows[i];
+                    if (global_row >= 0 &&
+                        global_row < prescribed_multiplier_targets.Size()) {
+                      prescribed_multiplier_targets[global_row] = targets[i];
+                    }
+                  }
+                } else {
+                  auto normal_rows = mfem::Array<int>{};
+                  auto cols = mfem::Array<int>{};
+                  auto coeffs = mfem::Array<real>{};
+                  if (!contact->addFrictionEquilibriumCouplings(
+                          ctx, u, normal_multipliers, normal_rows, cols,
+                          coeffs)) {
+                    this->converged = false;
+                    return false;
+                  }
+                  for (int i = 0; i != normal_rows.Size(); ++i) {
+                    const auto col = primary_index[cols[i]];
+                    const auto gn = multiplier_row_offset + normal_rows[i];
+                    if (col < 0 || gn < 0 ||
+                        gn >= equilibrium_couplings.NumCols()) {
+                      continue;
+                    }
+                    equilibrium_couplings.Add(col, gn, coeffs[i]);
+                  }
                 }
               }
             }

@@ -219,6 +219,8 @@ namespace {
    * left boundary: the contact nodes shared with this boundary have their
    * tangential degree of freedom prescribed, which keeps the lagged friction
    * force of the slipping nodes in equilibrium
+   * \param[in] tangential_multiplier: the TangentialMultiplier parameter of
+   * the Coulomb friction model, empty when it is absent
    * \return the diagnostics of the resolution, empty on failure
    */
   std::optional<CaseResults> run_case(
@@ -229,7 +231,8 @@ namespace {
       const std::string& strategy = "LagrangeMultipliers",
       const std::string& estimate = std::string{},
       const std::string& method = "Regularized",
-      const bool lateral_tie = false) {
+      const bool lateral_tie = false,
+      const std::string& tangential_multiplier = std::string{}) {
     auto or_die = ctx.getFatalFailureHandler();
     // building the non linear problem
     auto problem =
@@ -303,6 +306,9 @@ namespace {
           mfem_mgis::dict{{"Method", method}, {"FrictionCoefficient", *mu_f}};
       if (method == "Regularized") {
         model.replaceOrInsert("Regularization", eps);
+      }
+      if (method == "SemiSmoothNewton" && !tangential_multiplier.empty()) {
+        model.replaceOrInsert("TangentialMultiplier", tangential_multiplier);
       }
       contact_parameters.replaceOrInsert(
           "FrictionModel", mfem_mgis::dict{{"Coulomb", std::move(model)}});
@@ -1082,6 +1088,109 @@ int main(int argc, char** argv) {
             << "SemiSmoothNewton: the friction force should saturate at the "
             << "Coulomb bound: the slip increment to drive increment ratio = "
             << slope << " instead of ~1\n";
+        success = false;
+      }
+    }
+  }
+  // sequential-only: constraints enforced by Lagrange
+  // multipliers are sequential-only
+  if (sequential) {
+    // SemiSmoothNewton regime with the Prescribed treatment of the
+    // tangential multipliers: the slipping nodes keep their tangential rows,
+    // whose multipliers are prescribed through Dirichlet rows on the
+    // multiplier increments, and the prescribed values are refreshed from
+    // the current normal multipliers at each Newton iteration, so that the
+    // lag on the friction bound vanishes at convergence. The checks are the
+    // ones of the Eliminated treatment
+    auto ssn2_stick_1 = run_case(ctx, parameters, delta_stick_force, mu_f_1,
+                                 "LagrangeMultipliers", std::string{},
+                                 "SemiSmoothNewton", true, "Prescribed");
+    auto ssn2_stick_2 = run_case(ctx, parameters, delta_stick_force, mu_f_2,
+                                 "LagrangeMultipliers", std::string{},
+                                 "SemiSmoothNewton", true, "Prescribed");
+    if (!ssn2_stick_1 || !ssn2_stick_2) {
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "SemiSmoothNewton, Prescribed, mu_f = " << mu_f_1
+          << ": slip = " << ssn2_stick_1->slip_max << ", pressure range: ["
+          << ssn2_stick_1->lambda_min << ", " << ssn2_stick_1->lambda_max
+          << "], active rows: " << ssn2_stick_1->n_active
+          << " (candidates: " << ssn2_stick_1->n_candidates << ")\n";
+      mfem_mgis::getOutputStream()
+          << "SemiSmoothNewton, Prescribed, mu_f = " << mu_f_2
+          << ": slip = " << ssn2_stick_2->slip_max << ", pressure range: ["
+          << ssn2_stick_2->lambda_min << ", " << ssn2_stick_2->lambda_max
+          << "], active rows: " << ssn2_stick_2->n_active
+          << " (candidates: " << ssn2_stick_2->n_candidates << ")\n";
+      for (const auto& [name, r] :
+           {std::pair{"SemiSmoothNewton, Prescribed, mu_f = 0.5",
+                      *ssn2_stick_1},
+            std::pair{"SemiSmoothNewton, Prescribed, mu_f = 0.25",
+                      *ssn2_stick_2}}) {
+        success = check_contact_diagnostics(r, name) && success;
+        if (r.bound_excess > 1e-10) {
+          mfem_mgis::getErrorStream()
+              << name << ": the Coulomb bound should be satisfied exactly at "
+              << "the solution: excess = " << r.bound_excess << "\n";
+          success = false;
+        }
+        if (r.slip_max > delta_slip_1 * 0.1) {
+          mfem_mgis::getErrorStream()
+              << name << ": the interface should stick: slip = " << r.slip_max
+              << "\n";
+          success = false;
+        }
+      }
+    }
+    auto ssn2_slip_1 =
+        run_case(ctx, parameters, delta_slip_1, mu_f_1, "LagrangeMultipliers",
+                 std::string{}, "SemiSmoothNewton", true, "Prescribed");
+    auto ssn2_slip_2 =
+        run_case(ctx, parameters, delta_slip_2, mu_f_1, "LagrangeMultipliers",
+                 std::string{}, "SemiSmoothNewton", true, "Prescribed");
+    if (!ssn2_slip_1 || !ssn2_slip_2) {
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "SemiSmoothNewton, Prescribed, slip regime, delta = "
+          << delta_slip_1 << ": slip = " << ssn2_slip_1->slip_max
+          << ", pressure range: [" << ssn2_slip_1->lambda_min << ", "
+          << ssn2_slip_1->lambda_max
+          << "], active rows: " << ssn2_slip_1->n_active
+          << " (candidates: " << ssn2_slip_1->n_candidates << ")\n";
+      mfem_mgis::getOutputStream()
+          << "SemiSmoothNewton, Prescribed, slip regime, delta = "
+          << delta_slip_2 << ": slip = " << ssn2_slip_2->slip_max
+          << ", pressure range: [" << ssn2_slip_2->lambda_min << ", "
+          << ssn2_slip_2->lambda_max
+          << "], active rows: " << ssn2_slip_2->n_active
+          << " (candidates: " << ssn2_slip_2->n_candidates << ")\n";
+      success = check_contact_diagnostics(*ssn2_slip_1,
+                                          "SemiSmoothNewton, Prescribed, slip "
+                                          "regime, delta = 0.05") &&
+                success;
+      success = check_contact_diagnostics(*ssn2_slip_2,
+                                          "SemiSmoothNewton, Prescribed, slip "
+                                          "regime, delta = 0.1") &&
+                success;
+      for (const auto& [delta, r] : {std::pair{delta_slip_1, *ssn2_slip_1},
+                                     std::pair{delta_slip_2, *ssn2_slip_2}}) {
+        if (!(r.slip_max > 0.0) || r.slip_max >= delta) {
+          mfem_mgis::getErrorStream()
+              << "SemiSmoothNewton, Prescribed: the block should slide in the "
+              << "direction of the drive and lag behind it: slip = "
+              << r.slip_max << " for delta = " << delta << "\n";
+          success = false;
+        }
+      }
+      const auto slope = (ssn2_slip_2->slip_max - ssn2_slip_1->slip_max) /
+                         (delta_slip_2 - delta_slip_1);
+      if (slope < slip_slope_min || slope > slip_slope_max) {
+        mfem_mgis::getErrorStream()
+            << "SemiSmoothNewton, Prescribed: the friction force should "
+            << "saturate at the Coulomb bound: the slip increment to drive "
+            << "increment ratio = " << slope << " instead of ~1\n";
         success = false;
       }
     }

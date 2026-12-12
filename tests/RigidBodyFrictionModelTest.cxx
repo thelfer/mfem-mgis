@@ -68,7 +68,9 @@ int main(int argc, char** argv) {
   auto check = [&](const mfem_mgis::Parameters& params, bool should_succeed,
                    const std::string& expected_model,
                    mfem_mgis::real expected_coefficient,
-                   const std::string& expected_method) {
+                   const std::string& expected_method,
+                   const std::string& expected_tangential_multiplier =
+                       std::string{}) {
     auto contact =
         mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(ctx, fed,
                                                                       params);
@@ -100,6 +102,15 @@ int main(int argc, char** argv) {
       mfem_mgis::getErrorStream()
           << "invalid friction method: got '" << contact->getFrictionMethod()
           << "', expected '" << expected_method << "'\n";
+      success = false;
+    }
+    if (!expected_tangential_multiplier.empty() &&
+        contact->getFrictionTangentialMultiplier() !=
+            expected_tangential_multiplier) {
+      mfem_mgis::getErrorStream()
+          << "invalid tangential multiplier treatment: got '"
+          << contact->getFrictionTangentialMultiplier() << "', expected '"
+          << expected_tangential_multiplier << "'\n";
       success = false;
     }
   };
@@ -138,7 +149,25 @@ int main(int argc, char** argv) {
           mfem_mgis::dict{
               {"Coulomb", mfem_mgis::dict{{"Method", "SemiSmoothNewton"},
                                           {"FrictionCoefficient", 0.7}}}}}},
-        true, "Coulomb", 0.7, "SemiSmoothNewton");
+        true, "Coulomb", 0.7, "SemiSmoothNewton", "Eliminated");
+  // the treatment of the tangential multipliers of the SemiSmoothNewton
+  // method is selected by the TangentialMultiplier parameter
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "SemiSmoothNewton"},
+                               {"FrictionCoefficient", 0.7},
+                               {"TangentialMultiplier", "Prescribed"}}}}}},
+        true, "Coulomb", 0.7, "SemiSmoothNewton", "Prescribed");
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "SemiSmoothNewton"},
+                               {"FrictionCoefficient", 0.7},
+                               {"TangentialMultiplier", "Eliminated"}}}}}},
+        true, "Coulomb", 0.7, "SemiSmoothNewton", "Eliminated");
   // the invalid forms
   check({{"Boundaries", mfem_mgis::list{4}},
          {"FrictionModel",
@@ -157,6 +186,19 @@ int main(int argc, char** argv) {
           mfem_mgis::dict{
               {"Coulomb", mfem_mgis::dict{{"FrictionCoefficient", 0.7},
                                           {"Other", 1.0}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check(
+      {{"Boundaries", mfem_mgis::list{4}},
+       {"FrictionModel",
+        mfem_mgis::dict{
+            {"Coulomb", mfem_mgis::dict{{"FrictionCoefficient", 0.7},
+                                        {"TangentialMultiplier", "Bogus"}}}}}},
+      false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"FrictionCoefficient", 0.7},
+                                          {"TangentialMultiplier", 1.0}}}}}},
         false, std::string{}, 0.0, std::string{});
   check({{"Boundaries", mfem_mgis::list{4}},
          {"FrictionModel",

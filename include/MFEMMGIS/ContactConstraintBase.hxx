@@ -127,6 +127,8 @@ namespace mfem_mgis {
      * \brief fill the exposed rows whose multiplier is prescribed and their
      * prescribed values
      * \param[in, out] ctx: execution context
+     * \param[in] multipliers: multipliers conjugate to the exposed rows of
+     * the constraint, from which the prescribed values are computed
      * \param[out] rows: indices of the exposed rows, ordered as the exposed
      * constraint matrix of the constraint
      * \param[out] targets: prescribed multipliers conjugate to the rows
@@ -136,8 +138,21 @@ namespace mfem_mgis {
      * involving friction override it, see RigidBodyUnilateralContact
      */
     [[nodiscard]] virtual bool getPrescribedMultipliers(
-        Context& ctx, mfem::Array<int>& rows, mfem::Vector& targets) noexcept {
+        Context& ctx,
+        const mfem::Vector& multipliers,
+        mfem::Array<int>& rows,
+        mfem::Vector& targets) noexcept {
       return true;
+    }
+    /*!
+     * \brief returns true if the slipping nodes prescribe the multipliers of
+     * their tangential rows
+     * \return false by default; true for the friction resolution methods
+     * prescribing the multipliers of the slipping nodes, see
+     * RigidBodyUnilateralContact::prescribesSlipMultipliers
+     */
+    [[nodiscard]] virtual bool prescribesSlipMultipliers() const noexcept {
+      return false;
     }
     //! \brief destructor
     ~ContactConstraintBase() override;

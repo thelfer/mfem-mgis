@@ -450,10 +450,14 @@ of the parameters of the model, as extracted by
                          mfem_mgis::dict{{"FrictionCoefficient", 0.7}}}}}
 
 The only valid key is currently ``Coulomb`` and its dictionary accepts
-three keys. ``FrictionCoefficient``, associated with a strictly positive
+four keys. ``FrictionCoefficient``, associated with a strictly positive
 value, is required. The optional ``Method`` key selects the friction
 resolution method among ``FrictionForce`` (the default),
 ``FixedMultiplier``, ``Regularized`` and ``SemiSmoothNewton``. The
+optional ``TangentialMultiplier`` key selects the treatment of the
+tangential multipliers of the slipping nodes in the ``SemiSmoothNewton``
+method, among ``Eliminated`` (the default) and ``Prescribed``, see
+below. The
 ``Regularization`` key,
 associated with a strictly positive value, is the regularization
 parameter of the ``Regularized`` method, for which it is required. Any
@@ -489,17 +493,23 @@ error message, so that it cannot be solved silently as a frictionless
 one, see issue #547.
 The ``SemiSmoothNewton`` method is implemented for the contact
 constraints enforced by the ``LagrangeMultipliers`` strategy on two
-dimensional meshes: the tangential multipliers of the slipping nodes
-are eliminated from the equilibrium and the saturated friction load,
-the friction bound times the slip direction, is applied as an external
-load coupled with the normal multiplier in the coupled system, while
-the sticking nodes keep their tangential rows locking their tangential
-displacement; the stick/slip state is resolved by the active-set loop,
-so that the Coulomb bound is satisfied exactly at the solution, see the
-theory manual and issue #549. A contact involving this method and
-enforced by the ``Elimination`` strategy, or set on a three dimensional
-mesh, is rejected by the enforcement machinery with a meaningful error
-message.
+dimensional meshes. The treatment of the tangential multipliers of the
+slipping nodes is selected by the ``TangentialMultiplier`` key: with
+``Eliminated``, the default, the tangential multipliers are eliminated
+from the equilibrium and the saturated friction load, the friction bound
+times the slip direction, is applied as an external load coupled with
+the normal multiplier in the coupled system; with ``Prescribed``, the
+slipping nodes keep their tangential rows, whose multipliers are
+prescribed through Dirichlet rows on the multiplier increments, and the
+prescribed values are refreshed from the normal multipliers at each
+Newton iteration, so that the lag on the friction bound vanishes at
+convergence. In both cases the sticking nodes keep their tangential rows
+locking their tangential displacement and the stick/slip state is
+resolved by the active-set loop, so that the Coulomb bound is satisfied
+exactly at the solution, see the theory manual and issue #549. A contact
+involving this method and enforced by the ``Elimination`` strategy, or
+set on a three dimensional mesh, is rejected by the enforcement machinery
+with a meaningful error message.
 
 For each node :math:`i` of the contacted boundary, with
 :math:`\vec{n}_i` the outward unit normal of the elastic boundary and

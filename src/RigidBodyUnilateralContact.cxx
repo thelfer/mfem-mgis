@@ -733,7 +733,20 @@ namespace mfem_mgis {
       auto coefficient_found = false;
       auto regularization_found = false;
       for (const auto& [name, value] : model_parameters) {
-        if (name == "Method") {
+        if (name == "TangentialMultiplier") {
+          if (!is<std::string>(value)) {
+            raise("the TangentialMultiplier parameter of the friction model '" +
+                  model + "' must be a string");
+          }
+          this->friction_tangential_multiplier = get<std::string>(
+              may_throw, model_parameters, "TangentialMultiplier");
+          if (this->friction_tangential_multiplier != "Eliminated" &&
+              this->friction_tangential_multiplier != "Prescribed") {
+            raise("invalid TangentialMultiplier parameter '" +
+                  this->friction_tangential_multiplier +
+                  "': expected 'Eliminated' or 'Prescribed'");
+          }
+        } else if (name == "Method") {
           if (!is<std::string>(value)) {
             raise("the Method parameter of the friction model '" + model +
                   "' must be a string");
@@ -771,8 +784,8 @@ namespace mfem_mgis {
         } else {
           raise("unknown parameter '" + name + "' of the friction model '" +
                 model +
-                "': expected 'Method', 'FrictionCoefficient' and/or "
-                "'Regularization'");
+                "': expected 'Method', 'FrictionCoefficient', "
+                "'TangentialMultiplier' and/or 'Regularization'");
         }
       }
       if (!coefficient_found) {
@@ -1087,7 +1100,8 @@ namespace mfem_mgis {
       return false;
     }
     if (this->friction_method == "FrictionForce" ||
-        this->friction_method == "SemiSmoothNewton") {
+        (this->friction_method == "SemiSmoothNewton" &&
+         this->friction_tangential_multiplier == "Eliminated")) {
       // a sticking node exposes the tangential rows locking its tangential
       // displacement; a slipping node exposes none: for FrictionForce the
       // friction is a lagged external load, for SemiSmoothNewton the
@@ -1095,13 +1109,17 @@ namespace mfem_mgis {
       // by the saturated friction force coupled to the normal multiplier
       return this->sticking_rows[r] != 0;
     }
-    if (this->friction_method != "FixedMultiplier") {
+    if (this->friction_method != "FixedMultiplier" &&
+        !(this->friction_method == "SemiSmoothNewton" &&
+          this->friction_tangential_multiplier == "Prescribed")) {
       // the Regularized method differentiates the friction law directly and
       // exposes no tangential row
       return false;
     }
-    // FixedMultiplier: the tangential rows are exposed for every non shared
-    // active node: the multiplier of the slipping nodes is prescribed
+    // FixedMultiplier and SemiSmoothNewton with the Prescribed treatment: the
+    // tangential rows are exposed for every non shared active node: the
+    // multiplier of the slipping nodes is prescribed, the sticking nodes keep
+    // their tangential row as an equality
     return this->active_rows[r] != 0 && this->row_shared[r] == 0;
   }  // end of exposesTangentialRows
 
@@ -1212,7 +1230,8 @@ namespace mfem_mgis {
         }
         return true;
       }
-      if (this->hasFriction() && this->friction_method == "SemiSmoothNewton") {
+      if (this->hasFriction() && this->friction_method == "SemiSmoothNewton" &&
+          this->friction_tangential_multiplier == "Eliminated") {
         // the tangential multiplier of a slipping node is eliminated from
         // the equilibrium: the saturated friction force, the friction bound
         // mu*lambda_N applied along the slip direction, is applied as an
@@ -1302,7 +1321,8 @@ namespace mfem_mgis {
       mfem::Array<int>& cols,
       mfem::Array<real>& coeffs) noexcept {
     try {
-      if (this->friction_method != "SemiSmoothNewton") {
+      if (this->friction_method != "SemiSmoothNewton" ||
+          this->friction_tangential_multiplier != "Eliminated") {
         return true;
       }
       const auto mu = this->friction_coefficient;
@@ -1494,13 +1514,18 @@ namespace mfem_mgis {
   }  // end of updateFrictionState
 
   bool RigidBodyUnilateralContact::getPrescribedMultipliers(
-      Context& ctx, mfem::Array<int>& rows, mfem::Vector& targets) noexcept {
+      Context& ctx,
+      const mfem::Vector& multipliers,
+      mfem::Array<int>& rows,
+      mfem::Vector& targets) noexcept {
     try {
       rows.DeleteAll();
       targets.SetSize(0);
-      if (this->friction_method != "FixedMultiplier") {
+      if (this->friction_method != "FixedMultiplier" &&
+          !this->prescribesSlipMultipliers()) {
         return true;
       }
+      const auto mu = this->friction_coefficient;
       auto values = std::vector<real>{};
       for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
         // only the nodes carrying exposed tangential rows in the slip state
@@ -1513,9 +1538,19 @@ namespace mfem_mgis {
         if (nr < 0) {
           continue;
         }
+        // the prescribed multiplier conjugate to the equilibrated tangential
+        // row is the boundary element scale times the saturated traction
+        // component along the tangent: the saturated friction traction is
+        // the friction bound mu*lambda_N applied against the slip direction
+        const auto scale = this->row_scales[r];
         for (std::size_t k = 0; k != this->row_tangents[r].size(); ++k) {
+          auto traction = real{};
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            traction +=
+                this->row_tangents[r][k][d] * this->row_slip_directions[r][d];
+          }
           rows.Append(nr + static_cast<int>(k) + 1);
-          values.push_back(this->row_friction_targets[r][k]);
+          values.push_back(scale * (-mu * multipliers[nr] * traction));
         }
       }
       targets.SetSize(values.size());

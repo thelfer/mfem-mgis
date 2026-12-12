@@ -617,21 +617,35 @@ exposed a more precise obstruction:
 
 The exact resolution of the Coulomb law therefore requires a row
 structure of the coupled system that is different from the replacement
-of the tangential equality rows. The implemented resolution method
-follows the first route: the tangential multipliers of the slipping
-nodes are eliminated from the equilibrium instead of being replaced. A
-slipping node exposes no tangential row, and the saturated friction
-load, the friction bound :math:`\mu \lambda_N` applied along the slip
-direction, is applied as an external load whose derivative with respect
-to the normal multiplier extends the transpose of the lifted multiplier
-matrix of the coupled system, so that the friction load and the normal
-force are resolved simultaneously. A sticking node keeps its tangential
-rows locking its tangential displacement, its tangential multiplier
-being the stick reaction. The stick/slip state is resolved by the outer
-active-set loop, which iterates the internal solves until the branches
-and the friction state stabilize, as in a primal-dual active-set method
-where the state transitions are resolved by the iterations rather than
-by the linear algebra of a single solve. The method is supported by the
+of the tangential equality rows. Two routes are implemented, selected
+by the ``TangentialMultiplier`` key of the ``Coulomb`` friction model:
+
+- ``Eliminated``, the default: the tangential multipliers of the
+  slipping nodes are eliminated from the equilibrium instead of being
+  replaced. A slipping node exposes no tangential row, and the saturated
+  friction load, the friction bound :math:`\mu \lambda_N` applied along
+  the slip direction, is applied as an external load whose derivative
+  with respect to the normal multiplier extends the transpose of the
+  lifted multiplier matrix of the coupled system, so that the friction
+  load and the normal force are resolved simultaneously. A sticking node
+  keeps its tangential rows locking its tangential displacement, its
+  tangential multiplier being the stick reaction;
+- ``Prescribed``: the slipping nodes keep their tangential rows, whose
+  multipliers are prescribed through Dirichlet rows on the multiplier
+  increments, as in the ``FixedMultiplier`` method. The prescribed
+  value, the saturated traction, is refreshed from the current normal
+  multipliers at each Newton iteration instead of being lagged across
+  the internal solves, hence the lag on the friction bound vanishes at
+  convergence and the Coulomb law is satisfied exactly at the solution
+  of each internal solve. This route keeps the multiplier matrix
+  unchanged, whereas the ``Eliminated`` route removes the tangential
+  rows of the slipping nodes.
+
+In both routes the stick/slip state is resolved by the outer active-set
+loop, which iterates the internal solves until the branches and the
+friction state stabilize, as in a primal-dual active-set method where
+the state transitions are resolved by the iterations rather than by the
+linear algebra of a single solve. The method is supported by the
 LagrangeMultipliers strategy on two dimensional meshes only; the
 extension to the elimination strategy and to three dimensional meshes,
 and the re-stick of the slipping nodes within a resolution, are the

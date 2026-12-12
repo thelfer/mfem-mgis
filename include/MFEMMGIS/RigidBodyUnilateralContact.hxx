@@ -186,6 +186,7 @@ namespace mfem_mgis {
                              bool& changed,
                              bool& moved) noexcept override;
     bool getPrescribedMultipliers(Context& ctx,
+                                  const mfem::Vector& multipliers,
                                   mfem::Array<int>& rows,
                                   mfem::Vector& targets) noexcept override;
     /*!
@@ -260,6 +261,33 @@ ote the tangential rows locking the tangential displacement of the
      */
     [[nodiscard]] real getRegularization() const noexcept {
       return regularization;
+    }
+    /*!
+     * \brief get the treatment of the tangential multipliers selected by the
+     * TangentialMultiplier parameter of the Coulomb friction model
+     * \return `Eliminated` by default: the tangential multipliers of the
+     * slipping nodes are eliminated from the equilibrium of the
+     * `SemiSmoothNewton` friction resolution method; `Prescribed`: their rows
+     * are replaced by Dirichlet rows on the multiplier increments, whose
+     * targets are refreshed from the normal multipliers at each Newton
+     * iteration
+     * \see getFrictionMethod
+     */
+    [[nodiscard]] const std::string& getFrictionTangentialMultiplier()
+        const noexcept {
+      return friction_tangential_multiplier;
+    }
+    /*!
+     * \brief returns true if the slipping nodes prescribe the multipliers of
+     * their tangential rows
+     * \return false by default; true for the `FixedMultiplier` friction
+     * resolution method and for the `SemiSmoothNewton` method with the
+     * `Prescribed` treatment of the tangential multipliers
+     */
+    [[nodiscard]] bool prescribesSlipMultipliers() const noexcept override {
+      return friction_method == "FixedMultiplier" ||
+             (friction_method == "SemiSmoothNewton" &&
+              friction_tangential_multiplier == "Prescribed");
     }
     //! \brief destructor
     ~RigidBodyUnilateralContact() override;
@@ -421,6 +449,11 @@ ote the tangential rows locking the tangential displacement of the
     //! \brief name of the friction resolution method selected by the Method
     //! parameter of the Coulomb friction model, `FrictionForce` by default
     std::string friction_method = "FrictionForce";
+    //! \brief treatment of the tangential multipliers of the slipping nodes
+    //! selected by the TangentialMultiplier parameter of the Coulomb friction
+    //! model, `Eliminated` by default; only meaningful for the
+    //! `SemiSmoothNewton` friction resolution method
+    std::string friction_tangential_multiplier = "Eliminated";
     //! \brief regularization parameter of the Coulomb friction model, selected
     //! by the Regularization parameter, zero when absent; only meaningful for
     //! the `Regularized` friction resolution method, where it is required
