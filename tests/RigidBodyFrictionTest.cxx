@@ -675,6 +675,12 @@ int main(int argc, char** argv) {
            {std::pair{"FrictionForce, mu_f = 0.5", *ff_stick_1},
             std::pair{"FrictionForce, mu_f = 0.25", *ff_stick_2}}) {
         success = check_contact_diagnostics(r, name) && success;
+        if (r.bound_excess > 1e-10) {
+          mfem_mgis::getErrorStream()
+              << name << ": the Coulomb bound should be satisfied exactly at "
+              << "the solution: excess = " << r.bound_excess << "\n";
+          success = false;
+        }
       }
       // the tangential rows lock the tangential displacement independently
       // of the friction coefficient: the interface slip is identical
@@ -886,6 +892,12 @@ int main(int argc, char** argv) {
            {std::pair{"FixedMultiplier, mu_f = 0.5", *fm_stick_1},
             std::pair{"FixedMultiplier, mu_f = 0.25", *fm_stick_2}}) {
         success = check_contact_diagnostics(r, name) && success;
+        if (r.bound_excess > 1e-10) {
+          mfem_mgis::getErrorStream()
+              << name << ": the Coulomb bound should be satisfied exactly at "
+              << "the solution: excess = " << r.bound_excess << "\n";
+          success = false;
+        }
       }
       // the tangential rows lock the tangential displacement independently
       // of the friction coefficient: the interface slip is identical

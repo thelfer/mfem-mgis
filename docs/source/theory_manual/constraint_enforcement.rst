@@ -570,6 +570,21 @@ and the Coulomb bound is satisfied exactly at the solution. This
 resolution method is selected by the ``Method`` key of the ``Coulomb``
 friction model, see issue #549.
 
+A first implementation of this resolution method, evaluating the
+saturated traction explicitly from the slip and from the normal force at
+each Newton iteration, was investigated and found unsound: the friction
+contributions are evaluated during the Newton iterations, where the
+contact multipliers and the slip are not converged yet, so an explicit
+evaluation creates a feedback loop between the friction force and the
+current iterate, which destabilizes the Newton iterations as soon as the
+slip is small. A stable semismooth Newton method therefore requires the
+stick/slip state and the tangential traction to be part of the
+linearized system itself, i.e. to be resolved together with the
+displacements in the coupled system, as in a primal-dual active-set
+method where the state transitions are resolved by the linear algebra
+rather than by an explicit evaluation. This extension of the coupled
+system is the remaining work of issue #549.
+
 Unilateral constraints and the prediction
 -----------------------------------------
 
