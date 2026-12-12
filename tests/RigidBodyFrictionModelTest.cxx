@@ -268,10 +268,11 @@ int main(int argc, char** argv) {
       success = false;
     }
   }
-  // the SemiSmoothNewton friction resolution method is not implemented
-  // yet: the enforcement machinery rejects a contact involving it. A
-  // dedicated problem is used, since the contact of the block above is
-  // already added to the main problem.
+  // the SemiSmoothNewton friction resolution method is supported only by
+  // the LagrangeMultipliers strategy on two dimensional meshes: the
+  // enforcement machinery rejects a contact involving it with any other
+  // setting. A dedicated problem is used, since the contact of the block
+  // above is already added to the main problem.
   {
     auto problem2 =
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
@@ -320,10 +321,12 @@ int main(int argc, char** argv) {
     auto r = problem2.solve(ctx, 0.0, 0.1);
     if (r) {
       mfem_mgis::getErrorStream()
-          << "the resolution should fail: the SemiSmoothNewton method is not "
-          << "implemented yet\n";
+          << "the resolution should fail: the SemiSmoothNewton method is "
+          << "supported only by the LagrangeMultipliers strategy on two "
+          << "dimensional meshes\n";
       success = false;
-    } else if (ctx.getErrorMessage().find("not implemented yet") ==
+    } else if (ctx.getErrorMessage().find(
+                   "supported only by the LagrangeMultipliers strategy") ==
                std::string::npos) {
       mfem_mgis::getErrorStream()
           << "invalid error message: " << ctx.getErrorMessage() << "\n";

@@ -983,6 +983,112 @@ int main(int argc, char** argv) {
   // sequential-only: constraints enforced by Lagrange
   // multipliers are sequential-only
   if (sequential) {
+    // SemiSmoothNewton regime: the friction law is resolved exactly by
+    // eliminating the tangential multipliers of the slipping nodes from the
+    // equilibrium: the saturated friction load, the friction bound times the
+    // slip direction, is applied as an external load coupled with the normal
+    // multiplier in the coupled system, while the sticking nodes keep their
+    // tangential rows locking their tangential displacement. In the stick
+    // regime the Coulomb bound is satisfied exactly at the solution and the
+    // interface slip vanishes; in the slip regime the saturated traction is
+    // carried by the normal multiplier and any increment of the drive is
+    // converted into slip
+    auto ssn_stick_1 = run_case(ctx, parameters, delta_stick_force, mu_f_1,
+                                "LagrangeMultipliers", std::string{},
+                                "SemiSmoothNewton", true);
+    auto ssn_stick_2 = run_case(ctx, parameters, delta_stick_force, mu_f_2,
+                                "LagrangeMultipliers", std::string{},
+                                "SemiSmoothNewton", true);
+    if (!ssn_stick_1 || !ssn_stick_2) {
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "SemiSmoothNewton, mu_f = " << mu_f_1
+          << ": slip = " << ssn_stick_1->slip_max << ", pressure range: ["
+          << ssn_stick_1->lambda_min << ", " << ssn_stick_1->lambda_max
+          << "], active rows: " << ssn_stick_1->n_active
+          << " (candidates: " << ssn_stick_1->n_candidates << ")\n";
+      mfem_mgis::getOutputStream()
+          << "SemiSmoothNewton, mu_f = " << mu_f_2
+          << ": slip = " << ssn_stick_2->slip_max << ", pressure range: ["
+          << ssn_stick_2->lambda_min << ", " << ssn_stick_2->lambda_max
+          << "], active rows: " << ssn_stick_2->n_active
+          << " (candidates: " << ssn_stick_2->n_candidates << ")\n";
+      for (const auto& [name, r] :
+           {std::pair{"SemiSmoothNewton, mu_f = 0.5", *ssn_stick_1},
+            std::pair{"SemiSmoothNewton, mu_f = 0.25", *ssn_stick_2}}) {
+        success = check_contact_diagnostics(r, name) && success;
+        if (r.bound_excess > 1e-10) {
+          mfem_mgis::getErrorStream()
+              << name << ": the Coulomb bound should be satisfied exactly at "
+              << "the solution: excess = " << r.bound_excess << "\n";
+          success = false;
+        }
+        // the interface slip should remain at the stick-lock level: the
+        // nodes lock their tangential displacement, hence the measured slip
+        // is the lock offset captured when the nodes enter the active set,
+        // far below the slip of the slip regime
+        if (r.slip_max > delta_slip_1 * 0.1) {
+          mfem_mgis::getErrorStream()
+              << name << ": the interface should stick: slip = " << r.slip_max
+              << "\n";
+          success = false;
+        }
+      }
+    }
+    auto ssn_slip_1 =
+        run_case(ctx, parameters, delta_slip_1, mu_f_1, "LagrangeMultipliers",
+                 std::string{}, "SemiSmoothNewton", true);
+    auto ssn_slip_2 =
+        run_case(ctx, parameters, delta_slip_2, mu_f_1, "LagrangeMultipliers",
+                 std::string{}, "SemiSmoothNewton", true);
+    if (!ssn_slip_1 || !ssn_slip_2) {
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "SemiSmoothNewton, slip regime, delta = " << delta_slip_1
+          << ": slip = " << ssn_slip_1->slip_max << ", pressure range: ["
+          << ssn_slip_1->lambda_min << ", " << ssn_slip_1->lambda_max
+          << "], active rows: " << ssn_slip_1->n_active
+          << " (candidates: " << ssn_slip_1->n_candidates << ")\n";
+      mfem_mgis::getOutputStream()
+          << "SemiSmoothNewton, slip regime, delta = " << delta_slip_2
+          << ": slip = " << ssn_slip_2->slip_max << ", pressure range: ["
+          << ssn_slip_2->lambda_min << ", " << ssn_slip_2->lambda_max
+          << "], active rows: " << ssn_slip_2->n_active
+          << " (candidates: " << ssn_slip_2->n_candidates << ")\n";
+      success = check_contact_diagnostics(*ssn_slip_1,
+                                          "SemiSmoothNewton, slip regime, "
+                                          "delta = 0.05") &&
+                success;
+      success = check_contact_diagnostics(*ssn_slip_2,
+                                          "SemiSmoothNewton, slip regime, "
+                                          "delta = 0.1") &&
+                success;
+      for (const auto& [delta, r] : {std::pair{delta_slip_1, *ssn_slip_1},
+                                     std::pair{delta_slip_2, *ssn_slip_2}}) {
+        if (!(r.slip_max > 0.0) || r.slip_max >= delta) {
+          mfem_mgis::getErrorStream()
+              << "SemiSmoothNewton: the block should slide in the direction "
+              << "of the drive and lag behind it: slip = " << r.slip_max
+              << " for delta = " << delta << "\n";
+          success = false;
+        }
+      }
+      const auto slope = (ssn_slip_2->slip_max - ssn_slip_1->slip_max) /
+                         (delta_slip_2 - delta_slip_1);
+      if (slope < slip_slope_min || slope > slip_slope_max) {
+        mfem_mgis::getErrorStream()
+            << "SemiSmoothNewton: the friction force should saturate at the "
+            << "Coulomb bound: the slip increment to drive increment ratio = "
+            << slope << " instead of ~1\n";
+        success = false;
+      }
+    }
+  }
+  // sequential-only: constraints enforced by Lagrange
+  // multipliers are sequential-only
+  if (sequential) {
     // slip regime: two tangential drives well above the stick limit, for which
     // the friction force saturates at the Coulomb bound: any increment of the
     // drive is converted into slip

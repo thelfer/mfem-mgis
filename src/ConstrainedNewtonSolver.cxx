@@ -436,7 +436,8 @@ namespace mfem_mgis {
       if (auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
         if (contact->hasFriction() &&
             (contact->getFrictionMethod() == "FrictionForce" ||
-             contact->getFrictionMethod() == "FixedMultiplier")) {
+             contact->getFrictionMethod() == "FixedMultiplier" ||
+             contact->getFrictionMethod() == "SemiSmoothNewton")) {
           auto multipliers = mfem::Vector{};
           this->fillConstraintFrictionMultipliers(
               *c, row_offset, multiplier_row_offset, multipliers);
@@ -778,10 +779,66 @@ namespace mfem_mgis {
                     "ConstrainedNewtonSolver::computeNewtonCorrection: the "
                     "reduced jacobian must be a sparse matrix");
         this->coupled_operator = std::make_unique<mfem::SparseMatrix>();
+        // collecting the couplings between the equilibrium equations and the
+        // normal multipliers of the slipping nodes of the SemiSmoothNewton
+        // method: the saturated friction load, applied as an external load by
+        // the residual, depends on the normal multiplier, hence the coupled
+        // system carries the derivative of this load with respect to the
+        // normal multiplier in the transpose of the lifted multiplier matrix
+        auto fallback_ctx = std::unique_ptr<Context>{};
+        auto& ctx = this->ctx_ptr != nullptr
+                        ? *(this->ctx_ptr)
+                        : *(fallback_ctx = std::make_unique<Context>());
+        auto equilibrium_couplings =
+            mfem::SparseMatrix{this->work_primary.Size(),
+                               this->enforcement.multiplier_matrix.Height()};
+        {
+          auto row_offset = 0;
+          auto multiplier_row_offset = 0;
+          const auto& primary = this->enforcement.primaryDofs();
+          std::vector<int> primary_index(this->Height(), -1);
+          for (int i = 0; i != primary.Size(); ++i) {
+            primary_index[primary[i]] = i;
+          }
+          for (const auto& c : this->problem_ptr->getConstraints()) {
+            const auto n_rows = c->getConstraintMatrix().Height();
+            if (auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
+              if (contact->hasFriction() &&
+                  contact->getFrictionMethod() == "SemiSmoothNewton") {
+                auto normal_multipliers = mfem::Vector{};
+                this->fillConstraintFrictionMultipliers(
+                    *c, row_offset, multiplier_row_offset, normal_multipliers);
+                auto normal_rows = mfem::Array<int>{};
+                auto cols = mfem::Array<int>{};
+                auto coeffs = mfem::Array<real>{};
+                if (!contact->addFrictionEquilibriumCouplings(
+                        ctx, u, normal_multipliers, normal_rows, cols,
+                        coeffs)) {
+                  this->converged = false;
+                  return false;
+                }
+                for (int i = 0; i != normal_rows.Size(); ++i) {
+                  const auto col = primary_index[cols[i]];
+                  const auto gn = multiplier_row_offset + normal_rows[i];
+                  if (col < 0 || gn < 0 ||
+                      gn >= equilibrium_couplings.NumCols()) {
+                    continue;
+                  }
+                  equilibrium_couplings.Add(col, gn, coeffs[i]);
+                }
+              }
+            }
+            row_offset += n_rows;
+            if (c->getStrategy() == Strategy::LagrangeMultipliers) {
+              multiplier_row_offset += n_rows;
+            }
+          }
+          equilibrium_couplings.Finalize();
+        }
         this->enforcement.assembleCoupledSystem(
             *J_red, this->work_primary, u, *this->coupled_operator,
             this->coupled_rhs, &this->prescribed_multiplier_rows,
-            &this->prescribed_multiplier_targets);
+            &this->prescribed_multiplier_targets, &equilibrium_couplings);
         ls.SetOperator(*this->coupled_operator);
         this->coupled_solution.SetSize(this->work_primary.Size() + R);
         ls.Mult(this->coupled_rhs, this->coupled_solution);

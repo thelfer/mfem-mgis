@@ -173,6 +173,13 @@ namespace mfem_mgis {
         const mfem::Vector& normal_multipliers,
         mfem::Vector& residual,
         mfem::SparseMatrix& jacobian) noexcept override;
+    bool addFrictionEquilibriumCouplings(
+        Context& ctx,
+        const mfem::Vector& u,
+        const mfem::Vector& normal_multipliers,
+        mfem::Array<int>& normal_rows,
+        mfem::Array<int>& cols,
+        mfem::Array<real>& coeffs) noexcept override;
     bool updateFrictionState(Context& ctx,
                              const mfem::Vector& u,
                              const mfem::Vector& multipliers,

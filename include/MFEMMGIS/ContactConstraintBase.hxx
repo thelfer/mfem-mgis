@@ -72,6 +72,32 @@ namespace mfem_mgis {
       return true;
     }
     /*!
+     * \brief fill the couplings between the equilibrium equations and the
+     * normal multipliers of the SemiSmoothNewton resolution method
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the solution
+     * \param[in] normal_multipliers: multipliers conjugate to the exposed
+     * rows of the constraint
+     * \param[out] normal_rows: exposed row index of the normal multiplier
+     * coupled to each entry
+     * \param[out] cols: degree of freedom coupled to each entry
+     * \param[out] coeffs: coupling coefficient of each entry, which is the
+     * derivative of the friction load applied to the degree of freedom with
+     * respect to the normal multiplier
+     * \return true on success
+     * \note the default fills nothing; only the contact constraints
+     * involving friction override it, see RigidBodyUnilateralContact
+     */
+    [[nodiscard]] virtual bool addFrictionEquilibriumCouplings(
+        Context& ctx,
+        const mfem::Vector& u,
+        const mfem::Vector& normal_multipliers,
+        mfem::Array<int>& normal_rows,
+        mfem::Array<int>& cols,
+        mfem::Array<real>& coeffs) noexcept {
+      return true;
+    }
+    /*!
      * \brief update the friction state of a contact constraint involving
      * friction from the solution and the multipliers of the last internal
      * solve

@@ -253,6 +253,11 @@ namespace mfem_mgis {
      * whose multiplier is prescribed, as indices into the rows
      * \param[in] prescribed_targets: optional prescribed multipliers, stored
      * scattered by row index, conjugate to the prescribed rows
+     * \param[in] equilibrium_couplings: optional couplings between the
+     * equilibrium equations and the multipliers, stored as a sparse matrix
+     * whose rows are the primary degrees of freedom and whose columns are
+     * the multiplier matrix rows: they extend the transpose of the lifted
+     * multiplier matrix in the coupled system
      */
     void assembleCoupledSystem(
         const mfem::SparseMatrix& reduced,
@@ -261,7 +266,9 @@ namespace mfem_mgis {
         mfem::SparseMatrix& A,
         mfem::Vector& b,
         const mfem::Array<int>* prescribed_rows = nullptr,
-        const mfem::Vector* prescribed_targets = nullptr) const noexcept;
+        const mfem::Vector* prescribed_targets = nullptr,
+        const mfem::SparseMatrix* equilibrium_couplings =
+            nullptr) const noexcept;
     //! \brief destructor
     ~ConstraintEnforcement();
 

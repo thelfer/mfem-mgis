@@ -37,7 +37,9 @@ namespace mfem_mgis {
     // the FixedMultiplier friction resolution method prescribes the
     // multipliers of the coupled system, hence it is supported only by the
     // LagrangeMultipliers strategy, see issue #547; the SemiSmoothNewton
-    // method is not implemented yet, see issue #549
+    // method eliminates the tangential multipliers of the coupled system,
+    // which is implemented for the LagrangeMultipliers strategy on two
+    // dimensional meshes only, see issue #549
     for (const auto& c : constraints) {
       if (const auto* contact =
               dynamic_cast<const ContactConstraintBase*>(c.get())) {
@@ -45,11 +47,14 @@ namespace mfem_mgis {
           continue;
         }
         const auto& method = contact->getFrictionMethod();
-        if (method == "SemiSmoothNewton") {
+        if (method == "SemiSmoothNewton" &&
+            (c->getStrategy() != Strategy::LagrangeMultipliers ||
+             getSpaceDimension(fed) != 2)) {
           return error(
-              "ConstraintEnforcement::build: the friction "
-              "resolution method '" +
-              method + "' is not implemented yet, see issue #549");
+              "ConstraintEnforcement::build: the SemiSmoothNewton friction "
+              "resolution method is supported only by the "
+              "LagrangeMultipliers strategy on two dimensional meshes, see "
+              "issue #549");
         }
         if (method == "FixedMultiplier" &&
             c->getStrategy() != Strategy::LagrangeMultipliers) {
@@ -578,7 +583,8 @@ namespace mfem_mgis {
       mfem::SparseMatrix& A,
       mfem::Vector& b,
       const mfem::Array<int>* prescribed_rows,
-      const mfem::Vector* prescribed_targets) const noexcept {
+      const mfem::Vector* prescribed_targets,
+      const mfem::SparseMatrix* equilibrium_couplings) const noexcept {
     auto is_prescribed = [prescribed_rows](int row) noexcept {
       if (prescribed_rows == nullptr) {
         return false;
@@ -623,6 +629,17 @@ namespace mfem_mgis {
         // the multiplier of the row is prescribed: its equality row is
         // replaced by a Dirichlet row on the multiplier increment
         A.Add(Np + row, Np + row, 1.0);
+      }
+    }
+    // (1, 2) block: extension by the couplings between the equilibrium
+    // equations and the multipliers, e.g. the dependence of the saturated
+    // friction load on the normal multiplier of the SemiSmoothNewton method
+    if (equilibrium_couplings != nullptr) {
+      for (int i = 0; i != equilibrium_couplings->NumRows(); ++i) {
+        for (int j = 0; j != equilibrium_couplings->RowSize(i); ++j) {
+          A.Add(i, Np + equilibrium_couplings->GetRowColumns(i)[j],
+                equilibrium_couplings->GetRowEntries(i)[j]);
+        }
       }
     }
     A.Finalize();

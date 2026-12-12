@@ -581,8 +581,9 @@ slip is small. A stable semismooth Newton method therefore requires the
 stick/slip state and the tangential traction to be part of the
 linearized system itself, i.e. to be resolved together with the
 displacements in the coupled system, as in a primal-dual active-set
-method where the state transitions are resolved by the linear algebra
-rather than by an explicit evaluation. The formulation itself was
+method where the state transitions are resolved by the iterations
+coupled with the linearized system rather than by an explicit
+evaluation. The formulation itself was
 validated on a one dimensional analytical benchmark (an elastic node on a
 Coulomb foundation), where the semismooth Newton method converges to the
 exact solution in both the stick and the slip regimes from arbitrary
@@ -616,11 +617,25 @@ exposed a more precise obstruction:
 
 The exact resolution of the Coulomb law therefore requires a row
 structure of the coupled system that is different from the replacement
-of the tangential equality rows, e.g. the elimination of the tangential
-multipliers from the equilibrium instead of their replacement, or a
-linear complementarity solver for the contact patch. This, together
-with the stabilization of the branch selection, is the remaining work
-of issue #549.
+of the tangential equality rows. The implemented resolution method
+follows the first route: the tangential multipliers of the slipping
+nodes are eliminated from the equilibrium instead of being replaced. A
+slipping node exposes no tangential row, and the saturated friction
+load, the friction bound :math:`\mu \lambda_N` applied along the slip
+direction, is applied as an external load whose derivative with respect
+to the normal multiplier extends the transpose of the lifted multiplier
+matrix of the coupled system, so that the friction load and the normal
+force are resolved simultaneously. A sticking node keeps its tangential
+rows locking its tangential displacement, its tangential multiplier
+being the stick reaction. The stick/slip state is resolved by the outer
+active-set loop, which iterates the internal solves until the branches
+and the friction state stabilize, as in a primal-dual active-set method
+where the state transitions are resolved by the iterations rather than
+by the linear algebra of a single solve. The method is supported by the
+LagrangeMultipliers strategy on two dimensional meshes only; the
+extension to the elimination strategy and to three dimensional meshes,
+and the re-stick of the slipping nodes within a resolution, are the
+remaining work of issue #549.
 
 Unilateral constraints and the prediction
 -----------------------------------------

@@ -453,8 +453,8 @@ The only valid key is currently ``Coulomb`` and its dictionary accepts
 three keys. ``FrictionCoefficient``, associated with a strictly positive
 value, is required. The optional ``Method`` key selects the friction
 resolution method among ``FrictionForce`` (the default),
-``FixedMultiplier``, ``Regularized`` and ``SemiSmoothNewton`` (not
-implemented yet, see issue #549). The ``Regularization`` key,
+``FixedMultiplier``, ``Regularized`` and ``SemiSmoothNewton``. The
+``Regularization`` key,
 associated with a strictly positive value, is the regularization
 parameter of the ``Regularized`` method, for which it is required. Any
 other form is rejected when the constraint is created.
@@ -487,6 +487,19 @@ contact involving this method and enforced by the ``Elimination``
 strategy is rejected by the enforcement machinery with a meaningful
 error message, so that it cannot be solved silently as a frictionless
 one, see issue #547.
+The ``SemiSmoothNewton`` method is implemented for the contact
+constraints enforced by the ``LagrangeMultipliers`` strategy on two
+dimensional meshes: the tangential multipliers of the slipping nodes
+are eliminated from the equilibrium and the saturated friction load,
+the friction bound times the slip direction, is applied as an external
+load coupled with the normal multiplier in the coupled system, while
+the sticking nodes keep their tangential rows locking their tangential
+displacement; the stick/slip state is resolved by the active-set loop,
+so that the Coulomb bound is satisfied exactly at the solution, see the
+theory manual and issue #549. A contact involving this method and
+enforced by the ``Elimination`` strategy, or set on a three dimensional
+mesh, is rejected by the enforcement machinery with a meaningful error
+message.
 
 For each node :math:`i` of the contacted boundary, with
 :math:`\vec{n}_i` the outward unit normal of the elastic boundary and

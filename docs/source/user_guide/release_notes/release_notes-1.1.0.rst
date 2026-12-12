@@ -176,9 +176,15 @@ Highlights
   tangential rows, which enters the equilibrium through the term
   :math:`M^T \lambda` (see Issue 547). It is rejected for the constraints
   enforced by elimination. The ``SemiSmoothNewton`` method, which solves
-  the friction complementarity problem directly, is accepted by the
-  parameter parsing but is not implemented yet: it is rejected with a
-  meaningful error message, see Issue 549.
+  the friction complementarity problem directly, is implemented for the
+  constraints enforced by Lagrange multipliers on two dimensional meshes:
+  the tangential multipliers of the slipping nodes are eliminated from the
+  equilibrium and the saturated friction load is applied as an external
+  load coupled with the normal multiplier in the coupled system, the
+  stick/slip state being resolved by the active-set loop, so that the
+  Coulomb bound is satisfied exactly at the solution (see Issue 549). It
+  is rejected for the constraints enforced by elimination and on three
+  dimensional meshes.
 
 Known incompatibilites
 ======================
