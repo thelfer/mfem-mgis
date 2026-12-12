@@ -246,7 +246,16 @@ Class Design
 
 9. **Pure virtual abstract classes**: Virtual functions of an abstract class shall always
    be pure virtual. Default implementations shall be provided by the concrete base classes
-   rather than by the abstract class itself.
+   rather than by the abstract class itself. By convention, an abstract class is named
+   ``Abstract*`` and defines the interface without any implementation, while the concrete
+   base class providing the default implementations is named ``*Base`` and inherits from
+   the abstract class. Concrete classes shall derive from the concrete base class rather
+   than from the abstract class directly.
+10. **Separation of concerns**: A generic class shall not gather features belonging to a
+    specific domain, e.g. an abstract constraint shall not contain anything related to
+    friction or to any other physical modelling. Features specific to a domain shall be
+    grouped in a dedicated intermediate base class, e.g. ``ContactConstraintBase`` gathers
+    the features related to friction and inherits from ``ConstraintBase``.
 
 Testing
 -------

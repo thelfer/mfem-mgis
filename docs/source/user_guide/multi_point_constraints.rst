@@ -572,6 +572,8 @@ element space, as done by :cxx:`DirichletBoundaryConditionBase` for
 Dirichlet boundary conditions. Unilateral constraints derive from the
 same class and implement the :cxx:`isUnilateral`, :cxx:`updateActiveSet`
 and :cxx:`getCandidateConstraintMatrix` methods, see `Fracture surface`.
+Contact constraints involving friction derive from
+:cxx:`ContactConstraintBase`, see `Rigid body unilateral contact`.
 
 Limitations
 ===========

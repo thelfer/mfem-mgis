@@ -429,7 +429,7 @@ strictly positive value, which is the regularization parameter of the
 ``Regularized`` method and is required for it.
 
 The friction law is not implemented yet: when a constraint involves
-friction (:cxx:`AbstractConstraint::hasFriction`), the enforcement
+friction (:cxx:`ContactConstraintBase::hasFriction`), the enforcement
 machinery rejects it with a meaningful error message, so that a friction
 contact cannot be solved silently as a frictionless one, see issue
 #547. The friction law will be added to the active-set method: the

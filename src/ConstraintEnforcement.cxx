@@ -13,6 +13,7 @@
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/AbstractConstraint.hxx"
+#include "MFEMMGIS/ContactConstraintBase.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/ConstraintEnforcement.hxx"
@@ -35,10 +36,13 @@ namespace mfem_mgis {
     }
     // friction is not implemented yet, see issue #547
     for (const auto& c : constraints) {
-      if (c->hasFriction()) {
-        return error(
-            "ConstraintEnforcement::build: friction is not implemented "
-            "yet, see issue #547");
+      if (const auto* contact =
+              dynamic_cast<const ContactConstraintBase*>(c.get())) {
+        if (contact->hasFriction()) {
+          return error(
+              "ConstraintEnforcement::build: friction is not implemented "
+              "yet, see issue #547");
+        }
       }
     }
     // methods other than the default method of the strategy are not

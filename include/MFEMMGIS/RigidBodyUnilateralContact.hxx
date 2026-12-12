@@ -15,7 +15,7 @@
 #include <mfem/linalg/vector.hpp>
 #include <mfem/general/array.hpp>
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/ConstraintBase.hxx"
+#include "MFEMMGIS/ContactConstraintBase.hxx"
 
 namespace mfem_mgis {
 
@@ -72,7 +72,8 @@ namespace mfem_mgis {
    * the spatial dimension of the mesh; an exception is thrown otherwise
    * \see FractureSurfaceConstraint
    */
-  struct MFEM_MGIS_EXPORT RigidBodyUnilateralContact : public ConstraintBase {
+  struct MFEM_MGIS_EXPORT RigidBodyUnilateralContact
+      : public ContactConstraintBase {
     /*!
      * \brief constructor
      * \param[in] fed: finite element discretization
@@ -199,7 +200,8 @@ namespace mfem_mgis {
      * \return the name of the method, `FrictionForce` by default
      * \see getFrictionModel and getFrictionCoefficient
      */
-    [[nodiscard]] const std::string& getFrictionMethod() const noexcept {
+    [[nodiscard]] const std::string& getFrictionMethod()
+        const noexcept override {
       return friction_method;
     }
     /*!

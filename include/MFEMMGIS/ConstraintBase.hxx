@@ -18,20 +18,25 @@ namespace mfem_mgis {
    * \brief base class for multi-point constraints
    *
    * This class provides the default implementations of the optional features
-   * declared by `AbstractConstraint`: the constraint values are fixed, i.e.
-   * `updateConstraintValue` does nothing, the constraint has no coarse
-   * coupling, i.e. `getCoarseRow` returns `nullptr`, the constraint is not
-   * unilateral, i.e. `isUnilateral` returns false,
-   * `getCandidateConstraintMatrix` returns `nullptr` and `updateActiveSet`
-   * returns false, and the enforcement strategy is `Strategy::Elimination`
-   * with its default method, which can be changed with `setStrategy` or
-   * `setStrategySpecifications`. Constraints whose value depends on the time
-   * shall override `updateConstraintValue`.
+   * declared by `AbstractConstraint`:
+   *
+   * - the constraint values are fixed, i.e. `updateConstraintValue` does
+   *   nothing;
+   * - the constraint has no coarse coupling, i.e. `getCoarseRow` returns
+   *   `nullptr`;
+   * - the constraint is not unilateral, i.e. `isUnilateral` returns false,
+   *   `getCandidateConstraintMatrix` returns `nullptr` and `updateActiveSet`
+   *   returns false;
+   * - the enforcement strategy is `Strategy::Elimination` with its default
+   *   method, and can be changed with `setStrategy` or
+   *   `setStrategySpecifications`.
    *
    * The constraint matrix, its row starts and its right-hand side remain pure
-   * virtual: a concrete constraint shall provide them.
+   * virtual: a concrete constraint shall provide them. The features specific
+   * to contact constraints, i.e. friction, are not handled by this class, see
+   * `ContactConstraintBase`.
    *
-   * \see AbstractConstraint
+   * \see AbstractConstraint, ContactConstraintBase
    */
   struct MFEM_MGIS_EXPORT ConstraintBase : AbstractConstraint {
     /*!
