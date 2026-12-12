@@ -453,7 +453,8 @@ The only valid key is currently ``Coulomb`` and its dictionary accepts
 three keys. ``FrictionCoefficient``, associated with a strictly positive
 value, is required. The optional ``Method`` key selects the friction
 resolution method among ``FrictionForce`` (the default),
-``FixedMultiplier`` and ``Regularized``. The ``Regularization`` key,
+``FixedMultiplier``, ``Regularized`` and ``SemismoothNewton`` (not
+implemented yet, see issue #549). The ``Regularization`` key,
 associated with a strictly positive value, is the regularization
 parameter of the ``Regularized`` method, for which it is required. Any
 other form is rejected when the constraint is created.

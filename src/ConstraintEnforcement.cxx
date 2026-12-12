@@ -36,12 +36,22 @@ namespace mfem_mgis {
     }
     // the FixedMultiplier friction resolution method prescribes the
     // multipliers of the coupled system, hence it is supported only by the
-    // LagrangeMultipliers strategy, see issue #547
+    // LagrangeMultipliers strategy, see issue #547; the SemismoothNewton
+    // method is not implemented yet, see issue #549
     for (const auto& c : constraints) {
       if (const auto* contact =
               dynamic_cast<const ContactConstraintBase*>(c.get())) {
-        if (contact->hasFriction() &&
-            contact->getFrictionMethod() == "FixedMultiplier" &&
+        if (!contact->hasFriction()) {
+          continue;
+        }
+        const auto& method = contact->getFrictionMethod();
+        if (method == "SemismoothNewton") {
+          return error(
+              "ConstraintEnforcement::build: the friction "
+              "resolution method '" +
+              method + "' is not implemented yet, see issue #549");
+        }
+        if (method == "FixedMultiplier" &&
             c->getStrategy() != Strategy::LagrangeMultipliers) {
           return error(
               "ConstraintEnforcement::build: the FixedMultiplier friction "

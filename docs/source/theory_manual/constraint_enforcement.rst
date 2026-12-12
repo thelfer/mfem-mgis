@@ -423,8 +423,9 @@ extracted by :cxx:`extractFactoryArgument`; the only valid key is
 currently ``Coulomb``, whose dictionary accepts the required
 ``FrictionCoefficient`` key, associated with a strictly positive value,
 the optional ``Method`` key, selecting the friction resolution method
-among ``FrictionForce`` (the default), ``FixedMultiplier`` and
-``Regularized``, and the ``Regularization`` key, associated with a
+among ``FrictionForce`` (the default), ``FixedMultiplier``,
+``Regularized`` and ``SemismoothNewton`` (not implemented yet, see issue
+#549), and the ``Regularization`` key, associated with a
 strictly positive value, which is the regularization parameter of the
 ``Regularized`` method and is required for it.
 

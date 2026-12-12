@@ -133,6 +133,12 @@ int main(int argc, char** argv) {
                                           {"FrictionCoefficient", 0.7},
                                           {"Regularization", 1e-3}}}}}},
         true, "Coulomb", 0.7, "Regularized");
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "SemismoothNewton"},
+                                          {"FrictionCoefficient", 0.7}}}}}},
+        true, "Coulomb", 0.7, "SemismoothNewton");
   // the invalid forms
   check({{"Boundaries", mfem_mgis::list{4}},
          {"FrictionModel",
@@ -256,6 +262,68 @@ int main(int argc, char** argv) {
       success = false;
     } else if (ctx.getErrorMessage().find(
                    "supported only by the LagrangeMultipliers strategy") ==
+               std::string::npos) {
+      mfem_mgis::getErrorStream()
+          << "invalid error message: " << ctx.getErrorMessage() << "\n";
+      success = false;
+    }
+  }
+  // the SemismoothNewton friction resolution method is not implemented
+  // yet: the enforcement machinery rejects a contact involving it. A
+  // dedicated problem is used, since the contact of the block above is
+  // already added to the main problem.
+  {
+    auto problem2 =
+        mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+            ctx,
+            mfem_mgis::Parameters{
+                {"MeshFileName", parameters.mesh_file},
+                {"FiniteElementFamily", "H1"},
+                {"FiniteElementOrder", parameters.order},
+                {"UnknownsSize", dim},
+                {"NumberOfUniformRefinements", 0},  // faster for testing
+                {"Hypothesis", "PlaneStrain"},
+                {"NonLinearSolver",
+                 mfem_mgis::Parameters{
+                     {parameters.nonlinear_solver, mfem_mgis::Parameters{}}}},
+                {"Parallel", bool(parameters.parallel)}}) |
+        or_die;
+    const auto& fed2 = problem2.getFiniteElementDiscretization();
+    auto contact =
+        mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
+            ctx, fed2,
+            mfem_mgis::Parameters{
+                {"Boundaries", mfem_mgis::list{4}},
+                {"FrictionModel",
+                 mfem_mgis::dict{
+                     {"Coulomb",
+                      mfem_mgis::dict{{"Method", "SemismoothNewton"},
+                                      {"FrictionCoefficient", 0.7}}}}}}) |
+        or_die;
+    contact->defineRigidBodyOuterSurface(
+        [g0, v](const mfem_mgis::real, const mfem_mgis::real y,
+                const mfem_mgis::real t) noexcept {
+          return 1.0 + g0 - v * t - y;
+        },
+        [](const mfem_mgis::real, const mfem_mgis::real,
+           const mfem_mgis::real) noexcept { return 0.0; },
+        [](const mfem_mgis::real, const mfem_mgis::real,
+           const mfem_mgis::real) noexcept { return -1.0; });
+    problem2.addBoundaryCondition(ctx, std::move(contact)) | or_die;
+    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem2,
+                                           parameters);
+    problem2.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                       {"RelativeTolerance", 1e-10},
+                                       {"AbsoluteTolerance", 1e-14},
+                                       {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+    auto r = problem2.solve(ctx, 0.0, 0.1);
+    if (r) {
+      mfem_mgis::getErrorStream()
+          << "the resolution should fail: the SemismoothNewton method is not "
+          << "implemented yet\n";
+      success = false;
+    } else if (ctx.getErrorMessage().find("not implemented yet") ==
                std::string::npos) {
       mfem_mgis::getErrorStream()
           << "invalid error message: " << ctx.getErrorMessage() << "\n";
