@@ -468,10 +468,11 @@ Newton iteration to differentiate the friction law directly. The contact
 constraints enforced by the ``LagrangeMultipliers`` strategy being
 sequential-only, their friction is sequential-only as well; the friction
 of the contact constraints enforced by the ``Elimination`` strategy is
-supported in sequential and in parallel computations. For the contact constraints enforced by the
-``Elimination`` strategy, the normal force is estimated from the
-multipliers recovered from the residual, see the ``MultiplierEstimate``
-method parameter of the ``Elimination`` strategy and the theory manual.
+supported in sequential and in parallel computations. For the contact
+constraints enforced by the ``Elimination`` strategy, the normal force is
+estimated from the multipliers recovered from the residual, see the
+``MultiplierEstimate`` method parameter of the ``Elimination`` strategy
+and the theory manual.
 The other friction resolution methods are not implemented yet: a contact
 involving friction which cannot be enforced is rejected by the enforcement
 machinery with a meaningful error message, so that it cannot be solved

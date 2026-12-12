@@ -105,15 +105,21 @@ Multi-point constraints
 - `RigidBodyFrictionTest`: this test checks the regularized Coulomb
   friction of the unilateral contact of the bottom boundary of a unit
   square in the hypothesis of plane strain on a flat rigid foundation
-  rising with a constant speed, the contact being enforced by Lagrange
-  multipliers. The block is compressed by the normal displacement imposed
-  on the top boundary and sheared by the normal displacement imposed on
-  the right boundary. In the stick regime the interface slip is
-  proportional to the regularization parameter and inversely proportional
-  to the friction coefficient, which is checked against a frictionless
-  reference resolution; in the slip regime the friction force saturates at
-  the Coulomb bound and any increment of the drive is converted into slip.
-  The recovered Lagrange multipliers are the positive contact pressures.
+  rising with a constant speed. The block is compressed by the normal
+  displacement imposed on the top boundary and sheared by the normal
+  displacement imposed on the right boundary. In the stick regime the
+  interface slip is proportional to the regularization parameter and
+  inversely proportional to the friction coefficient, which is checked
+  against a frictionless reference resolution; in the slip regime the
+  friction force saturates at the Coulomb bound and any increment of the
+  drive is converted into slip. The contact is checked when it is enforced
+  by Lagrange multipliers and when it is enforced by elimination, for
+  which the two estimates of the normal contact multipliers selected by
+  the `MultiplierEstimate` method parameter of the `Elimination` strategy
+  converge to the same interface slip. The recovered Lagrange multipliers
+  are the positive contact pressures. The parallel variant
+  `RigidBodyFrictionTestP` runs the cases enforced by elimination, where
+  the per-node comparison is skipped.
 
 Heat transfer
 =============

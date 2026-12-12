@@ -5,8 +5,11 @@
  *
  * The test checks the wiring of the friction contribution into the
  * ConstrainedNewtonSolver nonlinear solver for the Regularized friction
- * resolution method of the constraints enforced by Lagrange multipliers,
- * see issue #547.
+ * resolution method, see issue #547. The contact is checked when it is
+ * enforced by Lagrange multipliers and when it is enforced by
+ * elimination, for which the two estimates of the normal contact
+ * multipliers selected by the MultiplierEstimate method parameter of the
+ * Elimination strategy are checked.
  *
  * The problem is a unit square of linear elastic material (lambda = mu = 1)
  * resting on a rigid foundation and sheared by an imposed tangential
@@ -58,8 +61,10 @@
  * the exact solution of this boundary value problem is not a uniform stress
  * state. The checks above are therefore relational.
  *
- * Only sequential computations are supported, as constraints enforced by
- * Lagrange multipliers are sequential-only.
+ * The cases enforced by Lagrange multipliers are sequential-only, as
+ * constraints enforced by Lagrange multipliers are sequential-only; the
+ * cases enforced by elimination also run in parallel computations, where
+ * the per-node comparison is skipped, as in FractureSurfaceTest.
  * \author Thomas Helfer
  * \date   12/12/2026
  */
