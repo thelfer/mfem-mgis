@@ -75,6 +75,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- the `addConstraint` method of `AbstractNonLinearEvolutionProblem` has
+  been removed: from the user point of view, multi-point constraints are
+  boundary conditions, although their internal treatment is totally
+  different. Constraints are added with the `addBoundaryCondition` method,
+  which gains an overload taking a multi-point constraint and an overload
+  taking the name and the parameters of the constraint or of the boundary
+  condition, the method checking whether the name refers to a multi-point
+  constraint or to a boundary condition (see Issue 526)
 - use std::span instead of mgis::span
 - partial quadrature spaces are associated with a location (material or
   boundary). Partial quadrature spaces defined on a boundary using a finite

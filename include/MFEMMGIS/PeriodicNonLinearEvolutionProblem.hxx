@@ -149,6 +149,9 @@ namespace mfem_mgis {
         Context& ctx,
         std::unique_ptr<AbstractDirichletBoundaryCondition> bc) noexcept
         override;
+    //! \brief expose the other addBoundaryCondition overloads of the base
+    //! class
+    using NonLinearEvolutionProblem::addBoundaryCondition;
     /*!
      * \brief set the evolution of the macroscopic gradients
      * \param[in] ev: function

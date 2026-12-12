@@ -82,6 +82,12 @@ namespace mfem_mgis {
         std::string_view n,
         std::unique_ptr<AbstractConstraintGenerator> g) noexcept;
     /*!
+     * \brief check whether a multi-point constraint is declared
+     * \param[in] n: name of the multi-point constraint
+     * \return true if a multi-point constraint is declared with this name
+     */
+    [[nodiscard]] bool contains(std::string_view n) const noexcept;
+    /*!
      * \brief generate a multi-point constraint
      * \return the requested multi-point constraint
      * \param[in, out] ctx: execution context

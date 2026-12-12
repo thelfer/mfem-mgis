@@ -329,14 +329,15 @@ namespace mfem_mgis {
     return this->dirichlet_boundary_conditions;
   }  // end of getDirichletBoundaryConditions
 
-  bool NonLinearEvolutionProblemImplementationBase::addConstraint(
+  bool NonLinearEvolutionProblemImplementationBase::addBoundaryCondition(
       Context& ctx, std::unique_ptr<AbstractConstraint> c) noexcept {
     if (c.get() == nullptr) {
       return ctx.registerErrorMessage("invalid multi-point constraint");
     }
     if (usePETSc()) {
       return ctx.registerErrorMessage(
-          "addConstraint: multi-point constraints are not supported when "
+          "addBoundaryCondition: multi-point constraints are not supported "
+          "when "
           "PETSc is used");
     }
     // a degree of freedom must be involved in at most one constraint, as
@@ -375,7 +376,8 @@ namespace mfem_mgis {
     const auto ok = isTrueOnAllProcesses(fed, !shared_dof);
     if (!ok) {
       auto msg = std::string{
-          "addConstraint: multi-point constraints must not share degrees of "
+          "addBoundaryCondition: multi-point constraints must not share "
+          "degrees of "
           "freedom"};
       if (shared_dof) {
         msg += " (degree of freedom " + std::to_string(*shared_dof) + ")";
@@ -386,7 +388,7 @@ namespace mfem_mgis {
     }
     this->constraints.push_back(std::move(c));
     return true;
-  }  // end of addConstraint
+  }  // end of addBoundaryCondition
 
   bool NonLinearEvolutionProblemImplementationBase::getConstraintMultipliers(
       Context& ctx, mfem::Vector& lambda) noexcept {

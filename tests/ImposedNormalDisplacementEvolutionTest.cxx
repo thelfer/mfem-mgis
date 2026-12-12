@@ -89,14 +89,14 @@ int main(int argc, char** argv) {
     //   makes the problem well posed. Note that the mesh excludes the corner
     //   segments of the left boundary, so that blocks of constraints do not
     //   share degrees of freedom
-    problem.addConstraint(
+    problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}}}) |
         or_die;
     // - an evolving normal displacement is imposed on the top boundary
     //   (attribute 3). The normal of the top boundary points upward, hence
     //   the imposed normal displacement is positive upward
-    problem.addConstraint(
+    problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}},
                               {"NormalDisplacement",

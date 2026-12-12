@@ -181,8 +181,8 @@ namespace mfem_mgis {
     [[nodiscard]] bool addBoundaryCondition(
         Context &ctx,
         std::unique_ptr<AbstractBoundaryCondition> f) noexcept override;
-    //! \brief expose the other addConstraint overloads of the base class
-    using AbstractNonLinearEvolutionProblem::addConstraint;
+    //! \brief expose the other addBoundaryCondition overloads of the base class
+    using AbstractNonLinearEvolutionProblem::addBoundaryCondition;
     /*!
      * \brief add a multi-point constraint
      * \param[in, out] ctx: execution context
@@ -190,7 +190,7 @@ namespace mfem_mgis {
      * \return true on success
      * \see AbstractConstraint
      */
-    [[nodiscard]] bool addConstraint(
+    [[nodiscard]] bool addBoundaryCondition(
         Context &ctx, std::unique_ptr<AbstractConstraint> c) noexcept override;
     /*!
      * \brief get the Lagrange multipliers associated with the multi-point

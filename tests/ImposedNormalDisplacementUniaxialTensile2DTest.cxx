@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
     //   belonging to different constraints do not share degrees of freedom.
     //   The corner node shared by the left and bottom boundaries belongs to a
     //   single block of constraints with two rows.
-    problem.addConstraint(
+    problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
         or_die;
@@ -110,7 +110,7 @@ int main(int argc, char** argv) {
     //   (attribute 3). The normal of the right boundary points in the positive
     //   x direction, hence the imposed normal displacement is positive in the
     //   positive x direction
-    problem.addConstraint(
+    problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}},
                               {"NormalDisplacement", axial_displacement}}) |
