@@ -19,11 +19,12 @@ namespace mfem_mgis {
    * This class provides the default implementations of the optional features
    * declared by `AbstractConstraint`: the constraint values are fixed, i.e.
    * `updateConstraintValue` does nothing, the constraint has no coarse
-   * coupling, i.e. `getCoarseRow` returns `nullptr`, and the constraint is
-   * not unilateral, i.e. `isUnilateral` returns false,
+   * coupling, i.e. `getCoarseRow` returns `nullptr`, the constraint is not
+   * unilateral, i.e. `isUnilateral` returns false,
    * `getCandidateConstraintMatrix` returns `nullptr` and `updateActiveSet`
-   * returns false. Constraints whose value depends on the time shall
-   * override `updateConstraintValue`.
+   * returns false, and the enforcement strategy is `Strategy::Elimination`,
+   * which can be changed with `setStrategy`. Constraints whose value depends
+   * on the time shall override `updateConstraintValue`.
    *
    * The constraint matrix, its row starts and its right-hand side remain pure
    * virtual: a concrete constraint shall provide them.
@@ -77,8 +78,24 @@ namespace mfem_mgis {
         Context& ctx, const mfem::Vector& u) noexcept override {
       return false;
     }
+    /*!
+     * \brief get the strategy used to enforce the constraint
+     * \return the strategy
+     */
+    [[nodiscard]] Strategy getStrategy() const noexcept override {
+      return strategy;
+    }
+    /*!
+     * \brief set the strategy used to enforce the constraint
+     * \param[in] s: strategy
+     */
+    void setStrategy(const Strategy s) noexcept override { strategy = s; }
     //! \brief destructor
     ~ConstraintBase() override;
+
+   protected:
+    //! \brief strategy used to enforce the constraint
+    Strategy strategy = Strategy::Elimination;
   };  // end of struct ConstraintBase
 
 }  // end of namespace mfem_mgis

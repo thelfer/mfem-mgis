@@ -134,7 +134,8 @@ int main(int argc, char** argv) {
                 {"Hypothesis", "PlaneStrain"},
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
-                     {"ConstrainedNewton", mfem_mgis::Parameters{}}}},
+                     {parameters.nonlinear_solver,
+                      mfem_mgis::Parameters{}}}},
                 {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     addMaterial(ctx, problem, parameters) | or_die;
@@ -156,13 +157,15 @@ int main(int argc, char** argv) {
     //   body modes, which makes the problem well posed
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}},
+                              {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     // - the fracture surface is imposed on the right boundary (attribute 3)
     auto fracture_surface =
         mfem_mgis::ConstraintFactory::get().generate(
             ctx, "FractureSurface", problem.getFiniteElementDiscretization(),
-            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}}}) |
+            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}},
+                                  {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     auto* fs_ptr = dynamic_cast<mfem_mgis::FractureSurfaceConstraint*>(
         fracture_surface.get());
@@ -265,7 +268,8 @@ int main(int argc, char** argv) {
                 {"Hypothesis", "PlaneStrain"},
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
-                     {"ConstrainedNewton", mfem_mgis::Parameters{}}}},
+                     {parameters.nonlinear_solver,
+                      mfem_mgis::Parameters{}}}},
                 {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     addMaterial(ctx, problem, parameters) | or_die;
@@ -281,12 +285,14 @@ int main(int argc, char** argv) {
     // multi-point constraints: as in the first load case
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}},
+                              {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     auto fracture_surface =
         mfem_mgis::ConstraintFactory::get().generate(
             ctx, "FractureSurface", problem.getFiniteElementDiscretization(),
-            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}}}) |
+            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}},
+                                  {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     auto* fs_ptr = dynamic_cast<mfem_mgis::FractureSurfaceConstraint*>(
         fracture_surface.get());
@@ -422,7 +428,8 @@ int main(int argc, char** argv) {
                 {"Hypothesis", "PlaneStrain"},
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
-                     {"ConstrainedNewton", mfem_mgis::Parameters{}}}},
+                     {parameters.nonlinear_solver,
+                      mfem_mgis::Parameters{}}}},
                 {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     addMaterial(ctx, problem, parameters) | or_die;
@@ -436,13 +443,16 @@ int main(int argc, char** argv) {
         or_die;
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}},
+                              {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     auto fracture_surface =
         mfem_mgis::make_unique<mfem_mgis::FractureSurfaceConstraint>(
             ctx, problem.getFiniteElementDiscretization(),
             std::vector<mfem_mgis::size_type>{3}) |
         or_die;
+    fracture_surface->setStrategy(
+        mfem_mgis::unit_tests::constraintStrategy(parameters));
     fracture_surface->addGap(
         [](const mfem_mgis::real, const mfem_mgis::real,
            const mfem_mgis::real) noexcept { return gap_value; });
@@ -574,7 +584,8 @@ int main(int argc, char** argv) {
                 {"Hypothesis", "PlaneStrain"},
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
-                     {"ConstrainedNewton", mfem_mgis::Parameters{}}}},
+                     {parameters.nonlinear_solver,
+                      mfem_mgis::Parameters{}}}},
                 {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     addMaterial(ctx, problem, parameters) | or_die;
@@ -588,13 +599,16 @@ int main(int argc, char** argv) {
         or_die;
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}},
+                              {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     auto fracture_surface =
         mfem_mgis::make_unique<mfem_mgis::FractureSurfaceConstraint>(
             ctx, problem.getFiniteElementDiscretization(),
             std::vector<mfem_mgis::size_type>{3}) |
         or_die;
+    fracture_surface->setStrategy(
+        mfem_mgis::unit_tests::constraintStrategy(parameters));
     fracture_surface->addGap(
         [](const mfem_mgis::real, const mfem_mgis::real,
            const mfem_mgis::real t) noexcept { return gap_rate * t; });

@@ -93,6 +93,8 @@ namespace mfem_mgis {
      * forming the fracture surface. Integers are interpreted as boundary
      * identifiers and strings as regular expressions selecting boundaries by
      * names. Both parameters are mutually exclusive.
+     * - `Strategy`: enforcement strategy, `Elimination` (the default) or
+     * `LagrangeMultipliers`, see `AbstractConstraint::getStrategy`.
      * \warning an exception is thrown if no boundary is selected or if one of
      * the selected boundaries does not correspond to any boundary element of
      * the mesh

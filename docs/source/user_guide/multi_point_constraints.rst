@@ -30,8 +30,8 @@ used to enforce the constraints, see
 
 Some multi-point constraints are unilateral, i.e. they read
 :math:`\mathbb{C}\,\mathbb{u} \leq \mathbb{d}`. They are handled by an
-active-set method implemented in the :cxx:`ConstrainedNewtonSolver`
-nonlinear solver, see `Fracture surface` and
+active-set method implemented in the constrained Newton solvers of the
+library, see `Fracture surface` and
 `Rigid body unilateral contact`.
 
 From the user point of view, multi-point constraints are boundary
@@ -47,12 +47,32 @@ are added to a nonlinear evolution problem with the
                 std::vector<mfem_mgis::size_type>{1, 4})) |
        or_die;
 
+Each constraint accepts a ``Strategy`` parameter, whose value is
+``Elimination`` (the default) or ``LagrangeMultipliers``, which
+determines how the constraint is enforced by the
+:cxx:`ConstrainedNewtonSolver` nonlinear solver, see
+:ref:`mfem_mgis_nonlinear_algorithms`. It is accepted by the parameters
+constructor of every constraint, hence by the
+:cxx:`ConstraintFactory` and by the :cxx:`addBoundaryCondition` overload
+taking the name of the constraint and its parameters:
+
+.. code-block:: c++
+
+   problem.addBoundaryCondition(
+       ctx, "ImposedNormalDisplacement",
+       mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}},
+                             {"Strategy", "LagrangeMultipliers"}}) |
+       or_die;
+
 Unlike Dirichlet boundary conditions, which prescribe the value of some
 degrees of freedom, multi-point constraints relate several degrees of
 freedom to each other. They are enforced by the
-:cxx:`ConstrainedNewtonSolver` nonlinear solver, see
-:ref:`mfem_mgis_nonlinear_algorithms`, and are not supported by the other
-nonlinear solvers.
+:cxx:`ConstrainedNewtonSolver` nonlinear solver, the unique constrained
+solver of the library, see :ref:`mfem_mgis_nonlinear_algorithms`, and
+are not supported by the other nonlinear solvers: the constraints whose
+strategy is ``Elimination`` are enforced by elimination and the
+constraints whose strategy is ``LagrangeMultipliers`` are enforced by
+Lagrange multipliers, in a single Newton solve.
 
 .. warning::
 
@@ -268,7 +288,7 @@ along its normal would interpenetrate the opposite face and is forbidden,
 while motion against the normal opens the crack and is free.
 
 The constraint is handled by an active-set method implemented in the
-:cxx:`ConstrainedNewtonSolver` nonlinear solver: the candidate rows (one
+constrained Newton solvers of the library: the candidate rows (one
 row per constrained node, built as in
 :cxx:`ImposedNormalDisplacementConstraint`) are stored internally, and
 the rows of the active set
@@ -434,8 +454,8 @@ is synchronized across the processes of the communicator.
 Lagrange multipliers
 --------------------
 
-When the constraints are enforced by the :cxx:`ConstrainedNewtonSolver`
-nonlinear solver, the Lagrange multipliers associated with the
+When the constraints are enforced by the constrained Newton solvers of
+the library, the Lagrange multipliers associated with the
 constraints can be recovered after a resolution with the
 :cxx:`getConstraintMultipliers` method. They represent the forces required
 to enforce the constraints, in the convention
@@ -445,9 +465,13 @@ to enforce the constraints, in the convention
    \mathbb{A}\,\mathbb{u}+\mathbb{C}^{T}\,\boldsymbol{\lambda}=\mathbb{f}
 
 where :math:`\mathbb{A}` and :math:`\mathbb{f}` are the stiffness matrix
-and the right-hand side of the problem. In parallel computations, the
-multipliers are stored on the processes owning the associated constraint
-rows.
+and the right-hand side of the problem. The multipliers of the
+constraints enforced by Lagrange multipliers are the unknowns of the
+coupled system, they are returned as stored in the solver; the
+multipliers of the constraints enforced by elimination are recovered
+from the residual. In parallel computations, only the elimination
+strategy is supported and the multipliers are stored on the processes
+owning the associated constraint rows.
 
 .. code-block:: c++
 

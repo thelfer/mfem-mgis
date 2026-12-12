@@ -117,7 +117,8 @@ namespace mfem_mgis {
         const FiniteElementDiscretization& fed,
         const Parameters& params) {
       checkParameters(may_throw, params,
-                      std::vector<std::string>{"Boundary", "Boundaries"});
+                      std::vector<std::string>{"Boundary", "Boundaries",
+                                               "Strategy"});
       if (contains(params, "Boundary") && contains(params, "Boundaries")) {
         raise(
             "UniformNormalDisplacementConstraint: both Boundary and "
@@ -260,6 +261,7 @@ namespace mfem_mgis {
       const FiniteElementDiscretization& fed, const Parameters& params)
       : UniformNormalDisplacementConstraint(
             fed, getBoundaryIdentifiers(may_throw, fed, params)) {
+    this->setStrategy(extractStrategy(may_throw, params));
   }  // end of
      // UniformNormalDisplacementConstraint::UniformNormalDisplacementConstraint
 

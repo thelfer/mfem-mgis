@@ -57,7 +57,8 @@ int main(int argc, char** argv) {
                 {"Hypothesis", "PlaneStrain"},
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
-                     {"ConstrainedNewton", mfem_mgis::Parameters{}}}},
+                     {parameters.nonlinear_solver,
+                      mfem_mgis::Parameters{}}}},
                 {"Parallel", false}}) |
         or_die;
     // materials: linear elasticity with lambda = mu = 1
@@ -91,7 +92,8 @@ int main(int argc, char** argv) {
     //   share degrees of freedom
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}}}) |
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}},
+                              {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     // - an evolving normal displacement is imposed on the top boundary
     //   (attribute 3). The normal of the top boundary points upward, hence
@@ -99,6 +101,7 @@ int main(int argc, char** argv) {
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}},
+                              {"Strategy", parameters.constraint_strategy},
                               {"NormalDisplacement",
                                [g_final](const mfem_mgis::real t) noexcept {
                                  return g_final * t;

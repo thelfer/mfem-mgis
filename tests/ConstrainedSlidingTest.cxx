@@ -43,7 +43,8 @@ int main(int argc, char** argv) {
                 {"Hypothesis", "PlaneStrain"},
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
-                     {"ConstrainedNewton", mfem_mgis::Parameters{}}}},
+                     {parameters.nonlinear_solver,
+                      mfem_mgis::Parameters{}}}},
                 {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     // materials: linear elasticity with lambda = mu = 1, as in MFEM Example
@@ -86,7 +87,8 @@ int main(int argc, char** argv) {
     // the tangential displacement is free, as in MFEM Example 28
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}}}) |
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}},
+                              {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,

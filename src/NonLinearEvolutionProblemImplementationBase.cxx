@@ -424,8 +424,7 @@ namespace mfem_mgis {
     this->setTimeIncrement(dt);
     const auto success = [this, &ctx, t, dt] {
       // multi-point constraints are enforced only by the
-      // ConstrainedNewtonSolver nonlinear solver, as the enforcement relies
-      // on the elimination strategy implemented in this solver
+      // ConstrainedNewtonSolver nonlinear solver
       if (!this->constraints.empty() && dynamic_cast<ConstrainedNewtonSolver*>(
                                             this->solver.get()) == nullptr) {
         std::ignore = ctx.registerErrorMessage(

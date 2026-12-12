@@ -400,7 +400,8 @@ namespace mfem_mgis {
         const Parameters& params) {
       checkParameters(may_throw, params,
                       std::vector<std::string>{"Boundary", "Boundaries",
-                                               "NormalDisplacement"});
+                                               "NormalDisplacement",
+                                               "Strategy"});
       if (contains(params, "Boundary") && contains(params, "Boundaries")) {
         raise(
             "ImposedNormalDisplacementConstraint: both Boundary and "
@@ -463,6 +464,7 @@ namespace mfem_mgis {
       const FiniteElementDiscretization& fed, const Parameters& params)
       : ImposedNormalDisplacementConstraint(
             fed, getBoundaryIdentifiers(may_throw, fed, params)) {
+    this->setStrategy(extractStrategy(may_throw, params));
     if (contains(params, "NormalDisplacement")) {
       this->normal_displacement = get<std::function<real(const real)>>(
           may_throw, params, "NormalDisplacement");
