@@ -202,6 +202,17 @@ namespace mfem_mgis {
     [[nodiscard]] const std::string& getFrictionMethod() const noexcept {
       return friction_method;
     }
+    /*!
+     * \brief get the regularization parameter of the Coulomb friction model
+     * \return the regularization parameter selected by the Regularization
+     * parameter of the Coulomb friction model, zero when it is absent, which
+     * is only meaningful for the `Regularized` friction resolution method,
+     * where it is required
+     * \see getFrictionMethod and getFrictionCoefficient
+     */
+    [[nodiscard]] real getRegularization() const noexcept {
+      return regularization;
+    }
     //! \brief destructor
     ~RigidBodyUnilateralContact() override;
 
@@ -287,6 +298,10 @@ namespace mfem_mgis {
     //! \brief name of the friction resolution method selected by the Method
     //! parameter of the Coulomb friction model, `FrictionForce` by default
     std::string friction_method = "FrictionForce";
+    //! \brief regularization parameter of the Coulomb friction model, selected
+    //! by the Regularization parameter, zero when absent; only meaningful for
+    //! the `Regularized` friction resolution method, where it is required
+    real regularization = 0.0;
   };  // end of struct RigidBodyUnilateralContact
 
 }  // end of namespace mfem_mgis

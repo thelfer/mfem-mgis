@@ -687,6 +687,7 @@ namespace mfem_mgis {
       // parameter of the model dictionary, FrictionForce by default
       auto method = std::string{"FrictionForce"};
       auto coefficient_found = false;
+      auto regularization_found = false;
       for (const auto& [name, value] : model_parameters) {
         if (name == "Method") {
           if (!is<std::string>(value)) {
@@ -712,15 +713,35 @@ namespace mfem_mgis {
           }
           this->friction_coefficient = c;
           coefficient_found = true;
+        } else if (name == "Regularization") {
+          if (!is<real>(value)) {
+            raise("the Regularization parameter must be a real");
+          }
+          const auto r =
+              get<real>(may_throw, model_parameters, "Regularization");
+          if (r <= 0.0) {
+            raise("the Regularization parameter must be strictly positive");
+          }
+          this->regularization = r;
+          regularization_found = true;
         } else {
           raise("unknown parameter '" + name + "' of the friction model '" +
-                model + "': expected 'Method' and/or 'FrictionCoefficient'");
+                model +
+                "': expected 'Method', 'FrictionCoefficient' and/or "
+                "'Regularization'");
         }
       }
       if (!coefficient_found) {
         raise(
             "the Coulomb friction model requires the FrictionCoefficient "
             "parameter");
+      }
+      // the Regularized friction resolution method smooths the friction cone
+      // with the regularization parameter, which is therefore required
+      if (method == "Regularized" && !regularization_found) {
+        raise(
+            "the Regularized friction resolution method requires the "
+            "Regularization parameter");
       }
       this->friction_model = model;
       this->friction_method = method;

@@ -6,11 +6,13 @@
  * with a dictionary of the parameters of the model, as extracted by
  * extractFactoryArgument. The only valid key is currently Coulomb and its
  * dictionary accepts the required FrictionCoefficient key, associated with a
- * strictly positive value, and the optional Method key, selecting the
- * friction resolution method among FrictionForce, FixedMultiplier and
- * Regularized. The friction law is not implemented yet: a contact with a
- * FrictionModel parameter is rejected by the enforcement machinery with a
- * meaningful error message, see issue #547.
+ * strictly positive value, the optional Method key, selecting the friction
+ * resolution method among FrictionForce, FixedMultiplier and Regularized, and
+ * the Regularization key, associated with a strictly positive value, which is
+ * the regularization parameter of the Regularized method and is required for
+ * it. The friction law is not implemented yet: a contact with a FrictionModel
+ * parameter is rejected by the enforcement machinery with a meaningful error
+ * message, see issue #547.
  * \author Thomas Helfer
  * \date   12/12/2026
  */
@@ -125,7 +127,8 @@ int main(int argc, char** argv) {
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb", mfem_mgis::dict{{"Method", "Regularized"},
-                                          {"FrictionCoefficient", 0.7}}}}}},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"Regularization", 1e-3}}}}}},
         true, "Coulomb", 0.7, "Regularized");
   // the invalid forms
   check({{"Boundaries", mfem_mgis::list{4}},
@@ -181,6 +184,29 @@ int main(int argc, char** argv) {
           mfem_mgis::dict{
               {"Coulomb", mfem_mgis::dict{{"Method", 1.0},
                                           {"FrictionCoefficient", 0.7}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  // the Regularized method requires the Regularization parameter
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "Regularized"},
+                                          {"FrictionCoefficient", 0.7}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  // a non-positive Regularization value is rejected
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "Regularized"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"Regularization", -1.0}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  // a non-real Regularization value is rejected
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "Regularized"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"Regularization", "x"}}}}}},
         false, std::string{}, 0.0, std::string{});
   if (!success) {
     mfem_mgis::getErrorStream() << "test failed\n";

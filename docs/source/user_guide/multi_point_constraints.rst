@@ -444,13 +444,16 @@ of the parameters of the model, as extracted by
                          mfem_mgis::dict{{"FrictionCoefficient", 0.7}}}}}
 
 The only valid key is currently ``Coulomb`` and its dictionary accepts
-two keys. ``FrictionCoefficient``, associated with a strictly positive
+three keys. ``FrictionCoefficient``, associated with a strictly positive
 value, is required. The optional ``Method`` key selects the friction
 resolution method among ``FrictionForce`` (the default),
-``FixedMultiplier`` and ``Regularized``; any other form is rejected when
-the constraint is created. The friction law is not implemented yet: a
-contact with a ``FrictionModel`` parameter is rejected by the enforcement
-machinery with a meaningful error message, see issue #547.
+``FixedMultiplier`` and ``Regularized``. The ``Regularization`` key,
+associated with a strictly positive value, is the regularization
+parameter of the ``Regularized`` method, for which it is required. Any
+other form is rejected when the constraint is created. The friction law
+is not implemented yet: a contact with a ``FrictionModel`` parameter is
+rejected by the enforcement machinery with a meaningful error message,
+see issue #547.
 
 For each node :math:`i` of the contacted boundary, with
 :math:`\vec{n}_i` the outward unit normal of the elastic boundary and

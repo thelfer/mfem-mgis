@@ -150,10 +150,10 @@ Highlights
   mesh; no scaling parameter is exposed (see Issue 545).
 
 - The unilateral contact constraints accept a ``FrictionModel`` parameter
-  selecting the friction model (Coulomb, with its friction coefficient and
-  an optional resolution method); the friction law is not implemented yet
-  and the enforcement machinery rejects a contact with a friction model
-  with a meaningful error message (see Issue 547).
+  selecting the friction model (Coulomb, with its friction coefficient, an
+  optional resolution method and a regularization parameter); the friction
+  law is not implemented yet and the enforcement machinery rejects a contact
+  with a friction model with a meaningful error message (see Issue 547).
 
 Known incompatibilites
 ======================

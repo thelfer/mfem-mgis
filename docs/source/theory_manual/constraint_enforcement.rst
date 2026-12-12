@@ -422,9 +422,11 @@ associated with a dictionary of the parameters of the model, as
 extracted by :cxx:`extractFactoryArgument`; the only valid key is
 currently ``Coulomb``, whose dictionary accepts the required
 ``FrictionCoefficient`` key, associated with a strictly positive value,
-and the optional ``Method`` key, selecting the friction resolution
-method among ``FrictionForce`` (the default), ``FixedMultiplier`` and
-``Regularized``.
+the optional ``Method`` key, selecting the friction resolution method
+among ``FrictionForce`` (the default), ``FixedMultiplier`` and
+``Regularized``, and the ``Regularization`` key, associated with a
+strictly positive value, which is the regularization parameter of the
+``Regularized`` method and is required for it.
 
 The friction law is not implemented yet: when a constraint involves
 friction (:cxx:`AbstractConstraint::hasFriction`), the enforcement
