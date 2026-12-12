@@ -104,7 +104,8 @@ namespace mfem_mgis {
      * \param[out] rows: indices of the exposed rows, ordered as the exposed
      * constraint matrix of the constraint
      * \param[out] targets: prescribed multipliers conjugate to the rows
-     * eturn true on success
+     *
+eturn true on success
      *
 ote the default prescribes no row; only the contact constraints
      * involving friction override it, see RigidBodyUnilateralContact

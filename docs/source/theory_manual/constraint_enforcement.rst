@@ -582,8 +582,20 @@ stick/slip state and the tangential traction to be part of the
 linearized system itself, i.e. to be resolved together with the
 displacements in the coupled system, as in a primal-dual active-set
 method where the state transitions are resolved by the linear algebra
-rather than by an explicit evaluation. This extension of the coupled
-system is the remaining work of issue #549.
+rather than by an explicit evaluation. The formulation itself was
+validated on a one dimensional analytical benchmark (an elastic node on a
+Coulomb foundation), where the semismooth Newton method converges to the
+exact solution in both the stick and the slip regimes from arbitrary
+initial guesses. A first integration of the normal map equation into the
+coupled system, where the equation of the tangential rows is the
+linearized friction law solved simultaneously with the displacements and
+the multipliers, was investigated and exhibits a branch chatter: the
+Newton iteration converges and then becomes unstable, the residual
+growing geometrically, because the branch switches are not stabilized.
+The stabilization of the semismooth Newton iteration, e.g. by a line
+search on a merit function or by a continuation of the smoothing,
+together with this extension of the coupled system, is the remaining
+work of issue #549.
 
 Unilateral constraints and the prediction
 -----------------------------------------
