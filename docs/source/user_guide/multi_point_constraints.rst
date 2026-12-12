@@ -473,10 +473,14 @@ constraints enforced by the ``Elimination`` strategy, the normal force is
 estimated from the multipliers recovered from the residual, see the
 ``MultiplierEstimate`` method parameter of the ``Elimination`` strategy
 and the theory manual.
-The other friction resolution methods are not implemented yet: a contact
-involving friction which cannot be enforced is rejected by the enforcement
-machinery with a meaningful error message, so that it cannot be solved
-silently as a frictionless one, see issue #547.
+The ``FrictionForce`` method is implemented as well: the stick is
+enforced by tangential rows locking the tangential displacement of the
+contacted nodes and the slip is released with the saturated friction
+force applied as a lagged nodal force, see the theory manual. The
+``FixedMultiplier`` method is not implemented yet: a contact involving it
+is rejected by the enforcement machinery with a meaningful error message,
+so that it cannot be solved silently as a frictionless one, see issue
+#547.
 
 For each node :math:`i` of the contacted boundary, with
 :math:`\vec{n}_i` the outward unit normal of the elastic boundary and

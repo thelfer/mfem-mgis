@@ -173,6 +173,11 @@ namespace mfem_mgis {
         const mfem::Vector& normal_multipliers,
         mfem::Vector& residual,
         mfem::SparseMatrix& jacobian) noexcept override;
+    bool updateFrictionState(Context& ctx,
+                             const mfem::Vector& u,
+                             const mfem::Vector& multipliers,
+                             bool& changed,
+                             bool& moved) noexcept override;
     /*!
      * \brief returns true if the contact involves friction
      * \see getFrictionModel and getFrictionCoefficient
@@ -236,6 +241,14 @@ namespace mfem_mgis {
      */
     void buildCandidateRows();
     /*!
+     * \brief compute the shared state of each candidate row: a contacted
+     * node is shared when it belongs to a boundary element whose attribute
+     * is not the attribute of the contacted boundaries, as the tangential
+     * degree of freedom of such a node is prescribed by another constraint
+     * \param[in] fed: finite element discretization
+     */
+    void computeSharedRows(const FiniteElementDiscretization& fed);
+    /*!
      * \brief compute the scaled gap `-h_i sigma_i f(x_i, t) /
      * |grad f(x_i, t)|` of each candidate row
      * \param[in] t: time at the end of the time step
@@ -248,6 +261,13 @@ namespace mfem_mgis {
      * right-hand side) from the active set
      */
     void rebuildExposedData() noexcept;
+    /*!
+     * \brief build the orthonormal tangents of the friction plane at each
+     * contacted node and initialize the friction states: the tangents span
+     * the plane orthogonal to the contact normal and the stick state, the
+     * saturated friction force and the slip direction of each node
+     */
+    void buildTangents();
     /*!
      * \brief refresh the right-hand side of the exposed constraints from the
      * gaps of the active rows
@@ -289,8 +309,44 @@ namespace mfem_mgis {
     std::vector<real> row_gaps;
     //! \brief orientation factor `sigma_i` of each candidate row
     std::vector<real> row_sigmas;
+    //! \brief one boolean per candidate row: 1 if the contacted node is
+    //! shared with a boundary element whose attribute is not the attribute
+    //! of the contacted boundaries: the tangential degree of freedom of such
+    //! a node is prescribed by another constraint, hence the tangential rows
+    //! locking it are not exposed, see updateActiveSet
+    std::vector<char> row_shared;
     //! \brief the active set, one boolean per candidate row
     std::vector<char> active_rows;
+    //! \brief orthonormal tangents of the friction plane at the node
+    //! associated with each candidate row, ordered by component:
+    //! mesh_dimension - 1 tangents per node, spanning the plane orthogonal
+    //! to the contact normal
+    std::vector<std::vector<mfem::Vector>> row_tangents;
+    //! \brief stick state of each candidate row: 1 if the contacted node
+    //! sticks, i.e. its tangential displacement is locked by the tangential
+    //! rows exposed along with its normal row, only meaningful for the
+    //! FrictionForce friction resolution method
+    std::vector<char> sticking_rows;
+    //! \brief tangential displacement locked by the tangential rows of each
+    //! candidate row, one component per tangent: the tangential displacement
+    //! of the contacted node when it entered the stick state
+    std::vector<std::vector<real>> row_stick_locks;
+    //! \brief saturated friction force applied to the slipping nodes, lagged
+    //! across the internal solves: it is the friction coefficient times the
+    //! normal force supported by the node, applied along the slip direction
+    //! recorded at the last update of the friction state, one component per
+    //! degree of freedom of the node
+    std::vector<mfem::Vector> row_friction_forces;
+    //! \brief slip direction recorded at the last update of the friction
+    //! state of each candidate row: it is the slip direction of the node, or
+    //! the direction of the tangential reaction when the node entered the
+    //! slip state with a vanishing slip
+    std::vector<mfem::Vector> row_slip_directions;
+    //! \brief normal row exposed for each candidate row, or -1 if the
+    //! candidate row is not exposed, ordered as the candidate rows: it maps
+    //! the contacted nodes to the normal row of the exposed constraint
+    //! matrix, see rebuildExposedData
+    std::vector<int> exposed_normal_rows;
     //! \brief the outer surface of the rigid body, as a function of the
     //! coordinates of the boundary node and of the time, if defined
     std::function<real(const mfem::Vector&, const real)> surface_function;

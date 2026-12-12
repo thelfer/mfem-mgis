@@ -272,22 +272,35 @@ namespace mfem_mgis {
           changed |= c->updateActiveSet(ctx, x);
         }
       }
+      // updating the friction state of the contacts involving friction with
+      // the FrictionForce resolution method: the stick to slip transitions
+      // and the lagged saturated friction force are refreshed from the
+      // solution and the multipliers provided by this internal solve, so
+      // that the active-set loop iterates until the friction state stabilizes
+      auto friction_changed = false;
+      auto friction_moved = false;
+      if (this->hasFrictionForceContacts()) {
+        std::ignore =
+            this->updateFrictionStates(x, friction_changed, friction_moved);
+      }
 #ifdef MFEM_USE_MPI
       if (this->is_parallel_computation) {
         // the stability of the active-set iteration must be the same on all
         // the processes, else the non linear solves would not be synchronized
         changed = isTrueOnAnyProcess(this->comm, changed);
         estimate_moved = isTrueOnAnyProcess(this->comm, estimate_moved);
+        friction_changed = isTrueOnAnyProcess(this->comm, friction_changed);
+        friction_moved = isTrueOnAnyProcess(this->comm, friction_moved);
       }
 #endif /* MFEM_USE_MPI */
-      if (!changed && !estimate_moved) {
+      if (!changed && !estimate_moved && !friction_moved) {
         is_active_set_stable = true;
         break;
       }
       if (outer_iteration + 1 == maximum_active_set_iterations) {
         break;
       }
-      if (changed && !this->buildConstraintData()) {
+      if ((changed || friction_changed) && !this->buildConstraintData()) {
         this->converged = false;
         this->final_iter = 0;
         this->final_norm = std::numeric_limits<real>::max();
@@ -326,42 +339,9 @@ namespace mfem_mgis {
       const auto n_rows = c->getConstraintMatrix().Height();
       if (auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
         if (contact->hasFriction()) {
-          auto normal_multipliers = mfem::Vector(n_rows);
-          if (c->getStrategy() == Strategy::LagrangeMultipliers) {
-            // the normal contact multipliers, which set the Coulomb bound of
-            // the friction force, are the multipliers stored in the
-            // enforcement: they are conjugate to the rows of the multiplier
-            // matrix, which are the contact rows equilibrated by their norm,
-            // hence they are equal to the normal forces supported by the
-            // contacted nodes. The contact pressures recovered by
-            // ConstrainedNewtonSolver::getLagrangeMultipliers are obtained by
-            // dividing these multipliers by the row norms, see
-            // ConstraintEnforcement::multiplier_row_scales
-            for (int j = 0; j != n_rows; ++j) {
-              normal_multipliers[j] =
-                  this->enforcement.multipliers[multiplier_row_offset + j];
-            }
-          } else {
-            // the multipliers recovered for the constraints enforced by
-            // elimination are conjugate to the exposed rows, hence the normal
-            // forces supported by the contacted nodes are obtained by
-            // multiplying them by the norms of the exposed rows. The estimate
-            // may be unavailable, e.g. right after the constraint data has
-            // been rebuilt: the friction bound is then zero
-            const auto& B = c->getConstraintMatrix();
-            for (int j = 0; j != n_rows; ++j) {
-              auto row_norm = real{0.0};
-              for (int k = 0; k != B.RowSize(j); ++k) {
-                const auto v = B.GetRowEntries(j)[k];
-                row_norm += v * v;
-              }
-              row_norm = std::sqrt(row_norm);
-              normal_multipliers[j] =
-                  row_offset + j < this->multiplier_estimate.Size()
-                      ? this->multiplier_estimate[row_offset + j] * row_norm
-                      : real{0.0};
-            }
-          }
+          auto normal_multipliers = mfem::Vector{};
+          this->fillConstraintFrictionMultipliers(
+              *c, row_offset, multiplier_row_offset, normal_multipliers);
           if (!contact->addFrictionContribution(ctx, u, normal_multipliers,
                                                 residual, jacobian)) {
             return false;
@@ -375,6 +355,108 @@ namespace mfem_mgis {
     }
     return true;
   }  // end of addFrictionContributions
+
+  void ConstrainedNewtonSolver::fillConstraintFrictionMultipliers(
+      const AbstractConstraint& c,
+      int row_offset,
+      int multiplier_row_offset,
+      mfem::Vector& multipliers) const noexcept {
+    const auto n_rows = c.getConstraintMatrix().Height();
+    multipliers.SetSize(n_rows);
+    if (c.getStrategy() == Strategy::LagrangeMultipliers) {
+      // the multipliers conjugate to the exposed rows are the multipliers
+      // stored in the enforcement: they are conjugate to the rows of the
+      // multiplier matrix, which are the contact rows equilibrated by their
+      // norm, hence they are equal to the normal forces supported by the
+      // contacted nodes. The contact pressures recovered by
+      // ConstrainedNewtonSolver::getLagrangeMultipliers are obtained by
+      // dividing these multipliers by the row norms, see
+      // ConstraintEnforcement::multiplier_row_scales
+      for (int j = 0; j != n_rows; ++j) {
+        // the multipliers of the exposed rows are unavailable when the rows
+        // were not yet exposed at the last build of the enforcement, e.g.
+        // right after the active set of the contact constraint became active:
+        // they are then zero, which keeps the friction bound at zero and the
+        // friction force inactive for one internal solve
+        multipliers[j] =
+            multiplier_row_offset + j < this->enforcement.multipliers.Size()
+                ? this->enforcement.multipliers[multiplier_row_offset + j]
+                : real{0.0};
+      }
+    } else {
+      // the multipliers recovered for the constraints enforced by elimination
+      // are conjugate to the exposed rows, hence the normal forces supported
+      // by the contacted nodes are obtained by multiplying them by the norms
+      // of the exposed rows. The estimate may be unavailable, e.g. right
+      // after the constraint data has been rebuilt: the bound is then zero
+      const auto& B = c.getConstraintMatrix();
+      for (int j = 0; j != n_rows; ++j) {
+        auto row_norm = real{0.0};
+        for (int k = 0; k != B.RowSize(j); ++k) {
+          const auto v = B.GetRowEntries(j)[k];
+          row_norm += v * v;
+        }
+        row_norm = std::sqrt(row_norm);
+        multipliers[j] =
+            row_offset + j < this->multiplier_estimate.Size()
+                ? this->multiplier_estimate[row_offset + j] * row_norm
+                : real{0.0};
+      }
+    }
+  }  // end of fillConstraintFrictionMultipliers
+
+  bool ConstrainedNewtonSolver::hasFrictionForceContacts() const noexcept {
+    for (const auto& c : this->problem_ptr->getConstraints()) {
+      if (const auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
+        if (contact->hasFriction() &&
+            contact->getFrictionMethod() == "FrictionForce") {
+          return true;
+        }
+      }
+    }
+    return false;
+  }  // end of hasFrictionForceContacts
+
+  bool ConstrainedNewtonSolver::updateFrictionStates(
+      const mfem::Vector& u, bool& changed, bool& moved) const noexcept {
+    // the error messages require an execution context; this method may be
+    // called without one, so a fallback context is created when needed
+    auto fallback_ctx = std::unique_ptr<Context>{};
+    auto& ctx = this->ctx_ptr != nullptr
+                    ? *(this->ctx_ptr)
+                    : *(fallback_ctx = std::make_unique<Context>());
+    changed = false;
+    moved = false;
+    // row offset of each constraint in the layout of the multiplier estimate
+    // and row offset in the multiplier matrix of the constraints enforced by
+    // Lagrange multipliers
+    auto row_offset = 0;
+    auto multiplier_row_offset = 0;
+    for (const auto& c : this->problem_ptr->getConstraints()) {
+      const auto n_rows = c->getConstraintMatrix().Height();
+      if (auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
+        if (contact->hasFriction() &&
+            contact->getFrictionMethod() == "FrictionForce") {
+          auto multipliers = mfem::Vector{};
+          this->fillConstraintFrictionMultipliers(
+              *c, row_offset, multiplier_row_offset, multipliers);
+          auto c_changed = false;
+          auto c_moved = false;
+          if (!contact->updateFrictionState(ctx, u, multipliers, c_changed,
+                                            c_moved)) {
+            return false;
+          }
+          changed |= c_changed;
+          moved |= c_moved;
+        }
+      }
+      row_offset += n_rows;
+      if (c->getStrategy() == Strategy::LagrangeMultipliers) {
+        multiplier_row_offset += n_rows;
+      }
+    }
+    return true;
+  }  // end of updateFrictionStates
 
   bool ConstrainedNewtonSolver::hasFrictionContacts() const noexcept {
     for (const auto& c : this->problem_ptr->getConstraints()) {

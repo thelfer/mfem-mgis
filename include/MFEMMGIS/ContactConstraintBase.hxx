@@ -71,6 +71,32 @@ namespace mfem_mgis {
         mfem::SparseMatrix& jacobian) noexcept {
       return true;
     }
+    /*!
+     * \brief update the friction state of a contact constraint involving
+     * friction from the solution and the multipliers of the last internal
+     * solve
+     * \param[in, out] ctx: execution context
+     * \param[in] u: solution provided by the last internal solve
+     * \param[in] multipliers: multipliers conjugate to the exposed rows of
+     * the constraint, as provided by the solver
+     * \param[out] changed: set to true if the friction state changed, i.e. if
+     * the exposed constraint data must be rebuilt
+     * \param[out] moved: set to true if the friction contributions moved, so
+     * that the active-set loop of the solver must iterate again
+     * \return true on success
+     * \note the default does nothing; only the contact constraints involving
+     * friction override it, see RigidBodyUnilateralContact
+     */
+    [[nodiscard]] virtual bool updateFrictionState(
+        Context& ctx,
+        const mfem::Vector& u,
+        const mfem::Vector& multipliers,
+        bool& changed,
+        bool& moved) noexcept {
+      changed = false;
+      moved = false;
+      return true;
+    }
     //! \brief destructor
     ~ContactConstraintBase() override;
   };  // end of struct ContactConstraintBase

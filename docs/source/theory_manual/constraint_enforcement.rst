@@ -488,12 +488,36 @@ of the constrained problem the residual belongs to the range of
 this is an estimate of the multipliers. Both estimates converge to the
 same fixed point, which is checked by ``RigidBodyFrictionTest``.
 
-The other friction resolution methods, ``FrictionForce`` and
-``FixedMultiplier``, are not implemented yet: the enforcement machinery
-rejects them with a meaningful error message, so that a friction contact
-cannot be solved silently as a frictionless one, see issue #547. The
-exact solution of the Coulomb friction complementarity problem by a
-semismooth Newton method is tracked by issue #549.
+The ``FrictionForce`` method is implemented for the contact constraints
+enforced by Lagrange multipliers and by elimination, in sequential and,
+for the constraints enforced by elimination, in parallel computations.
+In the stick regime, i.e. while the tangential reaction remains below the
+Coulomb bound, the stick is enforced by tangential rows locking the
+tangential displacement of the contacted nodes: the reaction of these
+rows is the friction traction, and the Newton iteration differentiates
+the lock directly. After each internal solve, the Coulomb bound is checked
+against the normal force supported by the node: when the bound is
+violated the node enters the slip regime, the tangential rows are removed
+and the saturated traction :math:`\mu \lambda_N` antiparallel to the slip
+is applied as a nodal force. This force is lagged across the internal
+solves and the active-set loop iterates while it moves, so that the
+friction state converges to a fixed point. The contacted nodes shared
+with a boundary element carrying another attribute are not locked
+tangentially, as the tangential degree of freedom of such a node is
+prescribed by another constraint; these nodes slip and carry the
+saturated friction force. The stick to slip transition is irreversible
+within a time step. The implementation is checked by
+``RigidBodyFrictionTest``: in the stick regime the interface slip is the
+tangential displacement of the contacted nodes when they enter the active
+set, independently of the friction coefficient, and in the slip regime
+the slip increment to drive increment ratio is one.
+
+The ``FixedMultiplier`` friction resolution method is not implemented
+yet: the enforcement machinery rejects it with a meaningful error
+message, so that a friction contact cannot be solved silently as a
+frictionless one, see issue #547. The exact solution of the Coulomb
+friction complementarity problem by a semismooth Newton method is tracked
+by issue #549.
 
 Unilateral constraints and the prediction
 -----------------------------------------

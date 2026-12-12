@@ -1185,7 +1185,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   endif(MFEM_USE_MPI)
 
   # RigidBodyFrictionTest executable: checks the regularized Coulomb friction
-  # of the RigidBodyUnilateralContact constraint, enforced by Lagrange
+  # and the FrictionForce friction of the RigidBodyUnilateralContact
+  # constraint, enforced by Lagrange
   # multipliers or by elimination: a block resting on a rising rigid
   # foundation is sheared by the imposed tangential displacement of the right
   # boundary. In the stick regime the interface slip is proportional to the

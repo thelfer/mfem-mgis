@@ -34,18 +34,18 @@ namespace mfem_mgis {
           "ConstraintEnforcement::build: no multi-point constraint "
           "has been added to the problem");
     }
-    // the friction law is implemented only for the Regularized method of the
-    // contact constraints, see issue #547
+    // the friction law is implemented only for the Regularized and
+    // FrictionForce methods of the contact constraints, see issue #547
     for (const auto& c : constraints) {
       if (const auto* contact =
               dynamic_cast<const ContactConstraintBase*>(c.get())) {
         if (contact->hasFriction()) {
-          if (contact->getFrictionMethod() != "Regularized") {
+          const auto& method = contact->getFrictionMethod();
+          if (method != "Regularized" && method != "FrictionForce") {
             return error(
                 "ConstraintEnforcement::build: the friction "
                 "resolution method '" +
-                contact->getFrictionMethod() +
-                "' is not implemented yet, see issue #547");
+                method + "' is not implemented yet, see issue #547");
           }
         }
       }
@@ -189,14 +189,17 @@ namespace mfem_mgis {
     }
     //
     // the Lagrange multipliers are resized, preserving the warm started
-    // values
+    // values: the number of multipliers may shrink, e.g. when the stick to
+    // slip transition of the FrictionForce friction resolution method removes
+    // the tangential rows, hence the warm started rows are those kept by the
+    // resize and the remaining ones are zeroed
     this->multipliers.SetSize(multiplier_rows);
-    for (int r = 0; r != std::min(multiplier_rows,
-                                  static_cast<int>(old_multipliers.Size()));
-         ++r) {
+    const auto warm_start_rows =
+        std::min(multiplier_rows, static_cast<int>(old_multipliers.Size()));
+    for (int r = 0; r != warm_start_rows; ++r) {
       this->multipliers[r] = old_multipliers[r];
     }
-    for (int r = old_multipliers.Size(); r != multiplier_rows; ++r) {
+    for (int r = warm_start_rows; r != multiplier_rows; ++r) {
       this->multipliers[r] = 0.0;
     }
     this->work_rows.SetSize(multiplier_rows);

@@ -11,10 +11,11 @@
  * the Regularization key, associated with a strictly positive value, which is
  * the regularization parameter of the Regularized method and is required for
  * it. The Regularized method is implemented for the contact constraints
- * enforced by Lagrange multipliers, see RigidBodyFrictionTest; the other
- * resolution methods and the contact constraints enforced by elimination
- * are still rejected by the enforcement machinery with a meaningful error
- * message, see issue #547.
+ * enforced by Lagrange multipliers and by elimination, and the FrictionForce
+ * method is implemented for both strategies, see RigidBodyFrictionTest and
+ * RigidBodyFrictionForceTest; the FixedMultiplier resolution method is still
+ * rejected by the enforcement machinery with a meaningful error message, see
+ * issue #547.
  * \author Thomas Helfer
  * \date   12/12/2026
  */
@@ -215,8 +216,8 @@ int main(int argc, char** argv) {
     mfem_mgis::finalize();
     return 1;
   }
-  // the friction law is not implemented yet: the enforcement machinery
-  // rejects a contact with a friction model
+  // the FixedMultiplier friction resolution method is not implemented yet:
+  // the enforcement machinery rejects a contact involving it
   {
     auto contact =
         mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
@@ -226,7 +227,8 @@ int main(int argc, char** argv) {
                 {"FrictionModel",
                  mfem_mgis::dict{
                      {"Coulomb",
-                      mfem_mgis::dict{{"FrictionCoefficient", 0.7}}}}}}) |
+                      mfem_mgis::dict{{"Method", "FixedMultiplier"},
+                                      {"FrictionCoefficient", 0.7}}}}}}) |
         or_die;
     contact->defineRigidBodyOuterSurface(
         [g0, v](const mfem_mgis::real, const mfem_mgis::real y,
@@ -248,7 +250,8 @@ int main(int argc, char** argv) {
     auto r = problem.solve(ctx, 0.0, 0.1);
     if (r) {
       mfem_mgis::getErrorStream()
-          << "the resolution should fail: friction is not implemented yet\n";
+          << "the resolution should fail: the FixedMultiplier method is not "
+          << "implemented yet\n";
       success = false;
     } else if (ctx.getErrorMessage().find("not implemented yet") ==
                std::string::npos) {

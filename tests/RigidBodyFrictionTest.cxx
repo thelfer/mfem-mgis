@@ -4,12 +4,21 @@
  * RigidBodyUnilateralContact constraint
  *
  * The test checks the wiring of the friction contribution into the
- * ConstrainedNewtonSolver nonlinear solver for the Regularized friction
- * resolution method, see issue #547. The contact is checked when it is
- * enforced by Lagrange multipliers and when it is enforced by
- * elimination, for which the two estimates of the normal contact
- * multipliers selected by the MultiplierEstimate method parameter of the
- * Elimination strategy are checked.
+ * ConstrainedNewtonSolver nonlinear solver for the Regularized and
+ * FrictionForce friction resolution methods, see issue #547. The contact is
+ * checked when it is enforced by Lagrange multipliers and when it is
+ * enforced by elimination, for which the two estimates of the normal
+ * contact multipliers selected by the MultiplierEstimate method parameter
+ * of the Elimination strategy are checked. For the FrictionForce method,
+ * the stick is enforced by the tangential rows locking the tangential
+ * displacement of the contacted nodes and the slip is released with the
+ * saturated friction force applied as a lagged external load. In the
+ * FrictionForce cases, the tangential displacement is prescribed on the
+ * left boundary: the contact nodes shared with this boundary are not
+ * locked tangentially, as the tangential degree of freedom of such a node
+ * is prescribed by another constraint, and the prescribed tangential
+ * displacement keeps the lagged saturated friction force of these nodes
+ * in equilibrium.
  *
  * The problem is a unit square of linear elastic material (lambda = mu = 1)
  * resting on a rigid foundation and sheared by an imposed tangential
@@ -90,6 +99,12 @@ namespace {
   // tangential drive imposed on the right boundary in the stick regime: the
   // interface shear stress remains below the Coulomb bound
   constexpr const auto delta_stick = mfem_mgis::real(0.002);
+  // tangential drive imposed on the right boundary in the stick regime of
+  // the FrictionForce friction resolution method: the tangential reaction
+  // must remain below the Coulomb bound, hence it is one order of magnitude
+  // below the drive of the Regularized stick regime, for which the
+  // regularized slip remains small although the exact bound is violated
+  constexpr const auto delta_stick_force = mfem_mgis::real(0.0005);
   // tangential drives imposed on the right boundary in the slip regime, well
   // above the stick limit
   constexpr const auto delta_slip_1 = mfem_mgis::real(0.05);
@@ -116,6 +131,13 @@ namespace {
   // ratio is 1
   constexpr const auto slip_slope_max = mfem_mgis::real(1.3);
   constexpr const auto slip_slope_min = mfem_mgis::real(0.7);
+  // maximum admissible relative difference between the interface slips of two
+  // resolutions in which the stick is enforced by the tangential rows locking
+  // the tangential displacement of the contacted nodes: the slip is then the
+  // tangential displacement of the nodes when they enter the active set,
+  // independently of the friction coefficient, of the enforcement strategy
+  // and of the estimate of the normal contact multipliers
+  constexpr const auto tie_slip_tolerance = mfem_mgis::real(1e-8);
 
   /*!
    * \brief diagnostics of a single resolution
@@ -184,6 +206,12 @@ namespace {
    * \param[in] estimate: estimate of the normal contact multipliers read by
    * the MultiplierEstimate parameter of the elimination strategy; ignored
    * when the strategy is not Elimination
+   * \param[in] method: the Method parameter of the Coulomb friction model,
+   * the Regularized method by default
+   * \param[in] lateral_tie: prescribe the tangential displacement on the
+   * left boundary: the contact nodes shared with this boundary have their
+   * tangential degree of freedom prescribed, which keeps the lagged friction
+   * force of the slipping nodes in equilibrium
    * \return the diagnostics of the resolution, empty on failure
    */
   std::optional<CaseResults> run_case(
@@ -192,7 +220,9 @@ namespace {
       const mfem_mgis::real delta,
       const std::optional<mfem_mgis::real> mu_f,
       const std::string& strategy = "LagrangeMultipliers",
-      const std::string& estimate = std::string{}) {
+      const std::string& estimate = std::string{},
+      const std::string& method = "Regularized",
+      const bool lateral_tie = false) {
     auto or_die = ctx.getFatalFailureHandler();
     // building the non linear problem
     auto problem =
@@ -235,6 +265,18 @@ namespace {
                                  return delta * t;
                                }}}) |
         or_die;
+    if (lateral_tie) {
+      // tangential constraint on the left boundary (attribute 1), whose
+      // normal points outward, i.e. in the negative x direction
+      problem.addBoundaryCondition(
+          ctx, "ImposedNormalDisplacement",
+          mfem_mgis::Parameters{
+              {"Boundaries", mfem_mgis::list{1}},
+              {"Strategy", strategy},
+              {"NormalDisplacement",
+               [](const mfem_mgis::real) noexcept { return 0.0; }}}) |
+          or_die;
+    }
     // - the bottom boundary (attribute 2) is in unilateral contact with a
     //   rigid foundation whose outer surface is f(x, y, t) = v_f t - y, i.e.
     //   a flat foundation rising with the speed v_f. The derivatives of f are
@@ -250,12 +292,13 @@ namespace {
                            mfem_mgis::dict{{"MultiplierEstimate", estimate}}}});
     }
     if (mu_f) {
+      auto model =
+          mfem_mgis::dict{{"Method", method}, {"FrictionCoefficient", *mu_f}};
+      if (method == "Regularized") {
+        model.replaceOrInsert("Regularization", eps);
+      }
       contact_parameters.replaceOrInsert(
-          "FrictionModel",
-          mfem_mgis::dict{
-              {"Coulomb", mfem_mgis::dict{{"Method", "Regularized"},
-                                          {"FrictionCoefficient", *mu_f},
-                                          {"Regularization", eps}}}});
+          "FrictionModel", mfem_mgis::dict{{"Coulomb", std::move(model)}});
     }
     auto contact =
         mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
@@ -371,7 +414,10 @@ namespace {
   bool check_contact_diagnostics(const CaseResults& r,
                                  const std::string& case_name) {
     auto success = true;
-    if (r.n_active != r.n_candidates || r.n_candidates == 0) {
+    // the exposed rows are at least the candidate rows: the tangential rows
+    // locking the sticking nodes of the FrictionForce friction resolution
+    // method are exposed in addition to the normal rows
+    if (r.n_active < r.n_candidates || r.n_candidates == 0) {
       mfem_mgis::getErrorStream()
           << case_name << ": the contact should be fully active\n";
       success = false;
@@ -407,10 +453,11 @@ int main(int argc, char** argv) {
   const auto mu_f_2 = mfem_mgis::real(0.25);
   // sequential-only: constraints enforced by Lagrange
   // multipliers are sequential-only
+  std::optional<CaseResults> frictionless;
   if (sequential) {
     // frictionless reference resolution: the tangential displacement of the
     // bottom boundary is free
-    auto frictionless = run_case(ctx, parameters, delta_stick, std::nullopt);
+    frictionless = run_case(ctx, parameters, delta_stick, std::nullopt);
     if (!frictionless) {
       success = false;
     } else {
@@ -561,6 +608,219 @@ int main(int argc, char** argv) {
           << elim_lagged->u_norm << " (Lagged) vs " << elim_newton_step->u_norm
           << " (NewtonStep)\n";
       success = false;
+    }
+  }
+  // FrictionForce regime: the stick is enforced by the tangential rows
+  // locking the tangential displacement of the contacted nodes, hence the
+  // interface slip is the tangential displacement of the nodes when they
+  // enter the active set, independently of the friction coefficient, of the
+  // enforcement strategy and of the estimate of the normal contact
+  // multipliers; the slip is released when the Coulomb bound is violated and
+  // the saturated friction force is applied as a lagged external load
+  std::optional<CaseResults> ff_stick_1;
+  std::optional<CaseResults> ff_stick_2;
+  if (sequential) {
+    ff_stick_1 =
+        run_case(ctx, parameters, delta_stick_force, mu_f_1,
+                 "LagrangeMultipliers", std::string{}, "FrictionForce", true);
+    ff_stick_2 =
+        run_case(ctx, parameters, delta_stick_force, mu_f_2,
+                 "LagrangeMultipliers", std::string{}, "FrictionForce", true);
+    if (!ff_stick_1 || !ff_stick_2) {
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "FrictionForce, mu_f = " << mu_f_1
+          << ": slip = " << ff_stick_1->slip_max << ", pressure range: ["
+          << ff_stick_1->lambda_min << ", " << ff_stick_1->lambda_max
+          << "], active rows: " << ff_stick_1->n_active
+          << " (candidates: " << ff_stick_1->n_candidates << ")\n";
+      mfem_mgis::getOutputStream()
+          << "FrictionForce, mu_f = " << mu_f_2
+          << ": slip = " << ff_stick_2->slip_max << ", pressure range: ["
+          << ff_stick_2->lambda_min << ", " << ff_stick_2->lambda_max
+          << "], active rows: " << ff_stick_2->n_active
+          << " (candidates: " << ff_stick_2->n_candidates << ")\n";
+      for (const auto& [name, r] :
+           {std::pair{"FrictionForce, mu_f = 0.5", *ff_stick_1},
+            std::pair{"FrictionForce, mu_f = 0.25", *ff_stick_2}}) {
+        success = check_contact_diagnostics(r, name) && success;
+      }
+      // the tangential rows lock the tangential displacement independently
+      // of the friction coefficient: the interface slip is identical
+      const auto tie_diff =
+          std::abs(ff_stick_1->slip_max - ff_stick_2->slip_max);
+      const auto tie_ref = std::max(ff_stick_1->slip_max, ff_stick_2->slip_max);
+      if (tie_diff > tie_slip_tolerance * tie_ref) {
+        mfem_mgis::getErrorStream()
+            << "FrictionForce: the tangential rows should lock the "
+            << "tangential displacement independently of the friction "
+            << "coefficient: slip = " << ff_stick_1->slip_max
+            << " (mu_f = 0.5) vs " << ff_stick_2->slip_max
+            << " (mu_f = 0.25)\n";
+        success = false;
+      }
+      // stick: the friction must reduce the interface slip drastically with
+      // respect to the frictionless resolution
+      if (frictionless) {
+        for (const auto& r : {*ff_stick_1, *ff_stick_2}) {
+          if (r.slip_max > slip_reduction_max * frictionless->slip_max) {
+            mfem_mgis::getErrorStream()
+                << "FrictionForce: the friction should reduce the interface "
+                << "slip: slip = " << r.slip_max << " vs "
+                << frictionless->slip_max << " (frictionless)\n";
+            success = false;
+          }
+        }
+      }
+    }
+  }
+  auto ff_elim_lagged =
+      run_case(ctx, parameters, delta_stick_force, mu_f_1, "Elimination",
+               estimate_lagged, "FrictionForce", true);
+  auto ff_elim_newton_step =
+      run_case(ctx, parameters, delta_stick_force, mu_f_1, "Elimination",
+               estimate_newton_step, "FrictionForce", true);
+  if (!ff_elim_lagged || !ff_elim_newton_step) {
+    success = false;
+  } else {
+    mfem_mgis::getOutputStream()
+        << "FrictionForce, Elimination, Lagged: slip = "
+        << ff_elim_lagged->slip_max << ", pressure range: ["
+        << ff_elim_lagged->lambda_min << ", " << ff_elim_lagged->lambda_max
+        << "], active rows: " << ff_elim_lagged->n_active
+        << " (candidates: " << ff_elim_lagged->n_candidates
+        << "), ||u|| = " << ff_elim_lagged->u_norm << "\n";
+    mfem_mgis::getOutputStream()
+        << "FrictionForce, Elimination, NewtonStep: slip = "
+        << ff_elim_newton_step->slip_max << ", pressure range: ["
+        << ff_elim_newton_step->lambda_min << ", "
+        << ff_elim_newton_step->lambda_max
+        << "], active rows: " << ff_elim_newton_step->n_active
+        << " (candidates: " << ff_elim_newton_step->n_candidates
+        << "), ||u|| = " << ff_elim_newton_step->u_norm << "\n";
+    success = check_contact_diagnostics(*ff_elim_lagged,
+                                        "FrictionForce, Elimination, Lagged") &&
+              success;
+    success =
+        check_contact_diagnostics(*ff_elim_newton_step,
+                                  "FrictionForce, Elimination, NewtonStep") &&
+        success;
+    // stick: the friction must reduce the interface slip drastically with
+    // respect to the frictionless resolution
+    if (elim_frictionless) {
+      for (const auto& r : {*ff_elim_lagged, *ff_elim_newton_step}) {
+        if (r.slip_max > slip_reduction_max * elim_frictionless->slip_max) {
+          mfem_mgis::getErrorStream()
+              << "FrictionForce, Elimination: the friction should reduce the "
+              << "interface slip: slip = " << r.slip_max << " vs "
+              << elim_frictionless->slip_max << " (frictionless)\n";
+          success = false;
+        }
+      }
+    }
+    // both estimates converge to the same fixed point, hence to the same
+    // interface slip
+    const auto slip_diff =
+        std::abs(ff_elim_lagged->slip_max - ff_elim_newton_step->slip_max);
+    const auto slip_max =
+        std::max(ff_elim_lagged->slip_max, ff_elim_newton_step->slip_max);
+    if (slip_diff > tie_slip_tolerance * slip_max) {
+      mfem_mgis::getErrorStream()
+          << "FrictionForce, Elimination: the two estimates of the normal "
+          << "contact multipliers should converge to the same interface slip: "
+          << ff_elim_lagged->slip_max << " (Lagged) vs "
+          << ff_elim_newton_step->slip_max << " (NewtonStep)\n";
+      success = false;
+    }
+    // the agreement of the two estimates is also checked through the norm of
+    // the solution, which does not rely on the dof numbering and is hence
+    // available in parallel computations, where the per-node comparison is
+    // skipped
+    const auto norm_diff =
+        std::abs(ff_elim_lagged->u_norm - ff_elim_newton_step->u_norm);
+    const auto norm_ref =
+        std::max(ff_elim_lagged->u_norm, ff_elim_newton_step->u_norm);
+    if (norm_diff > 1e-6 * norm_ref) {
+      mfem_mgis::getErrorStream()
+          << "FrictionForce, Elimination: the two estimates of the normal "
+          << "contact multipliers should converge to the same solution: "
+          << "||u|| = " << ff_elim_lagged->u_norm << " (Lagged) vs "
+          << ff_elim_newton_step->u_norm << " (NewtonStep)\n";
+      success = false;
+    }
+    if (sequential && ff_stick_1) {
+      // the tie is enforced identically by both strategies: the interface
+      // slip is the same
+      const auto tie_diff =
+          std::abs(ff_elim_lagged->slip_max - ff_stick_1->slip_max);
+      const auto tie_ref =
+          std::max(ff_elim_lagged->slip_max, ff_stick_1->slip_max);
+      if (tie_diff > tie_slip_tolerance * tie_ref) {
+        mfem_mgis::getErrorStream()
+            << "FrictionForce: the tie should be enforced identically by both "
+            << "strategies: slip = " << ff_elim_lagged->slip_max
+            << " (Elimination) vs " << ff_stick_1->slip_max
+            << " (LagrangeMultipliers)\n";
+        success = false;
+      }
+    }
+  }
+  // sequential-only: constraints enforced by Lagrange
+  // multipliers are sequential-only
+  if (sequential) {
+    // slip regime, FrictionForce: two tangential drives well above the stick
+    // limit, for which the saturated friction force is applied as a lagged
+    // external load: any increment of the drive is converted into slip
+    auto ff_slip_1 =
+        run_case(ctx, parameters, delta_slip_1, mu_f_1, "LagrangeMultipliers",
+                 std::string{}, "FrictionForce", true);
+    auto ff_slip_2 =
+        run_case(ctx, parameters, delta_slip_2, mu_f_1, "LagrangeMultipliers",
+                 std::string{}, "FrictionForce", true);
+    if (!ff_slip_1 || !ff_slip_2) {
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "FrictionForce, slip regime, delta = " << delta_slip_1
+          << ": slip = " << ff_slip_1->slip_max << ", pressure range: ["
+          << ff_slip_1->lambda_min << ", " << ff_slip_1->lambda_max
+          << "], active rows: " << ff_slip_1->n_active
+          << " (candidates: " << ff_slip_1->n_candidates << ")\n";
+      mfem_mgis::getOutputStream()
+          << "FrictionForce, slip regime, delta = " << delta_slip_2
+          << ": slip = " << ff_slip_2->slip_max << ", pressure range: ["
+          << ff_slip_2->lambda_min << ", " << ff_slip_2->lambda_max
+          << "], active rows: " << ff_slip_2->n_active
+          << " (candidates: " << ff_slip_2->n_candidates << ")\n";
+      success = check_contact_diagnostics(
+                    *ff_slip_1, "FrictionForce, slip regime, delta = 0.05") &&
+                success;
+      success = check_contact_diagnostics(
+                    *ff_slip_2, "FrictionForce, slip regime, delta = 0.1") &&
+                success;
+      // the block slides in the direction of the drive and lags behind it
+      for (const auto& [delta, r] : {std::pair{delta_slip_1, *ff_slip_1},
+                                     std::pair{delta_slip_2, *ff_slip_2}}) {
+        if (!(r.slip_max > 0.0) || r.slip_max >= delta) {
+          mfem_mgis::getErrorStream()
+              << "FrictionForce: the block should slide in the direction of "
+              << "the drive and lag behind it: slip = " << r.slip_max
+              << " for delta = " << delta << "\n";
+          success = false;
+        }
+      }
+      // saturation signature: the friction force being saturated at the
+      // Coulomb bound, any increment of the drive is converted into slip
+      const auto slope = (ff_slip_2->slip_max - ff_slip_1->slip_max) /
+                         (delta_slip_2 - delta_slip_1);
+      if (slope < slip_slope_min || slope > slip_slope_max) {
+        mfem_mgis::getErrorStream()
+            << "FrictionForce: the friction force should saturate at the "
+            << "Coulomb bound: the slip increment to drive increment ratio = "
+            << slope << " instead of ~1\n";
+        success = false;
+      }
     }
   }
   // sequential-only: constraints enforced by Lagrange

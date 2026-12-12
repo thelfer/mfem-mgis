@@ -166,7 +166,11 @@ Highlights
   elimination, the normal contact force setting the Coulomb bound is
   estimated from the multipliers recovered from the residual, see the
   ``MultiplierEstimate`` method parameter of the ``Elimination`` strategy
-  (see Issue 547). The other resolution methods are still rejected by the
+  (see Issue 547). The ``FrictionForce`` resolution method is implemented
+  as well: the stick is enforced by tangential rows locking the tangential
+  displacement of the contacted nodes and the slip is released with the
+  saturated friction force applied as a lagged nodal force (see Issue
+  547). The remaining resolution methods are still rejected by the
   enforcement machinery with a meaningful error message.
 
 Known incompatibilites

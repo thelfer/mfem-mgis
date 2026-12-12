@@ -218,6 +218,42 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool hasFrictionContacts() const noexcept;
     /*!
+     * \brief return true if at least one contact constraint involves
+     * friction with the FrictionForce resolution method
+     * \note the friction state of these contacts must be updated after each
+     * internal solve, see updateFrictionStates
+     */
+    [[nodiscard]] bool hasFrictionForceContacts() const noexcept;
+    /*!
+     * \brief update the friction state of the contact constraints involving
+     * friction with the FrictionForce resolution method
+     * \param[in] u: solution provided by the last internal solve
+     * \param[out] changed: set to true if the exposed constraint data of at
+     * least one constraint must be rebuilt
+     * \param[out] moved: set to true if the friction contributions moved, so
+     * that the active-set loop must iterate again
+     * \return true on success
+     */
+    [[nodiscard]] bool updateFrictionStates(const mfem::Vector& u,
+                                            bool& changed,
+                                            bool& moved) const noexcept;
+    /*!
+     * \brief fill the multipliers conjugate to the exposed rows of a contact
+     * constraint involving friction
+     * \param[in] c: constraint
+     * \param[in] row_offset: row offset of the constraint in the layout of
+     * the multiplier estimate
+     * \param[in] multiplier_row_offset: row offset of the constraint in the
+     * multiplier matrix of the constraints enforced by Lagrange multipliers
+     * \param[out] multipliers: multipliers conjugate to the exposed rows of
+     * the constraint, one component per exposed row
+     */
+    void fillConstraintFrictionMultipliers(
+        const AbstractConstraint& c,
+        int row_offset,
+        int multiplier_row_offset,
+        mfem::Vector& multipliers) const noexcept;
+    /*!
      * \brief recover the Lagrange multipliers associated with the rows of all
      * the constraints from a residual
      * \param[in] residual: residual of the problem at the current estimate of
