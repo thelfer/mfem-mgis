@@ -662,14 +662,34 @@ estimate, as for all the friction resolution methods enforced by
 elimination, hence the Coulomb bound is estimated across the internal
 solves. The ``Prescribed`` route prescribes the multipliers of the
 coupled system and is therefore supported by the ``LagrangeMultipliers``
-strategy only. The extension to three dimensional meshes, which
-requires a three dimensional test scenario with boundary attributes, and
-the re-stick of the slipping nodes, which requires a demand-based
-criterion detecting that the tangential reaction would remain below the
-Coulomb bound, are the remaining work of issue #549. The friction
-direction following the slip increment, under-relaxed to prevent the
-chatter of the active-set iteration, resolves the kinetic push of the
-accumulated slip direction under reversal and unloading.
+strategy only. The extension to three dimensional meshes, which requires a
+three dimensional test scenario with boundary attributes, is the remaining
+work of issue #549.
+
+The re-stick of the slipping nodes is resolved by an elastic predictor
+trial, run once per time step before the active-set loop: the tangential
+rows of the slipping nodes are exposed, locking their tangential
+displacement at the reference state, the increment is solved once with
+this trial row structure, and a probed node whose tie reaction, the
+friction required to hold it, remains within the Coulomb bound sticks
+again. The trial is a dedicated solve: the stick to slip bound test and
+the re-stick decision never see the same solve, which prevents the
+period-2 oscillation of the re-evaluated rules, since an over-bound node
+tied down is stationary yet demands to slide. The trial solve is required
+because the tie reaction of a slipping node is not recoverable from the
+solve of the mixed state: at the kinetic fixed point the elastic force
+balances the saturated friction force exactly, hence the tie reaction
+sits exactly at the friction bound and the stick/slip branch cannot be
+decided from it. A time step refinement study of the staged load, unload
+and hold scenario shows that the trial reduces the step dependence of the
+answer from about two percent with a fluctuating character, pure
+ratcheting, to about half a percent, structured and concentrated in the
+re-stick of the nodes whose tie reaction sits at the friction bound: the
+rate consistency of the marginal re-stick decisions is the remaining work
+of issue #551. The friction direction following the slip increment,
+under-relaxed to prevent the chatter of the active-set iteration,
+resolves the kinetic push of the accumulated slip direction under
+reversal and unloading.
 
 Unilateral constraints and the prediction
 -----------------------------------------

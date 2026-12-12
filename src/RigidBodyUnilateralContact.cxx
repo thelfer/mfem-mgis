@@ -1552,6 +1552,139 @@ namespace mfem_mgis {
     }
   }  // end of updateFrictionState
 
+  bool RigidBodyUnilateralContact::prepareFrictionTrial(
+      Context& ctx, const mfem::Vector& u_ref, bool& probed) noexcept {
+    try {
+      probed = false;
+      this->trial_is_prepared = false;
+      this->trial_rows.clear();
+      if (!this->hasFriction() || this->friction_method != "SemiSmoothNewton" ||
+          this->friction_tangential_multiplier != "Eliminated" ||
+          this->getStrategy() != Strategy::LagrangeMultipliers) {
+        // the elastic predictor trial is resolved for the SemiSmoothNewton
+        // method with the Eliminated treatment of the tangential multipliers
+        // enforced by Lagrange multipliers: the trial solve carries the tie
+        // reaction of each probed node as the multiplier of its tangential
+        // row, which the friction bound is compared to. The other resolution
+        // methods keep their current state: the Prescribed treatment replaces
+        // the tangential rows of the slipping nodes by Dirichlet rows on the
+        // multiplier increments, hence the trial reaction is not recoverable
+        // from the trial solve, and the Elimination strategy recovers the
+        // friction bound from the multiplier estimate, which the trial does
+        // not refresh
+        return true;
+      }
+      for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
+        if (!this->active_rows[r] || this->sticking_rows[r] ||
+            this->row_shared[r]) {
+          // only the active slipping nodes whose tangential degree of
+          // freedom is not prescribed by another constraint are probed: the
+          // stick to slip transition and the re-stick of a shared node would
+          // make the constraint blocks share degrees of freedom, which the
+          // coupled system does not support
+          continue;
+        }
+        if (this->row_tangents[r].empty()) {
+          continue;
+        }
+        this->trial_rows.push_back(r);
+        // the node is tied at the reference state of the resolution: its
+        // tangential displacement is locked at the value it has at the
+        // beginning of the time step, as for a node entering the active set
+        this->sticking_rows[r] = 1;
+        mfem::Vector u_node(this->mesh_dimension);
+        for (int d = 0; d != this->mesh_dimension; ++d) {
+          u_node[d] = u_ref[this->row_dofs[r][d]];
+        }
+        for (std::size_t k = 0; k != this->row_tangents[r].size(); ++k) {
+          auto lock = real{};
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            lock += this->row_tangents[r][k][d] * u_node[d];
+          }
+          this->row_stick_locks[r][k] = lock;
+        }
+      }
+      if (this->trial_rows.empty()) {
+        // no slipping node to probe: the resolution keeps its current state
+        return true;
+      }
+      this->rebuildExposedData();
+      this->trial_is_prepared = true;
+      probed = true;
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of prepareFrictionTrial
+
+  bool RigidBodyUnilateralContact::resolveFrictionTrial(
+      Context& ctx, const mfem::Vector& multipliers, bool& changed) noexcept {
+    try {
+      changed = false;
+      if (!this->trial_is_prepared) {
+        return true;
+      }
+      for (const auto r : this->trial_rows) {
+        const int nr = this->exposed_normal_rows[r];
+        if (nr < 0) {
+          // the normal row of the node is not exposed: the friction bound
+          // cannot be evaluated, hence the node keeps slipping
+          this->sticking_rows[r] = 0;
+          continue;
+        }
+        // the tie reaction required to hold the node at the reference state,
+        // recovered from the trial solve: it is the friction the node would
+        // carry if it stuck again
+        const auto n_tangents = this->row_tangents[r].size();
+        auto norm = real{};
+        for (std::size_t k = 0; k != n_tangents; ++k) {
+          const auto lambda_t = multipliers[nr + 1 + k];
+          norm += lambda_t * lambda_t;
+        }
+        norm = std::sqrt(norm);
+        if (norm > this->friction_coefficient * multipliers[nr]) {
+          // the tie reaction exceeds the friction bound set by the normal
+          // force supported by the node in the trial: the node keeps
+          // slipping
+          this->sticking_rows[r] = 0;
+        } else {
+          // the tie reaction falls within the friction bound: the node is
+          // statically admissible at the reference state, hence it sticks
+          // again, locked at the reference state
+          changed = true;
+        }
+      }
+      this->rebuildExposedData();
+      this->trial_is_prepared = false;
+      this->trial_rows.clear();
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of resolveFrictionTrial
+
+  bool RigidBodyUnilateralContact::abortFrictionTrial(Context& ctx) noexcept {
+    try {
+      if (!this->trial_is_prepared) {
+        return true;
+      }
+      // the probed nodes were slipping before the trial: they keep slipping
+      // and the exposed constraint data is restored
+      for (const auto r : this->trial_rows) {
+        this->sticking_rows[r] = 0;
+      }
+      this->rebuildExposedData();
+      this->trial_is_prepared = false;
+      this->trial_rows.clear();
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of abortFrictionTrial
+
   bool RigidBodyUnilateralContact::getPrescribedMultipliers(
       Context& ctx,
       const mfem::Vector& multipliers,

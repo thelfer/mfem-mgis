@@ -128,6 +128,57 @@ namespace mfem_mgis {
       return true;
     }
     /*!
+     * \brief prepare the elastic predictor trial resolving the re-stick of
+     * the slipping nodes: the tangential rows of the slipping nodes are
+     * exposed, locking their tangential displacement at the reference state,
+     * so that the solver can solve the increment with the trial row structure
+     * and compare the tie reaction of each probed node, the friction
+     * required to hold it, to the friction bound
+     * \param[in, out] ctx: execution context
+     * \param[in] u_ref: reference state of the resolution, i.e. the predictor
+     * state at the beginning of the time step
+     * \param[out] probed: set to true if at least one slipping node was tied,
+     * i.e. if the trial solve must be run
+     * \return true on success
+     * \note the default does nothing; only the contact constraints involving
+     * friction override it, see RigidBodyUnilateralContact
+     */
+    [[nodiscard]] virtual bool prepareFrictionTrial(Context& ctx,
+                                                    const mfem::Vector& u_ref,
+                                                    bool& probed) noexcept {
+      probed = false;
+      return true;
+    }
+    /*!
+     * \brief resolve the elastic predictor trial from the multipliers of the
+     * trial solve: a probed node whose tie reaction falls within the friction
+     * bound sticks again, the other probed nodes keep slipping
+     * \param[in, out] ctx: execution context
+     * \param[in] multipliers: multipliers conjugate to the exposed rows of
+     * the trial solve, as provided by the solver
+     * \param[out] changed: set to true if the stick/slip state changed, i.e.
+     * if the exposed constraint data must be rebuilt
+     * \return true on success
+     * \note the default does nothing; only the contact constraints involving
+     * friction override it, see RigidBodyUnilateralContact
+     */
+    [[nodiscard]] virtual bool resolveFrictionTrial(
+        Context& ctx, const mfem::Vector& multipliers, bool& changed) noexcept {
+      changed = false;
+      return true;
+    }
+    /*!
+     * \brief abort the elastic predictor trial: the stick/slip state is
+     * restored to the state it had before the trial was prepared
+     * \param[in, out] ctx: execution context
+     * \return true on success
+     * \note the default does nothing; only the contact constraints involving
+     * friction override it, see RigidBodyUnilateralContact
+     */
+    [[nodiscard]] virtual bool abortFrictionTrial(Context& ctx) noexcept {
+      return true;
+    }
+    /*!
      * \brief fill the exposed rows whose multiplier is prescribed and their
      * prescribed values
      * \param[in, out] ctx: execution context

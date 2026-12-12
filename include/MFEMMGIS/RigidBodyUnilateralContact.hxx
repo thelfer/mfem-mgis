@@ -190,6 +190,13 @@ namespace mfem_mgis {
                                   const mfem::Vector& multipliers,
                                   mfem::Array<int>& rows,
                                   mfem::Vector& targets) noexcept override;
+    bool prepareFrictionTrial(Context& ctx,
+                              const mfem::Vector& u_ref,
+                              bool& probed) noexcept override;
+    bool resolveFrictionTrial(Context& ctx,
+                              const mfem::Vector& multipliers,
+                              bool& changed) noexcept override;
+    bool abortFrictionTrial(Context& ctx) noexcept override;
     /*!
      * \brief indices of the exposed rows constraining the normal
      * displacement, ordered as the candidate rows, or -1 for the candidate
@@ -403,6 +410,15 @@ ote the tangential rows locking the tangential displacement of the
     //! candidate row, one component per tangent: the tangential displacement
     //! of the contacted node when it entered the stick state
     std::vector<std::vector<real>> row_stick_locks;
+    //! \brief true from the preparation of the elastic predictor trial
+    //! resolving the re-stick of the slipping nodes until its resolution:
+    //! while it is true, the tangential rows of the probed nodes are exposed
+    //! with the trial lock, see prepareFrictionTrial
+    bool trial_is_prepared{false};
+    //! \brief candidate rows tied by the elastic predictor trial, ordered as
+    //! prepared: they are slipping by construction, since only the slipping
+    //! nodes are probed, see prepareFrictionTrial
+    std::vector<int> trial_rows;
     //! \brief prescribed multiplier of each tangential row of each candidate
     //! row, one component per tangent: the saturated friction traction
     //! conjugate to the tangential rows of the slipping nodes of the

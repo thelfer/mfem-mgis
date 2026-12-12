@@ -1318,11 +1318,13 @@ int main(int argc, char** argv) {
     // stick again: under pure ratcheting it keeps being fed the kinetic
     // friction force, which makes the answer depend on the number of time
     // steps — a rate-independence violation, since Coulomb friction is
-    // rate-independent. The refinement study (not encoded here) showed the
-    // ratcheting slip varying by ~2% with the time step count, which is the
-    // validation target of the re-stick: a rate-consistent resolution must
-    // give a step-independent answer. This case documents the scenario and
-    // checks that it resolves with a bounded slip
+    // rate-independent. The elastic predictor trial resolving the re-stick
+    // (issue #551) reduces the step dependence from ~2% (pure ratcheting,
+    // fluctuating with the step count) to ~0.6% (structured, concentrated in
+    // the re-stick of the nodes whose tie reaction sits at the friction
+    // bound), which is the remaining work of issue #551: a rate-consistent
+    // resolution must give a step-independent answer. This case documents
+    // the scenario and checks that it resolves with a bounded slip
     auto staged_ssn = run_case(
         ctx, parameters, delta_slip_1, mu_f_1, "LagrangeMultipliers",
         std::string{}, "SemiSmoothNewton", true, std::string{}, false, true);
