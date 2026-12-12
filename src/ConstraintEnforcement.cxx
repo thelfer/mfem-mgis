@@ -152,6 +152,24 @@ namespace mfem_mgis {
       }
     }
     this->multiplier_matrix.Finalize();
+    // equilibrating the rows of the multiplier matrix: each row is divided
+    // by its norm and the norms are stored, so that the coupled KKT system
+    // is better conditioned when the norms of the rows vary over the mesh;
+    // the multipliers of the coupled system are conjugate to the equilibrated
+    // rows and divided by the stored norms when the multipliers are returned
+    this->multiplier_row_scales.SetSize(multiplier_rows);
+    for (int row = 0; row != multiplier_rows; ++row) {
+      auto norm = real{};
+      for (int j = 0; j != this->multiplier_matrix.RowSize(row); ++j) {
+        const auto v = this->multiplier_matrix.GetRowEntries(row)[j];
+        norm += v * v;
+      }
+      const auto scale = norm > 0.0 ? std::sqrt(norm) : real{1.0};
+      this->multiplier_row_scales[row] = scale;
+      for (int j = 0; j != this->multiplier_matrix.RowSize(row); ++j) {
+        this->multiplier_matrix.GetRowEntries(row)[j] /= scale;
+      }
+    }
     //
     // the Lagrange multipliers are resized, preserving the warm started
     // values
@@ -387,7 +405,8 @@ namespace mfem_mgis {
         }
         const auto& d = *rhs[i];
         for (int r = 0; r != d.Size(); ++r) {
-          this->multiplier_rhs[row + r] = d[r];
+          this->multiplier_rhs[row + r] =
+              d[r] / this->multiplier_row_scales[row + r];
         }
         row += d.Size();
       }
