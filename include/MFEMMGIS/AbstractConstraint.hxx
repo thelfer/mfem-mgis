@@ -32,7 +32,11 @@ namespace mfem_mgis {
    * independently of the other blocks. Such a block structure is required by
    * elimination-based solvers, see `ConstrainedNewtonSolver`.
    *
-   * \see ImposedNormalDisplacementConstraint
+   * This class is a pure interface: it defines the contract a constraint
+   * shall fulfil, without providing any implementation. Default
+   * implementations of the optional features are provided by `ConstraintBase`.
+   *
+   * \see ConstraintBase, ImposedNormalDisplacementConstraint
    */
   struct MFEM_MGIS_EXPORT AbstractConstraint {
     /*!
@@ -68,14 +72,12 @@ namespace mfem_mgis {
      * \return true on success
      * \note this method is called at the beginning of each time step, with
      * the time at the end of the time step, before the non linear solver is
-     * called. The default implementation does nothing, which means that the
-     * constraint values are fixed. Constraints whose value depends on the
-     * time shall override this method.
+     * called. The default implementation provided by `ConstraintBase` does
+     * nothing, which means that the constraint values are fixed. Constraints
+     * whose value depends on the time shall override this method.
      */
     [[nodiscard]] virtual bool updateConstraintValue(Context& ctx,
-                                                     const real t) noexcept {
-      return true;
-    }
+                                                     const real t) noexcept = 0;
     //! \brief destructor
     virtual ~AbstractConstraint() noexcept;
   };  // end of struct AbstractConstraint

@@ -15,7 +15,7 @@
 #include <mfem/linalg/vector.hpp>
 #include <mfem/general/array.hpp>
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/AbstractConstraint.hxx"
+#include "MFEMMGIS/ConstraintBase.hxx"
 
 namespace mfem_mgis {
 
@@ -48,7 +48,7 @@ namespace mfem_mgis {
    * the same attribute, the normals are averaged.
    */
   struct MFEM_MGIS_EXPORT ImposedNormalDisplacementConstraint
-      : public AbstractConstraint {
+      : public ConstraintBase {
     /*!
      * \brief constructor
      * \param[in] fed: finite element discretization

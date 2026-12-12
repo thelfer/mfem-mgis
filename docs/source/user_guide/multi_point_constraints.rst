@@ -208,12 +208,13 @@ Writing a custom constraint
 ---------------------------
 
 Custom multi-point constraints can be written by deriving from the
-:cxx:`AbstractConstraint` interface, which requires providing the
-constraint matrix :math:`\mathbb{C}`, its row starts and its
-right-hand side :math:`\mathbb{d}`. The columns of the constraint matrix
-must be numbered in the true degrees of freedom of the finite element
-space, as done by :cxx:`DirichletBoundaryConditionBase` for Dirichlet
-boundary conditions.
+:cxx:`ConstraintBase` class, which implements the optional features of
+the :cxx:`AbstractConstraint` interface: the constraint matrix
+:math:`\mathbb{C}`, its row starts and its right-hand side
+:math:`\mathbb{d}` remain to be provided. The columns of the constraint
+matrix must be numbered in the true degrees of freedom of the finite
+element space, as done by :cxx:`DirichletBoundaryConditionBase` for
+Dirichlet boundary conditions.
 
 Limitations
 ===========
