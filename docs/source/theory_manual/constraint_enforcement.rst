@@ -429,8 +429,11 @@ strictly positive value, which is the regularization parameter of the
 ``Regularized`` method and is required for it.
 
 The ``Regularized`` method is implemented for the contact constraints
-enforced by Lagrange multipliers and by elimination, in sequential
-computations. For each exposed contact row, the slip
+enforced by Lagrange multipliers and by elimination. The contact
+constraints enforced by Lagrange multipliers being sequential-only, their
+friction is sequential-only as well; the friction of the contact
+constraints enforced by elimination is supported in sequential and in
+parallel computations. For each exposed contact row, the slip
 :math:`\mathbf{s}` is the tangential component of the displacement of the
 contacted node with respect to the contact normal :math:`\mathbf{n}_r`,
 which is frozen at its initial evaluation, hence corresponds to a small
@@ -489,10 +492,8 @@ The other friction resolution methods, ``FrictionForce`` and
 ``FixedMultiplier``, are not implemented yet: the enforcement machinery
 rejects them with a meaningful error message, so that a friction contact
 cannot be solved silently as a frictionless one, see issue #547. The
-friction of the contact constraints enforced by elimination is not
-supported in parallel computations yet. The exact solution of the Coulomb
-friction complementarity problem by a semismooth Newton method is tracked
-by issue #549.
+exact solution of the Coulomb friction complementarity problem by a
+semismooth Newton method is tracked by issue #549.
 
 Unilateral constraints and the prediction
 -----------------------------------------

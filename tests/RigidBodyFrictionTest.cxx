@@ -117,8 +117,12 @@ namespace {
    */
   struct CaseResults {
     //! \brief maximum absolute tangential displacement of the bottom boundary
-    //! nodes away from the lateral boundaries, i.e. the interface slip
+    //! nodes away from the lateral boundaries, i.e. the interface slip; zero
+    //! in parallel computations, where the dof numbering differs from the
+    //! sequential one and the per-node comparison is skipped
     mfem_mgis::real slip_max = 0.0;
+    //! \brief norm of the solution at the end of the time loop
+    mfem_mgis::real u_norm = 0.0;
     //! \brief smallest recovered contact pressure
     mfem_mgis::real lambda_min = 0.0;
     //! \brief largest recovered contact pressure
@@ -199,7 +203,7 @@ namespace {
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
                      {parameters.nonlinear_solver, mfem_mgis::Parameters{}}}},
-                {"Parallel", false}}) |
+                {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     addMaterial(ctx, problem, parameters) | or_die;
     const auto& fed = problem.getFiniteElementDiscretization();
@@ -270,12 +274,15 @@ namespace {
                                       {"AbsoluteTolerance", 1e-14},
                                       {"MaximumNumberOfIterations", 50}}) |
         or_die;
-    // mesh, used to evaluate the interface slip. The finite element order
-    // shall be 1, so that each node carries one degree of freedom per
-    // component
+    // mesh, used to evaluate the interface slip in sequential computations.
+    // The finite element order shall be 1, so that each node carries one
+    // degree of freedom per component. In parallel computations, the dof
+    // numbering differs from the sequential one, hence the per-node
+    // comparison is skipped, as in FractureSurfaceTest
+    const bool sequential = parameters.parallel == 0;
     auto fed_copy = problem.getFiniteElementDiscretization();
-    const auto* mesh = &fed_copy.getMesh<false>();
-    const auto nvs = mesh->GetNV();
+    const auto* mesh = sequential ? &fed_copy.getMesh<false>() : nullptr;
+    const auto nvs = sequential ? mesh->GetNV() : 0;
     if (parameters.order != 1) {
       mfem_mgis::getErrorStream()
           << "the test requires a finite element order of 1\n";
@@ -328,20 +335,24 @@ namespace {
     // degree of freedom associated with the x component of node `node` is
     // `node`
     const auto& u = problem.getUnknowns(mfem_mgis::ets);
-    if (u.Size() != 2 * nvs) {
+    if (sequential && u.Size() != 2 * nvs) {
       mfem_mgis::getErrorStream() << "invalid number of unknowns: " << u.Size()
                                   << " instead of " << 2 * nvs << "\n";
       return std::nullopt;
     }
-    for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
-      const auto* vertex = mesh->GetVertex(node);
-      const auto x = vertex[0];
-      const auto y = vertex[1];
-      if (std::abs(y) > 1e-12 || x < 1e-12 || x > 1.0 - 1e-12) {
-        continue;
+    if (sequential) {
+      for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
+        const auto* vertex = mesh->GetVertex(node);
+        const auto x = vertex[0];
+        const auto y = vertex[1];
+        if (std::abs(y) > 1e-12 || x < 1e-12 || x > 1.0 - 1e-12) {
+          continue;
+        }
+        results.slip_max = std::max(results.slip_max, std::abs(u[node]));
       }
-      results.slip_max = std::max(results.slip_max, std::abs(u[node]));
     }
+    auto u_copy = u;
+    results.u_norm = u_copy.Norml2();
     return results;
   }  // end of run_case
 
@@ -385,67 +396,74 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
   auto success = true;
-  // frictionless reference resolution: the tangential displacement of the
-  // bottom boundary is free
-  auto frictionless = run_case(ctx, parameters, delta_stick, std::nullopt);
-  if (!frictionless) {
-    success = false;
-  } else {
-    mfem_mgis::getOutputStream()
-        << "frictionless: slip = " << frictionless->slip_max
-        << ", pressure range: [" << frictionless->lambda_min << ", "
-        << frictionless->lambda_max
-        << "], active rows: " << frictionless->n_active
-        << " (candidates: " << frictionless->n_candidates << ")\n";
-    success =
-        check_contact_diagnostics(*frictionless, "frictionless") && success;
-  }
-  // stick regime: two friction coefficients, the slip being inversely
-  // proportional to the friction coefficient
+  const bool sequential = parameters.parallel == 0;
+  // friction coefficients of the Coulomb model
   const auto mu_f_1 = mfem_mgis::real(0.5);
   const auto mu_f_2 = mfem_mgis::real(0.25);
-  auto stick_1 = run_case(ctx, parameters, delta_stick, mu_f_1);
-  auto stick_2 = run_case(ctx, parameters, delta_stick, mu_f_2);
-  if (!stick_1 || !stick_2) {
-    success = false;
-  } else {
-    mfem_mgis::getOutputStream()
-        << "mu_f = " << mu_f_1 << ": slip = " << stick_1->slip_max
-        << ", pressure range: [" << stick_1->lambda_min << ", "
-        << stick_1->lambda_max << "], active rows: " << stick_1->n_active
-        << " (candidates: " << stick_1->n_candidates << ")\n";
-    mfem_mgis::getOutputStream()
-        << "mu_f = " << mu_f_2 << ": slip = " << stick_2->slip_max
-        << ", pressure range: [" << stick_2->lambda_min << ", "
-        << stick_2->lambda_max << "], active rows: " << stick_2->n_active
-        << " (candidates: " << stick_2->n_candidates << ")\n";
-    for (const auto& [name, r] : {std::pair{"mu_f = 0.5", *stick_1},
-                                  std::pair{"mu_f = 0.25", *stick_2}}) {
-      success = check_contact_diagnostics(r, name) && success;
-      // stick: the friction must reduce the interface slip drastically with
-      // respect to the frictionless resolution
-      if (frictionless &&
-          r.slip_max > slip_reduction_max * frictionless->slip_max) {
-        mfem_mgis::getErrorStream()
-            << name << ": the friction should reduce the interface slip: "
-            << "slip = " << r.slip_max << " vs " << frictionless->slip_max
-            << " (frictionless)\n";
-        success = false;
-      }
-    }
-    // the slip is inversely proportional to the friction coefficient
-    if (stick_1->slip_max > 0.0) {
-      const auto ratio = stick_2->slip_max / stick_1->slip_max;
-      if (ratio < slip_ratio_min || ratio > slip_ratio_max) {
-        mfem_mgis::getErrorStream()
-            << "the interface slip should be inversely proportional to the "
-            << "friction coefficient: ratio = " << ratio << " instead of ~2\n";
-        success = false;
-      }
-    } else {
-      mfem_mgis::getErrorStream()
-          << "the interface slip vanishes, the ratio cannot be checked\n";
+  // sequential-only: constraints enforced by Lagrange
+  // multipliers are sequential-only
+  if (sequential) {
+    // frictionless reference resolution: the tangential displacement of the
+    // bottom boundary is free
+    auto frictionless = run_case(ctx, parameters, delta_stick, std::nullopt);
+    if (!frictionless) {
       success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "frictionless: slip = " << frictionless->slip_max
+          << ", pressure range: [" << frictionless->lambda_min << ", "
+          << frictionless->lambda_max
+          << "], active rows: " << frictionless->n_active
+          << " (candidates: " << frictionless->n_candidates << ")\n";
+      success =
+          check_contact_diagnostics(*frictionless, "frictionless") && success;
+    }
+    // stick regime: two friction coefficients, the slip being inversely
+    // proportional to the friction coefficient
+    auto stick_1 = run_case(ctx, parameters, delta_stick, mu_f_1);
+    auto stick_2 = run_case(ctx, parameters, delta_stick, mu_f_2);
+    if (!stick_1 || !stick_2) {
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "mu_f = " << mu_f_1 << ": slip = " << stick_1->slip_max
+          << ", pressure range: [" << stick_1->lambda_min << ", "
+          << stick_1->lambda_max << "], active rows: " << stick_1->n_active
+          << " (candidates: " << stick_1->n_candidates << ")\n";
+      mfem_mgis::getOutputStream()
+          << "mu_f = " << mu_f_2 << ": slip = " << stick_2->slip_max
+          << ", pressure range: [" << stick_2->lambda_min << ", "
+          << stick_2->lambda_max << "], active rows: " << stick_2->n_active
+          << " (candidates: " << stick_2->n_candidates << ")\n";
+      for (const auto& [name, r] : {std::pair{"mu_f = 0.5", *stick_1},
+                                    std::pair{"mu_f = 0.25", *stick_2}}) {
+        success = check_contact_diagnostics(r, name) && success;
+        // stick: the friction must reduce the interface slip drastically with
+        // respect to the frictionless resolution
+        if (frictionless &&
+            r.slip_max > slip_reduction_max * frictionless->slip_max) {
+          mfem_mgis::getErrorStream()
+              << name << ": the friction should reduce the interface slip: "
+              << "slip = " << r.slip_max << " vs " << frictionless->slip_max
+              << " (frictionless)\n";
+          success = false;
+        }
+      }
+      // the slip is inversely proportional to the friction coefficient
+      if (stick_1->slip_max > 0.0) {
+        const auto ratio = stick_2->slip_max / stick_1->slip_max;
+        if (ratio < slip_ratio_min || ratio > slip_ratio_max) {
+          mfem_mgis::getErrorStream()
+              << "the interface slip should be inversely proportional to the "
+              << "friction coefficient: ratio = " << ratio
+              << " instead of ~2\n";
+          success = false;
+        }
+      } else {
+        mfem_mgis::getErrorStream()
+            << "the interface slip vanishes, the ratio cannot be checked\n";
+        success = false;
+      }
     }
   }
   // elimination regime: the friction bound of the contact constraints
@@ -474,19 +492,22 @@ int main(int argc, char** argv) {
         << ", pressure range: [" << elim_frictionless->lambda_min << ", "
         << elim_frictionless->lambda_max
         << "], active rows: " << elim_frictionless->n_active
-        << " (candidates: " << elim_frictionless->n_candidates << ")\n";
+        << " (candidates: " << elim_frictionless->n_candidates
+        << "), ||u|| = " << elim_frictionless->u_norm << "\n";
     mfem_mgis::getOutputStream()
         << "Elimination, Lagged: slip = " << elim_lagged->slip_max
         << ", pressure range: [" << elim_lagged->lambda_min << ", "
         << elim_lagged->lambda_max
         << "], active rows: " << elim_lagged->n_active
-        << " (candidates: " << elim_lagged->n_candidates << ")\n";
+        << " (candidates: " << elim_lagged->n_candidates
+        << "), ||u|| = " << elim_lagged->u_norm << "\n";
     mfem_mgis::getOutputStream()
         << "Elimination, NewtonStep: slip = " << elim_newton_step->slip_max
         << ", pressure range: [" << elim_newton_step->lambda_min << ", "
         << elim_newton_step->lambda_max
         << "], active rows: " << elim_newton_step->n_active
-        << " (candidates: " << elim_newton_step->n_candidates << ")\n";
+        << " (candidates: " << elim_newton_step->n_candidates
+        << "), ||u|| = " << elim_newton_step->u_norm << "\n";
     success = check_contact_diagnostics(*elim_frictionless,
                                         "Elimination, frictionless") &&
               success;
@@ -520,52 +541,74 @@ int main(int argc, char** argv) {
           << elim_newton_step->slip_max << " (NewtonStep)\n";
       success = false;
     }
+    // the agreement of the two estimates is also checked through the norm of
+    // the solution, which does not rely on the dof numbering and is hence
+    // available in parallel computations, where the per-node comparison is
+    // skipped
+    const auto norm_diff =
+        std::abs(elim_lagged->u_norm - elim_newton_step->u_norm);
+    const auto norm_ref =
+        std::max(elim_lagged->u_norm, elim_newton_step->u_norm);
+    if (norm_diff > 1e-6 * norm_ref) {
+      mfem_mgis::getErrorStream()
+          << "Elimination: the two estimates of the normal contact "
+          << "multipliers should converge to the same solution: ||u|| = "
+          << elim_lagged->u_norm << " (Lagged) vs " << elim_newton_step->u_norm
+          << " (NewtonStep)\n";
+      success = false;
+    }
   }
-  // slip regime: two tangential drives well above the stick limit, for which
-  // the friction force saturates at the Coulomb bound: any increment of the
-  // drive is converted into slip
-  auto slip_1 = run_case(ctx, parameters, delta_slip_1, mu_f_1);
-  auto slip_2 = run_case(ctx, parameters, delta_slip_2, mu_f_1);
-  if (!slip_1 || !slip_2) {
-    success = false;
-  } else {
-    mfem_mgis::getOutputStream()
-        << "slip regime, delta = " << delta_slip_1
-        << ": slip = " << slip_1->slip_max << ", pressure range: ["
-        << slip_1->lambda_min << ", " << slip_1->lambda_max
-        << "], active rows: " << slip_1->n_active
-        << " (candidates: " << slip_1->n_candidates << ")\n";
-    mfem_mgis::getOutputStream()
-        << "slip regime, delta = " << delta_slip_2
-        << ": slip = " << slip_2->slip_max << ", pressure range: ["
-        << slip_2->lambda_min << ", " << slip_2->lambda_max
-        << "], active rows: " << slip_2->n_active
-        << " (candidates: " << slip_2->n_candidates << ")\n";
-    success = check_contact_diagnostics(*slip_1, "slip regime, delta = 0.05") &&
-              success;
-    success = check_contact_diagnostics(*slip_2, "slip regime, delta = 0.1") &&
-              success;
-    // the block slides in the direction of the drive and lags behind it
-    for (const auto& [delta, r] :
-         {std::pair{delta_slip_1, *slip_1}, std::pair{delta_slip_2, *slip_2}}) {
-      if (!(r.slip_max > 0.0) || r.slip_max >= delta) {
+  // sequential-only: constraints enforced by Lagrange
+  // multipliers are sequential-only
+  if (sequential) {
+    // slip regime: two tangential drives well above the stick limit, for which
+    // the friction force saturates at the Coulomb bound: any increment of the
+    // drive is converted into slip
+    auto slip_1 = run_case(ctx, parameters, delta_slip_1, mu_f_1);
+    auto slip_2 = run_case(ctx, parameters, delta_slip_2, mu_f_1);
+    if (!slip_1 || !slip_2) {
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "slip regime, delta = " << delta_slip_1
+          << ": slip = " << slip_1->slip_max << ", pressure range: ["
+          << slip_1->lambda_min << ", " << slip_1->lambda_max
+          << "], active rows: " << slip_1->n_active
+          << " (candidates: " << slip_1->n_candidates << ")\n";
+      mfem_mgis::getOutputStream()
+          << "slip regime, delta = " << delta_slip_2
+          << ": slip = " << slip_2->slip_max << ", pressure range: ["
+          << slip_2->lambda_min << ", " << slip_2->lambda_max
+          << "], active rows: " << slip_2->n_active
+          << " (candidates: " << slip_2->n_candidates << ")\n";
+      success =
+          check_contact_diagnostics(*slip_1, "slip regime, delta = 0.05") &&
+          success;
+      success =
+          check_contact_diagnostics(*slip_2, "slip regime, delta = 0.1") &&
+          success;
+      // the block slides in the direction of the drive and lags behind it
+      for (const auto& [delta, r] : {std::pair{delta_slip_1, *slip_1},
+                                     std::pair{delta_slip_2, *slip_2}}) {
+        if (!(r.slip_max > 0.0) || r.slip_max >= delta) {
+          mfem_mgis::getErrorStream()
+              << "the block should slide in the direction of the drive and lag "
+              << "behind it: slip = " << r.slip_max << " for delta = " << delta
+              << "\n";
+          success = false;
+        }
+      }
+      // saturation signature: the friction force being saturated at the Coulomb
+      // bound, any increment of the drive is converted into slip
+      const auto slope =
+          (slip_2->slip_max - slip_1->slip_max) / (delta_slip_2 - delta_slip_1);
+      if (slope < slip_slope_min || slope > slip_slope_max) {
         mfem_mgis::getErrorStream()
-            << "the block should slide in the direction of the drive and lag "
-            << "behind it: slip = " << r.slip_max << " for delta = " << delta
-            << "\n";
+            << "the friction force should saturate at the Coulomb bound: the "
+            << "slip increment to drive increment ratio = " << slope
+            << " instead of ~1\n";
         success = false;
       }
-    }
-    // saturation signature: the friction force being saturated at the Coulomb
-    // bound, any increment of the drive is converted into slip
-    const auto slope =
-        (slip_2->slip_max - slip_1->slip_max) / (delta_slip_2 - delta_slip_1);
-    if (slope < slip_slope_min || slope > slip_slope_max) {
-      mfem_mgis::getErrorStream()
-          << "the friction force should saturate at the Coulomb bound: the "
-          << "slip increment to drive increment ratio = " << slope
-          << " instead of ~1\n";
-      success = false;
     }
   }
   if (!success) {

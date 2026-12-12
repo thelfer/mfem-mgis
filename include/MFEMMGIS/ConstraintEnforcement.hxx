@@ -219,12 +219,16 @@ namespace mfem_mgis {
      * the zero rows associated with the slaved degrees of freedom being
      * replaced by identity rows
      * \param[in] J: jacobian of the problem, hypre parallel matrix
+     * \param[in] J_extra: optional jacobian to be added to `J` before the
+     * reduction, e.g. the consistent tangent of a friction law which is not
+     * part of the problem jacobian, local sparse matrix, finalized
      * \return the reduced jacobian, owned by the enforcement
      * \note the reduced jacobian depends on the current estimate of the
      * unknowns and is computed again at each call
      */
     [[nodiscard]] mfem::HypreParMatrix* reducedJacobianParallel(
-        const mfem::HypreParMatrix& J) const noexcept;
+        const mfem::HypreParMatrix& J,
+        mfem::SparseMatrix* J_extra = nullptr) const noexcept;
     /*!
      * \brief build the processor-local projection operator associated with
      * the elimination

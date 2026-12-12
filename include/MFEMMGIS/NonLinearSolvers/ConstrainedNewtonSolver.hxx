@@ -211,6 +211,13 @@ namespace mfem_mgis {
         mfem::Vector& residual,
         mfem::SparseMatrix& jacobian) const noexcept;
     /*!
+     * \brief return true if at least one contact constraint involves
+     * friction
+     * \note this cheap scan allows the solver to skip the friction machinery
+     * entirely when no contact involves friction
+     */
+    [[nodiscard]] bool hasFrictionContacts() const noexcept;
+    /*!
      * \brief recover the Lagrange multipliers associated with the rows of all
      * the constraints from a residual
      * \param[in] residual: residual of the problem at the current estimate of
