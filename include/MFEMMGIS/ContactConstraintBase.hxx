@@ -98,16 +98,15 @@ namespace mfem_mgis {
       return true;
     }
     /*!
-     * rief fill the exposed rows whose multiplier is prescribed and their
+     * \brief fill the exposed rows whose multiplier is prescribed and their
      * prescribed values
      * \param[in, out] ctx: execution context
      * \param[out] rows: indices of the exposed rows, ordered as the exposed
      * constraint matrix of the constraint
      * \param[out] targets: prescribed multipliers conjugate to the rows
+     * \return true on success
      *
-eturn true on success
-     *
-ote the default prescribes no row; only the contact constraints
+     * \note the default prescribes no row; only the contact constraints
      * involving friction override it, see RigidBodyUnilateralContact
      */
     [[nodiscard]] virtual bool getPrescribedMultipliers(

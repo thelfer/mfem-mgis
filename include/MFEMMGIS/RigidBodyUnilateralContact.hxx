@@ -182,7 +182,7 @@ namespace mfem_mgis {
                                   mfem::Array<int>& rows,
                                   mfem::Vector& targets) noexcept override;
     /*!
-     * rief indices of the exposed rows constraining the normal
+     * \brief indices of the exposed rows constraining the normal
      * displacement, ordered as the candidate rows, or -1 for the candidate
      * rows which are not exposed
      *
