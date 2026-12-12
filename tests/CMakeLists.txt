@@ -1158,6 +1158,69 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # RigidBodyFrictionModelTest executable: checks the FrictionModel parameter
+  # of the RigidBodyUnilateralContact constraint and the rejection of the
+  # friction resolution methods and of the friction enforced by elimination,
+  # which are not implemented yet, see issue #547
+  add_test_executable(RigidBodyFrictionModelTest)
+  set(RigidBodyFrictionModelTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyFrictionModelTest
+           COMMAND ./RigidBodyFrictionModelTest
+                   ${RigidBodyFrictionModelTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST RigidBodyFrictionModelTest PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME RigidBodyFrictionModelTestP
+             COMMAND mpirun -n 2 ./RigidBodyFrictionModelTest
+                     ${RigidBodyFrictionModelTestParameters} "--parallel" "1"
+                     "--linearsolver" "3")
+    set_property(TEST RigidBodyFrictionModelTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
+  # RigidBodyFrictionTest executable: checks the regularized Coulomb friction
+  # and the FrictionForce friction of the RigidBodyUnilateralContact
+  # constraint, enforced by Lagrange
+  # multipliers or by elimination: a block resting on a rising rigid
+  # foundation is sheared by the imposed tangential displacement of the right
+  # boundary. In the stick regime the interface slip is proportional to the
+  # regularization parameter and inversely proportional to the friction
+  # coefficient, which is checked against a frictionless reference resolution;
+  # for the constraints enforced by elimination, the same stick behaviour is
+  # checked for both estimates of the normal contact multipliers selected by
+  # the MultiplierEstimate parameter. In the slip regime the friction force
+  # saturates at the Coulomb bound. The Lagrange multiplier cases are
+  # sequential-only, as constraints enforced by Lagrange multipliers are
+  # sequential-only; the parallel variant runs the elimination cases, where
+  # the per-node comparison is skipped, as in FractureSurfaceTest.
+  add_test_executable(RigidBodyFrictionTest)
+  set(RigidBodyFrictionTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyFrictionTest
+           COMMAND ./RigidBodyFrictionTest
+                   ${RigidBodyFrictionTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST RigidBodyFrictionTest PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME RigidBodyFrictionTestP
+             COMMAND mpirun -n 2 ./RigidBodyFrictionTest
+                     ${RigidBodyFrictionTestParameters} "--parallel" "1"
+                     "--linearsolver" "3")
+    set_property(TEST RigidBodyFrictionTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
   # HybridConstraintStrategyTest executable: checks the mixed enforcement
   # strategies of the multi-point constraints in the
   # ConstrainedNewtonSolver nonlinear solver: the constraints whose strategy

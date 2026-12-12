@@ -15,7 +15,7 @@
 #include <mfem/linalg/vector.hpp>
 #include <mfem/general/array.hpp>
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/ConstraintBase.hxx"
+#include "MFEMMGIS/ContactConstraintBase.hxx"
 
 namespace mfem_mgis {
 
@@ -72,7 +72,8 @@ namespace mfem_mgis {
    * the spatial dimension of the mesh; an exception is thrown otherwise
    * \see FractureSurfaceConstraint
    */
-  struct MFEM_MGIS_EXPORT RigidBodyUnilateralContact : public ConstraintBase {
+  struct MFEM_MGIS_EXPORT RigidBodyUnilateralContact
+      : public ContactConstraintBase {
     /*!
      * \brief constructor
      * \param[in] fed: finite element discretization
@@ -166,6 +167,82 @@ namespace mfem_mgis {
         const noexcept override;
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
     bool updateActiveSet(Context& ctx, const mfem::Vector& u) noexcept override;
+    bool addFrictionContribution(
+        Context& ctx,
+        const mfem::Vector& u,
+        const mfem::Vector& normal_multipliers,
+        mfem::Vector& residual,
+        mfem::SparseMatrix& jacobian) noexcept override;
+    bool updateFrictionState(Context& ctx,
+                             const mfem::Vector& u,
+                             const mfem::Vector& multipliers,
+                             bool& changed,
+                             bool& moved) noexcept override;
+    bool getPrescribedMultipliers(Context& ctx,
+                                  mfem::Array<int>& rows,
+                                  mfem::Vector& targets) noexcept override;
+    /*!
+     * rief indices of the exposed rows constraining the normal
+     * displacement, ordered as the candidate rows, or -1 for the candidate
+     * rows which are not exposed
+     *
+ote the tangential rows locking the tangential displacement of the
+     * sticking nodes of the FrictionForce method, and the tangential rows of
+     * the FixedMultiplier method, are exposed in addition to the normal
+     * rows, see getFrictionMethod
+     */
+    [[nodiscard]] const std::vector<int>& getExposedNormalRows()
+        const noexcept {
+      return this->exposed_normal_rows;
+    }
+    /*!
+     * \brief returns true if the contact involves friction
+     * \see getFrictionModel and getFrictionCoefficient
+     */
+    [[nodiscard]] bool hasFriction() const noexcept override {
+      return !friction_model.empty();
+    }
+    /*!
+     * \brief get the name of the friction model selected by the
+     * FrictionModel parameter
+     * \return the name of the friction model, the empty string when the
+     * contact is frictionless
+     * \see getFrictionCoefficient
+     */
+    [[nodiscard]] const std::string& getFrictionModel() const noexcept {
+      return friction_model;
+    }
+    /*!
+     * \brief get the friction coefficient selected by the FrictionModel
+     * parameter
+     * \return the friction coefficient, zero when the contact is
+     * frictionless
+     * \see getFrictionModel
+     */
+    [[nodiscard]] real getFrictionCoefficient() const noexcept {
+      return friction_coefficient;
+    }
+    /*!
+     * \brief get the name of the friction resolution method selected by the
+     * Method parameter of the Coulomb friction model
+     * \return the name of the method, `FrictionForce` by default
+     * \see getFrictionModel and getFrictionCoefficient
+     */
+    [[nodiscard]] const std::string& getFrictionMethod()
+        const noexcept override {
+      return friction_method;
+    }
+    /*!
+     * \brief get the regularization parameter of the Coulomb friction model
+     * \return the regularization parameter selected by the Regularization
+     * parameter of the Coulomb friction model, zero when it is absent, which
+     * is only meaningful for the `Regularized` friction resolution method,
+     * where it is required
+     * \see getFrictionMethod and getFrictionCoefficient
+     */
+    [[nodiscard]] real getRegularization() const noexcept {
+      return regularization;
+    }
     //! \brief destructor
     ~RigidBodyUnilateralContact() override;
 
@@ -181,6 +258,22 @@ namespace mfem_mgis {
      */
     void buildCandidateRows();
     /*!
+     * \brief return true if the tangential rows locking the tangential
+     * displacement of the candidate row are exposed: for the FrictionForce
+     * method they are exposed while the node sticks, and for the
+     * FixedMultiplier method they are exposed for every non shared active
+     * node, the multiplier of the slipping nodes being prescribed
+     */
+    [[nodiscard]] bool exposesTangentialRows(int r) const noexcept;
+    /*!
+     * \brief compute the shared state of each candidate row: a contacted
+     * node is shared when it belongs to a boundary element whose attribute
+     * is not the attribute of the contacted boundaries, as the tangential
+     * degree of freedom of such a node is prescribed by another constraint
+     * \param[in] fed: finite element discretization
+     */
+    void computeSharedRows(const FiniteElementDiscretization& fed);
+    /*!
      * \brief compute the scaled gap `-h_i sigma_i f(x_i, t) /
      * |grad f(x_i, t)|` of each candidate row
      * \param[in] t: time at the end of the time step
@@ -193,6 +286,13 @@ namespace mfem_mgis {
      * right-hand side) from the active set
      */
     void rebuildExposedData() noexcept;
+    /*!
+     * \brief build the orthonormal tangents of the friction plane at each
+     * contacted node and initialize the friction states: the tangents span
+     * the plane orthogonal to the contact normal and the stick state, the
+     * saturated friction force and the slip direction of each node
+     */
+    void buildTangents();
     /*!
      * \brief refresh the right-hand side of the exposed constraints from the
      * gaps of the active rows
@@ -218,6 +318,14 @@ namespace mfem_mgis {
     //! \brief outward unit normal of the elastic boundary at the node
     //! associated with each candidate row, ordered by component
     std::vector<mfem::Vector> row_boundary_normals;
+    //! \brief unit normal of the rigid body outer surface at the node
+    //! associated with each candidate row, ordered by component; it defines
+    //! the contact normal, hence the tangential plane of the friction
+    std::vector<mfem::Vector> row_contact_normals;
+    //! \brief candidate row of each exposed row, ordered as the exposed
+    //! constraint matrix; it maps the multipliers of the exposed rows back to
+    //! the contacted nodes, see rebuildExposedData
+    std::vector<int> exposed_candidate_rows;
     //! \brief the candidate constraint matrix, holding one row per contacted
     //! node; empty until the rigid body outer surface is defined
     std::unique_ptr<mfem::SparseMatrix> candidate_matrix;
@@ -226,8 +334,49 @@ namespace mfem_mgis {
     std::vector<real> row_gaps;
     //! \brief orientation factor `sigma_i` of each candidate row
     std::vector<real> row_sigmas;
+    //! \brief one boolean per candidate row: 1 if the contacted node is
+    //! shared with a boundary element whose attribute is not the attribute
+    //! of the contacted boundaries: the tangential degree of freedom of such
+    //! a node is prescribed by another constraint, hence the tangential rows
+    //! locking it are not exposed, see updateActiveSet
+    std::vector<char> row_shared;
     //! \brief the active set, one boolean per candidate row
     std::vector<char> active_rows;
+    //! \brief orthonormal tangents of the friction plane at the node
+    //! associated with each candidate row, ordered by component:
+    //! mesh_dimension - 1 tangents per node, spanning the plane orthogonal
+    //! to the contact normal
+    std::vector<std::vector<mfem::Vector>> row_tangents;
+    //! \brief stick state of each candidate row: 1 if the contacted node
+    //! sticks, i.e. its tangential displacement is locked by the tangential
+    //! rows exposed along with its normal row, only meaningful for the
+    //! FrictionForce friction resolution method
+    std::vector<char> sticking_rows;
+    //! \brief tangential displacement locked by the tangential rows of each
+    //! candidate row, one component per tangent: the tangential displacement
+    //! of the contacted node when it entered the stick state
+    std::vector<std::vector<real>> row_stick_locks;
+    //! \brief prescribed multiplier of each tangential row of each candidate
+    //! row, one component per tangent: the saturated friction traction
+    //! conjugate to the tangential rows of the slipping nodes of the
+    //! FixedMultiplier friction resolution method
+    std::vector<std::vector<real>> row_friction_targets;
+    //! \brief saturated friction force applied to the slipping nodes, lagged
+    //! across the internal solves: it is the friction coefficient times the
+    //! normal force supported by the node, applied along the slip direction
+    //! recorded at the last update of the friction state, one component per
+    //! degree of freedom of the node
+    std::vector<mfem::Vector> row_friction_forces;
+    //! \brief slip direction recorded at the last update of the friction
+    //! state of each candidate row: it is the slip direction of the node, or
+    //! the direction of the tangential reaction when the node entered the
+    //! slip state with a vanishing slip
+    std::vector<mfem::Vector> row_slip_directions;
+    //! \brief normal row exposed for each candidate row, or -1 if the
+    //! candidate row is not exposed, ordered as the candidate rows: it maps
+    //! the contacted nodes to the normal row of the exposed constraint
+    //! matrix, see rebuildExposedData
+    std::vector<int> exposed_normal_rows;
     //! \brief the outer surface of the rigid body, as a function of the
     //! coordinates of the boundary node and of the time, if defined
     std::function<real(const mfem::Vector&, const real)> surface_function;
@@ -243,6 +392,18 @@ namespace mfem_mgis {
     mfem::Vector constraint_rhs;
     //! \brief work vector used to compute the gaps `h_i n_r,i . u_i`
     mutable mfem::Vector gap_work;
+    //! \brief name of the friction model, the empty string when the contact
+    //! is frictionless
+    std::string friction_model;
+    //! \brief friction coefficient, zero when the contact is frictionless
+    real friction_coefficient = 0.0;
+    //! \brief name of the friction resolution method selected by the Method
+    //! parameter of the Coulomb friction model, `FrictionForce` by default
+    std::string friction_method = "FrictionForce";
+    //! \brief regularization parameter of the Coulomb friction model, selected
+    //! by the Regularization parameter, zero when absent; only meaningful for
+    //! the `Regularized` friction resolution method, where it is required
+    real regularization = 0.0;
   };  // end of struct RigidBodyUnilateralContact
 
 }  // end of namespace mfem_mgis

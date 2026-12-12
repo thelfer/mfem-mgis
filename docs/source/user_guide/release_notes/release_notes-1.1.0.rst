@@ -136,8 +136,11 @@ Highlights
   (see Issue 543). The plain string form is kept and selects the default
   method of the strategy. Each method exposes the parameters which
   parametrize its resolution: the elimination strategies expose
-  ``Tolerance`` and ``CoarseCoupling``, the KarushKuhnTucker method of
-  the Lagrange multipliers strategy exposes
+  ``Tolerance``, ``CoarseCoupling`` and ``MultiplierEstimate`` (``Lagged``
+  by default, or ``NewtonStep``; estimate of the normal contact multipliers
+  which set the Coulomb bound of the friction law of the contact
+  constraints enforced by elimination, see Issue 547), the
+  KarushKuhnTucker method of the Lagrange multipliers strategy exposes
   ``MultiplierResidualTolerance``, and all the methods expose
   ``MaximumActiveSetIterations`` and ``LinearSolver``. The methods which are
   not implemented yet are accepted by the parameter parsing but rejected
@@ -148,6 +151,31 @@ Highlights
   divided by the stored norms when they are returned), so that the
   coupled system is better conditioned when the row norms vary over the
   mesh; no scaling parameter is exposed (see Issue 545).
+
+- The unilateral contact constraints accept a ``FrictionModel`` parameter
+  selecting the friction model (Coulomb, with its friction coefficient, an
+  optional resolution method and a regularization parameter). The
+  ``Regularized`` resolution method is implemented for the contact
+  constraints enforced by Lagrange multipliers and by elimination: the
+  friction force opposes the slip of the contacted nodes and saturates at
+  the Coulomb bound, the Newton iteration differentiating the friction law
+  directly. The contact constraints enforced by Lagrange multipliers being
+  sequential-only, their friction is sequential-only as well; the friction
+  of the contact constraints enforced by elimination is supported in
+  sequential and in parallel computations. For the constraints enforced by
+  elimination, the normal contact force setting the Coulomb bound is
+  estimated from the multipliers recovered from the residual, see the
+  ``MultiplierEstimate`` method parameter of the ``Elimination`` strategy
+  (see Issue 547). The ``FrictionForce`` resolution method is implemented
+  as well: the stick is enforced by tangential rows locking the tangential
+  displacement of the contacted nodes and the slip is released with the
+  saturated friction force applied as a lagged nodal force (see Issue
+  547). The ``FixedMultiplier`` resolution method is implemented for the
+  constraints enforced by Lagrange multipliers: in the slip regime the
+  saturated friction traction is prescribed through the multiplier of the
+  tangential rows, which enters the equilibrium through the term
+  :math:`M^T \lambda` (see Issue 547). It is rejected for the constraints
+  enforced by elimination.
 
 Known incompatibilites
 ======================

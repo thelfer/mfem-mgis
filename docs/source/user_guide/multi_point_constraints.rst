@@ -96,7 +96,13 @@ Each method exposes the parameters which parametrize its resolution:
   below which a component of the constraint matrix is considered to be
   zero when the slaved degrees of freedom are selected), ``CoarseCoupling``
   (boolean, true by default, enforcement of the coarse couplings in
-  parallel computations) and the common parameters;
+  parallel computations), ``MultiplierEstimate`` (``Lagged`` by default,
+  or ``NewtonStep``; estimate of the normal contact multipliers which set
+  the Coulomb bound of the friction law of the contact constraints
+  enforced by elimination: with ``Lagged`` the multipliers recovered from
+  the previous resolution are used, with ``NewtonStep`` the multipliers
+  are recovered from the residual at each Newton step) and the common
+  parameters;
 - ``LagrangeMultipliers`` with ``KarushKuhnTucker`` (the single method of
   this strategy, which has no ``Method`` parameter):
   ``MultiplierResidualTolerance`` (real greater than or equal to zero,
@@ -431,6 +437,56 @@ normal of the rigid body outer surface:
 dimension mismatch, a vanishing gradient or a gradient orthogonal to the
 boundary normal at one of the contacted nodes yields an error.
 
+The contact is frictionless by default. Coulomb friction is selected by
+the ``FrictionModel`` parameter, whose value is a dictionary with a
+single key, the name of the friction model, associated with a dictionary
+of the parameters of the model, as extracted by
+:cxx:`extractFactoryArgument`, for instance
+
+.. code-block:: c++
+
+   {"FrictionModel", mfem_mgis::dict{
+                        {"Coulomb",
+                         mfem_mgis::dict{{"FrictionCoefficient", 0.7}}}}}
+
+The only valid key is currently ``Coulomb`` and its dictionary accepts
+three keys. ``FrictionCoefficient``, associated with a strictly positive
+value, is required. The optional ``Method`` key selects the friction
+resolution method among ``FrictionForce`` (the default),
+``FixedMultiplier`` and ``Regularized``. The ``Regularization`` key,
+associated with a strictly positive value, is the regularization
+parameter of the ``Regularized`` method, for which it is required. Any
+other form is rejected when the constraint is created.
+
+The ``Regularized`` method is implemented for the contact constraints
+enforced by the ``LagrangeMultipliers`` strategy and by the
+``Elimination`` strategy: the friction force opposes the slip of the
+contacted nodes with respect to the contact normal and saturates at the
+Coulomb bound given by the friction coefficient times the normal force
+supported by the node, the smoothness of the regularized law allowing the
+Newton iteration to differentiate the friction law directly. The contact
+constraints enforced by the ``LagrangeMultipliers`` strategy being
+sequential-only, their friction is sequential-only as well; the friction
+of the contact constraints enforced by the ``Elimination`` strategy is
+supported in sequential and in parallel computations. For the contact
+constraints enforced by the ``Elimination`` strategy, the normal force is
+estimated from the multipliers recovered from the residual, see the
+``MultiplierEstimate`` method parameter of the ``Elimination`` strategy
+and the theory manual.
+The ``FrictionForce`` method is implemented as well: the stick is
+enforced by tangential rows locking the tangential displacement of the
+contacted nodes and the slip is released with the saturated friction
+force applied as a lagged nodal force, see the theory manual. The
+``FixedMultiplier`` method is implemented for the contact constraints
+enforced by the ``LagrangeMultipliers`` strategy: in the slip regime the
+saturated friction traction is prescribed through the multiplier of the
+tangential rows, which enters the equilibrium through the term
+:math:`M^T \lambda` of the coupled system, see the theory manual. A
+contact involving this method and enforced by the ``Elimination``
+strategy is rejected by the enforcement machinery with a meaningful
+error message, so that it cannot be solved silently as a frictionless
+one, see issue #547.
+
 For each node :math:`i` of the contacted boundary, with
 :math:`\vec{n}_i` the outward unit normal of the elastic boundary and
 :math:`\vec{x}_i` the reference position of the node, the normal of the
@@ -548,6 +604,8 @@ element space, as done by :cxx:`DirichletBoundaryConditionBase` for
 Dirichlet boundary conditions. Unilateral constraints derive from the
 same class and implement the :cxx:`isUnilateral`, :cxx:`updateActiveSet`
 and :cxx:`getCandidateConstraintMatrix` methods, see `Fracture surface`.
+Contact constraints involving friction derive from
+:cxx:`ContactConstraintBase`, see `Rigid body unilateral contact`.
 
 Limitations
 ===========

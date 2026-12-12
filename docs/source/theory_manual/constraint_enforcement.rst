@@ -412,6 +412,126 @@ multipliers, unilateral or not — are checked by
 ``HybridConstraintStrategyTest`` and by
 ``FractureSurfaceTest`` with the ``LagrangeMultipliers`` strategy.
 
+Friction
+--------
+
+The unilateral contact constraints are frictionless by default. Coulomb
+friction is selected by the ``FrictionModel`` parameter, whose value is
+a dictionary with a single key, the name of the friction model,
+associated with a dictionary of the parameters of the model, as
+extracted by :cxx:`extractFactoryArgument`; the only valid key is
+currently ``Coulomb``, whose dictionary accepts the required
+``FrictionCoefficient`` key, associated with a strictly positive value,
+the optional ``Method`` key, selecting the friction resolution method
+among ``FrictionForce`` (the default), ``FixedMultiplier`` and
+``Regularized``, and the ``Regularization`` key, associated with a
+strictly positive value, which is the regularization parameter of the
+``Regularized`` method and is required for it.
+
+The ``Regularized`` method is implemented for the contact constraints
+enforced by Lagrange multipliers and by elimination. The contact
+constraints enforced by Lagrange multipliers being sequential-only, their
+friction is sequential-only as well; the friction of the contact
+constraints enforced by elimination is supported in sequential and in
+parallel computations. For each exposed contact row, the slip
+:math:`\mathbf{s}` is the tangential component of the displacement of the
+contacted node with respect to the contact normal :math:`\mathbf{n}_r`,
+which is frozen at its initial evaluation, hence corresponds to a small
+sliding linearization. With :math:`\mu` the friction coefficient,
+:math:`\lambda_N` the normal force supported by the node and
+:math:`\varepsilon` the regularization parameter, the friction force
+opposes the slip and saturates at the Coulomb bound :math:`\mu
+\lambda_N`:
+
+.. math::
+
+   \mathbf{t} = -\mu\,\lambda_N\,\frac{\mathbf{s}}{\sqrt{|\mathbf{s}|^2 + \varepsilon^2}}
+
+In the stick regime, i.e. when :math:`|\mathbf{s}| \ll \varepsilon`, the
+law behaves as a stiff tangential spring of stiffness
+:math:`\mu\,\lambda_N/\varepsilon`; in the slip regime, i.e. when
+:math:`|\mathbf{s}| \gg \varepsilon`, the force saturates at
+:math:`\mu\,\lambda_N` and opposes the slip direction. The law only
+approximates the Coulomb law, the exact friction cone being recovered in
+the limit :math:`\varepsilon \to 0`; the slip being smooth in the
+displacement, the friction law is differentiated by the Newton iteration
+directly: the friction force and its consistent tangent are added to the
+residual and to the jacobian of the :cxx:`ConstrainedNewtonSolver` by
+the :cxx:`ContactConstraintBase::addFrictionContribution` hook. The
+implementation is checked by ``RigidBodyFrictionTest``: in
+the stick regime the interface slip is proportional to the regularization
+parameter and inversely proportional to the friction coefficient, and in
+the slip regime the friction force saturates at the Coulomb bound, any
+increment of the drive being converted into slip.
+
+The normal force :math:`\lambda_N` setting the Coulomb bound must be
+known during the resolution. For the contact constraints enforced by
+Lagrange multipliers, it is an unknown of the coupled KKT system and is
+available at each Newton iteration. For the contact constraints enforced
+by elimination, it is only recovered after the resolution, hence an
+estimate must be used, selected by the ``MultiplierEstimate`` method
+parameter of the elimination strategy:
+
+- ``Lagged`` (the default): the multipliers recovered from the previous
+  internal solve are used. The estimate is refreshed after each internal
+  solve of the active-set loop and the loop iterates while the estimate
+  moves, so that the friction bound converges to a fixed point;
+- ``NewtonStep``: the multipliers are recovered from the residual at each
+  Newton step, which makes the bound fresher at the price of an extra
+  recovery per Newton iteration.
+
+The recovery itself is the one used by
+:cxx:`ConstrainedNewtonSolver::getLagrangeMultipliers`: at the solution
+of the constrained problem the residual belongs to the range of
+:math:`C^T`, hence, block per block,
+:math:`\lambda_k = -B_s^{-T} r_s`; at any other estimate of the solution
+this is an estimate of the multipliers. Both estimates converge to the
+same fixed point, which is checked by ``RigidBodyFrictionTest``.
+
+The ``FrictionForce`` method is implemented for the contact constraints
+enforced by Lagrange multipliers and by elimination, in sequential and,
+for the constraints enforced by elimination, in parallel computations.
+In the stick regime, i.e. while the tangential reaction remains below the
+Coulomb bound, the stick is enforced by tangential rows locking the
+tangential displacement of the contacted nodes: the reaction of these
+rows is the friction traction, and the Newton iteration differentiates
+the lock directly. After each internal solve, the Coulomb bound is checked
+against the normal force supported by the node: when the bound is
+violated the node enters the slip regime, the tangential rows are removed
+and the saturated traction :math:`\mu \lambda_N` antiparallel to the slip
+is applied as a nodal force. This force is lagged across the internal
+solves and the active-set loop iterates while it moves, so that the
+friction state converges to a fixed point. The contacted nodes shared
+with a boundary element carrying another attribute are not locked
+tangentially, as the tangential degree of freedom of such a node is
+prescribed by another constraint; these nodes slip and carry the
+saturated friction force. The stick to slip transition is irreversible
+within a time step. The implementation is checked by
+``RigidBodyFrictionTest``: in the stick regime the interface slip is the
+tangential displacement of the contacted nodes when they enter the active
+set, independently of the friction coefficient, and in the slip regime
+the slip increment to drive increment ratio is one.
+
+The ``FixedMultiplier`` method is implemented for the contact constraints
+enforced by Lagrange multipliers, which are the only ones supporting it:
+the stick is enforced by the tangential rows, as for the FrictionForce
+method, and in the slip regime the equality prescribed by the tangential
+rows is replaced by a Dirichlet condition on their multiplier, fixed to
+the saturated friction traction, lagged across the internal solves as
+for the FrictionForce method. The saturated traction then enters the
+equilibrium through the term :math:`M^T \lambda` of the coupled system,
+instead of being applied as an external nodal force. The stick to slip
+transition and the lagged multiplier are refreshed, and converged to a
+fixed point, by the same mechanism as the FrictionForce method. The
+implementation is checked by ``RigidBodyFrictionTest``: the interface
+slip in the stick regime is identical to the FrictionForce one, and the
+slip increment to drive increment ratio in the slip regime is one. The
+enforcement machinery rejects the FixedMultiplier method for the contact
+constraints enforced by elimination, with a meaningful error message,
+see issue #547. The exact solution of the Coulomb friction
+complementarity problem by a semismooth Newton method is tracked by
+issue #549.
+
 Unilateral constraints and the prediction
 -----------------------------------------
 

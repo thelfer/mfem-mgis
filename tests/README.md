@@ -102,6 +102,32 @@ Multi-point constraints
   recovered Lagrange multipliers are the positive contact pressures. The
   solution is compared with the analytical solutions of the associated
   linear elasticity problems.
+- `RigidBodyFrictionTest`: this test checks the Coulomb friction of the
+  unilateral contact of the bottom boundary of a unit square in the
+  hypothesis of plane strain on a flat rigid foundation rising with a
+  constant speed. The block is compressed by the normal displacement
+  imposed on the top boundary and sheared by the normal displacement
+  imposed on the right boundary. The three resolution methods are
+  checked: with the `Regularized` method, in the stick regime the
+  interface slip is proportional to the regularization parameter and
+  inversely proportional to the friction coefficient, which is checked
+  against a frictionless reference resolution; in the slip regime the
+  friction force saturates at the Coulomb bound and any increment of the
+  drive is converted into slip; with the `FrictionForce` method the stick
+  is enforced by tangential rows locking the tangential displacement, the
+  interface slip in the stick regime being identical for both friction
+  coefficients, and the slip increment to drive increment ratio is one in
+  the slip regime; with the `FixedMultiplier` method, restricted to the
+  Lagrange-multipliers strategy, the saturated traction is prescribed
+  through the multiplier of the tangential rows and the interface slip in
+  the stick regime is identical to the `FrictionForce` one. The contact is checked when it is enforced
+  by Lagrange multipliers and when it is enforced by elimination, for
+  which the two estimates of the normal contact multipliers selected by
+  the `MultiplierEstimate` method parameter of the `Elimination` strategy
+  converge to the same interface slip. The recovered Lagrange multipliers
+  are the positive contact pressures. The parallel variant
+  `RigidBodyFrictionTestP` runs the cases enforced by elimination, where
+  the per-node comparison is skipped.
 
 Heat transfer
 =============

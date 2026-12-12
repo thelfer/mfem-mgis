@@ -1,0 +1,272 @@
+/*!
+ * \file   tests/RigidBodyFrictionModelTest.cxx
+ * \brief  Test of the FrictionModel parameter of the
+ * RigidBodyUnilateralContact constraint: the value of the parameter is a
+ * dictionary with a single key, the name of the friction model, associated
+ * with a dictionary of the parameters of the model, as extracted by
+ * extractFactoryArgument. The only valid key is currently Coulomb and its
+ * dictionary accepts the required FrictionCoefficient key, associated with a
+ * strictly positive value, the optional Method key, selecting the friction
+ * resolution method among FrictionForce, FixedMultiplier and Regularized, and
+ * the Regularization key, associated with a strictly positive value, which is
+ * the regularization parameter of the Regularized method and is required for
+ * it. The Regularized method is implemented for the contact constraints
+ * enforced by Lagrange multipliers and by elimination, and the FrictionForce
+ * method is implemented for both strategies, see RigidBodyFrictionTest and
+ * RigidBodyFrictionForceTest; the FixedMultiplier resolution method is still
+ * rejected by the enforcement machinery with a meaningful error message, see
+ * issue #547.
+ * \author Thomas Helfer
+ * \date   12/12/2026
+ */
+
+#include <memory>
+#include <string>
+#include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/Profiler.hxx"
+#include "MFEMMGIS/Parameters.hxx"
+#include "MFEMMGIS/Material.hxx"
+#include "MFEMMGIS/RigidBodyUnilateralContact.hxx"
+#include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
+#include "UnitTestingUtilities.hxx"
+
+namespace {
+
+  constexpr const auto g0 = mfem_mgis::real(0.01);
+  constexpr const auto v = mfem_mgis::real(0.03);
+
+}  // end of anonymous namespace
+
+int main(int argc, char** argv) {
+  auto ctx = mgis::Context{};
+  auto or_die = ctx.getFatalFailureHandler();
+  constexpr const auto dim = mfem_mgis::size_type{2};
+  auto parameters = mfem_mgis::unit_tests::TestParameters{};
+  // options treatment
+  mfem_mgis::initialize(argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  auto success = true;
+  auto problem =
+      mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+          ctx,
+          mfem_mgis::Parameters{
+              {"MeshFileName", parameters.mesh_file},
+              {"FiniteElementFamily", "H1"},
+              {"FiniteElementOrder", parameters.order},
+              {"UnknownsSize", dim},
+              {"NumberOfUniformRefinements", 0},  // faster for testing
+              {"Hypothesis", "PlaneStrain"},
+              {"NonLinearSolver",
+               mfem_mgis::Parameters{
+                   {parameters.nonlinear_solver, mfem_mgis::Parameters{}}}},
+              {"Parallel", bool(parameters.parallel)}}) |
+      or_die;
+  const auto& fed = problem.getFiniteElementDiscretization();
+
+  // helper: build the constraint and check the friction model, coefficient
+  // and resolution method
+  auto check = [&](const mfem_mgis::Parameters& params, bool should_succeed,
+                   const std::string& expected_model,
+                   mfem_mgis::real expected_coefficient,
+                   const std::string& expected_method) {
+    auto contact =
+        mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(ctx, fed,
+                                                                      params);
+    if (!should_succeed) {
+      if (contact) {
+        mfem_mgis::getErrorStream()
+            << "the FrictionModel parameter should be rejected\n"
+            << ctx.getErrorMessage() << "\n";
+        success = false;
+      }
+      return;
+    }
+    if (!contact) {
+      mfem_mgis::getErrorStream()
+          << "the FrictionModel parameter should be accepted\n"
+          << ctx.getErrorMessage() << "\n";
+      success = false;
+      return;
+    }
+    if (contact->getFrictionModel() != expected_model ||
+        contact->getFrictionCoefficient() != expected_coefficient) {
+      mfem_mgis::getErrorStream()
+          << "invalid friction model: got '" << contact->getFrictionModel()
+          << "' and " << contact->getFrictionCoefficient() << ", expected '"
+          << expected_model << "' and " << expected_coefficient << "\n";
+      success = false;
+    }
+    if (contact->getFrictionMethod() != expected_method) {
+      mfem_mgis::getErrorStream()
+          << "invalid friction method: got '" << contact->getFrictionMethod()
+          << "', expected '" << expected_method << "'\n";
+      success = false;
+    }
+  };
+
+  // the contact is frictionless when the parameter is absent
+  check({{"Boundaries", mfem_mgis::list{4}}}, true, std::string{}, 0.0,
+        "FrictionForce");
+  // the Coulomb friction model is accepted
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"FrictionCoefficient", 0.7}}}}}},
+        true, "Coulomb", 0.7, "FrictionForce");
+  // the friction resolution method is selected by the Method parameter
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "FrictionForce"},
+                                          {"FrictionCoefficient", 0.7}}}}}},
+        true, "Coulomb", 0.7, "FrictionForce");
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "FixedMultiplier"},
+                                          {"FrictionCoefficient", 0.7}}}}}},
+        true, "Coulomb", 0.7, "FixedMultiplier");
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "Regularized"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"Regularization", 1e-3}}}}}},
+        true, "Coulomb", 0.7, "Regularized");
+  // the invalid forms
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Viscous", mfem_mgis::dict{{"FrictionCoefficient", 0.7}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel", mfem_mgis::dict{{"Coulomb", mfem_mgis::dict{}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{{"Coulomb", mfem_mgis::dict{{"Coefficient", 0.7}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"FrictionCoefficient", 0.7},
+                                          {"Other", 1.0}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"FrictionCoefficient", -0.5}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"FrictionCoefficient", 0.0}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"FrictionCoefficient", "x"}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel", mfem_mgis::dict{{"Coulomb", 0.7}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel", mfem_mgis::dict{{"Coulomb", 0.7}}},
+         {"Extra", 1.0}},
+        false, std::string{}, 0.0, std::string{});
+  // an invalid Method value is rejected
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "InvalidMethod"},
+                                          {"FrictionCoefficient", 0.7}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  // a non-string Method value is rejected
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", 1.0},
+                                          {"FrictionCoefficient", 0.7}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  // the Regularized method requires the Regularization parameter
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "Regularized"},
+                                          {"FrictionCoefficient", 0.7}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  // a non-positive Regularization value is rejected
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "Regularized"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"Regularization", -1.0}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  // a non-real Regularization value is rejected
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "Regularized"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"Regularization", "x"}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  if (!success) {
+    mfem_mgis::getErrorStream() << "test failed\n";
+    mfem_mgis::finalize();
+    return 1;
+  }
+  // the FixedMultiplier friction resolution method is supported only by
+  // the LagrangeMultipliers strategy: the enforcement machinery rejects a
+  // contact involving it with another strategy
+  {
+    auto contact =
+        mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
+            ctx, fed,
+            mfem_mgis::Parameters{
+                {"Boundaries", mfem_mgis::list{4}},
+                {"FrictionModel",
+                 mfem_mgis::dict{
+                     {"Coulomb",
+                      mfem_mgis::dict{{"Method", "FixedMultiplier"},
+                                      {"FrictionCoefficient", 0.7}}}}}}) |
+        or_die;
+    contact->defineRigidBodyOuterSurface(
+        [g0, v](const mfem_mgis::real, const mfem_mgis::real y,
+                const mfem_mgis::real t) noexcept {
+          return 1.0 + g0 - v * t - y;
+        },
+        [](const mfem_mgis::real, const mfem_mgis::real,
+           const mfem_mgis::real) noexcept { return 0.0; },
+        [](const mfem_mgis::real, const mfem_mgis::real,
+           const mfem_mgis::real) noexcept { return -1.0; });
+    problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
+    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
+                                           parameters);
+    problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                      {"RelativeTolerance", 1e-10},
+                                      {"AbsoluteTolerance", 1e-14},
+                                      {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+    auto r = problem.solve(ctx, 0.0, 0.1);
+    if (r) {
+      mfem_mgis::getErrorStream()
+          << "the resolution should fail: the FixedMultiplier method is "
+          << "supported only by the LagrangeMultipliers strategy\n";
+      success = false;
+    } else if (ctx.getErrorMessage().find(
+                   "supported only by the LagrangeMultipliers strategy") ==
+               std::string::npos) {
+      mfem_mgis::getErrorStream()
+          << "invalid error message: " << ctx.getErrorMessage() << "\n";
+      success = false;
+    }
+  }
+  if (!success) {
+    mfem_mgis::getErrorStream() << "test failed\n";
+    mfem_mgis::finalize();
+    return 1;
+  }
+  mfem_mgis::finalize();
+  return 0;
+}  // end of main

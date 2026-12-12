@@ -203,18 +203,32 @@ namespace mfem_mgis {
      */
     [[nodiscard]] mfem::SparseMatrix* reducedJacobian(
         const mfem::SparseMatrix& J) const noexcept;
+    /*!
+     * \brief add the reduced jacobian `T^T J T` of sequential computations to
+     * the reduced jacobian owned by the enforcement
+     * \param[in] J: jacobian to be added, sparse matrix
+     * \note this method is used to account for contributions which are not
+     * part of the problem jacobian, e.g. the consistent tangent of a friction
+     * law, without duplicating the problem jacobian. It shall be called right
+     * after `reducedJacobian`, which resets the storage it modifies.
+     */
+    void addToReducedJacobian(const mfem::SparseMatrix& J) const noexcept;
 #ifdef MFEM_USE_MPI
     /*!
      * \brief compute the reduced jacobian `P^T J P` of parallel computations,
      * the zero rows associated with the slaved degrees of freedom being
      * replaced by identity rows
      * \param[in] J: jacobian of the problem, hypre parallel matrix
+     * \param[in] J_extra: optional jacobian to be added to `J` before the
+     * reduction, e.g. the consistent tangent of a friction law which is not
+     * part of the problem jacobian, local sparse matrix, finalized
      * \return the reduced jacobian, owned by the enforcement
      * \note the reduced jacobian depends on the current estimate of the
      * unknowns and is computed again at each call
      */
     [[nodiscard]] mfem::HypreParMatrix* reducedJacobianParallel(
-        const mfem::HypreParMatrix& J) const noexcept;
+        const mfem::HypreParMatrix& J,
+        mfem::SparseMatrix* J_extra = nullptr) const noexcept;
     /*!
      * \brief build the processor-local projection operator associated with
      * the elimination
@@ -235,12 +249,19 @@ namespace mfem_mgis {
      * \param[in] u: current estimate of the unknowns
      * \param[out] A: coupled operator `[[reduced + B^T B, B^T], [B, 0]]`
      * \param[out] b: right-hand side `[-r_p; d~ - B u_p]`
+     * \param[in] prescribed_rows: optional rows of the multiplier matrix
+     * whose multiplier is prescribed, as indices into the rows
+     * \param[in] prescribed_targets: optional prescribed multipliers, stored
+     * scattered by row index, conjugate to the prescribed rows
      */
-    void assembleCoupledSystem(const mfem::SparseMatrix& reduced,
-                               const mfem::Vector& r_p,
-                               const mfem::Vector& u,
-                               mfem::SparseMatrix& A,
-                               mfem::Vector& b) const noexcept;
+    void assembleCoupledSystem(
+        const mfem::SparseMatrix& reduced,
+        const mfem::Vector& r_p,
+        const mfem::Vector& u,
+        mfem::SparseMatrix& A,
+        mfem::Vector& b,
+        const mfem::Array<int>* prescribed_rows = nullptr,
+        const mfem::Vector* prescribed_targets = nullptr) const noexcept;
     //! \brief destructor
     ~ConstraintEnforcement();
 

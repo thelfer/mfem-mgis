@@ -32,6 +32,7 @@ list(APPEND MFEMMGIS_SOURCES
   UniformDirichletBoundaryCondition.cxx
   AbstractConstraint.cxx
   ConstraintBase.cxx
+  ContactConstraintBase.cxx
   ImposedNormalDisplacementConstraint.cxx
   UniformNormalDisplacementConstraint.cxx
   FractureSurfaceConstraint.cxx
