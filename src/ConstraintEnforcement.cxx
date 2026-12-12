@@ -34,19 +34,19 @@ namespace mfem_mgis {
           "ConstraintEnforcement::build: no multi-point constraint "
           "has been added to the problem");
     }
-    // the friction law is implemented only for the Regularized and
-    // FrictionForce methods of the contact constraints, see issue #547
+    // the FixedMultiplier friction resolution method prescribes the
+    // multipliers of the coupled system, hence it is supported only by the
+    // LagrangeMultipliers strategy, see issue #547
     for (const auto& c : constraints) {
       if (const auto* contact =
               dynamic_cast<const ContactConstraintBase*>(c.get())) {
-        if (contact->hasFriction()) {
-          const auto& method = contact->getFrictionMethod();
-          if (method != "Regularized" && method != "FrictionForce") {
-            return error(
-                "ConstraintEnforcement::build: the friction "
-                "resolution method '" +
-                method + "' is not implemented yet, see issue #547");
-          }
+        if (contact->hasFriction() &&
+            contact->getFrictionMethod() == "FixedMultiplier" &&
+            c->getStrategy() != Strategy::LagrangeMultipliers) {
+          return error(
+              "ConstraintEnforcement::build: the FixedMultiplier friction "
+              "resolution method is supported only by the "
+              "LagrangeMultipliers strategy, see issue #547");
         }
       }
     }
@@ -566,7 +566,20 @@ namespace mfem_mgis {
       const mfem::Vector& r_p,
       const mfem::Vector& u,
       mfem::SparseMatrix& A,
-      mfem::Vector& b) const noexcept {
+      mfem::Vector& b,
+      const mfem::Array<int>* prescribed_rows,
+      const mfem::Vector* prescribed_targets) const noexcept {
+    auto is_prescribed = [prescribed_rows](int row) noexcept {
+      if (prescribed_rows == nullptr) {
+        return false;
+      }
+      for (int i = 0; i != prescribed_rows->Size(); ++i) {
+        if ((*prescribed_rows)[i] == row) {
+          return true;
+        }
+      }
+      return false;
+    };
     const auto R = this->multiplier_matrix.Height();
     const auto Np = r_p.Size();
     A = mfem::SparseMatrix{Np + R, Np + R};
@@ -578,6 +591,14 @@ namespace mfem_mgis {
     }
     // (1, 1) block: += B^T B, (1, 2) block: B^T and (2, 1) block: B
     for (int row = 0; row != R; ++row) {
+      if (is_prescribed(row)) {
+        // the multiplier of the row is prescribed: its equality row is
+        // replaced by a Dirichlet row on the multiplier increment, and the
+        // row no longer couples the displacement increment to the
+        // equilibrium
+        A.Add(Np + row, Np + row, 1.0);
+        continue;
+      }
       const auto row_size = this->lifted_multiplier_matrix->RowSize(row);
       for (int j = 0; j != row_size; ++j) {
         const auto col = this->lifted_multiplier_matrix->GetRowColumns(row)[j];
@@ -602,6 +623,12 @@ namespace mfem_mgis {
     }
     this->lifted_multiplier_matrix->Mult(u_p, this->work_rows);
     for (int row = 0; row != R; ++row) {
+      if (is_prescribed(row)) {
+        // the multiplier increment brings the multiplier to its prescribed
+        // value
+        b[Np + row] = (*prescribed_targets)[row] - this->multipliers[row];
+        continue;
+      }
       b[Np + row] = this->lifted_multiplier_rhs[row] - this->work_rows[row];
     }
   }  // end of assembleCoupledSystem

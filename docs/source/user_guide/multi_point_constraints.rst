@@ -477,10 +477,15 @@ The ``FrictionForce`` method is implemented as well: the stick is
 enforced by tangential rows locking the tangential displacement of the
 contacted nodes and the slip is released with the saturated friction
 force applied as a lagged nodal force, see the theory manual. The
-``FixedMultiplier`` method is not implemented yet: a contact involving it
-is rejected by the enforcement machinery with a meaningful error message,
-so that it cannot be solved silently as a frictionless one, see issue
-#547.
+``FixedMultiplier`` method is implemented for the contact constraints
+enforced by the ``LagrangeMultipliers`` strategy: in the slip regime the
+saturated friction traction is prescribed through the multiplier of the
+tangential rows, which enters the equilibrium through the term
+:math:`M^T \lambda` of the coupled system, see the theory manual. A
+contact involving this method and enforced by the ``Elimination``
+strategy is rejected by the enforcement machinery with a meaningful
+error message, so that it cannot be solved silently as a frictionless
+one, see issue #547.
 
 For each node :math:`i` of the contacted boundary, with
 :math:`\vec{n}_i` the outward unit normal of the elastic boundary and

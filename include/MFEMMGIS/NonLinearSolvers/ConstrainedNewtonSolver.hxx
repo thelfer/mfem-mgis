@@ -218,13 +218,6 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool hasFrictionContacts() const noexcept;
     /*!
-     * \brief return true if at least one contact constraint involves
-     * friction with the FrictionForce resolution method
-     * \note the friction state of these contacts must be updated after each
-     * internal solve, see updateFrictionStates
-     */
-    [[nodiscard]] bool hasFrictionForceContacts() const noexcept;
-    /*!
      * \brief update the friction state of the contact constraints involving
      * friction with the FrictionForce resolution method
      * \param[in] u: solution provided by the last internal solve
@@ -253,6 +246,14 @@ namespace mfem_mgis {
         int row_offset,
         int multiplier_row_offset,
         mfem::Vector& multipliers) const noexcept;
+    //! \brief rows of the multiplier matrix whose multiplier is prescribed
+    //! by the FixedMultiplier friction resolution method, and their
+    //! prescribed values
+    mutable mfem::Array<int> prescribed_multiplier_rows;
+    mutable mfem::Vector prescribed_multiplier_targets;
+    //! \brief one boolean per row of the multiplier matrix: 1 if the
+    //! multiplier of the row is prescribed
+    mutable std::vector<char> prescribed_multiplier_mask;
     /*!
      * \brief recover the Lagrange multipliers associated with the rows of all
      * the constraints from a residual

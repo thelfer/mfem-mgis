@@ -178,6 +178,23 @@ namespace mfem_mgis {
                              const mfem::Vector& multipliers,
                              bool& changed,
                              bool& moved) noexcept override;
+    bool getPrescribedMultipliers(Context& ctx,
+                                  mfem::Array<int>& rows,
+                                  mfem::Vector& targets) noexcept override;
+    /*!
+     * rief indices of the exposed rows constraining the normal
+     * displacement, ordered as the candidate rows, or -1 for the candidate
+     * rows which are not exposed
+     *
+ote the tangential rows locking the tangential displacement of the
+     * sticking nodes of the FrictionForce method, and the tangential rows of
+     * the FixedMultiplier method, are exposed in addition to the normal
+     * rows, see getFrictionMethod
+     */
+    [[nodiscard]] const std::vector<int>& getExposedNormalRows()
+        const noexcept {
+      return this->exposed_normal_rows;
+    }
     /*!
      * \brief returns true if the contact involves friction
      * \see getFrictionModel and getFrictionCoefficient
@@ -240,6 +257,14 @@ namespace mfem_mgis {
      * nodes
      */
     void buildCandidateRows();
+    /*!
+     * \brief return true if the tangential rows locking the tangential
+     * displacement of the candidate row are exposed: for the FrictionForce
+     * method they are exposed while the node sticks, and for the
+     * FixedMultiplier method they are exposed for every non shared active
+     * node, the multiplier of the slipping nodes being prescribed
+     */
+    [[nodiscard]] bool exposesTangentialRows(int r) const noexcept;
     /*!
      * \brief compute the shared state of each candidate row: a contacted
      * node is shared when it belongs to a boundary element whose attribute
@@ -331,6 +356,11 @@ namespace mfem_mgis {
     //! candidate row, one component per tangent: the tangential displacement
     //! of the contacted node when it entered the stick state
     std::vector<std::vector<real>> row_stick_locks;
+    //! \brief prescribed multiplier of each tangential row of each candidate
+    //! row, one component per tangent: the saturated friction traction
+    //! conjugate to the tangential rows of the slipping nodes of the
+    //! FixedMultiplier friction resolution method
+    std::vector<std::vector<real>> row_friction_targets;
     //! \brief saturated friction force applied to the slipping nodes, lagged
     //! across the internal solves: it is the friction coefficient times the
     //! normal force supported by the node, applied along the slip direction

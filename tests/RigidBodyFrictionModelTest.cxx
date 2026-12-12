@@ -216,8 +216,9 @@ int main(int argc, char** argv) {
     mfem_mgis::finalize();
     return 1;
   }
-  // the FixedMultiplier friction resolution method is not implemented yet:
-  // the enforcement machinery rejects a contact involving it
+  // the FixedMultiplier friction resolution method is supported only by
+  // the LagrangeMultipliers strategy: the enforcement machinery rejects a
+  // contact involving it with another strategy
   {
     auto contact =
         mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
@@ -250,10 +251,11 @@ int main(int argc, char** argv) {
     auto r = problem.solve(ctx, 0.0, 0.1);
     if (r) {
       mfem_mgis::getErrorStream()
-          << "the resolution should fail: the FixedMultiplier method is not "
-          << "implemented yet\n";
+          << "the resolution should fail: the FixedMultiplier method is "
+          << "supported only by the LagrangeMultipliers strategy\n";
       success = false;
-    } else if (ctx.getErrorMessage().find("not implemented yet") ==
+    } else if (ctx.getErrorMessage().find(
+                   "supported only by the LagrangeMultipliers strategy") ==
                std::string::npos) {
       mfem_mgis::getErrorStream()
           << "invalid error message: " << ctx.getErrorMessage() << "\n";

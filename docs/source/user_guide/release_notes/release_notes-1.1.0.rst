@@ -170,8 +170,12 @@ Highlights
   as well: the stick is enforced by tangential rows locking the tangential
   displacement of the contacted nodes and the slip is released with the
   saturated friction force applied as a lagged nodal force (see Issue
-  547). The remaining resolution methods are still rejected by the
-  enforcement machinery with a meaningful error message.
+  547). The ``FixedMultiplier`` resolution method is implemented for the
+  constraints enforced by Lagrange multipliers: in the slip regime the
+  saturated friction traction is prescribed through the multiplier of the
+  tangential rows, which enters the equilibrium through the term
+  :math:`M^T \lambda` (see Issue 547). It is rejected for the constraints
+  enforced by elimination.
 
 Known incompatibilites
 ======================

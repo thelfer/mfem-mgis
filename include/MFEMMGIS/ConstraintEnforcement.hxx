@@ -249,12 +249,19 @@ namespace mfem_mgis {
      * \param[in] u: current estimate of the unknowns
      * \param[out] A: coupled operator `[[reduced + B^T B, B^T], [B, 0]]`
      * \param[out] b: right-hand side `[-r_p; d~ - B u_p]`
+     * \param[in] prescribed_rows: optional rows of the multiplier matrix
+     * whose multiplier is prescribed, as indices into the rows
+     * \param[in] prescribed_targets: optional prescribed multipliers, stored
+     * scattered by row index, conjugate to the prescribed rows
      */
-    void assembleCoupledSystem(const mfem::SparseMatrix& reduced,
-                               const mfem::Vector& r_p,
-                               const mfem::Vector& u,
-                               mfem::SparseMatrix& A,
-                               mfem::Vector& b) const noexcept;
+    void assembleCoupledSystem(
+        const mfem::SparseMatrix& reduced,
+        const mfem::Vector& r_p,
+        const mfem::Vector& u,
+        mfem::SparseMatrix& A,
+        mfem::Vector& b,
+        const mfem::Array<int>* prescribed_rows = nullptr,
+        const mfem::Vector* prescribed_targets = nullptr) const noexcept;
     //! \brief destructor
     ~ConstraintEnforcement();
 

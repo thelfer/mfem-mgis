@@ -184,6 +184,10 @@ namespace mfem_mgis {
       auto violation = real{};
       auto d_max = real{};
       for (int row = 0; row != M.Height(); ++row) {
+        if (row < this->prescribed_multiplier_mask.size() &&
+            this->prescribed_multiplier_mask[row]) {
+          continue;
+        }
         violation = std::max(violation,
                              std::abs(this->work_multiplier_rows[row] -
                                       this->enforcement.multiplier_rhs[row]));
@@ -279,7 +283,7 @@ namespace mfem_mgis {
       // that the active-set loop iterates until the friction state stabilizes
       auto friction_changed = false;
       auto friction_moved = false;
-      if (this->hasFrictionForceContacts()) {
+      if (this->hasFrictionContacts()) {
         std::ignore =
             this->updateFrictionStates(x, friction_changed, friction_moved);
       }
@@ -405,18 +409,6 @@ namespace mfem_mgis {
     }
   }  // end of fillConstraintFrictionMultipliers
 
-  bool ConstrainedNewtonSolver::hasFrictionForceContacts() const noexcept {
-    for (const auto& c : this->problem_ptr->getConstraints()) {
-      if (const auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
-        if (contact->hasFriction() &&
-            contact->getFrictionMethod() == "FrictionForce") {
-          return true;
-        }
-      }
-    }
-    return false;
-  }  // end of hasFrictionForceContacts
-
   bool ConstrainedNewtonSolver::updateFrictionStates(
       const mfem::Vector& u, bool& changed, bool& moved) const noexcept {
     // the error messages require an execution context; this method may be
@@ -427,6 +419,13 @@ namespace mfem_mgis {
                     : *(fallback_ctx = std::make_unique<Context>());
     changed = false;
     moved = false;
+    // the prescribed multipliers are collected at each call: the rows and
+    // the mask are built from the same collection, hence consistent
+    prescribed_multiplier_rows.DeleteAll();
+    // the prescribed values are stored scattered by row index, as they are
+    // read by row index when the coupled system is assembled
+    prescribed_multiplier_targets.SetSize(this->enforcement.multipliers.Size());
+    prescribed_multiplier_targets = 0.0;
     // row offset of each constraint in the layout of the multiplier estimate
     // and row offset in the multiplier matrix of the constraints enforced by
     // Lagrange multipliers
@@ -436,7 +435,8 @@ namespace mfem_mgis {
       const auto n_rows = c->getConstraintMatrix().Height();
       if (auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
         if (contact->hasFriction() &&
-            contact->getFrictionMethod() == "FrictionForce") {
+            (contact->getFrictionMethod() == "FrictionForce" ||
+             contact->getFrictionMethod() == "FixedMultiplier")) {
           auto multipliers = mfem::Vector{};
           this->fillConstraintFrictionMultipliers(
               *c, row_offset, multiplier_row_offset, multipliers);
@@ -448,11 +448,35 @@ namespace mfem_mgis {
           }
           changed |= c_changed;
           moved |= c_moved;
+          if (contact->getFrictionMethod() == "FixedMultiplier") {
+            // the multipliers prescribed by the slipping nodes replace their
+            // equality rows in the coupled system
+            auto rows = mfem::Array<int>{};
+            auto targets = mfem::Vector{};
+            if (!contact->getPrescribedMultipliers(ctx, rows, targets)) {
+              return false;
+            }
+            for (int i = 0; i != rows.Size(); ++i) {
+              const auto global_row = multiplier_row_offset + rows[i];
+              prescribed_multiplier_rows.Append(global_row);
+              if (global_row >= 0 &&
+                  global_row < prescribed_multiplier_targets.Size()) {
+                prescribed_multiplier_targets[global_row] = targets[i];
+              }
+            }
+          }
         }
       }
       row_offset += n_rows;
       if (c->getStrategy() == Strategy::LagrangeMultipliers) {
         multiplier_row_offset += n_rows;
+      }
+    }
+    prescribed_multiplier_mask.assign(this->enforcement.multipliers.Size(), 0);
+    for (int i = 0; i != prescribed_multiplier_rows.Size(); ++i) {
+      const auto row = prescribed_multiplier_rows[i];
+      if (row >= 0 && row < prescribed_multiplier_mask.size()) {
+        prescribed_multiplier_mask[row] = 1;
       }
     }
     return true;
@@ -614,9 +638,14 @@ namespace mfem_mgis {
     if (M.Height() != 0) {
       M.Mult(u, this->work_multiplier_rows);
       for (int row = 0; row != M.Height(); ++row) {
-        const auto v = this->enforcement.multipliers[row] +
-                       (this->work_multiplier_rows[row] -
-                        this->enforcement.multiplier_rhs[row]);
+        // the equality of the rows whose multiplier is prescribed is not
+        // enforced, hence their violation does not contribute
+        const auto violation = row < this->prescribed_multiplier_mask.size() &&
+                                       this->prescribed_multiplier_mask[row]
+                                   ? real{0.0}
+                                   : (this->work_multiplier_rows[row] -
+                                      this->enforcement.multiplier_rhs[row]);
+        const auto v = this->enforcement.multipliers[row] + violation;
         if (v == 0.0) {
           continue;
         }
@@ -749,9 +778,10 @@ namespace mfem_mgis {
                     "ConstrainedNewtonSolver::computeNewtonCorrection: the "
                     "reduced jacobian must be a sparse matrix");
         this->coupled_operator = std::make_unique<mfem::SparseMatrix>();
-        this->enforcement.assembleCoupledSystem(*J_red, this->work_primary, u,
-                                                *this->coupled_operator,
-                                                this->coupled_rhs);
+        this->enforcement.assembleCoupledSystem(
+            *J_red, this->work_primary, u, *this->coupled_operator,
+            this->coupled_rhs, &this->prescribed_multiplier_rows,
+            &this->prescribed_multiplier_targets);
         ls.SetOperator(*this->coupled_operator);
         this->coupled_solution.SetSize(this->work_primary.Size() + R);
         ls.Mult(this->coupled_rhs, this->coupled_solution);

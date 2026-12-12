@@ -18,7 +18,10 @@
  * locked tangentially, as the tangential degree of freedom of such a node
  * is prescribed by another constraint, and the prescribed tangential
  * displacement keeps the lagged saturated friction force of these nodes
- * in equilibrium.
+ * in equilibrium. The FixedMultiplier method is checked as well: in the
+ * slip regime the saturated traction is prescribed through the multiplier
+ * of the tangential rows, which enters the equilibrium through the term
+ * M^T lambda of the coupled system.
  *
  * The problem is a unit square of linear elastic material (lambda = mu = 1)
  * resting on a rigid foundation and sheared by an imposed tangential
@@ -370,9 +373,17 @@ namespace {
           << " instead of at least " << n_active << "\n";
       return std::nullopt;
     }
-    results.lambda_min = lambda[lambda.Size() - 1];
-    results.lambda_max = lambda[lambda.Size() - 1];
-    for (int k = lambda.Size() - n_active; k != lambda.Size(); ++k) {
+    // pressure range over the normal rows only: the tangential rows carry
+    // the friction traction, whose sign follows the slip
+    const auto& normal_rows = contact_ptr->getExposedNormalRows();
+    const auto base = lambda.Size() - n_active;
+    results.lambda_min = lambda[base];
+    results.lambda_max = lambda[base];
+    for (std::size_t r = 0; r != normal_rows.size(); ++r) {
+      if (normal_rows[r] < 0) {
+        continue;
+      }
+      const auto k = base + normal_rows[r];
       results.lambda_min = std::min(results.lambda_min, lambda[k]);
       results.lambda_max = std::max(results.lambda_max, lambda[k]);
     }
@@ -817,6 +828,121 @@ int main(int argc, char** argv) {
       if (slope < slip_slope_min || slope > slip_slope_max) {
         mfem_mgis::getErrorStream()
             << "FrictionForce: the friction force should saturate at the "
+            << "Coulomb bound: the slip increment to drive increment ratio = "
+            << slope << " instead of ~1\n";
+        success = false;
+      }
+    }
+  }
+  // sequential-only: constraints enforced by Lagrange
+  // multipliers are sequential-only
+  if (sequential) {
+    // FixedMultiplier regime: the stick is enforced by the tangential rows
+    // locking the tangential displacement, as for the FrictionForce method,
+    // and the slip prescribes the saturated traction through the multiplier
+    // of the tangential rows, which is added to the equilibrium through the
+    // term M^T lambda of the coupled system
+    auto fm_stick_1 =
+        run_case(ctx, parameters, delta_stick_force, mu_f_1,
+                 "LagrangeMultipliers", std::string{}, "FixedMultiplier", true);
+    auto fm_stick_2 =
+        run_case(ctx, parameters, delta_stick_force, mu_f_2,
+                 "LagrangeMultipliers", std::string{}, "FixedMultiplier", true);
+    if (!fm_stick_1 || !fm_stick_2) {
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "FixedMultiplier, mu_f = " << mu_f_1
+          << ": slip = " << fm_stick_1->slip_max << ", pressure range: ["
+          << fm_stick_1->lambda_min << ", " << fm_stick_1->lambda_max
+          << "], active rows: " << fm_stick_1->n_active
+          << " (candidates: " << fm_stick_1->n_candidates << ")\n";
+      mfem_mgis::getOutputStream()
+          << "FixedMultiplier, mu_f = " << mu_f_2
+          << ": slip = " << fm_stick_2->slip_max << ", pressure range: ["
+          << fm_stick_2->lambda_min << ", " << fm_stick_2->lambda_max
+          << "], active rows: " << fm_stick_2->n_active
+          << " (candidates: " << fm_stick_2->n_candidates << ")\n";
+      for (const auto& [name, r] :
+           {std::pair{"FixedMultiplier, mu_f = 0.5", *fm_stick_1},
+            std::pair{"FixedMultiplier, mu_f = 0.25", *fm_stick_2}}) {
+        success = check_contact_diagnostics(r, name) && success;
+      }
+      // the tangential rows lock the tangential displacement independently
+      // of the friction coefficient: the interface slip is identical
+      const auto tie_diff =
+          std::abs(fm_stick_1->slip_max - fm_stick_2->slip_max);
+      const auto tie_ref = std::max(fm_stick_1->slip_max, fm_stick_2->slip_max);
+      if (tie_diff > tie_slip_tolerance * tie_ref) {
+        mfem_mgis::getErrorStream()
+            << "FixedMultiplier: the tangential rows should lock the "
+            << "tangential displacement independently of the friction "
+            << "coefficient: slip = " << fm_stick_1->slip_max
+            << " (mu_f = 0.5) vs " << fm_stick_2->slip_max
+            << " (mu_f = 0.25)\n";
+        success = false;
+      }
+      // stick: the friction must reduce the interface slip drastically with
+      // respect to the frictionless resolution
+      if (frictionless) {
+        for (const auto& r : {*fm_stick_1, *fm_stick_2}) {
+          if (r.slip_max > slip_reduction_max * frictionless->slip_max) {
+            mfem_mgis::getErrorStream()
+                << "FixedMultiplier: the friction should reduce the "
+                << "interface slip: slip = " << r.slip_max << " vs "
+                << frictionless->slip_max << " (frictionless)\n";
+            success = false;
+          }
+        }
+      }
+    }
+    auto fm_slip_1 =
+        run_case(ctx, parameters, delta_slip_1, mu_f_1, "LagrangeMultipliers",
+                 std::string{}, "FixedMultiplier", true);
+    auto fm_slip_2 =
+        run_case(ctx, parameters, delta_slip_2, mu_f_1, "LagrangeMultipliers",
+                 std::string{}, "FixedMultiplier", true);
+    if (!fm_slip_1 || !fm_slip_2) {
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "FixedMultiplier, slip regime, delta = " << delta_slip_1
+          << ": slip = " << fm_slip_1->slip_max << ", pressure range: ["
+          << fm_slip_1->lambda_min << ", " << fm_slip_1->lambda_max
+          << "], active rows: " << fm_slip_1->n_active
+          << " (candidates: " << fm_slip_1->n_candidates << ")\n";
+      mfem_mgis::getOutputStream()
+          << "FixedMultiplier, slip regime, delta = " << delta_slip_2
+          << ": slip = " << fm_slip_2->slip_max << ", pressure range: ["
+          << fm_slip_2->lambda_min << ", " << fm_slip_2->lambda_max
+          << "], active rows: " << fm_slip_2->n_active
+          << " (candidates: " << fm_slip_2->n_candidates << ")\n";
+      success = check_contact_diagnostics(*fm_slip_1,
+                                          "FixedMultiplier, slip regime, "
+                                          "delta = 0.05") &&
+                success;
+      success = check_contact_diagnostics(*fm_slip_2,
+                                          "FixedMultiplier, slip regime, "
+                                          "delta = 0.1") &&
+                success;
+      // the block slides in the direction of the drive and lags behind it
+      for (const auto& [delta, r] : {std::pair{delta_slip_1, *fm_slip_1},
+                                     std::pair{delta_slip_2, *fm_slip_2}}) {
+        if (!(r.slip_max > 0.0) || r.slip_max >= delta) {
+          mfem_mgis::getErrorStream()
+              << "FixedMultiplier: the block should slide in the direction "
+              << "of the drive and lag behind it: slip = " << r.slip_max
+              << " for delta = " << delta << "\n";
+          success = false;
+        }
+      }
+      // saturation signature: the friction force being saturated at the
+      // Coulomb bound, any increment of the drive is converted into slip
+      const auto slope = (fm_slip_2->slip_max - fm_slip_1->slip_max) /
+                         (delta_slip_2 - delta_slip_1);
+      if (slope < slip_slope_min || slope > slip_slope_max) {
+        mfem_mgis::getErrorStream()
+            << "FixedMultiplier: the friction force should saturate at the "
             << "Coulomb bound: the slip increment to drive increment ratio = "
             << slope << " instead of ~1\n";
         success = false;

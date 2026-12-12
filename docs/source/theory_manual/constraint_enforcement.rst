@@ -512,12 +512,25 @@ tangential displacement of the contacted nodes when they enter the active
 set, independently of the friction coefficient, and in the slip regime
 the slip increment to drive increment ratio is one.
 
-The ``FixedMultiplier`` friction resolution method is not implemented
-yet: the enforcement machinery rejects it with a meaningful error
-message, so that a friction contact cannot be solved silently as a
-frictionless one, see issue #547. The exact solution of the Coulomb
-friction complementarity problem by a semismooth Newton method is tracked
-by issue #549.
+The ``FixedMultiplier`` method is implemented for the contact constraints
+enforced by Lagrange multipliers, which are the only ones supporting it:
+the stick is enforced by the tangential rows, as for the FrictionForce
+method, and in the slip regime the equality prescribed by the tangential
+rows is replaced by a Dirichlet condition on their multiplier, fixed to
+the saturated friction traction, lagged across the internal solves as
+for the FrictionForce method. The saturated traction then enters the
+equilibrium through the term :math:`M^T \lambda` of the coupled system,
+instead of being applied as an external nodal force. The stick to slip
+transition and the lagged multiplier are refreshed, and converged to a
+fixed point, by the same mechanism as the FrictionForce method. The
+implementation is checked by ``RigidBodyFrictionTest``: the interface
+slip in the stick regime is identical to the FrictionForce one, and the
+slip increment to drive increment ratio in the slip regime is one. The
+enforcement machinery rejects the FixedMultiplier method for the contact
+constraints enforced by elimination, with a meaningful error message,
+see issue #547. The exact solution of the Coulomb friction
+complementarity problem by a semismooth Newton method is tracked by
+issue #549.
 
 Unilateral constraints and the prediction
 -----------------------------------------
