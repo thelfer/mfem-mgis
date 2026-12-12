@@ -459,15 +459,18 @@ parameter of the ``Regularized`` method, for which it is required. Any
 other form is rejected when the constraint is created.
 
 The ``Regularized`` method is implemented for the contact constraints
-enforced by the ``LagrangeMultipliers`` strategy: the friction force
+enforced by the ``LagrangeMultipliers`` strategy and by the
+``Elimination`` strategy, in sequential computations: the friction force
 opposes the slip of the contacted nodes with respect to the contact
 normal and saturates at the Coulomb bound given by the friction
-coefficient times the normal contact multiplier, the smoothness of the
-regularized law allowing the Newton iteration to differentiate the
-friction law directly, see the theory manual. The other friction
-resolution methods and the contact constraints enforced by the
-``Elimination`` strategy are not implemented yet: a contact involving
-friction which cannot be enforced is rejected by the enforcement
+coefficient times the normal force supported by the node, the smoothness
+of the regularized law allowing the Newton iteration to differentiate
+the friction law directly. For the contact constraints enforced by the
+``Elimination`` strategy, the normal force is estimated from the
+multipliers recovered from the residual, see the ``MultiplierEstimate``
+method parameter of the ``Elimination`` strategy and the theory manual.
+The other friction resolution methods are not implemented yet: a contact
+involving friction which cannot be enforced is rejected by the enforcement
 machinery with a meaningful error message, so that it cannot be solved
 silently as a frictionless one, see issue #547.
 

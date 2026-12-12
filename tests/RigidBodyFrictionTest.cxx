@@ -44,6 +44,13 @@
  *   correctly. In the slip regime the friction force saturates at the Coulomb
  *   bound and this ratio would vanish, so this check also witnesses that the
  *   contact sticks.
+ * - for the contact constraints enforced by elimination, the same stick
+ *   behaviour is obtained with both estimates of the normal contact
+ *   multipliers selected by the MultiplierEstimate parameter: Lagged, where
+ *   the multipliers recovered from the previous internal solve are used, and
+ *   NewtonStep, where they are recovered from the residual at each Newton
+ *   step. Both estimates converge to the same fixed point, hence to the
+ *   same interface slip.
  *
  * \note A comparison with an analytical displacement field is not possible:
  * the uniform shear stress which would transmit the tangential drive to the
@@ -164,13 +171,19 @@ namespace {
    * \param[in] delta: tangential drive imposed on the right boundary
    * \param[in] mu_f: friction coefficient; no friction is prescribed when
    * empty
+   * \param[in] strategy: enforcement strategy of the multi-point constraints
+   * \param[in] estimate: estimate of the normal contact multipliers read by
+   * the MultiplierEstimate parameter of the elimination strategy; ignored
+   * when the strategy is not Elimination
    * \return the diagnostics of the resolution, empty on failure
    */
   std::optional<CaseResults> run_case(
       mgis::Context& ctx,
       const mfem_mgis::unit_tests::TestParameters& parameters,
       const mfem_mgis::real delta,
-      const std::optional<mfem_mgis::real> mu_f) {
+      const std::optional<mfem_mgis::real> mu_f,
+      const std::string& strategy = "LagrangeMultipliers",
+      const std::string& estimate = std::string{}) {
     auto or_die = ctx.getFatalFailureHandler();
     // building the non linear problem
     auto problem =
@@ -198,7 +211,7 @@ namespace {
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{
             {"Boundaries", mfem_mgis::list{4}},
-            {"Strategy", "LagrangeMultipliers"},
+            {"Strategy", strategy},
             {"NormalDisplacement",
              [](const mfem_mgis::real t) noexcept { return -g0 * t; }}}) |
         or_die;
@@ -207,7 +220,7 @@ namespace {
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}},
-                              {"Strategy", "LagrangeMultipliers"},
+                              {"Strategy", strategy},
                               {"NormalDisplacement",
                                [delta](const mfem_mgis::real t) noexcept {
                                  return delta * t;
@@ -218,8 +231,15 @@ namespace {
     //   a flat foundation rising with the speed v_f. The derivatives of f are
     //   df_dx = 0 and df_dy = -1
     mfem_mgis::Parameters contact_parameters{
-        {"Boundaries", mfem_mgis::list{2}},
-        {"Strategy", "LagrangeMultipliers"}};
+        {"Boundaries", mfem_mgis::list{2}}};
+    if (strategy == "LagrangeMultipliers" || estimate.empty()) {
+      contact_parameters.replaceOrInsert("Strategy", strategy);
+    } else {
+      contact_parameters.replaceOrInsert(
+          "Strategy",
+          mfem_mgis::dict{{"Elimination",
+                           mfem_mgis::dict{{"MultiplierEstimate", estimate}}}});
+    }
     if (mu_f) {
       contact_parameters.replaceOrInsert(
           "FrictionModel",
@@ -425,6 +445,79 @@ int main(int argc, char** argv) {
     } else {
       mfem_mgis::getErrorStream()
           << "the interface slip vanishes, the ratio cannot be checked\n";
+      success = false;
+    }
+  }
+  // elimination regime: the friction bound of the contact constraints
+  // enforced by elimination is estimated from the multipliers recovered from
+  // the residual: with the Lagged estimate, the multipliers recovered from
+  // the previous internal solve are used and the active-set loop iterates
+  // while they move; with the NewtonStep estimate, they are recovered at
+  // each Newton step. Both estimates converge to the same fixed point, hence
+  // the same interface slip, which is checked against a frictionless
+  // reference resolution
+  const auto estimate_lagged =
+      std::string(mfem_mgis::multiplier_estimate_lagged);
+  const auto estimate_newton_step =
+      std::string(mfem_mgis::multiplier_estimate_newton_step);
+  auto elim_frictionless =
+      run_case(ctx, parameters, delta_stick, std::nullopt, "Elimination");
+  auto elim_lagged = run_case(ctx, parameters, delta_stick, mu_f_1,
+                              "Elimination", estimate_lagged);
+  auto elim_newton_step = run_case(ctx, parameters, delta_stick, mu_f_1,
+                                   "Elimination", estimate_newton_step);
+  if (!elim_frictionless || !elim_lagged || !elim_newton_step) {
+    success = false;
+  } else {
+    mfem_mgis::getOutputStream()
+        << "Elimination, frictionless: slip = " << elim_frictionless->slip_max
+        << ", pressure range: [" << elim_frictionless->lambda_min << ", "
+        << elim_frictionless->lambda_max
+        << "], active rows: " << elim_frictionless->n_active
+        << " (candidates: " << elim_frictionless->n_candidates << ")\n";
+    mfem_mgis::getOutputStream()
+        << "Elimination, Lagged: slip = " << elim_lagged->slip_max
+        << ", pressure range: [" << elim_lagged->lambda_min << ", "
+        << elim_lagged->lambda_max
+        << "], active rows: " << elim_lagged->n_active
+        << " (candidates: " << elim_lagged->n_candidates << ")\n";
+    mfem_mgis::getOutputStream()
+        << "Elimination, NewtonStep: slip = " << elim_newton_step->slip_max
+        << ", pressure range: [" << elim_newton_step->lambda_min << ", "
+        << elim_newton_step->lambda_max
+        << "], active rows: " << elim_newton_step->n_active
+        << " (candidates: " << elim_newton_step->n_candidates << ")\n";
+    success = check_contact_diagnostics(*elim_frictionless,
+                                        "Elimination, frictionless") &&
+              success;
+    success = check_contact_diagnostics(*elim_lagged, "Elimination, Lagged") &&
+              success;
+    success = check_contact_diagnostics(*elim_newton_step,
+                                        "Elimination, NewtonStep") &&
+              success;
+    // stick: the friction must reduce the interface slip drastically with
+    // respect to the frictionless resolution
+    for (const auto& r : {*elim_lagged, *elim_newton_step}) {
+      if (r.slip_max > slip_reduction_max * elim_frictionless->slip_max) {
+        mfem_mgis::getErrorStream()
+            << "Elimination: the friction should reduce the interface slip: "
+            << "slip = " << r.slip_max << " vs " << elim_frictionless->slip_max
+            << " (frictionless)\n";
+        success = false;
+      }
+    }
+    // both estimates converge to the same fixed point, hence to the same
+    // interface slip
+    const auto slip_diff =
+        std::abs(elim_lagged->slip_max - elim_newton_step->slip_max);
+    const auto slip_max =
+        std::max(elim_lagged->slip_max, elim_newton_step->slip_max);
+    if (slip_diff > 0.5 * slip_max) {
+      mfem_mgis::getErrorStream()
+          << "Elimination: the two estimates of the normal contact "
+          << "multipliers should converge to the same interface slip: "
+          << elim_lagged->slip_max << " (Lagged) vs "
+          << elim_newton_step->slip_max << " (NewtonStep)\n";
       success = false;
     }
   }

@@ -6,6 +6,7 @@
  */
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <memory>
 #include <string>
@@ -127,6 +128,10 @@ namespace mfem_mgis {
         this->method_linear_solver = std::move(handler);
       }
     }
+    // the layout of the constraint rows may have changed: invalidate the
+    // estimate of the multipliers, which feeds the friction bound of the
+    // contact constraints enforced by elimination
+    this->multiplier_estimate.SetSize(0);
     this->constraint_data_is_built = true;
     return true;
   }  // end of buildConstraintData
@@ -227,6 +232,12 @@ namespace mfem_mgis {
       }
       return;
     }
+    // when the Lagged estimate is selected for at least one contact
+    // constraint enforced by elimination, the estimate of the multipliers is
+    // refreshed after each internal solve and the loop iterates while it
+    // moves, so that the friction bound converges to a fixed point
+    const auto uses_lagged_estimate =
+        this->usesMultiplierEstimate(multiplier_estimate_lagged);
     auto is_active_set_stable = false;
     for (auto outer_iteration = 0;
          !is_active_set_stable &&
@@ -245,6 +256,15 @@ namespace mfem_mgis {
         this->final_iter = 0;
         this->final_norm = std::numeric_limits<real>::max();
       }
+      // refreshing the estimate of the multipliers when the Lagged estimate
+      // is selected: the estimate is recovered from the solution provided by
+      // this internal solve and feeds the friction bound of the next internal
+      // solve. The constraint data is not rebuilt when only the estimate
+      // moved, so that the estimate is preserved
+      auto estimate_moved = false;
+      if (uses_lagged_estimate) {
+        estimate_moved = this->updateMultiplierEstimate();
+      }
       // updating the active sets of the unilateral constraints
       auto changed = false;
       for (const auto& c : constraints) {
@@ -257,16 +277,17 @@ namespace mfem_mgis {
         // the stability of the active-set iteration must be the same on all
         // the processes, else the non linear solves would not be synchronized
         changed = isTrueOnAnyProcess(this->comm, changed);
+        estimate_moved = isTrueOnAnyProcess(this->comm, estimate_moved);
       }
 #endif /* MFEM_USE_MPI */
-      if (!changed) {
+      if (!changed && !estimate_moved) {
         is_active_set_stable = true;
         break;
       }
       if (outer_iteration + 1 == maximum_active_set_iterations) {
         break;
       }
-      if (!this->buildConstraintData()) {
+      if (changed && !this->buildConstraintData()) {
         this->converged = false;
         this->final_iter = 0;
         this->final_norm = std::numeric_limits<real>::max();
@@ -276,7 +297,8 @@ namespace mfem_mgis {
     if (!is_active_set_stable) {
       std::ignore = ctx.registerErrorMessage(
           "ConstrainedNewtonSolver::Mult: the active sets of the unilateral "
-          "constraints did not stabilize");
+          "constraints or the estimate of the Lagrange multipliers did not "
+          "stabilize");
       this->converged = false;
       this->final_iter = 0;
       this->final_norm = std::numeric_limits<real>::max();
@@ -294,30 +316,51 @@ namespace mfem_mgis {
                     ? *(this->ctx_ptr)
                     : *(fallback_ctx = std::make_unique<Context>());
     const auto& constraints = this->problem_ptr->getConstraints();
-    // the rows of the constraints enforced by Lagrange multipliers are
-    // stacked in the multiplier matrix, in the order in which the constraints
-    // were added to the problem
+    // row offset of each constraint in the layout of the multiplier estimate
+    // and row offset in the multiplier matrix of the constraints enforced by
+    // Lagrange multipliers, whose rows are stacked in the order in which the
+    // constraints were added to the problem
+    auto row_offset = 0;
     auto multiplier_row_offset = 0;
     for (const auto& c : constraints) {
-      if (c->getStrategy() != Strategy::LagrangeMultipliers) {
-        continue;
-      }
       const auto n_rows = c->getConstraintMatrix().Height();
       if (auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
         if (contact->hasFriction()) {
-          // the normal contact multipliers, which set the Coulomb bound of
-          // the friction force, are the multipliers stored in the
-          // enforcement: they are conjugate to the rows of the multiplier
-          // matrix, which are the contact rows equilibrated by their norm,
-          // hence they are equal to the normal forces supported by the
-          // contacted nodes. The contact pressures recovered by
-          // ConstrainedNewtonSolver::getLagrangeMultipliers are obtained by
-          // dividing these multipliers by the row norms, see
-          // ConstraintEnforcement::multiplier_row_scales
           auto normal_multipliers = mfem::Vector(n_rows);
-          for (int j = 0; j != n_rows; ++j) {
-            normal_multipliers[j] =
-                this->enforcement.multipliers[multiplier_row_offset + j];
+          if (c->getStrategy() == Strategy::LagrangeMultipliers) {
+            // the normal contact multipliers, which set the Coulomb bound of
+            // the friction force, are the multipliers stored in the
+            // enforcement: they are conjugate to the rows of the multiplier
+            // matrix, which are the contact rows equilibrated by their norm,
+            // hence they are equal to the normal forces supported by the
+            // contacted nodes. The contact pressures recovered by
+            // ConstrainedNewtonSolver::getLagrangeMultipliers are obtained by
+            // dividing these multipliers by the row norms, see
+            // ConstraintEnforcement::multiplier_row_scales
+            for (int j = 0; j != n_rows; ++j) {
+              normal_multipliers[j] =
+                  this->enforcement.multipliers[multiplier_row_offset + j];
+            }
+          } else {
+            // the multipliers recovered for the constraints enforced by
+            // elimination are conjugate to the exposed rows, hence the normal
+            // forces supported by the contacted nodes are obtained by
+            // multiplying them by the norms of the exposed rows. The estimate
+            // may be unavailable, e.g. right after the constraint data has
+            // been rebuilt: the friction bound is then zero
+            const auto& B = c->getConstraintMatrix();
+            for (int j = 0; j != n_rows; ++j) {
+              auto row_norm = real{0.0};
+              for (int k = 0; k != B.RowSize(j); ++k) {
+                const auto v = B.GetRowEntries(j)[k];
+                row_norm += v * v;
+              }
+              row_norm = std::sqrt(row_norm);
+              normal_multipliers[j] =
+                  row_offset + j < this->multiplier_estimate.Size()
+                      ? this->multiplier_estimate[row_offset + j] * row_norm
+                      : real{0.0};
+            }
           }
           if (!contact->addFrictionContribution(ctx, u, normal_multipliers,
                                                 residual, jacobian)) {
@@ -325,14 +368,134 @@ namespace mfem_mgis {
           }
         }
       }
-      multiplier_row_offset += n_rows;
+      row_offset += n_rows;
+      if (c->getStrategy() == Strategy::LagrangeMultipliers) {
+        multiplier_row_offset += n_rows;
+      }
     }
     return true;
   }  // end of addFrictionContributions
 
+  bool ConstrainedNewtonSolver::usesMultiplierEstimate(
+      const std::string& estimate) const noexcept {
+    // the value of the MultiplierEstimate parameter is validated by the
+    // strategy parameter parsing, but reading it through the accessor requires
+    // an execution context; this method may be called without one, so a
+    // fallback context is created when needed
+    auto fallback_ctx = std::unique_ptr<Context>{};
+    auto& ctx = this->ctx_ptr != nullptr
+                    ? *(this->ctx_ptr)
+                    : *(fallback_ctx = std::make_unique<Context>());
+    for (const auto& c : this->problem_ptr->getConstraints()) {
+      if (c->getStrategy() != Strategy::Elimination) {
+        continue;
+      }
+      if (const auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
+        if (contact->hasFriction() &&
+            getMethodMultiplierEstimate(ctx, *c) == estimate) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }  // end of usesMultiplierEstimate
+
+  void ConstrainedNewtonSolver::backComputeMultipliers(
+      const mfem::Vector& residual, mfem::Vector& lambda) const noexcept {
+    const auto& constraints = this->problem_ptr->getConstraints();
+    // global row offset of each constraint
+    auto off = 0;
+    std::vector<int> offsets(constraints.size());
+    for (std::size_t k = 0; k != constraints.size(); ++k) {
+      offsets[k] = off;
+      off += constraints[k]->getConstraintMatrix().Height();
+    }
+    lambda.SetSize(off);
+    lambda = 0.0;
+    // constraints enforced by elimination: the multipliers are recovered from
+    // the components of the residual associated with the slaved degrees of
+    // freedom of each block. At the solution of the constrained problem, the
+    // residual belongs to the range of `C^T`, i.e. `r = -C^T lambda`, hence,
+    // block per block, `lambda_k = -B_s^{-T} r_s`; at any other estimate of
+    // the solution, this recovery is an estimate of the multipliers
+    for (std::size_t k = 0; k != this->enforcement.blocks.size(); ++k) {
+      const auto& block = this->enforcement.blocks[k];
+      const auto& eliminator = this->enforcement.eliminators[k];
+      // index of the constraint owning the block
+      std::size_t ci = 0;
+      for (; ci != this->enforcement.constraints_order.size(); ++ci) {
+        if (this->enforcement.constraints_order[ci] == block.constraint) {
+          break;
+        }
+      }
+      const auto n_rows_k = block.last_row - block.first_row;
+      auto subrhs = mfem::Vector(n_rows_k);
+      for (int r = 0; r != n_rows_k; ++r) {
+        subrhs[r] = residual[eliminator->SecondaryDofs()[r]];
+      }
+      auto sublambda = mfem::Vector(n_rows_k);
+      eliminator->LagrangeSecondaryTranspose(subrhs, sublambda);
+      for (int r = 0; r != n_rows_k; ++r) {
+        lambda[offsets[ci] + block.first_row + r] = -sublambda[r];
+      }
+    }
+    // constraints enforced by Lagrange multipliers: the multipliers are the
+    // unknowns of the coupled system, they are returned as stored in the
+    // enforcement
+    {
+      auto moff = 0;
+      for (std::size_t ci = 0; ci != constraints.size(); ++ci) {
+        if (constraints[ci]->getStrategy() != Strategy::LagrangeMultipliers) {
+          continue;
+        }
+        const auto h = constraints[ci]->getConstraintMatrix().Height();
+        for (int r = 0; r != h; ++r) {
+          // the multipliers are conjugate to the equilibrated rows: divide
+          // them by the stored norms so that they keep their physical units
+          lambda[offsets[ci] + r] =
+              this->enforcement.multipliers[moff + r] /
+              this->enforcement.multiplier_row_scales[moff + r];
+        }
+        moff += h;
+      }
+    }
+  }  // end of backComputeMultipliers
+
+  bool ConstrainedNewtonSolver::updateMultiplierEstimate() const noexcept {
+    // relative tolerance on the variation of the estimate: the active-set
+    // loop iterates while the estimate moves, so that the friction bound
+    // converges to a fixed point
+    constexpr const auto moved_tolerance = real{1e-6};
+    auto residual = mfem::Vector(this->Height());
+    this->oper->Mult(this->last_solution, residual);
+    auto new_estimate = mfem::Vector{};
+    backComputeMultipliers(residual, new_estimate);
+    auto moved = true;
+    if (new_estimate.Size() == this->multiplier_estimate.Size()) {
+      auto max_diff = real{};
+      auto max_abs = real{1.0};
+      for (int r = 0; r != new_estimate.Size(); ++r) {
+        max_diff = std::max(
+            max_diff, std::abs(new_estimate[r] - this->multiplier_estimate[r]));
+        max_abs = std::max(max_abs, std::abs(new_estimate[r]));
+      }
+      moved = max_diff > moved_tolerance * max_abs;
+    }
+    this->multiplier_estimate = std::move(new_estimate);
+    return moved;
+  }  // end of updateMultiplierEstimate
+
   void ConstrainedNewtonSolver::computeResidual(mfem::Vector& r,
                                                 const mfem::Vector& u) const {
     NonLinearSolverBase::computeResidual(r, u);
+    // refreshing the estimate of the multipliers when the NewtonStep estimate
+    // is selected: the residual computed above is the raw residual of the
+    // problem, i.e. the residual from which the multipliers are recovered by
+    // getLagrangeMultipliers, hence the friction bound of the contact
+    // constraints enforced by elimination is refreshed at each Newton step
+    if (this->usesMultiplierEstimate(multiplier_estimate_newton_step)) {
+      backComputeMultipliers(r, this->multiplier_estimate);
+    }
     // adding the friction contributions of the contact constraints involving
     // friction: the friction force is an external force acting on the
     // constrained system, hence it is added before the projection onto the
@@ -503,65 +666,11 @@ namespace mfem_mgis {
           "ConstrainedNewtonSolver::getLagrangeMultipliers: no solution has "
           "been computed yet");
     }
-    const auto& constraints = this->problem_ptr->getConstraints();
-    // global row offset of each constraint
-    auto off = 0;
-    std::vector<int> offsets(constraints.size());
-    for (std::size_t k = 0; k != constraints.size(); ++k) {
-      offsets[k] = off;
-      off += constraints[k]->getConstraintMatrix().Height();
-    }
-    lambda.SetSize(off);
-    lambda = 0.0;
-    // constraints enforced by elimination: the multipliers are recovered from
-    // the solution provided by the last call to `Mult`. At the solution, the
-    // residual belongs to the range of `C^T`, i.e. `r = -C^T lambda`, hence,
-    // block per block, `lambda_k = -B_s^{-T} r_s`, where `r_s` are the
-    // components of the residual associated with the slaved degrees of
-    // freedom of the block
+    // the multipliers are recovered from the solution provided by the last
+    // call to `Mult`, see backComputeMultipliers
     auto residual = mfem::Vector(this->Height());
     this->oper->Mult(this->last_solution, residual);
-    for (std::size_t k = 0; k != this->enforcement.blocks.size(); ++k) {
-      const auto& block = this->enforcement.blocks[k];
-      const auto& eliminator = this->enforcement.eliminators[k];
-      // index of the constraint owning the block
-      std::size_t ci = 0;
-      for (; ci != this->enforcement.constraints_order.size(); ++ci) {
-        if (this->enforcement.constraints_order[ci] == block.constraint) {
-          break;
-        }
-      }
-      const auto n_rows_k = block.last_row - block.first_row;
-      auto subrhs = mfem::Vector(n_rows_k);
-      for (int r = 0; r != n_rows_k; ++r) {
-        subrhs[r] = residual[eliminator->SecondaryDofs()[r]];
-      }
-      auto sublambda = mfem::Vector(n_rows_k);
-      eliminator->LagrangeSecondaryTranspose(subrhs, sublambda);
-      for (int r = 0; r != n_rows_k; ++r) {
-        lambda[offsets[ci] + block.first_row + r] = -sublambda[r];
-      }
-    }
-    // constraints enforced by Lagrange multipliers: the multipliers are the
-    // unknowns of the coupled system, they are returned as stored in the
-    // enforcement
-    {
-      auto moff = 0;
-      for (std::size_t ci = 0; ci != constraints.size(); ++ci) {
-        if (constraints[ci]->getStrategy() != Strategy::LagrangeMultipliers) {
-          continue;
-        }
-        const auto h = constraints[ci]->getConstraintMatrix().Height();
-        for (int r = 0; r != h; ++r) {
-          // the multipliers are conjugate to the equilibrated rows: divide
-          // them by the stored norms so that they keep their physical units
-          lambda[offsets[ci] + r] =
-              this->enforcement.multipliers[moff + r] /
-              this->enforcement.multiplier_row_scales[moff + r];
-        }
-        moff += h;
-      }
-    }
+    backComputeMultipliers(residual, lambda);
     return true;
   }  // end of getLagrangeMultipliers
 

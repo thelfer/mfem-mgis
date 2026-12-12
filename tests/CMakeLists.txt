@@ -1186,13 +1186,18 @@ if(MFEM_MGIS_HAVE_TFEL)
 
   # RigidBodyFrictionTest executable: checks the regularized Coulomb friction
   # of the RigidBodyUnilateralContact constraint, enforced by Lagrange
-  # multipliers: a block resting on a rising rigid foundation is sheared by
-  # the imposed tangential displacement of the right boundary. In the stick
-  # regime the interface slip is proportional to the regularization parameter
-  # and inversely proportional to the friction coefficient, which is checked
-  # against a frictionless reference resolution. Only sequential computations
-  # are supported, as constraints enforced by Lagrange multipliers are
-  # sequential-only.
+  # multipliers or by elimination: a block resting on a rising rigid
+  # foundation is sheared by the imposed tangential displacement of the right
+  # boundary. In the stick regime the interface slip is proportional to the
+  # regularization parameter and inversely proportional to the friction
+  # coefficient, which is checked against a frictionless reference resolution;
+  # for the constraints enforced by elimination, the same stick behaviour is
+  # checked for both estimates of the normal contact multipliers selected by
+  # the MultiplierEstimate parameter. In the slip regime the friction force
+  # saturates at the Coulomb bound. Only sequential computations are
+  # supported: constraints enforced by Lagrange multipliers are sequential-
+  # only, and the friction of the constraints enforced by elimination is not
+  # supported in parallel computations yet, see issue #547.
   add_test_executable(RigidBodyFrictionTest)
   set(RigidBodyFrictionTestParameters
       "--mesh"

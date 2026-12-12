@@ -192,12 +192,15 @@ namespace mfem_mgis {
      * \param[out] jacobian: jacobian, to which the consistent friction
      * tangent is added
      * \return true on success
-     * \note only the contact constraints enforced by Lagrange multipliers are
-     * handled: the normal contact multipliers, which set the friction bound,
-     * are the multipliers of the coupled system, stored in
-     * `ConstraintEnforcement::multipliers`. The friction contributions of the
-     * constraints enforced by elimination require an estimate of the normal
-     * multipliers and are not implemented yet, see issue #547.
+     * \note the normal contact multipliers, which set the friction bound, are
+     * the normal forces supported by the contacted nodes. For the contact
+     * constraints enforced by Lagrange multipliers, they are the multipliers
+     * of the coupled system, stored in `ConstraintEnforcement::multipliers`.
+     * For the contact constraints enforced by elimination, they are read from
+     * the estimate of the multipliers maintained by `updateMultiplierEstimate`
+     * and refreshed by `computeResidual` or lagged across the internal solves,
+     * see `MultiplierEstimate`. A contact constraint enforced by elimination
+     * for which no estimate is available yet sees a zero friction bound.
      * \note the friction law is added by the constraint itself, see
      * `ContactConstraintBase::addFrictionContribution`. A failure is registered
      * in the execution context and propagated by the non linear solver
@@ -207,6 +210,50 @@ namespace mfem_mgis {
         const mfem::Vector& u,
         mfem::Vector& residual,
         mfem::SparseMatrix& jacobian) const noexcept;
+    /*!
+     * \brief recover the Lagrange multipliers associated with the rows of all
+     * the constraints from a residual
+     * \param[in] residual: residual of the problem at the current estimate of
+     * the unknowns
+     * \param[out] lambda: the multipliers, ordered as the rows of the
+     * constraints, i.e. as in `getLagrangeMultipliers`
+     * \note the multipliers of the constraints enforced by elimination are
+     * recovered from the components of the residual associated with the
+     * slaved degrees of freedom of each block, `lambda_k = -B_s^{-T} r_s`.
+     * This recovery is exact at the solution of the constrained problem,
+     * where the residual belongs to the range of `C^T`, and is an estimate
+     * of the multipliers at any other estimate of the solution. The
+     * multipliers of the constraints enforced by Lagrange multipliers are
+     * the multipliers stored in the enforcement, divided by the row norms.
+     */
+    void backComputeMultipliers(const mfem::Vector& residual,
+                                mfem::Vector& lambda) const noexcept;
+    /*!
+     * \brief update the estimate of the Lagrange multipliers from the
+     * solution provided by the last internal solve
+     * \return true if the estimate moved, i.e. if its size changed or if the
+     * maximum absolute variation is greater than the moved tolerance times
+     * the maximum of one and of the maximum absolute value of the new
+     * estimate
+     * \note this method is called after each internal solve of the active-set
+     * loop when the friction bound of the contact constraints enforced by
+     * elimination is estimated by lagging the multipliers, see
+     * `multiplier_estimate`. The estimate is invalidated when the constraint
+     * data is rebuilt, since the layout of the rows may have changed.
+     */
+    [[nodiscard]] bool updateMultiplierEstimate() const noexcept;
+    /*!
+     * \brief return true if at least one contact constraint involving
+     * friction and enforced by elimination selects the given estimate of
+     * the normal contact multipliers
+     * \param[in] estimate: name of the estimate, i.e. the value of the
+     * MultiplierEstimate method parameter of the elimination strategy
+     * \note the estimate is a method parameter read from each constraint;
+     * the shared estimate maintained by this solver is refreshed according
+     * to the selection of the contact constraints enforced by elimination
+     */
+    [[nodiscard]] bool usesMultiplierEstimate(
+        const std::string& estimate) const noexcept;
     /*!
      * \brief build the data required to enforce the constraints
      * \return true on success
@@ -282,6 +329,14 @@ namespace mfem_mgis {
     //! \brief work residual, sized as the true vsize, discarded in
     //! `getJacobian`, where only the friction tangent is needed
     mutable mfem::Vector work_friction_residual;
+    //! \brief estimate of the Lagrange multipliers associated with the rows
+    //! of all the constraints, ordered as in `getLagrangeMultipliers`. It
+    //! feeds the friction bound of the contact constraints enforced by
+    //! elimination and is refreshed at each Newton step when the
+    //! `NewtonStep` estimate is selected, or lagged across the internal
+    //! solves when the `Lagged` estimate is selected. It is invalidated
+    //! when the constraint data is rebuilt.
+    mutable mfem::Vector multiplier_estimate;
     /*!
      * \brief linear solver selected by the LinearSolver method parameter of
      * the constraints, overriding the linear solver of the problem for the

@@ -35,7 +35,7 @@ namespace mfem_mgis {
           "has been added to the problem");
     }
     // the friction law is implemented only for the Regularized method of the
-    // LagrangeMultipliers strategy, see issue #547
+    // contact constraints, in sequential computations, see issue #547
     for (const auto& c : constraints) {
       if (const auto* contact =
               dynamic_cast<const ContactConstraintBase*>(c.get())) {
@@ -47,11 +47,10 @@ namespace mfem_mgis {
                 contact->getFrictionMethod() +
                 "' is not implemented yet, see issue #547");
           }
-          if (c->getStrategy() != Strategy::LagrangeMultipliers) {
+          if (par && c->getStrategy() != Strategy::LagrangeMultipliers) {
             return error(
-                "ConstraintEnforcement::build: the Regularized friction "
-                "method is supported only by the LagrangeMultipliers "
-                "strategy for the moment, see issue #547");
+                "ConstraintEnforcement::build: friction is supported only "
+                "in sequential computations for the moment, see issue #547");
           }
         }
       }

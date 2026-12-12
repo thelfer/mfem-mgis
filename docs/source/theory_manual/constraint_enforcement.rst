@@ -429,12 +429,13 @@ strictly positive value, which is the regularization parameter of the
 ``Regularized`` method and is required for it.
 
 The ``Regularized`` method is implemented for the contact constraints
-enforced by Lagrange multipliers. For each exposed contact row, the slip
+enforced by Lagrange multipliers and by elimination, in sequential
+computations. For each exposed contact row, the slip
 :math:`\mathbf{s}` is the tangential component of the displacement of the
 contacted node with respect to the contact normal :math:`\mathbf{n}_r`,
 which is frozen at its initial evaluation, hence corresponds to a small
 sliding linearization. With :math:`\mu` the friction coefficient,
-:math:`\lambda_N` the normal contact multiplier supported by the node and
+:math:`\lambda_N` the normal force supported by the node and
 :math:`\varepsilon` the regularization parameter, the friction force
 opposes the slip and saturates at the Coulomb bound :math:`\mu
 \lambda_N`:
@@ -453,25 +454,45 @@ the limit :math:`\varepsilon \to 0`; the slip being smooth in the
 displacement, the friction law is differentiated by the Newton iteration
 directly: the friction force and its consistent tangent are added to the
 residual and to the jacobian of the :cxx:`ConstrainedNewtonSolver` by
-the :cxx:`ContactConstraintBase::addFrictionContribution` hook, the
-normal contact multipliers being the multipliers of the coupled KKT
-system. The implementation is checked by ``RigidBodyFrictionTest``: in
+the :cxx:`ContactConstraintBase::addFrictionContribution` hook. The
+implementation is checked by ``RigidBodyFrictionTest``: in
 the stick regime the interface slip is proportional to the regularization
 parameter and inversely proportional to the friction coefficient, and in
 the slip regime the friction force saturates at the Coulomb bound, any
 increment of the drive being converted into slip.
 
+The normal force :math:`\lambda_N` setting the Coulomb bound must be
+known during the resolution. For the contact constraints enforced by
+Lagrange multipliers, it is an unknown of the coupled KKT system and is
+available at each Newton iteration. For the contact constraints enforced
+by elimination, it is only recovered after the resolution, hence an
+estimate must be used, selected by the ``MultiplierEstimate`` method
+parameter of the elimination strategy:
+
+- ``Lagged`` (the default): the multipliers recovered from the previous
+  internal solve are used. The estimate is refreshed after each internal
+  solve of the active-set loop and the loop iterates while the estimate
+  moves, so that the friction bound converges to a fixed point;
+- ``NewtonStep``: the multipliers are recovered from the residual at each
+  Newton step, which makes the bound fresher at the price of an extra
+  recovery per Newton iteration.
+
+The recovery itself is the one used by
+:cxx:`ConstrainedNewtonSolver::getLagrangeMultipliers`: at the solution
+of the constrained problem the residual belongs to the range of
+:math:`C^T`, hence, block per block,
+:math:`\lambda_k = -B_s^{-T} r_s`; at any other estimate of the solution
+this is an estimate of the multipliers. Both estimates converge to the
+same fixed point, which is checked by ``RigidBodyFrictionTest``.
+
 The other friction resolution methods, ``FrictionForce`` and
-``FixedMultiplier``, and the contact constraints enforced by elimination
-are not implemented yet: the enforcement machinery rejects them with a
-meaningful error message, so that a friction contact cannot be solved
-silently as a frictionless one, see issue #547. For the constraints
-enforced by elimination, the normal contact multipliers are only
-recovered after the resolution, hence the friction bound would have to
-be lagged across the outer iterations or recovered from the residual at
-each Newton step. The exact solution of the Coulomb friction
-complementarity problem by a semismooth Newton method is tracked by
-issue #549.
+``FixedMultiplier``, are not implemented yet: the enforcement machinery
+rejects them with a meaningful error message, so that a friction contact
+cannot be solved silently as a frictionless one, see issue #547. The
+friction of the contact constraints enforced by elimination is not
+supported in parallel computations yet. The exact solution of the Coulomb
+friction complementarity problem by a semismooth Newton method is tracked
+by issue #549.
 
 Unilateral constraints and the prediction
 -----------------------------------------
