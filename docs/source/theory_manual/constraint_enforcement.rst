@@ -592,10 +592,35 @@ linearized friction law solved simultaneously with the displacements and
 the multipliers, was investigated and exhibits a branch chatter: the
 Newton iteration converges and then becomes unstable, the residual
 growing geometrically, because the branch switches are not stabilized.
-The stabilization of the semismooth Newton iteration, e.g. by a line
-search on a merit function or by a continuation of the smoothing,
-together with this extension of the coupled system, is the remaining
-work of issue #549.
+Three stabilization strategies were then investigated, and each of them
+exposed a more precise obstruction:
+
+- evaluating the branch of the generalized Jacobian at every Newton
+  iteration produces a limit cycle of the residual: the branch switches
+  are consistent with the iterate but not with the linearized system
+  built at the previous iterate;
+- freezing the branch and the sign of the normal map argument for the
+  whole Newton solve makes each internal solve a linear problem solved
+  at the first iteration, but the branch and the sign must then be
+  refreshed by the active set loop, which iterates until they stabilize:
+  the iteration becomes unstable when the normal multiplier crosses
+  zero, because the friction disk then inverts and the friction law
+  amplifies the perturbation instead of damping it;
+- with the branch frozen, the linear solve of the internal iteration
+  fails in the slip regime: the friction law equation of a slipping row
+  is an equation of the tangential and normal multiplier increments
+  only, with no displacement increment, and the coupled system becomes
+  nearly singular along the tangential motion of the contacting body:
+  the residual remains tiny while the correction grows geometrically,
+  which no residual based line search can detect.
+
+The exact resolution of the Coulomb law therefore requires a row
+structure of the coupled system that is different from the replacement
+of the tangential equality rows, e.g. the elimination of the tangential
+multipliers from the equilibrium instead of their replacement, or a
+linear complementarity solver for the contact patch. This, together
+with the stabilization of the branch selection, is the remaining work
+of issue #549.
 
 Unilateral constraints and the prediction
 -----------------------------------------
