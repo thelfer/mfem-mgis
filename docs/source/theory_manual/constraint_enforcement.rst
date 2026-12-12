@@ -662,14 +662,21 @@ estimate, as for all the friction resolution methods enforced by
 elimination, hence the Coulomb bound is estimated across the internal
 solves. The ``Prescribed`` route prescribes the multipliers of the
 coupled system and is therefore supported by the ``LagrangeMultipliers``
-strategy only. The extension to three dimensional meshes, which
-requires a three dimensional test scenario with boundary attributes, and
-the re-stick of the slipping nodes, which requires a demand-based
-criterion detecting that the tangential reaction would remain below the
-Coulomb bound, are the remaining work of issue #549. The friction
-direction following the slip increment, under-relaxed to prevent the
-chatter of the active-set iteration, resolves the kinetic push of the
-accumulated slip direction under reversal and unloading.
+strategy only. The re-stick of the slipping nodes is evaluated at the
+time step boundary only: at the first friction state update of a time
+step, the slipping nodes have their tangential rows exposed again,
+locked at their current tangential displacement, and the next internal
+solve computes their tangential reaction, which the stick to slip bound
+test arbitrates: a node whose reaction exceeds the Coulomb bound slips
+again and ratchets for the rest of the time step. Evaluating the re-stick
+within the active-set iteration of a single time step makes the bound
+test and the re-stick criterion disagree on the same nodes and oscillate,
+hence the boundary evaluation. The extension to three dimensional meshes,
+which requires a three dimensional test scenario with boundary attributes,
+is the remaining work of issue #549. The friction direction following the
+slip increment, under-relaxed to prevent the chatter of the active-set
+iteration, resolves the kinetic push of the accumulated slip direction
+under reversal and unloading.
 
 Unilateral constraints and the prediction
 -----------------------------------------

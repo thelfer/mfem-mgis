@@ -286,9 +286,11 @@ namespace mfem_mgis {
       if (this->hasFrictionContacts()) {
         // b is the predictor state at the beginning of the time step: it is
         // the reference state of the slip increments which set the friction
-        // directions
-        std::ignore =
-            this->updateFrictionStates(b, x, friction_changed, friction_moved);
+        // directions. The first friction state update of the time step, i.e.
+        // the first active-set iteration, is the time step boundary at which
+        // the re-stick of the slipping nodes is evaluated
+        std::ignore = this->updateFrictionStates(
+            b, x, outer_iteration == 0, friction_changed, friction_moved);
       }
 #ifdef MFEM_USE_MPI
       if (this->is_parallel_computation) {
@@ -415,6 +417,7 @@ namespace mfem_mgis {
   bool ConstrainedNewtonSolver::updateFrictionStates(
       const mfem::Vector& u_ref,
       const mfem::Vector& u,
+      bool is_new_time_step,
       bool& changed,
       bool& moved) const noexcept {
     // the error messages require an execution context; this method may be
@@ -450,7 +453,8 @@ namespace mfem_mgis {
           auto c_changed = false;
           auto c_moved = false;
           if (!contact->updateFrictionState(ctx, u, u_ref, multipliers,
-                                            c_changed, c_moved)) {
+                                            is_new_time_step, c_changed,
+                                            c_moved)) {
             return false;
           }
           changed |= c_changed;

@@ -229,6 +229,7 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool updateFrictionStates(const mfem::Vector& u_ref,
                                             const mfem::Vector& u,
+                                            bool is_new_time_step,
                                             bool& changed,
                                             bool& moved) const noexcept;
     /*!

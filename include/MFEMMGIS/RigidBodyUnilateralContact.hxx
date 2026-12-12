@@ -184,6 +184,7 @@ namespace mfem_mgis {
                              const mfem::Vector& u,
                              const mfem::Vector& u_ref,
                              const mfem::Vector& multipliers,
+                             bool is_new_time_step,
                              bool& changed,
                              bool& moved) noexcept override;
     bool getPrescribedMultipliers(Context& ctx,
