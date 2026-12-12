@@ -38,6 +38,12 @@ namespace mfem_mgis {
   constexpr const auto lagrange_multipliers_method = "KarushKuhnTucker";
   //! \brief name of the Schur complement method of the elimination strategy
   constexpr const auto elimination_schur_complement_method = "SchurComplement";
+  //! \brief estimate of the normal contact multipliers: the multipliers
+  //! recovered from the previous resolution are used
+  constexpr const auto multiplier_estimate_lagged = "Lagged";
+  //! \brief estimate of the normal contact multipliers: the multipliers are
+  //! recovered from the residual at each Newton step
+  constexpr const auto multiplier_estimate_newton_step = "NewtonStep";
 
   /*!
    * \brief enforcement strategy and method of a multi-point constraint
@@ -271,7 +277,8 @@ namespace mfem_mgis {
    * method parameters; the strategy name is unknown; the method dictionary
    * of the elimination strategy contains an unknown key, an unknown method
    * or an invalid value (`Tolerance` must be a real greater than zero,
-   * `CoarseCoupling` must be a boolean); the method dictionary of the
+   * `CoarseCoupling` must be a boolean, `MultiplierEstimate` must read
+   * `Lagged` or `NewtonStep`); the method dictionary of the
    * Lagrange multipliers strategy contains the `Method` key or an unknown
    * key; a common parameter has an invalid value (`MaximumActiveSetIterations`
    * must be an integer greater than or equal to one, `LinearSolver` must be
@@ -279,7 +286,8 @@ namespace mfem_mgis {
    * greater than or equal to zero)
    * \note the method dictionaries are:
    * - elimination strategies: `Method` (LiftingMap, the default, or
-   *   SchurComplement), `Tolerance`, `CoarseCoupling`;
+   *   SchurComplement), `Tolerance`, `CoarseCoupling`, `MultiplierEstimate`
+   *   (Lagged, the default, or NewtonStep);
    * - Lagrange multipliers strategy (KarushKuhnTucker, the single method):
    *   no `Method` key;
    * - all methods: `MaximumActiveSetIterations`, `LinearSolver`
@@ -360,6 +368,23 @@ namespace mfem_mgis {
    * used
    */
   MFEM_MGIS_EXPORT real getMethodMultiplierResidualTolerance(
+      Context& ctx, const AbstractConstraint& c) noexcept;
+  /*!
+   * \brief get the estimate of the normal contact multipliers used by the
+   * friction law of the contact constraints enforced by elimination
+   * \param[in] ctx: execution context
+   * \param[in] c: constraint
+   * \return `multiplier_estimate_lagged` ("Lagged") when the
+   * MultiplierEstimate method parameter is absent, i.e. the multipliers
+   * recovered from the previous resolution are used,
+   * `multiplier_estimate_newton_step` ("NewtonStep") otherwise, i.e. the
+   * multipliers are recovered from the residual at each Newton step
+   * \note this parameter is only meaningful for the elimination strategy,
+   * since the multipliers of the constraints enforced by Lagrange
+   * multipliers are available during the resolution
+   * \see extractStrategySpecifications
+   */
+  MFEM_MGIS_EXPORT std::string getMethodMultiplierEstimate(
       Context& ctx, const AbstractConstraint& c) noexcept;
 
 }  // end of namespace mfem_mgis

@@ -96,7 +96,13 @@ Each method exposes the parameters which parametrize its resolution:
   below which a component of the constraint matrix is considered to be
   zero when the slaved degrees of freedom are selected), ``CoarseCoupling``
   (boolean, true by default, enforcement of the coarse couplings in
-  parallel computations) and the common parameters;
+  parallel computations), ``MultiplierEstimate`` (``Lagged`` by default,
+  or ``NewtonStep``; estimate of the normal contact multipliers which set
+  the Coulomb bound of the friction law of the contact constraints
+  enforced by elimination: with ``Lagged`` the multipliers recovered from
+  the previous resolution are used, with ``NewtonStep`` the multipliers
+  are recovered from the residual at each Newton step) and the common
+  parameters;
 - ``LagrangeMultipliers`` with ``KarushKuhnTucker`` (the single method of
   this strategy, which has no ``Method`` parameter):
   ``MultiplierResidualTolerance`` (real greater than or equal to zero,

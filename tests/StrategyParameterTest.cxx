@@ -5,9 +5,12 @@
  * single key is the name of the strategy and whose value is a dictionary of
  * the method parameters of the strategy, for instance
  * `{"Strategy", dict{{"Elimination", dict{{"Method", "SchurComplement"}}}}}`.
- * The test checks the parsing of the accepted forms, the rejection of the
- * invalid forms and the fact that the methods which are not implemented yet
- * are rejected by the enforcement machinery with a meaningful error message.
+ * The test checks the parsing of the accepted forms, including the
+ * MultiplierEstimate parameter of the elimination strategy which selects how
+ * the normal contact multipliers are estimated for the friction law, the
+ * rejection of the invalid forms and the fact that the methods which are not
+ * implemented yet are rejected by the enforcement machinery with a meaningful
+ * error message.
  * \author Thomas Helfer
  * \date   11/12/2026
  */
@@ -126,6 +129,40 @@ int main(int argc, char** argv) {
     }
   };
 
+  // helper: generate a constraint and check the estimate of the normal
+  // contact multipliers read by the MultiplierEstimate parameter
+  auto checkEstimate = [&](const mfem_mgis::Parameters& params_in,
+                           bool should_succeed,
+                           const std::string& expected_estimate) {
+    auto params = params_in;
+    // the constraint requires a boundary set, which is irrelevant here
+    params.replaceOrInsert("Boundaries", mfem_mgis::list{1, 2});
+    auto c = factory.generate(ctx, "ImposedNormalDisplacement", fed, params);
+    if (!should_succeed) {
+      if (c) {
+        mfem_mgis::getErrorStream()
+            << "the MultiplierEstimate parameter should be rejected\n"
+            << ctx.getErrorMessage() << "\n";
+        success = false;
+      }
+      return;
+    }
+    if (!c) {
+      mfem_mgis::getErrorStream()
+          << "the MultiplierEstimate parameter should be accepted\n"
+          << ctx.getErrorMessage() << "\n";
+      success = false;
+      return;
+    }
+    const auto estimate = mfem_mgis::getMethodMultiplierEstimate(ctx, *c);
+    if (estimate != expected_estimate) {
+      mfem_mgis::getErrorStream()
+          << "invalid multiplier estimate: got '" << estimate << "', expected '"
+          << expected_estimate << "'\n";
+      success = false;
+    }
+  };
+
   // the Strategy parameter is absent: the default strategy and default
   // method are used
   check({}, true, mfem_mgis::Strategy::Elimination,
@@ -172,6 +209,30 @@ int main(int argc, char** argv) {
                                {"MultiplierResidualTolerance", 1e-8}}}}}},
         true, mfem_mgis::Strategy::LagrangeMultipliers,
         mfem_mgis::lagrange_multipliers_method);
+  // the estimate of the normal contact multipliers of the elimination
+  // strategy: the default estimate is Lagged
+  checkEstimate({}, true, mfem_mgis::multiplier_estimate_lagged);
+  checkEstimate({{"Strategy", "Elimination"}}, true,
+                mfem_mgis::multiplier_estimate_lagged);
+  checkEstimate(
+      {{"Strategy",
+        mfem_mgis::dict{{"Elimination",
+                         mfem_mgis::dict{{"MultiplierEstimate", "Lagged"}}}}}},
+      true, mfem_mgis::multiplier_estimate_lagged);
+  checkEstimate(
+      {{"Strategy",
+        mfem_mgis::dict{{"Elimination", mfem_mgis::dict{{"MultiplierEstimate",
+                                                         "NewtonStep"}}}}}},
+      true, mfem_mgis::multiplier_estimate_newton_step);
+  // the estimate coexists with the other method parameters
+  checkEstimate(
+      {{"Strategy",
+        mfem_mgis::dict{{"Elimination",
+                         mfem_mgis::dict{{"Method", "LiftingMap"},
+                                         {"Tolerance", 1e-10},
+                                         {"MultiplierEstimate", "NewtonStep"},
+                                         {"LinearSolver", "CGSolver"}}}}}},
+      true, mfem_mgis::multiplier_estimate_newton_step);
   // the invalid forms
   check({{"Strategy", "Unknown"}}, false, mfem_mgis::Strategy::Elimination,
         std::string{});
@@ -219,6 +280,25 @@ int main(int argc, char** argv) {
               {"LagrangeMultipliers",
                mfem_mgis::dict{{"MaximumActiveSetIterations", "x"}}}}}},
         false, mfem_mgis::Strategy::Elimination, std::string{});
+  // the invalid forms of the MultiplierEstimate parameter: the value must be
+  // a string reading Lagged or NewtonStep
+  checkEstimate(
+      {{"Strategy",
+        mfem_mgis::dict{
+            {"Elimination", mfem_mgis::dict{{"MultiplierEstimate", 1}}}}}},
+      false, std::string{});
+  checkEstimate(
+      {{"Strategy",
+        mfem_mgis::dict{{"Elimination",
+                         mfem_mgis::dict{{"MultiplierEstimate", "Unknown"}}}}}},
+      false, std::string{});
+  // the estimate is meaningless for the Lagrange multipliers strategy, whose
+  // multipliers are available during the resolution
+  checkEstimate(
+      {{"Strategy",
+        mfem_mgis::dict{{"LagrangeMultipliers",
+                         mfem_mgis::dict{{"MultiplierEstimate", "Lagged"}}}}}},
+      false, std::string{});
   check(
       {{"Strategy", mfem_mgis::dict{{"LagrangeMultipliers",
                                      mfem_mgis::dict{{"LinearSolver", ""}}}}}},
