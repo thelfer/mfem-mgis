@@ -108,10 +108,6 @@ namespace mfem_mgis {
      * the friction direction is measured with respect to it
      * \param[in] multipliers: multipliers conjugate to the exposed rows of
      * the constraint, as provided by the solver
-     * \param[in] is_new_time_step: true if this is the first friction state
-     * update of the time step: the re-stick of the slipping nodes is
-     * evaluated at the time step boundary only, the ratcheting of the slip
-     * state being preserved within the time step
      * \param[out] changed: set to true if the friction state changed, i.e. if
      * the exposed constraint data must be rebuilt
      * \param[out] moved: set to true if the friction contributions moved, so
@@ -125,7 +121,6 @@ namespace mfem_mgis {
         const mfem::Vector& u,
         const mfem::Vector& u_ref,
         const mfem::Vector& multipliers,
-        bool is_new_time_step,
         bool& changed,
         bool& moved) noexcept {
       changed = false;

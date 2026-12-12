@@ -1355,7 +1355,6 @@ namespace mfem_mgis {
       const mfem::Vector& u,
       const mfem::Vector& u_ref,
       const mfem::Vector& multipliers,
-      bool is_new_time_step,
       bool& changed,
       bool& moved) noexcept {
     try {
@@ -1375,11 +1374,7 @@ namespace mfem_mgis {
       constexpr const auto force_tolerance = real{1e-6};
       // stick to slip transition: the Coulomb bound is violated when the
       // norm of the tangential reaction, which sustains the stick, exceeds
-      // the friction bound set by the normal force. The nodes slipping in
-      // this update are recorded: they are not candidates to the re-stick
-      // probe of the time step boundary, since the bound has just declared
-      // that they must slide
-      auto just_slipped = std::vector<char>(this->active_rows.size(), 0);
+      // the friction bound set by the normal force
       for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
         if (!this->active_rows[r] || !this->sticking_rows[r]) {
           continue;
@@ -1397,7 +1392,6 @@ namespace mfem_mgis {
         }
         norm = std::sqrt(norm);
         if (norm > mu * multipliers[nr]) {
-          just_slipped[r] = 1;
           this->sticking_rows[r] = 0;
           changed = true;
           // the slip direction is not recorded here: the slip vanishes at
@@ -1413,7 +1407,6 @@ namespace mfem_mgis {
       // the friction bound mu*lambda_N applied along the slip direction,
       // refreshed from the slip of the node and the normal force supported
       // by it
-      auto re_stuck = false;
       for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
         if (!this->active_rows[r] || this->sticking_rows[r]) {
           this->row_friction_forces[r] = 0.0;
@@ -1429,35 +1422,6 @@ namespace mfem_mgis {
         mfem::Vector u_node(this->mesh_dimension);
         for (int d = 0; d != this->mesh_dimension; ++d) {
           u_node[d] = u[this->row_dofs[r][d]];
-        }
-        // re-stick probe at the time step boundary: a slipping node that was
-        // not declared to slide by the bound test above has its tangential
-        // rows exposed again, locked at its current tangential displacement.
-        // The next internal solve computes the tangential reaction of these
-        // tentatively re-stuck nodes, and the stick to slip bound test of
-        // the next update is the arbiter: a node whose reaction exceeds the
-        // Coulomb bound slips again and ratchets for the rest of the time
-        // step, since the re-stick probe is evaluated at the boundary only.
-        // The nodes shared with a boundary element carrying another attribute
-        // are excluded: their tangential degree of freedom is prescribed by
-        // another constraint, hence exposing a tangential row for them would
-        // share degrees of freedom between two constraint blocks
-        if (is_new_time_step && !just_slipped[r] && !this->row_shared[r]) {
-          this->sticking_rows[r] = 1;
-          for (std::size_t k = 0; k != this->row_tangents[r].size(); ++k) {
-            auto lock = real{};
-            for (int d = 0; d != this->mesh_dimension; ++d) {
-              lock += this->row_tangents[r][k][d] * u_node[d];
-            }
-            this->row_stick_locks[r][k] = lock;
-          }
-          this->row_friction_forces[r] = 0.0;
-          for (std::size_t k = 0; k != this->row_tangents[r].size(); ++k) {
-            this->row_friction_targets[r][k] = 0.0;
-          }
-          changed = true;
-          re_stuck = true;
-          continue;
         }
         const auto& n = this->row_contact_normals[r];
         // the slip increment over the time step, measured with respect to
@@ -1580,11 +1544,6 @@ namespace mfem_mgis {
           }
           this->row_friction_targets[r][k] = new_target;
         }
-      }
-      if (re_stuck) {
-        // the re-stuck nodes expose their tangential rows again: the exposed
-        // data is rebuilt and the active-set loop iterates
-        this->rebuildExposedData();
       }
       return true;
     } catch (...) {
