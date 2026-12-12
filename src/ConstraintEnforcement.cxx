@@ -37,9 +37,13 @@ namespace mfem_mgis {
     // the FixedMultiplier friction resolution method prescribes the
     // multipliers of the coupled system, hence it is supported only by the
     // LagrangeMultipliers strategy, see issue #547; the SemiSmoothNewton
-    // method eliminates the tangential multipliers of the coupled system,
-    // which is implemented for the LagrangeMultipliers strategy on two
-    // dimensional meshes only, see issue #549
+    // method is supported on two dimensional meshes only: its Prescribed
+    // treatment of the tangential multipliers prescribes the multipliers of
+    // the coupled system, hence requires the LagrangeMultipliers strategy,
+    // while its Eliminated treatment applies the saturated friction load as
+    // an external load, which is supported by both strategies, the normal
+    // force being recovered from the multiplier estimate for the
+    // Elimination strategy, see issue #549
     for (const auto& c : constraints) {
       if (const auto* contact =
               dynamic_cast<const ContactConstraintBase*>(c.get())) {
@@ -48,13 +52,14 @@ namespace mfem_mgis {
         }
         const auto& method = contact->getFrictionMethod();
         if (method == "SemiSmoothNewton" &&
-            (c->getStrategy() != Strategy::LagrangeMultipliers ||
-             getSpaceDimension(fed) != 2)) {
+            (getSpaceDimension(fed) != 2 ||
+             (contact->prescribesSlipMultipliers() &&
+              c->getStrategy() != Strategy::LagrangeMultipliers))) {
           return error(
               "ConstraintEnforcement::build: the SemiSmoothNewton friction "
-              "resolution method is supported only by the "
-              "LagrangeMultipliers strategy on two dimensional meshes, see "
-              "issue #549");
+              "resolution method is supported on two dimensional meshes only"
+              " and its Prescribed treatment of the tangential multipliers "
+              "requires the LagrangeMultipliers strategy, see issue #549");
         }
         if (method == "FixedMultiplier" &&
             c->getStrategy() != Strategy::LagrangeMultipliers) {

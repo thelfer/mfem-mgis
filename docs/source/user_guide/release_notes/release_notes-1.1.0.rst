@@ -176,19 +176,22 @@ Highlights
   tangential rows, which enters the equilibrium through the term
   :math:`M^T \lambda` (see Issue 547). It is rejected for the constraints
   enforced by elimination. The ``SemiSmoothNewton`` method, which solves
-  the friction complementarity problem directly, is implemented for the
-  constraints enforced by Lagrange multipliers on two dimensional meshes:
-  the treatment of the tangential multipliers of the slipping nodes is
-  selected by the ``TangentialMultiplier`` parameter, among ``Eliminated``
-  (the default), where they are eliminated from the equilibrium and the
-  saturated friction load is applied as an external load coupled with the
-  normal multiplier in the coupled system, and ``Prescribed``, where their
-  rows are replaced by Dirichlet rows on the multiplier increments whose
-  targets are refreshed from the normal multipliers at each Newton
-  iteration; the stick/slip state is resolved by the active-set loop, so
-  that the Coulomb bound is satisfied exactly at the solution (see Issue
-  549). It is rejected for the constraints enforced by elimination and on
-  three dimensional meshes.
+  the friction complementarity problem directly, is implemented on two
+  dimensional meshes: the treatment of the tangential multipliers of the
+  slipping nodes is selected by the ``TangentialMultiplier`` parameter,
+  among ``Eliminated`` (the default), where they are eliminated from the
+  equilibrium and the saturated friction load is applied as an external
+  load coupled with the normal multiplier in the coupled system, and
+  ``Prescribed``, where their rows are replaced by Dirichlet rows on the
+  multiplier increments whose targets are refreshed from the normal
+  multipliers at each Newton iteration; the stick/slip state is resolved
+  by the active-set loop, so that the Coulomb bound is satisfied exactly
+  at the solution (see Issue 549). The ``Eliminated`` treatment is
+  supported by the constraints enforced by Lagrange multipliers and by
+  the constraints enforced by elimination, where the normal force
+  supporting the friction bound is recovered from the multiplier
+  estimate; the ``Prescribed`` treatment requires the Lagrange multipliers
+  strategy and is rejected for the constraints enforced by elimination.
 
 Known incompatibilites
 ======================

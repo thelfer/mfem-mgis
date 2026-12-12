@@ -809,7 +809,8 @@ namespace mfem_mgis {
                 auto normal_multipliers = mfem::Vector{};
                 this->fillConstraintFrictionMultipliers(
                     *c, row_offset, multiplier_row_offset, normal_multipliers);
-                if (contact->prescribesSlipMultipliers()) {
+                if (contact->prescribesSlipMultipliers() &&
+                    c->getStrategy() == Strategy::LagrangeMultipliers) {
                   // the targets prescribed by the slipping nodes are
                   // refreshed from the current normal multipliers at each
                   // Newton iteration: the lag on the friction bound vanishes
@@ -829,7 +830,11 @@ namespace mfem_mgis {
                       prescribed_multiplier_targets[global_row] = targets[i];
                     }
                   }
-                } else {
+                } else if (c->getStrategy() == Strategy::LagrangeMultipliers) {
+                  // the couplings with the normal multipliers of the coupled
+                  // system: for the Elimination strategy the saturated
+                  // friction load enters the residual alone, the normal force
+                  // being recovered from the multiplier estimate
                   auto normal_rows = mfem::Array<int>{};
                   auto cols = mfem::Array<int>{};
                   auto coeffs = mfem::Array<real>{};

@@ -1195,6 +1195,60 @@ int main(int argc, char** argv) {
       }
     }
   }
+  // sequential-only: the per-node slip comparison is sequential-only
+  if (sequential) {
+    // SemiSmoothNewton with the Eliminated treatment and the Elimination
+    // strategy: the saturated friction load is applied as an external load
+    // and the normal force supporting it is recovered from the Lagged
+    // multiplier estimate, as for all the friction resolution methods
+    // enforced by elimination: the Coulomb bound is then estimated across
+    // the internal solves, hence the exact bound satisfaction of the
+    // LagrangeMultipliers route does not apply here
+    auto ssn_elim_stick =
+        run_case(ctx, parameters, delta_stick_force, mu_f_1, "Elimination",
+                 estimate_lagged, "SemiSmoothNewton", true);
+    auto ssn_elim_slip =
+        run_case(ctx, parameters, delta_slip_1, mu_f_1, "Elimination",
+                 estimate_lagged, "SemiSmoothNewton", true);
+    if (!ssn_elim_stick || !ssn_elim_slip) {
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "SemiSmoothNewton, Elimination, stick: slip = "
+          << ssn_elim_stick->slip_max << ", pressure range: ["
+          << ssn_elim_stick->lambda_min << ", " << ssn_elim_stick->lambda_max
+          << "], active rows: " << ssn_elim_stick->n_active
+          << " (candidates: " << ssn_elim_stick->n_candidates << ")\n";
+      mfem_mgis::getOutputStream()
+          << "SemiSmoothNewton, Elimination, slip, delta = " << delta_slip_1
+          << ": slip = " << ssn_elim_slip->slip_max << ", pressure range: ["
+          << ssn_elim_slip->lambda_min << ", " << ssn_elim_slip->lambda_max
+          << "], active rows: " << ssn_elim_slip->n_active
+          << " (candidates: " << ssn_elim_slip->n_candidates << ")\n";
+      success = check_contact_diagnostics(*ssn_elim_stick,
+                                          "SemiSmoothNewton, Elimination, "
+                                          "stick") &&
+                success;
+      success = check_contact_diagnostics(*ssn_elim_slip,
+                                          "SemiSmoothNewton, Elimination, "
+                                          "slip") &&
+                success;
+      if (ssn_elim_stick->slip_max > delta_slip_1 * 0.1) {
+        mfem_mgis::getErrorStream()
+            << "SemiSmoothNewton, Elimination: the interface should stick: "
+            << "slip = " << ssn_elim_stick->slip_max << "\n";
+        success = false;
+      }
+      const auto& r = *ssn_elim_slip;
+      if (!(r.slip_max > 0.0) || r.slip_max >= delta_slip_1) {
+        mfem_mgis::getErrorStream()
+            << "SemiSmoothNewton, Elimination: the block should slide in the "
+            << "direction of the drive and lag behind it: slip = " << r.slip_max
+            << " for delta = " << delta_slip_1 << "\n";
+        success = false;
+      }
+    }
+  }
   // sequential-only: constraints enforced by Lagrange
   // multipliers are sequential-only
   if (sequential) {

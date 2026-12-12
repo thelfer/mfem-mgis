@@ -310,10 +310,11 @@ int main(int argc, char** argv) {
       success = false;
     }
   }
-  // the SemiSmoothNewton friction resolution method is supported only by
-  // the LagrangeMultipliers strategy on two dimensional meshes: the
-  // enforcement machinery rejects a contact involving it with any other
-  // setting. A dedicated problem is used, since the contact of the block
+  // the SemiSmoothNewton friction resolution method with the Prescribed
+  // treatment of the tangential multipliers prescribes the multipliers of
+  // the coupled system, hence it requires the LagrangeMultipliers strategy:
+  // the enforcement machinery rejects it for the default Elimination
+  // strategy. A dedicated problem is used, since the contact of the block
   // above is already added to the main problem.
   {
     auto problem2 =
@@ -339,9 +340,10 @@ int main(int argc, char** argv) {
                 {"Boundaries", mfem_mgis::list{4}},
                 {"FrictionModel",
                  mfem_mgis::dict{
-                     {"Coulomb",
-                      mfem_mgis::dict{{"Method", "SemiSmoothNewton"},
-                                      {"FrictionCoefficient", 0.7}}}}}}) |
+                     {"Coulomb", mfem_mgis::dict{{"Method", "SemiSmoothNewton"},
+                                                 {"FrictionCoefficient", 0.7},
+                                                 {"TangentialMultiplier",
+                                                  "Prescribed"}}}}}}) |
         or_die;
     contact->defineRigidBodyOuterSurface(
         [g0, v](const mfem_mgis::real, const mfem_mgis::real y,
@@ -363,12 +365,12 @@ int main(int argc, char** argv) {
     auto r = problem2.solve(ctx, 0.0, 0.1);
     if (r) {
       mfem_mgis::getErrorStream()
-          << "the resolution should fail: the SemiSmoothNewton method is "
-          << "supported only by the LagrangeMultipliers strategy on two "
-          << "dimensional meshes\n";
+          << "the resolution should fail: the Prescribed treatment of the "
+          << "SemiSmoothNewton method requires the LagrangeMultipliers "
+          << "strategy\n";
       success = false;
     } else if (ctx.getErrorMessage().find(
-                   "supported only by the LagrangeMultipliers strategy") ==
+                   "requires the LagrangeMultipliers strategy") ==
                std::string::npos) {
       mfem_mgis::getErrorStream()
           << "invalid error message: " << ctx.getErrorMessage() << "\n";

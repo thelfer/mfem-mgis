@@ -491,10 +491,9 @@ contact involving this method and enforced by the ``Elimination``
 strategy is rejected by the enforcement machinery with a meaningful
 error message, so that it cannot be solved silently as a frictionless
 one, see issue #547.
-The ``SemiSmoothNewton`` method is implemented for the contact
-constraints enforced by the ``LagrangeMultipliers`` strategy on two
-dimensional meshes. The treatment of the tangential multipliers of the
-slipping nodes is selected by the ``TangentialMultiplier`` key: with
+The ``SemiSmoothNewton`` method is implemented on two dimensional
+meshes. The treatment of the tangential multipliers of the slipping
+nodes is selected by the ``TangentialMultiplier`` key: with
 ``Eliminated``, the default, the tangential multipliers are eliminated
 from the equilibrium and the saturated friction load, the friction bound
 times the slip direction, is applied as an external load coupled with
@@ -506,10 +505,16 @@ Newton iteration, so that the lag on the friction bound vanishes at
 convergence. In both cases the sticking nodes keep their tangential rows
 locking their tangential displacement and the stick/slip state is
 resolved by the active-set loop, so that the Coulomb bound is satisfied
-exactly at the solution, see the theory manual and issue #549. A contact
-involving this method and enforced by the ``Elimination`` strategy, or
-set on a three dimensional mesh, is rejected by the enforcement machinery
-with a meaningful error message.
+exactly at the solution, see the theory manual and issue #549. The
+``Eliminated`` treatment is supported by the ``LagrangeMultipliers`` and
+by the ``Elimination`` strategy: for the ``Elimination`` strategy the
+normal force supporting the friction bound is recovered from the
+multiplier estimate, as for all the friction resolution methods enforced
+by elimination. The ``Prescribed`` treatment prescribes the multipliers
+of the coupled system and is therefore supported by the
+``LagrangeMultipliers`` strategy only: a contact involving it and
+enforced by the ``Elimination`` strategy is rejected by the enforcement
+machinery with a meaningful error message.
 
 For each node :math:`i` of the contacted boundary, with
 :math:`\vec{n}_i` the outward unit normal of the elastic boundary and

@@ -645,11 +645,19 @@ In both routes the stick/slip state is resolved by the outer active-set
 loop, which iterates the internal solves until the branches and the
 friction state stabilize, as in a primal-dual active-set method where
 the state transitions are resolved by the iterations rather than by the
-linear algebra of a single solve. The method is supported by the
-LagrangeMultipliers strategy on two dimensional meshes only; the
-extension to the elimination strategy and to three dimensional meshes,
-and the re-stick of the slipping nodes within a resolution, are the
-remaining work of issue #549.
+linear algebra of a single solve. The ``Eliminated`` route is supported
+by the ``LagrangeMultipliers`` and by the ``Elimination`` strategy on
+two dimensional meshes: for the ``Elimination`` strategy, the normal
+force supporting the friction bound is recovered from the multiplier
+estimate, as for all the friction resolution methods enforced by
+elimination, hence the Coulomb bound is estimated across the internal
+solves. The ``Prescribed`` route prescribes the multipliers of the
+coupled system and is therefore supported by the ``LagrangeMultipliers``
+strategy only. The extension to three dimensional meshes, which
+requires a three dimensional test scenario with boundary attributes, and
+the re-stick of the slipping nodes under unloading, which is limited by
+the friction direction following the accumulated slip, are the remaining
+work of issue #549.
 
 Unilateral constraints and the prediction
 -----------------------------------------
