@@ -185,6 +185,29 @@ namespace mfem_mgis {
 
    private:
     /*!
+     * \brief add the friction contributions of the contact constraints
+     * involving friction to the residual and to the jacobian
+     * \param[in] u: current estimate of the unknowns
+     * \param[out] residual: residual, to which the friction force is added
+     * \param[out] jacobian: jacobian, to which the consistent friction
+     * tangent is added
+     * \return true on success
+     * \note only the contact constraints enforced by Lagrange multipliers are
+     * handled: the normal contact multipliers, which set the friction bound,
+     * are the multipliers of the coupled system, stored in
+     * `ConstraintEnforcement::multipliers`. The friction contributions of the
+     * constraints enforced by elimination require an estimate of the normal
+     * multipliers and are not implemented yet, see issue #547.
+     * \note the friction law is added by the constraint itself, see
+     * `ContactConstraintBase::addFrictionContribution`. A failure is registered
+     * in the execution context and propagated by the non linear solver
+     * convergence failure.
+     */
+    [[nodiscard]] bool addFrictionContributions(
+        const mfem::Vector& u,
+        mfem::Vector& residual,
+        mfem::SparseMatrix& jacobian) const noexcept;
+    /*!
      * \brief build the data required to enforce the constraints
      * \return true on success
      * \note this method is called at the first call to `Mult` if it has not
@@ -252,6 +275,13 @@ namespace mfem_mgis {
     mutable mfem::Vector coupled_solution;
     //! \brief work vector, sized as the number of multiplier constraint rows
     mutable mfem::Vector work_multiplier_rows;
+    //! \brief work jacobian, sized as the true vsize, collecting the consistent
+    //! tangents of the friction laws in `computeResidual`, where only the
+    //! friction force is needed
+    mutable std::unique_ptr<mfem::SparseMatrix> work_friction_jacobian;
+    //! \brief work residual, sized as the true vsize, discarded in
+    //! `getJacobian`, where only the friction tangent is needed
+    mutable mfem::Vector work_friction_residual;
     /*!
      * \brief linear solver selected by the LinearSolver method parameter of
      * the constraints, overriding the linear solver of the problem for the

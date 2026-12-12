@@ -203,6 +203,16 @@ namespace mfem_mgis {
      */
     [[nodiscard]] mfem::SparseMatrix* reducedJacobian(
         const mfem::SparseMatrix& J) const noexcept;
+    /*!
+     * \brief add the reduced jacobian `T^T J T` of sequential computations to
+     * the reduced jacobian owned by the enforcement
+     * \param[in] J: jacobian to be added, sparse matrix
+     * \note this method is used to account for contributions which are not
+     * part of the problem jacobian, e.g. the consistent tangent of a friction
+     * law, without duplicating the problem jacobian. It shall be called right
+     * after `reducedJacobian`, which resets the storage it modifies.
+     */
+    void addToReducedJacobian(const mfem::SparseMatrix& J) const noexcept;
 #ifdef MFEM_USE_MPI
     /*!
      * \brief compute the reduced jacobian `P^T J P` of parallel computations,

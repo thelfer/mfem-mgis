@@ -1183,6 +1183,29 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # RigidBodyFrictionTest executable: checks the regularized Coulomb friction
+  # of the RigidBodyUnilateralContact constraint, enforced by Lagrange
+  # multipliers: a block resting on a rising rigid foundation is sheared by
+  # the imposed tangential displacement of the right boundary. In the stick
+  # regime the interface slip is proportional to the regularization parameter
+  # and inversely proportional to the friction coefficient, which is checked
+  # against a frictionless reference resolution. Only sequential computations
+  # are supported, as constraints enforced by Lagrange multipliers are
+  # sequential-only.
+  add_test_executable(RigidBodyFrictionTest)
+  set(RigidBodyFrictionTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyFrictionTest
+           COMMAND ./RigidBodyFrictionTest
+                   ${RigidBodyFrictionTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST RigidBodyFrictionTest PROPERTY DEPENDS BehaviourTest)
+
   # HybridConstraintStrategyTest executable: checks the mixed enforcement
   # strategies of the multi-point constraints in the
   # ConstrainedNewtonSolver nonlinear solver: the constraints whose strategy

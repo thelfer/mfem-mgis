@@ -34,14 +34,25 @@ namespace mfem_mgis {
           "ConstraintEnforcement::build: no multi-point constraint "
           "has been added to the problem");
     }
-    // friction is not implemented yet, see issue #547
+    // the friction law is implemented only for the Regularized method of the
+    // LagrangeMultipliers strategy, see issue #547
     for (const auto& c : constraints) {
       if (const auto* contact =
               dynamic_cast<const ContactConstraintBase*>(c.get())) {
         if (contact->hasFriction()) {
-          return error(
-              "ConstraintEnforcement::build: friction is not implemented "
-              "yet, see issue #547");
+          if (contact->getFrictionMethod() != "Regularized") {
+            return error(
+                "ConstraintEnforcement::build: the friction "
+                "resolution method '" +
+                contact->getFrictionMethod() +
+                "' is not implemented yet, see issue #547");
+          }
+          if (c->getStrategy() != Strategy::LagrangeMultipliers) {
+            return error(
+                "ConstraintEnforcement::build: the Regularized friction "
+                "method is supported only by the LagrangeMultipliers "
+                "strategy for the moment, see issue #547");
+          }
         }
       }
     }
@@ -482,6 +493,25 @@ namespace mfem_mgis {
     this->reduced_jacobian.reset(Jt);
     return this->reduced_jacobian.get();
   }  // end of reducedJacobian
+
+  void ConstraintEnforcement::addToReducedJacobian(
+      const mfem::SparseMatrix& J) const noexcept {
+    // adding T^T J T to the reduced jacobian owned by the enforcement, in
+    // place, so that contributions which are not part of the problem jacobian,
+    // e.g. the consistent tangent of a friction law, do not require duplicating
+    // the problem jacobian
+    auto* TtJ = mfem::TransposeMult(*this->lifting_map, J);
+    auto* add = mfem::Mult(*TtJ, *this->lifting_map);
+    delete TtJ;
+    for (int i = 0; i != add->Height(); ++i) {
+      for (int j = 0; j != add->RowSize(i); ++j) {
+        this->reduced_jacobian->Add(i, add->GetRowColumns(i)[j],
+                                    add->GetRowEntries(i)[j]);
+      }
+    }
+    this->reduced_jacobian->Finalize();
+    delete add;
+  }  // end of addToReducedJacobian
 
 #ifdef MFEM_USE_MPI
 

@@ -20,6 +20,7 @@
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/AbstractConstraint.hxx"
+#include "MFEMMGIS/ContactConstraintBase.hxx"
 #include "MFEMMGIS/ConstraintEnforcement.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
 #include "MFEMMGIS/Parameters.hxx"
@@ -282,9 +283,68 @@ namespace mfem_mgis {
     }
   }  // end of Mult
 
+  bool ConstrainedNewtonSolver::addFrictionContributions(
+      const mfem::Vector& u,
+      mfem::Vector& residual,
+      mfem::SparseMatrix& jacobian) const noexcept {
+    // the error messages require an execution context; this method may be
+    // called without one, so a fallback context is created when needed
+    auto fallback_ctx = std::unique_ptr<Context>{};
+    auto& ctx = this->ctx_ptr != nullptr
+                    ? *(this->ctx_ptr)
+                    : *(fallback_ctx = std::make_unique<Context>());
+    const auto& constraints = this->problem_ptr->getConstraints();
+    // the rows of the constraints enforced by Lagrange multipliers are
+    // stacked in the multiplier matrix, in the order in which the constraints
+    // were added to the problem
+    auto multiplier_row_offset = 0;
+    for (const auto& c : constraints) {
+      if (c->getStrategy() != Strategy::LagrangeMultipliers) {
+        continue;
+      }
+      const auto n_rows = c->getConstraintMatrix().Height();
+      if (auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
+        if (contact->hasFriction()) {
+          // the normal contact multipliers, which set the Coulomb bound of
+          // the friction force, are the multipliers stored in the
+          // enforcement: they are conjugate to the rows of the multiplier
+          // matrix, which are the contact rows equilibrated by their norm,
+          // hence they are equal to the normal forces supported by the
+          // contacted nodes. The contact pressures recovered by
+          // ConstrainedNewtonSolver::getLagrangeMultipliers are obtained by
+          // dividing these multipliers by the row norms, see
+          // ConstraintEnforcement::multiplier_row_scales
+          auto normal_multipliers = mfem::Vector(n_rows);
+          for (int j = 0; j != n_rows; ++j) {
+            normal_multipliers[j] =
+                this->enforcement.multipliers[multiplier_row_offset + j];
+          }
+          if (!contact->addFrictionContribution(ctx, u, normal_multipliers,
+                                                residual, jacobian)) {
+            return false;
+          }
+        }
+      }
+      multiplier_row_offset += n_rows;
+    }
+    return true;
+  }  // end of addFrictionContributions
+
   void ConstrainedNewtonSolver::computeResidual(mfem::Vector& r,
                                                 const mfem::Vector& u) const {
     NonLinearSolverBase::computeResidual(r, u);
+    // adding the friction contributions of the contact constraints involving
+    // friction: the friction force is an external force acting on the
+    // constrained system, hence it is added before the projection onto the
+    // null space of the constraints enforced by elimination. The consistent
+    // friction tangent is collected in a work matrix and discarded here: it
+    // is added to the jacobian by getJacobian. A failure is registered in the
+    // execution context and surfaced by the non linear solver convergence
+    // failure
+    this->work_friction_jacobian.reset(
+        new mfem::SparseMatrix{this->Height(), this->Height()});
+    std::ignore =
+        this->addFrictionContributions(u, r, *this->work_friction_jacobian);
     // r <- r + M^T (lambda + (M u - d_M)), the augmented multiplier part of
     // the KKT residual: it prevents the residual monitored by the Newton
     // iterations from vanishing at an estimate of the solution which
@@ -335,7 +395,24 @@ namespace mfem_mgis {
     MFEM_VERIFY(Jsp != nullptr,
                 "ConstrainedNewtonSolver::getJacobian: the jacobian of the "
                 "problem must be a sparse matrix");
-    return *this->enforcement.reducedJacobian(*Jsp);
+    auto& Jred = *this->enforcement.reducedJacobian(*Jsp);
+    // adding the consistent tangents of the friction laws to the reduced
+    // jacobian: the friction tangent is not part of the problem jacobian, so
+    // it is collected in a separate matrix, reduced and added in place, see
+    // ConstraintEnforcement::addToReducedJacobian. The friction force is
+    // collected in a work residual and discarded here: it is added to the
+    // residual by computeResidual
+    this->work_friction_residual.SetSize(this->Height());
+    this->work_friction_residual = 0.0;
+    auto friction_jacobian = mfem::SparseMatrix{this->Height(), this->Height()};
+    if (this->addFrictionContributions(u, this->work_friction_residual,
+                                       friction_jacobian)) {
+      // the friction tangent has been added to friction_jacobian without
+      // finalizing it, see ContactConstraintBase::addFrictionContribution
+      friction_jacobian.Finalize();
+      this->enforcement.addToReducedJacobian(friction_jacobian);
+    }
+    return Jred;
   }  // end of getJacobian
 
   bool ConstrainedNewtonSolver::computeNewtonCorrection(
