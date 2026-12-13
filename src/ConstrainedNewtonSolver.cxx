@@ -422,6 +422,22 @@ namespace mfem_mgis {
         return;
       }
     }
+    // the active-set loop has stabilized: commit the plastic slip computed by
+    // the last update of the friction state, so that the elastic-plastic
+    // predictor of the PrimalDualActiveSet method starts the next time step
+    // from a plastic state consistent with the solution of this time step
+    if (this->hasFrictionContacts()) {
+      for (const auto& c : constraints) {
+        if (auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
+          if (!contact->commitFrictionPlasticState(ctx)) {
+            this->converged = false;
+            this->final_iter = 0;
+            this->final_norm = std::numeric_limits<real>::max();
+            return;
+          }
+        }
+      }
+    }
     if (!is_active_set_stable) {
       std::ignore = ctx.registerErrorMessage(
           "ConstrainedNewtonSolver::Mult: the active sets of the unilateral "
@@ -551,7 +567,8 @@ namespace mfem_mgis {
         if (contact->hasFriction() &&
             (contact->getFrictionMethod() == "FrictionForce" ||
              contact->getFrictionMethod() == "FixedMultiplier" ||
-             contact->getFrictionMethod() == "SemiSmoothNewton")) {
+             contact->getFrictionMethod() == "SemiSmoothNewton" ||
+             contact->getFrictionMethod() == "PrimalDualActiveSet")) {
           auto multipliers = mfem::Vector{};
           this->fillConstraintFrictionMultipliers(
               *c, row_offset, multiplier_row_offset, multipliers);
@@ -895,11 +912,12 @@ namespace mfem_mgis {
                     "reduced jacobian must be a sparse matrix");
         this->coupled_operator = std::make_unique<mfem::SparseMatrix>();
         // collecting the couplings between the equilibrium equations and the
-        // normal multipliers of the slipping nodes of the SemiSmoothNewton
-        // method: the saturated friction load, applied as an external load by
-        // the residual, depends on the normal multiplier, hence the coupled
-        // system carries the derivative of this load with respect to the
-        // normal multiplier in the transpose of the lifted multiplier matrix
+        // normal multipliers of the friction forces applied as external
+        // loads: the saturated friction load of the SemiSmoothNewton method
+        // and the smooth cone friction force of the PrimalDualActiveSet
+        // method depend on the normal multiplier, hence the coupled system
+        // carries the derivative of this load with respect to the normal
+        // multiplier in the transpose of the lifted multiplier matrix
         auto fallback_ctx = std::unique_ptr<Context>{};
         auto& ctx = this->ctx_ptr != nullptr
                         ? *(this->ctx_ptr)
@@ -919,7 +937,8 @@ namespace mfem_mgis {
             const auto n_rows = c->getConstraintMatrix().Height();
             if (auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
               if (contact->hasFriction() &&
-                  contact->getFrictionMethod() == "SemiSmoothNewton") {
+                  (contact->getFrictionMethod() == "SemiSmoothNewton" ||
+                   contact->getFrictionMethod() == "PrimalDualActiveSet")) {
                 auto normal_multipliers = mfem::Vector{};
                 this->fillConstraintFrictionMultipliers(
                     *c, row_offset, multiplier_row_offset, normal_multipliers);

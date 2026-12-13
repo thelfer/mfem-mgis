@@ -7,15 +7,17 @@
  * extractFactoryArgument. The only valid key is currently Coulomb and its
  * dictionary accepts the required FrictionCoefficient key, associated with a
  * strictly positive value, the optional Method key, selecting the friction
- * resolution method among FrictionForce, FixedMultiplier and Regularized, and
- * the Regularization key, associated with a strictly positive value, which is
- * the regularization parameter of the Regularized method and is required for
- * it. The Regularized method is implemented for the contact constraints
- * enforced by Lagrange multipliers and by elimination, and the FrictionForce
- * method is implemented for both strategies, see RigidBodyFrictionTest and
- * RigidBodyFrictionForceTest; the FixedMultiplier resolution method is still
- * rejected by the enforcement machinery with a meaningful error message, see
- * issue #547.
+ * resolution method among FrictionForce, FixedMultiplier, Regularized,
+ * SemiSmoothNewton and PrimalDualActiveSet, the Regularization key,
+ * associated with a strictly positive value, which is the regularization
+ * parameter of the friction cone, required for the Regularized and
+ * PrimalDualActiveSet methods, the TangentialStiffness key, associated with
+ * a strictly positive value, which is the tangential stiffness of the
+ * elastic-plastic predictor of the PrimalDualActiveSet method, required for
+ * it, and the TangentialMultiplier key, selecting the treatment of the
+ * tangential multipliers of the SemiSmoothNewton method among Eliminated and
+ * Prescribed. The resolution tests are in RigidBodyFrictionTest and
+ * RigidBodyFrictionForceTest.
  * \author Thomas Helfer
  * \date   12/12/2026
  */
@@ -70,7 +72,8 @@ int main(int argc, char** argv) {
                    mfem_mgis::real expected_coefficient,
                    const std::string& expected_method,
                    const std::string& expected_tangential_multiplier =
-                       std::string{}) {
+                       std::string{},
+                   mfem_mgis::real expected_tangential_stiffness = 0.0) {
     auto contact =
         mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(ctx, fed,
                                                                       params);
@@ -102,6 +105,13 @@ int main(int argc, char** argv) {
       mfem_mgis::getErrorStream()
           << "invalid friction method: got '" << contact->getFrictionMethod()
           << "', expected '" << expected_method << "'\n";
+      success = false;
+    }
+    if (contact->getTangentialStiffness() != expected_tangential_stiffness) {
+      mfem_mgis::getErrorStream()
+          << "invalid tangential stiffness: got "
+          << contact->getTangentialStiffness() << ", expected "
+          << expected_tangential_stiffness << "\n";
       success = false;
     }
     if (!expected_tangential_multiplier.empty() &&
@@ -168,6 +178,56 @@ int main(int argc, char** argv) {
                                {"FrictionCoefficient", 0.7},
                                {"TangentialMultiplier", "Eliminated"}}}}}},
         true, "Coulomb", 0.7, "SemiSmoothNewton", "Eliminated");
+  // the PrimalDualActiveSet method requires the TangentialStiffness and
+  // Regularization parameters of its elastic-plastic predictor
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "PrimalDualActiveSet"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"TangentialStiffness", 30.0},
+                                          {"Regularization", 1e-3}}}}}},
+        true, "Coulomb", 0.7, "PrimalDualActiveSet", std::string{}, 30.0);
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "PrimalDualActiveSet"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"Regularization", 1e-3}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "PrimalDualActiveSet"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"TangentialStiffness", 30.0}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "PrimalDualActiveSet"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"TangentialStiffness", -1.0},
+                                          {"Regularization", 1e-3}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "PrimalDualActiveSet"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"TangentialStiffness", "x"},
+                                          {"Regularization", 1e-3}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  // the ElasticPlastic method is not user-selectable: it is the internal
+  // elastic-plastic predictor of the PrimalDualActiveSet method
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "ElasticPlastic"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"TangentialStiffness", 30.0},
+                                          {"Regularization", 1e-3}}}}}},
+        false, std::string{}, 0.0, std::string{});
   // the invalid forms
   check({{"Boundaries", mfem_mgis::list{4}},
          {"FrictionModel",

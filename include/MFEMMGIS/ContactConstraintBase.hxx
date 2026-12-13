@@ -179,6 +179,21 @@ namespace mfem_mgis {
       return true;
     }
     /*!
+     * \brief commit the friction state computed by the last update of the
+     * friction state at the end of the time step: for the PrimalDualActiveSet
+     * friction resolution method the plastic slip frozen during the internal
+     * solves is replaced by the pending plastic slip, so that the next time
+     * step starts from a consistent plastic state
+     * \param[in, out] ctx: execution context
+     * \return true on success
+     * \note the default does nothing; only the contact constraints involving
+     * friction override it, see RigidBodyUnilateralContact
+     */
+    [[nodiscard]] virtual bool commitFrictionPlasticState(
+        Context& ctx) noexcept {
+      return true;
+    }
+    /*!
      * \brief fill the exposed rows whose multiplier is prescribed and their
      * prescribed values
      * \param[in, out] ctx: execution context

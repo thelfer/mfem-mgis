@@ -197,6 +197,7 @@ namespace mfem_mgis {
                               const mfem::Vector& multipliers,
                               bool& changed) noexcept override;
     bool abortFrictionTrial(Context& ctx) noexcept override;
+    bool commitFrictionPlasticState(Context& ctx) noexcept override;
     /*!
      * \brief indices of the exposed rows constraining the normal
      * displacement, ordered as the candidate rows, or -1 for the candidate
@@ -269,6 +270,18 @@ ote the tangential rows locking the tangential displacement of the
      */
     [[nodiscard]] real getRegularization() const noexcept {
       return regularization;
+    }
+    /*!
+     * \brief get the tangential contact stiffness of the Coulomb friction
+     * model
+     * \return the tangential stiffness selected by the TangentialStiffness
+     * parameter of the Coulomb friction model, zero when it is absent, which
+     * is only meaningful for the `PrimalDualActiveSet` friction resolution
+     * method, where it is required
+     * \see getFrictionMethod and getFrictionCoefficient
+     */
+    [[nodiscard]] real getTangentialStiffness() const noexcept {
+      return tangential_stiffness;
     }
     /*!
      * \brief get the treatment of the tangential multipliers selected by the
@@ -441,6 +454,22 @@ ote the tangential rows locking the tangential displacement of the
     //! the direction of the tangential reaction when the node entered the
     //! slip state with a vanishing slip
     std::vector<mfem::Vector> row_slip_directions;
+    //! \brief plastic slip accumulated by each candidate row, one component
+    //! per degree of freedom of the node: the permanent part of the tangential
+    //! slip in the elastic-plastic predictor of the PrimalDualActiveSet
+    //! friction resolution method. The elastic slip is the total tangential
+    //! slip minus this plastic slip, and the friction force is the smooth cone
+    //! of the elastic slip scaled by the Coulomb bound
+    std::vector<mfem::Vector> row_plastic_slip;
+    //! \brief plastic slip computed by the last update of the friction state
+    //! of each candidate row, pending the commit at the end of the time step:
+    //! in the elastic-plastic predictor of the PrimalDualActiveSet friction
+    //! resolution method the plastic slip is frozen during the internal solves
+    //! of a time step, so that the friction force law is the radial return
+    //! from the plastic slip at the beginning of the step, and the pending
+    //! plastic slip is committed to row_plastic_slip once the active-set loop
+    //! has stabilized
+    std::vector<mfem::Vector> row_pending_plastic_slip;
     //! \brief normal row exposed for each candidate row, or -1 if the
     //! candidate row is not exposed, ordered as the candidate rows: it maps
     //! the contacted nodes to the normal row of the exposed constraint
@@ -481,6 +510,14 @@ ote the tangential rows locking the tangential displacement of the
     //! by the Regularization parameter, zero when absent; only meaningful for
     //! the `Regularized` friction resolution method, where it is required
     real regularization = 0.0;
+    //! \brief tangential contact stiffness of the Coulomb friction model,
+    //! selected by the TangentialStiffness parameter, zero when absent; only
+    //! meaningful for the `PrimalDualActiveSet` friction resolution method,
+    //! where it is required: the tangential interface of its elastic-plastic
+    //! predictor is an elastic spring of this stiffness yielding at the
+    //! Coulomb bound, the friction force being the smooth cone of the elastic
+    //! slip scaled by the bound
+    real tangential_stiffness = 0.0;
   };  // end of struct RigidBodyUnilateralContact
 
 }  // end of namespace mfem_mgis

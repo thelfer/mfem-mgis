@@ -732,6 +732,7 @@ namespace mfem_mgis {
       auto method = std::string{"FrictionForce"};
       auto coefficient_found = false;
       auto regularization_found = false;
+      auto stiffness_found = false;
       for (const auto& [name, value] : model_parameters) {
         if (name == "TangentialMultiplier") {
           if (!is<std::string>(value)) {
@@ -753,10 +754,12 @@ namespace mfem_mgis {
           }
           method = get<std::string>(may_throw, model_parameters, "Method");
           if (method != "FrictionForce" && method != "FixedMultiplier" &&
-              method != "Regularized" && method != "SemiSmoothNewton") {
+              method != "Regularized" && method != "SemiSmoothNewton" &&
+              method != "PrimalDualActiveSet") {
             raise("invalid friction method '" + method +
                   "': expected 'FrictionForce', 'FixedMultiplier', "
-                  "'Regularized' or 'SemiSmoothNewton'");
+                  "'Regularized', 'SemiSmoothNewton' or "
+                  "'PrimalDualActiveSet'");
           }
         } else if (name == "FrictionCoefficient") {
           if (!is<real>(value)) {
@@ -781,11 +784,25 @@ namespace mfem_mgis {
           }
           this->regularization = r;
           regularization_found = true;
+        } else if (name == "TangentialStiffness") {
+          if (!is<real>(value)) {
+            raise("the TangentialStiffness parameter must be a real");
+          }
+          const auto s =
+              get<real>(may_throw, model_parameters, "TangentialStiffness");
+          if (s <= 0.0) {
+            raise(
+                "the TangentialStiffness parameter must be strictly "
+                "positive");
+          }
+          this->tangential_stiffness = s;
+          stiffness_found = true;
         } else {
           raise("unknown parameter '" + name + "' of the friction model '" +
                 model +
                 "': expected 'Method', 'FrictionCoefficient', "
-                "'TangentialMultiplier' and/or 'Regularization'");
+                "'TangentialMultiplier', 'Regularization' and/or "
+                "'TangentialStiffness'");
         }
       }
       if (!coefficient_found) {
@@ -798,6 +815,23 @@ namespace mfem_mgis {
       if (method == "Regularized" && !regularization_found) {
         raise(
             "the Regularized friction resolution method requires the "
+            "Regularization parameter");
+      }
+      // the PrimalDualActiveSet friction resolution method resolves the
+      // friction state by the elastic-plastic predictor of the tangential
+      // interface: the interface is an elastic spring of the tangential
+      // stiffness yielding at the Coulomb bound, which is therefore required,
+      // and the friction cone is smoothed by the regularization parameter to
+      // make the Coulomb law differentiable at vanishing elastic slip, which
+      // is therefore required as well
+      if (method == "PrimalDualActiveSet" && !stiffness_found) {
+        raise(
+            "the PrimalDualActiveSet friction resolution method requires the "
+            "TangentialStiffness parameter");
+      }
+      if (method == "PrimalDualActiveSet" && !regularization_found) {
+        raise(
+            "the PrimalDualActiveSet friction resolution method requires the "
             "Regularization parameter");
       }
       this->friction_model = model;
@@ -938,6 +972,8 @@ namespace mfem_mgis {
     this->row_friction_targets.resize(n_rows);
     this->row_friction_forces.resize(n_rows);
     this->row_slip_directions.resize(n_rows);
+    this->row_plastic_slip.resize(n_rows);
+    this->row_pending_plastic_slip.resize(n_rows);
     for (int r = 0; r != n_rows; ++r) {
       const auto& n = this->row_contact_normals[r];
       this->row_tangents[r].resize(n_tangents);
@@ -947,6 +983,10 @@ namespace mfem_mgis {
       this->row_friction_forces[r] = 0.0;
       this->row_slip_directions[r].SetSize(this->mesh_dimension);
       this->row_slip_directions[r] = 0.0;
+      this->row_plastic_slip[r].SetSize(this->mesh_dimension);
+      this->row_plastic_slip[r] = 0.0;
+      this->row_pending_plastic_slip[r].SetSize(this->mesh_dimension);
+      this->row_pending_plastic_slip[r] = 0.0;
       if (n_tangents == 1) {
         this->row_tangents[r][0] = mfem::Vector{-n[1], n[0]};
         continue;
@@ -1255,6 +1295,82 @@ namespace mfem_mgis {
         }
         return true;
       }
+      if (this->hasFriction() &&
+          this->friction_method == "PrimalDualActiveSet") {
+        // elastic-plastic predictor of the PrimalDualActiveSet method: the
+        // tangential interface is an elastic spring yielding at the Coulomb
+        // bound mu*lambda_N. The friction force is the smooth cone of the
+        // elastic slip, the elastic slip being the total tangential slip
+        // minus the plastic slip accumulated by the node; the plastic slip
+        // absorbs the excess of the trial force over the bound, see
+        // updateFrictionState. The force and its algorithmic tangent are
+        // added to the residual and to the jacobian, so that the Newton
+        // iteration differentiates it, see issue #551
+        const auto mu = this->friction_coefficient;
+        const auto n_exposed =
+            static_cast<int>(this->exposed_candidate_rows.size());
+        for (int j = 0; j != n_exposed; ++j) {
+          const int r = this->exposed_candidate_rows[j];
+          // the normal contact multiplier of the exposed row
+          const auto lambda_N = normal_multipliers[j];
+          // the node displacement and the total tangential slip, i.e. the
+          // tangential component of the displacement with respect to the
+          // frozen contact normal
+          mfem::Vector u_node(this->mesh_dimension);
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            u_node[d] = u[this->row_dofs[r][d]];
+          }
+          const auto& n_r = this->row_contact_normals[r];
+          auto normal_disp = 0.0;
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            normal_disp += u_node[d] * n_r[d];
+          }
+          mfem::Vector s(this->mesh_dimension);
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            s[d] = u_node[d] - normal_disp * n_r[d];
+          }
+          // elastic predictor: the elastic slip is the total slip minus the
+          // plastic slip accumulated by the node
+          mfem::Vector s_el(this->mesh_dimension);
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            s_el[d] = s[d] - this->row_plastic_slip[r][d];
+          }
+          // the friction bound is the Coulomb bound mu*lambda_N of the normal
+          // contact force: it is clamped at zero so that a node carried by a
+          // non positive normal force -- which occurs during the Newton
+          // iterations, the predictor warm start being allowed to undershoot
+          // -- carries no friction and contributes no negative tangent, the
+          // same as the plastic corrector of updateFrictionState
+          const auto bound = mu * std::max(lambda_N, real{0.0});
+          // the friction force is the smooth cone of the elastic slip: the
+          // bound along the elastic slip direction, scaled by the ratio of
+          // the elastic slip norm to the regularized norm. The cone is
+          // differentiable at vanishing elastic slip -- unlike the sharp
+          // saturation, which is the source of the period-2 chatter under
+          // slip reversal -- and saturates at the Coulomb bound for a large
+          // elastic slip. It opposes the slip and is added to the residual as
+          // an external load; its consistent tangent is added to the jacobian
+          const auto eps = this->regularization;
+          auto s_el_sq = 0.0;
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            s_el_sq += s_el[d] * s_el[d];
+          }
+          const auto denom = std::sqrt(s_el_sq + eps * eps);
+          const auto denom3 = denom * denom * denom;
+          for (int d1 = 0; d1 != this->mesh_dimension; ++d1) {
+            const auto col1 = this->row_dofs[r][d1];
+            residual[col1] += bound * s_el[d1] / denom;
+            for (int d2 = 0; d2 != this->mesh_dimension; ++d2) {
+              const auto col2 = this->row_dofs[r][d2];
+              const auto P = (d1 == d2 ? 1.0 : 0.0) - n_r[d1] * n_r[d2];
+              const auto tangent =
+                  bound * (P / denom - s_el[d1] * s_el[d2] / denom3);
+              jacobian.Add(col1, col2, tangent);
+            }
+          }
+        }
+        return true;
+      }
       // the FixedMultiplier method prescribes the saturated traction
       // through the multiplier of the tangential rows, which enters the
       // equilibrium through the term M^T lambda, hence nothing is added
@@ -1322,6 +1438,61 @@ namespace mfem_mgis {
       mfem::Array<int>& cols,
       mfem::Array<real>& coeffs) noexcept {
     try {
+      if (this->friction_method == "PrimalDualActiveSet") {
+        // the friction force of the elastic-plastic predictor is the smooth
+        // cone of the elastic slip scaled by the Coulomb bound mu*lambda_N:
+        // it depends on the normal multiplier, hence the coupled system
+        // carries the derivative of the force with respect to the normal
+        // multiplier in the transpose of the lifted multiplier matrix, as
+        // for the SemiSmoothNewton method with the Eliminated treatment of
+        // the tangential multipliers
+        const auto mu = this->friction_coefficient;
+        const auto n_exposed =
+            static_cast<int>(this->exposed_candidate_rows.size());
+        for (int j = 0; j != n_exposed; ++j) {
+          const int r = this->exposed_candidate_rows[j];
+          const int nr = this->exposed_normal_rows[r];
+          if (nr < 0) {
+            continue;
+          }
+          const auto lambda_N = normal_multipliers[j];
+          const auto bound = mu * std::max(lambda_N, real{0.0});
+          if (bound <= 0.0) {
+            // a node carried by a non positive normal force carries no
+            // friction and no coupling
+            continue;
+          }
+          // the elastic slip, as in the force law
+          mfem::Vector u_node(this->mesh_dimension);
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            u_node[d] = u[this->row_dofs[r][d]];
+          }
+          const auto& n_r = this->row_contact_normals[r];
+          auto normal_disp = 0.0;
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            normal_disp += u_node[d] * n_r[d];
+          }
+          mfem::Vector s_el(this->mesh_dimension);
+          auto s_el_sq = 0.0;
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            s_el[d] =
+                u_node[d] - normal_disp * n_r[d] - this->row_plastic_slip[r][d];
+            s_el_sq += s_el[d] * s_el[d];
+          }
+          // the smooth cone force is the bound times the elastic slip over
+          // the regularized norm: it depends on the normal multiplier for
+          // every exposed row, and its derivative with respect to the normal
+          // multiplier is mu times the elastic slip over the regularized norm
+          const auto eps = this->regularization;
+          const auto denom = std::sqrt(s_el_sq + eps * eps);
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            normal_rows.Append(nr);
+            cols.Append(this->row_dofs[r][d]);
+            coeffs.Append(mu * s_el[d] / denom);
+          }
+        }
+        return true;
+      }
       if (this->friction_method != "SemiSmoothNewton" ||
           this->friction_tangential_multiplier != "Eliminated") {
         return true;
@@ -1361,6 +1532,107 @@ namespace mfem_mgis {
     try {
       changed = false;
       moved = false;
+      if (this->friction_method == "PrimalDualActiveSet") {
+        // elastic-plastic predictor of the PrimalDualActiveSet method:
+        // return mapping of the tangential interface. The plastic slip
+        // accumulated by each active node is committed at the solution of the
+        // last internal solve, and the active-set loop iterates while the
+        // friction force moves, so that the plastic slip converges to a fixed
+        // point. The predictor exposes no tangential row, hence the exposed
+        // constraint data is never rebuilt and `changed` stays false
+        const auto mu = this->friction_coefficient;
+        const auto kt = this->tangential_stiffness;
+        // relative tolerance on the variation of the friction force: the
+        // active-set loop iterates while the force moves, so that it
+        // converges to a fixed point
+        constexpr const auto force_tolerance = real{1e-9};
+        for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
+          if (!this->active_rows[r]) {
+            continue;
+          }
+          const int nr = this->exposed_normal_rows[r];
+          if (nr < 0) {
+            continue;
+          }
+          // the pending plastic slip starts from the committed plastic slip:
+          // an elastic node keeps its history, a plastic node is updated by
+          // the corrector below. The committed plastic slip is frozen during
+          // the internal solves of the time step and the pending state is
+          // committed once the active-set loop has stabilized
+          this->row_pending_plastic_slip[r] = this->row_plastic_slip[r];
+          // the normal force supporting the friction bound
+          const auto lambda_N = multipliers[nr];
+          // the total tangential slip at the solution, i.e. the tangential
+          // component of the displacement with respect to the frozen contact
+          // normal
+          mfem::Vector u_node(this->mesh_dimension);
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            u_node[d] = u[this->row_dofs[r][d]];
+          }
+          const auto& n_r = this->row_contact_normals[r];
+          auto normal_disp = 0.0;
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            normal_disp += u_node[d] * n_r[d];
+          }
+          mfem::Vector s(this->mesh_dimension);
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            s[d] = u_node[d] - normal_disp * n_r[d];
+          }
+          // return mapping at the solution: the elastic slip is the total
+          // slip minus the plastic slip, and the trial force is the stiffness
+          // times the elastic slip
+          mfem::Vector s_el(this->mesh_dimension);
+          mfem::Vector f_trial(this->mesh_dimension);
+          auto f_trial_norm = 0.0;
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            s_el[d] = s[d] - this->row_plastic_slip[r][d];
+            f_trial[d] = kt * s_el[d];
+            f_trial_norm += f_trial[d] * f_trial[d];
+          }
+          f_trial_norm = std::sqrt(f_trial_norm);
+          // the friction bound is clamped at zero, as in the force law of
+          // addFrictionContribution: a node carried by a non positive normal
+          // force carries no friction
+          const auto bound = mu * std::max(lambda_N, real{0.0});
+          // the friction force: the smooth cone of the elastic slip, consistent
+          // with the force law of addFrictionContribution
+          auto s_el_sq = 0.0;
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            s_el_sq += s_el[d] * s_el[d];
+          }
+          const auto eps = this->regularization;
+          const auto denom = std::sqrt(s_el_sq + eps * eps);
+          mfem::Vector f(this->mesh_dimension);
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            f[d] = bound * s_el[d] / denom;
+          }
+          // detect the motion of the friction force across the updates
+          auto max_diff = 0.0;
+          auto max_abs = real{1.0};
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            max_diff = std::max(
+                max_diff, std::abs(f[d] - this->row_friction_forces[r][d]));
+            max_abs = std::max(max_abs, std::abs(f[d]));
+          }
+          if (max_diff > force_tolerance * max_abs) {
+            moved = true;
+          }
+          this->row_friction_forces[r] = f;
+          // plastic corrector: the plastic slip absorbs the excess of the
+          // trial force over the bound, so that the elastic slip and hence
+          // the friction force are returned to the bound. It is skipped when
+          // the bound is non-positive: a node with no contact pressure carries
+          // no friction, and resetting its plastic slip at zero pressure would
+          // erase its slip history
+          if (bound > 0.0 && f_trial_norm > bound) {
+            const auto scale = bound / (kt * f_trial_norm);
+            for (int d = 0; d != this->mesh_dimension; ++d) {
+              this->row_pending_plastic_slip[r][d] = s[d] - scale * f_trial[d];
+            }
+          }
+        }
+        return true;
+      }
       if (this->friction_method != "FrictionForce" &&
           this->friction_method != "FixedMultiplier" &&
           this->friction_method != "SemiSmoothNewton") {
@@ -1706,6 +1978,26 @@ namespace mfem_mgis {
       return false;
     }
   }  // end of abortFrictionTrial
+
+  bool RigidBodyUnilateralContact::commitFrictionPlasticState(
+      Context& ctx) noexcept {
+    try {
+      if (this->friction_method != "PrimalDualActiveSet") {
+        return true;
+      }
+      // the plastic slip frozen during the internal solves of the time step is
+      // replaced by the pending plastic slip computed by the last update of
+      // the friction state, so that the next time step starts from a plastic
+      // state consistent with the solution of this time step
+      for (std::size_t r = 0; r != this->row_plastic_slip.size(); ++r) {
+        this->row_plastic_slip[r] = this->row_pending_plastic_slip[r];
+      }
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of commitFrictionPlasticState
 
   bool RigidBodyUnilateralContact::getPrescribedMultipliers(
       Context& ctx,

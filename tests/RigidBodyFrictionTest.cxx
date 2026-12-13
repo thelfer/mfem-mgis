@@ -114,6 +114,13 @@ namespace {
   constexpr const auto delta_slip_2 = mfem_mgis::real(0.1);
   // regularization parameter of the Regularized friction resolution method
   constexpr const auto eps = mfem_mgis::real(1e-3);
+  // tangential contact stiffness of the elastic-plastic predictor of the
+  // PrimalDualActiveSet friction resolution method: the tangential interface
+  // is an elastic spring of this stiffness yielding at the Coulomb bound. It
+  // is taken large so that the elastic slip at yield is small compared to the
+  // interface slip, close to the rigid Coulomb limit; the friction force is
+  // saturated at the bound during slip hence independent of it
+  constexpr const auto tangential_stiffness = mfem_mgis::real(30.0);
   // number of time steps
   constexpr const auto nbsteps = mfem_mgis::size_type{5};
   // tolerance on the Lagrange multipliers associated with the contact
@@ -356,6 +363,10 @@ namespace {
       }
       if (method == "SemiSmoothNewton" && !tangential_multiplier.empty()) {
         model.replaceOrInsert("TangentialMultiplier", tangential_multiplier);
+      }
+      if (method == "PrimalDualActiveSet") {
+        model.replaceOrInsert("TangentialStiffness", tangential_stiffness);
+        model.replaceOrInsert("Regularization", eps);
       }
       contact_parameters.replaceOrInsert(
           "FrictionModel", mfem_mgis::dict{{"Coulomb", std::move(model)}});
@@ -1138,6 +1149,36 @@ int main(int argc, char** argv) {
         success = false;
       }
     }
+    // PrimalDualActiveSet method: the friction state is resolved by the
+    // elastic-plastic predictor, the tangential interface being an elastic
+    // spring of the tangential stiffness yielding at the Coulomb bound, the
+    // friction force being the smooth cone of the elastic slip scaled by the
+    // bound. In the slip regime the force is saturated at the bound, as for
+    // the other methods, so the slip should match the saturated-Coulomb
+    // behaviour
+    auto pdas_slip_1 =
+        run_case(ctx, parameters, delta_slip_1, mu_f_1, "LagrangeMultipliers",
+                 std::string{}, "PrimalDualActiveSet", true);
+    if (!pdas_slip_1) {
+      mfem_mgis::getErrorStream()
+          << "PrimalDualActiveSet: the resolution should converge\n";
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "PrimalDualActiveSet, slip regime, delta = " << delta_slip_1
+          << ": slip = " << pdas_slip_1->slip_max << ", pressure range: ["
+          << pdas_slip_1->lambda_min << ", " << pdas_slip_1->lambda_max
+          << "], active rows: " << pdas_slip_1->n_active
+          << " (candidates: " << pdas_slip_1->n_candidates << ")\n";
+      if (!(pdas_slip_1->slip_max > 0.0) ||
+          pdas_slip_1->slip_max >= delta_slip_1) {
+        mfem_mgis::getErrorStream()
+            << "PrimalDualActiveSet: the block should slide in the direction "
+            << "of the drive and lag behind it: slip = "
+            << pdas_slip_1->slip_max << "\n";
+        success = false;
+      }
+    }
   }
   // sequential-only: constraints enforced by Lagrange
   // multipliers are sequential-only
@@ -1369,6 +1410,40 @@ int main(int argc, char** argv) {
         mfem_mgis::getErrorStream()
             << "staged hold: the interface slip should remain bounded by the "
             << "peak drive: slip = " << staged_ssn->slip_max << "\n";
+        success = false;
+      }
+    }
+    // PrimalDualActiveSet method on the staged hold scenario: the friction
+    // state is resolved by the elastic-plastic predictor, the return mapping
+    // of the tangential interface absorbing the excess of the trial force
+    // over the Coulomb bound into the plastic slip, so that a node which has
+    // come to rest with an elastic slip within the bound sticks again without
+    // any discrete re-stick rule. The within-step primal-dual active-set
+    // refinement of the friction active set, which must make the answer
+    // rate-independent, is the next slot of issue #549: the slip must remain
+    // bounded by the peak drive
+    auto staged_pdas = run_case(
+        ctx, parameters, delta_slip_1, mu_f_1, "LagrangeMultipliers",
+        std::string{}, "PrimalDualActiveSet", true, std::string{}, false, true);
+    if (!staged_pdas) {
+      mfem_mgis::getErrorStream()
+          << "staged hold, PrimalDualActiveSet: the resolution should "
+          << "converge\n";
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "staged hold, PrimalDualActiveSet: slip = "
+          << staged_pdas->slip_max << ", pressure range: ["
+          << staged_pdas->lambda_min << ", " << staged_pdas->lambda_max
+          << "], active rows: " << staged_pdas->n_active
+          << " (candidates: " << staged_pdas->n_candidates
+          << "), ||u|| = " << staged_pdas->u_norm << "\n";
+      if (!(staged_pdas->slip_max >= 0.0) ||
+          staged_pdas->slip_max >= delta_slip_1) {
+        mfem_mgis::getErrorStream()
+            << "staged hold, PrimalDualActiveSet: the interface slip should "
+            << "remain bounded by the peak drive: slip = "
+            << staged_pdas->slip_max << "\n";
         success = false;
       }
     }
