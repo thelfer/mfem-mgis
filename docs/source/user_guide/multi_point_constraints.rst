@@ -610,6 +610,144 @@ In parallel computations, the candidate rows are node-local, hence no
 coarse stage is required and the stability of the active-set iteration
 is synchronized across the processes of the communicator.
 
+Comparison of the friction resolution methods
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The ``Method`` key of the ``Coulomb`` friction model selects among five
+resolution methods, the ``SemiSmoothNewton`` method having two treatments
+selected by the ``TangentialMultiplier`` key. They differ by the way the
+Coulomb law is resolved, by the re-stick mechanism of the slipping nodes,
+by the supported enforcement strategies and by the cost of the resolution.
+The table compares them at a glance and the notes below detail the
+advantages and the drawbacks; the theory manual describes the resolution
+of each method and the friction complementarity problem. In all the
+methods the stick to slip transition is decided by the Coulomb bound
+:math:`\mu \lambda_N`, the friction coefficient times the normal contact
+force, and the contacted nodes shared with a boundary element carrying
+another attribute slip, their tangential degree of freedom being
+prescribed by another constraint.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 21 30 27 22
+
+   * - Method
+     - Friction law
+     - Re-stick of the slipping nodes
+     - Relative cost
+   * - ``FrictionForce`` (default)
+     - approximate: lagged saturated traction
+     - none, ratcheting
+     - moderate, active-set iterations without extra solve
+   * - ``FixedMultiplier``
+     - approximate: prescribed saturated traction
+     - none, ratcheting
+     - moderate, as ``FrictionForce``
+   * - ``Regularized``
+     - approximate: smooth cone differentiated by Newton
+     - not applicable, no stick/slip state
+     - high, but stiff for a small regularization
+   * - ``SemiSmoothNewton`` ``Eliminated``
+     - exact: eliminated tangential multipliers, coupled load
+     - per-step trial, rest-gated
+     - moderate, one trial solve per step
+   * - ``SemiSmoothNewton`` ``Prescribed``
+     - exact at each internal solve: refreshed prescribed multipliers
+     - none, ratcheting
+     - moderate, per-Newton-step refresh without trial
+   * - ``PrimalDualActiveSet``
+     - exact: elastic-plastic predictor, then active-set refinement
+     - within the active-set loop, rest-gated, ratcheted per step
+     - lowest, predictor plus within-step probes
+
+- ``FrictionForce``, the default, enforces the stick by the tangential
+  rows locking the tangential displacement and releases the slip with the
+  saturated friction force applied as a lagged nodal force, the active-set
+  loop iterating until the friction state stabilizes. Advantages: it is
+  supported by the Lagrange multipliers and by the elimination strategies,
+  in sequential and, for the elimination, in parallel computations; it is
+  numerically stable, the lagged force and the under-relaxed slip direction
+  preventing the chatter of the active-set iteration; it is robust, being
+  the default. Drawbacks: the friction law is approximate, the saturated
+  force being lagged across the internal solves; there is no re-stick, the
+  stick to slip transition being irreversible within a time step, so a node
+  which slipped during a transient keeps the kinetic state. The slip regime
+  matches the exact saturated-Coulomb value.
+
+- ``FixedMultiplier`` enforces the stick as for ``FrictionForce`` and, in
+  the slip regime, replaces the tangential rows by Dirichlet conditions on
+  their multipliers, fixed to the saturated traction and entered in the
+  equilibrium through the term :math:`M^T \lambda`. Advantages: stable and
+  exact at the bound, like ``FrictionForce``. Drawbacks: the Lagrange
+  multipliers strategy only, hence sequential computations; no re-stick;
+  the prescribed-multiplier row structure gives slip regime values about
+  eight percent above the ``FrictionForce`` and ``Eliminated`` ones, a
+  structural difference which is still under investigation.
+
+- ``Regularized`` resolves the friction law directly: the smooth cone of
+  the slip, regularized by the ``Regularization`` parameter, is
+  differentiated by the Newton iteration, the friction force and its
+  consistent tangent entering the residual and the jacobian. Advantages:
+  it is the most stable method, the law being smooth everywhere, including
+  at vanishing slip, so that there is no stick/slip toggle and no chatter;
+  it is efficient, there is no friction active-set loop; it is supported by
+  the Lagrange multipliers and by the elimination strategies, in sequential
+  and parallel computations. Drawbacks: it only approximates the Coulomb
+  law, the exact friction cone being recovered in the limit of a vanishing
+  regularization parameter; a small parameter makes the stick behave as a
+  stiff tangential spring, which harms the conditioning; there is no re-stick
+  in the discrete sense, the regularized spring relaxing at vanishing drive
+  instead of locking a permanent slip.
+
+- ``SemiSmoothNewton`` with the ``Eliminated`` treatment resolves the
+  friction complementarity problem: the tangential multipliers of the
+  slipping nodes are eliminated from the equilibrium and the saturated
+  friction load is applied as an external load coupled with the normal
+  multiplier, the outer active-set loop resolving the stick/slip state.
+  Advantages: the Coulomb law is resolved exactly, the bound being
+  satisfied at the solution; the eliminated row structure avoids the
+  near-singular tangential mode of the replaced rows; the re-stick is
+  resolved by a per-step elastic predictor trial, rest-gated, which makes
+  the unloading scenario rate-independent. Drawbacks: the trial is an extra
+  solve per time step; the staged hold remains about one and a half percent
+  step-dependent, the marginal re-stick decisions not being resolved
+  consistently; two dimensional meshes, Lagrange multipliers and
+  elimination.
+
+- ``SemiSmoothNewton`` with the ``Prescribed`` treatment keeps the
+  tangential rows of the slipping nodes and prescribes their multipliers
+  through Dirichlet rows on the multiplier increments, the prescribed
+  values being refreshed from the normal multipliers at each Newton
+  iteration, so that the lag on the friction bound vanishes at convergence
+  and the Coulomb law is satisfied exactly at the solution of each internal
+  solve. Advantages: exact at each internal solve, no lagged bound.
+  Drawbacks: the Lagrange multipliers strategy only, hence sequential
+  computations; no re-stick, the trial being resolved for the ``Eliminated``
+  treatment only; the slip regime values are those of the prescribed-
+  multiplier row structure, about eight percent above the eliminated ones.
+
+- ``PrimalDualActiveSet`` resolves the friction state in two phases: the
+  elastic-plastic predictor, an elastic spring yielding at the Coulomb
+  bound, runs first as an initializer, then the primal-dual active-set
+  refinement takes over with the eliminated rows of the sticking nodes and
+  the saturated load of the slipping nodes. Advantages: the re-stick is
+  resolved within the active-set loop by an elastic predictor trial,
+  rest-gated by the stability of the displacement and ratcheted once per
+  time step, which makes the staged hold answer converge to the
+  rate-independent static limit, the most rate-consistent re-stick of the
+  methods; the slip regime is exact; the predictor globalizes the first
+  time step and the ratchet prevents the oscillation of the marginal nodes.
+  Drawbacks: the highest cost, the predictor and the within-step probes
+  adding solves; the Lagrange multipliers strategy only, hence sequential
+  computations; two dimensional meshes; the residual coarse-step error of
+  the staged hold requires a full complementarity solver to be removed.
+
+As a guideline: for friction enforced by elimination, or in parallel
+computations, ``FrictionForce`` or ``Regularized``; for an exact
+complementarity resolution with a rate-consistent re-stick,
+``PrimalDualActiveSet``, at the price of the sequential Lagrange
+multipliers strategy and of the highest cost.
+
 Lagrange multipliers
 --------------------
 
