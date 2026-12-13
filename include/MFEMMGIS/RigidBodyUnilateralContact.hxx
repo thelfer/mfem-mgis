@@ -501,6 +501,28 @@ ote the tangential rows locking the tangential displacement of the
     //! \brief name of the friction resolution method selected by the Method
     //! parameter of the Coulomb friction model, `FrictionForce` by default
     std::string friction_method = "FrictionForce";
+    //! \brief resolution phases of the PrimalDualActiveSet friction
+    //! resolution method: the elastic-plastic predictor runs first, as an
+    //! initializer of the friction state, until the friction force reaches a
+    //! fixed point, then the primal-dual active-set refinement takes over and
+    //! resolves the friction active set with the eliminated tangential rows
+    //! of the sticking nodes and the saturated friction force of the slipping
+    //! nodes. The phase persists across the time steps, so that the
+    //! refinement of a step is warm started from the state of the previous
+    //! step. Only meaningful for the `PrimalDualActiveSet` friction
+    //! resolution method
+    enum class FrictionResolutionPhase { Predictor, Refinement };
+    //! \brief current resolution phase of the PrimalDualActiveSet friction
+    //! resolution method, the predictor by default
+    FrictionResolutionPhase friction_resolution_phase{
+        FrictionResolutionPhase::Predictor};
+    //! \brief number of active unilateral rows at the last update of the
+    //! friction state of the elastic-plastic predictor: the predictor switches
+    //! to the refinement phase only when this number has settled, so that the
+    //! refinement is never initialized from a state whose multipliers do not
+    //! reflect the active set yet, the multipliers of an internal solve
+    //! running on the row layout of the previous update
+    int predictor_active_row_count{0};
     //! \brief treatment of the tangential multipliers of the slipping nodes
     //! selected by the TangentialMultiplier parameter of the Coulomb friction
     //! model, `Eliminated` by default; only meaningful for the

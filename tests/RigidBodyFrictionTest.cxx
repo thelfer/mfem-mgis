@@ -1149,12 +1149,17 @@ int main(int argc, char** argv) {
         success = false;
       }
     }
-    // PrimalDualActiveSet method: the friction state is resolved by the
-    // elastic-plastic predictor, the tangential interface being an elastic
-    // spring of the tangential stiffness yielding at the Coulomb bound, the
-    // friction force being the smooth cone of the elastic slip scaled by the
-    // bound. In the slip regime the force is saturated at the bound, as for
-    // the other methods, so the slip should match the saturated-Coulomb
+    // PrimalDualActiveSet method: the friction state is resolved in two
+    // phases. The elastic-plastic predictor runs first, the tangential
+    // interface being an elastic spring of the tangential stiffness yielding
+    // at the Coulomb bound, the friction force being the smooth cone of the
+    // elastic slip scaled by the bound; once the predictor has converged,
+    // the primal-dual active-set refinement takes over: the sticking nodes
+    // lock their tangential displacement through their tangential rows and
+    // the slipping nodes carry the saturated friction load eliminated from
+    // the equilibrium, as for the SemiSmoothNewton method with the
+    // Eliminated treatment. In the slip regime the friction force is
+    // saturated at the bound, so the slip matches the saturated-Coulomb
     // behaviour
     auto pdas_slip_1 =
         run_case(ctx, parameters, delta_slip_1, mu_f_1, "LagrangeMultipliers",
@@ -1176,6 +1181,47 @@ int main(int argc, char** argv) {
             << "PrimalDualActiveSet: the block should slide in the direction "
             << "of the drive and lag behind it: slip = "
             << pdas_slip_1->slip_max << "\n";
+        success = false;
+      }
+    }
+    // PrimalDualActiveSet method in the stick regime: the elastic slip of
+    // the predictor stays within the Coulomb bound, no plastic flow occurs,
+    // and the refinement locks the contacted nodes through their tangential
+    // rows: the Coulomb bound is satisfied exactly at the solution and the
+    // interface slip remains at the stick-lock level, as for the
+    // SemiSmoothNewton method
+    auto pdas_stick = run_case(ctx, parameters, delta_stick_force, mu_f_1,
+                               "LagrangeMultipliers", std::string{},
+                               "PrimalDualActiveSet", true);
+    if (!pdas_stick) {
+      mfem_mgis::getErrorStream()
+          << "PrimalDualActiveSet, stick regime: the resolution should "
+          << "converge\n";
+      success = false;
+    } else {
+      mfem_mgis::getOutputStream()
+          << "PrimalDualActiveSet, mu_f = " << mu_f_1
+          << ": slip = " << pdas_stick->slip_max << ", pressure range: ["
+          << pdas_stick->lambda_min << ", " << pdas_stick->lambda_max
+          << "], active rows: " << pdas_stick->n_active
+          << " (candidates: " << pdas_stick->n_candidates << ")\n";
+      success = check_contact_diagnostics(*pdas_stick, "PrimalDualActiveSet") &&
+                success;
+      if (pdas_stick->bound_excess > 1e-10) {
+        mfem_mgis::getErrorStream()
+            << "PrimalDualActiveSet: the Coulomb bound should be satisfied "
+            << "exactly at the solution: excess = " << pdas_stick->bound_excess
+            << "\n";
+        success = false;
+      }
+      // the interface slip should remain at the stick-lock level: the nodes
+      // lock their tangential displacement, hence the measured slip is the
+      // lock offset captured when the nodes enter the stick state, far below
+      // the slip of the slip regime
+      if (pdas_stick->slip_max > delta_slip_1 * 0.1) {
+        mfem_mgis::getErrorStream()
+            << "PrimalDualActiveSet: the interface should stick: slip = "
+            << pdas_stick->slip_max << "\n";
         success = false;
       }
     }
@@ -1413,15 +1459,17 @@ int main(int argc, char** argv) {
         success = false;
       }
     }
-    // PrimalDualActiveSet method on the staged hold scenario: the friction
-    // state is resolved by the elastic-plastic predictor, the return mapping
-    // of the tangential interface absorbing the excess of the trial force
-    // over the Coulomb bound into the plastic slip, so that a node which has
-    // come to rest with an elastic slip within the bound sticks again without
-    // any discrete re-stick rule. The within-step primal-dual active-set
-    // refinement of the friction active set, which must make the answer
-    // rate-independent, is the next slot of issue #549: the slip must remain
-    // bounded by the peak drive
+    // PrimalDualActiveSet method on the staged hold scenario: the
+    // elastic-plastic predictor runs at the first time step only, then the
+    // primal-dual active-set refinement resolves the friction active set
+    // (the resolution phase persists across the time steps, so the predictor
+    // does not run during the hold). The predictor's slip-erasing creep
+    // under recovery is thereby bypassed: the staged answer is stable across
+    // the time step counts (slip ~ 0.0131 from 5 to 80 steps, against the
+    // predictor's drift toward zero), with a residual step dependence
+    // concentrated in the nodes whose tie reaction sits at the Coulomb
+    // bound -- the rate-consistent re-stick of issue #551. The slip must
+    // remain bounded by the peak drive
     auto staged_pdas = run_case(
         ctx, parameters, delta_slip_1, mu_f_1, "LagrangeMultipliers",
         std::string{}, "PrimalDualActiveSet", true, std::string{}, false, true);

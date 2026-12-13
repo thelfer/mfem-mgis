@@ -974,6 +974,7 @@ namespace mfem_mgis {
     this->row_slip_directions.resize(n_rows);
     this->row_plastic_slip.resize(n_rows);
     this->row_pending_plastic_slip.resize(n_rows);
+    this->predictor_active_row_count = 0;
     for (int r = 0; r != n_rows; ++r) {
       const auto& n = this->row_contact_normals[r];
       this->row_tangents[r].resize(n_tangents);
@@ -1142,19 +1143,25 @@ namespace mfem_mgis {
     }
     if (this->friction_method == "FrictionForce" ||
         (this->friction_method == "SemiSmoothNewton" &&
-         this->friction_tangential_multiplier == "Eliminated")) {
+         this->friction_tangential_multiplier == "Eliminated") ||
+        (this->friction_method == "PrimalDualActiveSet" &&
+         this->friction_resolution_phase ==
+             FrictionResolutionPhase::Refinement)) {
       // a sticking node exposes the tangential rows locking its tangential
       // displacement; a slipping node exposes none: for FrictionForce the
       // friction is a lagged external load, for SemiSmoothNewton the
       // tangential multiplier is eliminated from the equilibrium and replaced
-      // by the saturated friction force coupled to the normal multiplier
+      // by the saturated friction force coupled to the normal multiplier, for
+      // the refinement phase of PrimalDualActiveSet the same eliminated
+      // structure resolves the friction active set
       return this->sticking_rows[r] != 0;
     }
     if (this->friction_method != "FixedMultiplier" &&
         !(this->friction_method == "SemiSmoothNewton" &&
           this->friction_tangential_multiplier == "Prescribed")) {
       // the Regularized method differentiates the friction law directly and
-      // exposes no tangential row
+      // the predictor phase of the PrimalDualActiveSet method applies the
+      // smooth cone friction force: neither exposes a tangential row
       return false;
     }
     // FixedMultiplier and SemiSmoothNewton with the Prescribed treatment: the
@@ -1296,7 +1303,39 @@ namespace mfem_mgis {
         return true;
       }
       if (this->hasFriction() &&
-          this->friction_method == "PrimalDualActiveSet") {
+          this->friction_method == "PrimalDualActiveSet" &&
+          this->friction_resolution_phase ==
+              FrictionResolutionPhase::Refinement) {
+        // primal-dual active-set refinement of the PrimalDualActiveSet
+        // method: the tangential multiplier of a slipping node is eliminated
+        // from the equilibrium, as for the SemiSmoothNewton method with the
+        // Eliminated treatment of the tangential multipliers: the saturated
+        // friction force -- the Coulomb bound mu*lambda_N clamped at zero,
+        // applied along the slip direction -- is applied as an external load
+        // coupled with the normal multiplier, hence it has no tangent in the
+        // reduced jacobian: the coupling with the normal multiplier is
+        // collected by addFrictionEquilibriumCouplings
+        for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
+          if (!this->active_rows[r] || this->sticking_rows[r]) {
+            continue;
+          }
+          const int nr = this->exposed_normal_rows[r];
+          if (nr < 0) {
+            continue;
+          }
+          const auto bound = this->friction_coefficient *
+                             std::max(normal_multipliers[nr], real{0.0});
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            residual[this->row_dofs[r][d]] +=
+                bound * this->row_slip_directions[r][d];
+          }
+        }
+        return true;
+      }
+      if (this->hasFriction() &&
+          this->friction_method == "PrimalDualActiveSet" &&
+          this->friction_resolution_phase ==
+              FrictionResolutionPhase::Predictor) {
         // elastic-plastic predictor of the PrimalDualActiveSet method: the
         // tangential interface is an elastic spring yielding at the Coulomb
         // bound mu*lambda_N. The friction force is the smooth cone of the
@@ -1438,7 +1477,41 @@ namespace mfem_mgis {
       mfem::Array<int>& cols,
       mfem::Array<real>& coeffs) noexcept {
     try {
-      if (this->friction_method == "PrimalDualActiveSet") {
+      if (this->friction_method == "PrimalDualActiveSet" &&
+          this->friction_resolution_phase ==
+              FrictionResolutionPhase::Refinement) {
+        // refinement phase of the PrimalDualActiveSet method: the saturated
+        // friction force applied to a slipping node is the clamped Coulomb
+        // bound mu*lambda_N along the slip direction, hence the coupled
+        // system carries its derivative with respect to the normal
+        // multiplier -- mu times the slip direction -- in the transpose of
+        // the lifted multiplier matrix, as for the SemiSmoothNewton method
+        // with the Eliminated treatment of the tangential multipliers
+        const auto mu = this->friction_coefficient;
+        for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
+          if (!this->active_rows[r] || this->sticking_rows[r]) {
+            continue;
+          }
+          const int nr = this->exposed_normal_rows[r];
+          if (nr < 0) {
+            continue;
+          }
+          if (std::max(normal_multipliers[nr], real{0.0}) <= 0.0) {
+            // a node carried by a non positive normal force carries no
+            // friction and no coupling
+            continue;
+          }
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            normal_rows.Append(nr);
+            cols.Append(this->row_dofs[r][d]);
+            coeffs.Append(mu * this->row_slip_directions[r][d]);
+          }
+        }
+        return true;
+      }
+      if (this->friction_method == "PrimalDualActiveSet" &&
+          this->friction_resolution_phase ==
+              FrictionResolutionPhase::Predictor) {
         // the friction force of the elastic-plastic predictor is the smooth
         // cone of the elastic slip scaled by the Coulomb bound mu*lambda_N:
         // it depends on the normal multiplier, hence the coupled system
@@ -1532,20 +1605,37 @@ namespace mfem_mgis {
     try {
       changed = false;
       moved = false;
-      if (this->friction_method == "PrimalDualActiveSet") {
-        // elastic-plastic predictor of the PrimalDualActiveSet method:
+      if (this->friction_method == "PrimalDualActiveSet" &&
+          this->friction_resolution_phase ==
+              FrictionResolutionPhase::Predictor) {
+        // elastic-plastic predictor phase of the PrimalDualActiveSet method:
         // return mapping of the tangential interface. The plastic slip
         // accumulated by each active node is committed at the solution of the
         // last internal solve, and the active-set loop iterates while the
         // friction force moves, so that the plastic slip converges to a fixed
         // point. The predictor exposes no tangential row, hence the exposed
-        // constraint data is never rebuilt and `changed` stays false
+        // constraint data is never rebuilt while the predictor runs
         const auto mu = this->friction_coefficient;
         const auto kt = this->tangential_stiffness;
         // relative tolerance on the variation of the friction force: the
         // active-set loop iterates while the force moves, so that it
         // converges to a fixed point
         constexpr const auto force_tolerance = real{1e-9};
+        // the refinement is initialized only when the unilateral active set
+        // has settled: while the active set grows, the multipliers of the
+        // internal solve do not reflect the newly activated rows (the solve
+        // ran on the previous row layout), so the friction bound of a node
+        // activated during this update is not yet meaningful. The number of
+        // active rows at the last predictor update is the settlement check
+        auto n_active_rows = 0;
+        for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
+          if (this->active_rows[r]) {
+            ++n_active_rows;
+          }
+        }
+        const auto active_set_settled =
+            static_cast<int>(n_active_rows) == this->predictor_active_row_count;
+        this->predictor_active_row_count = static_cast<int>(n_active_rows);
         for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
           if (!this->active_rows[r]) {
             continue;
@@ -1631,13 +1721,64 @@ namespace mfem_mgis {
             }
           }
         }
+        if (!moved && active_set_settled) {
+          // the predictor reached a fixed point, the friction force no
+          // longer moves across the updates and the unilateral active set
+          // has settled, hence the multipliers reflect the active rows: the
+          // primal-dual active-set refinement takes over, initialized from
+          // the state of the predictor. Every active node which is not
+          // shared sticks, locked at its current tangential displacement:
+          // the predictor moved the nodes freely, hence the locks written at
+          // the activation of the contact are stale, and the Coulomb bound
+          // test of the refinement decides the stick to slip transitions.
+          // The refinement exposes the tangential rows of the sticking
+          // nodes, hence the constraint data is rebuilt. The phase persists
+          // across the time steps: the refinement of a step is warm started
+          // from the state of the previous step, and the predictor does not
+          // run again
+          this->friction_resolution_phase = FrictionResolutionPhase::Refinement;
+          for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
+            if (!this->active_rows[r]) {
+              continue;
+            }
+            this->sticking_rows[r] = !this->row_shared[r];
+            this->row_at_rest[r] = 0;
+            this->row_friction_forces[r] = 0.0;
+            if (this->sticking_rows[r]) {
+              mfem::Vector u_node(this->mesh_dimension);
+              for (int d = 0; d != this->mesh_dimension; ++d) {
+                u_node[d] = u[this->row_dofs[r][d]];
+              }
+              for (std::size_t k = 0; k != this->row_tangents[r].size(); ++k) {
+                auto lock = real{};
+                for (int d = 0; d != this->mesh_dimension; ++d) {
+                  lock += this->row_tangents[r][k][d] * u_node[d];
+                }
+                this->row_stick_locks[r][k] = lock;
+              }
+            }
+          }
+          // the refinement exposes the tangential rows of the sticking
+          // nodes: the exposed constraint data is rebuilt, so that the
+          // enforcement of the next internal solve sees the refinement
+          // layout
+          this->rebuildExposedData();
+          // the friction state was re-initialized by the switch: the
+          // active-set loop iterates once more with the refinement rows,
+          // which the rebuilt constraint data exposes
+          changed = true;
+          moved = true;
+        }
         return true;
       }
       if (this->friction_method != "FrictionForce" &&
           this->friction_method != "FixedMultiplier" &&
-          this->friction_method != "SemiSmoothNewton") {
+          this->friction_method != "SemiSmoothNewton" &&
+          this->friction_method != "PrimalDualActiveSet") {
         // the Regularized method differentiates the friction law directly
-        // and has no friction state to update
+        // and has no friction state to update; the PrimalDualActiveSet
+        // method reaches this point in its refinement phase only, the
+        // predictor phase having returned above
         return true;
       }
       const auto mu = this->friction_coefficient;
@@ -1674,7 +1815,15 @@ namespace mfem_mgis {
           norm += lambda_t[k] * lambda_t[k];
         }
         norm = std::sqrt(norm);
-        if (norm > mu * multipliers[nr]) {
+        // the friction bound is clamped at zero for the refinement phase of
+        // the PrimalDualActiveSet method, as in its force law: a node carried
+        // by a non positive normal force carries no friction and cannot
+        // violate the bound
+        const auto lambda_N = multipliers[nr];
+        const auto bound = this->friction_method == "PrimalDualActiveSet"
+                               ? mu * std::max(lambda_N, real{0.0})
+                               : mu * lambda_N;
+        if (norm > bound) {
           this->sticking_rows[r] = 0;
           this->row_at_rest[r] = 0;
           transitioned[r] = 1;
@@ -1771,17 +1920,23 @@ namespace mfem_mgis {
             }
           }
         }
-        if (this->friction_method == "SemiSmoothNewton") {
+        if (this->friction_method == "SemiSmoothNewton" ||
+            this->friction_method == "PrimalDualActiveSet") {
           // the saturated friction force is collected and compared across
           // the updates, as for the FrictionForce method: although the
           // resolution recomputes it from the normal multiplier, its
           // variation measures the motion of the friction state, which the
           // active set loop iterates until it vanishes. A slipping node
-          // never sticks again within a resolution
+          // never sticks again within a resolution. For the refinement phase
+          // of the PrimalDualActiveSet method the bound is clamped at zero,
+          // as in its force law
+          const auto lambda_N = multipliers[nr];
+          const auto bound = this->friction_method == "PrimalDualActiveSet"
+                                 ? mu * std::max(lambda_N, real{0.0})
+                                 : mu * lambda_N;
           auto new_force = mfem::Vector(this->mesh_dimension);
           for (int d = 0; d != this->mesh_dimension; ++d) {
-            new_force[d] =
-                mu * multipliers[nr] * this->row_slip_directions[r][d];
+            new_force[d] = bound * this->row_slip_directions[r][d];
           }
           auto max_diff = real{};
           auto max_abs = real{1.0};
