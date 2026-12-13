@@ -1221,6 +1221,26 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # CodeAsterSSNV128Test executable: reproduces the code_aster test
+  # SSNV128A, a square plate in unilateral contact with friction on a rigid
+  # foundation, and compares the horizontal displacement of five bottom edge
+  # nodes with the external reference values checked by the code_aster test.
+  # Only sequential computations are supported, as the contact constraint is
+  # enforced by Lagrange multipliers, which are sequential-only.
+  add_test_executable(CodeAsterSSNV128Test)
+  set(CodeAsterSSNV128TestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/ssnv128-plate.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME CodeAsterSSNV128Test
+           COMMAND ./CodeAsterSSNV128Test
+                   ${CodeAsterSSNV128TestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST CodeAsterSSNV128Test PROPERTY DEPENDS BehaviourTest)
+
   # HybridConstraintStrategyTest executable: checks the mixed enforcement
   # strategies of the multi-point constraints in the
   # ConstrainedNewtonSolver nonlinear solver: the constraints whose strategy
