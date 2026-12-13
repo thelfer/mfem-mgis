@@ -45,6 +45,7 @@
 #include <array>
 #include <cmath>
 #include <iostream>
+#include <string>
 #include <vector>
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
@@ -183,16 +184,32 @@ int main(int argc, char** argv) {
     // - the bottom edge (attribute 1) lies on the rigid foundation whose
     //   outer surface is f(x, y, t) = -y. The derivatives of f are df_dx = 0
     //   and df_dy = -1
+    // the friction resolution method and its parameters are selected through
+    // the command line; when they are not provided, the defaults reproduce the
+    // rigid Coulomb law with the PrimalDualActiveSet method
+    const std::string friction_method =
+        (parameters.friction_method != nullptr && *parameters.friction_method)
+            ? parameters.friction_method
+            : "PrimalDualActiveSet";
+    const auto eps_val = parameters.friction_regularization > 0.0
+                             ? parameters.friction_regularization
+                             : eps;
+    const auto stiffness_val = parameters.friction_tangential_stiffness > 0.0
+                                   ? parameters.friction_tangential_stiffness
+                                   : tangential_stiffness;
+    mfem_mgis::dict coulomb{{"Method", friction_method},
+                            {"FrictionCoefficient", mu_f}};
+    if (friction_method == "Regularized" ||
+        friction_method == "PrimalDualActiveSet") {
+      coulomb.replaceOrInsert("Regularization", eps_val);
+    }
+    if (friction_method == "PrimalDualActiveSet") {
+      coulomb.replaceOrInsert("TangentialStiffness", stiffness_val);
+    }
     mfem_mgis::Parameters contact_parameters{
         {"Boundaries", mfem_mgis::list{1}},
         {"Strategy", "LagrangeMultipliers"},
-        {"FrictionModel",
-         mfem_mgis::dict{
-             {"Coulomb",
-              mfem_mgis::dict{{"Method", "PrimalDualActiveSet"},
-                              {"FrictionCoefficient", mu_f},
-                              {"TangentialStiffness", tangential_stiffness},
-                              {"Regularization", eps}}}}}};
+        {"FrictionModel", mfem_mgis::dict{{"Coulomb", coulomb}}}};
     auto contact =
         mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
             ctx, problem.getFiniteElementDiscretization(), contact_parameters) |

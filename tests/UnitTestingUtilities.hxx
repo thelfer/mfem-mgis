@@ -47,6 +47,16 @@ namespace mfem_mgis::unit_tests {
     int order = 1;
     //! \brief serial if 0, parallel if 1
     int parallel = 0;
+    //! \brief Coulomb friction resolution method of the friction tests; an
+    //! empty string lets the test use its own default method
+    const char* friction_method = "";
+    //! \brief regularization parameter smoothing the Coulomb friction cone; a
+    //! non-positive value lets the test use its own default
+    real friction_regularization = 0.0;
+    //! \brief tangential stiffness of the elastic tangential interface of the
+    //! PrimalDualActiveSet method; a non-positive value lets the test use its
+    //! own default
+    real friction_tangential_stiffness = 0.0;
   };  // end of struct TestParameters
 
   //! \brief results of a uniaxial test
@@ -108,6 +118,18 @@ namespace mfem_mgis::unit_tests {
                    "Finite element order (polynomial degree).");
     args.AddOption(&params.parallel, "-p", "--parallel",
                    "choose between serial (-p 0) and parallel (-p 1)");
+    args.AddOption(&params.friction_method, "", "--friction-method",
+                   "Coulomb friction resolution method: FrictionForce, "
+                   "FixedMultiplier, Regularized, SemiSmoothNewton or "
+                   "PrimalDualActiveSet.");
+    args.AddOption(&params.friction_regularization, "",
+                   "--friction-regularization",
+                   "regularization parameter smoothing the Coulomb friction "
+                   "cone.");
+    args.AddOption(&params.friction_tangential_stiffness, "",
+                   "--friction-tangential-stiffness",
+                   "tangential stiffness of the elastic tangential interface "
+                   "of the PrimalDualActiveSet method.");
     args.Parse();
     if (args.Help()) {
       args.PrintUsage(mfem_mgis::getOutputStream());
