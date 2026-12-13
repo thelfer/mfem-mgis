@@ -109,11 +109,11 @@ Highlights
   through the coupled KKT system, in a single Newton solve. Each
   constraint accepts a ``Strategy`` parameter, whose value is
   ``Elimination`` (the default) or ``LagrangeMultipliers``. The Lagrange
-   multipliers are first-class unknowns of the coupled KKT system, which
-   is solved with a linear solver able to handle indefinite systems, and
-   the constrained degrees of freedom of the multiplier constraints remain
-   unknowns. Constraints enforced by Lagrange multipliers are sequential
-   only.
+  multipliers are first-class unknowns of the coupled KKT system, which
+  is solved with a linear solver able to handle indefinite systems, and
+  the constrained degrees of freedom of the multiplier constraints remain
+  unknowns. Constraints enforced by Lagrange multipliers are sequential
+  only.
 
 - The multi-point constraint enforcement mechanism is exposed through the
   new ``ConstraintEnforcement`` class (see Issue 541): it encapsulates
@@ -192,6 +192,21 @@ Highlights
   supporting the friction bound is recovered from the multiplier
   estimate; the ``Prescribed`` treatment requires the Lagrange multipliers
   strategy and is rejected for the constraints enforced by elimination.
+  The ``PrimalDualActiveSet`` resolution method is implemented on two
+  dimensional meshes for the constraints enforced by Lagrange
+  multipliers: the friction state is resolved in two phases, an
+  elastic-plastic predictor -- the tangential interface being an elastic
+  spring of the ``TangentialStiffness`` stiffness yielding at the Coulomb
+  bound, the friction force being the smooth cone of the elastic slip,
+  regularized by the ``Regularization`` parameter -- running first as an
+  initializer of the friction state, then a primal-dual active-set
+  refinement resolving the friction active set with the eliminated
+  tangential rows of the sticking nodes and the saturated friction load
+  of the slipping nodes. The re-stick of the slipping nodes which have
+  come to rest is resolved by an elastic predictor trial run within the
+  active-set loop, each node being probed at most once per time step,
+  and the staged hold answer converges to the rate-independent static
+  limit (see Issues 549 and 551).
 
 Known incompatibilites
 ======================

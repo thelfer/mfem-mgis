@@ -450,18 +450,21 @@ of the parameters of the model, as extracted by
                          mfem_mgis::dict{{"FrictionCoefficient", 0.7}}}}}
 
 The only valid key is currently ``Coulomb`` and its dictionary accepts
-four keys. ``FrictionCoefficient``, associated with a strictly positive
-value, is required. The optional ``Method`` key selects the friction
-resolution method among ``FrictionForce`` (the default),
-``FixedMultiplier``, ``Regularized`` and ``SemiSmoothNewton``. The
-optional ``TangentialMultiplier`` key selects the treatment of the
-tangential multipliers of the slipping nodes in the ``SemiSmoothNewton``
-method, among ``Eliminated`` (the default) and ``Prescribed``, see
-below. The
-``Regularization`` key,
-associated with a strictly positive value, is the regularization
-parameter of the ``Regularized`` method, for which it is required. Any
-other form is rejected when the constraint is created.
+the keys below. ``FrictionCoefficient``, associated with a strictly
+positive value, is required. The optional ``Method`` key selects the
+friction resolution method among ``FrictionForce`` (the default),
+``FixedMultiplier``, ``Regularized``, ``SemiSmoothNewton`` and
+``PrimalDualActiveSet``. The optional ``TangentialMultiplier`` key
+selects the treatment of the tangential multipliers of the slipping nodes
+in the ``SemiSmoothNewton`` method, among ``Eliminated`` (the default)
+and ``Prescribed``, see below. The ``Regularization`` key, associated
+with a strictly positive value, is the regularization parameter of the
+``Regularized`` method and of the ``PrimalDualActiveSet`` method, for
+which it is required. The ``TangentialStiffness`` key, associated with a
+strictly positive value, is the tangential contact stiffness of the
+elastic-plastic predictor of the ``PrimalDualActiveSet`` method, for
+which it is required. Any other form is rejected when the constraint is
+created.
 
 The ``Regularized`` method is implemented for the contact constraints
 enforced by the ``LagrangeMultipliers`` strategy and by the
@@ -515,6 +518,20 @@ of the coupled system and is therefore supported by the
 ``LagrangeMultipliers`` strategy only: a contact involving it and
 enforced by the ``Elimination`` strategy is rejected by the enforcement
 machinery with a meaningful error message.
+The ``PrimalDualActiveSet`` method is implemented on two dimensional
+meshes for the contact constraints enforced by the
+``LagrangeMultipliers`` strategy. It resolves the friction state in two
+phases: an elastic-plastic predictor, the tangential interface being an
+elastic spring of the ``TangentialStiffness`` stiffness yielding at the
+Coulomb bound, runs first as an initializer of the friction state, then a
+primal-dual active-set refinement takes over and resolves the friction
+active set with the eliminated tangential rows of the sticking nodes and
+the saturated friction load of the slipping nodes, as in the
+``Eliminated`` treatment of the ``SemiSmoothNewton`` method. The re-stick
+of the slipping nodes which have come to rest is resolved by an elastic
+predictor trial run within the active-set loop, each node being probed at
+most once per time step. The staged hold answer converges to the
+rate-independent static limit, see the theory manual and issue #551.
 
 For each node :math:`i` of the contacted boundary, with
 :math:`\vec{n}_i` the outward unit normal of the elastic boundary and

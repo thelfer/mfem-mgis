@@ -424,10 +424,15 @@ currently ``Coulomb``, whose dictionary accepts the required
 ``FrictionCoefficient`` key, associated with a strictly positive value,
 the optional ``Method`` key, selecting the friction resolution method
 among ``FrictionForce`` (the default), ``FixedMultiplier``,
-``Regularized`` and ``SemiSmoothNewton`` (not implemented yet, see issue
-#549), and the ``Regularization`` key, associated with a
-strictly positive value, which is the regularization parameter of the
-``Regularized`` method and is required for it.
+``Regularized``, ``SemiSmoothNewton`` and ``PrimalDualActiveSet``, the
+``TangentialMultiplier`` key, selecting the treatment of the tangential
+multipliers of the slipping nodes in the ``SemiSmoothNewton`` method, and
+the ``Regularization`` key, associated with a strictly positive value,
+which is the regularization parameter of the ``Regularized`` method and
+of the ``PrimalDualActiveSet`` method, required for both; the
+``PrimalDualActiveSet`` method also requires the ``TangentialStiffness``
+key, associated with a strictly positive value, the tangential contact
+stiffness of its elastic-plastic predictor.
 
 The ``Regularized`` method is implemented for the contact constraints
 enforced by Lagrange multipliers and by elimination. The contact
@@ -698,11 +703,67 @@ concentrated in the re-stick of the nodes whose tie reaction sits at the
 friction bound. An increment-based rest criterion is inherently
 step-scale-dependent, since the slip increments scale with the inverse of
 the number of time steps: resolving the marginal re-stick decisions
-consistently, by a primal-dual active-set iteration on the friction active
-set, is the remaining work of issue #551. The friction direction following
-the slip increment, under-relaxed to prevent the chatter of the active-set
-iteration, resolves the kinetic push of the accumulated slip direction
-under reversal and unloading.
+consistently requires a primal-dual active-set iteration on the friction
+active set, which is the ``PrimalDualActiveSet`` method described below.
+The friction direction following the slip increment, under-relaxed to
+prevent the chatter of the active-set iteration, resolves the kinetic
+push of the accumulated slip direction under reversal and unloading.
+
+The ``PrimalDualActiveSet`` method builds on the ``Eliminated`` route of
+the ``SemiSmoothNewton`` method and resolves the friction state in two
+phases. The elastic-plastic predictor runs first: the tangential
+interface is an elastic spring of the ``TangentialStiffness`` stiffness
+yielding at the Coulomb bound, the friction force being the smooth cone
+of the elastic slip -- the total slip minus the plastic slip accumulated
+by the node -- regularized by the ``Regularization`` parameter so that
+the law is differentiable at vanishing elastic slip, the sharp
+saturation chattering under slip reversal. The plastic slip is frozen
+during the internal solves of a time step and committed when the
+active-set loop stabilizes, so that the next time step starts from a
+plastic state consistent with the solution of this time step. The
+predictor is the internal elastic-plastic machinery: it is not
+user-selectable, selecting ``ElasticPlastic`` as the ``Method`` being
+rejected as an invalid method. Once the predictor has reached a fixed
+point and the unilateral active set has settled -- the multipliers of an
+internal solve reflecting the row layout of the previous update only --
+the primal-dual active-set refinement takes over: the sticking nodes
+lock their tangential displacement through their tangential rows and the
+slipping nodes carry the saturated friction load, the Coulomb bound
+clamped at zero applied along the slip direction, eliminated from the
+equilibrium and coupled with the normal multiplier, as in the
+``Eliminated`` route. The resolution phase persists across the time
+steps: the predictor runs at the first time step only, the refinement of
+a step being warm started from the state of the previous step.
+
+The re-stick of the refinement is resolved by the elastic predictor
+trial run within the active-set loop: the slipping nodes which have come
+to rest are tied at the current state of the iteration, the increment is
+solved once with the trial row structure, and a tied node whose tie
+reaction falls within the Coulomb bound sticks again, locked at its
+settled position. A node is a re-stick candidate when its displacement
+is stable across the updates, i.e. when it has reached the fixed point
+of the active-set iteration: unlike the slip increment over the time
+step, which does not vanish for a node which moved during the step and
+settled since, the displacement increment across the updates measures
+the residual motion of the iteration and is independent of the time step
+count. Each node is probed at most once per time step: a ratchet
+prevents the period-2 oscillation of a marginal node which the trial
+sticks again and the bound test releases from the mixed-state reaction,
+the active-set loop otherwise never stabilizing.
+
+The staged hold scenario checks the method: the answer converges to the
+rate-independent static limit, the interface slip being stable within a
+fraction of a percent between 40 and 80 time steps, the slipping nodes
+which have come to rest during the hold being repaired to the static
+state their demand corresponds to. The residual coarse-step error, about
+twelve percent at five time steps, lives in the creep and settle dynamics
+of the contacting nodes and is invariant with respect to the re-stick
+criterion: strict agreement across the time step counts would require
+resolving the friction state by a full complementarity solver rather than
+the lagged tied probe, see issue #551. The method is checked by
+``RigidBodyFrictionTest`` in the stick regime, the slip regime and the
+staged hold scenario; it is supported on two dimensional meshes for the
+contact constraints enforced by Lagrange multipliers.
 
 Unilateral constraints and the prediction
 -----------------------------------------
