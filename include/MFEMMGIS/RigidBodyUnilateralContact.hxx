@@ -59,12 +59,13 @@ namespace mfem_mgis {
    * the boundary element scale of the node, and the multipliers on the active
    * rows are the contact pressures.
    *
-   * \warning the contact normal is frozen at its initial evaluation, which
-   * corresponds to a small sliding linearization: the motion of the rigid body
-   * enters through the time dependent gap, which is refreshed at the beginning
-   * of each time step with the time at the end of the time step. For a rigid
-   * body translating without rotating, e.g. a flat punch, the frozen normal is
-   * exact
+   * \warning the contact is handled at the beginning of each time step: the
+   * gap and, for a body whose pose evolves in time, the contact normal are
+   * refreshed with the time at the end of the time step and are frozen
+   * during the time step. For a body whose shape and whose surface
+   * derivatives do not depend on time
+   * (`defineRigidBodyOuterSurfaceWithFixedShape`), the contact normal is
+   * frozen at its initial evaluation, which is exact
    * \warning the contacted boundary shall be a true boundary whose normals
    * point outward, as the orientation of the rigid body normal presumes that
    * the boundary normals are oriented outward; an exception is thrown otherwise
@@ -145,6 +146,57 @@ namespace mfem_mgis {
      * derivatives fails
      */
     void defineRigidBodyOuterSurface(
+        std::function<real(real, real, real, real)> f,
+        std::function<real(real, real, real, real)> df_dx,
+        std::function<real(real, real, real, real)> df_dy,
+        std::function<real(real, real, real, real)> df_dz);
+    /*!
+     * \brief define the outer surface of the rigid body in 2D, for a body
+     * whose shape and whose surface derivatives do not depend on time
+     * \param[in] f: function defining the outer surface of the rigid body:
+     * the surface reads `f(x, y) = 0`; the time argument is ignored
+     * \param[in] df_dx: function defining the derivative of `f` with respect
+     * to `x`; the time argument is ignored
+     * \param[in] df_dy: function defining the derivative of `f` with respect
+     * to `y`; the time argument is ignored
+     * \note the contact normals are frozen at their initial evaluation, which
+     * is exact for a body whose shape and whose surface derivatives do not
+     * depend on time; see `defineRigidBodyOuterSurface` for a body whose pose
+     * evolves in time, whose normals are refreshed at the beginning of each
+     * time step
+     * \warning an exception is thrown if the mesh is not two dimensional, if
+     * the gradient of `f` vanishes at one of the constrained nodes or if it
+     * is orthogonal to the boundary normal at one of the constrained nodes
+     * \throws std::runtime_error if the evaluation of the surface or of its
+     * derivatives fails
+     */
+    void defineRigidBodyOuterSurfaceWithFixedShape(
+        std::function<real(real, real, real)> f,
+        std::function<real(real, real, real)> df_dx,
+        std::function<real(real, real, real)> df_dy);
+    /*!
+     * \brief define the outer surface of the rigid body in 3D, for a body
+     * whose shape and whose surface derivatives do not depend on time
+     * \param[in] f: function defining the outer surface of the rigid body:
+     * the surface reads `f(x, y, z) = 0`; the time argument is ignored
+     * \param[in] df_dx: function defining the derivative of `f` with respect
+     * to `x`; the time argument is ignored
+     * \param[in] df_dy: function defining the derivative of `f` with respect
+     * to `y`; the time argument is ignored
+     * \param[in] df_dz: function defining the derivative of `f` with respect
+     * to `z`; the time argument is ignored
+     * \note the contact normals are frozen at their initial evaluation, which
+     * is exact for a body whose shape and whose surface derivatives do not
+     * depend on time; see `defineRigidBodyOuterSurface` for a body whose pose
+     * evolves in time, whose normals are refreshed at the beginning of each
+     * time step
+     * \warning an exception is thrown if the mesh is not three dimensional, if
+     * the gradient of `f` vanishes at one of the constrained nodes or if it
+     * is orthogonal to the boundary normal at one of the constrained nodes
+     * \throws std::runtime_error if the evaluation of the surface or of its
+     * derivatives fails
+     */
+    void defineRigidBodyOuterSurfaceWithFixedShape(
         std::function<real(real, real, real, real)> f,
         std::function<real(real, real, real, real)> df_dx,
         std::function<real(real, real, real, real)> df_dy,
@@ -364,6 +416,27 @@ ote the tangential rows locking the tangential displacement of the
      */
     void buildTangents();
     /*!
+     * \brief build the orthonormal tangent of the friction plane at the node
+     * associated with a candidate row, from its contact normal
+     * \param[in] r: index of the candidate row
+     */
+    void buildRowTangent(int r);
+    /*!
+     * \brief refresh the contact normals, the candidate rows and the tangents
+     * from the surface derivatives at the end of the time step
+     * \param[in] t: time at the end of the time step
+     * \note this method is called at the beginning of each time step when the
+     * shape of the rigid body or the derivatives of its outer surface depend
+     * on time: the normals, the candidate rows and the tangents are rebuilt
+     * only when the refreshed normals differ from the current ones, so that a
+     * surface whose derivatives do not depend on time leaves the constraint
+     * data untouched. The active set and the friction states are preserved
+     * \throws std::runtime_error if the gradient of `f` vanishes at one of
+     * the constrained nodes or is orthogonal to the boundary normal at one of
+     * the constrained nodes
+     */
+    void refreshSurfaceNormals(const real t);
+    /*!
      * \brief refresh the right-hand side of the exposed constraints from the
      * gaps of the active rows
      */
@@ -432,6 +505,12 @@ ote the tangential rows locking the tangential displacement of the
     //! candidate row, one component per tangent: the tangential displacement
     //! of the contacted node when it entered the stick state
     std::vector<std::vector<real>> row_stick_locks;
+    //! \brief true when the shape of the rigid body and the derivatives of
+    //! its outer surface do not depend on time: the contact normals are then
+    //! frozen at their initial evaluation, which is exact; else they are
+    //! refreshed at the beginning of each time step, see
+    //! refreshSurfaceNormals
+    bool surface_shape_is_fixed{false};
     //! \brief true from the preparation of the elastic predictor trial
     //! resolving the re-stick of the slipping nodes until its resolution:
     //! while it is true, the tangential rows of the probed nodes are exposed

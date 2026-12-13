@@ -865,6 +865,7 @@ namespace mfem_mgis {
                                     const mfem::Vector& x, const real t) {
       return df_dy(x[0], x[1], t);
     };
+    this->surface_shape_is_fixed = false;
     this->buildCandidateRows();
   }  // end of defineRigidBodyOuterSurface
 
@@ -898,8 +899,74 @@ namespace mfem_mgis {
                                     const mfem::Vector& x, const real t) {
       return df_dz(x[0], x[1], x[2], t);
     };
+    this->surface_shape_is_fixed = false;
     this->buildCandidateRows();
   }  // end of defineRigidBodyOuterSurface
+
+  void RigidBodyUnilateralContact::defineRigidBodyOuterSurfaceWithFixedShape(
+      std::function<real(real, real, real)> f,
+      std::function<real(real, real, real)> df_dx,
+      std::function<real(real, real, real)> df_dy) {
+    if (this->mesh_dimension != 2) {
+      raise(
+          "RigidBodyUnilateralContact::"
+          "defineRigidBodyOuterSurfaceWithFixedShape: the "
+          "surface functions taking three arguments (x, y, t) are meant for "
+          "two dimensional meshes, whereas the spatial dimension of the "
+          "mesh is " +
+          std::to_string(this->mesh_dimension));
+    }
+    this->surface_function = [f = std::move(f)](const mfem::Vector& x,
+                                                const real t) {
+      return f(x[0], x[1], t);
+    };
+    this->surface_gradient.resize(2);
+    this->surface_gradient[0] = [df_dx = std::move(df_dx)](
+                                    const mfem::Vector& x, const real t) {
+      return df_dx(x[0], x[1], t);
+    };
+    this->surface_gradient[1] = [df_dy = std::move(df_dy)](
+                                    const mfem::Vector& x, const real t) {
+      return df_dy(x[0], x[1], t);
+    };
+    this->surface_shape_is_fixed = true;
+    this->buildCandidateRows();
+  }  // end of defineRigidBodyOuterSurfaceWithFixedShape
+
+  void RigidBodyUnilateralContact::defineRigidBodyOuterSurfaceWithFixedShape(
+      std::function<real(real, real, real, real)> f,
+      std::function<real(real, real, real, real)> df_dx,
+      std::function<real(real, real, real, real)> df_dy,
+      std::function<real(real, real, real, real)> df_dz) {
+    if (this->mesh_dimension != 3) {
+      raise(
+          "RigidBodyUnilateralContact::"
+          "defineRigidBodyOuterSurfaceWithFixedShape: the "
+          "surface functions taking four arguments (x, y, z, t) are meant "
+          "for three dimensional meshes, whereas the spatial dimension of "
+          "the mesh is " +
+          std::to_string(this->mesh_dimension));
+    }
+    this->surface_function = [f = std::move(f)](const mfem::Vector& x,
+                                                const real t) {
+      return f(x[0], x[1], x[2], t);
+    };
+    this->surface_gradient.resize(3);
+    this->surface_gradient[0] = [df_dx = std::move(df_dx)](
+                                    const mfem::Vector& x, const real t) {
+      return df_dx(x[0], x[1], x[2], t);
+    };
+    this->surface_gradient[1] = [df_dy = std::move(df_dy)](
+                                    const mfem::Vector& x, const real t) {
+      return df_dy(x[0], x[1], x[2], t);
+    };
+    this->surface_gradient[2] = [df_dz = std::move(df_dz)](
+                                    const mfem::Vector& x, const real t) {
+      return df_dz(x[0], x[1], x[2], t);
+    };
+    this->surface_shape_is_fixed = true;
+    this->buildCandidateRows();
+  }  // end of defineRigidBodyOuterSurfaceWithFixedShape
 
   void RigidBodyUnilateralContact::buildCandidateRows() {
     const auto n_rows = static_cast<int>(this->row_scales.size());
@@ -978,8 +1045,6 @@ namespace mfem_mgis {
     this->row_restick_probed.assign(n_rows, 0);
     this->predictor_active_row_count = 0;
     for (int r = 0; r != n_rows; ++r) {
-      const auto& n = this->row_contact_normals[r];
-      this->row_tangents[r].resize(n_tangents);
       this->row_stick_locks[r].assign(n_tangents, 0.0);
       this->row_friction_targets[r].assign(n_tangents, 0.0);
       this->row_friction_forces[r].SetSize(this->mesh_dimension);
@@ -992,51 +1057,140 @@ namespace mfem_mgis {
       this->row_pending_plastic_slip[r] = 0.0;
       this->row_previous_displacements[r].SetSize(this->mesh_dimension);
       this->row_previous_displacements[r] = 0.0;
-      if (n_tangents == 1) {
-        this->row_tangents[r][0] = mfem::Vector{-n[1], n[0]};
-        continue;
-      }
-      // the first tangent is the cross product of the contact normal with
-      // the coordinate axis the least aligned with it, the second tangent is
-      // its cross product with the contact normal: the basis is orthonormal
-      // and deterministic
-      int axis = 0;
-      auto least = std::abs(n[0]);
-      for (int d = 1; d != this->mesh_dimension; ++d) {
-        if (std::abs(n[d]) < least) {
-          least = std::abs(n[d]);
-          axis = d;
-        }
-      }
-      auto e = mfem::Vector(this->mesh_dimension);
-      e = 0.0;
-      e[axis] = 1.0;
-      auto& t0 = this->row_tangents[r][0];
-      t0.SetSize(this->mesh_dimension);
-      for (int d = 0; d != this->mesh_dimension; ++d) {
-        t0[d] = n[(d + 1) % this->mesh_dimension] *
-                    e[(d + 2) % this->mesh_dimension] -
-                n[(d + 2) % this->mesh_dimension] *
-                    e[(d + 1) % this->mesh_dimension];
-      }
-      auto norm = real{};
-      for (int d = 0; d != this->mesh_dimension; ++d) {
-        norm += t0[d] * t0[d];
-      }
-      norm = std::sqrt(norm);
-      for (int d = 0; d != this->mesh_dimension; ++d) {
-        t0[d] /= norm;
-      }
-      auto& t1 = this->row_tangents[r][1];
-      t1.SetSize(this->mesh_dimension);
-      for (int d = 0; d != this->mesh_dimension; ++d) {
-        t1[d] = n[(d + 1) % this->mesh_dimension] *
-                    t0[(d + 2) % this->mesh_dimension] -
-                n[(d + 2) % this->mesh_dimension] *
-                    t0[(d + 1) % this->mesh_dimension];
-      }
+      this->buildRowTangent(r);
     }
   }  // end of buildTangents
+
+  void RigidBodyUnilateralContact::buildRowTangent(int r) {
+    const auto& n = this->row_contact_normals[r];
+    const auto n_tangents = static_cast<int>(this->mesh_dimension - 1);
+    this->row_tangents[r].resize(n_tangents);
+    if (n_tangents == 1) {
+      this->row_tangents[r][0] = mfem::Vector{-n[1], n[0]};
+      return;
+    }
+    // the first tangent is the cross product of the contact normal with
+    // the coordinate axis the least aligned with it, the second tangent is
+    // its cross product with the contact normal: the basis is orthonormal
+    // and deterministic
+    int axis = 0;
+    auto least = std::abs(n[0]);
+    for (int d = 1; d != this->mesh_dimension; ++d) {
+      if (std::abs(n[d]) < least) {
+        least = std::abs(n[d]);
+        axis = d;
+      }
+    }
+    auto e = mfem::Vector(this->mesh_dimension);
+    e = 0.0;
+    e[axis] = 1.0;
+    auto& t0 = this->row_tangents[r][0];
+    t0.SetSize(this->mesh_dimension);
+    for (int d = 0; d != this->mesh_dimension; ++d) {
+      t0[d] =
+          n[(d + 1) % this->mesh_dimension] *
+              e[(d + 2) % this->mesh_dimension] -
+          n[(d + 2) % this->mesh_dimension] * e[(d + 1) % this->mesh_dimension];
+    }
+    auto norm = real{};
+    for (int d = 0; d != this->mesh_dimension; ++d) {
+      norm += t0[d] * t0[d];
+    }
+    norm = std::sqrt(norm);
+    for (int d = 0; d != this->mesh_dimension; ++d) {
+      t0[d] /= norm;
+    }
+    auto& t1 = this->row_tangents[r][1];
+    t1.SetSize(this->mesh_dimension);
+    for (int d = 0; d != this->mesh_dimension; ++d) {
+      t1[d] = n[(d + 1) % this->mesh_dimension] *
+                  t0[(d + 2) % this->mesh_dimension] -
+              n[(d + 2) % this->mesh_dimension] *
+                  t0[(d + 1) % this->mesh_dimension];
+    }
+  }  // end of buildRowTangent
+
+  void RigidBodyUnilateralContact::refreshSurfaceNormals(const real t) {
+    const auto n_rows = static_cast<int>(this->row_scales.size());
+    if (n_rows == 0) {
+      return;
+    }
+    // the normals are re-evaluated from the surface derivatives at the end of
+    // the time step: when the shape of the rigid body and the derivatives of
+    // its outer surface do not depend on time, they are identical to the
+    // current ones and nothing is rebuilt
+    std::vector<mfem::Vector> new_normals(n_rows);
+    std::vector<real> new_sigmas(n_rows);
+    auto changed = false;
+    for (int r = 0; r != n_rows; ++r) {
+      const auto& x = this->row_coordinates[r];
+      auto grad = mfem::Vector(this->mesh_dimension);
+      auto grad_norm = real{};
+      for (int d = 0; d != this->mesh_dimension; ++d) {
+        grad[d] = this->surface_gradient[d](x, t);
+        grad_norm += grad[d] * grad[d];
+      }
+      grad_norm = std::sqrt(grad_norm);
+      if (grad_norm == 0.0) {
+        raise(
+            "RigidBodyUnilateralContact::refreshSurfaceNormals: the gradient "
+            "of the rigid body outer surface vanishes at one of the contacted "
+            "boundary nodes");
+      }
+      // the normal of the rigid body outer surface is oriented so that it is
+      // aligned with the outward normal of the elastic boundary, as in
+      // buildCandidateRows
+      auto dot = real{};
+      for (int d = 0; d != this->mesh_dimension; ++d) {
+        dot += grad[d] * this->row_boundary_normals[r][d];
+      }
+      if (dot == 0.0) {
+        raise(
+            "RigidBodyUnilateralContact::refreshSurfaceNormals: the gradient "
+            "of the rigid body outer surface is orthogonal to the normal of "
+            "the elastic boundary at one of the contacted boundary nodes");
+      }
+      const auto sigma = dot > 0.0 ? 1.0 : -1.0;
+      new_sigmas[r] = sigma;
+      new_normals[r].SetSize(this->mesh_dimension);
+      for (int d = 0; d != this->mesh_dimension; ++d) {
+        new_normals[r][d] = sigma * grad[d] / grad_norm;
+      }
+      if (!changed) {
+        for (int d = 0; d != this->mesh_dimension; ++d) {
+          if (new_normals[r][d] != this->row_contact_normals[r][d]) {
+            changed = true;
+            break;
+          }
+        }
+      }
+    }
+    if (!changed) {
+      return;
+    }
+    // the normals changed: the candidate rows and the tangents are rebuilt
+    // from them; the active set and the friction states are preserved
+    for (int r = 0; r != n_rows; ++r) {
+      this->row_contact_normals[r] = new_normals[r];
+      this->row_sigmas[r] = new_sigmas[r];
+    }
+    this->candidate_matrix =
+        std::make_unique<mfem::SparseMatrix>(n_rows, this->true_vsize);
+    for (int r = 0; r != n_rows; ++r) {
+      for (int d = 0; d != this->mesh_dimension; ++d) {
+        const auto nr = this->row_contact_normals[r][d];
+        if (nr != 0.0) {
+          this->candidate_matrix->Add(r, this->row_dofs[r][d],
+                                      this->row_scales[r] * nr);
+        }
+      }
+    }
+    this->candidate_matrix->Finalize();
+    for (int r = 0; r != n_rows; ++r) {
+      this->buildRowTangent(r);
+    }
+    this->rebuildExposedData();
+  }  // end of refreshSurfaceNormals
 
   void RigidBodyUnilateralContact::computeRowGaps(const real t) {
     if (!this->surface_function) {
@@ -1074,6 +1228,12 @@ namespace mfem_mgis {
             "body outer surface must be defined with "
             "defineRigidBodyOuterSurface before the constraint is used");
         return false;
+      }
+      // when the shape of the rigid body and the derivatives of its outer
+      // surface depend on time, the contact normals are refreshed at the
+      // beginning of the time step
+      if (!this->surface_shape_is_fixed) {
+        this->refreshSurfaceNormals(t);
       }
       // the gap may depend on the time at the end of the time step
       this->computeRowGaps(t);

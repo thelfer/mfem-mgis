@@ -1158,6 +1158,24 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # EvolvingRigidBodySurfaceTest executable: mechanism test for the
+  # actualisation of the contact normal of the RigidBodyUnilateralContact
+  # constraint when the position and the shape of the rigid body evolve in
+  # time. No problem is solved: the constraint data is checked directly.
+  add_test_executable(EvolvingRigidBodySurfaceTest)
+  set(EvolvingRigidBodySurfaceTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME EvolvingRigidBodySurfaceTest
+           COMMAND ./EvolvingRigidBodySurfaceTest
+                   ${EvolvingRigidBodySurfaceTestParameters} "--parallel" "0")
+  set_property(TEST EvolvingRigidBodySurfaceTest
+               PROPERTY DEPENDS BehaviourTest)
+
   # RigidBodyFrictionModelTest executable: checks the FrictionModel parameter
   # of the RigidBodyUnilateralContact constraint and the rejection of the
   # friction resolution methods and of the friction enforced by elimination,
