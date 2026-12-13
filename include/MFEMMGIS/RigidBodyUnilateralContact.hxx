@@ -197,6 +197,7 @@ namespace mfem_mgis {
                               const mfem::Vector& multipliers,
                               bool& changed) noexcept override;
     bool abortFrictionTrial(Context& ctx) noexcept override;
+    bool resetFrictionReStickProbes(Context& ctx) noexcept override;
     bool commitFrictionPlasticState(Context& ctx) noexcept override;
     /*!
      * \brief indices of the exposed rows constraining the normal
@@ -438,6 +439,12 @@ ote the tangential rows locking the tangential displacement of the
     //! prepared: they are slipping by construction, since only the slipping
     //! nodes are probed, see prepareFrictionTrial
     std::vector<int> trial_rows;
+    //! \brief one boolean per candidate row: 1 if the node has been probed by
+    //! the re-stick trial during the current time step: a probed node is not
+    //! probed again within the time step, which prevents the period-2
+    //! oscillation of a marginal node which the trial sticks again and the
+    //! bound test releases, see resetFrictionReStickProbes
+    std::vector<char> row_restick_probed;
     //! \brief prescribed multiplier of each tangential row of each candidate
     //! row, one component per tangent: the saturated friction traction
     //! conjugate to the tangential rows of the slipping nodes of the
@@ -523,6 +530,14 @@ ote the tangential rows locking the tangential displacement of the
     //! reflect the active set yet, the multipliers of an internal solve
     //! running on the row layout of the previous update
     int predictor_active_row_count{0};
+    //! \brief displacement of each candidate row at the last update of the
+    //! friction state: in the refinement phase of the PrimalDualActiveSet
+    //! method, a slipping node is a re-stick candidate when its displacement
+    //! is stable across the last update, i.e. when it has reached the fixed
+    //! point of the active-set iteration -- unlike the slip increment over the
+    //! time step of the other methods, which does not vanish for a node which
+    //! moved during the step and settled since
+    std::vector<mfem::Vector> row_previous_displacements;
     //! \brief treatment of the tangential multipliers of the slipping nodes
     //! selected by the TangentialMultiplier parameter of the Coulomb friction
     //! model, `Eliminated` by default; only meaningful for the

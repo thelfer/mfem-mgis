@@ -232,6 +232,46 @@ namespace mfem_mgis {
                                             bool& changed,
                                             bool& moved) const noexcept;
     /*!
+     * \brief resolve the re-stick of the slipping nodes by an elastic
+     * predictor trial
+     * \param[in] ctx: execution context
+     * \param[in] b: right-hand side of the increment, solved by the trial
+     * \param[in] x: current estimate of the unknowns, warm start of the trial
+     * \param[in] tie_state: state at which the probed nodes are tied, the
+     * trial carrying the tie reaction required to hold each probed node at
+     * that state
+     * \param[out] changed: set to true if at least one probed node sticks
+     * again, i.e. if the friction state changed
+     * \return true on success
+     * \note the at-rest slipping nodes are tied at the tie state, the
+     * increment is solved once with the trial row structure, and a tied node
+     * whose tie reaction falls within the friction bound sticks again: the
+     * stick to slip bound test and the re-stick decision never see the same
+     * solve, which prevents the period-2 oscillation of the re-stick rules
+     * evaluating both decisions on the same state. The trial is run before
+     * the active-set loop for the per-step trial methods, and within the
+     * active-set loop for the refinement phase of the PrimalDualActiveSet
+     * method, where the tie state is the current state of the iteration
+     */
+    [[nodiscard]] bool runElasticPredictorTrial(Context& ctx,
+                                                const mfem::Vector& b,
+                                                const mfem::Vector& x,
+                                                const mfem::Vector& tie_state,
+                                                bool& changed) const noexcept;
+    /*!
+     * \brief check the residual of the constraints enforced by Lagrange
+     * multipliers at the given estimate of the unknowns
+     * \param[in] ctx: execution context
+     * \param[in] u: estimate of the unknowns
+     * \return true if the residual is within the multiplier residual
+     * tolerance
+     * \note this guards against a premature convergence: the residual of the
+     * constraints enforced by Lagrange multipliers must be small enough; the
+     * rows whose multiplier is prescribed are excluded from the check
+     */
+    [[nodiscard]] bool checkMultiplierResidual(
+        Context& ctx, const mfem::Vector& u) const noexcept;
+    /*!
      * \brief fill the multipliers conjugate to the exposed rows of a contact
      * constraint involving friction
      * \param[in] c: constraint

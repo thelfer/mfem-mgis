@@ -1463,12 +1463,20 @@ int main(int argc, char** argv) {
     // elastic-plastic predictor runs at the first time step only, then the
     // primal-dual active-set refinement resolves the friction active set
     // (the resolution phase persists across the time steps, so the predictor
-    // does not run during the hold). The predictor's slip-erasing creep
-    // under recovery is thereby bypassed: the staged answer is stable across
-    // the time step counts (slip ~ 0.0131 from 5 to 80 steps, against the
-    // predictor's drift toward zero), with a residual step dependence
-    // concentrated in the nodes whose tie reaction sits at the Coulomb
-    // bound -- the rate-consistent re-stick of issue #551. The slip must
+    // does not run during the hold). During the hold the at-rest slipping
+    // nodes are probed within the active-set loop: a node whose tie reaction
+    // falls within the Coulomb bound sticks again, locked at its settled
+    // position, which repairs the nodes which slipped during the coarse
+    // transients. The answer is rate-consistent in the refinement sense: it
+    // converges to the rate-independent static limit, the interface slip
+    // being stable within 0.15% between 40 and 80 time steps (slip ~ 0.0097,
+    // against the predictor's drift toward zero and the kinetic state of the
+    // other methods). The residual coarse-step error (about 12% at 5 time
+    // steps) lives in the creep and settle dynamics of the contacting nodes
+    // and is invariant with respect to the re-stick criterion: strict
+    // agreement across the time step counts would require resolving the
+    // friction state by a full complementarity solver, see requests.md and
+    // issue #551. The single-run check is necessarily loose: the slip must
     // remain bounded by the peak drive
     auto staged_pdas = run_case(
         ctx, parameters, delta_slip_1, mu_f_1, "LagrangeMultipliers",

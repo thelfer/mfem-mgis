@@ -153,6 +153,43 @@ namespace mfem_mgis {
     this->enforcement.project(u);
   }  // end of project
 
+  bool ConstrainedNewtonSolver::checkMultiplierResidual(
+      Context& ctx, const mfem::Vector& u) const noexcept {
+    // guarding against a premature convergence: the residual of the
+    // constraints enforced by Lagrange multipliers must be small enough
+    const auto& M = this->enforcement.multiplier_matrix;
+    if (M.Height() == 0) {
+      return true;
+    }
+    M.Mult(u, this->work_multiplier_rows);
+    auto violation = real{};
+    auto d_max = real{};
+    for (int row = 0; row != M.Height(); ++row) {
+      if (row < this->prescribed_multiplier_mask.size() &&
+          this->prescribed_multiplier_mask[row]) {
+        continue;
+      }
+      violation =
+          std::max(violation, std::abs(this->work_multiplier_rows[row] -
+                                       this->enforcement.multiplier_rhs[row]));
+      d_max = std::max(d_max, std::abs(this->enforcement.multiplier_rhs[row]));
+    }
+    const auto& cs = this->problem_ptr->getConstraints();
+    const auto mrt =
+        cs.empty() ? -1.0
+                   : getMethodMultiplierResidualTolerance(ctx, *cs.front());
+    const real abs_tol = mrt >= 0.0 ? mrt : this->abs_tol;
+    if (violation >
+        std::max(abs_tol, this->rel_tol * std::max(real{1.0}, d_max))) {
+      std::ignore = ctx.registerErrorMessage(
+          "ConstrainedNewtonSolver::Mult: the residual of the constraints "
+          "enforced by Lagrange multipliers did not converge (violation = " +
+          std::to_string(violation) + ")");
+      return false;
+    }
+    return true;
+  }  // end of checkMultiplierResidual
+
   void ConstrainedNewtonSolver::Mult(const mfem::Vector& b,
                                      mfem::Vector& x) const {
     auto profiler = this->ctx_ptr != nullptr
@@ -173,44 +210,22 @@ namespace mfem_mgis {
     auto& ctx = this->ctx_ptr != nullptr
                     ? *(this->ctx_ptr)
                     : *(fallback_ctx = std::make_unique<Context>());
-    // guarding against a premature convergence: the residual of the
-    // constraints enforced by Lagrange multipliers must be small enough
-    auto check_multiplier_residual =
-        [&](Context&, const mfem::Vector& u) noexcept -> bool {
-      const auto& M = this->enforcement.multiplier_matrix;
-      if (M.Height() == 0) {
-        return true;
-      }
-      M.Mult(u, this->work_multiplier_rows);
-      auto violation = real{};
-      auto d_max = real{};
-      for (int row = 0; row != M.Height(); ++row) {
-        if (row < this->prescribed_multiplier_mask.size() &&
-            this->prescribed_multiplier_mask[row]) {
-          continue;
-        }
-        violation = std::max(violation,
-                             std::abs(this->work_multiplier_rows[row] -
-                                      this->enforcement.multiplier_rhs[row]));
-        d_max =
-            std::max(d_max, std::abs(this->enforcement.multiplier_rhs[row]));
-      }
-      const auto& cs = this->problem_ptr->getConstraints();
-      const auto mrt =
-          cs.empty() ? -1.0
-                     : getMethodMultiplierResidualTolerance(ctx, *cs.front());
-      const real abs_tol = mrt >= 0.0 ? mrt : this->abs_tol;
-      if (violation >
-          std::max(abs_tol, this->rel_tol * std::max(real{1.0}, d_max))) {
-        std::ignore = ctx.registerErrorMessage(
-            "ConstrainedNewtonSolver::Mult: the residual of the constraints "
-            "enforced by Lagrange multipliers did not converge (violation = " +
-            std::to_string(violation) + ")");
-        return false;
-      }
-      return true;
-    };
     const auto& constraints = this->problem_ptr->getConstraints();
+    // the re-stick ratchet is reset at the beginning of the time step: every
+    // slipping node which has come to rest can be probed again, the trial
+    // being run at most once per node per time step
+    if (this->hasFrictionContacts()) {
+      for (const auto& c : constraints) {
+        if (auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
+          if (!contact->resetFrictionReStickProbes(ctx)) {
+            this->converged = false;
+            this->final_iter = 0;
+            this->final_norm = std::numeric_limits<real>::max();
+            return;
+          }
+        }
+      }
+    }
     // maximum number of active-set iterations, set by the
     // MaximumActiveSetIterations method parameter of the first constraint
     const size_type maximum_active_set_iterations =
@@ -230,7 +245,7 @@ namespace mfem_mgis {
       this->project(x);
       UnconstrainedNewtonSolver::Mult(b, x);
       this->last_solution = x;
-      if (this->converged && !check_multiplier_residual(ctx, x)) {
+      if (this->converged && !checkMultiplierResidual(ctx, x)) {
         this->converged = false;
         this->final_iter = 0;
         this->final_norm = std::numeric_limits<real>::max();
@@ -238,109 +253,36 @@ namespace mfem_mgis {
       return;
     }
     // the re-stick of the slipping nodes is resolved by an elastic predictor
-    // trial: the slipping nodes are tied at the reference state, the
-    // increment is solved once with the trial row structure, and a tied node
-    // whose tie reaction falls within the friction bound sticks again. The
-    // trial is a dedicated solve: the stick to slip bound test and the
-    // re-stick decision never see the same solve, which prevents the
-    // period-2 oscillation of the re-stick rules evaluating both decisions
-    // on the same state, since an over-bound node tied down is stationary
-    // yet demands to slide
+    // trial: the slipping nodes which have come to rest are tied at the
+    // reference state, the increment is solved once with the trial row
+    // structure, and a tied node whose tie reaction falls within the friction
+    // bound sticks again. The trial is a dedicated solve: the stick to slip
+    // bound test and the re-stick decision never see the same solve, which
+    // prevents the period-2 oscillation of the re-stick rules evaluating both
+    // decisions on the same state, since an over-bound node tied down is
+    // stationary yet demands to slide. The trial is run before the active-set
+    // loop for the per-step trial methods; the refinement phase of the
+    // PrimalDualActiveSet method runs it within the active-set loop, tied at
+    // the current state of the iteration, see below
     if (this->hasFrictionContacts()) {
-      auto trial_probed = false;
+      auto trial_changed = false;
+      if (!this->runElasticPredictorTrial(ctx, b, x, b, trial_changed)) {
+        this->converged = false;
+        this->final_iter = 0;
+        this->final_norm = std::numeric_limits<real>::max();
+        return;
+      }
+    }
+    // the refinement phase of the PrimalDualActiveSet method probes the
+    // re-stick of the slipping nodes within the active-set loop: the trial
+    // is run at each iteration, tied at the current state of the iteration
+    // (the predictor phase exposes no tangential row and probes nothing)
+    auto probes_re_stick_in_loop = false;
+    if (this->hasFrictionContacts()) {
       for (const auto& c : constraints) {
         if (auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
-          auto probed = false;
-          if (!contact->prepareFrictionTrial(ctx, b, probed)) {
-            this->converged = false;
-            this->final_iter = 0;
-            this->final_norm = std::numeric_limits<real>::max();
-            return;
-          }
-          trial_probed |= probed;
-        }
-      }
-#ifdef MFEM_USE_MPI
-      if (this->is_parallel_computation) {
-        // the trial solve is a collective operation: it must be run on all
-        // the processes when at least one process probes a node
-        trial_probed = isTrueOnAnyProcess(this->comm, trial_probed);
-      }
-#endif /* MFEM_USE_MPI */
-      if (trial_probed) {
-        if (!this->buildConstraintData()) {
-          this->converged = false;
-          this->final_iter = 0;
-          this->final_norm = std::numeric_limits<real>::max();
-          return;
-        }
-        auto x_trial = mfem::Vector(x);
-        // the trial changes the layout of the exposed rows: the tangential
-        // rows of the probed nodes are inserted, hence the multipliers
-        // cannot be warm started by row index, which would pair them with
-        // the wrong rows: the trial starts from zero multipliers
-        this->enforcement.multipliers = 0.0;
-        // the trial must not set the reference residual norm of the real
-        // solve: it is reset when it was not yet set, so that the real solve
-        // sets it from its own residual
-        const auto reference_norm_was_set =
-            this->global_residual_reference_norm.has_value();
-        this->computeParticularSolution();
-        this->project(x_trial);
-        UnconstrainedNewtonSolver::Mult(b, x_trial);
-        const auto trial_converged =
-            this->converged && check_multiplier_residual(ctx, x_trial);
-        if (!reference_norm_was_set) {
-          this->global_residual_reference_norm.reset();
-        }
-        // resolving the trial: the multipliers of the trial solve decide the
-        // stick/slip state of the probed nodes, which are restored when the
-        // trial failed
-        auto row_offset = 0;
-        auto multiplier_row_offset = 0;
-        auto trial_ok = trial_converged;
-        for (const auto& c : constraints) {
-          const auto n_rows = c->getConstraintMatrix().Height();
-          if (auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
-            if (trial_converged) {
-              auto multipliers = mfem::Vector{};
-              this->fillConstraintFrictionMultipliers(
-                  *c, row_offset, multiplier_row_offset, multipliers);
-              auto c_changed = false;
-              trial_ok = trial_ok && contact->resolveFrictionTrial(
-                                         ctx, multipliers, c_changed);
-            } else {
-              trial_ok = trial_ok && contact->abortFrictionTrial(ctx);
-            }
-          }
-          row_offset += n_rows;
-          if (c->getStrategy() == Strategy::LagrangeMultipliers) {
-            multiplier_row_offset += n_rows;
-          }
-        }
-        if (!trial_converged) {
-          std::ignore = ctx.registerErrorMessage(
-              "ConstrainedNewtonSolver::Mult: the elastic predictor trial "
-              "resolving the re-stick of the slipping nodes did not "
-              "converge");
-          this->converged = false;
-          this->final_iter = 0;
-          this->final_norm = std::numeric_limits<real>::max();
-          return;
-        }
-        if (!trial_ok) {
-          this->converged = false;
-          this->final_iter = 0;
-          this->final_norm = std::numeric_limits<real>::max();
-          return;
-        }
-        // rebuilding the constraint data with the resolved state, so that
-        // the active-set loop starts from the re-sticked configuration
-        if (!this->buildConstraintData()) {
-          this->converged = false;
-          this->final_iter = 0;
-          this->final_norm = std::numeric_limits<real>::max();
-          return;
+          probes_re_stick_in_loop |=
+              contact->getFrictionMethod() == "PrimalDualActiveSet";
         }
       }
     }
@@ -363,7 +305,7 @@ namespace mfem_mgis {
         // the non linear solve failed; the failure is propagated
         return;
       }
-      if (!check_multiplier_residual(ctx, x)) {
+      if (!checkMultiplierResidual(ctx, x)) {
         this->converged = false;
         this->final_iter = 0;
         this->final_norm = std::numeric_limits<real>::max();
@@ -398,6 +340,24 @@ namespace mfem_mgis {
         std::ignore =
             this->updateFrictionStates(b, x, friction_changed, friction_moved);
       }
+      // probing the re-stick of the slipping nodes within the active-set
+      // loop: the refinement phase of the PrimalDualActiveSet method ties
+      // the at-rest slipping nodes at the current state of the iteration,
+      // solves the increment once with the trial row structure, and lets a
+      // tied node whose tie reaction falls within the friction bound stick
+      // again: a node which slipped during a transient of the iteration and
+      // settled since is repaired to the static state its demand corresponds
+      // to, independently of the time step count
+      auto friction_probe_changed = false;
+      if (probes_re_stick_in_loop) {
+        if (!this->runElasticPredictorTrial(ctx, b, x, x,
+                                            friction_probe_changed)) {
+          this->converged = false;
+          this->final_iter = 0;
+          this->final_norm = std::numeric_limits<real>::max();
+          return;
+        }
+      }
 #ifdef MFEM_USE_MPI
       if (this->is_parallel_computation) {
         // the stability of the active-set iteration must be the same on all
@@ -408,7 +368,8 @@ namespace mfem_mgis {
         friction_moved = isTrueOnAnyProcess(this->comm, friction_moved);
       }
 #endif /* MFEM_USE_MPI */
-      if (!changed && !estimate_moved && !friction_moved) {
+      if (!changed && !estimate_moved && !friction_moved &&
+          !friction_probe_changed) {
         is_active_set_stable = true;
         break;
       }
@@ -486,6 +447,114 @@ namespace mfem_mgis {
     }
     return true;
   }  // end of addFrictionContributions
+
+  bool ConstrainedNewtonSolver::runElasticPredictorTrial(
+      Context& ctx,
+      const mfem::Vector& b,
+      const mfem::Vector& x,
+      const mfem::Vector& tie_state,
+      bool& changed) const noexcept {
+    // the re-stick of the slipping nodes: the at-rest slipping nodes are
+    // tied at the tie state, the increment is solved once with the trial row
+    // structure, and a tied node whose tie reaction falls within the friction
+    // bound sticks again. The trial is a dedicated solve: the stick to slip
+    // bound test and the re-stick decision never see the same solve, which
+    // prevents the period-2 oscillation of the re-stick rules evaluating both
+    // decisions on the same state
+    changed = false;
+    const auto& constraints = this->problem_ptr->getConstraints();
+    auto trial_probed = false;
+    for (const auto& c : constraints) {
+      if (auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
+        auto probed = false;
+        if (!contact->prepareFrictionTrial(ctx, tie_state, probed)) {
+          return false;
+        }
+        trial_probed |= probed;
+      }
+    }
+#ifdef MFEM_USE_MPI
+    if (this->is_parallel_computation) {
+      // the trial solve is a collective operation: it must be run on all
+      // the processes when at least one process probes a node
+      trial_probed = isTrueOnAnyProcess(this->comm, trial_probed);
+    }
+#endif /* MFEM_USE_MPI */
+    if (!trial_probed) {
+      return true;
+    }
+    if (!this->buildConstraintData()) {
+      return false;
+    }
+    auto x_trial = mfem::Vector(x);
+    // the trial changes the layout of the exposed rows: the tangential
+    // rows of the probed nodes are inserted, hence the multipliers
+    // cannot be warm started by row index, which would pair them with
+    // the wrong rows: the trial starts from zero multipliers
+    this->enforcement.multipliers = 0.0;
+    // the trial must not set the reference residual norm of the real
+    // solve: it is reset when it was not yet set, so that the real solve
+    // sets it from its own residual
+    const auto reference_norm_was_set =
+        this->global_residual_reference_norm.has_value();
+    this->computeParticularSolution();
+    this->project(x_trial);
+    UnconstrainedNewtonSolver::Mult(b, x_trial);
+    const auto trial_converged =
+        this->converged && checkMultiplierResidual(ctx, x_trial);
+    if (!reference_norm_was_set) {
+      this->global_residual_reference_norm.reset();
+    }
+    // resolving the trial: the multipliers of the trial solve decide the
+    // stick/slip state of the probed nodes, which are restored when the
+    // trial failed
+    auto row_offset = 0;
+    auto multiplier_row_offset = 0;
+    auto trial_ok = trial_converged;
+    for (const auto& c : constraints) {
+      const auto n_rows = c->getConstraintMatrix().Height();
+      if (auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
+        if (trial_converged) {
+          auto multipliers = mfem::Vector{};
+          this->fillConstraintFrictionMultipliers(
+              *c, row_offset, multiplier_row_offset, multipliers);
+          auto c_changed = false;
+          trial_ok = trial_ok &&
+                     contact->resolveFrictionTrial(ctx, multipliers, c_changed);
+          changed |= c_changed;
+        } else {
+          trial_ok = trial_ok && contact->abortFrictionTrial(ctx);
+        }
+      }
+      row_offset += n_rows;
+      if (c->getStrategy() == Strategy::LagrangeMultipliers) {
+        multiplier_row_offset += n_rows;
+      }
+    }
+#ifdef MFEM_USE_MPI
+    if (this->is_parallel_computation) {
+      // the re-stick decisions must be the same on all the processes, else
+      // the active-set loop would not be synchronized
+      changed = isTrueOnAnyProcess(this->comm, changed);
+    }
+#endif /* MFEM_USE_MPI */
+    if (!trial_converged) {
+      std::ignore = ctx.registerErrorMessage(
+          "ConstrainedNewtonSolver::Mult: the elastic predictor trial "
+          "resolving the re-stick of the slipping nodes did not "
+          "converge");
+      return false;
+    }
+    if (!trial_ok) {
+      return false;
+    }
+    // rebuilding the constraint data with the resolved state, so that the
+    // active-set loop starts from the re-sticked configuration
+    if (!this->buildConstraintData()) {
+      return false;
+    }
+    return true;
+  }  // end of runElasticPredictorTrial
 
   void ConstrainedNewtonSolver::fillConstraintFrictionMultipliers(
       const AbstractConstraint& c,

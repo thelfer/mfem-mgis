@@ -179,6 +179,21 @@ namespace mfem_mgis {
       return true;
     }
     /*!
+     * \brief reset the re-stick probes of the slipping nodes, so that each
+     * node is probed at most once per time step
+     * \param[in, out] ctx: execution context
+     * \return true on success
+     * \note the ratchet prevents the period-2 oscillation of a marginal node
+     * which the trial sticks again and the bound test releases: once probed,
+     * a node is not probed again within the time step. The default does
+     * nothing; only the contact constraints involving friction override it,
+     * see RigidBodyUnilateralContact
+     */
+    [[nodiscard]] virtual bool resetFrictionReStickProbes(
+        Context& ctx) noexcept {
+      return true;
+    }
+    /*!
      * \brief commit the friction state computed by the last update of the
      * friction state at the end of the time step: for the PrimalDualActiveSet
      * friction resolution method the plastic slip frozen during the internal

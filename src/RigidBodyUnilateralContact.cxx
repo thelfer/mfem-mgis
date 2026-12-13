@@ -974,6 +974,8 @@ namespace mfem_mgis {
     this->row_slip_directions.resize(n_rows);
     this->row_plastic_slip.resize(n_rows);
     this->row_pending_plastic_slip.resize(n_rows);
+    this->row_previous_displacements.resize(n_rows);
+    this->row_restick_probed.assign(n_rows, 0);
     this->predictor_active_row_count = 0;
     for (int r = 0; r != n_rows; ++r) {
       const auto& n = this->row_contact_normals[r];
@@ -988,6 +990,8 @@ namespace mfem_mgis {
       this->row_plastic_slip[r] = 0.0;
       this->row_pending_plastic_slip[r].SetSize(this->mesh_dimension);
       this->row_pending_plastic_slip[r] = 0.0;
+      this->row_previous_displacements[r].SetSize(this->mesh_dimension);
+      this->row_previous_displacements[r] = 0.0;
       if (n_tangents == 1) {
         this->row_tangents[r][0] = mfem::Vector{-n[1], n[0]};
         continue;
@@ -1993,6 +1997,40 @@ namespace mfem_mgis {
           this->row_friction_targets[r][k] = new_target;
         }
       }
+      if (this->friction_method == "PrimalDualActiveSet") {
+        // rest criterion of the refinement phase: a node is a re-stick
+        // candidate when its displacement is stable across the last update,
+        // i.e. when it has reached the fixed point of the active-set
+        // iteration. Unlike the slip increment over the time step, which
+        // does not vanish for a node which moved during the step and settled
+        // since, the displacement increment across the updates measures the
+        // residual motion of the iteration: it vanishes at the fixed point
+        // and is therefore independent of the time step count. Nodes which
+        // transitioned during this update are excluded: their displacement
+        // jumps at the transition
+        constexpr const auto displacement_tolerance = real{1e-8};
+        for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
+          if (!this->active_rows[r]) {
+            continue;
+          }
+          mfem::Vector u_node(this->mesh_dimension);
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            u_node[d] = u[this->row_dofs[r][d]];
+          }
+          auto delta_sq = real{};
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            const auto delta =
+                u_node[d] - this->row_previous_displacements[r][d];
+            delta_sq += delta * delta;
+          }
+          if (!transitioned[r]) {
+            const auto at_rest =
+                delta_sq <= displacement_tolerance * displacement_tolerance;
+            this->row_at_rest[r] = at_rest ? 1 : 0;
+          }
+          this->row_previous_displacements[r] = u_node;
+        }
+      }
       return true;
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
@@ -2006,11 +2044,17 @@ namespace mfem_mgis {
       probed = false;
       this->trial_is_prepared = false;
       this->trial_rows.clear();
-      if (!this->hasFriction() || this->friction_method != "SemiSmoothNewton" ||
-          this->friction_tangential_multiplier != "Eliminated" ||
+      const auto probes_re_stick =
+          (this->friction_method == "SemiSmoothNewton" &&
+           this->friction_tangential_multiplier == "Eliminated") ||
+          (this->friction_method == "PrimalDualActiveSet" &&
+           this->friction_resolution_phase ==
+               FrictionResolutionPhase::Refinement);
+      if (!this->hasFriction() || !probes_re_stick ||
           this->getStrategy() != Strategy::LagrangeMultipliers) {
-        // the elastic predictor trial is resolved for the SemiSmoothNewton
-        // method with the Eliminated treatment of the tangential multipliers
+        // the re-stick trial is resolved for the SemiSmoothNewton method
+        // with the Eliminated treatment of the tangential multipliers and
+        // for the refinement phase of the PrimalDualActiveSet method, both
         // enforced by Lagrange multipliers: the trial solve carries the tie
         // reaction of each probed node as the multiplier of its tangential
         // row, which the friction bound is compared to. The other resolution
@@ -2019,27 +2063,33 @@ namespace mfem_mgis {
         // multiplier increments, hence the trial reaction is not recoverable
         // from the trial solve, and the Elimination strategy recovers the
         // friction bound from the multiplier estimate, which the trial does
-        // not refresh
+        // not refresh. The predictor phase of the PrimalDualActiveSet method
+        // exposes no tangential row: it is resolved by the return mapping
         return true;
       }
       for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
         if (!this->active_rows[r] || this->sticking_rows[r] ||
-            this->row_shared[r] || !this->row_at_rest[r]) {
+            this->row_shared[r] || !this->row_at_rest[r] ||
+            this->row_restick_probed[r]) {
           // only the active slipping nodes that have come to rest and whose
           // tangential degree of freedom is not prescribed by another
           // constraint are probed: a node that is still moving is fed the
-          // kinetic friction force, and the re-stick of a shared node would
-          // make the constraint blocks share degrees of freedom, which the
-          // coupled system does not support
+          // kinetic friction force, the re-stick of a shared node would make
+          // the constraint blocks share degrees of freedom, which the coupled
+          // system does not support, and a node already probed during this
+          // time step is not probed again, see resetFrictionReStickProbes
           continue;
         }
         if (this->row_tangents[r].empty()) {
           continue;
         }
+        this->row_restick_probed[r] = 1;
         this->trial_rows.push_back(r);
-        // the node is tied at the reference state of the resolution: its
-        // tangential displacement is locked at the value it has at the
-        // beginning of the time step, as for a node entering the active set
+        // the node is tied at the reference state passed by the solver: its
+        // tangential displacement is locked at the value it has at that
+        // state -- the beginning of the time step for the per-step trial,
+        // the current state for the probe run within the active-set loop --
+        // as for a node entering the active set
         this->sticking_rows[r] = 1;
         mfem::Vector u_node(this->mesh_dimension);
         for (int d = 0; d != this->mesh_dimension; ++d) {
@@ -2092,7 +2142,15 @@ namespace mfem_mgis {
           norm += lambda_t * lambda_t;
         }
         norm = std::sqrt(norm);
-        if (norm > this->friction_coefficient * multipliers[nr]) {
+        // the friction bound is clamped at zero for the refinement phase of
+        // the PrimalDualActiveSet method, as in its force law: a node carried
+        // by a non positive normal force in the trial carries no friction and
+        // keeps slipping
+        const auto bound = this->friction_method == "PrimalDualActiveSet"
+                               ? this->friction_coefficient *
+                                     std::max(multipliers[nr], real{0.0})
+                               : this->friction_coefficient * multipliers[nr];
+        if (norm > bound) {
           // the tie reaction exceeds the friction bound set by the normal
           // force supported by the node in the trial: the node keeps
           // slipping
@@ -2133,6 +2191,21 @@ namespace mfem_mgis {
       return false;
     }
   }  // end of abortFrictionTrial
+
+  bool RigidBodyUnilateralContact::resetFrictionReStickProbes(
+      Context& ctx) noexcept {
+    try {
+      // the ratchet is reset at the beginning of the time step: every
+      // slipping node which has come to rest is probed again, the trial being
+      // run at most once per node per time step
+      std::fill(this->row_restick_probed.begin(),
+                this->row_restick_probed.end(), 0);
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of resetFrictionReStickProbes
 
   bool RigidBodyUnilateralContact::commitFrictionPlasticState(
       Context& ctx) noexcept {
