@@ -167,6 +167,8 @@ namespace mfem_mgis {
         const noexcept override;
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
     bool updateActiveSet(Context& ctx, const mfem::Vector& u) noexcept override;
+    bool releaseTensileRows(
+        Context& ctx, const mfem::Vector& row_multipliers) noexcept override;
     bool addFrictionContribution(
         Context& ctx,
         const mfem::Vector& u,

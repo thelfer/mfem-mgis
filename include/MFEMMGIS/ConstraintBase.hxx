@@ -86,6 +86,18 @@ namespace mfem_mgis {
       return false;
     }
     /*!
+     * \brief release the active rows of a unilateral constraint whose
+     * multiplier is tensile
+     * \param[in, out] ctx: execution context
+     * \param[in] row_multipliers: multipliers conjugate to the exposed rows
+     * \return false, the constraint not being unilateral and the exposed
+     * constraint data being left unchanged
+     */
+    [[nodiscard]] bool releaseTensileRows(
+        Context& ctx, const mfem::Vector& row_multipliers) noexcept override {
+      return false;
+    }
+    /*!
      * \brief get the strategy used to enforce the constraint
      * \return the strategy
      */

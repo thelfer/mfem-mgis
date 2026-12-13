@@ -368,7 +368,42 @@ namespace mfem_mgis {
         friction_moved = isTrueOnAnyProcess(this->comm, friction_moved);
       }
 #endif /* MFEM_USE_MPI */
+      // releasing the tensile nodes of the unilateral constraints: a contacted
+      // node whose normal multiplier is tensile must lift off, but the active
+      // set of `updateActiveSet` grows monotonically, so such a node would
+      // never be removed and would be held down by an unphysical tensile
+      // reaction. The release is run only once the rest of the active-set
+      // iteration has stabilized: the tension which arises during the
+      // iterations is transient and resolves as the active set and the
+      // friction state evolve, whereas the tension which persists once they
+      // have settled is the lift-off which the monotonic active set cannot
+      // resolve. Releasing only the persistent tension keeps the released
+      // nodes from being added back, which would make the iteration
+      // oscillate, and leaves the convergence of the active set untouched
+      auto released = false;
       if (!changed && !estimate_moved && !friction_moved &&
+          !friction_probe_changed) {
+        auto row_offset = 0;
+        auto multiplier_row_offset = 0;
+        for (const auto& c : constraints) {
+          if (c->isUnilateral()) {
+            auto row_multipliers = mfem::Vector{};
+            this->fillConstraintFrictionMultipliers(
+                *c, row_offset, multiplier_row_offset, row_multipliers);
+            released |= c->releaseTensileRows(ctx, row_multipliers);
+          }
+          row_offset += c->getConstraintMatrix().Height();
+          if (c->getStrategy() == Strategy::LagrangeMultipliers) {
+            multiplier_row_offset += c->getConstraintMatrix().Height();
+          }
+        }
+      }
+#ifdef MFEM_USE_MPI
+      if (this->is_parallel_computation) {
+        released = isTrueOnAnyProcess(this->comm, released);
+      }
+#endif /* MFEM_USE_MPI */
+      if (!changed && !released && !estimate_moved && !friction_moved &&
           !friction_probe_changed) {
         is_active_set_stable = true;
         break;
@@ -376,7 +411,8 @@ namespace mfem_mgis {
       if (outer_iteration + 1 == maximum_active_set_iterations) {
         break;
       }
-      if ((changed || friction_changed) && !this->buildConstraintData()) {
+      if ((changed || released || friction_changed) &&
+          !this->buildConstraintData()) {
         this->converged = false;
         this->final_iter = 0;
         this->final_norm = std::numeric_limits<real>::max();

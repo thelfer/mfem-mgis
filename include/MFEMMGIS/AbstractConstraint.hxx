@@ -191,6 +191,31 @@ namespace mfem_mgis {
     [[nodiscard]] virtual bool updateActiveSet(
         Context& ctx, const mfem::Vector& u) noexcept = 0;
     /*!
+     * \brief release the active rows of a unilateral constraint whose
+     * multiplier is tensile
+     * \param[in, out] ctx: execution context
+     * \param[in] row_multipliers: multipliers conjugate to the exposed rows,
+     * in the order of the exposed constraint matrix
+     * \return true if the exposed constraint data (matrix, row starts and
+     * right-hand side) changed, false otherwise
+     * \note a unilateral constraint reads `C u <= d`: the multiplier conjugate
+     * to an active row is the reaction of the constraint, which must be
+     * compressive (or vanishing) for the contact to be physical. A node whose
+     * multiplier is tensile must therefore lift off, but the active set of
+     * `updateActiveSet` grows monotonically, so such a node is never removed
+     * and is held down by an unphysical tensile reaction. This method removes
+     * the active rows whose multiplier is tensile, so that the node can lift
+     * off. It is called by `ConstrainedNewtonSolver` once the active set and
+     * the friction state have stabilized, with the multipliers provided by the
+     * last non linear solve, so that only the tension which persists at
+     * convergence is released and the released nodes are not added back. The
+     * default implementation provided by `ConstraintBase` does nothing and
+     * returns false; only constraints which need it override it.
+     * \see updateActiveSet
+     */
+    [[nodiscard]] virtual bool releaseTensileRows(
+        Context& ctx, const mfem::Vector& row_multipliers) noexcept = 0;
+    /*!
      * \brief get the strategy used to enforce the constraint
      * \return the strategy
      * \note the default strategy is `Strategy::Elimination`, see

@@ -1141,6 +1141,69 @@ namespace mfem_mgis {
     }
   }  // end of updateActiveSet
 
+  bool RigidBodyUnilateralContact::releaseTensileRows(
+      Context& ctx, const mfem::Vector& row_multipliers) noexcept {
+    try {
+      if (!this->surface_function) {
+        // the constraint data has not been built yet: nothing to release
+        return false;
+      }
+      // the largest absolute normal multiplier over the active rows, used to
+      // scale the release tolerance so that it is independent of the problem
+      // size
+      auto lambda_scale = real{0.0};
+      for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
+        if (!this->active_rows[r]) {
+          continue;
+        }
+        const auto nr = this->exposed_normal_rows[r];
+        if (nr < 0 || nr >= row_multipliers.Size()) {
+          continue;
+        }
+        lambda_scale = std::max(lambda_scale, std::abs(row_multipliers[nr]));
+      }
+      if (lambda_scale == 0.0) {
+        return false;
+      }
+      // contact cannot pull: a node whose normal multiplier is tensile must
+      // lift off. The release threshold is a fraction of the largest normal
+      // multiplier, so that it is independent of the problem size. It is kept
+      // well above the numerical noise of the linear and nonlinear solves,
+      // which can render the multiplier of a marginally contacted node
+      // slightly negative, and above the tension which arises during the
+      // active-set iterations on nodes which are held in contact by the
+      // discretization rather than by the friction law: releasing such nodes
+      // would remove a support the resolution needs, whereas the genuine
+      // lift-off of a strongly tensile node is recovered
+      constexpr const auto release_fraction = real(0.1);
+      const auto threshold = release_fraction * lambda_scale;
+      auto released = false;
+      for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
+        if (!this->active_rows[r]) {
+          continue;
+        }
+        const auto nr = this->exposed_normal_rows[r];
+        if (nr < 0 || nr >= row_multipliers.Size()) {
+          continue;
+        }
+        if (row_multipliers[nr] < -threshold) {
+          // the node lifts off: it leaves the active set and its friction
+          // state is reset, since a detached node carries no friction force
+          this->active_rows[r] = 0;
+          this->sticking_rows[r] = 0;
+          released = true;
+        }
+      }
+      if (released) {
+        this->rebuildExposedData();
+      }
+      return released;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of releaseTensileRows
+
   bool RigidBodyUnilateralContact::exposesTangentialRows(int r) const noexcept {
     if (!this->hasFriction()) {
       return false;
