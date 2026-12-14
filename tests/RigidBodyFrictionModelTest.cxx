@@ -15,9 +15,13 @@
  * PrimalDualActiveSet methods, the TangentialStiffness key, associated with
  * a strictly positive value, which is the tangential stiffness of the
  * elastic-plastic predictor of the PrimalDualActiveSet method, required for
- * it, and the TangentialMultiplier key, selecting the treatment of the
+ * it, the TangentialMultiplier key, selecting the treatment of the
  * tangential multipliers of the SemiSmoothNewton method among Eliminated and
- * Prescribed. The resolution tests are in RigidBodyFrictionTest and
+ * Prescribed, the PenaltyStrategy key, selecting the contact penalty scheme
+ * of the AugmentedLagrangian method among Adaptive and FixedFactor, and the
+ * PenaltyFactor key, associated with a strictly positive value, which is the
+ * factor of the element stiffness estimates required for the FixedFactor
+ * strategy. The resolution tests are in RigidBodyFrictionTest and
  * RigidBodyFrictionForceTest.
  * \author Thomas Helfer
  * \date   12/12/2026
@@ -74,7 +78,9 @@ int main(int argc, char** argv) {
                    const std::string& expected_method,
                    const std::string& expected_tangential_multiplier =
                        std::string{},
-                   mfem_mgis::real expected_tangential_stiffness = 0.0) {
+                   mfem_mgis::real expected_tangential_stiffness = 0.0,
+                   const std::string& expected_penalty_strategy = std::string{},
+                   mfem_mgis::real expected_penalty_factor = 0.0) {
     auto contact =
         mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(ctx, fed,
                                                                       params);
@@ -122,6 +128,19 @@ int main(int argc, char** argv) {
           << "invalid tangential multiplier treatment: got '"
           << contact->getFrictionTangentialMultiplier() << "', expected '"
           << expected_tangential_multiplier << "'\n";
+      success = false;
+    }
+    if (!expected_penalty_strategy.empty() &&
+        contact->getPenaltyStrategy() != expected_penalty_strategy) {
+      mfem_mgis::getErrorStream()
+          << "invalid penalty strategy: got '" << contact->getPenaltyStrategy()
+          << "', expected '" << expected_penalty_strategy << "'\n";
+      success = false;
+    }
+    if (contact->getPenaltyFactor() != expected_penalty_factor) {
+      mfem_mgis::getErrorStream()
+          << "invalid penalty factor: got " << contact->getPenaltyFactor()
+          << ", expected " << expected_penalty_factor << "\n";
       success = false;
     }
   };
@@ -239,6 +258,77 @@ int main(int argc, char** argv) {
               {"Coulomb", mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
                                           {"FrictionCoefficient", 0.7}}}}}},
         true, "Coulomb", 0.7, "AugmentedLagrangian");
+  // the PenaltyStrategy parameter selects the contact penalty scheme of the
+  // AugmentedLagrangian method: Adaptive (the default) samples the penalty
+  // from the contact compliance, FixedFactor fixes it at the PenaltyFactor
+  // times the element stiffness estimates
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"PenaltyStrategy", "Adaptive"}}}}}},
+        true, "Coulomb", 0.7, "AugmentedLagrangian", std::string{}, 0.0,
+        "Adaptive", 0.0);
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"PenaltyStrategy", "FixedFactor"},
+                                          {"PenaltyFactor", 100.0}}}}}},
+        true, "Coulomb", 0.7, "AugmentedLagrangian", std::string{}, 0.0,
+        "FixedFactor", 100.0);
+  // the FixedFactor strategy requires the PenaltyFactor parameter
+  check(
+      {{"Boundaries", mfem_mgis::list{4}},
+       {"FrictionModel",
+        mfem_mgis::dict{
+            {"Coulomb", mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                                        {"FrictionCoefficient", 0.7},
+                                        {"PenaltyStrategy", "FixedFactor"}}}}}},
+      false, std::string{}, 0.0, std::string{});
+  // the PenaltyFactor parameter requires the FixedFactor strategy
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"PenaltyFactor", 100.0}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  // the invalid forms of the penalty parameters
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"PenaltyStrategy", "Bogus"}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"PenaltyStrategy", "FixedFactor"},
+                                          {"PenaltyFactor", -1.0}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"PenaltyStrategy", "FixedFactor"},
+                                          {"PenaltyFactor", "x"}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  // the penalty parameters are rejected for the other friction resolution
+  // methods
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "FrictionForce"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"PenaltyStrategy", "Adaptive"}}}}}},
+        false, std::string{}, 0.0, std::string{});
   // the invalid forms
   check({{"Boundaries", mfem_mgis::list{4}},
          {"FrictionModel",

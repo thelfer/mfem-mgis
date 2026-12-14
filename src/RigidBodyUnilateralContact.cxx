@@ -734,6 +734,8 @@ namespace mfem_mgis {
       auto coefficient_found = false;
       auto regularization_found = false;
       auto stiffness_found = false;
+      auto penalty_strategy_found = false;
+      auto penalty_factor_found = false;
       for (const auto& [name, value] : model_parameters) {
         if (name == "TangentialMultiplier") {
           if (!is<std::string>(value)) {
@@ -799,12 +801,38 @@ namespace mfem_mgis {
           }
           this->tangential_stiffness = s;
           stiffness_found = true;
+        } else if (name == "PenaltyStrategy") {
+          if (!is<std::string>(value)) {
+            raise("the PenaltyStrategy parameter of the friction model '" +
+                  model + "' must be a string");
+          }
+          this->friction_penalty_strategy =
+              get<std::string>(may_throw, model_parameters, "PenaltyStrategy");
+          if (this->friction_penalty_strategy != "Adaptive" &&
+              this->friction_penalty_strategy != "FixedFactor") {
+            raise("invalid PenaltyStrategy parameter '" +
+                  this->friction_penalty_strategy +
+                  "': expected 'Adaptive' or 'FixedFactor'");
+          }
+          penalty_strategy_found = true;
+        } else if (name == "PenaltyFactor") {
+          if (!is<real>(value)) {
+            raise("the PenaltyFactor parameter must be a real");
+          }
+          const auto f =
+              get<real>(may_throw, model_parameters, "PenaltyFactor");
+          if (f <= 0.0) {
+            raise("the PenaltyFactor parameter must be strictly positive");
+          }
+          this->penalty_factor = f;
+          penalty_factor_found = true;
         } else {
           raise("unknown parameter '" + name + "' of the friction model '" +
                 model +
                 "': expected 'Method', 'FrictionCoefficient', "
-                "'TangentialMultiplier', 'Regularization' and/or "
-                "'TangentialStiffness'");
+                "'TangentialMultiplier', 'Regularization', "
+                "'TangentialStiffness', 'PenaltyStrategy' and/or "
+                "'PenaltyFactor'");
         }
       }
       if (!coefficient_found) {
@@ -835,6 +863,34 @@ namespace mfem_mgis {
         raise(
             "the PrimalDualActiveSet friction resolution method requires the "
             "Regularization parameter");
+      }
+      // the PenaltyStrategy and PenaltyFactor parameters are specific to the
+      // AugmentedLagrangian friction resolution method
+      if (method != "AugmentedLagrangian" &&
+          (penalty_strategy_found || penalty_factor_found)) {
+        raise(
+            "the PenaltyStrategy and PenaltyFactor parameters of the "
+            "friction model are only meaningful for the AugmentedLagrangian "
+            "friction resolution method");
+      }
+      // the FixedFactor penalty strategy fixes the contact penalty parameters
+      // at the PenaltyFactor times the element stiffness estimates, hence the
+      // factor is required
+      if (method == "AugmentedLagrangian" &&
+          this->friction_penalty_strategy == "FixedFactor" &&
+          !penalty_factor_found) {
+        raise(
+            "the FixedFactor penalty strategy of the AugmentedLagrangian "
+            "friction resolution method requires the PenaltyFactor "
+            "parameter");
+      }
+      // the PenaltyFactor parameter is only meaningful for the FixedFactor
+      // penalty strategy
+      if (penalty_factor_found &&
+          this->friction_penalty_strategy != "FixedFactor") {
+        raise(
+            "the PenaltyFactor parameter requires the PenaltyStrategy "
+            "parameter to be FixedFactor");
       }
       this->friction_model = model;
       this->friction_method = method;
@@ -1616,8 +1672,18 @@ namespace mfem_mgis {
           for (int d = 0; d != dim; ++d) {
             lam_n += lam[d] * n_r[d];
           }
-          const auto eps_n = this->row_al_normal_penalty[r];
-          const auto eps_s = this->row_al_tangential_penalty[r];
+          // the contact penalty parameters: in the FixedFactor strategy of
+          // the bibliography they are proportional to the element stiffness
+          // estimates of the row, in the Adaptive strategy they are the
+          // penalty sampled from the contact compliance
+          const auto eps_n =
+              this->friction_penalty_strategy == "FixedFactor"
+                  ? this->penalty_factor * this->row_al_normal_stiffness[r]
+                  : this->row_al_normal_penalty[r];
+          const auto eps_s =
+              this->friction_penalty_strategy == "FixedFactor"
+                  ? this->penalty_factor * this->row_al_tangential_stiffness[r]
+                  : this->row_al_tangential_penalty[r];
           // the decoupled return mapping: the normal clamp, then the tangential
           // projection onto the Coulomb disk of radius mu*r_n
           const auto r_hat_n = lam_n + eps_n * pen;
@@ -1642,14 +1708,19 @@ namespace mfem_mgis {
           if (r_hat_n > 0.0) {
             // active contact: the normal traction is the augmented pressure
             r_n = r_hat_n;
-            // the tangential partition is the FROZEN branch of the last
-            // update of the friction state, not the live test on the current
-            // predictor: the internal Newton iteration sees a smooth traction
-            // (the branch switches of the generalized Jacobian are not
-            // stabilized against the elastic coupling at the marginal
-            // stick/slip front). The q > 0 guard covers the degenerate zero
+            // the tangential partition: in the FixedFactor strategy of the
+            // bibliography it is the LIVE test on the current predictor
+            // (semismooth Newton); in the Adaptive strategy it is the FROZEN
+            // branch of the last update of the friction state, so that the
+            // internal Newton iteration sees a smooth traction (the branch
+            // switches of the generalized Jacobian are not stabilized against
+            // the elastic coupling at the marginal stick/slip front of the
+            // adaptive penalty). The q > 0 guard covers the degenerate zero
             // predictor of the slip formula
-            const auto slip = this->row_al_frozen_branch[r] != 0 && q > 0.0;
+            const auto slip =
+                this->friction_penalty_strategy == "FixedFactor"
+                    ? (q > mu * r_n && q > 0.0)
+                    : (this->row_al_frozen_branch[r] != 0 && q > 0.0);
             if (slip) {
               // slip: the radial return onto the disk boundary
               for (int d = 0; d != dim; ++d) {
@@ -2150,8 +2221,10 @@ namespace mfem_mgis {
           // the STATE to the reaction, and the state levels (the penetration
           // and the slip increment) carry the driving terms of the resolution,
           // which dominate the reaction-induced part for a nearly settled row
-          // and would bias the sample
-          {
+          // and would bias the sample. The sampling is skipped in the
+          // FixedFactor strategy of the bibliography, where the penalty is
+          // fixed and proportional to the element stiffness estimates
+          if (this->friction_penalty_strategy != "FixedFactor") {
             mfem::Vector dr(dim), dr_t(dim);
             auto dr_n = real{};
             auto dr_t_sq = real{};
@@ -2213,9 +2286,17 @@ namespace mfem_mgis {
               std::min(this->row_al_tangential_penalty[r],
                        this->row_al_tangential_stiffness[r]);
           // the decoupled return mapping at the converged solution: the new
-          // multipliers are the return-mapped traction
-          const auto eps_n = this->row_al_normal_penalty[r];
-          const auto eps_s = this->row_al_tangential_penalty[r];
+          // multipliers are the return-mapped traction, with the same penalty
+          // selection as the internal solves (FixedFactor: proportional to
+          // the element stiffness estimates; Adaptive: the sampled penalty)
+          const auto eps_n =
+              this->friction_penalty_strategy == "FixedFactor"
+                  ? this->penalty_factor * this->row_al_normal_stiffness[r]
+                  : this->row_al_normal_penalty[r];
+          const auto eps_s =
+              this->friction_penalty_strategy == "FixedFactor"
+                  ? this->penalty_factor * this->row_al_tangential_stiffness[r]
+                  : this->row_al_tangential_penalty[r];
           const auto r_hat_n = lam_n + eps_n * pen;
           mfem::Vector r_hat_s(dim), lam_new(dim);
           for (int d = 0; d != dim; ++d) {

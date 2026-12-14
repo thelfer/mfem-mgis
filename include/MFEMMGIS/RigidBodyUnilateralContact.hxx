@@ -401,6 +401,31 @@ ote the tangential rows locking the tangential displacement of the
       return friction_tangential_multiplier;
     }
     /*!
+     * \brief get the penalty strategy of the AugmentedLagrangian friction
+     * resolution method
+     * \return the strategy selected by the PenaltyStrategy parameter of the
+     * Coulomb friction model, `Adaptive` by default: `Adaptive` samples the
+     * contact penalty parameters from the contact compliance with the
+     * stick/slip partition lagged between the outer updates; `FixedFactor`
+     * fixes them at the penalty factor times the element stiffness estimates
+     * with the live semismooth-Newton partition
+     * \see getFrictionMethod
+     */
+    [[nodiscard]] const std::string& getPenaltyStrategy() const noexcept {
+      return friction_penalty_strategy;
+    }
+    /*!
+     * \brief get the penalty factor of the AugmentedLagrangian friction
+     * resolution method
+     * \return the factor selected by the PenaltyFactor parameter of the
+     * Coulomb friction model, zero when it is absent, which is required when
+     * the PenaltyStrategy is `FixedFactor`
+     * \see getFrictionMethod and getPenaltyStrategy
+     */
+    [[nodiscard]] real getPenaltyFactor() const noexcept {
+      return penalty_factor;
+    }
+    /*!
      * \brief returns true if the slipping nodes prescribe the multipliers of
      * their tangential rows
      * \return false by default; true for the `FixedMultiplier` friction
@@ -752,6 +777,22 @@ ote the tangential rows locking the tangential displacement of the
     //! Coulomb bound, the friction force being the smooth cone of the elastic
     //! slip scaled by the bound
     real tangential_stiffness = 0.0;
+    //! \brief penalty strategy of the AugmentedLagrangian friction resolution
+    //! method, selected by the PenaltyStrategy parameter of the Coulomb
+    //! friction model, `Adaptive` by default: the contact penalty parameters
+    //! are sampled from the contact compliance across the updates of the
+    //! friction state (adaptive secant), with the stick/slip partition lagged
+    //! between the outer updates; `FixedFactor`: the penalty parameters are
+    //! fixed at the PenaltyFactor times the element stiffness estimates, with
+    //! the live semismooth-Newton partition of the bibliography. Only
+    //! meaningful for the `AugmentedLagrangian` friction resolution method
+    std::string friction_penalty_strategy = "Adaptive";
+    //! \brief penalty factor of the AugmentedLagrangian friction resolution
+    //! method, selected by the PenaltyFactor parameter of the Coulomb friction
+    //! model, zero when it is absent: the contact penalty parameters are this
+    //! factor times the element stiffness estimates of the contact rows. It is
+    //! required when the PenaltyStrategy is `FixedFactor`
+    real penalty_factor = 0.0;
   };  // end of struct RigidBodyUnilateralContact
 
 }  // end of namespace mfem_mgis
