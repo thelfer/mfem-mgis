@@ -8,7 +8,8 @@
  * dictionary accepts the required FrictionCoefficient key, associated with a
  * strictly positive value, the optional Method key, selecting the friction
  * resolution method among FrictionForce, FixedMultiplier, Regularized,
- * SemiSmoothNewton and PrimalDualActiveSet, the Regularization key,
+ * SemiSmoothNewton, PrimalDualActiveSet and AugmentedLagrangian, the
+ * Regularization key,
  * associated with a strictly positive value, which is the regularization
  * parameter of the friction cone, required for the Regularized and
  * PrimalDualActiveSet methods, the TangentialStiffness key, associated with
@@ -228,6 +229,16 @@ int main(int argc, char** argv) {
                                           {"TangentialStiffness", 30.0},
                                           {"Regularization", 1e-3}}}}}},
         false, std::string{}, 0.0, std::string{});
+  // the AugmentedLagrangian method resolves the contact and the friction by
+  // the Uzawa iteration of the augmented Lagrangian method: the normal and
+  // tangential contact stiffnesses of the iteration are estimated from the
+  // jacobian of the problem, hence no additional parameter is required
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                                          {"FrictionCoefficient", 0.7}}}}}},
+        true, "Coulomb", 0.7, "AugmentedLagrangian");
   // the invalid forms
   check({{"Boundaries", mfem_mgis::list{4}},
          {"FrictionModel",

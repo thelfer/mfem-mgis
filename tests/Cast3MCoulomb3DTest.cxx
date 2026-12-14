@@ -119,8 +119,8 @@ int main(int argc, char** argv) {
     constexpr const auto u_z_final = mfem_mgis::real(-0.5);
     constexpr const auto u_x_final = mfem_mgis::real(0.6);
     const auto ramp_z = [](const mfem_mgis::real t) noexcept {
-      return u_z_final * std::min(std::max(t, mfem_mgis::real{0.0}),
-                                  mfem_mgis::real{1.0});
+      return u_z_final *
+             std::min(std::max(t, mfem_mgis::real{0.0}), mfem_mgis::real{1.0});
     };
     const auto ramp_x = [](const mfem_mgis::real t) noexcept {
       return u_x_final * std::min(std::max(t - 1.0, mfem_mgis::real{0.0}),
@@ -173,8 +173,7 @@ int main(int argc, char** argv) {
     // displacements
     problem.addBoundaryCondition(
         ctx, make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-                 ctx, problem.getFiniteElementDiscretization(), 2, 0,
-                 ramp_x) |
+                 ctx, problem.getFiniteElementDiscretization(), 2, 0, ramp_x) |
                  or_die) |
         or_die;
     problem.addBoundaryCondition(
@@ -223,14 +222,11 @@ int main(int argc, char** argv) {
         [](const mfem_mgis::real, const mfem_mgis::real,
            const mfem_mgis::real z,
            const mfem_mgis::real) noexcept { return -z; },
-        [](const mfem_mgis::real, const mfem_mgis::real,
-           const mfem_mgis::real,
+        [](const mfem_mgis::real, const mfem_mgis::real, const mfem_mgis::real,
            const mfem_mgis::real) noexcept { return 0.0; },
-        [](const mfem_mgis::real, const mfem_mgis::real,
-           const mfem_mgis::real,
+        [](const mfem_mgis::real, const mfem_mgis::real, const mfem_mgis::real,
            const mfem_mgis::real) noexcept { return 0.0; },
-        [](const mfem_mgis::real, const mfem_mgis::real,
-           const mfem_mgis::real,
+        [](const mfem_mgis::real, const mfem_mgis::real, const mfem_mgis::real,
            const mfem_mgis::real) noexcept { return -1.0; });
     auto* contact_ptr = contact.get();
     problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
@@ -260,8 +256,7 @@ int main(int argc, char** argv) {
       auto r = problem.solve(ctx, t, dt);
       if (!r) {
         mfem_mgis::getErrorStream()
-            << "Non convergence of the nonlinear algorithm at t = " << t
-            << "\n"
+            << "Non convergence of the nonlinear algorithm at t = " << t << "\n"
             << ctx.getErrorMessage() << "\n";
         return EXIT_FAILURE;
       }
@@ -273,33 +268,85 @@ int main(int argc, char** argv) {
     // pressures, which must be positive, and the tangential rows exposed
     // for the sticking nodes carry the tangential reactions, which must
     // not exceed the Coulomb bound
-    const auto n_active = contact_ptr->getConstraintMatrix().Height();
     const auto n_candidates =
         contact_ptr->getCandidateConstraintMatrix()->Height();
-    if (n_active == 0) {
-      mfem_mgis::getErrorStream()
-          << "the contact constraint has no active row\n";
-      success = false;
-    }
-    mfem::Vector lambda;
-    if (!problem.getConstraintMultipliers(ctx, lambda)) {
-      mfem_mgis::getErrorStream() << "cannot recover the Lagrange multipliers\n"
-                                  << ctx.getErrorMessage() << "\n";
-      return EXIT_FAILURE;
-    }
-    if (lambda.Size() < n_active) {
-      mfem_mgis::getErrorStream()
-          << "invalid number of Lagrange multipliers: " << lambda.Size()
-          << " instead of at least " << n_active << "\n";
-      return EXIT_FAILURE;
-    }
-    const auto& normal_rows = contact_ptr->getExposedNormalRows();
-    const auto& tangent_rows = contact_ptr->getExposedTangentRows();
-    const auto base = lambda.Size() - n_active;
     auto lambda_min = mfem_mgis::real{0.0};
     auto lambda_max = mfem_mgis::real{0.0};
     auto bound_excess = mfem_mgis::real{0.0};
-    if (n_active > 0) {
+    auto n_active = 0;
+    if (friction_method == "AugmentedLagrangian") {
+      // the augmented Lagrangian method exposes no row: the contact reaction
+      // is resolved by the Uzawa iteration of the method and carried by the
+      // constraint state. The normal contact force is the normal component
+      // of the residual-conjugate reaction and the tangential reaction its
+      // tangential component: the pressure must be non negative and the
+      // tangential reaction must lie within the Coulomb disk, which hold by
+      // construction of the cone projection and are asserted as invariants
+      const auto& reactions = contact_ptr->getAugmentedLagrangianReactions();
+      const auto& normals = contact_ptr->getContactNormals();
+      if (reactions.size() != normals.size() || reactions.empty()) {
+        mfem_mgis::getErrorStream()
+            << "invalid augmented Lagrangian reaction state\n";
+        return EXIT_FAILURE;
+      }
+      // the largest normal reaction over the candidate rows: the bound
+      // excess is normalised by it, as in the Cast3M test case
+      lambda_max = mfem_mgis::real{0.0};
+      for (std::size_t r = 0; r != reactions.size(); ++r) {
+        auto r_n = mfem_mgis::real{0.0};
+        for (int d = 0; d != dim; ++d) {
+          r_n += reactions[r][d] * normals[r][d];
+        }
+        lambda_max = std::max(lambda_max, r_n);
+      }
+      lambda_min = lambda_max;
+      for (std::size_t r = 0; r != reactions.size(); ++r) {
+        auto r_n = mfem_mgis::real{0.0};
+        for (int d = 0; d != dim; ++d) {
+          r_n += reactions[r][d] * normals[r][d];
+        }
+        auto t2 = mfem_mgis::real{0.0};
+        for (int d = 0; d != dim; ++d) {
+          const auto r_t = reactions[r][d] - r_n * normals[r][d];
+          t2 += r_t * r_t;
+        }
+        lambda_min = std::min(lambda_min, r_n);
+        const auto excess = lambda_max > 0.0
+                                ? (std::sqrt(t2) - mu_f * r_n) / lambda_max
+                                : mfem_mgis::real{0.0};
+        bound_excess = std::max(bound_excess, excess);
+        if (r_n > 1e-10) {
+          ++n_active;
+        }
+      }
+      if (n_active == 0) {
+        mfem_mgis::getErrorStream()
+            << "no candidate row carries a positive normal reaction\n";
+        success = false;
+      }
+    } else {
+      const auto n_rows = contact_ptr->getConstraintMatrix().Height();
+      if (n_rows == 0) {
+        mfem_mgis::getErrorStream()
+            << "the contact constraint has no active row\n";
+        success = false;
+      }
+      mfem::Vector lambda;
+      if (!problem.getConstraintMultipliers(ctx, lambda)) {
+        mfem_mgis::getErrorStream()
+            << "cannot recover the Lagrange multipliers\n"
+            << ctx.getErrorMessage() << "\n";
+        return EXIT_FAILURE;
+      }
+      if (lambda.Size() < n_rows) {
+        mfem_mgis::getErrorStream()
+            << "invalid number of Lagrange multipliers: " << lambda.Size()
+            << " instead of at least " << n_rows << "\n";
+        return EXIT_FAILURE;
+      }
+      const auto& normal_rows = contact_ptr->getExposedNormalRows();
+      const auto& tangent_rows = contact_ptr->getExposedTangentRows();
+      const auto base = lambda.Size() - n_rows;
       lambda_min = lambda[base];
       lambda_max = lambda[base];
       for (std::size_t r = 0; r != normal_rows.size(); ++r) {
@@ -322,17 +369,16 @@ int main(int argc, char** argv) {
             const auto tv = lambda[base + tr + j];
             t2 += tv * tv;
           }
-          const auto excess =
-              (std::sqrt(t2) - mu_f * lambda[k]) / lambda_max;
+          const auto excess = (std::sqrt(t2) - mu_f * lambda[k]) / lambda_max;
           bound_excess = std::max(bound_excess, excess);
         }
       }
+      n_active = n_rows;
     }
     mfem_mgis::getOutputStream()
         << "active rows: " << n_active << " (candidates: " << n_candidates
         << "), pressure range: [" << lambda_min << ", " << lambda_max
-        << "], maximum relative Coulomb bound excess: " << bound_excess
-        << "\n";
+        << "], maximum relative Coulomb bound excess: " << bound_excess << "\n";
     if (lambda_min < -1e-10) {
       mfem_mgis::getErrorStream()
           << "the contact pressure must be non negative (lambda = "
