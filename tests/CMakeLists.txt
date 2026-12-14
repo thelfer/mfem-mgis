@@ -1260,6 +1260,48 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST CodeAsterSSNV128Test PROPERTY DEPENDS BehaviourTest)
 
 
+  # Cast3MContact3DjeuTest executable: reproduces the Cast3M test case
+  # Contact3Djeu, a three dimensional cube in frictionless unilateral
+  # contact with a rigid floor with an initial gap, and compares the
+  # displacement field with the analytical uniaxial compression solution of
+  # the Cast3M test case. Only sequential computations are supported, as the
+  # contact constraint is enforced by Lagrange multipliers, which are
+  # sequential-only.
+  add_test_executable(Cast3MContact3DjeuTest)
+  set(Cast3MContact3DjeuTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/contact3djeu-cube.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME Cast3MContact3DjeuTest
+           COMMAND ./Cast3MContact3DjeuTest
+                   ${Cast3MContact3DjeuTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST Cast3MContact3DjeuTest PROPERTY DEPENDS BehaviourTest)
+
+  # Cast3MCoulomb3DTest executable: reproduces the Cast3M test case
+  # Coulomb3D, a three dimensional block in unilateral contact with Coulomb
+  # friction on a rigid floor, pressed onto the floor and then sheared, and
+  # checks the contact conditions and the Coulomb law as the Cast3M test
+  # case does. Only sequential computations are supported, as the contact
+  # constraint is enforced by Lagrange multipliers, which are
+  # sequential-only.
+  add_test_executable(Cast3MCoulomb3DTest)
+  set(Cast3MCoulomb3DTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/coulomb3d-block.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME Cast3MCoulomb3DTest
+           COMMAND ./Cast3MCoulomb3DTest
+                   ${Cast3MCoulomb3DTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST Cast3MCoulomb3DTest PROPERTY DEPENDS BehaviourTest)
+
   # NonZeroDirichletWithConstraintTest executable: checks that the
   # constrained Newton solver preserves the values of non zero Dirichlet
   # boundary conditions in presence of multi-point constraints, by comparing
