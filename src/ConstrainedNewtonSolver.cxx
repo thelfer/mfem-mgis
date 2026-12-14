@@ -196,6 +196,11 @@ namespace mfem_mgis {
                         ? this->ctx_ptr->startNewProfiling(
                               "CNS::Mult", this->ctx_ptr->isProfilingEnabled())
                         : mgis::ProfilingSection{};
+    // the predictor state at the beginning of the time step is the reference
+    // state of the slip increments: it is stored for the friction
+    // contributions of the internal solves, whose base class signatures do
+    // not carry it
+    this->friction_reference = b;
     if (!this->constraint_data_is_built) {
       if (!this->buildConstraintData()) {
         this->converged = false;
@@ -470,8 +475,9 @@ namespace mfem_mgis {
           auto normal_multipliers = mfem::Vector{};
           this->fillConstraintFrictionMultipliers(
               *c, row_offset, multiplier_row_offset, normal_multipliers);
-          if (!contact->addFrictionContribution(ctx, u, normal_multipliers,
-                                                residual, jacobian)) {
+          if (!contact->addFrictionContribution(
+                  ctx, u, this->friction_reference, normal_multipliers,
+                  residual, jacobian)) {
             return false;
           }
         }
@@ -673,7 +679,32 @@ namespace mfem_mgis {
             (contact->getFrictionMethod() == "FrictionForce" ||
              contact->getFrictionMethod() == "FixedMultiplier" ||
              contact->getFrictionMethod() == "SemiSmoothNewton" ||
-             contact->getFrictionMethod() == "PrimalDualActiveSet")) {
+             contact->getFrictionMethod() == "PrimalDualActiveSet" ||
+             contact->getFrictionMethod() == "AugmentedLagrangian")) {
+          if (contact->getFrictionMethod() == "AugmentedLagrangian") {
+            // the augmented Lagrangian method requires estimates of the
+            // normal and tangential contact stiffnesses for its Uzawa
+            // iteration: they are estimated from the diagonal of the
+            // jacobian of the problem at the contact degrees of freedom.
+            // Only sequential computations are supported, see
+            // ConstraintEnforcement::build
+            if (this->oper == nullptr) {
+              return ctx.registerErrorMessage(
+                  "ConstrainedNewtonSolver::updateFrictionStates: the "
+                  "operator is not set (use SetOperator)");
+            }
+            auto& gradient = this->oper->GetGradient(u);
+            auto* jacobian = dynamic_cast<mfem::SparseMatrix*>(&gradient);
+            if (jacobian == nullptr) {
+              return ctx.registerErrorMessage(
+                  "ConstrainedNewtonSolver::updateFrictionStates: the "
+                  "jacobian of the problem must be a sparse matrix for the "
+                  "AugmentedLagrangian friction resolution method");
+            }
+            if (!contact->updateContactStiffnessEstimates(ctx, u, *jacobian)) {
+              return false;
+            }
+          }
           auto multipliers = mfem::Vector{};
           this->fillConstraintFrictionMultipliers(
               *c, row_offset, multiplier_row_offset, multipliers);

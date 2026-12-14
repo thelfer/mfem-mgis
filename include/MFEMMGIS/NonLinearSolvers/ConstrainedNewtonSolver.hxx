@@ -422,6 +422,14 @@ namespace mfem_mgis {
     //! solves when the `Lagged` estimate is selected. It is invalidated
     //! when the constraint data is rebuilt.
     mutable mfem::Vector multiplier_estimate;
+    //! \brief predictor state at the beginning of the time step, the reference
+    //! state of the slip increments: it is stored at the beginning of `Mult`
+    //! and passed to the friction contributions of the internal solves, which
+    //! the base class signatures of `computeResidual` and `getJacobian` do not
+    //! carry; only the contact constraints whose friction resolution method
+    //! evaluates a slip-dependent law during the internal solves use it, see
+    //! `ContactConstraintBase::addFrictionContribution`
+    mutable mfem::Vector friction_reference;
     /*!
      * \brief linear solver selected by the LinearSolver method parameter of
      * the constraints, overriding the linear solver of the problem for the

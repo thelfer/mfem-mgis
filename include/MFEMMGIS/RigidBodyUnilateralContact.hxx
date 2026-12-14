@@ -224,6 +224,7 @@ namespace mfem_mgis {
     bool addFrictionContribution(
         Context& ctx,
         const mfem::Vector& u,
+        const mfem::Vector& u_ref,
         const mfem::Vector& normal_multipliers,
         mfem::Vector& residual,
         mfem::SparseMatrix& jacobian) noexcept override;
@@ -240,6 +241,28 @@ namespace mfem_mgis {
                              const mfem::Vector& multipliers,
                              bool& changed,
                              bool& moved) noexcept override;
+    /*!
+     * \brief update the normal and tangential penalty parameters of the
+     * AugmentedLagrangian friction resolution method from the diagonal of
+     * the jacobian of the problem at the contact degrees of freedom
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the solution
+     * \param[in] jacobian: jacobian of the problem, sequential computation
+     * only
+     * \return true on success
+     * \note the Uzawa iteration of the AugmentedLagrangian method requires
+     * the normal and tangential contact stiffnesses, which are estimated
+     * from the diagonal of the jacobian at the degrees of freedom of each
+     * candidate row: the normal estimate is the normal contraction of the
+     * diagonal and the tangential estimate the tangential contraction, both
+     * under the assumption that the diagonal dominates the condensation of
+     * the rest of the structure. The parameters are clamped at zero: a
+     * non positive estimate freezes the corresponding part of the reaction
+     */
+    bool updateContactStiffnessEstimates(
+        Context& ctx,
+        const mfem::Vector& u,
+        const mfem::SparseMatrix& jacobian) noexcept override;
     bool getPrescribedMultipliers(Context& ctx,
                                   const mfem::Vector& multipliers,
                                   mfem::Array<int>& rows,
@@ -277,6 +300,30 @@ ote the tangential rows locking the tangential displacement of the
     [[nodiscard]] const std::vector<int>& getExposedTangentRows()
         const noexcept {
       return this->row_first_tangent_row;
+    }
+    /*!
+     * \brief contact reaction of each candidate row of the
+     * AugmentedLagrangian friction resolution method, ordered as the
+     * candidate rows: the reaction is the residual-conjugate contact force
+     * applied as an external load, one component per degree of freedom of
+     * the node. Its normal component is the normal contact force, which is
+     * non negative by construction, and its tangential component lies within
+     * the Coulomb disk of radius the friction coefficient times the normal
+     * contact force
+     */
+    [[nodiscard]] const std::vector<mfem::Vector>&
+    getAugmentedLagrangianReactions() const noexcept {
+      return this->row_al_reactions;
+    }
+    /*!
+     * \brief unit normal of the rigid body outer surface at the node
+     * associated with each candidate row, ordered as the candidate rows;
+     * the normal points at the rigid body, see the documentation of the
+     * class
+     */
+    [[nodiscard]] const std::vector<mfem::Vector>& getContactNormals()
+        const noexcept {
+      return this->row_contact_normals;
     }
     /*!
      * \brief returns true if the contact involves friction
@@ -558,6 +605,75 @@ ote the tangential rows locking the tangential displacement of the
     //! plastic slip is committed to row_plastic_slip once the active-set loop
     //! has stabilized
     std::vector<mfem::Vector> row_pending_plastic_slip;
+    //! \brief contact reaction of each candidate row of the
+    //! AugmentedLagrangian friction resolution method, one component per
+    //! degree of freedom of the node: the residual-conjugate contact force
+    //! applied as an external load, resolved by the Uzawa iteration of the
+    //! method. The reaction is warm started across the time steps, as it
+    //! carries the friction history: a sticking node keeps its reaction and a
+    //! detached node relaxes to zero through the no contact case of the
+    //! cone projection
+    std::vector<mfem::Vector> row_al_reactions;
+    //! \brief contact reaction of each candidate row at the previous update
+    //! of the friction state: the difference with the current reaction and
+    //! the penetration difference measured across two updates sample the
+    //! contact compliance, see the adaptive penalty parameters
+    std::vector<mfem::Vector> row_al_previous_reactions;
+    //! \brief penetration of each candidate row at the previous update of
+    //! the friction state: with the previous reaction it samples the contact
+    //! compliance, see the adaptive penalty parameters
+    std::vector<real> row_al_previous_penetration;
+    //! \brief tangential slip increment of each candidate row at the previous
+    //! update of the friction state: with the previous reaction it samples the
+    //! tangential contact compliance. The sample is a difference on both
+    //! sides: the slip increment itself is not a sample, as it carries the
+    //! driving term of the resolution (the structural tangential motion at
+    //! zero reaction), which dominates the reaction-induced part for a
+    //! sticking node and biases the sample negative, see updateFrictionState
+    std::vector<mfem::Vector> row_al_previous_slips;
+    //! \brief frozen stick/slip branch of each candidate row of the
+    //! AugmentedLagrangian friction resolution method: the tangential
+    //! partition is evaluated at the solution of the last update of the
+    //! friction state and frozen during the internal solves, so that the
+    //! internal Newton iteration sees a smooth traction (the branch switches
+    //! of the generalized Jacobian are not stabilized against the elastic
+    //! coupling at the marginal stick/slip front: they lock the iteration
+    //! into a period-2). The frozen branch is refreshed by the outer update,
+    //! which evaluates the live return mapping: at the fixed point the frozen
+    //! branch and the live branch agree, hence the solution is exact. The
+    //! normal clamp is not frozen (it does not chatter: no candidate row
+    //! switches the open/active state at the front)
+    std::vector<char> row_al_frozen_branch;
+    //! \brief normal penalty parameter of each candidate row of the
+    //! AugmentedLagrangian friction resolution method: the Uzawa parameter of
+    //! the normal contact update. It is adaptive: the contact compliance is
+    //! sampled from the reaction and penetration differences measured across
+    //! two updates of the friction state and the parameter is set to the
+    //! inverse of the sampled compliance, clamped by the normal estimate of
+    //! the contact stiffness, see updateContactStiffnessEstimates. The
+    //! condensed contact stiffness seen through the constraint is the
+    //! relevant scale of the Uzawa iteration, and it is strictly smaller than
+    //! the diagonal estimate of the jacobian: a fixed diagonal parameter
+    //! overshoots the convergence window on refined meshes
+    std::vector<real> row_al_normal_penalty;
+    //! \brief tangential penalty parameter of each candidate row of the
+    //! AugmentedLagrangian friction resolution method: the Uzawa parameter of
+    //! the tangential projection, adaptive as the normal penalty parameter,
+    //! clamped by the tangential estimate of the contact stiffness
+    std::vector<real> row_al_tangential_penalty;
+    //! \brief normal estimate of the contact stiffness of each candidate row:
+    //! the normal contraction of the diagonal of the jacobian at the node
+    //! degrees of freedom. It upper bounds the condensed normal contact
+    //! stiffness and it is the initial and ceiling value of the adaptive
+    //! normal penalty parameter, see updateContactStiffnessEstimates
+    std::vector<real> row_al_normal_stiffness;
+    //! \brief tangential estimate of the contact stiffness of each candidate
+    //! row: the tangential contraction of the diagonal of the jacobian at the
+    //! node degrees of freedom. It upper bounds the condensed tangential
+    //! contact stiffness and it is the initial and ceiling value of the
+    //! adaptive tangential penalty parameter, see
+    //! updateContactStiffnessEstimates
+    std::vector<real> row_al_tangential_stiffness;
     //! \brief normal row exposed for each candidate row, or -1 if the
     //! candidate row is not exposed, ordered as the candidate rows: it maps
     //! the contacted nodes to the normal row of the exposed constraint

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <set>
 #include <string>
@@ -755,11 +756,12 @@ namespace mfem_mgis {
           method = get<std::string>(may_throw, model_parameters, "Method");
           if (method != "FrictionForce" && method != "FixedMultiplier" &&
               method != "Regularized" && method != "SemiSmoothNewton" &&
-              method != "PrimalDualActiveSet") {
+              method != "PrimalDualActiveSet" &&
+              method != "AugmentedLagrangian") {
             raise("invalid friction method '" + method +
                   "': expected 'FrictionForce', 'FixedMultiplier', "
-                  "'Regularized', 'SemiSmoothNewton' or "
-                  "'PrimalDualActiveSet'");
+                  "'Regularized', 'SemiSmoothNewton', "
+                  "'PrimalDualActiveSet' or 'AugmentedLagrangian'");
           }
         } else if (name == "FrictionCoefficient") {
           if (!is<real>(value)) {
@@ -1042,6 +1044,15 @@ namespace mfem_mgis {
     this->row_plastic_slip.resize(n_rows);
     this->row_pending_plastic_slip.resize(n_rows);
     this->row_previous_displacements.resize(n_rows);
+    this->row_al_reactions.resize(n_rows);
+    this->row_al_previous_reactions.resize(n_rows);
+    this->row_al_previous_penetration.assign(n_rows, 0.0);
+    this->row_al_previous_slips.resize(n_rows);
+    this->row_al_frozen_branch.assign(n_rows, 0);
+    this->row_al_normal_penalty.assign(n_rows, 0.0);
+    this->row_al_tangential_penalty.assign(n_rows, 0.0);
+    this->row_al_normal_stiffness.assign(n_rows, 0.0);
+    this->row_al_tangential_stiffness.assign(n_rows, 0.0);
     this->row_restick_probed.assign(n_rows, 0);
     this->predictor_active_row_count = 0;
     for (int r = 0; r != n_rows; ++r) {
@@ -1057,6 +1068,12 @@ namespace mfem_mgis {
       this->row_pending_plastic_slip[r] = 0.0;
       this->row_previous_displacements[r].SetSize(this->mesh_dimension);
       this->row_previous_displacements[r] = 0.0;
+      this->row_al_reactions[r].SetSize(this->mesh_dimension);
+      this->row_al_reactions[r] = 0.0;
+      this->row_al_previous_reactions[r].SetSize(this->mesh_dimension);
+      this->row_al_previous_reactions[r] = 0.0;
+      this->row_al_previous_slips[r].SetSize(this->mesh_dimension);
+      this->row_al_previous_slips[r] = 0.0;
       this->buildRowTangent(r);
     }
   }  // end of buildTangents
@@ -1265,7 +1282,8 @@ namespace mfem_mgis {
             (this->gap_work[r] - this->row_gaps[r]) / this->row_scales[r];
         if (gap >= -gap_tolerance) {
           this->active_rows[r] = 1;
-          if (this->hasFriction() && this->friction_method != "Regularized") {
+          if (this->hasFriction() && this->friction_method != "Regularized" &&
+              this->friction_method != "AugmentedLagrangian") {
             // the contacted node sticks to the rigid body, unless its
             // tangential degree of freedom is shared with a boundary element
             // carrying another attribute: it is prescribed by another
@@ -1364,6 +1382,46 @@ namespace mfem_mgis {
     }
   }  // end of releaseTensileRows
 
+  bool RigidBodyUnilateralContact::updateContactStiffnessEstimates(
+      Context& ctx,
+      const mfem::Vector& u,
+      const mfem::SparseMatrix& jacobian) noexcept {
+    try {
+      if (!this->hasFriction() ||
+          this->friction_method != "AugmentedLagrangian") {
+        return true;
+      }
+      // the contact stiffness estimates of the augmented Lagrangian method:
+      // the normal estimate is the normal contraction of the diagonal and
+      // the tangential estimate the tangential contraction, under the
+      // assumption that the diagonal dominates the off-diagonal couplings of
+      // the node degrees of freedom. The estimates upper bound the condensed
+      // contact stiffnesses seen through the constraint: they are the initial
+      // and ceiling values of the adaptive penalty parameters, see
+      // updateFrictionState. A non positive estimate would invert the
+      // direction of the corresponding Uzawa update: the estimates are
+      // clamped at zero
+      mfem::Vector diag(jacobian.Size());
+      jacobian.GetDiag(diag);
+      for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
+        const auto& n_r = this->row_contact_normals[r];
+        auto k_n = real{};
+        auto k_t = real{};
+        for (int d = 0; d != this->mesh_dimension; ++d) {
+          const auto k_dd = diag[this->row_dofs[r][d]];
+          k_n += n_r[d] * n_r[d] * k_dd;
+          k_t += (real{1.0} - n_r[d] * n_r[d]) * k_dd;
+        }
+        this->row_al_normal_stiffness[r] = std::max(k_n, real{0.0});
+        this->row_al_tangential_stiffness[r] = std::max(k_t, real{0.0});
+      }
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of updateContactStiffnessEstimates
+
   bool RigidBodyUnilateralContact::exposesTangentialRows(int r) const noexcept {
     if (!this->hasFriction()) {
       return false;
@@ -1386,9 +1444,11 @@ namespace mfem_mgis {
     if (this->friction_method != "FixedMultiplier" &&
         !(this->friction_method == "SemiSmoothNewton" &&
           this->friction_tangential_multiplier == "Prescribed")) {
-      // the Regularized method differentiates the friction law directly and
-      // the predictor phase of the PrimalDualActiveSet method applies the
-      // smooth cone friction force: neither exposes a tangential row
+      // the Regularized method differentiates the friction law directly, the
+      // predictor phase of the PrimalDualActiveSet method applies the smooth
+      // cone friction force and the AugmentedLagrangian method applies the
+      // contact reaction as an external load: none of them exposes a
+      // tangential row
       return false;
     }
     // FixedMultiplier and SemiSmoothNewton with the Prescribed treatment: the
@@ -1399,17 +1459,26 @@ namespace mfem_mgis {
   }  // end of exposesTangentialRows
 
   void RigidBodyUnilateralContact::rebuildExposedData() noexcept {
+    // the AugmentedLagrangian friction resolution method exposes no row: the
+    // contact reaction is resolved by the Uzawa iteration of the method and
+    // applied as an external load, hence the constraint contributes no row
+    // to the coupled system and the resolution reduces to the Newton solve
+    // of the equilibrium of the primary degrees of freedom
+    const auto exposes_rows = !(this->hasFriction() &&
+                                this->friction_method == "AugmentedLagrangian");
     const auto width = this->candidate_matrix->Width();
     auto n_active = 0;
-    for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
-      if (!this->active_rows[r]) {
-        continue;
-      }
-      ++n_active;
-      if (this->exposesTangentialRows(r)) {
-        // a sticking node exposes the tangential rows locking its tangential
-        // displacement, in addition to its normal row
-        n_active += this->row_tangents[r].size();
+    if (exposes_rows) {
+      for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
+        if (!this->active_rows[r]) {
+          continue;
+        }
+        ++n_active;
+        if (this->exposesTangentialRows(r)) {
+          // a sticking node exposes the tangential rows locking its
+          // tangential displacement, in addition to its normal row
+          n_active += this->row_tangents[r].size();
+        }
       }
     }
     this->constraint_matrix =
@@ -1420,45 +1489,48 @@ namespace mfem_mgis {
     this->row_first_tangent_row.assign(this->active_rows.size(), -1);
     this->row_starts.DeleteAll();
     this->row_starts.Append(0);
-    auto new_row = 0;
-    for (int k = 0; k + 1 != this->candidate_row_starts.Size(); ++k) {
-      const auto first_row = this->candidate_row_starts[k];
-      const auto last_row = this->candidate_row_starts[k + 1];
-      if (last_row <= first_row) {
-        // empty candidate block
-        continue;
-      }
-      const auto block_first_row = new_row;
-      for (int r = first_row; r != last_row; ++r) {
-        if (!this->active_rows[r]) {
+    if (exposes_rows) {
+      auto new_row = 0;
+      for (int k = 0; k + 1 != this->candidate_row_starts.Size(); ++k) {
+        const auto first_row = this->candidate_row_starts[k];
+        const auto last_row = this->candidate_row_starts[k + 1];
+        if (last_row <= first_row) {
+          // empty candidate block
           continue;
         }
-        for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
-          this->constraint_matrix->Add(
-              new_row, this->candidate_matrix->GetRowColumns(r)[j],
-              this->candidate_matrix->GetRowEntries(r)[j]);
-        }
-        this->exposed_candidate_rows[new_row] = r;
-        this->exposed_normal_rows[r] = new_row;
-        ++new_row;
-        if (this->exposesTangentialRows(r)) {
-          this->row_first_tangent_row[r] = new_row;
-          for (const auto& t : this->row_tangents[r]) {
-            for (int d = 0; d != this->mesh_dimension; ++d) {
-              const auto v = this->row_scales[r] * t[d];
-              if (v != 0.0) {
-                this->constraint_matrix->Add(new_row, this->row_dofs[r][d], v);
+        const auto block_first_row = new_row;
+        for (int r = first_row; r != last_row; ++r) {
+          if (!this->active_rows[r]) {
+            continue;
+          }
+          for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
+            this->constraint_matrix->Add(
+                new_row, this->candidate_matrix->GetRowColumns(r)[j],
+                this->candidate_matrix->GetRowEntries(r)[j]);
+          }
+          this->exposed_candidate_rows[new_row] = r;
+          this->exposed_normal_rows[r] = new_row;
+          ++new_row;
+          if (this->exposesTangentialRows(r)) {
+            this->row_first_tangent_row[r] = new_row;
+            for (const auto& t : this->row_tangents[r]) {
+              for (int d = 0; d != this->mesh_dimension; ++d) {
+                const auto v = this->row_scales[r] * t[d];
+                if (v != 0.0) {
+                  this->constraint_matrix->Add(new_row, this->row_dofs[r][d],
+                                               v);
+                }
               }
+              this->exposed_candidate_rows[new_row] = r;
+              ++new_row;
             }
-            this->exposed_candidate_rows[new_row] = r;
-            ++new_row;
           }
         }
-      }
-      if (new_row > block_first_row) {
-        // the candidate block contributes at least one active row, hence it
-        // defines a block of the exposed constraint matrix
-        this->row_starts.Append(new_row);
+        if (new_row > block_first_row) {
+          // the candidate block contributes at least one active row, hence
+          // it defines a block of the exposed constraint matrix
+          this->row_starts.Append(new_row);
+        }
       }
     }
     this->constraint_matrix->Finalize();
@@ -1466,6 +1538,10 @@ namespace mfem_mgis {
   }  // end of rebuildExposedData
 
   void RigidBodyUnilateralContact::fillExposedRHS() noexcept {
+    if (this->hasFriction() && this->friction_method == "AugmentedLagrangian") {
+      // no exposed row: see rebuildExposedData
+      return;
+    }
     auto j = 0;
     for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
       if (!this->active_rows[r]) {
@@ -1487,10 +1563,143 @@ namespace mfem_mgis {
   bool RigidBodyUnilateralContact::addFrictionContribution(
       Context& ctx,
       const mfem::Vector& u,
+      const mfem::Vector& u_ref,
       const mfem::Vector& normal_multipliers,
       mfem::Vector& residual,
       mfem::SparseMatrix& jacobian) noexcept {
     try {
+      if (this->hasFriction() &&
+          this->friction_method == "AugmentedLagrangian") {
+        // the augmented Lagrangian traction of the standard nested Uzawa
+        // method: the contact reaction is the elastic predictor of the lagged
+        // multipliers, projected by the decoupled return mapping of the
+        // Coulomb law, evaluated at the CURRENT estimate of the solution
+        // during each internal solve (the multipliers are lagged, the traction
+        // is not): the normal part is the clamp of the augmented pressure
+        // (open when non positive), the tangential part is the trial traction
+        // projected onto the Coulomb disk (stick inside, radial return onto
+        // the boundary outside). The traction enters the residual with the
+        // conjugate sign convention of the KKT system it replaces (its normal
+        // component is aligned with the contact normal, which points at the
+        // rigid body), and its consistent tangent -- the algorithmic tangent
+        // of the return mapping, chained through the penetration (the contact
+        // normal) and the tangential slip increment (the tangent plane
+        // projector) -- is added to the jacobian, so that the internal Newton
+        // iteration absorbs the traction/solution feedback. The tangent is
+        // unsymmetric in the slip regime (non associative friction): the
+        // bound couples the gap to the tangential traction and the slip
+        // direction depends on the trial traction
+        const auto mu = this->friction_coefficient;
+        // the row values h n . u, for the penetration of each candidate row
+        this->gap_work.SetSize(this->candidate_matrix->Height());
+        this->candidate_matrix->Mult(u, this->gap_work);
+        for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
+          const auto& n_r = this->row_contact_normals[r];
+          const int dim = this->mesh_dimension;
+          // the penetration (positive = penetrating) and the tangential slip
+          // increment since the reference state of the resolution
+          const auto pen =
+              (this->gap_work[r] - this->row_gaps[r]) / this->row_scales[r];
+          mfem::Vector du(dim), du_t(dim);
+          auto du_n = real{};
+          for (int d = 0; d != dim; ++d) {
+            du[d] = u[this->row_dofs[r][d]] - u_ref[this->row_dofs[r][d]];
+            du_n += du[d] * n_r[d];
+          }
+          for (int d = 0; d != dim; ++d) {
+            du_t[d] = du[d] - du_n * n_r[d];
+          }
+          // the lagged multipliers: the normal component and the tangential
+          // part of the stored residual-conjugate reaction
+          const auto& lam = this->row_al_reactions[r];
+          auto lam_n = real{};
+          for (int d = 0; d != dim; ++d) {
+            lam_n += lam[d] * n_r[d];
+          }
+          const auto eps_n = this->row_al_normal_penalty[r];
+          const auto eps_s = this->row_al_tangential_penalty[r];
+          // the decoupled return mapping: the normal clamp, then the tangential
+          // projection onto the Coulomb disk of radius mu*r_n
+          const auto r_hat_n = lam_n + eps_n * pen;
+          mfem::Vector r_hat_s(dim), r_s(dim), t(dim);
+          for (int d = 0; d != dim; ++d) {
+            r_hat_s[d] = lam[d] - lam_n * n_r[d] + eps_s * du_t[d];
+          }
+          auto q = real{};
+          for (int d = 0; d != dim; ++d) {
+            q += r_hat_s[d] * r_hat_s[d];
+          }
+          q = std::sqrt(q);
+          // the traction and its algorithmic tangent, by state:
+          // f_pen[d] = d t[d]/d pen, g[d][e] = d t[d]/d du_t[e], and the dof
+          // level tangent is (f_pen[d] - gdot[d])*n_r[e] + g[d][e] with
+          // gdot[d] = sum_e g[d][e]*n_r[e] (the chain rule through pen and
+          // du_t); the tangent is accumulated only in the active states
+          auto f_pen = std::vector<real>(dim, 0.0);
+          auto g =
+              std::vector<std::vector<real>>(dim, std::vector<real>(dim, 0.0));
+          auto r_n = real{0.0};
+          if (r_hat_n > 0.0) {
+            // active contact: the normal traction is the augmented pressure
+            r_n = r_hat_n;
+            // the tangential partition is the FROZEN branch of the last
+            // update of the friction state, not the live test on the current
+            // predictor: the internal Newton iteration sees a smooth traction
+            // (the branch switches of the generalized Jacobian are not
+            // stabilized against the elastic coupling at the marginal
+            // stick/slip front). The q > 0 guard covers the degenerate zero
+            // predictor of the slip formula
+            const auto slip = this->row_al_frozen_branch[r] != 0 && q > 0.0;
+            if (slip) {
+              // slip: the radial return onto the disk boundary
+              for (int d = 0; d != dim; ++d) {
+                r_s[d] = mu * r_n * r_hat_s[d] / q;
+              }
+              // d r_n/d pen = eps_n; d r_s/d pen = mu eps_n r_hat_s/q;
+              // d r_s/d du_t = mu r_n eps_s (I - r_hat r_hat^T/q^2)/q
+              for (int d = 0; d != dim; ++d) {
+                f_pen[d] = eps_n * n_r[d] + mu * eps_n * r_hat_s[d] / q;
+                for (int e = 0; e != dim; ++e) {
+                  g[d][e] = mu * r_n * eps_s *
+                            ((d == e ? 1.0 : 0.0) -
+                             r_hat_s[d] * r_hat_s[e] / (q * q)) /
+                            q;
+                }
+              }
+            } else {
+              // stick: the trial traction lies within the disk
+              r_s = r_hat_s;
+              // d r_n/d pen = eps_n; d r_s/d du_t = eps_s I
+              for (int d = 0; d != dim; ++d) {
+                f_pen[d] = eps_n * n_r[d];
+                g[d][d] = eps_s;
+              }
+            }
+          }
+          // the open state (r_hat_n <= 0) leaves the traction and the tangent
+          // at zero
+          // the traction in component space and its residual contribution
+          for (int d = 0; d != dim; ++d) {
+            t[d] = r_n * n_r[d] + r_s[d];
+            residual[this->row_dofs[r][d]] += t[d];
+          }
+          // the consistent tangent: (f_pen[d] - gdot[d])*n_r[e] + g[d][e]
+          for (int d = 0; d != dim; ++d) {
+            auto gdot = real{};
+            for (int e = 0; e != dim; ++e) {
+              gdot += g[d][e] * n_r[e];
+            }
+            const auto fd = f_pen[d] - gdot;
+            for (int e = 0; e != dim; ++e) {
+              const auto v = fd * n_r[e] + g[d][e];
+              if (v != 0.0) {
+                jacobian.Add(this->row_dofs[r][d], this->row_dofs[r][e], v);
+              }
+            }
+          }
+        }
+        return true;
+      }
       if (this->hasFriction() && this->friction_method == "FrictionForce") {
         // the friction force is lagged across the internal solves: it is
         // applied as a constant external load during each internal solve and
@@ -1880,6 +2089,187 @@ namespace mfem_mgis {
     try {
       changed = false;
       moved = false;
+      if (this->friction_method == "AugmentedLagrangian") {
+        // outer Uzawa update of the standard nested augmented Lagrangian
+        // method: the lagged multipliers are replaced by the return-mapped
+        // traction evaluated at the solution of the last internal solve, with
+        // the same decoupled return mapping as addFrictionContribution (the
+        // normal clamp, then the tangential projection onto the Coulomb disk).
+        // At the fixed point the multipliers equal the traction, the gap is
+        // exactly closed (the augmented Lagrangian enforces the normal
+        // constraint exactly within the outer tolerance, unlike the penalty
+        // method) and the active-set loop stops when the multipliers stop
+        // moving. The penalty parameters are adaptive: the contact compliance
+        // is sampled from the reaction differences and the state differences
+        // (penetration, tangential slip increment) across two updates -- the
+        // condensed contact stiffness seen through the constraint is the
+        // relevant scale of the Uzawa iteration and the diagonal estimates of
+        // updateContactStiffnessEstimates overshoot it by the mesh scale
+        // factor -- and the parameters are set to the inverse of the sampled
+        // compliance, clamped by the diagonal estimates. For a linear
+        // structure the sample is exact, whatever the parameters are; for a
+        // nonlinear structure it is a secant, as a quasi-Newton iteration on
+        // the contact stiffness
+        const auto mu = this->friction_coefficient;
+        // relative tolerance on the variation of the multipliers: the
+        // active-set loop iterates while the multipliers move, so that the
+        // Uzawa iteration converges to a fixed point
+        constexpr const auto multiplier_tolerance = real{1e-9};
+        // initial fraction of the contact stiffness estimates: a small fraction
+        // is stable (the iteration contracts) and the first compliance sample
+        // sets the parameter to the inverse of the sampled compliance
+        constexpr const auto initial_penalty_fraction = real{0.01};
+        // the row values h n . u, for the penetration of each candidate row
+        this->gap_work.SetSize(this->candidate_matrix->Height());
+        this->candidate_matrix->Mult(u, this->gap_work);
+        for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
+          const auto& n_r = this->row_contact_normals[r];
+          const int dim = this->mesh_dimension;
+          const auto pen =
+              (this->gap_work[r] - this->row_gaps[r]) / this->row_scales[r];
+          // the tangential slip increment since the reference state
+          mfem::Vector du(dim), du_t(dim);
+          auto du_n = real{};
+          for (int d = 0; d != dim; ++d) {
+            du[d] = u[this->row_dofs[r][d]] - u_ref[this->row_dofs[r][d]];
+            du_n += du[d] * n_r[d];
+          }
+          for (int d = 0; d != dim; ++d) {
+            du_t[d] = du[d] - du_n * n_r[d];
+          }
+          // the lagged multipliers: the normal component and the tangential
+          // part of the stored residual-conjugate reaction
+          auto& lam = this->row_al_reactions[r];
+          auto lam_n = real{};
+          for (int d = 0; d != dim; ++d) {
+            lam_n += lam[d] * n_r[d];
+          }
+          // adaptive penalty parameters: the reaction and state differences
+          // across two updates sample the contact compliance. Both sides of
+          // each sample are differences: the compliance is the response of
+          // the STATE to the reaction, and the state levels (the penetration
+          // and the slip increment) carry the driving terms of the resolution,
+          // which dominate the reaction-induced part for a nearly settled row
+          // and would bias the sample
+          {
+            mfem::Vector dr(dim), dr_t(dim);
+            auto dr_n = real{};
+            auto dr_t_sq = real{};
+            for (int d = 0; d != dim; ++d) {
+              dr[d] = lam[d] - this->row_al_previous_reactions[r][d];
+              dr_n += dr[d] * n_r[d];
+              dr_t[d] = dr[d] - dr_n * n_r[d];
+              dr_t_sq += dr_t[d] * dr_t[d];
+            }
+            const auto d_pen = pen - this->row_al_previous_penetration[r];
+            mfem::Vector d_du_t(dim);
+            for (int d = 0; d != dim; ++d) {
+              d_du_t[d] = du_t[d] - this->row_al_previous_slips[r][d];
+            }
+            auto lam_t_sq = real{};
+            for (int d = 0; d != dim; ++d) {
+              const auto v = lam[d] - lam_n * n_r[d];
+              lam_t_sq += v * v;
+            }
+            if (std::abs(dr_n) > 1e-6 * std::max(real{1.0}, std::abs(lam_n))) {
+              const auto c_n = -d_pen / dr_n;
+              if (c_n > 0.0) {
+                this->row_al_normal_penalty[r] =
+                    std::min(real{1.0} / c_n, this->row_al_normal_stiffness[r]);
+              }
+            }
+            // the tangential compliance sample is only meaningful for a
+            // sticking row: the reaction of a slipping row is slaved to the
+            // normal force (r_t = mu*r_n*u_hat), so its reaction difference
+            // measures the normal-force leakage per unit slip and not the
+            // tangential compliance -- a contaminated sample that biases the
+            // penalty low. The frozen branch of the previous update gates
+            // the sample (open rows are excluded by the motion gate below)
+            if (this->row_al_frozen_branch[r] == 0 &&
+                std::sqrt(dr_t_sq) >
+                    1e-6 * std::max(real{1.0}, std::sqrt(lam_t_sq))) {
+              auto dr_d_du_t = real{};
+              for (int d = 0; d != dim; ++d) {
+                dr_d_du_t += dr_t[d] * d_du_t[d];
+              }
+              const auto c_t = -dr_d_du_t / dr_t_sq;
+              if (c_t > 0.0) {
+                this->row_al_tangential_penalty[r] = std::min(
+                    real{1.0} / c_t, this->row_al_tangential_stiffness[r]);
+              }
+            }
+          }
+          if (this->row_al_normal_penalty[r] <= 0.0) {
+            this->row_al_normal_penalty[r] =
+                initial_penalty_fraction * this->row_al_normal_stiffness[r];
+          }
+          if (this->row_al_tangential_penalty[r] <= 0.0) {
+            this->row_al_tangential_penalty[r] =
+                initial_penalty_fraction * this->row_al_tangential_stiffness[r];
+          }
+          this->row_al_normal_penalty[r] = std::min(
+              this->row_al_normal_penalty[r], this->row_al_normal_stiffness[r]);
+          this->row_al_tangential_penalty[r] =
+              std::min(this->row_al_tangential_penalty[r],
+                       this->row_al_tangential_stiffness[r]);
+          // the decoupled return mapping at the converged solution: the new
+          // multipliers are the return-mapped traction
+          const auto eps_n = this->row_al_normal_penalty[r];
+          const auto eps_s = this->row_al_tangential_penalty[r];
+          const auto r_hat_n = lam_n + eps_n * pen;
+          mfem::Vector r_hat_s(dim), lam_new(dim);
+          for (int d = 0; d != dim; ++d) {
+            r_hat_s[d] = lam[d] - lam_n * n_r[d] + eps_s * du_t[d];
+          }
+          auto q = real{};
+          for (int d = 0; d != dim; ++d) {
+            q += r_hat_s[d] * r_hat_s[d];
+          }
+          q = std::sqrt(q);
+          auto r_n = real{0.0};
+          auto diag_state = 0;  // 0 open, 1 stick, 2 slip
+          if (r_hat_n > 0.0) {
+            r_n = r_hat_n;
+            const auto Phi = q - mu * r_n;
+            diag_state = (Phi > 0.0 && q > 0.0) ? 2 : 1;
+            for (int d = 0; d != dim; ++d) {
+              const auto r_s_d = (Phi > 0.0 && q > 0.0)
+                                     ? mu * r_n * r_hat_s[d] / q
+                                     : r_hat_s[d];
+              lam_new[d] = r_n * n_r[d] + r_s_d;
+            }
+          } else {
+            // open: no contact, no friction
+            lam_new = 0.0;
+          }
+          // freeze the tangential partition evaluated at the converged
+          // solution: the internal solves of the next updates use it (the
+          // live test is evaluated here, once per outer update, and never
+          // within an internal solve)
+          this->row_al_frozen_branch[r] = (diag_state == 2) ? 1 : 0;
+          // detect the motion of the multipliers across the updates
+          auto max_diff = real{};
+          auto max_abs = real{1.0};
+          for (int d = 0; d != dim; ++d) {
+            max_diff = std::max(max_diff, std::abs(lam_new[d] - lam[d]));
+            max_abs = std::max(max_abs, std::abs(lam_new[d]));
+          }
+          if (max_diff > multiplier_tolerance * max_abs) {
+            moved = true;
+          }
+          // the previous state of the row: the multipliers used by this update
+          // and the state sampled by the next update
+          for (int d = 0; d != dim; ++d) {
+            this->row_al_previous_reactions[r][d] = lam[d];
+            this->row_al_previous_slips[r][d] = du_t[d];
+          }
+          this->row_al_previous_penetration[r] = pen;
+          lam = lam_new;
+        }
+        // the exposed constraint data is never rebuilt: the method exposes no
+        // row, see rebuildExposedData
+        return true;
+      }
       if (this->friction_method == "PrimalDualActiveSet" &&
           this->friction_resolution_phase ==
               FrictionResolutionPhase::Predictor) {

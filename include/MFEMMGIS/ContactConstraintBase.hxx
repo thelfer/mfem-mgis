@@ -54,6 +54,10 @@ namespace mfem_mgis {
      * friction to the residual and to the jacobian
      * \param[in, out] ctx: execution context
      * \param[in] u: current estimate of the solution
+     * \param[in] u_ref: predictor state at the beginning of the time step,
+     * the reference state of the slip increments; it is used by the friction
+     * resolution methods evaluating a slip-dependent law during the internal
+     * solves, the others ignore it
      * \param[in] normal_multipliers: the normal contact multipliers associated
      * with the exposed rows of the constraint, which set the friction bound
      * \param[out] residual: residual, to which the friction force is added
@@ -66,6 +70,7 @@ namespace mfem_mgis {
     [[nodiscard]] virtual bool addFrictionContribution(
         Context& ctx,
         const mfem::Vector& u,
+        const mfem::Vector& u_ref,
         const mfem::Vector& normal_multipliers,
         mfem::Vector& residual,
         mfem::SparseMatrix& jacobian) noexcept {
@@ -125,6 +130,25 @@ namespace mfem_mgis {
         bool& moved) noexcept {
       changed = false;
       moved = false;
+      return true;
+    }
+    /*!
+     * \brief update the contact stiffness estimates of a contact constraint
+     * from the jacobian of the problem at the current estimate of the
+     * solution
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the solution
+     * \param[in] jacobian: jacobian of the problem, sequential computation
+     * only
+     * \return true on success
+     * \note the default does nothing; the contact constraints whose friction
+     * resolution method requires contact stiffness estimates override it,
+     * see RigidBodyUnilateralContact::updateContactStiffnessEstimates
+     */
+    [[nodiscard]] virtual bool updateContactStiffnessEstimates(
+        Context& ctx,
+        const mfem::Vector& u,
+        const mfem::SparseMatrix& jacobian) noexcept {
       return true;
     }
     /*!
