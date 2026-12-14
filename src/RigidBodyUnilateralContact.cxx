@@ -1793,6 +1793,54 @@ namespace mfem_mgis {
         }
         return true;
       }
+      if (this->friction_method == "Regularized") {
+        // the friction force of the Regularized method is the smooth cone of
+        // the slip scaled by the Coulomb bound mu*lambda_N: it depends on the
+        // normal multiplier, hence the coupled system carries the derivative
+        // of the force with respect to the normal multiplier, mu times the
+        // slip over the regularized norm, in the transpose of the lifted
+        // multiplier matrix, as for the SemiSmoothNewton method with the
+        // Eliminated treatment of the tangential multipliers. Without this
+        // coupling the Newton iteration differentiates the force with respect
+        // to the displacement but not with respect to the normal multiplier,
+        // and the feedback between the friction force and the normal force is
+        // resolved by the outer iteration only
+        const auto mu = this->friction_coefficient;
+        const auto eps = this->regularization;
+        const auto n_exposed =
+            static_cast<int>(this->exposed_candidate_rows.size());
+        for (int j = 0; j != n_exposed; ++j) {
+          const int r = this->exposed_candidate_rows[j];
+          const int nr = this->exposed_normal_rows[r];
+          if (nr < 0) {
+            continue;
+          }
+          // the slip, as in the force law: the tangential component of the
+          // displacement with respect to the frozen contact normal
+          mfem::Vector u_node(this->mesh_dimension);
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            u_node[d] = u[this->row_dofs[r][d]];
+          }
+          const auto& n_r = this->row_contact_normals[r];
+          auto normal_disp = real{0.0};
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            normal_disp += u_node[d] * n_r[d];
+          }
+          mfem::Vector s(this->mesh_dimension);
+          auto s_sq = real{0.0};
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            s[d] = u_node[d] - normal_disp * n_r[d];
+            s_sq += s[d] * s[d];
+          }
+          const auto denom = std::sqrt(s_sq + eps * eps);
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            normal_rows.Append(nr);
+            cols.Append(this->row_dofs[r][d]);
+            coeffs.Append(mu * s[d] / denom);
+          }
+        }
+        return true;
+      }
       if (this->friction_method != "SemiSmoothNewton" ||
           this->friction_tangential_multiplier != "Eliminated") {
         return true;
