@@ -83,6 +83,14 @@ namespace mfem_mgis {
       }
     }
     this->parallel = par;
+    // storing the degrees of freedom handled by the Dirichlet boundary
+    // conditions: their values are preserved by `project`, as they are fixed
+    // by the essential boundary conditions and lie outside the feasible set
+    // of the constraints
+    this->essential_dofs.DeleteAll();
+    for (const auto d : essential_dofs) {
+      this->essential_dofs.Append(static_cast<int>(d));
+    }
 #ifdef MFEM_USE_MPI
     this->N = par ? fed.getFiniteElementSpace<true>().GetTrueVSize()
                   : fed.getFiniteElementSpace<false>().GetTrueVSize();
@@ -469,6 +477,16 @@ namespace mfem_mgis {
       u += du_p;
     } else {
       // u <- g + T (u - g)_p
+      // the values of the degrees of freedom handled by the Dirichlet
+      // boundary conditions are preserved: they are fixed by the essential
+      // boundary conditions, lie outside the feasible set of the constraints
+      // and are excluded from the primary degrees of freedom, hence from the
+      // lifting map, which would otherwise reset them to the particular
+      // solution
+      mfem::Vector u_essential(this->essential_dofs.Size());
+      for (int i = 0; i != this->essential_dofs.Size(); ++i) {
+        u_essential[i] = u[this->essential_dofs[i]];
+      }
       auto du_p = mfem::Vector(this->primary_dofs.Size());
       for (int i = 0; i != this->primary_dofs.Size(); ++i) {
         du_p[i] = u[this->primary_dofs[i]] -
@@ -478,6 +496,9 @@ namespace mfem_mgis {
       this->lifting_map->Mult(du_p, du);
       u = this->particular_solution;
       u += du;
+      for (int i = 0; i != this->essential_dofs.Size(); ++i) {
+        u[this->essential_dofs[i]] = u_essential[i];
+      }
     }
   }  // end of project
 

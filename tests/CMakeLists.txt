@@ -1259,6 +1259,30 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "--linearsolver" "2")
   set_property(TEST CodeAsterSSNV128Test PROPERTY DEPENDS BehaviourTest)
 
+
+  # NonZeroDirichletWithConstraintTest executable: checks that the
+  # constrained Newton solver preserves the values of non zero Dirichlet
+  # boundary conditions in presence of multi-point constraints, by comparing
+  # the displacement field of a plate pulled vertically on its top edge,
+  # whose bottom edge is constrained by a Lagrange multiplier constraint,
+  # with the analytical solution of the associated uniaxial stress state.
+  # Only sequential computations are supported, as the constraint is enforced
+  # by Lagrange multipliers, which are sequential-only.
+  add_test_executable(NonZeroDirichletWithConstraintTest)
+  set(NonZeroDirichletWithConstraintTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/dirichlet-plate.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME NonZeroDirichletWithConstraintTest
+           COMMAND ./NonZeroDirichletWithConstraintTest
+                   ${NonZeroDirichletWithConstraintTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST NonZeroDirichletWithConstraintTest
+               PROPERTY DEPENDS BehaviourTest)
+
   # HybridConstraintStrategyTest executable: checks the mixed enforcement
   # strategies of the multi-point constraints in the
   # ConstrainedNewtonSolver nonlinear solver: the constraints whose strategy

@@ -167,6 +167,11 @@ namespace mfem_mgis {
      * the lifting map in sequential computations and the projection operator
      * in parallel computations
      * \param[in, out] u: unknowns
+     * \note the values of the degrees of freedom handled by the Dirichlet
+     * boundary conditions are preserved: they are fixed by the essential
+     * boundary conditions, lie outside the feasible set of the constraints
+     * and are excluded from the primary degrees of freedom, hence from the
+     * lifting map
      */
     void project(mfem::Vector& u) const noexcept;
     /*!
@@ -281,6 +286,9 @@ namespace mfem_mgis {
     size_type N = 0;
     //! \brief primary degrees of freedom
     mfem::Array<int> primary_dofs;
+    //! \brief degrees of freedom handled by the Dirichlet boundary conditions,
+    //! whose values are preserved by `project`
+    mfem::Array<int> essential_dofs;
     //! \brief lifting map, sequential computations
     std::unique_ptr<mfem::SparseMatrix> lifting_map;
     //! \brief transpose of the lifting map
