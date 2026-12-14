@@ -39,19 +39,38 @@
  *
  * The friction resolution method and its parameters are selected through
  * the command line. The default is the `Regularized` method with the
- * regularization parameter `0.1`: the rigid Coulomb resolution methods,
- * i.e. `FrictionForce` and `PrimalDualActiveSet`, do not converge on this
- * three dimensional benchmark at the time of writing: the lagged friction
- * force of `FrictionForce` settles into a period-2 oscillation and the
- * active set of `PrimalDualActiveSet` does not stabilize, while the
- * frictionless resolution of the same problem converges cleanly and
- * `Regularized` converges as soon as the friction cone is smoothed enough.
+ * regularization parameter `1e-3`, which is the stiffest value that
+ * converges on this benchmark: the friction force of the `Regularized`
+ * method depends on the normal multiplier, and the coupled system now
+ * carries this dependence, so that the Newton iteration resolves the
+ * friction force and the normal force simultaneously; without this
+ * coupling the method oscillated at the marginal first-contact state and
+ * only a soft regularization (`0.1`) converged. Below `1e-4` the tangent
+ * of the smooth friction cone, which grows like `mu lambda_N / eps` at
+ * vanishing slip, ill-conditiones the coupled system at the first-contact
+ * step, where the normal force and the slip vanish together: this is the
+ * semismooth singularity of the rigid Coulomb cone, and its rigorous
+ * resolution — the direction-consistent tangent of the rigid law, or the
+ * complementarity solver of issue #552 — remains open.
+ *
+ * The rigid Coulomb resolution methods do not converge on this three
+ * dimensional benchmark at the time of writing: the lagged friction force
+ * of `FrictionForce` settles into a period-2 oscillation and the active
+ * set of `PrimalDualActiveSet` does not stabilize, both failing at the
+ * first-contact step, where the stick/slip bound test is numerically
+ * indeterminate because the normal force and the slip vanish together;
+ * the frictionless resolution of the same problem converges cleanly. The
+ * analysis is recorded on issues #549 and #552.
+ *
  * The Cast3M reactions at the end of the loading, extracted with
  * `castem24`, are `FX = -10.5788`, `FY = -2.2881e-4` and `FZ = 53.0177` on
  * the contact surface, with normal reactions within `[0.0104, 0.2959]` and
  * a Coulomb criterion within `3.2e-6` of zero; the total tangential
  * reaction is within 0.2% of `mu` times the total normal reaction, so the
- * contact is almost fully sliding.
+ * contact is almost fully sliding. At the first compression step the
+ * total normal reaction is `3.387` and the interface is self balanced and
+ * mostly sticking, with the most loaded nodes sitting at the Coulomb
+ * bound.
  * The test is sequential-only, as the constraints enforced by Lagrange
  * multipliers are sequential-only.
  * \author Thomas Helfer
@@ -89,12 +108,11 @@ int main(int argc, char** argv) {
     const auto shear = young / (2.0 * (1.0 + poisson));
     // friction coefficient of the Cast3M test case (MU = 0.2) and parameters
     // of the friction resolution methods: the default is the Regularized
-    // method with the regularization parameter 0.1, see the documentation of
-    // the test for the convergence issues of the rigid Coulomb methods on
-    // this three dimensional benchmark
+    // method with the regularization parameter 1e-3, the stiffest value
+    // that converges on this benchmark, see the documentation of the test
     constexpr const auto mu_f = mfem_mgis::real(0.2);
     constexpr const auto tangential_stiffness = mfem_mgis::real(1e3);
-    constexpr const auto eps = mfem_mgis::real(1e-1);
+    constexpr const auto eps = mfem_mgis::real(1e-3);
     // loading of the Cast3M test case: the vertical displacement is ramped
     // to -0.5 over [0, 1] and held (EV1), the horizontal displacement is
     // ramped to +0.6 over [1, 2] (EV2)
