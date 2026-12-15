@@ -1258,6 +1258,9 @@ if(MFEM_MGIS_HAVE_TFEL)
                    ${CodeAsterSSNV128TestParameters} "--parallel" "0"
                    "--linearsolver" "2")
   set_property(TEST CodeAsterSSNV128Test PROPERTY DEPENDS BehaviourTest)
+  # the code_aster benchmark requires a tight tolerance and is slow: stress
+  # tier, see issue #556
+  set_property(TEST CodeAsterSSNV128Test PROPERTY LABELS stress)
 
 
   # Cast3MContact3DjeuTest executable: reproduces the Cast3M test case
@@ -1301,6 +1304,17 @@ if(MFEM_MGIS_HAVE_TFEL)
                    ${Cast3MCoulomb3DTestParameters} "--parallel" "0"
                    "--linearsolver" "2")
   set_property(TEST Cast3MCoulomb3DTest PROPERTY DEPENDS BehaviourTest)
+
+  # AugmentedLagrangian variant of the 3D Coulomb benchmark: the augmented
+  # Lagrangian method is tolerance-sensitive and slow, it belongs to the
+  # stress tier, see issue #556
+  add_test(NAME Cast3MCoulomb3DTestAL
+           COMMAND ./Cast3MCoulomb3DTest
+                   ${Cast3MCoulomb3DTestParameters} "--parallel" "0"
+                   "--linearsolver" "2" "--friction-method"
+                   "AugmentedLagrangian")
+  set_property(TEST Cast3MCoulomb3DTestAL PROPERTY DEPENDS BehaviourTest)
+  set_property(TEST Cast3MCoulomb3DTestAL PROPERTY LABELS stress)
 
   # NonZeroDirichletWithConstraintTest executable: checks that the
   # constrained Newton solver preserves the values of non zero Dirichlet

@@ -114,12 +114,23 @@ add_compile_definitions(MFEM_HYPRE_VERSION=${MFEM_HYPRE_VERSION})
 set(CTEST_CONFIGURATION_TYPE "${JOB_BUILD_CONFIGURATION}")
 
 add_custom_target(build-tests)
+# `check` runs the standard tier of the tests (the tests labeled `stress` are
+# excluded): it is the fast everyday regression target. `check-all` runs every
+# test (standard + stress): the stress tier pushes the solver tolerances to
+# their numerical limits and gathers the slow/tight contact benchmarks, see
+# issue #556
 if(CMAKE_CONFIGURATION_TYPES)
    add_custom_target(check COMMAND 
+     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -E stress -C $<CONFIGURATION>
+     DEPENDS build-tests)
+   add_custom_target(check-all COMMAND 
      ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -C $<CONFIGURATION>
      DEPENDS build-tests)
 else(CMAKE_CONFIGURATION_TYPES)
    add_custom_target(check COMMAND 
+     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -E stress
+     DEPENDS build-tests)
+   add_custom_target(check-all COMMAND 
      ${CMAKE_CTEST_COMMAND} -T test --output-on-failure 
      DEPENDS build-tests)
 endif(CMAKE_CONFIGURATION_TYPES)
