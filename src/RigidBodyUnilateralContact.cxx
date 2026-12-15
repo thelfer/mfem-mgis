@@ -1468,8 +1468,18 @@ namespace mfem_mgis {
           k_n += n_r[d] * n_r[d] * k_dd;
           k_t += (real{1.0} - n_r[d] * n_r[d]) * k_dd;
         }
+        // the tangential contraction is the trace of the diagonal over the
+        // tangent plane, i.e. the sum over the (mesh_dimension - 1) tangential
+        // channels, while the tangential penalty parameter is applied per
+        // channel (the tangential traction and its tangent are component
+        // wise): the estimate is divided by the number of tangential channels
+        // to be a per channel estimate. In a two dimensional mesh there is a
+        // single tangential channel and the division is a no-op
+        const auto n_tangential_channels =
+            static_cast<real>(std::max(this->mesh_dimension - 1, 1));
         this->row_al_normal_stiffness[r] = std::max(k_n, real{0.0});
-        this->row_al_tangential_stiffness[r] = std::max(k_t, real{0.0});
+        this->row_al_tangential_stiffness[r] =
+            std::max(k_t / n_tangential_channels, real{0.0});
       }
       return true;
     } catch (...) {
