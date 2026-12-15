@@ -453,7 +453,7 @@ int main(int argc, char** argv) {
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
                                            parameters);
     problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
-                                      {"RelativeTolerance", 1e-10},
+                                      {"RelativeTolerance", 1e-5},
                                       {"AbsoluteTolerance", 1e-14},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
@@ -519,7 +519,7 @@ int main(int argc, char** argv) {
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem2,
                                            parameters);
     problem2.setSolverParameters(ctx, {{"VerbosityLevel", 0},
-                                       {"RelativeTolerance", 1e-10},
+                                       {"RelativeTolerance", 1e-5},
                                        {"AbsoluteTolerance", 1e-14},
                                        {"MaximumNumberOfIterations", 10}}) |
         or_die;

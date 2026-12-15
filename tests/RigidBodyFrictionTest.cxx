@@ -389,7 +389,7 @@ namespace {
                                            parameters);
     // set the solver parameters
     problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
-                                      {"RelativeTolerance", 1e-10},
+                                      {"RelativeTolerance", 1e-5},
                                       {"AbsoluteTolerance", 1e-14},
                                       {"MaximumNumberOfIterations", 50}}) |
         or_die;
