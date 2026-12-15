@@ -437,6 +437,19 @@ ote the tangential rows locking the tangential displacement of the
              (friction_method == "SemiSmoothNewton" &&
               friction_tangential_multiplier == "Prescribed");
     }
+    /*!
+     * \brief collect the degrees of freedom on which the contact constraint
+     * applies a contribution that is not carried by an exposed row
+     * \param[out] dofs: degrees of freedom on which the constraint acts
+     * beyond its exposed rows
+     * \note only the AugmentedLagrangian friction resolution method exposes
+     * no row: it applies the contact reaction as an external load on the
+     * degrees of freedom of all the candidate rows, which are collected
+     * here. The other friction resolution methods (and the frictionless
+     * contact) expose the rows carrying their contribution, which are
+     * covered by the check performed on the exposed rows
+     */
+    void getContactDofs(mfem::Array<int>& dofs) const noexcept override;
     //! \brief destructor
     ~RigidBodyUnilateralContact() override;
 

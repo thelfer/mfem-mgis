@@ -3054,6 +3054,25 @@ namespace mfem_mgis {
     return this->candidate_matrix.get();
   }  // end of getCandidateConstraintMatrix
 
+  void RigidBodyUnilateralContact::getContactDofs(
+      mfem::Array<int>& dofs) const noexcept {
+    // only the AugmentedLagrangian friction resolution method exposes no row:
+    // it applies the contact reaction as an external load on all the candidate
+    // rows, hence the degrees of freedom of the candidate rows are the degrees
+    // of freedom on which the constraint acts beyond its (empty) exposed rows.
+    // The other friction resolution methods (and the frictionless contact)
+    // expose the rows carrying their contribution: they fill nothing
+    if (this->hasFriction() && this->friction_method == "AugmentedLagrangian") {
+      dofs.Reserve(dofs.Size() + static_cast<int>(this->row_dofs.size()) *
+                                     this->mesh_dimension);
+      for (const auto& dofs_of_row : this->row_dofs) {
+        for (const auto dof : dofs_of_row) {
+          dofs.Append(dof);
+        }
+      }
+    }
+  }  // end of getContactDofs
+
   RigidBodyUnilateralContact::~RigidBodyUnilateralContact() = default;
 
 }  // end of namespace mfem_mgis

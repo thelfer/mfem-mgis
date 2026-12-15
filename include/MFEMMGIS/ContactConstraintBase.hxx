@@ -263,6 +263,20 @@ namespace mfem_mgis {
     [[nodiscard]] virtual bool prescribesSlipMultipliers() const noexcept {
       return false;
     }
+    /*!
+     * \brief collect the degrees of freedom on which the contact constraint
+     * applies a contribution that is not carried by an exposed row
+     * \param[out] dofs: degrees of freedom on which the constraint acts
+     * beyond its exposed rows
+     * \note the default fills nothing: a constraint exposing rows (every
+     * friction resolution method other than the AugmentedLagrangian one, and
+     * the frictionless contact) is covered by the check performed on its
+     * exposed rows. A constraint applying a contribution without exposing any
+     * row -- the AugmentedLagrangian friction resolution method, which
+     * applies the contact reaction as an external load -- overrides it, see
+     * RigidBodyUnilateralContact::getContactDofs
+     */
+    virtual void getContactDofs(mfem::Array<int>& dofs) const noexcept {}
     //! \brief destructor
     ~ContactConstraintBase() override;
   };  // end of struct ContactConstraintBase

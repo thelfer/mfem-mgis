@@ -139,6 +139,29 @@ namespace mfem_mgis {
         if (!par && !c->isUnilateral()) {
           return error("ConstraintEnforcement::build: empty constraint matrix");
         }
+        // a constraint that exposes no row is not covered by the check
+        // performed on the exposed rows: the AugmentedLagrangian friction
+        // resolution method exposes no row and applies the contact reaction as
+        // an external load on the degrees of freedom of its candidate rows. A
+        // candidate degree of freedom handled by a Dirichlet boundary condition
+        // would see its reaction removed by the projection without being
+        // noticed: the degrees of freedom on which such a constraint acts are
+        // collected and checked here, as for the constraints exposing rows
+        if (const auto* contact =
+                dynamic_cast<const ContactConstraintBase*>(c.get())) {
+          auto contact_dofs = mfem::Array<int>{};
+          contact->getContactDofs(contact_dofs);
+          for (const auto dof : contact_dofs) {
+            if (std::find(essential_dofs.begin(), essential_dofs.end(),
+                          static_cast<size_type>(dof)) !=
+                essential_dofs.end()) {
+              return error(
+                  "ConstraintEnforcement::build: constrained degrees of "
+                  "freedom cannot be handled by Dirichlet boundary "
+                  "conditions");
+            }
+          }
+        }
         continue;
       }
       if (d.Size() != B.Height()) {
