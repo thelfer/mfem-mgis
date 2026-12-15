@@ -247,8 +247,11 @@ namespace mfem_mgis {
      * the jacobian of the problem at the contact degrees of freedom
      * \param[in, out] ctx: execution context
      * \param[in] u: current estimate of the solution
-     * \param[in] jacobian: jacobian of the problem, sequential computation
-     * only
+     * \param[in] diag: diagonal of the jacobian of the problem, indexed by
+     * the global degrees of freedom; in parallel computations only the
+     * entries owned by the calling process are filled, which suffices since
+     * the candidate rows of the process only reference owned degrees of
+     * freedom
      * \return true on success
      * \note the Uzawa iteration of the AugmentedLagrangian method requires
      * the normal and tangential contact stiffnesses, which are estimated
@@ -262,7 +265,7 @@ namespace mfem_mgis {
     bool updateContactStiffnessEstimates(
         Context& ctx,
         const mfem::Vector& u,
-        const mfem::SparseMatrix& jacobian) noexcept override;
+        const mfem::Vector& diag) noexcept override;
     bool getPrescribedMultipliers(Context& ctx,
                                   const mfem::Vector& multipliers,
                                   mfem::Array<int>& rows,

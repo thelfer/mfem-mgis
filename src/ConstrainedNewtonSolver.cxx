@@ -685,23 +685,45 @@ namespace mfem_mgis {
             // the augmented Lagrangian method requires estimates of the
             // normal and tangential contact stiffnesses for its Uzawa
             // iteration: they are estimated from the diagonal of the
-            // jacobian of the problem at the contact degrees of freedom.
-            // Only sequential computations are supported, see
-            // ConstraintEnforcement::build
+            // jacobian of the problem at the contact degrees of freedom. The
+            // diagonal is extracted from the sequential jacobian (a sparse
+            // matrix) or from the parallel jacobian (a hypre parallel
+            // matrix), whose local diagonal is scattered into the global
+            // degree of freedom indexing with the owned row range
             if (this->oper == nullptr) {
               return ctx.registerErrorMessage(
                   "ConstrainedNewtonSolver::updateFrictionStates: the "
                   "operator is not set (use SetOperator)");
             }
             auto& gradient = this->oper->GetGradient(u);
-            auto* jacobian = dynamic_cast<mfem::SparseMatrix*>(&gradient);
-            if (jacobian == nullptr) {
+            mfem::Vector diag;
+            if (auto* jacobian = dynamic_cast<mfem::SparseMatrix*>(&gradient)) {
+              diag.SetSize(jacobian->Height());
+              jacobian->GetDiag(diag);
+            }
+#ifdef MFEM_USE_MPI
+            else if (auto* jacobian =
+                         dynamic_cast<mfem::HypreParMatrix*>(&gradient)) {
+              const HYPRE_BigInt* row_part = jacobian->RowPart();
+              const auto n_local = row_part[1] - row_part[0];
+              mfem::Vector local_diag(static_cast<int>(n_local));
+              jacobian->GetDiag(local_diag);
+              diag.SetSize(static_cast<mfem_mgis::size_type>(jacobian->M()));
+              diag = 0.0;
+              for (auto i = 0; i != n_local; ++i) {
+                diag[static_cast<mfem_mgis::size_type>(row_part[0] + i)] =
+                    local_diag[i];
+              }
+            }
+#endif /* MFEM_USE_MPI */
+            else {
               return ctx.registerErrorMessage(
                   "ConstrainedNewtonSolver::updateFrictionStates: the "
-                  "jacobian of the problem must be a sparse matrix for the "
-                  "AugmentedLagrangian friction resolution method");
+                  "jacobian of the problem must be a sparse or a hypre "
+                  "parallel matrix for the AugmentedLagrangian friction "
+                  "resolution method");
             }
-            if (!contact->updateContactStiffnessEstimates(ctx, u, *jacobian)) {
+            if (!contact->updateContactStiffnessEstimates(ctx, u, diag)) {
               return false;
             }
           }

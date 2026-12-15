@@ -134,12 +134,15 @@ namespace mfem_mgis {
     }
     /*!
      * \brief update the contact stiffness estimates of a contact constraint
-     * from the jacobian of the problem at the current estimate of the
-     * solution
+     * from the diagonal of the jacobian of the problem at the current
+     * estimate of the solution
      * \param[in, out] ctx: execution context
      * \param[in] u: current estimate of the solution
-     * \param[in] jacobian: jacobian of the problem, sequential computation
-     * only
+     * \param[in] diag: diagonal of the jacobian of the problem, indexed by
+     * the global degrees of freedom. In parallel computations only the
+     * entries owned by the calling process are filled; the contact rows of
+     * the process only reference owned degrees of freedom, so the estimates
+     * are complete on every process
      * \return true on success
      * \note the default does nothing; the contact constraints whose friction
      * resolution method requires contact stiffness estimates override it,
@@ -148,7 +151,7 @@ namespace mfem_mgis {
     [[nodiscard]] virtual bool updateContactStiffnessEstimates(
         Context& ctx,
         const mfem::Vector& u,
-        const mfem::SparseMatrix& jacobian) noexcept {
+        const mfem::Vector& diag) noexcept {
       return true;
     }
     /*!

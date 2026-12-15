@@ -1441,7 +1441,7 @@ namespace mfem_mgis {
   bool RigidBodyUnilateralContact::updateContactStiffnessEstimates(
       Context& ctx,
       const mfem::Vector& u,
-      const mfem::SparseMatrix& jacobian) noexcept {
+      const mfem::Vector& diag) noexcept {
     try {
       if (!this->hasFriction() ||
           this->friction_method != "AugmentedLagrangian") {
@@ -1456,9 +1456,8 @@ namespace mfem_mgis {
       // and ceiling values of the adaptive penalty parameters, see
       // updateFrictionState. A non positive estimate would invert the
       // direction of the corresponding Uzawa update: the estimates are
-      // clamped at zero
-      mfem::Vector diag(jacobian.Size());
-      jacobian.GetDiag(diag);
+      // clamped at zero. The diagonal is supplied by the caller, which
+      // extracts it from the sequential or the parallel jacobian
       for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
         const auto& n_r = this->row_contact_normals[r];
         auto k_n = real{};

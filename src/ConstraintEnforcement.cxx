@@ -68,12 +68,7 @@ namespace mfem_mgis {
               "resolution method is supported only by the "
               "LagrangeMultipliers strategy, see issue #547");
         }
-        if (method == "AugmentedLagrangian" && par) {
-          return error(
-              "ConstraintEnforcement::build: the AugmentedLagrangian friction "
-              "resolution method is supported in sequential computations only, "
-              "see issue #552");
-        }
+
       }
     }
     // methods other than the default method of the strategy are not
