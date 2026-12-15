@@ -233,9 +233,15 @@ int main(int argc, char** argv) {
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
                                            parameters);
-    // set the solver parameters
+    // set the solver parameters: the augmented Lagrangian method resolves the
+    // coupled contact/friction fixed point by an outer Uzawa iteration and is
+    // tolerance-sensitive, it requires a tight Newton tolerance; the other
+    // resolution methods are fine at the loose tolerance of the standard tier
+    // (issue #556)
+    const auto rel_tol =
+        friction_method == "AugmentedLagrangian" ? 1e-10 : 1e-5;
     problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
-                                      {"RelativeTolerance", 1e-5},
+                                      {"RelativeTolerance", rel_tol},
                                       {"AbsoluteTolerance", 1e-14},
                                       {"MaximumNumberOfIterations", 100}}) |
         or_die;
