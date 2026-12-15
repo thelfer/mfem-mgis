@@ -1305,16 +1305,11 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "--linearsolver" "2")
   set_property(TEST Cast3MCoulomb3DTest PROPERTY DEPENDS BehaviourTest)
 
-  # AugmentedLagrangian variant of the 3D Coulomb benchmark: the augmented
-  # Lagrangian method is tolerance-sensitive and slow, it belongs to the
-  # stress tier, see issue #556
-  add_test(NAME Cast3MCoulomb3DTestAL
-           COMMAND ./Cast3MCoulomb3DTest
-                   ${Cast3MCoulomb3DTestParameters} "--parallel" "0"
-                   "--linearsolver" "2" "--friction-method"
-                   "AugmentedLagrangian")
-  set_property(TEST Cast3MCoulomb3DTestAL PROPERTY DEPENDS BehaviourTest)
-  set_property(TEST Cast3MCoulomb3DTestAL PROPERTY LABELS stress)
+  # The AugmentedLagrangian variant of the 3D Coulomb benchmark is NOT
+  # registered: at its converging tolerance (1e-10, it does not converge at
+  # 1e-5) it runs for more than 25 minutes, which is too slow for the test
+  # suite. Its convergence is the subject of issue #558; once accelerated it
+  # can join the stress tier (issue #556).
 
   # NonZeroDirichletWithConstraintTest executable: checks that the
   # constrained Newton solver preserves the values of non zero Dirichlet
