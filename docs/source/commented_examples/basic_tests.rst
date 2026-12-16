@@ -1190,6 +1190,7 @@ Run the simulation
        --behaviour IsotropicLinearElasticity \
        --parallel 0 --linearsolver 2
 
-The options are the same as for ``ConstrainedSlidingTest``. Only
-sequential computations are supported, as constraints enforced by
-Lagrange multipliers are sequential-only.
+The options are the same as for ``ConstrainedSlidingTest``. A parallel
+variant of the test is registered: in parallel computations, the per-node
+comparison is skipped, as the dof numbering differs from the sequential
+one.
