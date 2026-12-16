@@ -1350,9 +1350,39 @@ Run the simulation
        --mesh coulomb3d-block.msh --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 --linearsolver 2
 
+   # the augmented Lagrangian outer iteration is accelerated by default
+   # with UAnderson (see issue #558), converging to the same solution
+   # roughly twice as fast; --friction-acceleration None disables it:
+   ./Cast3MCoulomb3DTest --friction-method AugmentedLagrangian \
+       --friction-acceleration None \
+       --mesh coulomb3d-block.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity --parallel 0 --linearsolver 2
+
+   # the default UAnderson acceleration is tuned by the Anderson method
+   # order (the number of stored iterates combined, 4 by default) and the
+   # Anderson alternance order (the mixing period, 2 by default):
+   ./Cast3MCoulomb3DTest --friction-method AugmentedLagrangian \
+       --friction-anderson-method-order 4 --friction-anderson-alternance 2 \
+       --mesh coulomb3d-block.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity --parallel 0 --linearsolver 2
+
+    # --friction-acceleration selects any of the acceleration algorithms of
+    # the theory manual (CrossSecant, UAnderson, Steffensen, Secant,
+    # AlternateSecant, Alternate2Delta, AlternateDelta2, CrossedDelta2,
+    # Crossed2Delta, IronsTuck, Castem); their tuning parameters (trigger,
+    # period, degeneracy scale) are set through the corresponding options:
+    ./Cast3MCoulomb3DTest --friction-method AugmentedLagrangian \
+        --friction-acceleration Steffensen --friction-acceleration-trigger 3 \
+        --mesh coulomb3d-block.msh --library libBehaviourTest.so \
+        --behaviour IsotropicLinearElasticity --parallel 0 --linearsolver 2
+
 The options are the same as for ``ConstrainedSlidingTest``, plus
-``--friction-method``, ``--friction-regularization`` and
-``--friction-tangential-stiffness``.
+``--friction-method``, ``--friction-regularization``,
+``--friction-tangential-stiffness``, ``--friction-acceleration``,
+``--friction-anderson-method-order``, ``--friction-anderson-alternance``,
+``--friction-uzawa-tolerance``, ``--friction-acceleration-trigger``,
+``--friction-acceleration-period`` and
+``--friction-acceleration-epsilon``.
 
 CodeAsterSSNV128Test
 --------------------
@@ -1431,11 +1461,16 @@ rejection of the ``Method`` key (selecting the friction resolution method
 among ``FrictionForce``, ``FixedMultiplier``, ``Regularized``,
 ``SemiSmoothNewton``, ``PrimalDualActiveSet`` and ``AugmentedLagrangian``),
 of the ``FrictionCoefficient``, ``Regularization``, ``TangentialStiffness``,
-``TangentialMultiplier``, ``PenaltyStrategy`` and ``PenaltyFactor`` keys and
-of their mutual constraints (for example ``FixedFactor`` requires
-``PenaltyFactor``, and ``PenaltyFactor`` is rejected for the other methods).
-The resolution tests are in ``RigidBodyFrictionTest`` and in the benchmark
-tests above.
+``TangentialMultiplier``, ``PenaltyStrategy``, ``PenaltyFactor``,
+``Acceleration``, ``AndersonMethodOrder``, ``AndersonAlternance``,
+``AccelerationTrigger``, ``AccelerationPeriod``, ``AccelerationEpsilon`` and
+``UzawaTolerance`` keys and of their mutual constraints (for example
+``FixedFactor`` requires ``PenaltyFactor``, and ``PenaltyFactor``,
+``Acceleration``, ``UzawaTolerance`` and the Anderson parameters are rejected
+for the other methods; the Anderson parameters are accepted only with the
+``UAnderson`` acceleration and the trigger, period and degeneracy scale
+parameters only with a selected acceleration algorithm). The resolution tests
+are in ``RigidBodyFrictionTest`` and in the benchmark tests above.
 
 Problem solved
 ~~~~~~~~~~~~~~
