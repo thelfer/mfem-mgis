@@ -6,7 +6,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Release notes of Version 1.1 &mdash; The MFEM MGIS project  documentation</title>
+  <title>Release notes of Version 1.1.0 &mdash; The MFEM MGIS project  documentation</title>
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
@@ -60,9 +60,10 @@
 <li class="toctree-l2"><a class="reference internal" href="../glossary.html">Glossary Of Parameters</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../help.html">Getting help</a></li>
 <li class="toctree-l2 current"><a class="reference internal" href="release_notes.html">Release notes</a><ul class="current">
-<li class="toctree-l3 current"><a class="current reference internal" href="#">Release notes of Version 1.1</a><ul>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">Release notes of Version 1.1.0</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#documentation">Documentation</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#highlights">Highlights</a></li>
-<li class="toctree-l4"><a class="reference internal" href="#known-incompatibilites">Known incompatibilites</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#known-incompatibilities">Known incompatibilities</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#new-features">New features</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#issues-fixed">Issues fixed</a></li>
 </ul>
@@ -94,7 +95,7 @@
       <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
           <li class="breadcrumb-item"><a href="../user_guide.html">User guide</a></li>
           <li class="breadcrumb-item"><a href="release_notes.html">Release notes</a></li>
-      <li class="breadcrumb-item active">Release notes of Version 1.1</li>
+      <li class="breadcrumb-item active">Release notes of Version 1.1.0</li>
       <li class="wy-breadcrumbs-aside">
             <a href="../../_sources/user_guide/release_notes/release_notes-1.1.0.rst.txt" rel="nofollow"> View page source</a>
       </li>
@@ -104,8 +105,21 @@
           <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
            <div itemprop="articleBody">
              
-  <section id="release-notes-of-version-1-1">
-<span id="mfem-mgis-release-notes-1-1"></span><h1>Release notes of Version 1.1<a class="headerlink" href="#release-notes-of-version-1-1" title="Link to this heading"></a></h1>
+  <section id="release-notes-of-version-1-1-0">
+<span id="mfem-mgis-release-notes-1-1"></span><h1>Release notes of Version 1.1.0<a class="headerlink" href="#release-notes-of-version-1-1-0" title="Link to this heading"></a></h1>
+<p>Version 1.1.0 has been released on December XX, 2026.
+It is meant to work with:</p>
+<ul class="simple">
+<li><p>Tag <cite>TFEL-5.2dev-MFEMMGIS-1.1.0</cite> of the <cite>TFEL</cite>’s project,</p></li>
+<li><p>Tag <cite>MFrontGenericInterfaceSupport-3.2dev-MFEMMGIS-1.1.0</cite> of the <cite>MGIS</cite>’s
+project.</p></li>
+</ul>
+<p>It has been tested with mfem 4.10.</p>
+<section id="documentation">
+<h2>Documentation<a class="headerlink" href="#documentation" title="Link to this heading"></a></h2>
+<section id="doxygen-documentation">
+<h3>Doxygen documentation<a class="headerlink" href="#doxygen-documentation" title="Link to this heading"></a></h3>
+<p>The <cite>doxygen</cite> documentation is available on <a class="reference external" href="https://thelfer.github.io/mfem-mgis-doxygen/index.html">this page</a>.</p>
 <p>This version inherits from all the features introduced in:</p>
 <ul class="simple">
 <li><p>Version 1.0.1</p></li>
@@ -113,51 +127,8 @@
 <li><p>Version 1.0.3</p></li>
 <li><p><a class="reference internal" href="release_notes-1.0.4.html#mfem-mgis-release-notes-1-0-4"><span class="std std-ref">Release notes of Version 1.0.4</span></a></p></li>
 </ul>
-<nav class="contents local" id="table-of-contents">
-<p class="topic-title">Table of Contents</p>
-<ul class="simple">
-<li><p><a class="reference internal" href="#highlights" id="id5">Highlights</a></p></li>
-<li><p><a class="reference internal" href="#known-incompatibilites" id="id6">Known incompatibilites</a></p></li>
-<li><p><a class="reference internal" href="#new-features" id="id7">New features</a></p>
-<ul>
-<li><p><a class="reference internal" href="#prediction-of-the-solution" id="id8">Prediction of the solution</a></p>
-<ul>
-<li><p><a class="reference internal" href="#available-strategies" id="id9">Available strategies</a></p></li>
-</ul>
-</li>
-<li><p><a class="reference internal" href="#fbar-formulation" id="id10">FBar formulation</a></p></li>
-<li><p><a class="reference internal" href="#faltus-2026-regularization" id="id11">Faltus 2026 regularization</a></p></li>
-<li><p><a class="reference internal" href="#the-info-function" id="id12">The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">info</span></code> function</a></p>
-<ul>
-<li><p><a class="reference internal" href="#retrieving-information-on-a-finite-element-discretization" id="id13">Retrieving information on a finite element discretization</a></p></li>
-<li><p><a class="reference internal" href="#retrieving-information-on-a-partial-quadrature-space" id="id14">Retrieving information on a partial quadrature space</a></p></li>
-</ul>
-</li>
-<li><p><a class="reference internal" href="#evaluators-of-quantities-at-integration-points" id="id15">Evaluators of quantities at integration points</a></p>
-<ul>
-<li><p><a class="reference internal" href="#overview" id="id16">Overview</a></p></li>
-<li><p><a class="reference internal" href="#the-setmaterialproperty-and-setexternalstatevariable-methods-of-behaviour-integrators" id="id17">The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setMaterialProperty</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setExternalStateVariable</span></code> methods of behaviour integrators</a></p></li>
-</ul>
-</li>
-<li><p><a class="reference internal" href="#resolution-of-dependencies-of-a-nonlinear-evolution-problem-using-another" id="id18">Resolution of dependencies of a nonlinear evolution problem using another</a></p></li>
-<li><p><a class="reference internal" href="#the-simulation-class" id="id19">The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Simulation</span></code> class</a></p></li>
-<li><p><a class="reference internal" href="#physical-system-coupling-schemes-and-models" id="id20">Physical system, coupling schemes and models</a></p></li>
-<li><p><a class="reference internal" href="#line-search-like-handling-of-behaviour-integration-failures" id="id21">Line-search-like handling of behaviour integration failures</a></p></li>
-<li><p><a class="reference internal" href="#profiling-toolkit" id="id22">Profiling Toolkit</a></p></li>
-<li><p><a class="reference internal" href="#refactoring-of-submesh-and-finite-element-space-creation" id="id23">Refactoring of submesh and finite element space creation</a></p></li>
-<li><p><a class="reference internal" href="#partial-quadrature-functions-defined-on-another-mesh" id="id24">Partial quadrature functions defined on another mesh</a></p></li>
-<li><p><a class="reference internal" href="#search-of-the-behaviour-integrator-providing-a-quantity" id="id25">Search of the behaviour integrator providing a quantity</a></p></li>
-<li><p><a class="reference internal" href="#mpi-utilities" id="id26">MPI utilities</a></p></li>
-<li><p><a class="reference internal" href="#convergence-criteria-of-the-nonlinear-solvers" id="id27">Convergence criteria of the nonlinear solvers</a></p>
-<ul>
-<li><p><a class="reference internal" href="#element-wise-convergence-criterion" id="id28">Element-wise convergence criterion</a></p></li>
-</ul>
-</li>
-</ul>
-</li>
-<li><p><a class="reference internal" href="#issues-fixed" id="id29">Issues fixed</a></p></li>
-</ul>
-</nav>
+</section>
+</section>
 <section id="highlights">
 <h2>Highlights<a class="headerlink" href="#highlights" title="Link to this heading"></a></h2>
 <ul class="simple">
@@ -168,7 +139,7 @@ are imposed.</p></li>
 for finite strain behaviours to handle nearly incompressible materials.</p></li>
 <li><p>The regularization proposed by Faltus et al. in the context of the
 third medium contact has been implemented for plane strain, plane
-stress and tridmensional hypotheses.</p></li>
+stress and tridimensional hypotheses.</p></li>
 <li><p><cite>MGIS</cite>’s contexts now handle gathering computation time information to
 create the performance table instead of the previously used
 <cite>CatchTimeSection</cite>.</p></li>
@@ -179,6 +150,12 @@ methods of <code class="code highlight c++ docutils literal highlight-c++"><span
 see the known incompatibilities below.</p></li>
 <li><p>The name of the materials and boundaries are automatically retrieved
 from mfem’s mesh.</p></li>
+<li><p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Simulation</span></code> class handles the time stepping of a physical
+system made of several models (nonlinear evolution problems,
+point-wise models) coupled by a coupling scheme.</p></li>
+<li><p>Partial quadrature spaces can be defined on boundaries and partial
+quadrature functions can be exchanged between the whole mesh and the
+submeshes of materials or boundaries.</p></li>
 <li><p>The convergence criteria of the nonlinear solvers can now be chosen
 through the <code class="docutils literal notranslate"><span class="pre">ConvergenceCriterion</span></code> parameter of the solver. The
 element-wise convergence criterion, which relies on reference
@@ -189,8 +166,8 @@ mechanical behaviour integrators, see
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractBehaviourIntegrator</span><span class="o">::</span><span class="n">canComputeReferenceElementaryResidualNorm</span></code>.</p></li>
 </ul>
 </section>
-<section id="known-incompatibilites">
-<h2>Known incompatibilites<a class="headerlink" href="#known-incompatibilites" title="Link to this heading"></a></h2>
+<section id="known-incompatibilities">
+<h2>Known incompatibilities<a class="headerlink" href="#known-incompatibilities" title="Link to this heading"></a></h2>
 <ul class="simple">
 <li><p>In previous versions, the failure of Hypre’s linear iterative solvers
 were discarded by <cite>MFEM/MGIS</cite>’s Newton solver due to the lack of
@@ -261,6 +238,20 @@ instance by sharing a finite element spaces manager.</p></li>
 been removed. <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getMPIRankForDefaultCommunicator</span></code> and
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getMPISizeForDefaultCommunicator</span></code> shall be used instead (see
 Issue 474).</p></li>
+<li><p>partial quadrature spaces are now handled by value: copies share the
+same data and compare equal (see Issue 488). Constructors and
+functions taking a <code class="code highlight c++ docutils literal highlight-c++"><span class="n">std</span><span class="o">::</span><span class="n">shared_ptr</span><span class="o">&lt;</span><span class="k">const</span><span class="w"> </span><span class="n">PartialQuadratureSpace</span><span class="o">&gt;</span></code>
+now take a <code class="code highlight c++ docutils literal highlight-c++"><span class="k">const</span><span class="w"> </span><span class="n">PartialQuadratureSpace</span><span class="o">&amp;</span></code>, the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">buildQuadratureSpace</span></code> methods of the behaviour integrators
+return a <code class="code highlight c++ docutils literal highlight-c++"><span class="n">PartialQuadratureSpace</span></code> and
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">getPartialQuadratureSpacePointer</span></code> has been replaced by
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">getPartialQuadratureSpace</span></code>. Partial quadrature function views
+can no longer be default constructed nor assigned.</p></li>
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractNonLinearEvolutionProblem</span><span class="o">::</span><span class="n">getFiniteElementDiscretizationPointer</span></code>
+has been removed and
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractNonLinearEvolutionProblem</span><span class="o">::</span><span class="n">getFiniteElementDiscretization</span></code>
+now returns the finite element discretization by value (see Issue
+490).</p></li>
 </ul>
 </section>
 <section id="new-features">
@@ -481,9 +472,32 @@ an output stream using the <code class="code highlight c++ docutils literal high
 <h3>Evaluators of quantities at integration points<a class="headerlink" href="#evaluators-of-quantities-at-integration-points" title="Link to this heading"></a></h3>
 <section id="overview">
 <h4>Overview<a class="headerlink" href="#overview" title="Link to this heading"></a></h4>
+<p>An evaluator, deriving from <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractQPEvaluator</span></code>, computes the
+values of a quantity at the integration points of a partial quadrature
+space, at a given time step stage. The following evaluators are
+available:</p>
+<ul class="simple">
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">UniformConstantScalarQPEvaluator</span></code>: a uniform and constant value,</p></li>
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">UniformScalarQPEvaluator</span></code>: a uniform value given by a function
+of time,</p></li>
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">StandardQPEvaluator</span></code>: values given by a function returning a
+partial quadrature function or a view to an existing one,</p></li>
+<li><p>the evaluators returned by <code class="code highlight c++ docutils literal highlight-c++"><span class="n">makeGradientEvaluator</span></code>,
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">makeThermodynamicForceEvaluator</span></code> and
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">makeInternalStateVariableEvaluator</span></code>, which return the values of
+a gradient, a thermodynamic force or an internal state variable of a
+material.</p></li>
+</ul>
 </section>
 <section id="the-setmaterialproperty-and-setexternalstatevariable-methods-of-behaviour-integrators">
 <h4>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setMaterialProperty</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setExternalStateVariable</span></code> methods of behaviour integrators<a class="headerlink" href="#the-setmaterialproperty-and-setexternalstatevariable-methods-of-behaviour-integrators" title="Link to this heading"></a></h4>
+<p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setMaterialProperty</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setExternalStateVariable</span></code>
+methods of behaviour integrators accept an evaluator. The evaluator is
+called at each time step to update the material property or the
+external state variable. The evaluator must be defined on a partial
+quadrature space equivalent to the one of the behaviour integrator, i.e.
+built on a finite element discretization sharing the same finite
+element spaces manager. Those calls are collective.</p>
 </section>
 </section>
 <section id="resolution-of-dependencies-of-a-nonlinear-evolution-problem-using-another">
@@ -500,12 +514,65 @@ finite element spaces manager of the other.</p>
 </section>
 <section id="the-simulation-class">
 <h3>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Simulation</span></code> class<a class="headerlink" href="#the-simulation-class" title="Link to this heading"></a></h3>
+<p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Simulation</span></code> class computes the evolution of a physical system
+over several temporal sequences defined by the user. It manages the
+time steps within each temporal sequence, using:</p>
+<ul class="simple">
+<li><p>a time increment computer, which computes the time increment of the
+next time step,</p></li>
+<li><p>a time step validator, which validates a time step after the
+convergence of the coupling scheme of the physical system,</p></li>
+<li><p>a convergence failure handler, which proposes a new time increment in
+case of divergence, allowing sub-stepping.</p></li>
+</ul>
+<p>It also calls user-defined initialization tasks and the post-processings
+of the physical system. The numbers of iterations of the linear solvers
+are reported in the output of the simulation (see Issue 335).</p>
+<p>See <a class="reference internal" href="../simulation/simulation_class_overview.html#simulation-class-overview"><span class="std std-ref">Overview of the simulation class</span></a> for details.</p>
 </section>
 <section id="physical-system-coupling-schemes-and-models">
 <h3>Physical system, coupling schemes and models<a class="headerlink" href="#physical-system-coupling-schemes-and-models" title="Link to this heading"></a></h3>
+<p>A <code class="code highlight c++ docutils literal highlight-c++"><span class="n">PhysicalSystem</span></code> gathers the information required to describe
+the evolution of a physical system over a time step: a set of models,
+deriving from <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractModel</span></code>, and a coupling scheme, deriving from
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractCouplingScheme</span></code>, which defines how the models are called.</p>
+<p>The following models are available:</p>
+<ul class="simple">
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">NonLinearModel</span></code>, which wraps a nonlinear evolution problem,</p></li>
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">PointWiseModel</span></code>, which integrates a model, e.g. a model
+generated by MFront, at each integration point (see Issue 155).</p></li>
+</ul>
+<p>The following coupling schemes are available:</p>
+<ul class="simple">
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">LoopCouplingScheme</span></code>, which calls all the coupling items a fixed
+number of times,</p></li>
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">IterativeCouplingScheme</span></code>, which calls all the coupling items
+until all its convergence criteria are satisfied. The
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">FirstIterationConvergenceCriterion</span></code> checks that every coupling
+item, including those of nested coupling schemes, converged at the
+first iteration.</p></li>
+</ul>
+<p>When a unique model is given, a default coupling scheme which calls this
+model once per time step is used.</p>
+</section>
+<section id="nonlinear-solvers">
+<h3>Nonlinear solvers<a class="headerlink" href="#nonlinear-solvers" title="Link to this heading"></a></h3>
+<p>The nonlinear solvers now derive from <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractNonLinearSolver</span></code>
+and are built by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">NonLinearSolverFactory</span></code>. The nonlinear solver
+used by a nonlinear evolution problem can be selected through the
+<code class="docutils literal notranslate"><span class="pre">NonLinearSolver</span></code> parameter (see Issue 294). The <code class="docutils literal notranslate"><span class="pre">Newton</span></code> solver is
+used by default.</p>
 </section>
 <section id="line-search-like-handling-of-behaviour-integration-failures">
 <h3>Line-search-like handling of behaviour integration failures<a class="headerlink" href="#line-search-like-handling-of-behaviour-integration-failures" title="Link to this heading"></a></h3>
+<p>A behaviour integration may fail because the current estimate of the
+increment of the gradients is too large, which can happen during the
+equilibrium iterations. Such failures are reported by the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ExitStatus</span><span class="o">::</span><span class="n">recoverableError</span></code> status.</p>
+<p>In this case, the Newton solver keeps the current direction of the
+correction but divides its amplitude by two, until the behaviour
+integration succeeds or the maximum number of iterations is reached
+(see Issue 206).</p>
 </section>
 <section id="profiling-toolkit">
 <h3>Profiling Toolkit<a class="headerlink" href="#profiling-toolkit" title="Link to this heading"></a></h3>
@@ -576,6 +643,56 @@ Otherwise, each message is preceded by the rank of its process:</p>
 </pre></div>
 </div>
 <p>Messages with several lines are preceded by a <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">Error</span> <span class="pre">on</span> <span class="pre">rank</span> <span class="pre">r</span></code> title.</p>
+</section>
+<section id="curves-post-processings">
+<h3>Curves post-processings<a class="headerlink" href="#curves-post-processings" title="Link to this heading"></a></h3>
+<p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">PointsSetCurvesPostProcessing</span></code> post-processing exports the
+values of grid functions along sets of points, such as lines, defined
+in the mesh discretization through the <code class="docutils literal notranslate"><span class="pre">Points</span></code> and <code class="docutils literal notranslate"><span class="pre">PointsSets</span></code>
+parameters. The values are interpolated using mfem’s interface to the
+<cite>gslib</cite> library (see Issue 250). The points are only searched once
+(see Issue 454).</p>
+</section>
+<section id="export-of-high-order-results">
+<h3>Export of high-order results<a class="headerlink" href="#export-of-high-order-results" title="Link to this heading"></a></h3>
+<p>The <code class="docutils literal notranslate"><span class="pre">ParaviewExportResults</span></code> and
+<code class="docutils literal notranslate"><span class="pre">ParaviewExportIntegrationPointResultsAtNodes</span></code> post-processings accept
+the <code class="docutils literal notranslate"><span class="pre">HighOrderOutput</span></code> boolean parameter, to export the results using
+high-order elements (see Issue 507).</p>
+</section>
+<section id="post-processings-with-several-behaviour-integrators-per-material">
+<h3>Post-processings with several behaviour integrators per material<a class="headerlink" href="#post-processings-with-several-behaviour-integrators-per-material" title="Link to this heading"></a></h3>
+<p>The resultant of the inner forces on a boundary, the mean thermodynamic
+forces and the stored and dissipated energies now sum the contributions
+of all the behaviour integrators defined on a material (see Issue 452).</p>
+</section>
+<section id="ordering-of-the-degrees-of-freedom">
+<h3>Ordering of the degrees of freedom<a class="headerlink" href="#ordering-of-the-degrees-of-freedom" title="Link to this heading"></a></h3>
+<p>The <code class="docutils literal notranslate"><span class="pre">FiniteElementSpaceOrdering</span></code> parameter allows ordering the degrees
+of freedom by vector dimension (<code class="docutils literal notranslate"><span class="pre">byVDIM</span></code>) instead of by nodes
+(<code class="docutils literal notranslate"><span class="pre">byNODES</span></code>, the default). The <code class="docutils literal notranslate"><span class="pre">Elasticity</span></code> strategy of the
+<code class="docutils literal notranslate"><span class="pre">HypreBoomerAMG</span></code> preconditioner requires <code class="docutils literal notranslate"><span class="pre">byVDIM</span></code> (see Issue 471).</p>
+</section>
+<section id="linear-solvers">
+<h3>Linear solvers<a class="headerlink" href="#linear-solvers" title="Link to this heading"></a></h3>
+<ul class="simple">
+<li><p>The <code class="docutils literal notranslate"><span class="pre">StrongThreshold</span></code> parameter of the <code class="docutils literal notranslate"><span class="pre">HypreBoomerAMG</span></code>
+preconditioner has been added (see Issue 495). For elasticity
+problems, a large value, such as 0.9, is often better.</p></li>
+<li><p>The system options of the <code class="docutils literal notranslate"><span class="pre">HypreBoomerAMG</span></code> preconditioner are now
+taken into account (see Issue 460).</p></li>
+<li><p>The <code class="docutils literal notranslate"><span class="pre">MUMPSSolver</span></code> warns, on the main MPI process, when it is used
+with more than one MPI process and <code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS</span></code> greater than 1,
+because this configuration may lead to an oversubscription of the
+computational resources (see Issue 506).</p></li>
+</ul>
+</section>
+<section id="validation-of-parameters">
+<h3>Validation of parameters<a class="headerlink" href="#validation-of-parameters" title="Link to this heading"></a></h3>
+<p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ParametersValidator</span></code> class eases the parsing and the
+validation of parameters (see Issue 293). Unknown parameters are now
+reported on the main entry points instead of being silently ignored
+(see Issue 380).</p>
 </section>
 <section id="convergence-criteria-of-the-nonlinear-solvers">
 <h3>Convergence criteria of the nonlinear solvers<a class="headerlink" href="#convergence-criteria-of-the-nonlinear-solvers" title="Link to this heading"></a></h3>
@@ -679,6 +796,29 @@ state.</p>
 </div>
 <p>See <a class="reference internal" href="../nonlinear_algorithms.html#mfem-mgis-nonlinear-algorithms"><span class="std std-ref">Available nonlinear algorithms</span></a> for details.</p>
 </section>
+<section id="additional-convergence-criteria">
+<h4>Additional convergence criteria<a class="headerlink" href="#additional-convergence-criteria" title="Link to this heading"></a></h4>
+<p>Some use cases require a deeper access to the state of the nonlinear
+solver than the residual, e.g. to manipulate the parameters of the
+problem until a target is achieved during the resolution. Additional
+convergence criteria, deriving from
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractNonLinearSolverConvergenceCriterion</span></code>, can be registered
+on the nonlinear solver of a problem using
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractNonLinearEvolutionProblem</span><span class="o">::</span><span class="n">addAdditionalConvergenceCriterion</span></code>
+(see Issue 268):</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addAdditionalConvergenceCriterion</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">make_shared</span><span class="o">&lt;</span><span class="n">MyCriterion</span><span class="o">&gt;</span><span class="p">())</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+<p>They are checked in addition to the configured criteria: the nonlinear
+solver converges when all of them are satisfied. Besides the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">isSatisfied</span></code> method, called at each iteration, a criterion may
+override the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">prepareStep</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">afterPrediction</span></code> hooks,
+called respectively before and after the prediction of the solution.
+Those criteria are not supported when the nonlinear solver is provided
+by <cite>PETSc</cite>.</p>
+</section>
 </section>
 </section>
 <section id="issues-fixed">
@@ -686,74 +826,241 @@ state.</p>
 <ul class="simple">
 <li><p>Issue 512: Allow to set several convergence criteria to a non linear
 solver</p></li>
+<li><p>Issue 511: Potential null-pointer dereference of <cite>this-&gt;solver</cite> in
+<cite>computePrediction</cite> when PETSc is used</p></li>
+<li><p>Issue 507: Exporting higher order results</p></li>
+<li><p>Issue 506: Add a warning when using the MUMPS solver with more than
+one MPI process and <cite>OMP_NUM_THREADS</cite> is greater than 1</p></li>
 <li><p>Issue 505: Element-wise convergence criteria</p></li>
+<li><p>Issue 503: Add correction to HypreILU fix</p></li>
+<li><p>Issue 501: HypreILU preconditioner doesn’t retain parameters</p></li>
+<li><p>Issue 498: <cite>LAST_ITERATE_OPERATOR</cite> is identical to <cite>ELASTIC</cite></p></li>
+<li><p>Issue 495: Add <cite>StrongThreshold</cite> option to BoomerAMG preconditioner</p></li>
+<li><p>Issue 494: Inconsistent iterative solver convergence checking in
+<cite>L2Projection.cxx</cite></p></li>
 <li><p>Issue 491: Simulation: the message of a failed time step describes
 its first sub-step</p></li>
+<li><p>Issue 490: Remove
+<cite>AbstractNonLinearEvolutionProblem::getFiniteElementDiscretizationPointer</cite></p></li>
+<li><p>Issue 488: Handle partial quadrature spaces by value rather than using
+shared pointers</p></li>
+<li><p>Issue 486: Memoize the results of <cite>areEquivalent</cite> in the finite
+element discretization</p></li>
 <li><p>Issue 482: MPI functions on a MeshDiscretization and
 updateGridFunction with no function</p></li>
+<li><p>Issue 478: Memoize the results of <cite>getElementsMapping</cite></p></li>
 <li><p>Issue 477: synchronize <cite>Context</cite> to merge error messages on MPI
 processes</p></li>
 <li><p>Issue 476: Fix <code class="code highlight c++ docutils literal highlight-c++"><span class="n">assign_values</span></code></p></li>
 <li><p>Issue 475: Error handling in <code class="code highlight c++ docutils literal highlight-c++"><span class="n">updateGridFunction</span></code></p></li>
 <li><p>Issue 474: Add function <code class="code highlight c++ docutils literal highlight-c++"><span class="n">isMPIRootProcess</span></code> and remove tests
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getMPIrank</span><span class="p">()</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span></code></p></li>
+<li><p>Issue 471: Allow ordering the degrees of freedom by vector dimension
+(<cite>byVDIM</cite>)</p></li>
+<li><p>Issue 469: Prediction: the reference residual norm includes the
+essential dofs</p></li>
+<li><p>Issue 467: Prediction: wrong imposed values with an iterative linear
+solver</p></li>
 <li><p>Issue 466: Refactor partial quadrature space to better support spaces
 on boundaries</p></li>
+<li><p>Issue 463: <cite>run()</cite> called again: initialization tasks and initial
+post-processings re-executed at each call</p></li>
+<li><p>Issue 462: <cite>Simulation</cite> built on a problem implementation: <cite>setup</cite>
+never called, loading never applied</p></li>
+<li><p>Issue 460: BoomerAMG system options have no effect on mfem-mgis spaces</p></li>
+<li><p>Issue 458: Missing checks on behaviours and projected functions</p></li>
+<li><p>Issue 456: Coupling schemes: an element that fails on a single rank
+makes that rank exit while the others call the following elements</p></li>
+<li><p>Issue 454: The GSLIB interpolator searches the points again at each
+call</p></li>
+<li><p>Issue 452: Post-processings only consider the first behaviour
+integrator of a material</p></li>
+<li><p>Issue 450: Curve post-processings change the integration rules of the
+computational mesh</p></li>
+<li><p>Issue 445: Simulation aborts at the last time step when
+<cite>BalanceTimeIncrement</cite> is false</p></li>
+<li><p>Issue 444: A failed hypre Krylov solver makes the next hypre solver
+abort</p></li>
+<li><p>Issue 443: Periodic problem: the corner detection threshold depends on
+the unit of the mesh</p></li>
+<li><p>Issue 442: <cite>computeStressInGlobalFrame</cite> returns zeros for orthotropic
+materials</p></li>
+<li><p>Issue 440: In parallel, the resultant force on a boundary depends on
+the partitioning</p></li>
+<li><p>Issue 433: Fix crashes, undefined behaviour and inverted conditions</p></li>
+<li><p>Issue 431: CI ignores doxygen warnings</p></li>
 <li><p>Issue 429: ex1 and ex3 sources shall only live in mm</p></li>
 <li><p>Issue 427: satoh, rve and mox examples are duplicates from mm-examples</p></li>
+<li><p>Issue 424: Documentation of MM-examples is outdated</p></li>
+<li><p>Issue 421: <cite>initialize</cite> does not initialize hypre</p></li>
+<li><p>Issue 420: Follow-up of PR 417</p></li>
+<li><p>Issue 418: <cite>solve</cite> does not report why it failed</p></li>
+<li><p>Issue 416: ex2 is computed in small strain and its test checks
+nothing</p></li>
+<li><p>Issue 414: ex1 uses deprecated stuff</p></li>
+<li><p>Issue 412: <cite>mfem_mgis::abort</cite> loses the pending output</p></li>
+<li><p>Issue 409: ex1 never checks its results</p></li>
+<li><p>Issue 407: Spack install guide is outdated</p></li>
+<li><p>Issue 405: CI could be faster</p></li>
 <li><p>Issue 404: Remove deprecated methods of <cite>AbstractNonLinearEvolutionProblem</cite></p></li>
+<li><p>Issue 401: Add <cite>debug</cite> build to CI</p></li>
+<li><p>Issue 399: CI: use spack-packages develop and the mfem-mgis recipe</p></li>
+<li><p>Issue 396: HypreBoomerAMG <cite>Elasticity</cite> strategy aborts with MFEM 4.10</p></li>
+<li><p>Issue 395: Various fixes - I</p></li>
+<li><p>Issue 393: Build without MPI fails</p></li>
+<li><p>Issue 390: CI: remove unused steps</p></li>
+<li><p>Issue 388: CI: bump spack to 1.2.2</p></li>
+<li><p>Issue 385: CI: doxygen rebuilds all dependencies and outdated runs
+are not cancelled</p></li>
+<li><p>Issue 383: Some tests cannot fail</p></li>
+<li><p>Issue 382: Various fixes</p></li>
+<li><p>Issue 380: Unknown parameters silently ignored on the main entry
+points</p></li>
+<li><p>Issue 379: <cite>addBehaviourIntegrator(ctx, …)</cite> calls two throwing
+helpers from a <cite>noexcept</cite> function</p></li>
+<li><p>Issue 377: <cite>UseMultiMaterialNonLinearIntegrator = false</cite> is ignored</p></li>
+<li><p>Issue 375: <cite>solve(ctx, …)</cite> calls the deprecated overload of <cite>setup</cite>,
+which throws; <cite>setup</cite> executed several times per solve</p></li>
+<li><p>Issue 374: Residual lambda testing the Jacobian predicate: empty
+unknowns vector for the Faltus integrator</p></li>
+<li><p>Issue 373: Construction of a <cite>std::span&lt;const real, N&gt;</cite> without
+checking the data size</p></li>
+<li><p>Issue 370: Default size <cite>max()</cite> in the quadrature function views:
+<cite>getStoredEnergy</cite> and <cite>getDissipatedEnergy</cite> always fail</p></li>
+<li><p>Issue 368: Uniform external variables and properties: the size is
+compared to that of all the variables</p></li>
+<li><p>Issue 366: No check of the hypothesis or of the kinematics of a
+behaviour supplied to an integrator</p></li>
+<li><p>Issue 362: Out-of-line members of the public API not exported with the
+default visibility</p></li>
+<li><p>Issue 360: View returned on a destroyed storage in the function-based
+evaluators</p></li>
+<li><p>Issue 358: Uniform heat source: material identifiers resolved as
+boundaries</p></li>
+<li><p>Issue 356: <cite>copy&lt;N&gt;</cite> does not compile for N ≥ 5 and loses the first
+value</p></li>
+<li><p>Issue 354: <cite>PartialQuadratureFunctionsSet</cite>: the material duplicate
+check is dead</p></li>
+<li><p>Issue 352: <cite>computeMeasure</cite> and <cite>computeIntegral</cite> return 0 on all
+ranks other than 0</p></li>
+<li><p>Issue 350: Factory of finite strain integrators: null pointer
+dereference</p></li>
+<li><p>Issue 348: <cite>RotationMatrixEvaluator::check</cite> returns false on the
+success path</p></li>
+<li><p>Issue 346: Sub-stepping not allowed: the temporal sequence is silently
+abandoned</p></li>
+<li><p>Issue 344: <cite>Simulation</cite> calls the deprecated overload of <cite>setup</cite>,
+which throws, from a <cite>noexcept</cite> function</p></li>
+<li><p>Issue 341: PETSc path: the behaviour is only integrated if a material
+carries at least two integrators</p></li>
+<li><p>Issue 339: The quadrature space identifier is never incremented</p></li>
+<li><p>Issue 338: Any non-uniform external variable or material property
+makes <cite>setup</cite> fail</p></li>
+<li><p>Issue 336: Inverted <cite>if constexpr</cite> condition: the rotation of the
+thermodynamic forces writes to the null address</p></li>
+<li><p>Issue 335: Add linear solver information to the <cite>SimulationOutput</cite></p></li>
+<li><p>Issue 333: Fix Faltus correction</p></li>
+<li><p>Issue 331: Fix <cite>IterativeCouplingScheme</cite></p></li>
+<li><p>Issue 329: The number of time steps may become larger than the
+maximum number of time steps</p></li>
+<li><p>Issue 327: Fix spelling of <cite>TimeIncrementComputer</cite> in <cite>Simulation</cite></p></li>
+<li><p>Issue 325: Increase the robustness of the prediction of the next time
+step in <cite>Simulation</cite></p></li>
+<li><p>Issue 323: Fix outputs of the <cite>Simulation</cite> class</p></li>
+<li><p>Issue 321: Fix handling of parameter <cite>MaximalRelativeRemainder</cite> in
+<cite>Simulation</cite></p></li>
+<li><p>Issue 319: Fix <cite>OrthotropicBidimensionalMicromorphicDamageBehaviourIntegrator</cite></p></li>
+<li><p>Issue 317: Fix computation of the rotation matrix in
+<cite>FBarOrthotropicPlaneStrainBehaviourIntegrator</cite></p></li>
+<li><p>Issue 315: Fix computation of the heat source when predicting the
+solution</p></li>
+<li><p>Issue 313: Fix export of coordinates in <cite>PointsSetCurves</cite></p></li>
+<li><p>Issue 310: Fix <cite>assign_values</cite></p></li>
+<li><p>Issue 309: Fix <cite>computeStressInGlobalFrame</cite></p></li>
+<li><p>Issue 307: Fix <cite>checkIfBehaviourIntegratorsAreDefined</cite></p></li>
+<li><p>Issue 305: [heat-transfer] <cite>setup</cite> always fails in plane stress</p></li>
+<li><p>Issue 303: [heat-transfer] Fix temperature interpolation in
+<cite>TransientHeatTransferBehaviourIntegrator</cite></p></li>
+<li><p>Issue 301: Fix assembly when several behaviour integrators are defined</p></li>
+<li><p>Issue 300: Compilation bug with gcc 11.2.0</p></li>
+<li><p>Issue 296: Add a developer guideline in the developer’s guide</p></li>
+<li><p>Issue 294: Add an abstract class for nonlinear solvers</p></li>
+<li><p>Issue 293: Add <cite>ParametersValidator</cite> to ease parsing of parameters</p></li>
 <li><p>Issue 292: Remove deprecated usage of <cite>getMaterial</cite> in
 <cite>ParaviewExportIntegrationPointResultsAtNodesBase::getPartialQuadratureFunctionViews</cite>
 and <cite>ParaviewExportIntegrationPointResultsAtNodesBase::getResultDescription</cite></p></li>
 <li><p>Issue 290: Add support for partial quadratures spaces on boundaries</p></li>
-<li><p>Issue 288: ￼master doesnt build without MPI</p></li>
+<li><p>Issue 288: master doesn’t build without MPI</p></li>
 <li><p>Issue 286: updateGridFunction dilutes interface values when the
 functions do not cover all the materials of the mesh</p></li>
 <li><p>Issue 284: NonLinearModel does not export the initial state</p></li>
-<li><p>Issue 281:￼ Nodal export of integration point results uses the node
+<li><p>Issue 281: Nodal export of integration point results uses the node
 index as an integration point index</p></li>
 <li><p>Issue 279: ParaviewExportResults silently ignores unknown parameters</p></li>
 <li><p>Issue 277: NonLinearModel calls the deprecated solve and loses the
 caller’s context</p></li>
 <li><p>Issue 275: UniformHeatSourceBoundaryCondition: only the last
-integration point contributes to the residual ￼</p></li>
+integration point contributes to the residual</p></li>
 <li><p>Issue 273: Fix forgotten change while parallel execution bug in
-behaviour integration ￼</p></li>
+behaviour integration</p></li>
 <li><p>Issue 270: FirstIterationConvergenceCriterion never triggers coupling
 iterations + wrong post-processing time</p></li>
-<li><p>Issue 268: Parallel execution bug in behaviour integration</p></li>
+<li><p>Issue 268: Add additional convergence checks to the Newton solver</p></li>
+<li><p>Issue 266: Parallel execution bug in behaviour integration</p></li>
 <li><p>Issue 264: Installation from the doc fails on a fresh setup</p></li>
 <li><p>Issue 262: Refactor creation of submeshes and associated finite
 element spaces to handle it through MeshDiscretization and
-FiniteElementSpacesManager enhancement ￼</p></li>
+FiniteElementSpacesManager</p></li>
 <li><p>Issue 260: Refactor commented examples documentation</p></li>
 <li><p>Issue 257: Allow NewtonSolver to discard linear solver failures</p></li>
 <li><p>Issue 254: Missing parameter option for GMRESSolver</p></li>
 <li><p>Issue 253: Incomplete linear solver convergence checks in
 NonLinearEvolutionProblemImplementation.cxx and NewtonSolver.cxx</p></li>
+<li><p>Issue 250: Add <cite>Curve</cite> and <cite>LineCurve</cite> using <cite>gslib</cite></p></li>
 <li><p>Issue 248: Improve <cite>PartialQuadratureFunction</cite> interface</p></li>
+<li><p>Issue 246: Fix the definition of the data stride in one constructor
+of <cite>ImmutablePartialQuadratureFunctionView</cite></p></li>
 <li><p>Issue 245: Check the size of the unknown when defining bricks</p></li>
+<li><p>Issue 243: [cmake] Remove useless and buggy
+<cite>FindMFrontGenericInterface.cmake</cite></p></li>
 <li><p>Issue 240: Small bug in <cite>LinearSolverFactory.cxx</cite></p></li>
+<li><p>Issue 239: Use <cite>mfem::out</cite> as the default output stream in
+<cite>mgis::Context</cite>, disable logging in non <cite>MPI-root</cite> processes</p></li>
 <li><p>Issue 237: [cmake] Add a build-tests target</p></li>
-<li><p>Issue 218: [performance] synchronize success of the setup methods at a
-higher level to minimize collective communications enhancement</p></li>
-<li><p>Issue 213: ￼ Add a simple way to resolve dependencies (material
+<li><p>Issue 233: Enable <cite>FirstIterationConvergenceCriterion</cite> for multi-model
+simulations</p></li>
+<li><p>Issue 228: Improve the timer management by using <cite>Context</cite> instead of
+a global variable</p></li>
+<li><p>Issue 226: Enabling the use of an encapsulating model when designing
+point-wise models</p></li>
+<li><p>Issue 224: Add timers for multiphysics separation</p></li>
+<li><p>Issue 221: Compiling issue - TBB is now required</p></li>
+<li><p>Issue 217: [performance] synchronize success of the <cite>setup</cite> methods
+at a higher level to minimize collective communications</p></li>
+<li><p>Issue 215: [mechanics] Implement Faltus 2026 regularization</p></li>
+<li><p>Issue 214: [mechanics] Add F-Bar finite elements</p></li>
+<li><p>Issue 213:  Add a simple way to resolve dependencies (material
 properties, external state variables) of a <code class="code highlight c++ docutils literal highlight-c++"><span class="n">NonLinearEvolutionProblem</span></code>
 using the gradients, thermodynamic forces and internal state variables
 of another one.</p></li>
 <li><p>Issue 211: Add coupling schemes and models</p></li>
-<li><p>Issue 209: Introduce the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Simulation</span></code> class￼</p></li>
+<li><p>Issue 209: Introduce the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Simulation</span></code> class</p></li>
 <li><p>Issue 206: Line-search-like handling of behaviour integration failures</p></li>
+<li><p>Issue 203: Fix CI and OperaHPC tests</p></li>
 <li><p>Issue 200: automatically assign materials and boundaries’s names from
-mfem’s attributes ￼</p></li>
+mfem’s attributes</p></li>
 <li><p>Issue 198: Add the ability to define multiple behaviour integrators on
 the same material</p></li>
 <li><p>Issue 193: Add support for other types of search operators for
-computing a prediction of the solution at the end of the time step
-enhancement</p></li>
+computing a prediction of the solution at the end of the time step</p></li>
 <li><p>Issue 192: Take external forces into account when computing the
 prediction of the solution</p></li>
 <li><p>Issue 188: retrieve information about a quadrature space</p></li>
+<li><p>Issue 185: [post-processing] Strange result with
+<cite>ParaviewExportIntegrationPointResultsAtNodes</cite></p></li>
+<li><p>Issue 164: [post-processing] Add the ability to retrieve the value of
+a <cite>GridFunction</cite> at a given point</p></li>
+<li><p>Issue 155: Support for point-wise models</p></li>
 <li><p>Issue 149: work on the prediction of the solution</p></li>
 </ul>
 </section>

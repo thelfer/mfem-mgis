@@ -137,13 +137,13 @@ spack<span class="w"> </span>repo<span class="w"> </span>update<span class="w"> 
 </div>
 <p>The last command selects the <code class="docutils literal notranslate"><span class="pre">develop</span></code> branch of the Spack packages,
 because their releases do not provide <code class="docutils literal notranslate"><span class="pre">mfem-mgis</span></code> yet.</p>
-<p>The <code class="docutils literal notranslate"><span class="pre">&#64;master</span></code> version of <code class="docutils literal notranslate"><span class="pre">mfem-mgis</span></code>, its development version, is
-currently recommended, as it includes many fixes:</p>
-<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>spack<span class="w"> </span>install<span class="w"> </span>mfem-mgis@master
+<p>The last release (1.1.0) is installed by:</p>
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>spack<span class="w"> </span>install<span class="w"> </span>mfem-mgis@1.1.0
 </pre></div>
 </div>
-<p>The last release (1.0.4) is installed by:</p>
-<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>spack<span class="w"> </span>install<span class="w"> </span>mfem-mgis
+<p>The <code class="docutils literal notranslate"><span class="pre">&#64;master</span></code> version of <code class="docutils literal notranslate"><span class="pre">mfem-mgis</span></code>, its development version, is
+installed by:</p>
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>spack<span class="w"> </span>install<span class="w"> </span>mfem-mgis@master
 </pre></div>
 </div>
 <p>Spack needs a few system tools, such as <code class="docutils literal notranslate"><span class="pre">git</span></code>, <code class="docutils literal notranslate"><span class="pre">python3</span></code> and C, C++
@@ -161,15 +161,15 @@ with CMake.</p>
 <section id="versions">
 <h3><a class="toc-backref" href="#id3" role="doc-backlink">Versions</a><a class="headerlink" href="#versions" title="Link to this heading"></a></h3>
 <p>This documentation is generated from the <code class="docutils literal notranslate"><span class="pre">master</span></code> branch, so it
-describes the <code class="docutils literal notranslate"><span class="pre">&#64;master</span></code> version. Some of the features it describes are
-not available in the last release (1.0.4). They are marked as such.</p>
+describes the <code class="docutils literal notranslate"><span class="pre">&#64;master</span></code> version. Some of the features it describes may
+not be available in the last release (1.1.0).</p>
 </section>
 <section id="variants">
 <h3><a class="toc-backref" href="#id4" role="doc-backlink">Variants</a><a class="headerlink" href="#variants" title="Link to this heading"></a></h3>
 <p>The package has three variants:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">mpi</span></code> enables MPI parallelism. It is enabled by default. Only the
-<code class="docutils literal notranslate"><span class="pre">&#64;master</span></code> version can be built without MPI, with <code class="docutils literal notranslate"><span class="pre">~mpi</span></code>.</p></li>
+versions 1.1.0 and later can be built without MPI, with <code class="docutils literal notranslate"><span class="pre">~mpi</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">mumps</span></code> adds the <code class="docutils literal notranslate"><span class="pre">MUMPS</span></code> solver to <code class="docutils literal notranslate"><span class="pre">MFEM</span></code>. It is enabled by
 default when MPI is.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">int64</span></code> uses 64 bit integers in <code class="docutils literal notranslate"><span class="pre">hypre</span></code> and <code class="docutils literal notranslate"><span class="pre">metis</span></code>. It is
