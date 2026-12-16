@@ -1,8 +1,25 @@
 .. _mfem_mgis_release_notes_1_1:
 
-============================
-Release notes of Version 1.1
-============================
+==============================
+Release notes of Version 1.1.0
+==============================
+
+Version 1.1.0 has been released on December XX, 2026.
+It is meant to work with:
+
+- Tag `TFEL-5.2dev-MFEMMGIS-1.1.0` of the `TFEL`'s project,
+- Tag `MFrontGenericInterfaceSupport-3.2dev-MFEMMGIS-1.1.0` of the `MGIS`'s
+  project.
+
+It has been tested with |MFEM| 4.10.
+
+Documentation
+=============
+
+Doxygen documentation
+---------------------
+
+The `doxygen` documentation is available on `this page <https://thelfer.github.io/mfem-mgis-doxygen/index.html>`_.
 
 This version inherits from all the features introduced in:
 
@@ -26,7 +43,7 @@ Highlights
   for finite strain behaviours to handle nearly incompressible materials.
 - The regularization proposed by Faltus et al. in the context of the
   third medium contact has been implemented for plane strain, plane
-  stress and tridmensional hypotheses.
+  stress and tridimensional hypotheses.
 - `MGIS`'s contexts now handle gathering computation time information to
   create the performance table instead of the previously used
   `CatchTimeSection`.
@@ -37,6 +54,12 @@ Highlights
   see the known incompatibilities below.
 - The name of the materials and boundaries are automatically retrieved
   from |MFEM|'s mesh.
+- The :cxx:`Simulation` class handles the time stepping of a physical
+  system made of several models (nonlinear evolution problems,
+  point-wise models) coupled by a coupling scheme.
+- Partial quadrature spaces can be defined on boundaries and partial
+  quadrature functions can be exchanged between the whole mesh and the
+  submeshes of materials or boundaries.
 - The convergence criteria of the nonlinear solvers can now be chosen
   through the ``ConvergenceCriterion`` parameter of the solver. The
   element-wise convergence criterion, which relies on reference
@@ -46,8 +69,8 @@ Highlights
   mechanical behaviour integrators, see
   :cxx:`AbstractBehaviourIntegrator::canComputeReferenceElementaryResidualNorm`.
 
-Known incompatibilites
-======================
+Known incompatibilities
+=======================
 
 - In previous versions, the failure of Hypre's linear iterative solvers
   were discarded by `MFEM/MGIS`'s Newton solver due to the lack of
@@ -116,6 +139,20 @@ Known incompatibilites
   been removed. :cxx:`getMPIRankForDefaultCommunicator` and
   :cxx:`getMPISizeForDefaultCommunicator` shall be used instead (see
   Issue 474).
+- partial quadrature spaces are now handled by value: copies share the
+  same data and compare equal (see Issue 488). Constructors and
+  functions taking a :cxx:`std::shared_ptr<const PartialQuadratureSpace>`
+  now take a :cxx:`const PartialQuadratureSpace&`, the
+  :cxx:`buildQuadratureSpace` methods of the behaviour integrators
+  return a :cxx:`PartialQuadratureSpace` and
+  :cxx:`getPartialQuadratureSpacePointer` has been replaced by
+  :cxx:`getPartialQuadratureSpace`. Partial quadrature function views
+  can no longer be default constructed nor assigned.
+- :cxx:`AbstractNonLinearEvolutionProblem::getFiniteElementDiscretizationPointer`
+  has been removed and
+  :cxx:`AbstractNonLinearEvolutionProblem::getFiniteElementDiscretization`
+  now returns the finite element discretization by value (see Issue
+  490).
 
 New features
 ============
@@ -364,8 +401,32 @@ Evaluators of quantities at integration points
 Overview
 ^^^^^^^^
 
+An evaluator, deriving from :cxx:`AbstractQPEvaluator`, computes the
+values of a quantity at the integration points of a partial quadrature
+space, at a given time step stage. The following evaluators are
+available:
+
+- :cxx:`UniformConstantScalarQPEvaluator`: a uniform and constant value,
+- :cxx:`UniformScalarQPEvaluator`: a uniform value given by a function
+  of time,
+- :cxx:`StandardQPEvaluator`: values given by a function returning a
+  partial quadrature function or a view to an existing one,
+- the evaluators returned by :cxx:`makeGradientEvaluator`,
+  :cxx:`makeThermodynamicForceEvaluator` and
+  :cxx:`makeInternalStateVariableEvaluator`, which return the values of
+  a gradient, a thermodynamic force or an internal state variable of a
+  material.
+
 The :cxx:`setMaterialProperty` and :cxx:`setExternalStateVariable` methods of behaviour integrators
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The :cxx:`setMaterialProperty` and :cxx:`setExternalStateVariable`
+methods of behaviour integrators accept an evaluator. The evaluator is
+called at each time step to update the material property or the
+external state variable. The evaluator must be defined on a partial
+quadrature space equivalent to the one of the behaviour integrator, i.e.
+built on a finite element discretization sharing the same finite
+element spaces manager. Those calls are collective.
 
 
 Resolution of dependencies of a nonlinear evolution problem using another
@@ -385,11 +446,71 @@ finite element spaces manager of the other.
 The :cxx:`Simulation` class
 ---------------------------
 
+The :cxx:`Simulation` class computes the evolution of a physical system
+over several temporal sequences defined by the user. It manages the
+time steps within each temporal sequence, using:
+
+- a time increment computer, which computes the time increment of the
+  next time step,
+- a time step validator, which validates a time step after the
+  convergence of the coupling scheme of the physical system,
+- a convergence failure handler, which proposes a new time increment in
+  case of divergence, allowing sub-stepping.
+
+It also calls user-defined initialization tasks and the post-processings
+of the physical system. The numbers of iterations of the linear solvers
+are reported in the output of the simulation (see Issue 335).
+
+See :ref:`simulation_class_overview` for details.
+
 Physical system, coupling schemes and models
 --------------------------------------------
 
+A :cxx:`PhysicalSystem` gathers the information required to describe
+the evolution of a physical system over a time step: a set of models,
+deriving from :cxx:`AbstractModel`, and a coupling scheme, deriving from
+:cxx:`AbstractCouplingScheme`, which defines how the models are called.
+
+The following models are available:
+
+- :cxx:`NonLinearModel`, which wraps a nonlinear evolution problem,
+- :cxx:`PointWiseModel`, which integrates a model, e.g. a model
+  generated by |MFront|, at each integration point (see Issue 155).
+
+The following coupling schemes are available:
+
+- :cxx:`LoopCouplingScheme`, which calls all the coupling items a fixed
+  number of times,
+- :cxx:`IterativeCouplingScheme`, which calls all the coupling items
+  until all its convergence criteria are satisfied. The
+  :cxx:`FirstIterationConvergenceCriterion` checks that every coupling
+  item, including those of nested coupling schemes, converged at the
+  first iteration.
+
+When a unique model is given, a default coupling scheme which calls this
+model once per time step is used.
+
+Nonlinear solvers
+-----------------
+
+The nonlinear solvers now derive from :cxx:`AbstractNonLinearSolver`
+and are built by the :cxx:`NonLinearSolverFactory`. The nonlinear solver
+used by a nonlinear evolution problem can be selected through the
+``NonLinearSolver`` parameter (see Issue 294). The ``Newton`` solver is
+used by default.
+
 Line-search-like handling of behaviour integration failures
 -----------------------------------------------------------
+
+A behaviour integration may fail because the current estimate of the
+increment of the gradients is too large, which can happen during the
+equilibrium iterations. Such failures are reported by the
+:cxx:`ExitStatus::recoverableError` status.
+
+In this case, the Newton solver keeps the current direction of the
+correction but divides its amplitude by two, until the behaviour
+integration succeeds or the maximum number of iterations is reached
+(see Issue 206).
 
 Profiling Toolkit
 -----------------
@@ -471,6 +592,60 @@ Otherwise, each message is preceded by the rank of its process:
    - Error on rank 3: <error message>
 
 Messages with several lines are preceded by a ``# Error on rank r`` title.
+
+Curves post-processings
+-----------------------
+
+The :cxx:`PointsSetCurvesPostProcessing` post-processing exports the
+values of grid functions along sets of points, such as lines, defined
+in the mesh discretization through the ``Points`` and ``PointsSets``
+parameters. The values are interpolated using |MFEM|'s interface to the
+`gslib` library (see Issue 250). The points are only searched once
+(see Issue 454).
+
+Export of high-order results
+----------------------------
+
+The ``ParaviewExportResults`` and
+``ParaviewExportIntegrationPointResultsAtNodes`` post-processings accept
+the ``HighOrderOutput`` boolean parameter, to export the results using
+high-order elements (see Issue 507).
+
+Post-processings with several behaviour integrators per material
+----------------------------------------------------------------
+
+The resultant of the inner forces on a boundary, the mean thermodynamic
+forces and the stored and dissipated energies now sum the contributions
+of all the behaviour integrators defined on a material (see Issue 452).
+
+Ordering of the degrees of freedom
+----------------------------------
+
+The ``FiniteElementSpaceOrdering`` parameter allows ordering the degrees
+of freedom by vector dimension (``byVDIM``) instead of by nodes
+(``byNODES``, the default). The ``Elasticity`` strategy of the
+``HypreBoomerAMG`` preconditioner requires ``byVDIM`` (see Issue 471).
+
+Linear solvers
+--------------
+
+- The ``StrongThreshold`` parameter of the ``HypreBoomerAMG``
+  preconditioner has been added (see Issue 495). For elasticity
+  problems, a large value, such as 0.9, is often better.
+- The system options of the ``HypreBoomerAMG`` preconditioner are now
+  taken into account (see Issue 460).
+- The ``MUMPSSolver`` warns, on the main MPI process, when it is used
+  with more than one MPI process and ``OMP_NUM_THREADS`` greater than 1,
+  because this configuration may lead to an oversubscription of the
+  computational resources (see Issue 506).
+
+Validation of parameters
+------------------------
+
+The :cxx:`ParametersValidator` class eases the parsing and the
+validation of parameters (see Issue 293). Unknown parameters are now
+reported on the main entry points instead of being silently ignored
+(see Issue 380).
 
 Convergence criteria of the nonlinear solvers
 ---------------------------------------------
@@ -586,77 +761,270 @@ The criterion is enabled by passing the following parameters to
 
 See :ref:`mfem_mgis_nonlinear_algorithms` for details.
 
+Additional convergence criteria
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Some use cases require a deeper access to the state of the nonlinear
+solver than the residual, e.g. to manipulate the parameters of the
+problem until a target is achieved during the resolution. Additional
+convergence criteria, deriving from
+:cxx:`AbstractNonLinearSolverConvergenceCriterion`, can be registered
+on the nonlinear solver of a problem using
+:cxx:`AbstractNonLinearEvolutionProblem::addAdditionalConvergenceCriterion`
+(see Issue 268):
+
+.. code:: c++
+
+   problem.addAdditionalConvergenceCriterion(
+       ctx, std::make_shared<MyCriterion>()) |
+       or_die;
+
+They are checked in addition to the configured criteria: the nonlinear
+solver converges when all of them are satisfied. Besides the
+:cxx:`isSatisfied` method, called at each iteration, a criterion may
+override the :cxx:`prepareStep` and :cxx:`afterPrediction` hooks,
+called respectively before and after the prediction of the solution.
+Those criteria are not supported when the nonlinear solver is provided
+by `PETSc`.
+
 Issues fixed
 ============
 
 - Issue 512: Allow to set several convergence criteria to a non linear
   solver
+- Issue 511: Potential null-pointer dereference of `this->solver` in
+  `computePrediction` when PETSc is used
+- Issue 507: Exporting higher order results
+- Issue 506: Add a warning when using the MUMPS solver with more than
+  one MPI process and `OMP_NUM_THREADS` is greater than 1
 - Issue 505: Element-wise convergence criteria
+- Issue 503: Add correction to HypreILU fix
+- Issue 501: HypreILU preconditioner doesn't retain parameters
+- Issue 498: `LAST_ITERATE_OPERATOR` is identical to `ELASTIC`
+- Issue 495: Add `StrongThreshold` option to BoomerAMG preconditioner
+- Issue 494: Inconsistent iterative solver convergence checking in
+  `L2Projection.cxx`
 - Issue 491: Simulation: the message of a failed time step describes
   its first sub-step
+- Issue 490: Remove
+  `AbstractNonLinearEvolutionProblem::getFiniteElementDiscretizationPointer`
+- Issue 488: Handle partial quadrature spaces by value rather than using
+  shared pointers
+- Issue 486: Memoize the results of `areEquivalent` in the finite
+  element discretization
 - Issue 482: MPI functions on a MeshDiscretization and
   updateGridFunction with no function
+- Issue 478: Memoize the results of `getElementsMapping`
 - Issue 477: synchronize `Context` to merge error messages on MPI
   processes
 - Issue 476: Fix :cxx:`assign_values`
 - Issue 475: Error handling in :cxx:`updateGridFunction`
 - Issue 474: Add function :cxx:`isMPIRootProcess` and remove tests
   :cxx:`getMPIrank() == 0`
+- Issue 471: Allow ordering the degrees of freedom by vector dimension
+  (`byVDIM`)
+- Issue 469: Prediction: the reference residual norm includes the
+  essential dofs
+- Issue 467: Prediction: wrong imposed values with an iterative linear
+  solver
 - Issue 466: Refactor partial quadrature space to better support spaces
   on boundaries
+- Issue 463: `run()` called again: initialization tasks and initial
+  post-processings re-executed at each call
+- Issue 462: `Simulation` built on a problem implementation: `setup`
+  never called, loading never applied
+- Issue 460: BoomerAMG system options have no effect on mfem-mgis spaces
+- Issue 458: Missing checks on behaviours and projected functions
+- Issue 456: Coupling schemes: an element that fails on a single rank
+  makes that rank exit while the others call the following elements
+- Issue 454: The GSLIB interpolator searches the points again at each
+  call
+- Issue 452: Post-processings only consider the first behaviour
+  integrator of a material
+- Issue 450: Curve post-processings change the integration rules of the
+  computational mesh
+- Issue 445: Simulation aborts at the last time step when
+  `BalanceTimeIncrement` is false
+- Issue 444: A failed hypre Krylov solver makes the next hypre solver
+  abort
+- Issue 443: Periodic problem: the corner detection threshold depends on
+  the unit of the mesh
+- Issue 442: `computeStressInGlobalFrame` returns zeros for orthotropic
+  materials
+- Issue 440: In parallel, the resultant force on a boundary depends on
+  the partitioning
+- Issue 433: Fix crashes, undefined behaviour and inverted conditions
+- Issue 431: CI ignores doxygen warnings
 - Issue 429: ex1 and ex3 sources shall only live in mm
 - Issue 427: satoh, rve and mox examples are duplicates from mm-examples
+- Issue 424: Documentation of MM-examples is outdated
+- Issue 421: `initialize` does not initialize hypre
+- Issue 420: Follow-up of PR 417
+- Issue 418: `solve` does not report why it failed
+- Issue 416: ex2 is computed in small strain and its test checks
+  nothing
+- Issue 414: ex1 uses deprecated stuff
+- Issue 412: `mfem_mgis::abort` loses the pending output
+- Issue 409: ex1 never checks its results
+- Issue 407: Spack install guide is outdated
+- Issue 405: CI could be faster
 - Issue 404: Remove deprecated methods of `AbstractNonLinearEvolutionProblem`
+- Issue 401: Add `debug` build to CI
+- Issue 399: CI: use spack-packages develop and the mfem-mgis recipe
+- Issue 396: HypreBoomerAMG `Elasticity` strategy aborts with MFEM 4.10
+- Issue 395: Various fixes - I
+- Issue 393: Build without MPI fails
+- Issue 390: CI: remove unused steps
+- Issue 388: CI: bump spack to 1.2.2
+- Issue 385: CI: doxygen rebuilds all dependencies and outdated runs
+  are not cancelled
+- Issue 383: Some tests cannot fail
+- Issue 382: Various fixes
+- Issue 380: Unknown parameters silently ignored on the main entry
+  points
+- Issue 379: `addBehaviourIntegrator(ctx, ...)` calls two throwing
+  helpers from a `noexcept` function
+- Issue 377: `UseMultiMaterialNonLinearIntegrator = false` is ignored
+- Issue 375: `solve(ctx, ...)` calls the deprecated overload of `setup`,
+  which throws; `setup` executed several times per solve
+- Issue 374: Residual lambda testing the Jacobian predicate: empty
+  unknowns vector for the Faltus integrator
+- Issue 373: Construction of a `std::span<const real, N>` without
+  checking the data size
+- Issue 370: Default size `max()` in the quadrature function views:
+  `getStoredEnergy` and `getDissipatedEnergy` always fail
+- Issue 368: Uniform external variables and properties: the size is
+  compared to that of all the variables
+- Issue 366: No check of the hypothesis or of the kinematics of a
+  behaviour supplied to an integrator
+- Issue 362: Out-of-line members of the public API not exported with the
+  default visibility
+- Issue 360: View returned on a destroyed storage in the function-based
+  evaluators
+- Issue 358: Uniform heat source: material identifiers resolved as
+  boundaries
+- Issue 356: `copy<N>` does not compile for N ≥ 5 and loses the first
+  value
+- Issue 354: `PartialQuadratureFunctionsSet`: the material duplicate
+  check is dead
+- Issue 352: `computeMeasure` and `computeIntegral` return 0 on all
+  ranks other than 0
+- Issue 350: Factory of finite strain integrators: null pointer
+  dereference
+- Issue 348: `RotationMatrixEvaluator::check` returns false on the
+  success path
+- Issue 346: Sub-stepping not allowed: the temporal sequence is silently
+  abandoned
+- Issue 344: `Simulation` calls the deprecated overload of `setup`,
+  which throws, from a `noexcept` function
+- Issue 341: PETSc path: the behaviour is only integrated if a material
+  carries at least two integrators
+- Issue 339: The quadrature space identifier is never incremented
+- Issue 338: Any non-uniform external variable or material property
+  makes `setup` fail
+- Issue 336: Inverted `if constexpr` condition: the rotation of the
+  thermodynamic forces writes to the null address
+- Issue 335: Add linear solver information to the `SimulationOutput`
+- Issue 333: Fix Faltus correction
+- Issue 331: Fix `IterativeCouplingScheme`
+- Issue 329: The number of time steps may become larger than the
+  maximum number of time steps
+- Issue 327: Fix spelling of `TimeIncrementComputer` in `Simulation`
+- Issue 325: Increase the robustness of the prediction of the next time
+  step in `Simulation`
+- Issue 323: Fix outputs of the `Simulation` class
+- Issue 321: Fix handling of parameter `MaximalRelativeRemainder` in
+  `Simulation`
+- Issue 319: Fix `OrthotropicBidimensionalMicromorphicDamageBehaviourIntegrator`
+- Issue 317: Fix computation of the rotation matrix in
+  `FBarOrthotropicPlaneStrainBehaviourIntegrator`
+- Issue 315: Fix computation of the heat source when predicting the
+  solution
+- Issue 313: Fix export of coordinates in `PointsSetCurves`
+- Issue 310: Fix `assign_values`
+- Issue 309: Fix `computeStressInGlobalFrame`
+- Issue 307: Fix `checkIfBehaviourIntegratorsAreDefined`
+- Issue 305: [heat-transfer] `setup` always fails in plane stress
+- Issue 303: [heat-transfer] Fix temperature interpolation in
+  `TransientHeatTransferBehaviourIntegrator`
+- Issue 301: Fix assembly when several behaviour integrators are defined
+- Issue 300: Compilation bug with gcc 11.2.0
+- Issue 296: Add a developer guideline in the developer's guide
+- Issue 294: Add an abstract class for nonlinear solvers
+- Issue 293: Add `ParametersValidator` to ease parsing of parameters
 - Issue 292: Remove deprecated usage of `getMaterial` in
   `ParaviewExportIntegrationPointResultsAtNodesBase::getPartialQuadratureFunctionViews`
   and `ParaviewExportIntegrationPointResultsAtNodesBase::getResultDescription`
 - Issue 290: Add support for partial quadratures spaces on boundaries
-- Issue 288: ￼master doesnt build without MPI
+- Issue 288: master doesn't build without MPI
 - Issue 286: updateGridFunction dilutes interface values when the
   functions do not cover all the materials of the mesh
 - Issue 284: NonLinearModel does not export the initial state
-- Issue 281:￼ Nodal export of integration point results uses the node
+- Issue 281: Nodal export of integration point results uses the node
   index as an integration point index
 - Issue 279: ParaviewExportResults silently ignores unknown parameters
 - Issue 277: NonLinearModel calls the deprecated solve and loses the
   caller's context
 - Issue 275: UniformHeatSourceBoundaryCondition: only the last
-  integration point contributes to the residual ￼
+  integration point contributes to the residual
 - Issue 273: Fix forgotten change while parallel execution bug in
-  behaviour integration ￼
+  behaviour integration
 - Issue 270: FirstIterationConvergenceCriterion never triggers coupling
   iterations + wrong post-processing time
-- Issue 268: Parallel execution bug in behaviour integration
+- Issue 268: Add additional convergence checks to the Newton solver
+- Issue 266: Parallel execution bug in behaviour integration
 - Issue 264: Installation from the doc fails on a fresh setup
 - Issue 262: Refactor creation of submeshes and associated finite
   element spaces to handle it through MeshDiscretization and
-  FiniteElementSpacesManager enhancement ￼
+  FiniteElementSpacesManager
 - Issue 260: Refactor commented examples documentation
 - Issue 257: Allow NewtonSolver to discard linear solver failures
 - Issue 254: Missing parameter option for GMRESSolver
 - Issue 253: Incomplete linear solver convergence checks in
   NonLinearEvolutionProblemImplementation.cxx and NewtonSolver.cxx
+- Issue 250: Add `Curve` and `LineCurve` using `gslib`
 - Issue 248: Improve `PartialQuadratureFunction` interface
+- Issue 246: Fix the definition of the data stride in one constructor
+  of `ImmutablePartialQuadratureFunctionView`
 - Issue 245: Check the size of the unknown when defining bricks
+- Issue 243: [cmake] Remove useless and buggy
+  `FindMFrontGenericInterface.cmake`
 - Issue 240: Small bug in `LinearSolverFactory.cxx`
+- Issue 239: Use `mfem::out` as the default output stream in
+  `mgis::Context`, disable logging in non `MPI-root` processes
 - Issue 237: [cmake] Add a build-tests target
-- Issue 218: [performance] synchronize success of the setup methods at a
-  higher level to minimize collective communications enhancement
-- Issue 213: ￼ Add a simple way to resolve dependencies (material
+- Issue 233: Enable `FirstIterationConvergenceCriterion` for multi-model
+  simulations
+- Issue 228: Improve the timer management by using `Context` instead of
+  a global variable
+- Issue 226: Enabling the use of an encapsulating model when designing
+  point-wise models
+- Issue 224: Add timers for multiphysics separation
+- Issue 221: Compiling issue - TBB is now required
+- Issue 217: [performance] synchronize success of the `setup` methods
+  at a higher level to minimize collective communications
+- Issue 215: [mechanics] Implement Faltus 2026 regularization
+- Issue 214: [mechanics] Add F-Bar finite elements
+- Issue 213:  Add a simple way to resolve dependencies (material
   properties, external state variables) of a :cxx:`NonLinearEvolutionProblem`
   using the gradients, thermodynamic forces and internal state variables
   of another one.
 - Issue 211: Add coupling schemes and models
-- Issue 209: Introduce the :cxx:`Simulation` class￼
+- Issue 209: Introduce the :cxx:`Simulation` class
 - Issue 206: Line-search-like handling of behaviour integration failures
+- Issue 203: Fix CI and OperaHPC tests
 - Issue 200: automatically assign materials and boundaries's names from
-  |mfem|'s attributes ￼
+  |mfem|'s attributes
 - Issue 198: Add the ability to define multiple behaviour integrators on
   the same material
 - Issue 193: Add support for other types of search operators for
   computing a prediction of the solution at the end of the time step
-  enhancement
 - Issue 192: Take external forces into account when computing the
   prediction of the solution
 - Issue 188: retrieve information about a quadrature space
+- Issue 185: [post-processing] Strange result with
+  `ParaviewExportIntegrationPointResultsAtNodes`
+- Issue 164: [post-processing] Add the ability to retrieve the value of
+  a `GridFunction` at a given point
+- Issue 155: Support for point-wise models
 - Issue 149: work on the prediction of the solution
