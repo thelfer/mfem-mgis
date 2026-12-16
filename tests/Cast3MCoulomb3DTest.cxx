@@ -97,6 +97,10 @@ int main(int argc, char** argv) {
   // options treatment
   mfem_mgis::initialize(argc, argv);
   mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  // profiling of the solver sections, on demand
+  if (parameters.profile) {
+    ctx.enableProfiling(true);
+  }
   auto success = true;
   {
     // material: the linear elasticity of the Cast3M test case
@@ -126,10 +130,13 @@ int main(int argc, char** argv) {
       return u_x_final * std::min(std::max(t - 1.0, mfem_mgis::real{0.0}),
                                   mfem_mgis::real{1.0});
     };
-    // time loop: [0, 2] is covered by 32 steps, a refinement of the time
-    // steps of 0.25 of the Cast3M test case, which PASAPAS sub-iterates
+    // time loop: [0, 2] is covered by 32 steps by default, a refinement of the
+    // time steps of 0.25 of the Cast3M test case, which PASAPAS sub-iterates;
+    // the number of steps can be overridden through the command line
     constexpr const auto total_time = mfem_mgis::real{2.0};
-    constexpr const auto nbsteps = mfem_mgis::size_type{32};
+    const auto nbsteps = parameters.nbsteps > 0
+                             ? static_cast<mfem_mgis::size_type>(parameters.nbsteps)
+                             : mfem_mgis::size_type{32};
     // building the non linear problem
     auto problem =
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
@@ -210,6 +217,42 @@ int main(int argc, char** argv) {
     if (friction_method == "PrimalDualActiveSet") {
       coulomb.replaceOrInsert("TangentialStiffness", stiffness_val);
     }
+    // the fixed-point acceleration of the outer Uzawa iteration is selected
+    // through the command line for the augmented Lagrangian method, see
+    // issue #558
+    if (friction_method == "AugmentedLagrangian" &&
+        parameters.friction_acceleration != nullptr &&
+        *parameters.friction_acceleration != '\0') {
+      coulomb.replaceOrInsert(
+          "Acceleration", std::string{parameters.friction_acceleration});
+    }
+    // the Anderson parameters tune the UAnderson acceleration
+    if (parameters.friction_anderson_method_order > 0) {
+      coulomb.replaceOrInsert("AndersonMethodOrder",
+                              parameters.friction_anderson_method_order);
+    }
+    if (parameters.friction_anderson_alternance > 0) {
+      coulomb.replaceOrInsert("AndersonAlternance",
+                              parameters.friction_anderson_alternance);
+    }
+    // the outer Uzawa iteration convergence criterion
+    if (parameters.friction_uzawa_tolerance > 0.0) {
+      coulomb.replaceOrInsert("UzawaTolerance",
+                              parameters.friction_uzawa_tolerance);
+    }
+    // the tuning parameters of the selected acceleration algorithm
+    if (parameters.friction_acceleration_trigger > 0) {
+      coulomb.replaceOrInsert("AccelerationTrigger",
+                              parameters.friction_acceleration_trigger);
+    }
+    if (parameters.friction_acceleration_period > 0) {
+      coulomb.replaceOrInsert("AccelerationPeriod",
+                              parameters.friction_acceleration_period);
+    }
+    if (parameters.friction_acceleration_epsilon > 0.0) {
+      coulomb.replaceOrInsert("AccelerationEpsilon",
+                              parameters.friction_acceleration_epsilon);
+    }
     mfem_mgis::Parameters contact_parameters{
         {"Boundaries", mfem_mgis::list{1}},
         {"Strategy", "LagrangeMultipliers"},
@@ -237,9 +280,13 @@ int main(int argc, char** argv) {
     // coupled contact/friction fixed point by an outer Uzawa iteration and is
     // tolerance-sensitive, it requires a tight Newton tolerance; the other
     // resolution methods are fine at the loose tolerance of the standard tier
-    // (issue #556)
-    const auto rel_tol =
-        friction_method == "AugmentedLagrangian" ? 1e-10 : 1e-5;
+    // (issue #556). The convergence criterion can be overridden through the
+    // command line
+    const auto rel_tol = parameters.relative_tolerance > 0
+                             ? parameters.relative_tolerance
+                             : (friction_method == "AugmentedLagrangian"
+                                    ? mfem_mgis::real{1e-10}
+                                    : mfem_mgis::real{1e-5});
     problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
                                       {"RelativeTolerance", rel_tol},
                                       {"AbsoluteTolerance", 1e-14},

@@ -736,6 +736,10 @@ namespace mfem_mgis {
       auto stiffness_found = false;
       auto penalty_strategy_found = false;
       auto penalty_factor_found = false;
+      auto acceleration_found = false;
+      auto anderson_found = false;
+      auto acceleration_params_found = false;
+      auto uzawa_tolerance_found = false;
       for (const auto& [name, value] : model_parameters) {
         if (name == "TangentialMultiplier") {
           if (!is<std::string>(value)) {
@@ -826,13 +830,109 @@ namespace mfem_mgis {
           }
           this->penalty_factor = f;
           penalty_factor_found = true;
+        } else if (name == "Acceleration") {
+          if (!is<std::string>(value)) {
+            raise("the Acceleration parameter of the friction model '" +
+                  model + "' must be a string");
+          }
+          this->friction_acceleration =
+              get<std::string>(may_throw, model_parameters, "Acceleration");
+          // the valid acceleration algorithms: the factory returns a null
+          // pointer for any other value, i.e. no acceleration
+          static const std::vector<std::string> valid_accelerations{
+              "None",   "CrossSecant", "UAnderson",    "Steffensen",
+              "Secant", "AlternateSecant", "Alternate2Delta", "AlternateDelta2",
+              "CrossedDelta2", "Crossed2Delta", "IronsTuck", "Castem"};
+          if (std::find(valid_accelerations.begin(),
+                        valid_accelerations.end(),
+                        this->friction_acceleration) ==
+              valid_accelerations.end()) {
+            raise("invalid Acceleration parameter '" +
+                  this->friction_acceleration +
+                  "': expected 'None' or one of the acceleration algorithms");
+          }
+          acceleration_found = true;
+        } else if (name == "AndersonMethodOrder" ||
+                   name == "AndersonAlternance") {
+          // the Anderson method order (the number of stored iterates combined)
+          // and the alternance order (the mixing period) tune the UAnderson
+          // acceleration; they are positive integers, read leniently (int or
+          // double), and are only meaningful for the UAnderson acceleration,
+          // checked below
+          if (!is<real>(value)) {
+            raise("the " + name +
+                  " parameter of the friction model '" + model +
+                  "' must be an integer");
+          }
+          const auto n = get<real>(may_throw, model_parameters, name);
+          if (n < 1.0 || n != std::floor(n)) {
+            raise("the " + name +
+                  " parameter of the friction model '" + model +
+                  "' must be an integer greater than or equal to one");
+          }
+          anderson_found = true;
+        } else if (name == "AccelerationTrigger" ||
+                   name == "AccelerationPeriod") {
+          // the trigger and the period tune the acceleration algorithms
+          // applying them; they are positive integers, read leniently (int or
+          // double), the per-algorithm minimum being enforced by the
+          // algorithm itself, and are only meaningful when an acceleration
+          // algorithm is selected, checked below. The values are read by the
+          // selected algorithm from the model parameters
+          if (!is<real>(value)) {
+            raise("the " + name +
+                  " parameter of the friction model '" + model +
+                  "' must be an integer");
+          }
+          const auto n = get<real>(may_throw, model_parameters, name);
+          if (n < 1.0 || n != std::floor(n)) {
+            raise("the " + name +
+                  " parameter of the friction model '" + model +
+                  "' must be an integer greater than or equal to one");
+          }
+          acceleration_params_found = true;
+        } else if (name == "AccelerationEpsilon") {
+          // the scale of the underlying iteration tolerance entering the
+          // degeneracy guards of the extrapolation formulas; it is a strictly
+          // positive real, read by the selected algorithm from the model
+          // parameters, and is only meaningful when an acceleration algorithm
+          // is selected, checked below
+          if (!is<real>(value)) {
+            raise("the AccelerationEpsilon parameter of the friction model '" +
+                  model + "' must be a real");
+          }
+          const auto e =
+              get<real>(may_throw, model_parameters, "AccelerationEpsilon");
+          if (e <= 0.0) {
+            raise(
+                "the AccelerationEpsilon parameter must be strictly positive");
+          }
+          acceleration_params_found = true;
+        } else if (name == "UzawaTolerance") {
+          // the relative tolerance on the motion of the lagged reaction of the
+          // outer Uzawa iteration of the AugmentedLagrangian method; it is a
+          // strictly positive real and is only meaningful for that method,
+          // checked below
+          if (!is<real>(value)) {
+            raise("the UzawaTolerance parameter of the friction model '" +
+                  model + "' must be a real");
+          }
+          const auto t =
+              get<real>(may_throw, model_parameters, "UzawaTolerance");
+          if (t <= 0.0) {
+            raise("the UzawaTolerance parameter must be strictly positive");
+          }
+          this->uzawa_tolerance = t;
+          uzawa_tolerance_found = true;
         } else {
           raise("unknown parameter '" + name + "' of the friction model '" +
                 model +
                 "': expected 'Method', 'FrictionCoefficient', "
                 "'TangentialMultiplier', 'Regularization', "
-                "'TangentialStiffness', 'PenaltyStrategy' and/or "
-                "'PenaltyFactor'");
+                "'TangentialStiffness', 'PenaltyStrategy', 'PenaltyFactor', "
+                "'Acceleration', 'AndersonMethodOrder', 'AndersonAlternance', "
+                "'AccelerationTrigger', 'AccelerationPeriod', "
+                "'AccelerationEpsilon' and/or 'UzawaTolerance'");
         }
       }
       if (!coefficient_found) {
@@ -892,8 +992,56 @@ namespace mfem_mgis {
             "the PenaltyFactor parameter requires the PenaltyStrategy "
             "parameter to be FixedFactor");
       }
+      // the Acceleration parameter is specific to the AugmentedLagrangian
+      // friction resolution method: it accelerates the outer Uzawa iteration
+      // resolving the lagged reaction, which the other methods do not run
+      if (method != "AugmentedLagrangian" &&
+          acceleration_found && this->friction_acceleration != "None") {
+        raise(
+            "the Acceleration parameter of the friction model is only "
+            "meaningful for the AugmentedLagrangian friction resolution "
+            "method");
+      }
+      // the Anderson parameters tune the UAnderson acceleration: they are
+      // only meaningful when it is selected
+      if (anderson_found &&
+          !(method == "AugmentedLagrangian" &&
+            this->friction_acceleration == "UAnderson")) {
+        raise(
+            "the AndersonMethodOrder and AndersonAlternance parameters of the "
+            "friction model are only meaningful for the UAnderson acceleration "
+            "of the AugmentedLagrangian friction resolution method");
+      }
+      // the trigger, the period and the degeneracy scale tune the acceleration
+      // algorithms: they are only meaningful when an acceleration is selected
+      if (acceleration_params_found &&
+          !(method == "AugmentedLagrangian" &&
+            this->friction_acceleration != "None")) {
+        raise(
+            "the AccelerationTrigger, AccelerationPeriod and "
+            "AccelerationEpsilon parameters of the friction model are only "
+            "meaningful for the acceleration algorithms of the "
+            "AugmentedLagrangian friction resolution method");
+      }
+      // the UzawaTolerance parameter sets the convergence criterion of the
+      // outer Uzawa iteration of the AugmentedLagrangian method: it is only
+      // meaningful for that method
+      if (method != "AugmentedLagrangian" && uzawa_tolerance_found) {
+        raise(
+            "the UzawaTolerance parameter of the friction model is only "
+            "meaningful for the AugmentedLagrangian friction resolution "
+            "method");
+      }
       this->friction_model = model;
       this->friction_method = method;
+      // the fixed-point acceleration algorithm is created when an acceleration
+      // is selected for the AugmentedLagrangian method; it reads its own
+      // parameters from the friction model dictionary
+      if (method == "AugmentedLagrangian" &&
+          this->friction_acceleration != "None") {
+        this->acceleration = make_acceleration_algorithm(
+            this->friction_acceleration, model_parameters);
+      }
     }
   }  // end of
      // RigidBodyUnilateralContact::RigidBodyUnilateralContact
@@ -2193,12 +2341,24 @@ namespace mfem_mgis {
         const auto mu = this->friction_coefficient;
         // relative tolerance on the variation of the multipliers: the
         // active-set loop iterates while the multipliers move, so that the
-        // Uzawa iteration converges to a fixed point
-        constexpr const auto multiplier_tolerance = real{1e-9};
+        // Uzawa iteration converges to a fixed point; it is the UzawaTolerance
+        // parameter of the friction model, 1e-9 by default
+        const auto multiplier_tolerance = this->uzawa_tolerance;
         // initial fraction of the contact stiffness estimates: a small fraction
         // is stable (the iteration contracts) and the first compliance sample
         // sets the parameter to the inverse of the sampled compliance
         constexpr const auto initial_penalty_fraction = real{0.01};
+        // the outer update counter drives the acceleration trigger and is
+        // reset at the beginning of the time step
+        ++this->al_outer_iteration;
+        const auto al_dim = this->mesh_dimension;
+        const auto al_psz =
+            static_cast<int>(this->active_rows.size()) * al_dim;
+        // the lagged reaction and the return-mapped reaction, flattened over
+        // the candidate rows: the fixed-point acceleration operates on the
+        // whole reaction state
+        mfem::Vector al_lambda(al_psz);
+        mfem::Vector al_lambda_new(al_psz);
         // the row values h n . u, for the penetration of each candidate row
         this->gap_work.SetSize(this->candidate_matrix->Height());
         this->candidate_matrix->Mult(u, this->gap_work);
@@ -2348,13 +2508,49 @@ namespace mfem_mgis {
             moved = true;
           }
           // the previous state of the row: the multipliers used by this update
-          // and the state sampled by the next update
+          // and the state sampled by the next update. The return-mapped
+          // reaction is stored in the flattened state: the write-back of the
+          // lagged reaction is deferred until the acceleration has been run on
+          // the whole reaction state
           for (int d = 0; d != dim; ++d) {
             this->row_al_previous_reactions[r][d] = lam[d];
             this->row_al_previous_slips[r][d] = du_t[d];
+            al_lambda_new[static_cast<std::size_t>(r) * dim + d] = lam_new[d];
           }
           this->row_al_previous_penetration[r] = pen;
-          lam = lam_new;
+        }
+        // the lagged reaction of the next internal solve: the accelerated
+        // reaction when an acceleration is selected and the iteration still
+        // moves, the return-mapped reaction otherwise. The return-mapped
+        // reaction lies within the Coulomb cone by construction, while the
+        // accelerated reaction is an affine combination and may lie outside
+        // it: it is a pure iteration device, projected back by the return
+        // mapping of the next update. When the iteration has settled, the
+        // return-mapped reaction is stored, so that the reaction read by the
+        // user lies within the cone
+        if (this->acceleration && moved) {
+          for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
+            for (int d = 0; d != al_dim; ++d) {
+              const auto idx = static_cast<std::size_t>(r) * al_dim + d;
+              al_lambda[idx] = this->row_al_reactions[r][d];
+            }
+          }
+          mfem::Vector al_lambda_acc(al_psz);
+          this->acceleration->execute(al_lambda, al_lambda_new, al_lambda_acc,
+                                      this->al_outer_iteration);
+          for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
+            for (int d = 0; d != al_dim; ++d) {
+              const auto idx = static_cast<std::size_t>(r) * al_dim + d;
+              this->row_al_reactions[r][d] = al_lambda_acc[idx];
+            }
+          }
+        } else {
+          for (std::size_t r = 0; r != this->active_rows.size(); ++r) {
+            for (int d = 0; d != al_dim; ++d) {
+              const auto idx = static_cast<std::size_t>(r) * al_dim + d;
+              this->row_al_reactions[r][d] = al_lambda_new[idx];
+            }
+          }
         }
         // the exposed constraint data is never rebuilt: the method exposes no
         // row, see rebuildExposedData
@@ -2951,6 +3147,14 @@ namespace mfem_mgis {
       // run at most once per node per time step
       std::fill(this->row_restick_probed.begin(),
                 this->row_restick_probed.end(), 0);
+      // the outer iteration counter and the fixed-point acceleration history
+      // are reset at the beginning of the time step: the outer iteration of
+      // the AugmentedLagrangian method is restarted from the warm started
+      // reaction
+      this->al_outer_iteration = 0;
+      if (this->acceleration) {
+        this->acceleration->reset();
+      }
       return true;
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);

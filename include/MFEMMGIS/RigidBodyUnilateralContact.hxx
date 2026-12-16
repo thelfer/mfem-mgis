@@ -10,12 +10,14 @@
 
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 #include <mfem/linalg/sparsemat.hpp>
 #include <mfem/linalg/vector.hpp>
 #include <mfem/general/array.hpp>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/ContactConstraintBase.hxx"
+#include "MFEMMGIS/NonLinearSolvers/AccelerationAlgorithms/AccelerationAlgorithm.hxx"
 
 namespace mfem_mgis {
 
@@ -429,6 +431,29 @@ ote the tangential rows locking the tangential displacement of the
       return penalty_factor;
     }
     /*!
+     * \brief get the fixed-point acceleration of the outer iteration of the
+     * AugmentedLagrangian friction resolution method
+     * \return the acceleration selected by the Acceleration parameter of the
+     * Coulomb friction model, `UAnderson` by default: `UAnderson` and
+     * `CrossSecant` extrapolate the sequence of lagged reactions toward the
+     * fixed point of the outer Uzawa iteration, `None` disables it
+     * \see getFrictionMethod
+     */
+    [[nodiscard]] const std::string& getAcceleration() const noexcept {
+      return friction_acceleration;
+    }
+    /*!
+     * \brief get the relative tolerance on the motion of the lagged reaction
+     * of the outer Uzawa iteration of the AugmentedLagrangian friction
+     * resolution method
+     * \return the tolerance selected by the UzawaTolerance parameter of the
+     * Coulomb friction model, 1e-9 by default
+     * \see getFrictionMethod
+     */
+    [[nodiscard]] real getUzawaTolerance() const noexcept {
+      return uzawa_tolerance;
+    }
+    /*!
      * \brief returns true if the slipping nodes prescribe the multipliers of
      * their tangential rows
      * \return false by default; true for the `FixedMultiplier` friction
@@ -809,6 +834,32 @@ ote the tangential rows locking the tangential displacement of the
     //! factor times the element stiffness estimates of the contact rows. It is
     //! required when the PenaltyStrategy is `FixedFactor`
     real penalty_factor = 0.0;
+    //! \brief fixed-point acceleration of the outer iteration of the
+    //! AugmentedLagrangian friction resolution method, selected by the
+    //! Acceleration parameter of the Coulomb friction model, `UAnderson` by
+    //! default: the outer Uzawa iteration on the lagged reaction converges
+    //! geometrically and slowly at the marginal friction front; `UAnderson`
+    //! (the default) and `CrossSecant` extrapolate the sequence of lagged
+    //! reactions toward its fixed point, cutting the number of external
+    //! solves, and `None` disables the acceleration. Only meaningful for the
+    //! `AugmentedLagrangian` friction resolution method
+    std::string friction_acceleration = "UAnderson";
+    //! \brief the fixed-point acceleration algorithm selected by the
+    //! Acceleration parameter, null when no acceleration is selected
+    std::unique_ptr<AccelerationAlgorithm> acceleration;
+    //! \brief one-based index of the current outer update of the friction
+    //! state within the time step: it drives the acceleration trigger and is
+    //! reset at the beginning of each time step
+    size_type al_outer_iteration = 0;
+    //! \brief relative tolerance on the motion of the lagged reaction of the
+    //! outer Uzawa iteration of the AugmentedLagrangian friction resolution
+    //! method, selected by the UzawaTolerance parameter of the Coulomb friction
+    //! model, 1e-9 by default: the active-set loop iterates while the lagged
+    //! reaction moves by more than this fraction of its magnitude, so that the
+    //! Uzawa iteration converges to the fixed point where the gap is exactly
+    //! closed and the reaction is stationary. Only meaningful for the
+    //! `AugmentedLagrangian` friction resolution method
+    real uzawa_tolerance = 1e-9;
   };  // end of struct RigidBodyUnilateralContact
 
 }  // end of namespace mfem_mgis

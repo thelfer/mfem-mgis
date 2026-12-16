@@ -57,6 +57,39 @@ namespace mfem_mgis::unit_tests {
     //! PrimalDualActiveSet method; a non-positive value lets the test use its
     //! own default
     real friction_tangential_stiffness = 0.0;
+    //! \brief fixed-point acceleration of the outer iteration of the
+    //! AugmentedLagrangian method; an empty string lets the test use its own
+    //! default (no acceleration)
+    const char* friction_acceleration = "";
+    //! \brief Anderson method order (number of stored iterates combined) of the
+    //! UAnderson acceleration; a non positive value lets the test use its own
+    //! default
+    int friction_anderson_method_order = 0;
+    //! \brief Anderson alternance order (mixing period) of the UAnderson
+    //! acceleration; a non positive value lets the test use its own default
+    int friction_anderson_alternance = 0;
+    //! \brief relative tolerance on the motion of the lagged reaction of the
+    //! outer Uzawa iteration of the AugmentedLagrangian method; a non positive
+    //! value lets the test use its own default (1e-9)
+    real friction_uzawa_tolerance = 0.0;
+    //! \brief acceleration trigger of the selected acceleration algorithm; a
+    //! non positive value lets the algorithm use its own default
+    int friction_acceleration_trigger = 0;
+    //! \brief acceleration period of the selected acceleration algorithm; a
+    //! non positive value lets the algorithm use its own default
+    int friction_acceleration_period = 0;
+    //! \brief acceleration degeneracy scale of the selected acceleration
+    //! algorithm; a non positive value lets the algorithm use its own default
+    real friction_acceleration_epsilon = 0.0;
+    //! \brief number of time steps; a non positive value lets the test use its
+    //! own default
+    int nbsteps = 0;
+    //! \brief relative tolerance on the L2 norm of the residual, i.e. the
+    //! convergence criterion of the non linear solver; a non positive value
+    //! lets the test use its own default
+    real relative_tolerance = 0.0;
+    //! \brief enable the profiling of the solver sections
+    bool profile = false;
   };  // end of struct TestParameters
 
   //! \brief results of a uniaxial test
@@ -130,6 +163,43 @@ namespace mfem_mgis::unit_tests {
                    "--friction-tangential-stiffness",
                    "tangential stiffness of the elastic tangential interface "
                    "of the PrimalDualActiveSet method.");
+    args.AddOption(&params.friction_acceleration, "",
+                   "--friction-acceleration",
+                   "fixed-point acceleration of the outer iteration of the "
+                   "AugmentedLagrangian method: None, CrossSecant or "
+                   "UAnderson.");
+    args.AddOption(&params.friction_anderson_method_order, "",
+                   "--friction-anderson-method-order",
+                   "Anderson method order (number of stored iterates combined) "
+                   "of the UAnderson acceleration.");
+    args.AddOption(&params.friction_anderson_alternance, "",
+                   "--friction-anderson-alternance",
+                   "Anderson alternance order (mixing period) of the UAnderson "
+                   "acceleration.");
+    args.AddOption(&params.friction_uzawa_tolerance, "",
+                   "--friction-uzawa-tolerance",
+                   "relative tolerance on the motion of the lagged reaction of "
+                   "the outer Uzawa iteration of the AugmentedLagrangian "
+                   "method.");
+    args.AddOption(&params.friction_acceleration_trigger, "",
+                   "--friction-acceleration-trigger",
+                   "acceleration trigger of the selected acceleration "
+                   "algorithm.");
+    args.AddOption(&params.friction_acceleration_period, "",
+                   "--friction-acceleration-period",
+                   "acceleration period of the selected acceleration "
+                   "algorithm.");
+    args.AddOption(&params.friction_acceleration_epsilon, "",
+                   "--friction-acceleration-epsilon",
+                   "acceleration degeneracy scale of the selected acceleration "
+                   "algorithm.");
+    args.AddOption(&params.nbsteps, "", "--nbsteps",
+                   "number of time steps.");
+    args.AddOption(&params.relative_tolerance, "", "--relative-tolerance",
+                   "relative tolerance on the L2 norm of the residual, i.e. the "
+                   "convergence criterion of the non linear solver.");
+    args.AddOption(&params.profile, "", "--profile", "", "--no-profile",
+                   "enable/disable the profiling of the solver sections.");
     args.Parse();
     if (args.Help()) {
       args.PrintUsage(mfem_mgis::getOutputStream());
@@ -215,7 +285,11 @@ namespace mfem_mgis::unit_tests {
 #endif
 #ifdef MFEM_USE_MUMPS
     } else if (parallel && parameters.linearsolver == 3) {
-      return f.generate(ctx, "MUMPSSolver", fespace, {{"Symmetric", true}});
+      // the friction tangent of the AugmentedLagrangian method is unsymmetric
+      // in the slip regime (non associative friction), and the symmetric mode
+      // of MUMPS would discard the upper triangular part of the operator: the
+      // unsymmetric mode is used for all the test cases
+      return f.generate(ctx, "MUMPSSolver", fespace, {{"Symmetric", false}});
 #endif
     } else if (parallel && parameters.linearsolver == 2) {
       return f.generate(ctx, "HypreFGMRES", fespace,

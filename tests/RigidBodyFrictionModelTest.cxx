@@ -80,7 +80,8 @@ int main(int argc, char** argv) {
                        std::string{},
                    mfem_mgis::real expected_tangential_stiffness = 0.0,
                    const std::string& expected_penalty_strategy = std::string{},
-                   mfem_mgis::real expected_penalty_factor = 0.0) {
+                   mfem_mgis::real expected_penalty_factor = 0.0,
+                   const std::string& expected_acceleration = std::string{}) {
     auto contact =
         mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(ctx, fed,
                                                                       params);
@@ -141,6 +142,13 @@ int main(int argc, char** argv) {
       mfem_mgis::getErrorStream()
           << "invalid penalty factor: got " << contact->getPenaltyFactor()
           << ", expected " << expected_penalty_factor << "\n";
+      success = false;
+    }
+    if (!expected_acceleration.empty() &&
+        contact->getAcceleration() != expected_acceleration) {
+      mfem_mgis::getErrorStream()
+          << "invalid acceleration: got '" << contact->getAcceleration()
+          << "', expected '" << expected_acceleration << "'\n";
       success = false;
     }
   };
@@ -251,13 +259,15 @@ int main(int argc, char** argv) {
   // the AugmentedLagrangian method resolves the contact and the friction by
   // the Uzawa iteration of the augmented Lagrangian method: the normal and
   // tangential contact stiffnesses of the iteration are estimated from the
-  // jacobian of the problem, hence no additional parameter is required
+  // jacobian of the problem, hence no additional parameter is required, and
+  // the outer iteration is accelerated by default with the UAnderson method
   check({{"Boundaries", mfem_mgis::list{4}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb", mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
                                           {"FrictionCoefficient", 0.7}}}}}},
-        true, "Coulomb", 0.7, "AugmentedLagrangian");
+        true, "Coulomb", 0.7, "AugmentedLagrangian", std::string{}, 0.0,
+        std::string{}, 0.0, "UAnderson");
   // the PenaltyStrategy parameter selects the contact penalty scheme of the
   // AugmentedLagrangian method: Adaptive (the default) samples the penalty
   // from the contact compliance, FixedFactor fixes it at the PenaltyFactor
@@ -328,6 +338,241 @@ int main(int argc, char** argv) {
               {"Coulomb", mfem_mgis::dict{{"Method", "FrictionForce"},
                                           {"FrictionCoefficient", 0.7},
                                           {"PenaltyStrategy", "Adaptive"}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  // the Acceleration parameter selects the fixed-point acceleration of the
+  // outer Uzawa iteration of the AugmentedLagrangian method: CrossSecant and
+  // UAnderson extrapolate the sequence of lagged reactions toward its fixed
+  // point
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"Acceleration", "CrossSecant"}}}}}},
+        true, "Coulomb", 0.7, "AugmentedLagrangian", std::string{}, 0.0,
+        std::string{}, 0.0, "CrossSecant");
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"Acceleration", "UAnderson"}}}}}},
+        true, "Coulomb", 0.7, "AugmentedLagrangian", std::string{}, 0.0,
+        std::string{}, 0.0, "UAnderson");
+  // an invalid acceleration is rejected
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"Acceleration", "Bogus"}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  // the acceleration is rejected for the other friction resolution methods
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "FrictionForce"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"Acceleration", "CrossSecant"}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  // the AndersonMethodOrder and AndersonAlternance parameters tune the
+  // UAnderson acceleration: the method order is the number of stored iterates
+  // combined and the alternance order is the mixing period. They are accepted
+  // with the UAnderson acceleration, read leniently (integer or real)
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"Acceleration", "UAnderson"},
+                               {"AndersonMethodOrder", 3},
+                               {"AndersonAlternance", 2}}}}}},
+        true, "Coulomb", 0.7, "AugmentedLagrangian", std::string{}, 0.0,
+        std::string{}, 0.0, "UAnderson");
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"Acceleration", "UAnderson"},
+                               {"AndersonMethodOrder", 3.0},
+                               {"AndersonAlternance", 2.0}}}}}},
+        true, "Coulomb", 0.7, "AugmentedLagrangian", std::string{}, 0.0,
+        std::string{}, 0.0, "UAnderson");
+  // the Anderson parameters are rejected when the acceleration is not
+  // UAnderson, or when they are not integers greater than or equal to one
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"Acceleration", "CrossSecant"},
+                               {"AndersonMethodOrder", 3}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"Acceleration", "None"},
+                               {"AndersonMethodOrder", 3}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"Acceleration", "UAnderson"},
+                               {"AndersonMethodOrder", 0}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"Acceleration", "UAnderson"},
+                               {"AndersonAlternance", -1}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"Acceleration", "UAnderson"},
+                               {"AndersonMethodOrder", "x"}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  // the acceleration algorithms of the factory are accepted by the
+  // Acceleration parameter, and an unknown algorithm is rejected
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"Acceleration", "Steffensen"}}}}}},
+        true, "Coulomb", 0.7, "AugmentedLagrangian");
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"Acceleration", "Castem"}}}}}},
+        true, "Coulomb", 0.7, "AugmentedLagrangian");
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"Acceleration", "Foo"}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  // the AccelerationTrigger, AccelerationPeriod and AccelerationEpsilon
+  // parameters tune the acceleration algorithms: they are accepted when an
+  // acceleration is selected and rejected otherwise
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"Acceleration", "Steffensen"},
+                               {"AccelerationTrigger", 4}}}}}},
+        true, "Coulomb", 0.7, "AugmentedLagrangian");
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"Acceleration", "Castem"},
+                               {"AccelerationPeriod", 3}}}}}},
+        true, "Coulomb", 0.7, "AugmentedLagrangian");
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"Acceleration", "CrossSecant"},
+                               {"AccelerationEpsilon", 1e-6}}}}}},
+        true, "Coulomb", 0.7, "AugmentedLagrangian");
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"Acceleration", "None"},
+                               {"AccelerationTrigger", 4}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "FrictionForce"},
+                               {"FrictionCoefficient", 0.7},
+                               {"AccelerationTrigger", 4}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"Acceleration", "Steffensen"},
+                               {"AccelerationTrigger", 0}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"Acceleration", "Steffensen"},
+                               {"AccelerationEpsilon", -1.0}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  // the UzawaTolerance parameter sets the convergence criterion of the outer
+  // Uzawa iteration of the AugmentedLagrangian method: it is a strictly
+  // positive real, accepted with the method and rejected for the others
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"UzawaTolerance", 1e-8}}}}}},
+        true, "Coulomb", 0.7, "AugmentedLagrangian");
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "FrictionForce"},
+                               {"FrictionCoefficient", 0.7},
+                               {"UzawaTolerance", 1e-8}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"UzawaTolerance", 0.0}}}}}},
+        false, std::string{}, 0.0, std::string{});
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                               {"FrictionCoefficient", 0.7},
+                               {"UzawaTolerance", "x"}}}}}},
         false, std::string{}, 0.0, std::string{});
   // the invalid forms
   check({{"Boundaries", mfem_mgis::list{4}},
