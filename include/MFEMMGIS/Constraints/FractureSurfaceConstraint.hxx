@@ -1,12 +1,12 @@
 /*!
- * \file   include/MFEMMGIS/FractureSurfaceConstraint.hxx
+ * \file   include/MFEMMGIS/Constraints/FractureSurfaceConstraint.hxx
  * \brief  This file declares the `FractureSurfaceConstraint` class
  * \author Thomas Helfer
  * \date   11/12/2026
  */
 
-#ifndef LIB_MFEM_MGIS_FRACTURESURFACECONSTRAINT_HXX
-#define LIB_MFEM_MGIS_FRACTURESURFACECONSTRAINT_HXX
+#ifndef LIB_MFEM_MGIS_CONSTRAINTS_FRACTURESURFACECONSTRAINT_HXX
+#define LIB_MFEM_MGIS_CONSTRAINTS_FRACTURESURFACECONSTRAINT_HXX
 
 #include <functional>
 #include <memory>
@@ -15,7 +15,7 @@
 #include <mfem/linalg/vector.hpp>
 #include <mfem/general/array.hpp>
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/ConstraintBase.hxx"
+#include "MFEMMGIS/Constraints/ConstraintBase.hxx"
 
 namespace mfem_mgis {
 
@@ -199,4 +199,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_FRACTURESURFACECONSTRAINT_HXX */
+#endif /* LIB_MFEM_MGIS_CONSTRAINTS_FRACTURESURFACECONSTRAINT_HXX */

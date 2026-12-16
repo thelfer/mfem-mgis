@@ -28,7 +28,7 @@
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
-#include "MFEMMGIS/FractureSurfaceConstraint.hxx"
+#include "MFEMMGIS/Constraints/FractureSurfaceConstraint.hxx"
 
 namespace mfem_mgis {
 
