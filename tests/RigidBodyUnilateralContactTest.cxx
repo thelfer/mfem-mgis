@@ -35,7 +35,7 @@
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
-#include "MFEMMGIS/RigidBodyUnilateralContact.hxx"
+#include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "UnitTestingUtilities.hxx"
 

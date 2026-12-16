@@ -26,7 +26,7 @@
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
-#include "MFEMMGIS/RigidBodyUnilateralContact.hxx"
+#include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 
 namespace mfem_mgis {
 

@@ -1,12 +1,12 @@
 /*!
- * \file   include/MFEMMGIS/RigidBodyUnilateralContact.hxx
+ * \file   include/MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx
  * \brief  This file declares the `RigidBodyUnilateralContact` class
  * \author Thomas Helfer
  * \date   11/12/2026
  */
 
-#ifndef LIB_MFEM_MGIS_RIGIDBODYUNILATERALCONTACT_HXX
-#define LIB_MFEM_MGIS_RIGIDBODYUNILATERALCONTACT_HXX
+#ifndef LIB_MFEM_MGIS_CONSTRAINTS_RIGIDBODYUNILATERALCONTACT_HXX
+#define LIB_MFEM_MGIS_CONSTRAINTS_RIGIDBODYUNILATERALCONTACT_HXX
 
 #include <functional>
 #include <memory>
@@ -15,7 +15,7 @@
 #include <mfem/linalg/vector.hpp>
 #include <mfem/general/array.hpp>
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/ConstraintBase.hxx"
+#include "MFEMMGIS/Constraints/ConstraintBase.hxx"
 
 namespace mfem_mgis {
 
@@ -225,4 +225,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_RIGIDBODYUNILATERALCONTACT_HXX */
+#endif /* LIB_MFEM_MGIS_CONSTRAINTS_RIGIDBODYUNILATERALCONTACT_HXX */
