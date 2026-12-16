@@ -5,8 +5,8 @@
  * \date   10/12/2026
  */
 
-#include "MFEMMGIS/ConstraintFactory.hxx"
-#include "MFEMMGIS/ImposedNormalDisplacementConstraint.hxx"
+#include "MFEMMGIS/Constraints/ConstraintFactory.hxx"
+#include "MFEMMGIS/Constraints/ImposedNormalDisplacementConstraint.hxx"
 
 namespace mfem_mgis {
 

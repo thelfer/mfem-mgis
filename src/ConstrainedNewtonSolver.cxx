@@ -21,7 +21,7 @@
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/MPI.hxx"
-#include "MFEMMGIS/AbstractConstraint.hxx"
+#include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementationBase.hxx"

@@ -5,7 +5,7 @@
  * \date   12/12/2026
  */
 
-#include "MFEMMGIS/ConstraintBase.hxx"
+#include "MFEMMGIS/Constraints/ConstraintBase.hxx"
 
 namespace mfem_mgis {
 

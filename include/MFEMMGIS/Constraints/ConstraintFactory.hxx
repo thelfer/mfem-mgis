@@ -1,18 +1,18 @@
 /*!
- * \file   include/MFEMMGIS/ConstraintFactory.hxx
+ * \file   include/MFEMMGIS/Constraints/ConstraintFactory.hxx
  * \brief  This file declares the `ConstraintFactory` class
  * \author Thomas Helfer
  * \date   10/12/2026
  */
 
-#ifndef LIB_MFEM_MGIS_CONSTRAINTFACTORY_HXX
-#define LIB_MFEM_MGIS_CONSTRAINTFACTORY_HXX
+#ifndef LIB_MFEM_MGIS_CONSTRAINTS_CONSTRAINTFACTORY_HXX
+#define LIB_MFEM_MGIS_CONSTRAINTS_CONSTRAINTFACTORY_HXX
 
 #include <map>
 #include <memory>
 #include <string_view>
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/AbstractConstraint.hxx"
+#include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 
 namespace mfem_mgis {
 
@@ -109,6 +109,6 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#include "MFEMMGIS/ConstraintFactory.ixx"
+#include "MFEMMGIS/Constraints/ConstraintFactory.ixx"
 
-#endif /* LIB_MFEM_MGIS_CONSTRAINTFACTORY_HXX */
+#endif /* LIB_MFEM_MGIS_CONSTRAINTS_CONSTRAINTFACTORY_HXX */

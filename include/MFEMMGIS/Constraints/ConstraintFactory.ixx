@@ -1,13 +1,13 @@
 /*!
- * \file   include/MFEMMGIS/ConstraintFactory.ixx
+ * \file   include/MFEMMGIS/Constraints/ConstraintFactory.ixx
  * \brief  This file implements the methods of the
  * `StandardConstraintGenerator` class
  * \author Thomas Helfer
  * \date   10/12/2026
  */
 
-#ifndef LIB_MFEM_MGIS_CONSTRAINTFACTORY_IXX
-#define LIB_MFEM_MGIS_CONSTRAINTFACTORY_IXX
+#ifndef LIB_MFEM_MGIS_CONSTRAINTS_CONSTRAINTFACTORY_IXX
+#define LIB_MFEM_MGIS_CONSTRAINTS_CONSTRAINTFACTORY_IXX
 
 namespace mfem_mgis {
 
@@ -26,4 +26,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_CONSTRAINTFACTORY_IXX */
+#endif /* LIB_MFEM_MGIS_CONSTRAINTS_CONSTRAINTFACTORY_IXX */

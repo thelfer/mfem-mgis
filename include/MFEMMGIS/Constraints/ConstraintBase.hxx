@@ -1,15 +1,15 @@
 /*!
- * \file   include/MFEMMGIS/ConstraintBase.hxx
+ * \file   include/MFEMMGIS/Constraints/ConstraintBase.hxx
  * \brief  This file declares the `ConstraintBase` class
  * \author Thomas Helfer
  * \date   12/12/2026
  */
 
-#ifndef LIB_MFEM_MGIS_CONSTRAINTBASE_HXX
-#define LIB_MFEM_MGIS_CONSTRAINTBASE_HXX
+#ifndef LIB_MFEM_MGIS_CONSTRAINTS_CONSTRAINTBASE_HXX
+#define LIB_MFEM_MGIS_CONSTRAINTS_CONSTRAINTBASE_HXX
 
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/AbstractConstraint.hxx"
+#include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 
 namespace mfem_mgis {
 
@@ -46,4 +46,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_CONSTRAINTBASE_HXX */
+#endif /* LIB_MFEM_MGIS_CONSTRAINTS_CONSTRAINTBASE_HXX */

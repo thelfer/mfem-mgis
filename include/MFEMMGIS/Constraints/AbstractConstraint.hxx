@@ -1,12 +1,12 @@
 /*!
- * \file   include/MFEMMGIS/AbstractConstraint.hxx
+ * \file   include/MFEMMGIS/Constraints/AbstractConstraint.hxx
  * \brief  This file declares the `AbstractConstraint` class
  * \author Thomas Helfer
  * \date   10/12/2026
  */
 
-#ifndef LIB_MFEM_MGIS_ABSTRACTCONSTRAINT_HXX
-#define LIB_MFEM_MGIS_ABSTRACTCONSTRAINT_HXX
+#ifndef LIB_MFEM_MGIS_CONSTRAINTS_ABSTRACTCONSTRAINT_HXX
+#define LIB_MFEM_MGIS_CONSTRAINTS_ABSTRACTCONSTRAINT_HXX
 
 #include <mfem/linalg/sparsemat.hpp>
 #include <mfem/linalg/vector.hpp>
@@ -84,4 +84,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_ABSTRACTCONSTRAINT_HXX */
+#endif /* LIB_MFEM_MGIS_CONSTRAINTS_ABSTRACTCONSTRAINT_HXX */

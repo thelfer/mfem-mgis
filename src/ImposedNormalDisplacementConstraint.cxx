@@ -27,7 +27,7 @@
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
-#include "MFEMMGIS/ImposedNormalDisplacementConstraint.hxx"
+#include "MFEMMGIS/Constraints/ImposedNormalDisplacementConstraint.hxx"
 
 namespace mfem_mgis {
 
