@@ -6,8 +6,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-XX
+
+See the [release notes](https://thelfer.github.io/mfem-mgis/user_guide/release_notes/release_notes-1.1.0.html)
+for a detailed description of this version.
+
 ### Added
 
+- `Simulation` class, physical systems, coupling schemes
+  (`LoopCouplingScheme`, `IterativeCouplingScheme`) and models
+  (`NonLinearModel`, `PointWiseModel`)
+- prediction of the solution at the end of the time step, see
+  `setPredictionPolicy`
+- FBar formulation and Faltus 2026 regularization for finite strain
+  behaviours
+- evaluators of quantities at integration points, usable to define
+  material properties and external state variables
+- `resolveBehaviourIntegratorsDependencies`
+- line-search-like handling of the behaviour integration failures in the
+  Newton solver
+- `AbstractNonLinearSolver`, `NonLinearSolverFactory` and the
+  `NonLinearSolver` parameter of the nonlinear evolution problems
+- `addAdditionalConvergenceCriterion`, to register additional
+  convergence criteria on the nonlinear solver of a problem
+- `PointsSetCurvesPostProcessing`, to export the values of grid
+  functions along sets of points
+- `StrongThreshold` parameter of the `HypreBoomerAMG` preconditioner
+- information on the linear solvers in the output of a simulation
+- `ParametersValidator`
+- `info` functions displaying information about finite element
+  discretizations and partial quadrature spaces
 - update of partial quadrature functions and grid functions defined on
   different meshes (whole mesh, submeshes of materials or of boundaries),
   see `MeshDiscretization::getElementsMapping` and `getInverseMapping`
@@ -81,9 +109,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - partial quadrature function views can no longer be default constructed nor
   assigned
 - `getPartialQuadratureSpacePointer`, replaced by `getPartialQuadratureSpace`
+- `AbstractNonLinearEvolutionProblem::getFiniteElementDiscretization`
+  returns the finite element discretization by value
 
 ### Fixed
 
+- see the list of the issues fixed in the release notes
 - the message of a failed time step described its first sub-step instead
   of the failed time step
 
@@ -99,6 +130,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `PartialQuadratureFunctionsSet::getMaterialIdentifiers` and the overload of
   `PartialQuadratureFunctionsSet::get` taking a material identifier
 - deprecated functions `getMPIrank` and `getMPIsize`
+- `AbstractNonLinearEvolutionProblem::getFiniteElementDiscretizationPointer`
 
 ## [1.0.0] - 2024-08-02
 
