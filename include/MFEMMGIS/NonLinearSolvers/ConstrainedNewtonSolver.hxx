@@ -15,7 +15,7 @@
 #include <mfem/linalg/vector.hpp>
 #include <mfem/general/array.hpp>
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/AbstractConstraint.hxx"
+#include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 #include "MFEMMGIS/NonLinearSolvers/NewtonSolver.hxx"
 
 namespace mfem {
