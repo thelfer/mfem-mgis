@@ -1,12 +1,12 @@
 /*!
- * \file   include/MFEMMGIS/UniformNormalDisplacementConstraint.hxx
+ * \file   include/MFEMMGIS/Constraints/UniformNormalDisplacementConstraint.hxx
  * \brief  This file declares the `UniformNormalDisplacementConstraint` class
  * \author Thomas Helfer
  * \date   10/12/2026
  */
 
-#ifndef LIB_MFEM_MGIS_UNIFORMNORMALDISPLACEMENTCONSTRAINT_HXX
-#define LIB_MFEM_MGIS_UNIFORMNORMALDISPLACEMENTCONSTRAINT_HXX
+#ifndef LIB_MFEM_MGIS_CONSTRAINTS_UNIFORMNORMALDISPLACEMENTCONSTRAINT_HXX
+#define LIB_MFEM_MGIS_CONSTRAINTS_UNIFORMNORMALDISPLACEMENTCONSTRAINT_HXX
 
 #include <memory>
 #include <vector>
@@ -14,7 +14,7 @@
 #include <mfem/linalg/vector.hpp>
 #include <mfem/general/array.hpp>
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/ConstraintBase.hxx"
+#include "MFEMMGIS/Constraints/ConstraintBase.hxx"
 
 namespace mfem_mgis {
 
@@ -162,4 +162,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_UNIFORMNORMALDISPLACEMENTCONSTRAINT_HXX */
+#endif /* LIB_MFEM_MGIS_CONSTRAINTS_UNIFORMNORMALDISPLACEMENTCONSTRAINT_HXX */

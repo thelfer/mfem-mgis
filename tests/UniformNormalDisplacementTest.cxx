@@ -42,8 +42,8 @@
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/UniformImposedPressureBoundaryCondition.hxx"
-#include "MFEMMGIS/ConstraintFactory.hxx"
-#include "MFEMMGIS/UniformNormalDisplacementConstraint.hxx"
+#include "MFEMMGIS/Constraints/ConstraintFactory.hxx"
+#include "MFEMMGIS/Constraints/UniformNormalDisplacementConstraint.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "UnitTestingUtilities.hxx"
 
