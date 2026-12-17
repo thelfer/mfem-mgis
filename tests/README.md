@@ -96,6 +96,10 @@ Multi-point constraints
   rows is refreshed at the beginning of each time step. In all cases the
   Lagrange multipliers associated with the active rows are the positive
   contact pressures.
+- `FractureSurfaceActiveSetTest`: this test closes and opens a fracture
+  surface several times, with a total or a partial contact. It checks that
+  the nodes in traction are released and that the results do not depend on
+  the previous time steps.
 - `RigidBodyUnilateralContactTest`: this test checks the unilateral
   contact of the top boundary of a unit square in the hypothesis of
   plane strain on a flat rigid punch described by the implicit surface
