@@ -38,7 +38,7 @@ namespace mfem_mgis {
    * is imposed through a known right-hand side.
    *
    * The constraint is represented by the differences with respect to a
-   * reference node (the first constrained node of the constraint matrix):
+   * reference node (the first constrained node which has a single normal):
    *
    * `n_i . u_i - n_ref . u_ref = 0` for all the constrained nodes `i` other
    * than the reference node,
@@ -50,10 +50,10 @@ namespace mfem_mgis {
    * divided by their norms, so that the enforced quantity is the normal
    * displacement itself, independently of the local scaling factors.
    *
-   * All the constrained nodes being tied to the same reference node, the
-   * rows of the constraint matrix form a single block, which is handled by
-   * the elimination strategy of `ConstrainedNewtonSolver`. Note that the
-   * common mode `c` remains in the trial space: the constraint removes the
+   * The rows of each constrained node form a block, which is handled by the
+   * elimination strategy of `ConstrainedNewtonSolver`. All the blocks share the
+   * degrees of freedom of the reference node, which are not slaved. Note that
+   * the common mode `c` remains in the trial space: the constraint removes the
    * differences between the normal displacements, but not their common value,
    * which is determined by the loads and by the remaining boundary conditions.
    * If nothing determines the common value, the reduced system is singular,
@@ -61,13 +61,13 @@ namespace mfem_mgis {
    *
    * \warning the sign of the recovered value `c` depends on the orientation
    * of the boundary elements, like for `ImposedNormalDisplacementConstraint`
-   * \note in parallel computations, the block of constraints is not
-   * processor-local, since it spans all the constrained nodes of the
-   * boundaries. The constraint therefore provides a coarse row, see
+   * \note in parallel computations, the constrained nodes belong to several
+   * processes, and each process has its own reference node. The constraint
+   * therefore provides a coarse row, see
    * `AbstractConstraint::getCoarseRow`, through which the
-   * `ConstrainedNewtonSolver` nonlinear solver ties together, with a coarse
-   * stage, the values taken by the normal displacement at the reference
-   * nodes of the different processes
+   * `ConstrainedNewtonSolver` nonlinear solver ties together the values taken
+   * by the normal displacement at the reference nodes of the different
+   * processes
    * \note the vector dimension of the finite element space must be equal to
    * the spatial dimension of the mesh, as required by
    * buildNormalConstraints, which computes the normals with
@@ -83,7 +83,7 @@ namespace mfem_mgis {
      * the normal displacement is uniform
      * \warning an exception is thrown if `boundary_attributes` is empty or
      * if one of the identifiers does not correspond to any boundary element
-     * of the mesh, or if the computation is parallel
+     * of the mesh
      */
     UniformNormalDisplacementConstraint(
         const FiniteElementDiscretization& fed,
@@ -101,7 +101,7 @@ namespace mfem_mgis {
      * `LagrangeMultipliers`, see `AbstractConstraint::getStrategy`.
      * \warning an exception is thrown if no boundary is selected or if one
      * of the selected boundaries does not correspond to any boundary element
-     * of the mesh, or if the computation is parallel
+     * of the mesh
      * \see ConstraintFactory
      */
     UniformNormalDisplacementConstraint(const FiniteElementDiscretization& fed,
@@ -131,12 +131,15 @@ namespace mfem_mgis {
      * satisfied, this value is otherwise an indicator of the constraint
      * violation.
      * \note `u` shall be sized as the width of the constraint matrix
+     * \note in parallel computations, this method must be called by all the
+     * processes, which all get the common value
      */
     [[nodiscard]] real getUniformNormalDisplacement(
         const mfem::Vector& u) const noexcept;
     /*!
      * \brief get the local row defining the coarse coupling of the constraint
-     * \return the normalized row of the reference node of the process
+     * \return the normalized row of the reference node of the process. The row
+     * is empty if the process has no constrained node.
      * \note in parallel computations, the constraint matrix is
      * processor-local: its difference rows tie the local nodes to a local
      * reference node. This row defines the normal displacement at the local
@@ -157,6 +160,10 @@ namespace mfem_mgis {
     std::unique_ptr<mfem::SparseMatrix> constraint_matrix;
     //! \brief right-hand side of the constraints, identically zero
     mfem::Vector constraint_rhs;
+#ifdef MFEM_USE_MPI
+    //! \brief communicator, parallel computations only
+    MPI_Comm comm = MPI_COMM_NULL;
+#endif /* MFEM_USE_MPI */
     //! \brief normalized row of the reference node, used to recover the common
     //! normal displacement
     mfem::SparseMatrix reference_row;

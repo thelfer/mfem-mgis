@@ -84,17 +84,20 @@ namespace mfem_mgis {
    * to the strategy of the constraint.
    *
    * In parallel computations, only the elimination strategy is supported:
-   * the same strategy as above is applied using the processor-local
-   * projection operator `P` associated with the elimination: the residual
-   * is projected onto the null space of the constraints,
+   * the same strategy as above is applied using the projection operator `P`
+   * associated with the elimination: the residual is projected onto the null
+   * space of the constraints,
    * `r_c = P^T r`, and the jacobian is reduced, `J_c = P^T J P`, the zero
    * rows introduced by the slaved degrees of freedom being replaced by
    * identity rows. The correction is finally lifted back to the full space,
    * `c = P c_c`. Each block of constraints must be processor-local, i.e. the
    * degrees of freedom involved in a block must be owned by the same process,
-   * and blocks must not share degrees of freedom. This is ensured by
-   * `ImposedNormalDisplacementConstraint`, where blocks are grouped per
-   * boundary node. An error is registered when a constraint enforced by
+   * and a slaved degree of freedom must not be involved in another block. This
+   * is ensured by `ImposedNormalDisplacementConstraint`, where blocks are
+   * grouped per boundary node. The constraints which tie degrees of freedom of several
+   * processes provide a row defining a quantity which must be the same on all
+   * the processes, see `AbstractConstraint::getCoarseRow`: a degree of freedom
+   * is also slaved on each of these processes, except one. An error is registered when a constraint enforced by
    * Lagrange multipliers is present in a parallel computation, the rows of
    * the coupled system mixing the degrees of freedom of the finite element
    * space with the constraint rows not fitting into the row and column
@@ -208,26 +211,6 @@ namespace mfem_mgis {
     NonLinearEvolutionProblemImplementationBase* const problem_ptr;
     //! \brief boolean stating if the computations are parallel
     const bool is_parallel_computation;
-#ifdef MFEM_USE_MPI
-    /*!
-     * \brief enforce the coarse couplings of the constraints
-     * \param[in, out] z_f: on input the solution `J_c^{-1} r` of the reduced
-     * system issued from the local elimination only; on output the corrected
-     * reduced solution `dy_c`
-     * \param[in] u: current estimate of the unknowns
-     * \param[out] c: the Newton correction lifted back to the full space
-     * \note some constraints tie degrees of freedom that span several MPI
-     * processes, so that their block structure is not processor-local. The
-     * local elimination leaves the values taken by these constraints on the
-     * different processes free. This method ties them together by solving a
-     * bordered system with a star-topology Schur complement, where the
-     * reference process is rank 0 and the inner solves are performed with the
-     * linear solver set in the problem. See `AbstractConstraint::getCoarseRow`.
-     */
-    void applyCoarseCorrection(mfem::Vector& z_f,
-                               const mfem::Vector& u,
-                               mfem::Vector& c) const noexcept;
-#endif /* MFEM_USE_MPI */
     //! \brief boolean stating if the constraint data has been built
     mutable bool constraint_data_is_built = false;
     //! \brief number of constraints when the constraint data has been built
