@@ -6,7 +6,7 @@
  * and the constraints whose strategy is `LagrangeMultipliers` are enforced
  * by Lagrange multipliers, in a single Newton solve. Two load cases are
  * considered, on a unit square in the hypothesis of plane strain, with
- * lambda = mu = 1:
+ * lambda = mu, with unit elastic moduli and with elastic moduli given in Pa:
  *
  * - an evolving normal displacement g(t) is imposed on the top boundary
  *   (attribute 4) through a constraint enforced by Lagrange multipliers,
@@ -34,8 +34,12 @@
  *   The Lagrange multipliers associated with the fracture surface are the
  *   contact pressures and must be positive.
  *
+ * The test also checks that a constraint can be added, and that the strategy
+ * of a constraint can be changed, between two time steps.
+ *
  * Only sequential computations are supported, as constraints enforced by
- * Lagrange multipliers are sequential-only.
+ * Lagrange multipliers are sequential-only. In parallel computations, the test
+ * checks that such a constraint is rejected, even if it is not active.
  * \author Thomas Helfer
  * \date   11/12/2026
  */
@@ -44,6 +48,8 @@
 #include <cstdlib>
 #include <iostream>
 #include <limits>
+#include <tuple>
+#include <utility>
 #include <vector>
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
@@ -62,31 +68,33 @@ namespace {
   constexpr const auto lambda_tolerance = mfem_mgis::real{-1e-10};
 
   /*!
-   * \brief add the linear elastic material (lambda = mu = 1) to the problem
+   * \brief add the linear elastic material (lambda = mu) to the problem
    * \param[in, out] ctx: execution context
    * \param[in] problem: non linear evolution problem
    * \param[in] parameters: test parameters
+   * \param[in] modulus: value of the elastic moduli
    * \return true on success
    */
   bool addMaterial(mgis::Context& ctx,
                    mfem_mgis::NonLinearEvolutionProblem& problem,
-                   const mfem_mgis::unit_tests::TestParameters& parameters) {
+                   const mfem_mgis::unit_tests::TestParameters& parameters,
+                   const mfem_mgis::real modulus) {
     auto or_die = ctx.getFatalFailureHandler();
     problem.addBehaviourIntegrator(ctx, "Mechanics", 1, parameters.library,
                                    parameters.behaviour) |
         or_die;
     auto& m1 = problem.getMaterial(ctx, 1, 0) | or_die;
     mgis::behaviour::setMaterialProperty(ctx, m1.s0, "FirstLameCoefficient",
-                                         1.0) |
+                                         modulus) |
         or_die;
     mgis::behaviour::setMaterialProperty(ctx, m1.s0, "ShearModulus",
-                                         1.0) |
+                                         modulus) |
         or_die;
     mgis::behaviour::setMaterialProperty(ctx, m1.s1, "FirstLameCoefficient",
-                                         1.0) |
+                                         modulus) |
         or_die;
     mgis::behaviour::setMaterialProperty(ctx, m1.s1, "ShearModulus",
-                                         1.0) |
+                                         modulus) |
         or_die;
     mgis::behaviour::setExternalStateVariable(ctx, m1.s0, "Temperature",
                                               293.15) |
@@ -96,6 +104,133 @@ namespace {
         or_die;
     return true;
   }  // end of addMaterial
+
+  /*!
+   * \return a problem whose normal displacement is constrained on the left and
+   * bottom boundaries by elimination
+   * \param[in, out] ctx: execution context
+   * \param[in] parameters: test parameters
+   */
+  mfem_mgis::NonLinearEvolutionProblem makeProblem(
+      mgis::Context& ctx,
+      const mfem_mgis::unit_tests::TestParameters& parameters) {
+    auto or_die = ctx.getFatalFailureHandler();
+    auto problem =
+        mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+            ctx,
+            mfem_mgis::Parameters{
+                {"MeshFileName", parameters.mesh_file},
+                {"FiniteElementFamily", "H1"},
+                {"FiniteElementOrder", parameters.order},
+                {"UnknownsSize", 2},
+                {"NumberOfUniformRefinements", 0},  // faster for testing
+                {"Hypothesis", "PlaneStrain"},
+                {"NonLinearSolver",
+                 mfem_mgis::Parameters{
+                     {parameters.nonlinear_solver, mfem_mgis::Parameters{}}}},
+                {"Parallel", bool(parameters.parallel)}}) |
+        or_die;
+    addMaterial(ctx, problem, parameters, 1.0) | or_die;
+    problem.addBoundaryCondition(
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
+        or_die;
+    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
+                                           parameters);
+    problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                      {"RelativeTolerance", 1e-10},
+                                      {"AbsoluteTolerance", 1e-14},
+                                      {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+    return problem;
+  }  // end of makeProblem
+
+  /*!
+   * \brief check that a constraint can be added and that its strategy can be
+   * changed between two time steps
+   * \return true on success
+   * \param[in, out] ctx: execution context
+   * \param[in] parameters: test parameters
+   */
+  bool checkModifiedConstraints(
+      mgis::Context& ctx,
+      const mfem_mgis::unit_tests::TestParameters& parameters) {
+    auto or_die = ctx.getFatalFailureHandler();
+    auto problem = makeProblem(ctx, parameters);
+    // first time step: no loading
+    if (!problem.solve(ctx, 0, 1)) {
+      mfem_mgis::getErrorStream() << ctx.getErrorMessage() << "\n";
+      return false;
+    }
+    problem.update(ctx) | or_die;
+    // the normal displacement t is imposed on the top boundary
+    auto top = mfem_mgis::ConstraintFactory::get().generate(
+                   ctx, "ImposedNormalDisplacement",
+                   problem.getFiniteElementDiscretization(),
+                   mfem_mgis::Parameters{
+                       {"Boundaries", mfem_mgis::list{4}},
+                       {"Strategy", "LagrangeMultipliers"},
+                       {"NormalDisplacement",
+                        [](const mfem_mgis::real t) noexcept { return t; }}}) |
+               or_die;
+    auto* const top_ptr = top.get();
+    problem.addBoundaryCondition(ctx, std::move(top)) | or_die;
+    for (const auto& [t, strategy] :
+         {std::pair{1, mfem_mgis::Strategy::LagrangeMultipliers},
+          std::pair{2, mfem_mgis::Strategy::Elimination},
+          std::pair{3, mfem_mgis::Strategy::LagrangeMultipliers}}) {
+      top_ptr->setStrategy(strategy);
+      if (!problem.solve(ctx, t, 1)) {
+        mfem_mgis::getErrorStream() << ctx.getErrorMessage() << "\n";
+        return false;
+      }
+      problem.update(ctx) | or_die;
+      // the largest displacement is the one of the top boundary
+      const auto u_max = problem.getUnknowns(mfem_mgis::ets).Normlinf();
+      if (std::abs(u_max - (t + 1)) > 1e-8) {
+        mfem_mgis::getErrorStream()
+            << "the modified constraint is not enforced: the displacement of "
+               "the top boundary is "
+            << u_max << " (expected: " << t + 1 << ")\n";
+        return false;
+      }
+    }
+    return true;
+  }  // end of checkModifiedConstraints
+
+  /*!
+   * \brief check that a constraint enforced by Lagrange multipliers is rejected
+   * in parallel computations, even if it is not active
+   * \return true on success
+   * \param[in, out] ctx: execution context
+   * \param[in] parameters: test parameters
+   */
+  bool checkRejectionInParallel(
+      mgis::Context& ctx,
+      const mfem_mgis::unit_tests::TestParameters& parameters) {
+    auto or_die = ctx.getFatalFailureHandler();
+    auto problem = makeProblem(ctx, parameters);
+    // the top boundary is pulled: the right boundary moves inward
+    problem.addBoundaryCondition(
+        ctx, make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
+                 ctx, problem.getFiniteElementDiscretization(), 4,
+                 [](const mfem_mgis::real) noexcept { return -0.1; }) |
+                 or_die) |
+        or_die;
+    problem.addBoundaryCondition(
+        ctx, "FractureSurface",
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}},
+                              {"Strategy", "LagrangeMultipliers"}}) |
+        or_die;
+    if (problem.solve(ctx, 0, 1)) {
+      mfem_mgis::getErrorStream()
+          << "a constraint enforced by Lagrange multipliers should be rejected "
+             "in parallel computations\n";
+      return false;
+    }
+    std::ignore = ctx.getErrorMessage();
+    return true;
+  }  // end of checkRejectionInParallel
 
 }  // end of anonymous namespace
 
@@ -109,16 +244,22 @@ int main(int argc, char** argv) {
   mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
   auto success = true;
   if (parameters.parallel != 0) {
-    mfem_mgis::getErrorStream()
-        << "parallel computations are not supported\n";
-    return EXIT_FAILURE;
+    success = checkRejectionInParallel(ctx, parameters);
+    mfem_mgis::finalize();
+    return success ? EXIT_SUCCESS : EXIT_FAILURE;
   }
+  success = checkModifiedConstraints(ctx, parameters);
+  // elastic moduli and absolute tolerances. In the second case, the absolute
+  // tolerance, which is a force, is much larger than the displacements
+  const auto cases =
+      std::vector<std::pair<mfem_mgis::real, mfem_mgis::real>>{{1.0, 1e-14},
+                                                               {1e11, 1.0}};
   // magnitude of the imposed normal displacement / pressure at the end of
   // the ramp
   constexpr const auto g_final = mfem_mgis::real(1e-2);
   constexpr const auto p_final = mfem_mgis::real(0.1);
   constexpr const auto nbsteps = mfem_mgis::size_type{10};
-  {
+  for (const auto& [modulus, abs_tol] : cases) {
     // === first load case: equality constraints with mixed strategies ===
     // an evolving normal displacement is imposed on the top boundary
     // (attribute 4) through a constraint enforced by Lagrange multipliers,
@@ -141,7 +282,7 @@ int main(int argc, char** argv) {
                       mfem_mgis::Parameters{}}}},
                 {"Parallel", bool(parameters.parallel)}}) |
         or_die;
-    addMaterial(ctx, problem, parameters) | or_die;
+    addMaterial(ctx, problem, parameters, modulus) | or_die;
     // multi-point constraints:
     // - the normal displacement is constrained on the left boundary
     //   (attribute 1) and on the bottom boundary (attribute 2), while the
@@ -172,7 +313,7 @@ int main(int argc, char** argv) {
     // set the solver parameters
     problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
                                       {"RelativeTolerance", 1e-10},
-                                      {"AbsoluteTolerance", 1e-14},
+                                      {"AbsoluteTolerance", abs_tol},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
     // mesh, used to evaluate the analytical solution. The finite element
@@ -208,7 +349,7 @@ int main(int argc, char** argv) {
         const auto* vertex = mesh->GetVertex(node);
         const auto x = vertex[0];
         const auto y = vertex[1];
-        // analytical solution for lambda = mu = 1: the normal displacement is
+        // analytical solution for lambda = mu: the normal displacement is
         // imposed on the top boundary, hence the vertical strain is g and the
         // horizontal strain is -g / 3, as the horizontal stress vanishes on
         // the left and right boundaries
@@ -234,8 +375,9 @@ int main(int argc, char** argv) {
       }
     }
   }
-  {
+  for (const auto& [modulus, abs_tol] : cases) {
     // === second load case: unilateral constraint with mixed strategies ===
+    const auto p_max = p_final * modulus;
     // the fracture surface is imposed on the right boundary (attribute 3)
     // through a constraint enforced by Lagrange multipliers, the normal
     // displacement is constrained on the left and bottom boundaries through
@@ -259,15 +401,15 @@ int main(int argc, char** argv) {
                       mfem_mgis::Parameters{}}}},
                 {"Parallel", bool(parameters.parallel)}}) |
         or_die;
-    addMaterial(ctx, problem, parameters) | or_die;
+    addMaterial(ctx, problem, parameters, modulus) | or_die;
     // boundary condition: a uniform pressure is imposed on the top boundary
     // (attribute 4). The pressure is compressive, i.e. it pushes the boundary
     // in the direction opposite to the outward normal
     problem.addBoundaryCondition(
         ctx, make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
                  ctx, problem.getFiniteElementDiscretization(), 4,
-                 [p_final](const mfem_mgis::real t) noexcept {
-                   return p_final * t;
+                 [p_max](const mfem_mgis::real t) noexcept {
+                   return p_max * t;
                  }) |
                  or_die) |
         or_die;
@@ -299,7 +441,7 @@ int main(int argc, char** argv) {
     // set the solver parameters
     problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
                                       {"RelativeTolerance", 1e-10},
-                                      {"AbsoluteTolerance", 1e-14},
+                                      {"AbsoluteTolerance", abs_tol},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
     auto fed = problem.getFiniteElementDiscretization();
@@ -331,7 +473,7 @@ int main(int argc, char** argv) {
       for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
         const auto* vertex = mesh->GetVertex(node);
         const auto y = vertex[1];
-        // analytical solution for lambda = mu = 1: the normal displacement
+        // analytical solution for lambda = mu: the normal displacement
         // vanishes on the left and right boundaries, hence the horizontal
         // strain vanishes and the vertical strain is -p / 3
         const auto expected_x = 0.0;
@@ -383,13 +525,13 @@ int main(int argc, char** argv) {
         }
         mfem_mgis::getOutputStream()
             << ", contact pressures: [" << lam_min << ", " << lam_max << "]\n";
-        if (lam_min < lambda_tolerance) {
+        if (lam_min < lambda_tolerance * modulus) {
           mfem_mgis::getErrorStream()
               << "the contact pressure must be non negative (lambda = "
               << lam_min << ")\n";
           success = false;
         }
-        if (lam_max <= 1e-8) {
+        if (lam_max <= 1e-8 * modulus) {
           mfem_mgis::getErrorStream()
               << "the contact pressure must be positive (lambda = " << lam_max
               << ")\n";
