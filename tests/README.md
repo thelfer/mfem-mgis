@@ -78,6 +78,10 @@ Multi-point constraints
   solution of the associated linear elasticity problem, and the common
   normal displacement is recovered with the
   `getUniformNormalDisplacement` method of the constraint.
+- `UniformNormalDisplacementConstraintTest`: this test checks the uniform
+  normal displacement constraint when it carries non uniform forces, on
+  two faces of a cube and in a spherical cavity. In parallel computations,
+  some processes have no node on the constrained faces.
 
 Heat transfer
 =============
