@@ -1,0 +1,231 @@
+/*!
+ * \file   tests/RigidBodyUnilateralContactActiveSetTest.cxx
+ * \brief  This file tests the active set of the unilateral contact on a rigid
+ * body, which comes closer to a unit square and then moves away. The results
+ * must not depend on the previous time steps.
+ * \date   17/12/2026
+ */
+
+#include <cmath>
+#include <cstdlib>
+#include <algorithm>
+#include <functional>
+#include <memory>
+#include <string_view>
+#include <vector>
+#include "MGIS/Raise.hxx"
+#include "MFEMMGIS/MPI.hxx"
+#include "MFEMMGIS/Parameters.hxx"
+#include "MFEMMGIS/Material.hxx"
+#include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
+#include "UnitTestingUtilities.hxx"
+
+namespace mfem_mgis::unit_tests {
+
+  static void check(const bool b, const std::string_view msg) {
+    if (!b) {
+      mgis::raise("RigidBodyUnilateralContactActiveSetTest: " +
+                  std::string{msg});
+    }
+  }  // end of check
+
+  //! \brief in parallel, the first process has no node on the right side
+  template <bool parallel>
+  static std::shared_ptr<Mesh<parallel>> buildMesh() {
+    auto m = mfem::Mesh::MakeCartesian2D(8, 8, mfem::Element::QUADRILATERAL);
+#ifdef MFEM_USE_MPI
+    if constexpr (parallel) {
+      const auto n = mfem::Mpi::WorldSize();
+      auto partition = mfem::Array<int>(m.GetNE());
+      for (int i = 0; i != m.GetNE(); ++i) {
+        auto x = mfem::Vector{};
+        m.GetElementCenter(i, x);
+        partition[i] =
+            (n == 1) || (x[0] < 0.5) ? 0 : 1 + static_cast<int>((n - 1) * x[1]);
+      }
+      return std::make_shared<Mesh<true>>(MPI_COMM_WORLD, m,
+                                          partition.GetData());
+    } else {
+      return std::make_shared<Mesh<false>>(m);
+    }
+#else  /* MFEM_USE_MPI */
+    return std::make_shared<Mesh<false>>(m);
+#endif /* MFEM_USE_MPI */
+  }  // end of buildMesh
+
+  //! \brief description of a test case
+  struct TestCase {
+    //! \brief elastic moduli
+    real moduli;
+    //! \brief the side on which the square is clamped
+    size_type clamped_boundary;
+    std::vector<size_type> contact_boundaries;
+    //! \brief the outer surface of the rigid body and its derivatives
+    std::function<real(real, real, real)> f;
+    std::function<real(real, real, real)> df_dx;
+    std::function<real(real, real, real)> df_dy;
+    //! \brief expected number of nodes in contact at each time step
+    std::vector<int> number_of_contacts;
+  };
+
+  /*!
+   * \brief the first and last time steps are the same: the solutions must be
+   * the same.
+   */
+  template <bool parallel>
+  static void checkContact(Context& ctx,
+                           const TestParameters& parameters,
+                           const TestCase& c) {
+    auto or_die = ctx.getFatalFailureHandler();
+    const auto fed = construct<FiniteElementDiscretization>(
+                         ctx, buildMesh<parallel>(),
+                         Parameters{{"FiniteElementFamily", "H1"},
+                                    {"FiniteElementOrder", parameters.order},
+                                    {"UnknownsSize", 2}}) |
+                     or_die;
+    auto p =
+        construct<NonLinearEvolutionProblem>(
+            ctx, fed,
+            Parameters{{"Hypothesis", "PlaneStrain"},
+                       {"NonLinearSolver",
+                        Parameters{{"ConstrainedNewton", Parameters{}}}}}) |
+        or_die;
+    p.addBehaviourIntegrator(ctx, "Mechanics", 1, parameters.library,
+                             parameters.behaviour) |
+        or_die;
+    auto& m = p.getMaterial(ctx, 1, 0) | or_die;
+    for (auto* const s : {&m.s0, &m.s1}) {
+      for (const auto* const n : {"FirstLameCoefficient", "ShearModulus"}) {
+        mgis::behaviour::setMaterialProperty(ctx, *s, n, c.moduli) | or_die;
+      }
+      mgis::behaviour::setExternalStateVariable(ctx, *s, "Temperature",
+                                                293.15) |
+          or_die;
+    }
+    for (const size_type i : {0, 1}) {
+      p.addUniformDirichletBoundaryCondition(
+          ctx, Parameters{{"Boundary", c.clamped_boundary}, {"Component", i}}) |
+          or_die;
+    }
+    auto contact =
+        std::make_unique<RigidBodyUnilateralContact>(fed, c.contact_boundaries);
+    contact->defineRigidBodyOuterSurface(c.f, c.df_dx, c.df_dy);
+    const auto& active_rows = *contact;
+    p.addBoundaryCondition(ctx, std::move(contact)) | or_die;
+    setLinearSolver(may_abort, ctx, p, parameters);
+    // the absolute tolerance does not depend on the elastic moduli
+    p.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                {"RelativeTolerance", 1e-10},
+                                {"AbsoluteTolerance", 1e-14},
+                                {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+    auto first_solution = mfem::Vector{};
+    const auto n_steps = c.number_of_contacts.size();
+    for (std::size_t i = 0; i != n_steps; ++i) {
+      check(static_cast<bool>(p.solve(ctx, static_cast<real>(i), 1)),
+            "the resolution failed");
+      p.update(ctx) | or_die;
+      const auto& u = p.getUnknowns(ets);
+      // the pressures must be positive
+      auto lambda = mfem::Vector{};
+      p.getConstraintMultipliers(ctx, lambda) | or_die;
+      auto success = true;
+      for (int r = 0; r != lambda.Size(); ++r) {
+        success = success && (lambda[r] > -1e-8 * c.moduli);
+      }
+      check(isTrueOnAllProcesses(fed, success), "a node is in traction");
+      // the active constraints must be satisfied
+      const auto& C = active_rows.getConstraintMatrix();
+      auto Cu = mfem::Vector(C.Height());
+      C.Mult(u, Cu);
+      Cu -= active_rows.getConstraintRHS();
+      for (int r = 0; r != C.Height(); ++r) {
+        success = success && (std::abs(Cu[r]) < 1e-12);
+      }
+      check(isTrueOnAllProcesses(fed, success), "invalid displacement");
+      auto n_contacts = C.Height();
+#ifdef MFEM_USE_MPI
+      if constexpr (parallel) {
+        MPI_Allreduce(MPI_IN_PLACE, &n_contacts, 1, MPI_INT, MPI_SUM,
+                      MPI_COMM_WORLD);
+      }
+#endif /* MFEM_USE_MPI */
+      check(n_contacts == c.number_of_contacts[i],
+            "invalid number of nodes in contact");
+      if (i == 0) {
+        first_solution = u;
+      } else if (i + 1 == n_steps) {
+        first_solution -= u;
+        check(
+            isTrueOnAllProcesses(fed, (first_solution.Size() == 0) ||
+                                          (first_solution.Normlinf() < 1e-10)),
+            "the solution depends on the previous time steps");
+      }
+    }
+  }  // end of checkContact
+
+  template <bool parallel>
+  static void execute(Context& ctx, const TestParameters& parameters) {
+    // displacement of the rigid body along its normal
+    const auto h = [](const real t, const std::vector<real>& values) {
+      return values[std::max(std::lround(t), 1l) - 1];
+    };
+    // a flat punch, which is the only loading of the square
+    checkContact<parallel>(
+        ctx, parameters,
+        {.moduli = 1e11,
+         .clamped_boundary = 1,
+         .contact_boundaries = {3},
+         .f = [h](const real, const real y,
+                  const real t) { return 1 + h(t, {0.01, -0.02, 0.01}) - y; },
+         .df_dx = [](const real, const real, const real) { return 0; },
+         .df_dy = [](const real, const real, const real) { return -1; },
+         .number_of_contacts = {0, 9, 0}});
+    // a cylinder of radius 2, with a partial contact
+    const auto yc = [h](const real t) {
+      return 3 + h(t, {-0.02, -0.1, -0.02});
+    };
+    checkContact<parallel>(
+        ctx, parameters,
+        {.moduli = 1,
+         .clamped_boundary = 1,
+         .contact_boundaries = {3},
+         .f = [yc](const real x, const real y,
+                   const real t) { return std::hypot(x - 0.5, y - yc(t)) - 2; },
+         .df_dx =
+             [yc](const real x, const real y, const real t) {
+               return (x - 0.5) / std::hypot(x - 0.5, y - yc(t));
+             },
+         .df_dy =
+             [yc](const real x, const real y, const real t) {
+               return (y - yc(t)) / std::hypot(x - 0.5, y - yc(t));
+             },
+         .number_of_contacts = {3, 7, 3}});
+    // NOTE: the third case of the reference test, a plane in contact with a
+    // corner belonging to two boundaries, is not registered here: the clamped
+    // boundary necessarily shares a corner node with the contacted boundaries,
+    // which the guard of Issue 532 rejects. It is registered on the branches
+    // where that guard is not yet active.
+  }  // end of execute
+
+}  // end of namespace mfem_mgis::unit_tests
+
+int main(int argc, char** argv) {
+  using namespace mfem_mgis::unit_tests;
+  auto ctx = mgis::Context{};
+  auto parameters = TestParameters{};
+  mfem_mgis::initialize(argc, argv);
+  parameters.mesh_file = "";  // the mesh is built by the test
+  parseCommandLineOptions(parameters, argc, argv);
+  if (parameters.parallel != 0) {
+#ifdef MFEM_USE_MPI
+    execute<true>(ctx, parameters);
+#endif /* MFEM_USE_MPI */
+  } else {
+    execute<false>(ctx, parameters);
+  }
+  mfem_mgis::finalize();
+  return EXIT_SUCCESS;
+}
