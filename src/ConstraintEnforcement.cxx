@@ -19,6 +19,7 @@
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/LinearSolverFactory.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/Constraints/ConstraintEnforcement.hxx"
 
@@ -104,6 +105,49 @@ namespace mfem_mgis {
                           : "LagrangeMultipliers") +
                      "' is not implemented yet, see issue #543");
       }
+    }
+    // the common method parameters apply to the whole resolution and are read
+    // from the first constraint
+    for (std::size_t k = 1; k < constraints.size(); ++k) {
+      for (const auto* const n : {"MaximumActiveSetIterations", "LinearSolver",
+                                  "MultiplierResidualTolerance"}) {
+        if (contains(constraints[k]->getStrategyMethodParameters(), n)) {
+          return error("ConstraintEnforcement::build: the method parameter '" +
+                       std::string{n} +
+                       "' applies to the whole resolution and must be given by "
+                       "the first multi-point constraint of the problem");
+        }
+      }
+    }
+    // linear solver selected by the LinearSolver method parameter
+    this->method_linear_solver.reset();
+    if (const auto [name, options] =
+            getMethodLinearSolver(ctx, *constraints.front());
+        !name.empty()) {
+      auto handler = LinearSolverHandler{};
+      // a mutable copy is needed to access the finite element space
+      auto mutable_fed = fed;
+#ifdef MFEM_USE_MPI
+      if (par) {
+        handler = LinearSolverFactory<true>::getFactory().generate(
+            ctx, name, mutable_fed.getFiniteElementSpace<true>(), options);
+      } else
+#endif /* MFEM_USE_MPI */
+      {
+        handler = LinearSolverFactory<false>::getFactory().generate(
+            ctx, name, mutable_fed.getFiniteElementSpace<false>(), options);
+      }
+      if (isInvalid(handler)) {
+        return error("ConstraintEnforcement::build: the linear solver '" +
+                     name + "' can't be built");
+      }
+      if (handler.preconditioner) {
+        if (auto* it = dynamic_cast<mfem::IterativeSolver*>(
+                handler.linear_solver.get())) {
+          it->SetPreconditioner(*(handler.preconditioner));
+        }
+      }
+      this->method_linear_solver = std::move(handler);
     }
     this->parallel = par;
     // storing the degrees of freedom handled by the Dirichlet boundary

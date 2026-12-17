@@ -12,6 +12,7 @@
 #include <mfem/linalg/vector.hpp>
 #include <mfem/general/array.hpp>
 #include <string>
+#include <utility>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 
@@ -290,8 +291,10 @@ namespace mfem_mgis {
    * Lagrange multipliers strategy contains the `Method` key or an unknown
    * key; a common parameter has an invalid value (`MaximumActiveSetIterations`
    * must be an integer greater than or equal to one, `LinearSolver` must be
-   * a non-empty string, `MultiplierResidualTolerance` must be a real
-   * greater than or equal to zero)
+   * a non-empty string or a dictionary whose single key is the name of the
+   * linear solver and whose value is a dictionary of options,
+   * `MultiplierResidualTolerance` must be a real greater than or equal to
+   * zero)
    * \note the method dictionaries are:
    * - elimination strategies: `Method` (LiftingMap, the default, or
    *   SchurComplement), `Tolerance`, `CoarseCoupling`;
@@ -356,14 +359,13 @@ namespace mfem_mgis {
   MFEM_MGIS_EXPORT size_type getMethodMaximumActiveSetIterations(
       Context& ctx, const AbstractConstraint& c) noexcept;
   /*!
-   * \brief get the name of the linear solver used for the constrained
-   * resolution, overriding the linear solver of the problem
+   * \brief get the name and the options of the linear solver used for the
+   * constrained resolution, overriding the linear solver of the problem
    * \param[in] ctx: execution context
    * \param[in] c: constraint
-   * \return the empty string when the LinearSolver method parameter is
-   * absent
+   * \return an empty name when the LinearSolver method parameter is absent
    */
-  MFEM_MGIS_EXPORT std::string getMethodLinearSolver(
+  MFEM_MGIS_EXPORT std::pair<std::string, Parameters> getMethodLinearSolver(
       Context& ctx, const AbstractConstraint& c) noexcept;
   /*!
    * \brief get the absolute tolerance of the residual check of the

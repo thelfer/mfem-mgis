@@ -172,6 +172,16 @@ int main(int argc, char** argv) {
                                {"MultiplierResidualTolerance", 1e-8}}}}}},
         true, mfem_mgis::Strategy::LagrangeMultipliers,
         mfem_mgis::lagrange_multipliers_method);
+  check({{"Strategy",
+          mfem_mgis::dict{
+              {"Elimination",
+               mfem_mgis::dict{
+                   {"LinearSolver",
+                    mfem_mgis::dict{
+                        {"CGSolver",
+                         mfem_mgis::dict{{"RelativeTolerance", 1e-12}}}}}}}}}},
+        true, mfem_mgis::Strategy::Elimination,
+        mfem_mgis::elimination_default_method);
   // the invalid forms
   check({{"Strategy", "Unknown"}}, false, mfem_mgis::Strategy::Elimination,
         std::string{});
@@ -283,6 +293,88 @@ int main(int argc, char** argv) {
                std::string::npos) {
       mfem_mgis::getErrorStream()
           << "invalid error message: " << ctx.getErrorMessage() << "\n";
+      success = false;
+    }
+  }
+  // the linear solver given by the first constraint is used for the
+  // resolution and the prediction, its convergence is checked and its options
+  // are taken into account
+  auto solve = [&](const std::string& linear_solver,
+                   const mfem_mgis::Parameters& options,
+                   const mfem_mgis::Parameter& first,
+                   const mfem_mgis::Parameter& second, const bool prediction) {
+    auto p = mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+                 ctx,
+                 mfem_mgis::Parameters{
+                     {"MeshFileName", parameters.mesh_file},
+                     {"FiniteElementFamily", "H1"},
+                     {"FiniteElementOrder", parameters.order},
+                     {"UnknownsSize", dim},
+                     {"NumberOfUniformRefinements", 0},  // faster for testing
+                     {"Hypothesis", "PlaneStrain"},
+                     {"Parallel", false}}) |
+             or_die;
+    addMaterial(ctx, p, parameters) | or_die;
+    p.addBoundaryCondition(ctx, "ImposedNormalDisplacement",
+                           {{"Boundaries", mfem_mgis::list{1, 4}},
+                            {"Strategy", first}}) |
+        or_die;
+    p.addBoundaryCondition(
+        ctx, "ImposedNormalDisplacement",
+        {{"Boundaries", mfem_mgis::list{3}},
+         {"Strategy", second},
+         {"NormalDisplacement",
+          [](const mfem_mgis::real t) noexcept { return g_final * t; }}}) |
+        or_die;
+    if (prediction) {
+      p.setPredictionPolicy(
+          {.strategy = mfem_mgis::PredictionStrategy::
+               BEGINNING_OF_TIME_STEP_PREDICTION});
+    }
+    p.setLinearSolver(ctx, linear_solver, options) | or_die;
+    p.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                {"RelativeTolerance", 1e-10},
+                                {"AbsoluteTolerance", 1e-14},
+                                {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+    const auto r = p.solve(ctx, 0.0, 1.0);
+    return static_cast<bool>(r);
+  };
+  if (!parameters.parallel) {
+    const auto options =
+        mfem_mgis::Parameters{{"RelativeTolerance", 1e-12},
+                              {"MaximumNumberOfIterations", 5000}};
+    for (const std::string s : {"Elimination", "LagrangeMultipliers"}) {
+      const auto direct = mfem_mgis::dict{
+          {s, mfem_mgis::dict{{"LinearSolver", "UMFPackSolver"}}}};
+      for (const auto prediction : {false, true}) {
+        if (!solve("GMRESSolver", options, direct, s, prediction)) {
+          mfem_mgis::getErrorStream()
+              << "the resolution with a direct linear solver given by the "
+                 "constraints failed (strategy "
+              << s << ", prediction " << prediction << ")\n"
+              << ctx.getErrorMessage() << "\n";
+          success = false;
+        }
+      }
+      // the parameters of the resolution must be given by the first constraint
+      if (solve("UMFPackSolver", {}, s, direct, false)) {
+        mfem_mgis::getErrorStream()
+            << "the LinearSolver parameter of the second constraint should be "
+               "rejected\n";
+        success = false;
+      }
+      std::ignore = ctx.getErrorMessage();
+    }
+    const auto iterative = mfem_mgis::dict{
+        {"Elimination",
+         mfem_mgis::dict{
+             {"LinearSolver", mfem_mgis::dict{{"CGSolver", options}}}}}};
+    if (!solve("UMFPackSolver", {}, iterative, "Elimination", false)) {
+      mfem_mgis::getErrorStream()
+          << "the resolution with an iterative linear solver given by the "
+             "constraints failed\n"
+          << ctx.getErrorMessage() << "\n";
       success = false;
     }
   }

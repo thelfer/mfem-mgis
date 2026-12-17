@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <string>
+#include <tuple>
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
@@ -112,11 +113,14 @@ namespace mfem_mgis {
     }
     if (contains(method_parameters, "LinearSolver")) {
       const auto& v = get(throwing, method_parameters, "LinearSolver");
-      if (!is<std::string>(v)) {
-        raise("the LinearSolver parameter must be a string");
-      }
-      if (get<std::string>(throwing, method_parameters, "LinearSolver")
-              .empty()) {
+      if (is<Parameters>(v)) {
+        // a dictionary whose single key is the name of the linear solver and
+        // whose value is a dictionary of options
+        std::ignore =
+            extractFactoryArgument(throwing, get<Parameters>(throwing, v));
+      } else if (!is<std::string>(v)) {
+        raise("the LinearSolver parameter must be a string or a dictionary");
+      } else if (get<std::string>(throwing, v).empty()) {
         raise("the LinearSolver parameter must be a non-empty string");
       }
     }
@@ -219,14 +223,21 @@ namespace mfem_mgis {
     return isInvalid(o) ? 100 : *o;
   }  // end of getMethodMaximumActiveSetIterations
 
-  std::string getMethodLinearSolver(Context& ctx,
-                                    const AbstractConstraint& c) noexcept {
+  std::pair<std::string, Parameters> getMethodLinearSolver(
+      Context& ctx, const AbstractConstraint& c) noexcept {
     const auto& mp = c.getStrategyMethodParameters();
     if (!contains(mp, "LinearSolver")) {
-      return std::string{};
+      return {};
     }
-    auto o = get<std::string>(ctx, mp, "LinearSolver");
-    return isInvalid(o) ? std::string{} : *o;
+    const auto p = mp.get(ctx, "LinearSolver");
+    if (isInvalid(p)) {
+      return {};
+    }
+    if (is<std::string>(*p)) {
+      return {get<std::string>(may_throw, *p), Parameters{}};
+    }
+    auto o = extractFactoryArgument(ctx, get<Parameters>(may_throw, *p));
+    return isInvalid(o) ? std::pair<std::string, Parameters>{} : *o;
   }  // end of getMethodLinearSolver
 
   real getMethodMultiplierResidualTolerance(

@@ -9,6 +9,7 @@
 #define LIB_MFEM_MGIS_CONSTRAINTS_CONSTRAINTENFORCEMENT_HXX
 
 #include <memory>
+#include <optional>
 #include <vector>
 #include <mfem/general/array.hpp>
 #include <mfem/linalg/constraints.hpp>
@@ -16,6 +17,7 @@
 #include <mfem/linalg/sparsemat.hpp>
 #include <mfem/linalg/vector.hpp>
 #include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/LinearSolverHandler.hxx"
 
 #ifdef MFEM_USE_MPI
 namespace mfem {
@@ -293,10 +295,24 @@ namespace mfem_mgis {
                                const mfem::Vector& u,
                                mfem::SparseMatrix& A,
                                mfem::Vector& b) const noexcept;
+    /*!
+     * \brief get the linear solver of the constrained resolution
+     * \param[in] ls: linear solver of the problem
+     * \return the linear solver selected by the LinearSolver method parameter
+     * when present, the linear solver of the problem otherwise
+     */
+    [[nodiscard]] LinearSolver& getLinearSolver(
+        LinearSolver& ls) const noexcept {
+      return this->method_linear_solver.has_value()
+                 ? *(this->method_linear_solver->linear_solver)
+                 : ls;
+    }
     //! \brief destructor
     ~ConstraintEnforcement();
 
    private:
+    //! \brief linear solver selected by the LinearSolver method parameter
+    std::optional<LinearSolverHandler> method_linear_solver;
     //! \brief true if the enforcement data have been built
     bool built = false;
     //! \brief true if the computation is parallel

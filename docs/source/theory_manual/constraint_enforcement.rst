@@ -94,8 +94,8 @@ zero, the tolerances of the non linear solver by default, absolute
 tolerance of the convergence check of the constraints enforced by
 Lagrange multipliers) and the common parameters.
 
-The common parameters, read by the resolution from the first constraint
-of the problem, are: ``MaximumActiveSetIterations`` (integer greater than or
+The common parameters, which must be given by the first constraint of the
+problem, are: ``MaximumActiveSetIterations`` (integer greater than or
 equal to one, 100 by default, maximum number of active-set iterations of
 the unilateral constraints) and ``LinearSolver`` (non-empty string, the
 linear solver of the problem by default, name of the linear solver
