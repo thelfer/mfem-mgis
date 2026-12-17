@@ -144,6 +144,9 @@ namespace mfem_mgis {
         const noexcept override;
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
     bool updateActiveSet(Context& ctx, const mfem::Vector& u) noexcept override;
+    bool releaseTensileRows(Context& ctx,
+                            const mfem::Vector& row_multipliers,
+                            const real tolerance) noexcept override;
     //! \brief destructor
     ~RigidBodyUnilateralContact() override;
 
@@ -178,14 +181,17 @@ namespace mfem_mgis {
     void fillExposedRHS() noexcept;
     //! \brief identifiers of the contacted boundaries
     std::vector<size_type> boundary_attributes;
-    //! \brief block structure of the candidate rows
-    mfem::Array<int> candidate_row_starts;
     //! \brief spatial dimension of the mesh
     size_type mesh_dimension;
     //! \brief number of true degrees of freedom of the finite element space
     size_type true_vsize;
+#ifdef MFEM_USE_MPI
+    //! \brief communicator, only defined in parallel computations
+    MPI_Comm comm = MPI_COMM_NULL;
+#endif /* MFEM_USE_MPI */
     //! \brief scale factor of each candidate row, i.e. the norm of the
-    //! boundary normal row built by buildNormalConstraints
+    //! boundary normal row built by buildNormalConstraints, or of the
+    //! sum of these rows if the node belongs to several boundaries
     std::vector<real> row_scales;
     //! \brief reference position of the boundary node associated with each
     //! candidate row
