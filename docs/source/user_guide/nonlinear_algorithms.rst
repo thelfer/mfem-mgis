@@ -486,8 +486,13 @@ Newton algorithm with multi-point constraints
 
 When multi-point constraints, see :ref:`mfem_mgis_multi_point_constraints`,
 are added to a nonlinear evolution problem, the constraints are enforced
-by one of the two constrained Newton solvers of the library, selected
-through the ``NonLinearSolver`` parameter of the problem:
+by the :cxx:`ConstrainedNewtonSolver` nonlinear solver, the unique
+constrained solver of the library, selected through the ``NonLinearSolver``
+parameter of the problem. Each constraint chooses its enforcement
+strategy, see :cxx:`AbstractConstraint::getStrategy`: the constraints
+whose strategy is ``Elimination`` (the default) are enforced by
+elimination and the constraints whose strategy is ``LagrangeMultipliers``
+are enforced by Lagrange multipliers, in a single Newton solve:
 
 .. code-block:: c++
 
@@ -508,10 +513,13 @@ Like any other nonlinear solver of the library, this solver accepts the
 parameters can be passed as sub-parameters of the ``NonLinearSolver``
 parameter or set with the :cxx:`setSolverParameters` method of the problem.
 The tolerances parameterize the default L2 convergence criterion, which is
-evaluated on the residual projected onto the null space of the constraints.
+evaluated on the residual projected onto the null space of the constraints
+enforced by elimination, augmented with the transposed residual of the
+constraints enforced by Lagrange multipliers, see below.
 
-The constraints :math:`\mathbb{C}\,\mathbb{u} = \mathbb{d}` are enforced
-by elimination. The degrees of freedom are split into primary (free)
+The constraints whose strategy is ``Elimination``, i.e. the constraints
+:math:`\mathbb{C}\,\mathbb{u} = \mathbb{d}`, are enforced by elimination.
+The degrees of freedom are split into primary (free)
 degrees of freedom and secondary (slaved) degrees of freedom, one per
 constraint row, such that each block of constraints can be solved
 independently:
@@ -553,68 +561,78 @@ full space, :math:`\mathbb{c}=\mathbb{P}\,\mathbb{c}_{c}`.
 Enforcing the constraints by Lagrange multipliers
 -------------------------------------------------
 
-The :cxx:`LagrangeMultiplierConstrainedNewtonSolver` nonlinear solver,
-selected through the ``NonLinearSolver`` parameter under the name
-``LagrangeMultiplierConstrainedNewton``, enforces the constraints by
-Lagrange multipliers instead of eliminating the constrained degrees of
-freedom. At each Newton iteration, the coupled KKT system
+The constraints whose strategy is ``LagrangeMultipliers``, i.e. the
+constraints :math:`\mathbb{M}\,\mathbb{u} = \mathbb{d}_M`, are enforced
+by Lagrange multipliers. Let :math:`\mathbb{B} = \mathbb{M}\,
+\mathbb{T}` and :math:`\mathbb{d} = \mathbb{d}_M − \mathbb{M}\,
+\mathbb{g}` be their expression in the primary unknowns of the
+elimination; when no constraint is enforced by elimination, the lifting
+map is the identity, :math:`\mathbb{g} = \mathbb{0}`, and
+:math:`\mathbb{B} = \mathbb{M}`. At each Newton iteration, the coupled
+KKT system
 
 .. math::
 
-   \begin{bmatrix} \mathbb{K} + \mathbb{C}^{T}\,\mathbb{C}
-   & \mathbb{C}^{T} \\ \mathbb{C} & \mathbb{0} \end{bmatrix}
+   \begin{bmatrix} \mathbb{K}_{c} + \mathbb{B}^{T}\,\mathbb{B}
+   & \mathbb{B}^{T} \\ \mathbb{B} & \mathbb{0} \end{bmatrix}
    \cdot
-   \begin{bmatrix} \delta\mathbb{u} \\ \delta\boldsymbol{\lambda}
+   \begin{bmatrix} \delta\mathbb{u}_{p} \\ \delta\boldsymbol{\lambda}
    \end{bmatrix}
    =
-   \begin{bmatrix} -\mathbb{r} - \mathbb{C}^{T}\left(\boldsymbol{\lambda}
-   + \mathbb{C}\,\mathbb{u} - \mathbb{d}\right) \\ \mathbb{d} - \mathbb{C}
-   \,\mathbb{u} \end{bmatrix}
+   \begin{bmatrix} -\mathbb{r}_{c} - \mathbb{B}^{T}\left(\boldsymbol{\lambda}
+   + \mathbb{M}\,\mathbb{u} - \mathbb{d}_M\right) \\ \mathbb{d} - \mathbb{B}
+   \,\mathbb{u}_{p} \end{bmatrix}
 
 is solved with the linear solver set in the problem, where
-:math:`\mathbb{K}` and :math:`\mathbb{r}` are the jacobian and the
-residual of the problem and :math:`\boldsymbol{\lambda}` the Lagrange
-multipliers, which are updated at each iteration. The constrained
-degrees of freedom remain unknowns: there is no lifting map, and the
-multipliers are first-class unknowns, returned by the
-:cxx:`getConstraintMultipliers` method of the problem.
+:math:`\mathbb{K}_{c}=\mathbb{T}^{T}\,\mathbb{K}\,\mathbb{T}` is the
+reduced jacobian, :math:`\mathbb{r}_{c}=\mathbb{T}^{T}\,\mathbb{r}` the
+projected residual of the problem, :math:`\mathbb{r}` the residual of
+the problem and :math:`\boldsymbol{\lambda}` the Lagrange multipliers,
+which are updated at each iteration. The constrained degrees of freedom
+of the multiplier constraints remain unknowns: the multipliers are
+first-class unknowns, returned by the :cxx:`getConstraintMultipliers`
+method of the problem, together with the multipliers of the constraints
+enforced by elimination.
 
 The residual monitored by the Newton iterations is augmented with the
-transposed constraint residual :math:`\mathbb{C}^{T}\left(\mathbb{C}\,
-\mathbb{u} - \mathbb{d}\right)`, so that it does not vanish at an
-estimate of the solution which satisfies the equilibrium equations
-without satisfying the constraints, which would prevent the Newton
-iterations from enforcing them. The :math:`(1, 1)` block of the coupled
-system is the associated jacobian :math:`\mathbb{K} + \mathbb{C}^{T}\,
-\mathbb{C}`. The fixed points of the iterations are the solutions of the
-classical KKT system
+transposed multiplier constraint residual :math:`\mathbb{M}^{T}\left(
+\mathbb{M}\,\mathbb{u} - \mathbb{d}_M\right)`, so that it does not vanish
+at an estimate of the solution which satisfies the equilibrium equations
+without satisfying the multiplier constraints, which would prevent the
+Newton iterations from enforcing them. The :math:`(1, 1)` block of the
+coupled system is the associated jacobian
+:math:`\mathbb{K}_{c} + \mathbb{B}^{T}\,\mathbb{B}`. The fixed points of
+the iterations are the solutions of the classical KKT system
 
 .. math::
 
    \mathbb{A}\,\mathbb{u}+\mathbb{C}^{T}\,\boldsymbol{\lambda}
    =\mathbb{f},\quad \mathbb{C}\,\mathbb{u}=\mathbb{d}
 
-The unilateral constraints are handled by the same active-set method as
-in the :cxx:`ConstrainedNewtonSolver` nonlinear solver and the
-multipliers on the active rows are the contact pressures.
+where :math:`\mathbb{C}` and :math:`\mathbb{d}` gather the rows of all
+the constraints, whatever their strategy.
+
+The unilateral constraints are handled by the same active-set method for
+both strategies and the multipliers on the active rows are the contact
+pressures.
 
 .. warning::
 
-   The coupled KKT system is indefinite: the linear solver set in the
-   problem must be able to handle indefinite systems, e.g.
-   :cxx:`UMFPackSolver` in sequential computations. Only sequential
-   computations are supported for the moment: in parallel computations,
-   the construction of the solver fails, the rows of the coupled system
-   mixing the degrees of freedom of the finite element space with the
-   constraint rows not fitting into the row and column structure of
-   :cxx:`mfem::HypreParMatrix`.
+   The coupled KKT system is indefinite: when constraints are enforced by
+   Lagrange multipliers, the linear solver set in the problem must be able
+   to handle indefinite systems, e.g. :cxx:`UMFPackSolver` in sequential
+   computations. Constraints enforced by Lagrange multipliers are
+   sequential-only: an error is registered when they are present in a
+   parallel computation, the rows of the coupled system mixing the degrees
+   of freedom of the finite element space with the constraint rows not
+   fitting into the row and column structure of :cxx:`mfem::HypreParMatrix`.
 
 .. warning::
 
    The value of the constraints may depend on the time, but not
    on the solution. The degrees of freedom involved in a constraint must
    not be handled by Dirichlet boundary conditions. The constrained Newton
-   solvers are not supported when PETSc is used, since
+   solver is not supported when PETSc is used, since
    :cxx:`mfem::PetscNonlinearSolver` bypasses the nonlinear solvers of the
    library. The Lagrange multipliers associated with the constraints can
    be recovered with the :cxx:`getConstraintMultipliers` method of the
