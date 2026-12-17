@@ -36,6 +36,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#include <tuple>
 #include <vector>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Profiler.hxx"
@@ -170,6 +171,8 @@ namespace {
     const bool sequential = parameters.parallel == 0;
     const auto* mesh = sequential ? &fed.getMesh<false>() : nullptr;
     const auto nvs = sequential ? mesh->GetNV() : 0;
+    // reference norm of the residual at the first time step
+    auto first_norm = mfem_mgis::real{};
     // time loop
     auto t = 0.0;
     const auto dt = 1.0 / nbsteps;
@@ -193,6 +196,22 @@ namespace {
             << "the prediction should take the constraints into account "
                "(number of Newton iterations: "
             << r.iterations << ")\n";
+        success = false;
+        return;
+      }
+      // the increment of the loading is constant and the problem is linear,
+      // hence the reference norm must not change: it depends neither on the
+      // reactions of the constraints nor on their strategies
+      if (i == 0) {
+        first_norm = r.initial_residual_norm;
+      }
+      if ((first_norm < 1e-8) ||
+          (std::abs(r.initial_residual_norm - first_norm) >
+           1e-6 * first_norm)) {
+        mfem_mgis::getErrorStream()
+            << "invalid reference norm at step " << i + 1 << ": "
+            << r.initial_residual_norm << " (first step: " << first_norm
+            << ")\n";
         success = false;
         return;
       }
@@ -243,6 +262,54 @@ namespace {
       }
     }
   }  // end of runCase
+
+#ifdef MFEM_USE_MPI
+
+  /*!
+   * \brief check that the constraints enforced by Lagrange multipliers are
+   * rejected in parallel computations, on all the processes: a process owning
+   * no constrained degree of freedom must not wait for the other ones
+   * \param[in, out] ctx: execution context
+   * \param[in] parameters: test parameters
+   * \param[in, out] success: state of the test
+   */
+  void checkMultipliersAreRejected(
+      mgis::Context& ctx,
+      const mfem_mgis::unit_tests::TestParameters& parameters,
+      bool& success) {
+    auto or_die = ctx.getFatalFailureHandler();
+    auto problem =
+        mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+            ctx,
+            mfem_mgis::Parameters{{"MeshFileName", parameters.mesh_file},
+                                  {"FiniteElementFamily", "H1"},
+                                  {"FiniteElementOrder", parameters.order},
+                                  {"UnknownsSize", 2},
+                                  {"NumberOfUniformRefinements", 0},
+                                  {"Hypothesis", "PlaneStrain"},
+                                  {"Parallel", true}}) |
+        or_die;
+    addMaterial(ctx, problem, parameters) | or_die;
+    problem.addBoundaryCondition(
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4}},
+                              {"Strategy", "LagrangeMultipliers"}}) |
+        or_die;
+    problem.setPredictionPolicy(
+        {.strategy =
+             mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
+    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
+                                           parameters);
+    if (problem.solve(ctx, 0, 1)) {
+      mfem_mgis::getErrorStream()
+          << "the constraints enforced by Lagrange multipliers should be "
+             "rejected in parallel computations\n";
+      success = false;
+    }
+    std::ignore = ctx.getErrorMessage();
+  }  // end of checkMultipliersAreRejected
+
+#endif /* MFEM_USE_MPI */
 
 }  // end of anonymous namespace
 
@@ -353,6 +420,11 @@ int main(int argc, char** argv) {
       }
     }
   }
+#ifdef MFEM_USE_MPI
+  if (parameters.parallel != 0) {
+    checkMultipliersAreRejected(ctx, parameters, success);
+  }
+#endif /* MFEM_USE_MPI */
   if (!success) {
     mfem_mgis::getErrorStream() << "test failed\n";
     mfem_mgis::finalize();

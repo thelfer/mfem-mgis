@@ -85,11 +85,11 @@ Highlights
   through the coupled KKT system, in a single Newton solve. Each
   constraint accepts a ``Strategy`` parameter, whose value is
   ``Elimination`` (the default) or ``LagrangeMultipliers``. The Lagrange
-   multipliers are first-class unknowns of the coupled KKT system, which
-   is solved with a linear solver able to handle indefinite systems, and
-   the constrained degrees of freedom of the multiplier constraints remain
-   unknowns. Constraints enforced by Lagrange multipliers are sequential
-   only.
+  multipliers are first-class unknowns of the coupled KKT system, which
+  is solved with a linear solver able to handle indefinite systems, and
+  the constrained degrees of freedom of the multiplier constraints remain
+  unknowns. Constraints enforced by Lagrange multipliers are sequential
+  only.
 
 - The multi-point constraint enforcement mechanism is exposed through the
   new ``ConstraintEnforcement`` class (see Issue 541): it encapsulates
