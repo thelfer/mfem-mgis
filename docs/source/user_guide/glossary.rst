@@ -407,7 +407,9 @@ Algebraic MultiGrid (AMG)
 +----------------------+-------------------------------------------------------------------------------------------------------------------------------+
 | ``VerbosityLevel``   | Define the verbosity of the solver. [int: 0,1]                                                                                |
 +----------------------+-------------------------------------------------------------------------------------------------------------------------------+
+
 .. _this page: https://mooseframework.inl.gov/application_usage/hypre.html
+
 - website: https://hypre.readthedocs.io/en/latest/solvers-boomeramg.html
 
 **Example:**

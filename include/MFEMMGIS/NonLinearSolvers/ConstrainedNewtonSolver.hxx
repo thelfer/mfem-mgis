@@ -16,6 +16,7 @@
 #include <mfem/general/array.hpp>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
+#include "MFEMMGIS/Constraints/ConstraintEnforcement.hxx"
 #include "MFEMMGIS/NonLinearSolvers/UnconstrainedNewtonSolver.hxx"
 
 namespace mfem {
@@ -181,28 +182,12 @@ namespace mfem_mgis {
                                  const mfem::Vector& u) const noexcept override;
 
    private:
-    //! \brief a block of constraints that can be eliminated independently
-    struct ConstraintBlock {
-      //! \brief the constraint owning the block
-      const AbstractConstraint* constraint_ptr;
-      //! \brief offset of the constraint rows in the global row numbering
-      int row_offset;
-      //! \brief index of the first row of the block in the constraint matrix
-      int first_row;
-      //! \brief index of the last row of the block, excluded
-      int last_row;
-      //! \brief slaved (secondary) degrees of freedom, one per constraint row
-      mfem::Array<int> secondary_dofs;
-      //! \brief primary degrees of freedom involved in the block
-      mfem::Array<int> primary_dofs;
-      //! \brief elimination map `-B_s^{-1} B_p`
-      mfem::DenseMatrix elimination_map;
-    };  // end of struct ConstraintBlock
     /*!
      * \brief build the data required to enforce the constraints
      * \return true on success
      * \note this method is called by `Mult` at the first call, and then if a
-     * constraint has been added since the last call
+     * constraint has been added since the last call or if the active set of
+     * a unilateral constraint changed
      */
     [[nodiscard]] bool buildConstraintData() const noexcept;
     /*!
@@ -245,29 +230,12 @@ namespace mfem_mgis {
     mutable bool constraint_data_is_built = false;
     //! \brief number of constraints when the constraint data has been built
     mutable std::size_t number_of_constraints = 0;
-    //! \brief eliminators associated with the blocks of constraints
-    mutable std::vector<std::unique_ptr<mfem::Eliminator>> eliminators;
-    //! \brief blocks of constraints
-    mutable std::vector<ConstraintBlock> blocks;
-    //! \brief projection operator associated with the elimination
-    mutable std::unique_ptr<mfem::EliminationProjection> projector;
-    //! \brief particular solution of `C g = d`
-    mutable mfem::Vector particular_solution;
+    //! \brief the multi-point constraint enforcement mechanism, shared with
+    //! the prediction and the future solvers which do not require the
+    //! jacobian of the problem; it is owned by the problem
+    ConstraintEnforcement& enforcement;
     //! \brief solution provided by the last call to `Mult`
     mutable mfem::Vector last_solution;
-    //! \brief primary (free) degrees of freedom, i.e. true degrees of
-    //! freedom that are not slaved by the constraints
-    mutable mfem::Array<int> primary_dofs;
-    //! \brief lifting map such that `u = g + T u_p` implies `C u = d`
-    mutable std::unique_ptr<mfem::SparseMatrix> lifting_map;
-    //! \brief transpose of the lifting map
-    mutable std::unique_ptr<mfem::SparseMatrix> lifting_map_transpose;
-    //! \brief reduced jacobian, `T^T J T`, sequential computations
-    mutable std::unique_ptr<mfem::SparseMatrix> reduced_jacobian;
-#ifdef MFEM_USE_MPI
-    //! \brief reduced jacobian, `P^T J P`, parallel computations
-    mutable std::unique_ptr<mfem::HypreParMatrix> reduced_jacobian_parallel;
-#endif /* MFEM_USE_MPI */
     //! \brief work vector, sized as the number of primary degrees of freedom
     //! in sequential computations and as the local vector size in parallel
     //! computations
@@ -276,36 +244,6 @@ namespace mfem_mgis {
     //! in sequential computations and as the local vector size in parallel
     //! computations
     mutable mfem::Vector work_correction;
-    //! \brief record of a constraint, in constraint order
-    struct ConstraintRecord {
-      //! \brief the constraint
-      const AbstractConstraint* constraint_ptr;
-      //! \brief strategy used to enforce the constraint
-      Strategy strategy;
-      //! \brief offset of the constraint rows in the global row numbering
-      int row_offset;
-      //! \brief offset of the rows in `multiplier_constraint_matrix`, -1 for
-      //! the constraints enforced by elimination
-      int multiplier_offset;
-    };  // end of struct ConstraintRecord
-    //! \brief records of the constraints, in constraint order
-    mutable std::vector<ConstraintRecord> constraint_records;
-    //! \brief constraint matrix `M` formed with the rows exposed by the
-    //! constraints enforced by Lagrange multipliers, ordered as the
-    //! constraints
-    mutable mfem::SparseMatrix multiplier_constraint_matrix{0, 0};
-    //! \brief right-hand side `d_M` of the multiplier constraints, ordered as
-    //! `multiplier_constraint_matrix`
-    mutable mfem::Vector multiplier_rhs;
-    //! \brief Lagrange multipliers associated with the rows of
-    //! `multiplier_constraint_matrix`
-    mutable mfem::Vector multipliers;
-    //! \brief lifted multiplier constraint matrix `B = M T`, acting on the
-    //! primary unknowns
-    mutable std::unique_ptr<mfem::SparseMatrix> lifted_multiplier_matrix;
-    //! \brief lifted right-hand side `d = d_M − M g` of the multiplier
-    //! constraints
-    mutable mfem::Vector lifted_multiplier_rhs;
     //! \brief coupled KKT operator `[[T^T J T + B^T B, B^T], [B, 0]]`
     mutable std::unique_ptr<mfem::SparseMatrix> coupled_operator;
     //! \brief right-hand side of the coupled system

@@ -72,7 +72,10 @@ solver of the library, see :ref:`mfem_mgis_nonlinear_algorithms`, and
 are not supported by the other nonlinear solvers: the constraints whose
 strategy is ``Elimination`` are enforced by elimination and the
 constraints whose strategy is ``LagrangeMultipliers`` are enforced by
-Lagrange multipliers, in a single Newton solve.
+Lagrange multipliers, in a single Newton solve. The enforcement
+machinery — elimination, Lagrange multipliers and the active-set method
+which handles the unilateral constraints — is described in depth in the
+theory manual, see :ref:`mfem_mgis_theory_constraint_enforcement`.
 
 .. warning::
 
