@@ -184,9 +184,8 @@ int main(int argc, char** argv) {
           << ctx.getErrorMessage() << "\n";
     }
   }
-  // two essential boundary conditions sharing degrees of freedom are
-  // rejected, two essential boundary conditions prescribing different
-  // components of the same boundary are accepted
+  // two essential boundary conditions may share degrees of freedom, here at
+  // the corner of the bottom (attribute 1) and right (attribute 2) boundaries
   {
     auto problem = buildProblem(ctx, parameters) | or_die;
     addMaterial(ctx, problem, parameters) | or_die;
@@ -196,15 +195,12 @@ int main(int argc, char** argv) {
           << ctx.getErrorMessage() << "\n";
       success = false;
     }
-    if (addEssentialBoundaryCondition(ctx, problem, 1, 0)) {
+    if (!addEssentialBoundaryCondition(ctx, problem, 2, 0)) {
       mfem_mgis::getErrorStream()
-          << "the second essential boundary condition should be rejected\n";
-      success = false;
-    } else {
-      mfem_mgis::getOutputStream()
-          << "the essential boundary condition sharing degrees of freedom "
-             "with another essential boundary condition is rejected: "
+          << "the essential boundary condition on an adjacent boundary should "
+             "be accepted\n"
           << ctx.getErrorMessage() << "\n";
+      success = false;
     }
     if (!addEssentialBoundaryCondition(ctx, problem, 1, 1)) {
       mfem_mgis::getErrorStream()
