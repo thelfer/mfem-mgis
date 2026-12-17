@@ -188,11 +188,23 @@ namespace mfem_mgis {
     /*!
      * \brief build the data required to enforce the constraints
      * \return true on success
-     * \note this method is called by `Mult` at the first call, and then if a
-     * constraint has been added since the last call or if the active set of
-     * a unilateral constraint changed
+     * \note this method is called by `Mult` when the data has not been built
+     * yet or is not up to date, see `isConstraintDataUpToDate`
      */
     [[nodiscard]] bool buildConstraintData() const noexcept;
+    /*!
+     * \return true if the constraint data has been built and if no constraint
+     * has been added and no strategy has been changed since
+     */
+    [[nodiscard]] bool isConstraintDataUpToDate() const noexcept;
+    /*!
+     * \brief compute the characteristic stiffness of the problem, i.e. the
+     * largest diagonal term of the jacobian, at the first call. The value is
+     * stored in the enforcement, which uses it to weigh the multiplier
+     * constraint residual
+     * \param[in] u: current estimate of the unknowns
+     */
+    void computeStiffnessScale(const mfem::Vector& u) const;
     /*!
      * \brief compute the particular solution of `C g = d`
      * \note this method is called at the beginning of each call to `Mult`,
@@ -211,8 +223,16 @@ namespace mfem_mgis {
     const bool is_parallel_computation;
     //! \brief boolean stating if the constraint data has been built
     mutable bool constraint_data_is_built = false;
-    //! \brief number of constraints when the constraint data has been built
-    mutable std::size_t number_of_constraints = 0;
+    //! \brief record of a constraint, in constraint order
+    struct ConstraintRecord {
+      //! \brief the constraint
+      const AbstractConstraint* constraint_ptr;
+      //! \brief strategy used to enforce the constraint
+      Strategy strategy;
+    };  // end of struct ConstraintRecord
+    //! \brief records of the constraints, in constraint order, used to detect
+    //! that a constraint has been added or its strategy has been changed
+    mutable std::vector<ConstraintRecord> constraint_records;
     //! \brief the multi-point constraint enforcement mechanism, shared with
     //! the prediction and the future solvers which do not require the
     //! jacobian of the problem; it is owned by the problem
