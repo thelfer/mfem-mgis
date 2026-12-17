@@ -225,6 +225,67 @@ int main(int argc, char** argv) {
         << (success ? "converged, multipliers recovered\n" : "FAILED\n");
   }
   {
+    // === constraint added between two time steps ===
+    // the normal displacement of the top boundary (attribute 3) is imposed
+    // after a first time step solved with the constrained solver
+    auto problem =
+        mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+            ctx,
+            mfem_mgis::Parameters{
+                {"MeshFileName", parameters.mesh_file},
+                {"FiniteElementFamily", "H1"},
+                {"FiniteElementOrder", parameters.order},
+                {"UnknownsSize", dim},
+                {"NumberOfUniformRefinements", 0},  // faster for testing
+                {"Hypothesis", "PlaneStrain"},
+                {"Parallel", bool(parameters.parallel)}}) |
+        or_die;
+    addMaterial(ctx, problem, parameters) | or_die;
+    constexpr const auto u_top = mfem_mgis::real(1e-3);
+    problem.addBoundaryCondition(
+        ctx, mfem_mgis::make_unique<
+                 mfem_mgis::UniformDirichletBoundaryCondition>(
+                 ctx, problem.getFiniteElementDiscretization(), 4, 0) |
+                 or_die) |
+        or_die;
+    problem.addBoundaryCondition(
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1}}}) |
+        or_die;
+    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
+                                           parameters);
+    problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                      {"RelativeTolerance", 1e-10},
+                                      {"AbsoluteTolerance", 1e-14},
+                                      {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+    auto r = static_cast<bool>(problem.solve(ctx, 0.0, 1.0));
+    problem.update(ctx) | or_die;
+    problem.addBoundaryCondition(
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{
+            {"Boundaries", mfem_mgis::list{3}},
+            {"NormalDisplacement",
+             [](const mfem_mgis::real) noexcept { return u_top; }}}) |
+        or_die;
+    r = r && static_cast<bool>(problem.solve(ctx, 1.0, 1.0));
+    auto u_max = problem.getUnknowns(mfem_mgis::ets).Normlinf();
+#ifdef MFEM_USE_MPI
+    if (parameters.parallel != 0) {
+      MPI_Allreduce(MPI_IN_PLACE, &u_max, 1, MPI_DOUBLE, MPI_MAX,
+                    MPI_COMM_WORLD);
+    }
+#endif /* MFEM_USE_MPI */
+    if ((!r) || (u_max < 0.999 * u_top)) {
+      mfem_mgis::getErrorStream()
+          << "the constraint added after the first time step is not taken "
+             "into account (maximal displacement: "
+          << u_max << ")\n"
+          << ctx.getErrorMessage() << "\n";
+      success = false;
+    }
+  }
+  {
     // === unconstrained solver and constraints: rejected ===
     auto problem =
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(

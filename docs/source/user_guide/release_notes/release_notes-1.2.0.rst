@@ -61,7 +61,11 @@ Highlights
   ``UnconstrainedNewton`` and ``ConstrainedNewton`` names; both inherit
   from the new ``NewtonSolverBase``, which holds the Newton iteration
   loop, itself inheriting from the algorithm-neutral
-  ``NonLinearSolverBase``.
+  ``NonLinearSolverBase``. ``ConstrainedNewtonSolver`` inherits directly
+  from ``NewtonSolverBase`` and not from ``UnconstrainedNewtonSolver``.
+  Direct calls to the nonlinear solver returned by ``getSolver``, e.g.
+  ``SetMaxIter``, modify the facade only: the parameters of the active
+  inner solver are set through ``setSolverParameters``.
 - The degrees of freedom involved in a multi-point constraint must not be
   handled by another multi-point constraint or by an essential boundary
   condition (see Issue 532). This is checked when a boundary condition or a
