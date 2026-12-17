@@ -6,6 +6,7 @@
  */
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <set>
 #include <string>
@@ -151,6 +152,14 @@ namespace mfem_mgis {
     for (const auto& c : constraints) {
       const auto& B = c->getConstraintMatrix();
       const auto& d = c->getConstraintRHS();
+      if (par && c->getStrategy() == Strategy::LagrangeMultipliers) {
+        // checked first, so that the error is reported by all the processes,
+        // including the ones which own no constrained degree of freedom
+        return error(
+            "ConstraintEnforcement::build: constraints enforced by "
+            "Lagrange multipliers are not supported in parallel "
+            "computations");
+      }
       if (B.Height() == 0) {
         // the active set of a unilateral constraint may be empty; in parallel
         // computations, a process may own no constrained degree of freedom
@@ -165,12 +174,6 @@ namespace mfem_mgis {
             "right-hand side does not match the number of constraint rows");
       }
       if (c->getStrategy() == Strategy::LagrangeMultipliers) {
-        if (par) {
-          return error(
-              "ConstraintEnforcement::build: constraints enforced by "
-              "Lagrange multipliers are not supported in parallel "
-              "computations");
-        }
         const real tol = getMethodTolerance(ctx, *c);
         for (int r = 0; r != B.Height(); ++r) {
           auto has_nonzero = false;
@@ -222,6 +225,19 @@ namespace mfem_mgis {
     }
     this->multiplier_matrix.Finalize();
     //
+    // norms of the rows of `multiplier_matrix`: they weigh the multiplier
+    // constraint residual in the augmented residual of the non linear solver,
+    // so that it is a force whatever the units
+    this->multiplier_row_norms.SetSize(multiplier_matrix.Height());
+    for (int r = 0; r != multiplier_matrix.Height(); ++r) {
+      auto n = real{};
+      for (int j = 0; j != multiplier_matrix.RowSize(r); ++j) {
+        const auto v = multiplier_matrix.GetRowEntries(r)[j];
+        n += v * v;
+      }
+      multiplier_row_norms[r] = std::sqrt(n);
+    }
+    //
     // the Lagrange multipliers are resized, preserving the warm started
     // values
     this->multipliers.SetSize(multiplier_rows);
@@ -230,7 +246,9 @@ namespace mfem_mgis {
          ++r) {
       this->multipliers[r] = old_multipliers[r];
     }
-    for (int r = old_multipliers.Size(); r != multiplier_rows; ++r) {
+    for (int r = std::min(multiplier_rows,
+                          static_cast<int>(old_multipliers.Size()));
+         r != multiplier_rows; ++r) {
       this->multipliers[r] = 0.0;
     }
     this->work_rows.SetSize(multiplier_rows);
