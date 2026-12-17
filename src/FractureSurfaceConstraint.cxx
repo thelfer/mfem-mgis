@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
-#include <set>
 #include <string>
 #include <vector>
 #include <mfem/mesh/mesh.hpp>
@@ -35,12 +34,8 @@ namespace mfem_mgis {
   namespace {
 
     /*!
-     * \brief tolerance on the gap `n_i . u_i` used to decide whether a node
-     * of the fracture surface belongs to the active set
-     * \note a node is added to the active set as soon as its gap is greater
-     * than or equal to `-gap_tolerance`, so that nodes at contact (gap equal
-     * to zero) as well as slightly interpenetrating nodes are constrained by
-     * the equality `n_i . u_i = 0`
+     * \brief tolerance used to decide whether a node interpenetrates, relative
+     * to the largest displacement
      */
     constexpr const auto gap_tolerance = real{1e-10};
 
@@ -425,159 +420,48 @@ namespace mfem_mgis {
     }  // end of checkTrueOutwardBoundariesDispatch
 
     /*!
-     * \brief mirror of the canonical node number used by
-     * `buildNormalConstraints`
-     * \param[in] fespace: finite element space
-     * \param[in] dof: dof of the boundary element
-     * \param[in] d: component of the dof
-     * \return the true dof associated with the component `d` of the node, or
-     * a negative number if the node is not owned by the process in parallel
-     * computations
-     */
-    template <bool parallel>
-    int canonical_node_number(FiniteElementSpace<parallel>& fespace,
-                              int dof,
-                              int d = 0) {
-#ifdef MFEM_USE_MPI
-      if constexpr (parallel) {
-        auto& pfespace = static_cast<mfem::ParFiniteElementSpace&>(fespace);
-        return pfespace.GetLocalTDofNumber(pfespace.DofToVDof(dof, d));
-      } else {
-        return fespace.DofToVDof(dof, d);
-      }
-#else
-      return fespace.DofToVDof(dof, d);
-#endif
-    }  // end of canonical_node_number
-
-    /*!
      * \brief collect the coordinates of the boundary node associated with
      * each candidate row
      * \param[in] fed: finite element discretization
-     * \param[in] atts: identifiers of the constrained boundaries
-     * \param[in] n_rows: number of candidate rows
+     * \param[in] rows: candidate rows
      * \return the coordinates of the boundary node associated with each
      * candidate row
-     * \throws std::runtime_error if the number of collected coordinates does
-     * not match the number of candidate rows
-     * \note the rows of `buildNormalConstraints` are ordered per node,
-     * identified by the canonical node number returned by
-     * `canonical_node_number` (ascending), one row per boundary attribute of
-     * the node (ascending). This function mirrors this ordering. The
-     * coordinates of the boundary dofs are computed by transforming the
-     * integration points of the boundary finite element, i.e. the locations
-     * of its scalar dofs, exactly as done by `buildNormalConstraints`
      */
     template <bool parallel>
     std::vector<mfem::Vector> collectRowCoordinates(
         const FiniteElementDiscretization& fed,
-        const std::vector<size_type>& atts,
-        const int n_rows) {
-      auto& mesh = fed.getMesh<parallel>();
-      // NOTE: `mfem::GetBdrElementTransformation` and
-      // `mfem::FiniteElementSpace::GetBdrElementDofs` do not modify the finite
-      // element space, they only read the mesh and the dof numbering, hence
-      // the const_cast
+        const mfem::SparseMatrix& rows) {
+      // the finite element space is not modified, hence the const_cast
       auto& fespace = const_cast<FiniteElementSpace<parallel>&>(
           fed.getFiniteElementSpace<parallel>());
-      const auto dim = mesh.Dimension();
-      // coordinates of the constrained boundary dofs, keyed by the canonical
-      // node number
-      std::map<int, mfem::Vector> dof_coordinates;
-      auto bdr_dofs = mfem::Array<int>{};
-      for (int i = 0; i != mesh.GetNBE(); ++i) {
-        const int att = mesh.GetBdrAttribute(i);
-        if (std::find(atts.begin(), atts.end(), att) == atts.end()) {
-          continue;
+      const auto dim = fed.getMesh<parallel>().Dimension();
+      auto coordinates =
+          std::vector<mfem::Vector>(rows.Height(), mfem::Vector(dim));
+      for (int d = 0; d != dim; ++d) {
+        // all the degrees of freedom of a node are equal to its coordinate `d`
+        auto coordinate = mfem::VectorFunctionCoefficient(
+            fespace.GetVDim(),
+            [d](const mfem::Vector& x, mfem::Vector& v) { v = x[d]; });
+        auto f = GridFunction<parallel>(&fespace);
+        f.ProjectCoefficient(coordinate);
+        auto values = mfem::Vector{};
+        f.GetTrueDofs(values);
+        for (int r = 0; r != rows.Height(); ++r) {
+          coordinates[r][d] = values[rows.GetRowColumns(r)[0]];
         }
-        auto* btr = fespace.GetBdrElementTransformation(i);
-        const mfem::FiniteElement* fe = fespace.GetBE(i);
-        const mfem::IntegrationRule& nodes = fe->GetNodes();
-        fespace.GetBdrElementDofs(i, bdr_dofs);
-        MFEM_VERIFY(bdr_dofs.Size() == nodes.Size(),
-                    "Something wrong in finite element space!");
-        for (int j = 0; j != bdr_dofs.Size(); ++j) {
-          const int tdof =
-              canonical_node_number<parallel>(fespace, bdr_dofs[j]);
-          if (tdof < 0) {
-            continue;
-          }
-          mfem::Vector x(dim);
-          btr->Transform(nodes[j], x);
-          dof_coordinates[tdof] = x;
-        }
-      }
-      // mirroring the block structure of `buildNormalConstraints`: each
-      // canonical node defines a block and each boundary attribute of the node
-      // adds a row
-      std::map<int, int> dof_bconstraint;
-      std::vector<std::map<int, int>> block_atts;
-      for (const auto att : atts) {
-        std::set<int> constrained_tdofs;
-        for (int i = 0; i != mesh.GetNBE(); ++i) {
-          if (mesh.GetBdrAttribute(i) != static_cast<int>(att)) {
-            continue;
-          }
-          fespace.GetBdrElementDofs(i, bdr_dofs);
-          for (const int k : bdr_dofs) {
-            const int tdof = canonical_node_number<parallel>(fespace, k);
-            if (tdof >= 0) {
-              constrained_tdofs.insert(tdof);
-            }
-          }
-        }
-        for (const int tdof : constrained_tdofs) {
-          const auto it = dof_bconstraint.find(tdof);
-          if (it == dof_bconstraint.end()) {
-            dof_bconstraint[tdof] = block_atts.size();
-            block_atts.emplace_back();
-          }
-          block_atts[dof_bconstraint[tdof]].insert({static_cast<int>(att), 0});
-        }
-      }
-      // the rows are ordered per canonical node (ascending) and, within a
-      // node, per boundary attribute (ascending)
-      std::vector<mfem::Vector> coordinates;
-      coordinates.reserve(n_rows);
-      for (const auto& [tdof, block] : dof_bconstraint) {
-        const auto it = dof_coordinates.find(tdof);
-        if (it == dof_coordinates.end()) {
-          raise(
-              "FractureSurfaceConstraint::collectRowCoordinates: internal "
-              "error while matching the candidate rows with the coordinates "
-              "of the constrained boundary nodes");
-        }
-        const auto n_atts = block_atts[block].size();
-        for (int j = 0; j != n_atts; ++j) {
-          coordinates.push_back(it->second);
-        }
-      }
-      if (coordinates.size() != n_rows) {
-        raise(
-            "FractureSurfaceConstraint::collectRowCoordinates: internal "
-            "error: the number of collected coordinates (" +
-            std::to_string(coordinates.size()) +
-            ") does not match the number of candidate rows (" +
-            std::to_string(n_rows) + ")");
       }
       return coordinates;
     }  // end of collectRowCoordinates
 
     std::vector<mfem::Vector> collectRowCoordinatesDispatch(
         const FiniteElementDiscretization& fed,
-        const std::vector<size_type>& atts,
-        const int n_rows) {
-      if (fed.describesAParallelComputation()) {
+        const mfem::SparseMatrix& rows) {
 #ifdef MFEM_USE_MPI
-        return collectRowCoordinates<true>(fed, atts, n_rows);
-#else  /* MFEM_USE_MPI */
-        raise(
-            "FractureSurfaceConstraint::"
-            "FractureSurfaceConstraint: unsupported "
-            "parallel computations");
-#endif /* MFEM_USE_MPI */
+      if (fed.describesAParallelComputation()) {
+        return collectRowCoordinates<true>(fed, rows);
       }
-      return collectRowCoordinates<false>(fed, atts, n_rows);
+#endif /* MFEM_USE_MPI */
+      return collectRowCoordinates<false>(fed, rows);
     }  // end of collectRowCoordinatesDispatch
 
   }  // end of anonymous namespace
@@ -629,7 +513,12 @@ namespace mfem_mgis {
     // used to evaluate the admissible maximal normal displacement
     this->mesh_dimension = getSpaceDimension(fed);
     this->row_coordinates =
-        collectRowCoordinatesDispatch(fed, this->boundary_attributes, n_rows);
+        collectRowCoordinatesDispatch(fed, *(this->candidate_matrix));
+#ifdef MFEM_USE_MPI
+    if (fed.describesAParallelComputation()) {
+      this->comm = fed.getFiniteElementSpace<true>().GetComm();
+    }
+#endif /* MFEM_USE_MPI */
     // the admissible maximal normal displacement is zero until it is set with
     // the `addGap` method
     this->row_gaps.assign(n_rows, 0.0);
@@ -766,19 +655,20 @@ namespace mfem_mgis {
       // computing the gaps `h_i n_i . u` for all the candidate rows
       this->gap_work.SetSize(this->candidate_matrix->Height());
       this->candidate_matrix->Mult(u, this->gap_work);
-      // a node is added to the active set as soon as its gap
-      // `n_i . u_i - gap_i` is greater than or equal to `-gap_tolerance`,
-      // i.e. as soon as it is at contact or interpenetrating. Nodes already
-      // in the active set are kept (the active set grows monotonically),
-      // which prevents chattering
+      // the nodes which interpenetrate are added to the active set. The
+      // tolerance is relative to the largest displacement
+      auto umax = u.Size() != 0 ? static_cast<real>(u.Normlinf()) : real{};
+#ifdef MFEM_USE_MPI
+      if (this->comm != MPI_COMM_NULL) {
+        MPI_Allreduce(MPI_IN_PLACE, &umax, 1, mfem::MPITypeMap<real>::mpi_type,
+                      MPI_MAX, this->comm);
+      }
+#endif /* MFEM_USE_MPI */
       auto changed = false;
       for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
-        if (this->active_rows[r]) {
-          continue;
-        }
-        const auto gap =
+        const auto penetration =
             (this->gap_work[r] - this->row_gaps[r]) / this->row_scales[r];
-        if (gap >= -gap_tolerance) {
+        if ((!this->active_rows[r]) && (penetration > gap_tolerance * umax)) {
           this->active_rows[r] = 1;
           changed = true;
         }
@@ -792,6 +682,33 @@ namespace mfem_mgis {
       return false;
     }
   }  // end of updateActiveSet
+
+  bool FractureSurfaceConstraint::releaseTensileRows(
+      Context& ctx,
+      const mfem::Vector& row_multipliers,
+      const real tolerance) noexcept {
+    try {
+      auto changed = false;
+      auto j = 0;
+      for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+        if (!this->active_rows[r]) {
+          continue;
+        }
+        if (row_multipliers[j] * this->row_scales[r] < -tolerance) {
+          this->active_rows[r] = 0;
+          changed = true;
+        }
+        ++j;
+      }
+      if (changed) {
+        this->rebuildExposedData();
+      }
+      return changed;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of releaseTensileRows
 
   const mfem::SparseMatrix& FractureSurfaceConstraint::getConstraintMatrix()
       const noexcept {
