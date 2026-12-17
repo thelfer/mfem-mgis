@@ -248,7 +248,8 @@ namespace mfem_mgis {
     // the prediction solves the linearized system on the states satisfying
     // the constraints at the end of the time step: u = g + T du_p, where g
     // is a particular solution of C g = d(t + dt) - C u_0 and T is a lifting
-    // map such that C T = 0; the reduced system T^T A T du_p = T^T (B - A g)
+    // map such that C T = 0. As B is the residual at u_0 for the loads at the
+    // end of the time step, the reduced system T^T A T du_p = -T^T (B + A g)
     // is solved with the linear solver. The exposed rows of the unilateral
     // constraints (active set of the previous resolution) are used and the
     // enforcement strategies are ignored: elimination is a valid enforcement
@@ -279,6 +280,12 @@ namespace mfem_mgis {
     std::vector<PredictionBlock> blocks;
     for (const auto& c : constraints) {
       const auto& Bc = c->getConstraintMatrix();
+      if (Bc.Height() == 0) {
+        // no exposed row: the active set of a unilateral constraint may be
+        // empty and, in parallel computations, a process may own no
+        // constrained degree of freedom
+        continue;
+      }
       const auto& rs = c->getRowStarts();
       if (rs.Size() < 2 || rs[0] != 0 || rs[rs.Size() - 1] != Bc.Height()) {
         return ctx.registerErrorMessage(
@@ -363,14 +370,13 @@ namespace mfem_mgis {
       }
     }
     //
-    // right-hand side w = B - A g
+    // right-hand side w = -(B + A g), and its projection on the states
+    // satisfying the constraints
     mfem::Vector w(B.Size());
-    w = B;
-    {
-      auto Ag = mfem::Vector(N);
-      A.Mult(g, Ag);
-      w -= Ag;
-    }
+    A.Mult(g, w);
+    w += B;
+    w *= real{-1};
+    mfem::Vector w_red;
     //
     // primary degrees of freedom: all the degrees of freedom which are
     // neither slaved by a constraint nor handled by a Dirichlet boundary
@@ -399,7 +405,7 @@ namespace mfem_mgis {
       }
       auto projector = std::make_unique<mfem::EliminationProjection>(
           A, eliminator_ptrs);
-      auto w_red = mfem::Vector(N);
+      w_red.SetSize(N);
       projector->MultTranspose(w, w_red);
       auto* P_sparse = projector->AssembleExact();
       mfem::HypreParMatrix P_hypre(A.GetComm(), A.GetGlobalNumRows(),
@@ -454,7 +460,7 @@ namespace mfem_mgis {
       }
       T.Finalize();
       auto* Tt = mfem::Transpose(T);
-      auto w_red = mfem::Vector(primary.Size());
+      w_red.SetSize(primary.Size());
       Tt->Mult(w, w_red);
       delete Tt;
       auto* TtJ = mfem::TransposeMult(T, A);
@@ -484,19 +490,19 @@ namespace mfem_mgis {
     }
     a.RecoverFEMSolution(X, b, *mdu);
     //
-    // the essential degrees of freedom are excluded from the norm: the
-    // residual of the non linear solver is null for them, and their values in
-    // B depend on the diagonal policy (the diagonal of the stiffness in
-    // sequential, one in parallel)
-    const auto norm = [&w, &fespace, &essential_dofs] {
-      auto r = w;
-      for (const auto i : essential_dofs) {
-        r[i] = real{0};
-      }
+    // the norm is the one of the projected residual, as in the non linear
+    // solver: the reactions of the constraints are excluded. The essential
+    // degrees of freedom are excluded too (they are not part of the projected
+    // residual in sequential computations)
+    const auto norm = [&w_red, &fespace, &essential_dofs] {
       if constexpr (parallel) {
-        return std::sqrt(mfem::InnerProduct(fespace.GetComm(), r, r));
+        for (const auto i : essential_dofs) {
+          w_red[i] = real{0};
+        }
+        return std::sqrt(
+            mfem::InnerProduct(fespace.GetComm(), w_red, w_red));
       } else {
-        return std::sqrt(mfem::InnerProduct(r, r));
+        return std::sqrt(mfem::InnerProduct(w_red, w_red));
       }
     }();
     return PredictionResult<parallel>{.mdu = std::move(mdu),
