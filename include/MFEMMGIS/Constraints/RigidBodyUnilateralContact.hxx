@@ -185,7 +185,7 @@ namespace mfem_mgis {
     //! \brief number of true degrees of freedom of the finite element space
     size_type true_vsize;
     //! \brief scale factor of each candidate row, i.e. the norm of the
-    //! boundary normal row built by mfem::BuildNormalConstraints
+    //! boundary normal row built by buildNormalConstraints
     std::vector<real> row_scales;
     //! \brief reference position of the boundary node associated with each
     //! candidate row
