@@ -166,8 +166,8 @@ namespace mfem_mgis {
     /*!
      * \brief build the data required to enforce the constraints
      * \return true on success
-     * \note this method is called at the first call to `Mult` if it has not
-     * been called yet
+     * \note this method is called by `Mult` at the first call, and then if a
+     * constraint has been added since the last call
      */
     [[nodiscard]] bool buildConstraintData() const noexcept;
     /*!
@@ -188,6 +188,8 @@ namespace mfem_mgis {
     const bool is_parallel_computation;
     //! \brief boolean stating if the constraint data has been built
     mutable bool constraint_data_is_built = false;
+    //! \brief number of constraints when the constraint data has been built
+    mutable std::size_t number_of_constraints = 0;
     //! \brief eliminators associated with the blocks of constraints
     mutable std::vector<std::unique_ptr<mfem::Eliminator>> eliminators;
     //! \brief blocks of constraints

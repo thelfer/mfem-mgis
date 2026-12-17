@@ -15,7 +15,6 @@
 #include <mfem/fem/fespace.hpp>
 #include <mfem/fem/eltrans.hpp>
 #include <mfem/fem/intrules.hpp>
-#include <mfem/linalg/constraints.hpp>
 #include <mfem/linalg/densemat.hpp>
 #ifdef MFEM_USE_MPI
 #include <mfem/fem/pfespace.hpp>
@@ -27,6 +26,7 @@
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/Constraints/NormalConstraints.hxx"
 #include "MFEMMGIS/Constraints/ImposedNormalDisplacementConstraint.hxx"
 
 namespace mfem_mgis {
@@ -70,25 +70,6 @@ namespace mfem_mgis {
     }
   }  // end of checkBoundaryAttributes
 
-  template <bool parallel>
-  static std::unique_ptr<mfem::SparseMatrix> buildNormalConstraints(
-      attributes::MayThrow may_throw,
-      const FiniteElementDiscretization& fed,
-      const std::vector<size_type>& atts,
-      mfem::Array<int>& row_starts) {
-    // NOTE: `mfem::BuildNormalConstraints` does not modify the finite
-    // element space, it only reads the mesh and the dof numbering, hence
-    // the const_cast
-    auto& fespace = const_cast<FiniteElementSpace<parallel>&>(
-        fed.getFiniteElementSpace<parallel>());
-    auto constrained_atts = mfem::Array<int>{};
-    for (const auto att : atts) {
-      constrained_atts.Append(static_cast<int>(att));
-    }
-    return std::unique_ptr<mfem::SparseMatrix>{mfem::BuildNormalConstraints(
-        fespace, constrained_atts, row_starts, parallel)};
-  }  // end of buildNormalConstraints
-
   static std::unique_ptr<mfem::SparseMatrix> buildNormalConstraintsDispatch(
       attributes::MayThrow may_throw,
       const FiniteElementDiscretization& fed,
@@ -103,7 +84,8 @@ namespace mfem_mgis {
     if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
       checkBoundaryAttributes<true>(may_throw, fed, atts);
-      return buildNormalConstraints<true>(may_throw, fed, atts, row_starts);
+      return buildNormalConstraints<true>(fed.getFiniteElementSpace<true>(),
+                                          atts, row_starts);
 #else  /* MFEM_USE_MPI */
       raise(
           "ImposedNormalDisplacementConstraint::"
@@ -112,7 +94,8 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
     }
     checkBoundaryAttributes<false>(may_throw, fed, atts);
-    return buildNormalConstraints<false>(may_throw, fed, atts, row_starts);
+    return buildNormalConstraints<false>(fed.getFiniteElementSpace<false>(),
+                                         atts, row_starts);
   }  // end of buildNormalConstraintsDispatch
 
   /*!
@@ -127,7 +110,7 @@ namespace mfem_mgis {
    *   by matching the corner vertices of the boundary elements with the
    *   faces/edges of the volume elements;
    * - the normal of each constrained boundary element, computed as in
-   *   mfem::BuildNormalConstraints at the parametric center of the element,
+   *   `buildNormalConstraints` at the parametric center of the element,
    *   points away from the interior of the associated volume element. The
    *   interior of the volume element is approximated by the average of its
    *   corner vertices, which is valid for convex elements.
@@ -291,7 +274,7 @@ namespace mfem_mgis {
         }
       }
       // normal at the center of the reference domain of the boundary
-      // element, computed as in mfem::BuildNormalConstraints
+      // element, computed as in `buildNormalConstraints`
       mfem::IsoparametricTransformation ElTr;
       mesh.GetBdrElementTransformation(i, &ElTr);
       mfem::IntegrationPoint ip;

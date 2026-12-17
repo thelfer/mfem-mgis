@@ -32,6 +32,7 @@ list(APPEND MFEMMGIS_SOURCES
   UniformDirichletBoundaryCondition.cxx
   AbstractConstraint.cxx
   ConstraintBase.cxx
+  NormalConstraints.cxx
   ImposedNormalDisplacementConstraint.cxx
   ConstraintFactory.cxx
   AbstractBoundaryCondition.cxx

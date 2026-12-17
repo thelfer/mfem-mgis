@@ -864,6 +864,25 @@ if(MFEM_MGIS_HAVE_TFEL)
     add_test(NAME HypreBoomerAMGTestP COMMAND mpirun -n 2 ./HypreBoomerAMGTest)
   endif(MFEM_USE_MPI)
 
+  # NormalConstraintsTest executable: checks the multi-point constraints built
+  # from the normals of the boundaries. With three processes, some nodes of the
+  # boundaries belong to a process which has no element of these boundaries.
+  add_test_executable(NormalConstraintsTest)
+  set(NormalConstraintsTestParameters "--library"
+      "$<TARGET_FILE:BehaviourTest>" "--behaviour" IsotropicLinearElasticity)
+  add_test(NAME NormalConstraintsTest
+           COMMAND ./NormalConstraintsTest ${NormalConstraintsTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST NormalConstraintsTest PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME NormalConstraintsTestP
+             COMMAND mpirun -n 3 ./NormalConstraintsTest
+                     ${NormalConstraintsTestParameters} "--parallel" "1"
+                     "--linearsolver" "3")
+    set_tests_properties(NormalConstraintsTestP PROPERTIES DEPENDS BehaviourTest
+                                                           TIMEOUT 300)
+  endif(MFEM_USE_MPI)
+
   # ConstrainedSlidingTest executable: reproduces MFEM Example 28 with
   # multi-point constraints. Direct solvers are used, so that the linear
   # systems arising at each Newton iteration are solved exactly.

@@ -58,7 +58,7 @@ the sliding boundary conditions demonstrated by MFEM Example 28:
 
    problem.addConstraint(
        ctx, std::make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
-                ctx, problem.getFiniteElementDiscretization(),
+                problem.getFiniteElementDiscretization(),
                 std::vector<mfem_mgis::size_type>{1, 4})) |
        or_die;
 

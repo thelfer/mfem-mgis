@@ -36,7 +36,7 @@ the :cxx:`addConstraint` method, which mirrors the
 
    problem.addConstraint(
        ctx, std::make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
-                ctx, problem.getFiniteElementDiscretization(),
+                problem.getFiniteElementDiscretization(),
                 std::vector<mfem_mgis::size_type>{1, 4})) |
        or_die;
 
@@ -71,9 +71,9 @@ local factor, so that the constrained quantity reads
    h\,\vec{n}\,\cdot\,\mathbb{u} = 0
 
 where :math:`\vec{n}` is the unit normal and :math:`h` a local scale
-factor. The constraint matrices are built with |MFEM|'s
-:cxx:`BuildNormalConstraints` function, which computes the normal from
-the Jacobian of the boundary element with the :cxx:`CalcOrtho` function:
+factor. The constraint matrices are built by the
+:cxx:`buildNormalConstraints` function, which computes the normal from
+the Jacobian of the boundary element with |MFEM|'s :cxx:`CalcOrtho` function:
 
 - in 2D, for a segment element whose vertices are :math:`v_0` and
   :math:`v_1`, the tangent is :math:`\vec{t} = d\vec{x}/d\xi` and the
@@ -91,10 +91,21 @@ the Jacobian of the boundary element with the :cxx:`CalcOrtho` function:
    shared by several boundary elements of the same attribute, the normals
    are averaged.
 
+.. warning::
+
+   A node shared by two boundaries with different normals is constrained in
+   both directions. This is the expected behaviour on the edge between two
+   faces. If a curved surface is split into several boundaries, the nodes
+   between these boundaries can not slide: use a single boundary in this
+   case. If the normals are parallel, as when a flat face is split into
+   several boundaries, the node is only constrained once.
+
 In parallel computations, the mesh is partitioned and a given process may
 own no boundary element associated with a given attribute, or no
 constrained degree of freedom at all. The check of the boundary attributes
 is therefore performed globally and empty constraint matrices are allowed.
+The normals are summed over the processes sharing a node, so that the
+constraints do not depend on the partition of the mesh.
 Each block of constraints is processor-local, since blocks are grouped per
 boundary node, as required by the elimination strategy.
 
@@ -105,7 +116,7 @@ whose attributes are ``1`` and ``4``:
 
    problem.addConstraint(
        ctx, std::make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
-                ctx, problem.getFiniteElementDiscretization(),
+                problem.getFiniteElementDiscretization(),
                 std::vector<mfem_mgis::size_type>{1, 4})) |
        or_die;
 
@@ -133,7 +144,7 @@ attribute is ``3``:
 
    problem.addConstraint(
        ctx, std::make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
-                ctx, problem.getFiniteElementDiscretization(),
+                problem.getFiniteElementDiscretization(),
                 std::vector<mfem_mgis::size_type>{3},
                 [](const mfem_mgis::real t) noexcept { return 1e-2 * t; })) |
        or_die;

@@ -14,6 +14,11 @@ Mechanical tests
 Multi-point constraints
 =======================
 
+- `NormalConstraintsTest`: this test checks the constraints built from the
+  normals of the boundaries of a rotated cube, when the boundaries share
+  edges, when they are not sorted and when a flat face is split into two
+  boundaries. Hexahedra and tetrahedra, small and large meshes are used. It
+  also checks that a constraint can be added after the first time step.
 - `ConstrainedSlidingTest`: this test reproduces the linear elasticity
   problem solved by MFEM Example 28 with multi-point constraints: a
   trapezoid is pushed into a rigid notch, the normal displacement being

@@ -45,6 +45,61 @@ namespace mfem_mgis {
         problem_ptr(&p),
         is_parallel_computation(false) {}  // end of ConstrainedNewtonSolver
 
+  /*!
+   * \brief select the slaved degrees of freedom of a block of constraints
+   *
+   * The degrees of freedom are selected by a Gaussian elimination of the rows
+   * of the block. Selecting the largest entry of each row keeps the
+   * elimination map well conditioned.
+   * \return the slaved degrees of freedom, one per row. The returned array is
+   * empty if the rows of the block are linearly dependent.
+   * \param[in] B: constraint matrix
+   * \param[in] rows: rows of the block
+   * \param[in] columns: degrees of freedom involved in the block
+   */
+  static mfem::Array<int> selectSecondaryDegreesOfFreedom(
+      const mfem::SparseMatrix& B,
+      const mfem::Array<int>& rows,
+      const mfem::Array<int>& columns) {
+    const auto n = rows.Size();
+    const auto m = columns.Size();
+    if (n > m) {
+      return {};
+    }
+    auto secondary = mfem::Array<int>{};
+    mfem::DenseMatrix A(n, m);
+    B.GetSubMatrix(rows, columns, A);
+    const auto get_largest_entry = [&A, m](const int r) {
+      int c = 0;
+      for (int j = 1; j < m; ++j) {
+        if (std::abs(A(r, j)) > std::abs(A(r, c))) {
+          c = j;
+        }
+      }
+      return c;
+    };
+    // magnitude of the rows, before the elimination
+    auto scales = mfem::Vector(n);
+    for (int r = 0; r != n; ++r) {
+      scales[r] = std::abs(A(r, get_largest_entry(r)));
+    }
+    for (int r = 0; r != n; ++r) {
+      const auto c = get_largest_entry(r);
+      if (!(std::abs(A(r, c)) > 1e-10 * scales[r])) {
+        return {};
+      }
+      secondary.Append(columns[c]);
+      for (int i = r + 1; i != n; ++i) {
+        const auto factor = A(i, c) / A(r, c);
+        for (int j = 0; j != m; ++j) {
+          A(i, j) -= factor * A(r, j);
+        }
+        A(i, c) = 0.;
+      }
+    }
+    return secondary;
+  }  // end of selectSecondaryDegreesOfFreedom
+
   bool ConstrainedNewtonSolver::buildConstraintData() const noexcept {
     auto profiler = this->ctx_ptr != nullptr
                         ? this->ctx_ptr->startNewProfiling(
@@ -96,6 +151,7 @@ namespace mfem_mgis {
     //
     // splitting the constraints into independent blocks
     this->blocks.clear();
+    this->eliminators.clear();
     // each degree of freedom must belong to a single block, as required by
     // the elimination strategy, see the documentation of
     // mfem::EliminationProjection
@@ -119,34 +175,24 @@ namespace mfem_mgis {
         if (last_row <= first_row) {
           continue;
         }
-        // slaved degrees of freedom: the first nonzero of each row that has
-        // not been slaved by a previous row of the same block, as done by
-        // MFEM's EliminationSolver
-        auto secondary = mfem::Array<int>{};
-        std::set<size_type> secondary_block;
-        for (int r = first_row; r != last_row; ++r) {
-          int found = -1;
-          for (int j = 0; j != B.RowSize(r); ++j) {
-            const int col = B.GetRowColumns(r)[j];
-            if (std::abs(B.GetRowEntries(r)[j]) > 1.0e-12 &&
-                secondary_block.find(col) == secondary_block.end()) {
-              found = col;
-              break;
-            }
-          }
-          if (found < 0) {
-            return error("ConstrainedNewtonSolver::buildConstraintData: "
-                         "degenerate constraint row");
-          }
-          secondary_block.insert(found);
-          secondary.Append(found);
-        }
-        // columns involved in the block
+        // rows and columns involved in the block
+        auto rows = mfem::Array<int>{};
         std::set<size_type> columns;
         for (int r = first_row; r != last_row; ++r) {
+          rows.Append(r);
           for (int j = 0; j != B.RowSize(r); ++j) {
             columns.insert(B.GetRowColumns(r)[j]);
           }
+        }
+        // slaved degrees of freedom
+        auto block_dofs = mfem::Array<int>{};
+        for (const auto col : columns) {
+          block_dofs.Append(col);
+        }
+        auto secondary = selectSecondaryDegreesOfFreedom(B, rows, block_dofs);
+        if (secondary.Size() != rows.Size()) {
+          return error("ConstrainedNewtonSolver::buildConstraintData: the "
+                       "constraints of a block are not independent");
         }
         // checking that the degrees of freedom of the block belong to no
         // other block
@@ -171,15 +217,11 @@ namespace mfem_mgis {
         // primary degrees of freedom: involved columns that are not slaved
         auto primary = mfem::Array<int>{};
         for (const auto col : columns) {
-          if (secondary_block.find(col) == secondary_block.end()) {
+          if (secondary.Find(col) == -1) {
             primary.Append(col);
           }
         }
         // computing the elimination map
-        auto rows = mfem::Array<int>{};
-        for (int r = first_row; r != last_row; ++r) {
-          rows.Append(r);
-        }
         this->eliminators.push_back(std::make_unique<mfem::Eliminator>(
             B, rows, primary, secondary));
         mfem::DenseMatrix elimination_map;
@@ -263,7 +305,7 @@ namespace mfem_mgis {
           }
         }
         delete CT;
-        if (max_abs > 1.0e-10) {
+        if (max_abs > 1.0e-10 * c->getConstraintMatrix().MaxNorm()) {
           return error("ConstrainedNewtonSolver::buildConstraintData: "
                        "internal error: the lifting map does not preserve "
                        "the constraints");
@@ -272,7 +314,6 @@ namespace mfem_mgis {
       this->work_primary.SetSize(n_primary);
       this->work_correction.SetSize(n_primary);
     }
-    this->constraint_data_is_built = true;
     return true;
   }  // end of buildConstraintData
 
@@ -320,7 +361,11 @@ namespace mfem_mgis {
 
   void ConstrainedNewtonSolver::Mult(const mfem::Vector& b,
                                      mfem::Vector& x) const {
-    if (!this->constraint_data_is_built) {
+    // the constraint data must be built again if a constraint has been added
+    // since the last call
+    const auto n_constraints = this->problem_ptr->getConstraints().size();
+    if ((!this->constraint_data_is_built) ||
+        (this->number_of_constraints != n_constraints)) {
       auto built = this->buildConstraintData();
 #ifdef MFEM_USE_MPI
       if (this->is_parallel_computation) {
@@ -329,6 +374,9 @@ namespace mfem_mgis {
         built = isTrueOnAllProcesses(this->comm, built);
       }
 #endif /* MFEM_USE_MPI */
+      // this flag must be the same on all the processes
+      this->constraint_data_is_built = built;
+      this->number_of_constraints = n_constraints;
       if (!built) {
         this->converged = false;
         this->final_iter = 0;
@@ -356,7 +404,8 @@ namespace mfem_mgis {
           "ConstrainedNewtonSolver::getLagrangeMultipliers: the constraint "
           "data has not been built yet, please call `Mult` first");
     }
-    if (this->last_solution.Size() == 0) {
+    // NOTE: in parallel computations, a process may own no degree of freedom
+    if (this->last_solution.Size() != this->Height()) {
       return ctx.registerErrorMessage(
           "ConstrainedNewtonSolver::getLagrangeMultipliers: no solution has "
           "been computed yet");

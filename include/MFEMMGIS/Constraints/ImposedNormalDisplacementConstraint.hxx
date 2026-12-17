@@ -46,6 +46,7 @@ namespace mfem_mgis {
    * configuration and are hence independent of the current estimate of
    * the solution. When a node is shared by several boundary elements of
    * the same attribute, the normals are averaged.
+   * \see buildNormalConstraints
    */
   struct MFEM_MGIS_EXPORT ImposedNormalDisplacementConstraint
       : public ConstraintBase {
