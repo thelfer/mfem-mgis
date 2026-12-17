@@ -278,17 +278,17 @@ The constraint is handled by an active-set method implemented in the
 :cxx:`ConstrainedNewtonSolver` nonlinear solver: the candidate rows (one
 row per constrained node, built as in
 :cxx:`ImposedNormalDisplacementConstraint`) are stored internally, and
-the rows of the active set
+the rows of the active set are exposed to the solver as equalities. After
+each non linear solve, the active set is updated from the current solution
+estimate, until it stabilises:
 
-.. math::
+- the nodes which interpenetrate, i.e. such that
+  :math:`\vec{n}_i\,\cdot\,\mathbb{u}_i > g_i`, are added;
+- the nodes in traction, i.e. whose Lagrange multiplier is negative, are
+  released. Traction forces smaller than the tolerances on the residual are
+  ignored.
 
-   A = \left\{i : \vec{n}_i\,\cdot\,\mathbb{u}_i - g_i \geq -\epsilon\right\}
-
-are exposed to the solver as equalities, the active set being updated
-from the current solution estimate after each non linear solve, until it
-stabilises. Nodes already belonging to the active set are kept, so that
-the active set grows monotonically, which prevents chattering. The
-Lagrange multipliers associated with the active rows, recovered with the
+The Lagrange multipliers associated with the active rows, recovered with the
 :cxx:`getConstraintMultipliers` method, are the contact pressures.
 
 .. warning::
@@ -299,6 +299,12 @@ Lagrange multipliers associated with the active rows, recovered with the
    unique volume element. Both requirements are checked when the
    constraint is created and an error is reported if this is not the
    case.
+
+.. note::
+
+   The contact does not remove the rigid body motions, as the nodes of the
+   fracture surface can be released: the other boundary conditions must be
+   sufficient to do so.
 
 In parallel computations, the candidate rows are node-local, hence no
 coarse stage is required and the stability of the active-set iteration

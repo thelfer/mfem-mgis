@@ -1089,6 +1089,27 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # FractureSurfaceActiveSetTest executable: checks that the nodes of the
+  # fracture surface are released when the surface opens, and that the results
+  # do not depend on the previous time steps.
+  add_test_executable(FractureSurfaceActiveSetTest)
+  set(FractureSurfaceActiveSetTestParameters "--library"
+      "$<TARGET_FILE:BehaviourTest>" "--behaviour" IsotropicLinearElasticity)
+  add_test(NAME FractureSurfaceActiveSetTest
+           COMMAND ./FractureSurfaceActiveSetTest
+                   ${FractureSurfaceActiveSetTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST FractureSurfaceActiveSetTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME FractureSurfaceActiveSetTestP
+             COMMAND mpirun -n 3 ./FractureSurfaceActiveSetTest
+                     ${FractureSurfaceActiveSetTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_tests_properties(FractureSurfaceActiveSetTestP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+  endif(MFEM_USE_MPI)
+
   # UniformNormalDisplacementConstraintTest executable: checks the uniform
   # normal displacement constraint when it carries non uniform forces. With
   # three processes, some processes have no node on the constrained boundaries.

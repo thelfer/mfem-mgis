@@ -133,6 +133,23 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual bool updateActiveSet(
         Context& ctx, const mfem::Vector& u) noexcept = 0;
+    /*!
+     * \brief release the active rows of a unilateral constraint which are in
+     * traction
+     * \param[in, out] ctx: execution context
+     * \param[in] row_multipliers: Lagrange multipliers of the exposed rows
+     * \param[in] tolerance: a row is released if the norm of its traction
+     * force is greater than this value
+     * \return true if the exposed constraint data (matrix, row starts and
+     * right-hand side) changed, false otherwise
+     * \note this method is called by `ConstrainedNewtonSolver` after each
+     * non linear solve, before `updateActiveSet`. The default implementation
+     * provided by `ConstraintBase` does nothing and returns false.
+     */
+    [[nodiscard]] virtual bool releaseTensileRows(
+        Context& ctx,
+        const mfem::Vector& row_multipliers,
+        const real tolerance) noexcept = 0;
     //! \brief destructor
     virtual ~AbstractConstraint() noexcept;
   };  // end of struct AbstractConstraint

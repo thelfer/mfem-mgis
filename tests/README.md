@@ -96,6 +96,10 @@ Multi-point constraints
   rows is refreshed at the beginning of each time step. In all cases the
   Lagrange multipliers associated with the active rows are the positive
   contact pressures.
+- `FractureSurfaceActiveSetTest`: this test closes and opens a fracture
+  surface several times, with a total or a partial contact. It checks that
+  the nodes in traction are released and that the results do not depend on
+  the previous time steps.
 - `UniformNormalDisplacementConstraintTest`: this test checks the uniform
   normal displacement constraint when it carries non uniform forces, on
   two faces of a cube and in a spherical cavity. In parallel computations,
