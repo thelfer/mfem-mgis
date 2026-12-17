@@ -28,19 +28,15 @@ namespace mfem_mgis {
         constrained_solver(std::make_unique<ConstrainedNewtonSolver>(p)),
         unconstrained_solver(std::make_unique<UnconstrainedNewtonSolver>(p)) {}
 
-  const AbstractNonLinearSolver& NewtonSolver::activeSolver() const noexcept {
-    return this->problem_ptr->getConstraints().empty()
-               ? static_cast<const AbstractNonLinearSolver&>(
-                     *this->unconstrained_solver)
-               : static_cast<const AbstractNonLinearSolver&>(
-                     *this->constrained_solver);
+  AbstractNonLinearSolver& NewtonSolver::activeSolver() const noexcept {
+    if (this->problem_ptr->getConstraints().empty()) {
+      return *(this->unconstrained_solver);
+    }
+    return *(this->constrained_solver);
   }  // end of activeSolver
 
   void NewtonSolver::Mult(const mfem::Vector& b, mfem::Vector& x) const {
-    auto& active =
-        this->problem_ptr->getConstraints().empty()
-            ? static_cast<AbstractNonLinearSolver&>(*this->unconstrained_solver)
-            : static_cast<AbstractNonLinearSolver&>(*this->constrained_solver);
+    auto& active = this->activeSolver();
     active.Mult(b, x);
     // the statistics collected by the inner solver are copied to the facade,
     // as the problem reads them from the solver it owns
@@ -93,40 +89,25 @@ namespace mfem_mgis {
       Context& ctx) noexcept {
     // the hook is called once, by the active inner solver only, since the
     // registered criteria are shared by both inner solvers
-    if (this->problem_ptr->getConstraints().empty()) {
-      this->unconstrained_solver
-          ->processAdditionalConvergenceCriterionAfterPrediction(ctx);
-    } else {
-      this->constrained_solver
-          ->processAdditionalConvergenceCriterionAfterPrediction(ctx);
-    }
+    this->activeSolver().processAdditionalConvergenceCriterionAfterPrediction(
+        ctx);
   }  // end of processAdditionalConvergenceCriterionAfterPrediction
 
   void NewtonSolver::processAdditionalConvergenceCriterionPrepareStep(
       Context& ctx) noexcept {
     // the hook is called once, by the active inner solver only, since the
     // registered criteria are shared by both inner solvers
-    if (this->problem_ptr->getConstraints().empty()) {
-      this->unconstrained_solver
-          ->processAdditionalConvergenceCriterionPrepareStep(ctx);
-    } else {
-      this->constrained_solver->processAdditionalConvergenceCriterionPrepareStep(
-          ctx);
-    }
+    this->activeSolver().processAdditionalConvergenceCriterionPrepareStep(ctx);
   }  // end of processAdditionalConvergenceCriterionPrepareStep
 
   bool NewtonSolver::setGlobalResidualReferenceNorm(
       Context& ctx, const real v) noexcept {
-    const auto c1 = this->constrained_solver->setGlobalResidualReferenceNorm(
-        ctx, v);
-    const auto c2 = this->unconstrained_solver->setGlobalResidualReferenceNorm(
-        ctx, v);
-    return c1 && c2;
+    // the registered criteria are shared by both inner solvers
+    return this->activeSolver().setGlobalResidualReferenceNorm(ctx, v);
   }  // end of setGlobalResidualReferenceNorm
 
   void NewtonSolver::unsetGlobalResidualReferenceNorm() noexcept {
-    this->constrained_solver->unsetGlobalResidualReferenceNorm();
-    this->unconstrained_solver->unsetGlobalResidualReferenceNorm();
+    this->activeSolver().unsetGlobalResidualReferenceNorm();
   }  // end of unsetGlobalResidualReferenceNorm
 
   real NewtonSolver::GetInitialNorm() const noexcept {
