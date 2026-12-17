@@ -134,7 +134,6 @@ namespace mfem_mgis {
     //
     // resetting the data built by a previous call, so that this method can be
     // called again when the active set of a unilateral constraint changed
-    this->constraint_data_is_built = false;
     this->blocks.clear();
     this->eliminators.clear();
     this->projector.reset();
@@ -656,6 +655,23 @@ namespace mfem_mgis {
     }
   }  // end of project
 
+  bool ConstrainedNewtonSolver::updateConstraintData() const noexcept {
+    auto built = this->buildConstraintData();
+#ifdef MFEM_USE_MPI
+    if (this->is_parallel_computation) {
+      // the status of the building phase must be the same on all the
+      // processes, else the Newton iterations would not be synchronized
+      built = isTrueOnAllProcesses(this->comm, built);
+      if (built) {
+        // the active set changes the elimination matrix
+        built = this->buildProlongation();
+      }
+    }
+#endif /* MFEM_USE_MPI */
+    this->constraint_data_is_built = built;
+    return built;
+  }  // end of updateConstraintData
+
   void ConstrainedNewtonSolver::Mult(const mfem::Vector& b,
                                      mfem::Vector& x) const {
     // the constraint data must be built again if a constraint has been added
@@ -663,19 +679,7 @@ namespace mfem_mgis {
     const auto n_constraints = this->problem_ptr->getConstraints().size();
     if ((!this->constraint_data_is_built) ||
         (this->number_of_constraints != n_constraints)) {
-      auto built = this->buildConstraintData();
-#ifdef MFEM_USE_MPI
-      if (this->is_parallel_computation) {
-        // the status of the building phase must be the same on all the
-        // processes, else the Newton iterations would not be synchronized
-        built = isTrueOnAllProcesses(this->comm, built);
-        if (built) {
-          built = this->buildProlongation();
-        }
-      }
-#endif /* MFEM_USE_MPI */
-      // this flag must be the same on all the processes
-      this->constraint_data_is_built = built;
+      const auto built = this->updateConstraintData();
       this->number_of_constraints = n_constraints;
       if (!built) {
         this->converged = false;
@@ -759,12 +763,27 @@ namespace mfem_mgis {
         this->final_norm = std::numeric_limits<real>::max();
         return;
       }
-      // updating the active sets of the unilateral constraints
+      // updating the active sets of the unilateral constraints. The traction
+      // forces smaller than the tolerance on the residual are not significant
+      auto lambda = mfem::Vector{};
+      if (!this->getLagrangeMultipliers(ctx, lambda)) {
+        this->converged = false;
+        return;
+      }
+      const auto tolerance = std::max(
+          this->rel_tol * this->global_residual_reference_norm.value_or(0),
+          this->abs_tol);
       auto changed = false;
+      auto row_offset = 0;
       for (const auto& c : constraints) {
+        const auto n_rows = c->getConstraintMatrix().Height();
         if (c->isUnilateral()) {
+          const auto row_multipliers =
+              mfem::Vector(lambda.GetData() + row_offset, n_rows);
+          changed |= c->releaseTensileRows(ctx, row_multipliers, tolerance);
           changed |= c->updateActiveSet(ctx, x);
         }
+        row_offset += n_rows;
       }
 #ifdef MFEM_USE_MPI
       if (this->is_parallel_computation) {
@@ -780,18 +799,7 @@ namespace mfem_mgis {
       if (outer_iteration + 1 == max_active_set_iterations) {
         break;
       }
-      auto built = this->buildConstraintData();
-#ifdef MFEM_USE_MPI
-      if (this->is_parallel_computation) {
-        built = isTrueOnAllProcesses(this->comm, built);
-        if (built) {
-          built = this->buildProlongation();
-        }
-      }
-#endif /* MFEM_USE_MPI */
-      // this flag must be the same on all the processes
-      this->constraint_data_is_built = built;
-      if (!built) {
+      if (!this->updateConstraintData()) {
         this->converged = false;
         this->final_iter = 0;
         this->final_norm = std::numeric_limits<real>::max();
