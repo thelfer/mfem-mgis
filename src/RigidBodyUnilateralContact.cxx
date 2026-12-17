@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
-#include <set>
 #include <string>
 #include <vector>
 #include <mfem/mesh/mesh.hpp>
@@ -159,164 +158,73 @@ namespace mfem_mgis {
     }  // end of buildNormalConstraintsDispatch
 
     /*!
-     * \brief mirror of the canonical node number used by
-     * `buildNormalConstraints`
-     */
-    template <bool parallel>
-    int canonical_node_number(FiniteElementSpace<parallel>& fespace,
-                              int dof,
-                              int d = 0) {
-#ifdef MFEM_USE_MPI
-      if constexpr (parallel) {
-        auto& pfespace = static_cast<mfem::ParFiniteElementSpace&>(fespace);
-        return pfespace.GetLocalTDofNumber(pfespace.DofToVDof(dof, d));
-      } else {
-        return fespace.DofToVDof(dof, d);
-      }
-#else
-      return fespace.DofToVDof(dof, d);
-#endif
-    }  // end of canonical_node_number
-
-    /*!
-     * \brief collect the reference position and the degrees of freedom of the
-     * boundary node associated with each candidate row
+     * \brief collect the degrees of freedom and the reference position of
+     * some nodes
      * \param[in] fed: finite element discretization
-     * \param[in] atts: identifiers of the contacted boundaries
-     * \param[in] n_rows: number of candidate rows
-     * \param[out] coordinates: reference position of the boundary node
-     * associated with each candidate row
-     * \param[out] dofs: degrees of freedom of the boundary node associated
-     * with each candidate row, ordered by component
-     * \throws std::runtime_error if the number of collected data does not
-     * match the number of candidate rows
-     * \note the rows of `buildNormalConstraints` are ordered per node,
-     * identified by the canonical node number returned by
-     * `canonical_node_number` (ascending), one row per boundary attribute of
-     * the node (ascending). This function mirrors this ordering. The
-     * coordinates of the boundary dofs are computed by transforming the
-     * integration points of the boundary finite element, i.e. the locations
-     * of its scalar dofs, exactly as done by `buildNormalConstraints`
+     * \param[in] node_dofs: one of the true degrees of freedom of each node
+     * \param[out] dofs: true degrees of freedom of each node, ordered by
+     * component
+     * \param[out] coordinates: reference position of each node
      */
     template <bool parallel>
-    void collectRowData(const FiniteElementDiscretization& fed,
-                        const std::vector<size_type>& atts,
-                        const int n_rows,
-                        std::vector<mfem::Vector>& coordinates,
-                        std::vector<std::vector<int>>& dofs) {
-      auto& mesh = fed.getMesh<parallel>();
-      // NOTE: the methods of the finite element space used here do not modify
-      // it, they only read the mesh and the dof numbering, hence the const_cast
+    void collectNodeData(const FiniteElementDiscretization& fed,
+                         const std::vector<int>& node_dofs,
+                         std::vector<std::vector<int>>& dofs,
+                         std::vector<mfem::Vector>& coordinates) {
+      // the finite element space is not modified, hence the const_cast
       auto& fespace = const_cast<FiniteElementSpace<parallel>&>(
           fed.getFiniteElementSpace<parallel>());
-      const auto dim = mesh.Dimension();
-      // data of the constrained boundary dofs, keyed by the canonical node
-      // number
-      std::map<int, mfem::Vector> node_coordinates;
-      std::map<int, std::vector<int>> node_dofs;
-      auto bdr_dofs = mfem::Array<int>{};
-      for (int i = 0; i != mesh.GetNBE(); ++i) {
-        const int att = mesh.GetBdrAttribute(i);
-        if (std::find(atts.begin(), atts.end(), att) == atts.end()) {
-          continue;
+      const auto dim = fed.getMesh<parallel>().Dimension();
+      // returns a negative number if the process does not own the node
+      const auto get_true_dof = [&fespace](const int dof, const int d) {
+        const auto vdof = fespace.DofToVDof(dof, d);
+        if constexpr (parallel) {
+          return fespace.GetLocalTDofNumber(vdof);
+        } else {
+          return vdof;
         }
-        auto* btr = fespace.GetBdrElementTransformation(i);
-        const mfem::FiniteElement* fe = fespace.GetBE(i);
-        const mfem::IntegrationRule& nodes = fe->GetNodes();
-        fespace.GetBdrElementDofs(i, bdr_dofs);
-        MFEM_VERIFY(bdr_dofs.Size() == nodes.Size(),
-                    "Something wrong in finite element space!");
-        for (int j = 0; j != bdr_dofs.Size(); ++j) {
-          const int k = bdr_dofs[j];
-          const int tdof = canonical_node_number<parallel>(fespace, k);
-          if (tdof < 0) {
-            continue;
-          }
-          mfem::Vector x(dim);
-          btr->Transform(nodes[j], x);
-          node_coordinates[tdof] = x;
-          auto& nd = node_dofs[tdof];
-          nd.resize(dim);
-          for (int d = 0; d != dim; ++d) {
-            nd[d] = canonical_node_number<parallel>(fespace, k, d);
+      };
+      std::map<int, int> nodes;
+      for (int dof = 0; dof != fespace.GetNDofs(); ++dof) {
+        for (int d = 0; d != dim; ++d) {
+          if (const auto tdof = get_true_dof(dof, d); tdof >= 0) {
+            nodes[tdof] = dof;
           }
         }
       }
-      // mirroring the block structure of `buildNormalConstraints`: each
-      // canonical node defines a block and each boundary attribute of the
-      // node adds a row
-      std::map<int, int> dof_bconstraint;
-      std::vector<std::map<int, int>> block_atts;
-      for (const auto att : atts) {
-        std::set<int> constrained_tdofs;
-        for (int i = 0; i != mesh.GetNBE(); ++i) {
-          if (mesh.GetBdrAttribute(i) != static_cast<int>(att)) {
-            continue;
-          }
-          fespace.GetBdrElementDofs(i, bdr_dofs);
-          for (const int k : bdr_dofs) {
-            const int tdof = canonical_node_number<parallel>(fespace, k);
-            if (tdof >= 0) {
-              constrained_tdofs.insert(tdof);
-            }
-          }
-        }
-        for (const int tdof : constrained_tdofs) {
-          const auto it = dof_bconstraint.find(tdof);
-          if (it == dof_bconstraint.end()) {
-            dof_bconstraint[tdof] = block_atts.size();
-            block_atts.emplace_back();
-          }
-          block_atts[dof_bconstraint[tdof]].insert({static_cast<int>(att), 0});
+      for (const auto tdof : node_dofs) {
+        auto& node = dofs.emplace_back();
+        for (int d = 0; d != dim; ++d) {
+          node.push_back(get_true_dof(nodes.at(tdof), d));
         }
       }
-      // the rows are ordered per canonical node (ascending) and, within a
-      // node, per boundary attribute (ascending)
-      coordinates.reserve(n_rows);
-      dofs.reserve(n_rows);
-      for (const auto& [tdof, block] : dof_bconstraint) {
-        const auto cit = node_coordinates.find(tdof);
-        const auto dit = node_dofs.find(tdof);
-        if (cit == node_coordinates.end() || dit == node_dofs.end()) {
-          raise(
-              "RigidBodyUnilateralContact::collectRowData: internal "
-              "error while matching the candidate rows with the data of the "
-              "contacted boundary nodes");
-        }
-        const auto n_atts = block_atts[block].size();
-        for (int j = 0; j != n_atts; ++j) {
-          coordinates.push_back(cit->second);
-          dofs.push_back(dit->second);
+      coordinates.assign(node_dofs.size(), mfem::Vector(dim));
+      for (int d = 0; d != dim; ++d) {
+        // all the degrees of freedom of a node are equal to its coordinate `d`
+        auto coordinate = mfem::VectorFunctionCoefficient(
+            dim, [d](const mfem::Vector& x, mfem::Vector& v) { v = x[d]; });
+        auto f = GridFunction<parallel>(&fespace);
+        f.ProjectCoefficient(coordinate);
+        auto values = mfem::Vector{};
+        f.GetTrueDofs(values);
+        for (std::size_t i = 0; i != node_dofs.size(); ++i) {
+          coordinates[i][d] = values[node_dofs[i]];
         }
       }
-      if (coordinates.size() != n_rows) {
-        raise(
-            "RigidBodyUnilateralContact::collectRowData: internal "
-            "error: the number of collected data (" +
-            std::to_string(coordinates.size()) +
-            ") does not match the number of candidate rows (" +
-            std::to_string(n_rows) + ")");
-      }
-    }  // end of collectRowData
+    }  // end of collectNodeData
 
-    void collectRowDataDispatch(const FiniteElementDiscretization& fed,
-                                const std::vector<size_type>& atts,
-                                const int n_rows,
-                                std::vector<mfem::Vector>& coordinates,
-                                std::vector<std::vector<int>>& dofs) {
-      if (fed.describesAParallelComputation()) {
+    void collectNodeDataDispatch(const FiniteElementDiscretization& fed,
+                                 const std::vector<int>& node_dofs,
+                                 std::vector<std::vector<int>>& dofs,
+                                 std::vector<mfem::Vector>& coordinates) {
 #ifdef MFEM_USE_MPI
-        collectRowData<true>(fed, atts, n_rows, coordinates, dofs);
-#else  /* MFEM_USE_MPI */
-        raise(
-            "RigidBodyUnilateralContact::"
-            "RigidBodyUnilateralContact: unsupported "
-            "parallel computations");
-#endif /* MFEM_USE_MPI */
+      if (fed.describesAParallelComputation()) {
+        collectNodeData<true>(fed, node_dofs, dofs, coordinates);
         return;
       }
-      collectRowData<false>(fed, atts, n_rows, coordinates, dofs);
-    }  // end of collectRowDataDispatch
+#endif /* MFEM_USE_MPI */
+      collectNodeData<false>(fed, node_dofs, dofs, coordinates);
+    }  // end of collectNodeDataDispatch
 
     /*!
      * \brief check that the constrained boundaries are true boundaries whose
@@ -575,7 +483,6 @@ namespace mfem_mgis {
       const FiniteElementDiscretization& fed,
       std::vector<size_type> boundary_attributes)
       : boundary_attributes(std::move(boundary_attributes)),
-        candidate_row_starts{},
         mesh_dimension{},
         true_vsize{},
         row_scales{},
@@ -593,56 +500,58 @@ namespace mfem_mgis {
         constraint_rhs{},
         gap_work{} {
     // NOTE: members are initialized in declaration order
-    // the boundary normal rows built by buildNormalConstraints provide
-    // the scale factor of each row, the block structure and the outward unit
-    // normal of the elastic boundary, used to orient the normal of the rigid
-    // body outer surface
-    auto boundary_normals = buildNormalConstraintsDispatch(
-        fed, this->boundary_attributes, this->candidate_row_starts);
-    const auto n_rows = boundary_normals->Height();
+    // the rows built by buildNormalConstraints provide the scale factor
+    // and the outward normal of each node
+    auto blocks = mfem::Array<int>{};
+    const auto boundary_normals =
+        buildNormalConstraintsDispatch(fed, this->boundary_attributes, blocks);
     this->mesh_dimension = getSpaceDimension(fed);
     this->true_vsize = boundary_normals->Width();
-    // the scale factor of each row is the norm of the boundary normal row,
-    // i.e. the local boundary element size times the norm of the unit normal
-    this->row_scales.resize(n_rows);
-    for (int r = 0; r != n_rows; ++r) {
-      auto norm = real{};
-      for (int j = 0; j != boundary_normals->RowSize(r); ++j) {
-        const auto v = boundary_normals->GetRowEntries(r)[j];
-        norm += v * v;
+#ifdef MFEM_USE_MPI
+    if (fed.describesAParallelComputation()) {
+      this->comm = fed.getFiniteElementSpace<true>().GetComm();
+    }
+#endif /* MFEM_USE_MPI */
+    // the orientation of the rigid body normal presumes that the boundary
+    // normals are oriented outward, which presupposes that the contacted
+    // boundary is a true boundary
+    checkTrueOutwardBoundariesDispatch(fed, this->boundary_attributes);
+    // each block of rows is associated with a node
+    auto node_dofs = std::vector<int>{};
+    for (int k = 0; k + 1 < blocks.Size(); ++k) {
+      if (blocks[k] != blocks[k + 1]) {
+        node_dofs.push_back(boundary_normals->GetRowColumns(blocks[k])[0]);
       }
-      if (norm == 0.0) {
+    }
+    collectNodeDataDispatch(fed, node_dofs, this->row_dofs,
+                            this->row_coordinates);
+    // there is a single candidate row per node, as the normal of the rigid
+    // body is unique. The normals of a node which belongs to several
+    // boundaries are summed
+    for (int k = 0; k + 1 < blocks.Size(); ++k) {
+      if (blocks[k] == blocks[k + 1]) {
+        continue;
+      }
+      const auto& dofs = this->row_dofs[this->row_scales.size()];
+      auto n_b = mfem::Vector(this->mesh_dimension);
+      n_b = 0.0;
+      for (int r = blocks[k]; r != blocks[k + 1]; ++r) {
+        for (int j = 0; j != boundary_normals->RowSize(r); ++j) {
+          const auto p = std::find(dofs.begin(), dofs.end(),
+                                   boundary_normals->GetRowColumns(r)[j]);
+          n_b[p - dofs.begin()] += boundary_normals->GetRowEntries(r)[j];
+        }
+      }
+      const auto scale = static_cast<real>(n_b.Norml2());
+      if (scale == 0.0) {
         raise(
             "RigidBodyUnilateralContact::"
             "RigidBodyUnilateralContact: degenerate boundary "
             "element");
       }
-      this->row_scales[r] = std::sqrt(norm);
-    }
-    // the orientation of the rigid body normal presumes that the boundary
-    // normals are oriented outward, which presupposes that the contacted
-    // boundary is a true boundary
-    checkTrueOutwardBoundariesDispatch(fed, this->boundary_attributes);
-    // reference position and degrees of freedom of the boundary node
-    // associated with each candidate row
-    collectRowDataDispatch(fed, this->boundary_attributes, n_rows,
-                           this->row_coordinates, this->row_dofs);
-    // outward unit normal of the elastic boundary at each node
-    this->row_boundary_normals.resize(n_rows);
-    for (int r = 0; r != n_rows; ++r) {
-      auto& n_b = this->row_boundary_normals[r];
-      n_b.SetSize(this->mesh_dimension);
-      n_b = 0.0;
-      for (int d = 0; d != this->mesh_dimension; ++d) {
-        const auto col = this->row_dofs[r][d];
-        for (int j = 0; j != boundary_normals->RowSize(r); ++j) {
-          if (boundary_normals->GetRowColumns(r)[j] == col) {
-            n_b[d] =
-                boundary_normals->GetRowEntries(r)[j] / this->row_scales[r];
-            break;
-          }
-        }
-      }
+      n_b /= scale;
+      this->row_scales.push_back(scale);
+      this->row_boundary_normals.push_back(n_b);
     }
     // the candidate matrix is empty until the rigid body outer surface is
     // defined with `defineRigidBodyOuterSurface`
@@ -831,19 +740,20 @@ namespace mfem_mgis {
       // computing the gaps `h_i n_r,i . u_i` for all the candidate rows
       this->gap_work.SetSize(this->candidate_matrix->Height());
       this->candidate_matrix->Mult(u, this->gap_work);
-      // a node is added to the active set as soon as its gap
-      // `n_r,i . u_i - g_i` is greater than or equal to `-gap_tolerance`,
-      // i.e. as soon as it is at contact or interpenetrating. Nodes already
-      // in the active set are kept (the active set grows monotonically),
-      // which prevents chattering
+      // the nodes which interpenetrate are added to the active set. The
+      // tolerance is relative to the largest displacement
+      auto umax = u.Size() != 0 ? static_cast<real>(u.Normlinf()) : real{};
+#ifdef MFEM_USE_MPI
+      if (this->comm != MPI_COMM_NULL) {
+        MPI_Allreduce(MPI_IN_PLACE, &umax, 1, mfem::MPITypeMap<real>::mpi_type,
+                      MPI_MAX, this->comm);
+      }
+#endif /* MFEM_USE_MPI */
       auto changed = false;
       for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
-        if (this->active_rows[r]) {
-          continue;
-        }
-        const auto gap =
+        const auto penetration =
             (this->gap_work[r] - this->row_gaps[r]) / this->row_scales[r];
-        if (gap >= -gap_tolerance) {
+        if ((!this->active_rows[r]) && (penetration > gap_tolerance * umax)) {
           this->active_rows[r] = 1;
           changed = true;
         }
@@ -858,6 +768,33 @@ namespace mfem_mgis {
     }
   }  // end of updateActiveSet
 
+  bool RigidBodyUnilateralContact::releaseTensileRows(
+      Context& ctx,
+      const mfem::Vector& row_multipliers,
+      const real tolerance) noexcept {
+    try {
+      auto changed = false;
+      auto j = 0;
+      for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+        if (!this->active_rows[r]) {
+          continue;
+        }
+        if (row_multipliers[j] * this->row_scales[r] < -tolerance) {
+          this->active_rows[r] = 0;
+          changed = true;
+        }
+        ++j;
+      }
+      if (changed) {
+        this->rebuildExposedData();
+      }
+      return changed;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of releaseTensileRows
+
   void RigidBodyUnilateralContact::rebuildExposedData() noexcept {
     const auto width = this->candidate_matrix->Width();
     auto n_active = 0;
@@ -870,30 +807,17 @@ namespace mfem_mgis {
     this->row_starts.DeleteAll();
     this->row_starts.Append(0);
     auto new_row = 0;
-    for (int k = 0; k + 1 != this->candidate_row_starts.Size(); ++k) {
-      const auto first_row = this->candidate_row_starts[k];
-      const auto last_row = this->candidate_row_starts[k + 1];
-      if (last_row <= first_row) {
-        // empty candidate block
+    for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+      if (!this->active_rows[r]) {
         continue;
       }
-      const auto block_first_row = new_row;
-      for (int r = first_row; r != last_row; ++r) {
-        if (!this->active_rows[r]) {
-          continue;
-        }
-        for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
-          this->constraint_matrix->Add(
-              new_row, this->candidate_matrix->GetRowColumns(r)[j],
-              this->candidate_matrix->GetRowEntries(r)[j]);
-        }
-        ++new_row;
+      for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
+        this->constraint_matrix->Add(
+            new_row, this->candidate_matrix->GetRowColumns(r)[j],
+            this->candidate_matrix->GetRowEntries(r)[j]);
       }
-      if (new_row > block_first_row) {
-        // the candidate block contributes at least one active row, hence it
-        // defines a block of the exposed constraint matrix
-        this->row_starts.Append(new_row);
-      }
+      // each node defines a block of the exposed constraint matrix
+      this->row_starts.Append(++new_row);
     }
     this->constraint_matrix->Finalize();
     this->fillExposedRHS();
