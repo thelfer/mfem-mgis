@@ -534,6 +534,9 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] bc: boundary condition
      * \return true on success
+     * \note a degree of freedom must be handled by at most one essential
+     * boundary condition or by one multi-point constraint, else an error is
+     * registered
      */
     [[nodiscard]] virtual bool addBoundaryCondition(
         Context &ctx,

@@ -77,9 +77,12 @@ Lagrange multipliers, in a single Newton solve.
 .. warning::
 
    The value of a constraint may depend on the time, but not on
-   the solution. The degrees of freedom involved in a constraint must not
-   be handled by Dirichlet boundary conditions. An error is reported when
-   this is not the case.
+   the solution. A degree of freedom must be handled by at most one
+   essential boundary condition or by one multi-point constraint: the
+   degrees of freedom involved in a constraint must not be handled by
+   Dirichlet boundary conditions, two multi-point constraints must not share
+   degrees of freedom and two essential boundary conditions must not share
+   degrees of freedom. An error is reported when this is not the case.
 
 The :cxx:`ImposedNormalDisplacementConstraint` class
 ----------------------------------------------------
