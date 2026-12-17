@@ -34,8 +34,8 @@ namespace mfem_mgis {
    * system
    *
    * ```
-   * [ J + C^T C   C^T ] [ du ]      [ -( R(u) + C^T lambda + C^T (C u - d) ) ]
-   * [ C           0   ] [ dlambda ] = [ d - C u                             ]
+   * [ J + C^T W C  C^T ] [ du ]      [ -R(u) - C^T (lambda + W (C u - d)) ]
+   * [ C            0   ] [ dlambda ] = [ d - C u                          ]
    * ```
    *
    * is solved, where `J` is the jacobian of the problem, `C` the constraint
@@ -43,10 +43,13 @@ namespace mfem_mgis {
    * right-hand side, `R(u)` the residual of the problem and `lambda` the
    * Lagrange multipliers, which are updated at each iteration. The residual
    * monitored by the Newton iterations is augmented with the transposed
-   * constraint residual `C^T (C u - d)`, so that it does not vanish at an
+   * constraint residual `C^T W (C u - d)`, so that it does not vanish at an
    * estimate of the solution which satisfies the equilibrium equations
    * without satisfying the constraints; the (1, 1) block of the coupled
-   * system is the associated jacobian `J + C^T C`. The fixed points of the
+   * system is the associated jacobian `J + C^T W C`. `W` is a diagonal
+   * matrix built from a characteristic stiffness of the problem and from the
+   * norms of the rows of `C`: the constraint residual is then a force, which
+   * can be compared to `R(u)` whatever the units. The fixed points of the
    * iterations are the solutions of the classical KKT system
    * `R(u) + C^T lambda = 0`, `C u = d`. The system is solved with a linear
    * solver able to handle indefinite systems, e.g. UMFPackSolver.
@@ -114,7 +117,7 @@ namespace mfem_mgis {
     /*!
      * \brief compute the residual
      * \param[out] r: residual monitored by the Newton iterations, given by
-     * the augmented KKT residual `R(u) + C^T lambda + C^T (C u - d)`
+     * the augmented KKT residual `R(u) + C^T (lambda + W (C u - d))`
      * \param[in] u: current estimate of the unknowns
      */
     void computeResidual(mfem::Vector& r,
@@ -135,11 +138,24 @@ namespace mfem_mgis {
    private:
     /*!
      * \brief build the constraint data: the constraint matrix `C` is formed
-     * with the rows exposed by the constraints and the right-hand side `d`,
-     * the Lagrange multipliers being reset
+     * with the rows exposed by the constraints and the right-hand side `d`.
+     * The Lagrange multipliers of the last converged resolution are kept,
+     * unless the number of rows has changed
      * \return true on success
      */
     [[nodiscard]] bool buildConstraintData() const noexcept;
+    /*!
+     * \brief compute the characteristic stiffness of the problem, i.e. the
+     * largest diagonal term of the jacobian, at the first call
+     * \param[in] u: current estimate of the unknowns
+     */
+    void computeStiffnessScale(const mfem::Vector& u) const;
+    /*!
+     * \return the weight of a row in the augmented residual, which converts
+     * the constraint residual of this row to a force
+     * \param[in] row: row of `C`
+     */
+    [[nodiscard]] real getRowWeight(const int row) const noexcept;
     //! \brief pointer to the non linear evolution problem
     NonLinearEvolutionProblemImplementationBase* const problem_ptr;
     //! \brief boolean stating if the constraint data has been built
@@ -149,11 +165,17 @@ namespace mfem_mgis {
     mutable mfem::SparseMatrix constraint_matrix{0, 0};
     //! \brief right-hand side `d` of the constraints, ordered as `C`
     mutable mfem::Vector constraint_rhs;
+    //! \brief norms of the rows of `C`
+    mutable mfem::Vector row_norms;
+    //! \brief characteristic stiffness of the problem, null if not computed
+    mutable real stiffness_scale = 0;
     //! \brief Lagrange multipliers associated with the rows of `C`
     mutable mfem::Vector multipliers;
+    //! \brief Lagrange multipliers of the last converged resolution
+    mutable mfem::Vector last_multipliers;
     //! \brief solution provided by the last call to `Mult`
     mutable mfem::Vector last_solution;
-    //! \brief coupled KKT operator, `[[J, C^T], [C, 0]]`
+    //! \brief coupled KKT operator, `[[J + C^T W C, C^T], [C, 0]]`
     mutable std::unique_ptr<mfem::SparseMatrix> coupled_operator;
     //! \brief right-hand side of the coupled KKT system
     mutable mfem::Vector coupled_rhs;

@@ -561,14 +561,15 @@ freedom. At each Newton iteration, the coupled KKT system
 
 .. math::
 
-   \begin{bmatrix} \mathbb{K} + \mathbb{C}^{T}\,\mathbb{C}
+   \begin{bmatrix} \mathbb{K} + \mathbb{C}^{T}\,\mathbb{W}\,\mathbb{C}
    & \mathbb{C}^{T} \\ \mathbb{C} & \mathbb{0} \end{bmatrix}
    \cdot
    \begin{bmatrix} \delta\mathbb{u} \\ \delta\boldsymbol{\lambda}
    \end{bmatrix}
    =
    \begin{bmatrix} -\mathbb{r} - \mathbb{C}^{T}\left(\boldsymbol{\lambda}
-   + \mathbb{C}\,\mathbb{u} - \mathbb{d}\right) \\ \mathbb{d} - \mathbb{C}
+   + \mathbb{W}\left(\mathbb{C}\,\mathbb{u} - \mathbb{d}\right)\right)
+   \\ \mathbb{d} - \mathbb{C}
    \,\mathbb{u} \end{bmatrix}
 
 is solved with the linear solver set in the problem, where
@@ -580,13 +581,17 @@ multipliers are first-class unknowns, returned by the
 :cxx:`getConstraintMultipliers` method of the problem.
 
 The residual monitored by the Newton iterations is augmented with the
-transposed constraint residual :math:`\mathbb{C}^{T}\left(\mathbb{C}\,
-\mathbb{u} - \mathbb{d}\right)`, so that it does not vanish at an
+transposed constraint residual :math:`\mathbb{C}^{T}\,\mathbb{W}\left(
+\mathbb{C}\,\mathbb{u} - \mathbb{d}\right)`, so that it does not vanish at an
 estimate of the solution which satisfies the equilibrium equations
 without satisfying the constraints, which would prevent the Newton
 iterations from enforcing them. The :math:`(1, 1)` block of the coupled
 system is the associated jacobian :math:`\mathbb{K} + \mathbb{C}^{T}\,
-\mathbb{C}`. The fixed points of the iterations are the solutions of the
+\mathbb{W}\,\mathbb{C}`. :math:`\mathbb{W}` is a diagonal matrix built from
+the largest diagonal term of :math:`\mathbb{K}` and from the norms of the
+rows of :math:`\mathbb{C}`: the constraint residual is then a force, which
+can be compared to the residual of the problem and to the absolute tolerance,
+whatever the units. The fixed points of the iterations are the solutions of the
 classical KKT system
 
 .. math::
