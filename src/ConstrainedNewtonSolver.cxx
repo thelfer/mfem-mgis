@@ -209,6 +209,7 @@ namespace mfem_mgis {
     this->enforcement.project(u);
   }  // end of project
 
+
   void ConstrainedNewtonSolver::Mult(const mfem::Vector& b,
                                      mfem::Vector& x) const {
     auto profiler = this->ctx_ptr != nullptr
@@ -312,12 +313,27 @@ namespace mfem_mgis {
         this->final_iter = 0;
         this->final_norm = std::numeric_limits<real>::max();
       }
-      // updating the active sets of the unilateral constraints
+      // updating the active sets of the unilateral constraints. The traction
+      // forces smaller than the tolerance on the residual are not significant
+      auto lambda = mfem::Vector{};
+      if (!this->getLagrangeMultipliers(ctx, lambda)) {
+        this->converged = false;
+        return;
+      }
+      const auto tolerance = std::max(
+          this->rel_tol * this->global_residual_reference_norm.value_or(0),
+          this->abs_tol);
       auto changed = false;
+      auto row_offset = 0;
       for (const auto& c : constraints) {
+        const auto n_rows = c->getConstraintMatrix().Height();
         if (c->isUnilateral()) {
+          const auto row_multipliers =
+              mfem::Vector(lambda.GetData() + row_offset, n_rows);
+          changed |= c->releaseTensileRows(ctx, row_multipliers, tolerance);
           changed |= c->updateActiveSet(ctx, x);
         }
+        row_offset += n_rows;
       }
 #ifdef MFEM_USE_MPI
       if (this->is_parallel_computation) {
