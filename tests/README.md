@@ -107,6 +107,10 @@ Multi-point constraints
   recovered Lagrange multipliers are the positive contact pressures. The
   solution is compared with the analytical solutions of the associated
   linear elasticity problems.
+- `UniformNormalDisplacementConstraintTest`: this test checks the uniform
+  normal displacement constraint when it carries non uniform forces, on
+  two faces of a cube and in a spherical cavity. In parallel computations,
+  some processes have no node on the constrained faces.
 
 Heat transfer
 =============
