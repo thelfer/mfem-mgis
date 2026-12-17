@@ -299,6 +299,13 @@ namespace mfem_mgis {
       // reduced system
       if constexpr (parallel) {
         enforcement.prepareProjector(A);
+        // the ties between the processes, if any, are part of the elimination
+        // operator `P`
+        const auto pred_comm =
+            fed_pred.template getFiniteElementSpace<true>().GetComm();
+        if (!enforcement.buildProlongation(ctx, fed_pred, pred_comm)) {
+          return {};
+        }
         auto w_red = mfem::Vector(N_true);
         enforcement.projectTranspose(w, w_red);
         ls.SetOperator(*enforcement.reducedJacobianParallel(A));

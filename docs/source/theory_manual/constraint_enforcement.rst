@@ -183,9 +183,11 @@ Parallel computations
 ---------------------
 
 In parallel computations the elimination is performed with the
-processor-local projection operator :cxx:`mfem::EliminationProjection`,
-which is built by :cxx:`ConstraintEnforcement::prepareProjector` from
-the eliminators of the blocks; the reduced jacobian is
+projection operator :math:`\mathbb{P}`, built by
+:cxx:`ConstraintEnforcement::buildProlongation` from the processor-local
+projection operator :cxx:`mfem::EliminationProjection`, built by
+:cxx:`ConstraintEnforcement::prepareProjector` from the eliminators of
+the blocks; the reduced jacobian is
 :math:`\mathbb{P}^{T}\,\mathbb{J}\,\mathbb{P}` with identity rows in
 place of the zero rows associated with the slaved degrees of freedom, so
 that the system remains square and nonsingular
@@ -196,10 +198,13 @@ processes, so that their block structure is not processor-local: the
 local elimination leaves the values taken by these constraints on the
 different processes free. The constraint then exposes a coarse row
 (:cxx:`AbstractConstraint::getCoarseRow`) defining the scalar quantity
-which must take the same value on all the processes, and
-:cxx:`ConstrainedNewtonSolver::applyCoarseCorrection` ties these values
-together by solving a bordered system with a star-topology Schur
-complement, the reference process being rank 0.
+which must take the same value on all the processes. These ties are
+part of the operator :math:`\mathbb{P}` built by
+:cxx:`ConstraintEnforcement::buildProlongation`: on each process which
+has constrained degrees of freedom, except on the reference one, a
+degree of freedom is slaved to the expression of the tied quantity on
+the reference process. The residual, the jacobian and the correction use
+the same operator :math:`\mathbb{P}`.
 
 The constraints enforced by Lagrange multipliers
 ================================================
@@ -422,9 +427,10 @@ Guards and limitations
   :cxx:`AbstractNonLinearEvolutionProblem::addBoundaryCondition` and by
   :cxx:`ConstraintEnforcement::build`;
 - the constraints enforced by Lagrange multipliers are sequential only;
-- the coarse couplings of the elimination strategy are enforced by
-  :cxx:`ConstrainedNewtonSolver::applyCoarseCorrection`; the prediction
-  skips them, the prediction being an approximate initial guess.
+- the coarse couplings of the elimination strategy are part of the
+  elimination operator built by
+  :cxx:`ConstraintEnforcement::buildProlongation`, which is used by the
+  solver and by the prediction;
 
 Verification
 ============

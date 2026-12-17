@@ -46,8 +46,9 @@ namespace mfem_mgis {
    *   constraint row, block per block, with `mfem::Eliminator`; in sequential
    *   computations the elimination is parameterized by the lifting map `T`
    *   such that `u = g + T u_p` implies `C u = d`, and in parallel
-   *   computations by the processor-local projection operator
-   *   `mfem::EliminationProjection`;
+   *   computations by the elimination operator `P` such that
+   *   `u = g + P u_p` implies `C u = d`, including the coarse couplings which
+   *   tie degrees of freedom of several processes, see `buildProlongation`;
    * - the constraints whose strategy is `Strategy::LagrangeMultipliers` are
    *   enforced by Lagrange multipliers: their rows form the constraint matrix
    *   `M` of the coupled KKT system. The multipliers are first-class
@@ -91,6 +92,27 @@ namespace mfem_mgis {
       mfem::DenseMatrix elimination_map;
     };  // end of struct Block
 
+#ifdef MFEM_USE_MPI
+    /*!
+     * \brief a constraint which ties degrees of freedom of several processes
+     *
+     * The quantity `b u`, where `b` is the local row returned by
+     * `AbstractConstraint::getCoarseRow`, must take the same value on all the
+     * processes which have constrained degrees of freedom. On each of these
+     * processes, except the reference one, a degree of freedom is slaved.
+     */
+    struct CoarseCoupling {
+      //! \brief local row defining the quantity `b u`
+      const mfem::SparseMatrix* row;
+      //! \brief reference process
+      int root;
+      //! \brief slaved degree of freedom, -1 if there is none on this process
+      int slaved_dof = -1;
+      //! \brief entry of the slaved degree of freedom
+      real slaved_entry = 0;
+    };  // end of struct CoarseCoupling
+#endif /* MFEM_USE_MPI */
+
     /*!
      * \brief build the enforcement data from the constraints registered in
      * the problem
@@ -125,6 +147,13 @@ namespace mfem_mgis {
     //! \brief projection operator associated with the elimination, parallel
     //! computations; it is built by `prepareProjector`
     std::unique_ptr<mfem::EliminationProjection> projector;
+#ifdef MFEM_USE_MPI
+    //! \brief constraints which tie degrees of freedom of several processes
+    std::vector<CoarseCoupling> coarse_couplings;
+    //! \brief elimination of all the constraints, parallel computations,
+    //! including the coarse couplings; it is built by `buildProlongation`
+    std::unique_ptr<mfem::HypreParMatrix> prolongation;
+#endif /* MFEM_USE_MPI */
     //! \brief right-hand side of the constraints enforced by Lagrange
     //! multipliers, set by `particularSolution`, ordered as
     //! `multiplier_matrix`
@@ -152,8 +181,8 @@ namespace mfem_mgis {
     /*!
      * \brief project the unknowns onto the feasible set defined by the
      * constraints enforced by elimination: `u = g + T (u - g)_p`, `T` being
-     * the lifting map in sequential computations and the projection operator
-     * in parallel computations
+     * the lifting map in sequential computations and the elimination operator
+     * `P` in parallel computations
      * \param[in, out] u: unknowns
      * \note the values of the degrees of freedom handled by the Dirichlet
      * boundary conditions are preserved: they are fixed by the essential
@@ -215,6 +244,19 @@ namespace mfem_mgis {
      * or the assembled prediction matrix
      */
     void prepareProjector(const mfem::Operator& oper) noexcept;
+    /*!
+     * \brief build the matrix `P` used in parallel computations, such that
+     * `u = g + P u_p` satisfies the constraints, including the coarse couplings
+     * \param[in, out] ctx: execution context
+     * \param[in] fed: finite element discretization
+     * \param[in] comm: communicator
+     * \return true on success, false otherwise
+     * \note this method must be called by all the processes, after
+     * `prepareProjector`
+     */
+    [[nodiscard]] bool buildProlongation(Context& ctx,
+                                         const FiniteElementDiscretization& fed,
+                                         MPI_Comm comm) noexcept;
 #endif /* MFEM_USE_MPI */
 
     //! \return the rows of the constraints enforced by Lagrange multipliers
