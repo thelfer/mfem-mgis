@@ -37,6 +37,8 @@ namespace mfem_mgis::unit_tests {
     const char* isv_name = nullptr;
     //! \brief identifier of the linear solver
     int linearsolver = 0;
+    //! \brief name of the nonlinear solver
+    const char* nonlinear_solver = "ConstrainedNewton";
     //! \brief finite element order
     int order = 1;
     //! \brief serial if 0, parallel if 1
@@ -93,6 +95,8 @@ namespace mfem_mgis::unit_tests {
                    "1 -> GMRES, 2 -> UMFPack. Parallel: 0 -> CG, 1 -> GMRES, "
                    "2 -> HypreFGMRES, 3 -> MUMPS (HyprePCG without MUMPS), "
                    "4 -> HypreGMRES");
+    args.AddOption(&params.nonlinear_solver, "-nls", "--nonlinear-solver",
+                   "Name of the nonlinear solver.");
     args.AddOption(&params.order, "-o", "--order",
                    "Finite element order (polynomial degree).");
     args.AddOption(&params.parallel, "-p", "--parallel",
