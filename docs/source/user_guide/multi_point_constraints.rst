@@ -252,22 +252,22 @@ which fits the constraint representation :math:`\mathbb{C}\,\mathbb{u} =
 \mathbb{d}` with :math:`\mathbb{d} = 0`. The common value is recovered a
 posteriori as :math:`c = \vec{n}_{\mathrm{ref}}\,\cdot\,\mathbb{u}_{\mathrm{ref}}`,
 with the :cxx:`getUniformNormalDisplacement` method of the constraint.
-All the rows of the constraint matrix being tied to the same reference
-node, they form a single block of constraints. Note that the common mode
-remains in the trial space: the constraint removes the differences between
-the normal displacements, but not their common value, which is determined
-by the loads and by the remaining boundary conditions. If nothing determines
+The rows of each constrained node form a block of constraints. All the
+blocks share the degrees of freedom of the reference node. Note that the
+common mode remains in the trial space: the constraint removes the
+differences between the normal displacements, but not their common value,
+which is determined by the loads and by the remaining boundary conditions. If nothing determines
 the common value, the reduced system is singular, like a Neumann problem
 with a non-balanced load.
 
 .. note::
 
-   In parallel computations, the block of constraints is not processor-local,
-   since it spans all the constrained nodes of the boundaries. The constraint
+   In parallel computations, the constrained nodes belong to several
+   processes, and each process has its own reference node. The constraint
    therefore provides a coarse row through which the
-   :cxx:`ConstrainedNewtonSolver` nonlinear solver ties together, with a
-   coarse stage, the values taken by the normal displacement at the reference
-   nodes of the different processes.
+   :cxx:`ConstrainedNewtonSolver` nonlinear solver ties together the values
+   taken by the normal displacement at the reference nodes of the different
+   processes.
 
 The following snippet imposes a uniform normal displacement on the boundary
 whose attribute is ``4``:
@@ -512,7 +512,8 @@ Limitations
 - Distinct constraints must not share degrees of freedom. This is checked
   when a constraint is added to a problem, and by the
   :cxx:`ConstrainedNewtonSolver` nonlinear solver, which also requires that
-  the blocks of constraints do not share degrees of freedom.
+  each block of constraints has enough degrees of freedom which are not
+  shared with the other blocks, i.e. one per row.
 - The constrained degrees of freedom must not be handled by Dirichlet
   boundary conditions.
 - Multi-point constraints are enforced only by the
