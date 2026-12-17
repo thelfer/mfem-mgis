@@ -21,10 +21,11 @@ namespace mfem_mgis {
    * `updateConstraintValue` does nothing, the constraint has no coarse
    * coupling, i.e. `getCoarseRow` returns `nullptr`, the constraint is not
    * unilateral, i.e. `isUnilateral` returns false,
-   * `getCandidateConstraintMatrix` returns `nullptr` and `updateActiveSet`
-   * returns false, and the enforcement strategy is `Strategy::Elimination`,
-   * which can be changed with `setStrategy`. Constraints whose value depends
-   * on the time shall override `updateConstraintValue`.
+   * `getCandidateConstraintMatrix` returns `nullptr`, `updateActiveSet` and
+   * `releaseTensileRows` return false, and the enforcement strategy is
+   * `Strategy::Elimination`, which can be changed with `setStrategy`.
+   * Constraints whose value depends on the time shall override
+   * `updateConstraintValue`.
    *
    * The constraint matrix, its row starts and its right-hand side remain pure
    * virtual: a concrete constraint shall provide them.
@@ -76,6 +77,20 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool updateActiveSet(
         Context& ctx, const mfem::Vector& u) noexcept override {
+      return false;
+    }
+    /*!
+     * \brief release the active rows of a unilateral constraint which are in
+     * traction
+     * \param[in, out] ctx: execution context
+     * \param[in] row_multipliers: Lagrange multipliers of the exposed rows
+     * \param[in] tolerance: tolerance on the traction forces
+     * \return false, the exposed constraint data being left unchanged
+     */
+    [[nodiscard]] bool releaseTensileRows(
+        Context& ctx,
+        const mfem::Vector& row_multipliers,
+        const real tolerance) noexcept override {
       return false;
     }
     /*!
