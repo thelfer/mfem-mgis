@@ -148,6 +148,14 @@ namespace mfem_mgis {
     std::vector<std::unique_ptr<mfem::Eliminator>> eliminators;
     //! \brief rows of the constraints enforced by Lagrange multipliers
     mfem::SparseMatrix multiplier_matrix;
+    //! \brief norms of the rows of `multiplier_matrix`, computed by `build`
+    mutable mfem::Vector multiplier_row_norms;
+    //! \brief characteristic stiffness of the problem, i.e. the largest
+    //! diagonal term of the jacobian, null if not computed. It is set by the
+    //! non linear solver, which owns the jacobian, and it scales the weights
+    //! `getMultiplierRowWeight` so that the multiplier constraint residual is
+    //! a force
+    mutable real stiffness_scale = 0;
     //! \brief projection operator associated with the elimination, parallel
     //! computations; it is built by `prepareProjector`
     std::unique_ptr<mfem::EliminationProjection> projector;
@@ -276,11 +284,20 @@ namespace mfem_mgis {
       return multiplier_matrix;
     }
     /*!
+     * \return the weight of a row in the augmented residual, which converts
+     * the residual of this row to a force
+     * \param[in] row: row of `multiplier_matrix`
+     */
+    [[nodiscard]] real getMultiplierRowWeight(const int row) const noexcept {
+      const auto n = multiplier_row_norms[row];
+      return stiffness_scale / (n * n);
+    }
+    /*!
      * \brief assemble the coupled KKT system
      * \param[in] reduced: reduced jacobian `T^T J T`, sequential computations
      * \param[in] r_p: projected residual
      * \param[in] u: current estimate of the unknowns
-     * \param[out] A: coupled operator `[[reduced + B^T B, B^T], [B, 0]]`
+     * \param[out] A: coupled operator `[[reduced + B^T W B, B^T], [B, 0]]`
      * \param[out] b: right-hand side `[-r_p; d~ - B u_p]`
      */
     void assembleCoupledSystem(const mfem::SparseMatrix& reduced,

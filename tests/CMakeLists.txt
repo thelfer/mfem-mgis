@@ -1251,7 +1251,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   # solutions of the associated linear elasticity problems and the contact
   # pressures of the active fracture surface case are recovered. Only
   # sequential computations are supported, as constraints enforced by
-  # Lagrange multipliers are sequential-only.
+  # Lagrange multipliers are sequential-only: the parallel test checks that
+  # they are rejected.
   add_test_executable(HybridConstraintStrategyTest)
   add_test(NAME HybridConstraintStrategyTest
            COMMAND ./HybridConstraintStrategyTest "--mesh"
@@ -1261,6 +1262,17 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "2")
   set_property(TEST HybridConstraintStrategyTest
                PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    # checks that the constraints enforced by Lagrange multipliers are rejected
+    add_test(NAME HybridConstraintStrategyTestP
+             COMMAND mpirun -n 2 ./HybridConstraintStrategyTest "--mesh"
+                     "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh" "--library"
+                     "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+                     IsotropicLinearElasticity "--parallel" "1"
+                     "--linearsolver" "3")
+    set_property(TEST HybridConstraintStrategyTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
 
   # StrategyParameterTest executable: checks the Strategy parameter of the
   # multi-point constraints, which reads either the name of the strategy or
