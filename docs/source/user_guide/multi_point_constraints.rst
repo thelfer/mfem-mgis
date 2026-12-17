@@ -420,7 +420,9 @@ is positive. The contact condition reads
    \vec{n}_{r,i}\,\cdot\,\mathbb{u}_i \leq g_i(t)
 
 : the node may move away from the rigid body freely, but it cannot
-penetrate it. The constraint is handled by the same active-set method as
+penetrate it. If a node belongs to several of the selected boundaries,
+:math:`\vec{n}_i` is the mean normal and the node has a single contact
+condition. The constraint is handled by the same active-set method as
 the :cxx:`FractureSurfaceConstraint`: the rows of the active set are
 exposed to the solver as equalities
 :math:`h_i\,\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i = h_i\,g_i(t)`, where

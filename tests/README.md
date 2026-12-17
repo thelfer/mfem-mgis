@@ -111,6 +111,11 @@ Multi-point constraints
   recovered Lagrange multipliers are the positive contact pressures. The
   solution is compared with the analytical solutions of the associated
   linear elasticity problems.
+- `RigidBodyUnilateralContactActiveSetTest`: this test moves a rigid body
+  closer to a unit square, and then away from it. It checks that the nodes in
+  traction are released and that the results do not depend on the previous
+  time steps, for a flat punch, a cylinder and a plane in contact with a
+  corner of the square.
 - `UniformNormalDisplacementConstraintTest`: this test checks the uniform
   normal displacement constraint when it carries non uniform forces, on
   two faces of a cube and in a spherical cavity. In parallel computations,

@@ -1130,6 +1130,27 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # RigidBodyUnilateralContactActiveSetTest executable: checks that the
+  # nodes are released when the rigid body moves away, with partial contacts and
+  # with a node which belongs to two boundaries.
+  add_test_executable(RigidBodyUnilateralContactActiveSetTest)
+  set(RigidBodyUnilateralContactActiveSetTestParameters "--library"
+      "$<TARGET_FILE:BehaviourTest>" "--behaviour" IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactActiveSetTest
+           COMMAND ./RigidBodyUnilateralContactActiveSetTest
+                   ${RigidBodyUnilateralContactActiveSetTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactActiveSetTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME RigidBodyUnilateralContactActiveSetTestP
+             COMMAND mpirun -n 3 ./RigidBodyUnilateralContactActiveSetTest
+                     ${RigidBodyUnilateralContactActiveSetTestParameters}
+                     "--parallel" "1" "--linearsolver" "3")
+    set_tests_properties(RigidBodyUnilateralContactActiveSetTestP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+  endif(MFEM_USE_MPI)
+
   # FractureSurfaceActiveSetTest executable: checks that the nodes of the
   # fracture surface are released when the surface opens, and that the results
   # do not depend on the previous time steps.
