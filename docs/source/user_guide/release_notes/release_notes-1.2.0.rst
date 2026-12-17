@@ -31,9 +31,9 @@ Highlights
   ``ConstrainedNewtonSolver`` nonlinear solver, which relies on an
   elimination strategy and works in sequential and parallel computations.
   From the user point of view, multi-point constraints are boundary
-  conditions, although their internal treatment is totally different: the
-  ``addConstraint`` method has been removed and constraints are added with
-  the ``addBoundaryCondition`` method, like the boundary conditions. They
+  conditions, although their internal treatment is totally different: they
+  are added with the ``addBoundaryCondition`` method, like the boundary
+  conditions. They
   can also be created from a dictionary of parameters with the
   ``addBoundaryCondition`` overload taking the name of the constraint and
   its parameters, which checks whether the name refers to a multi-point
@@ -86,19 +86,6 @@ Highlights
   the constrained degrees of freedom of the multiplier constraints remain
   unknowns. Constraints enforced by Lagrange multipliers are sequential
   only.
-
-Known incompatibilities
-=======================
-
-- The :cxx:`addConstraint` method of
-  :cxx:`AbstractNonLinearEvolutionProblem` has been removed (see Issue
-  526): from the user point of view, multi-point constraints are boundary
-  conditions, although their internal treatment is totally different.
-  Constraints are added with the :cxx:`addBoundaryCondition` method, which
-  gains an overload taking a multi-point constraint and an overload taking
-  the name and the parameters of the constraint or of the boundary
-  condition, the method checking whether the name refers to a multi-point
-  constraint or to a boundary condition.
 
 New features
 ============
