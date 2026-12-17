@@ -88,6 +88,18 @@ namespace mfem_mgis {
           "ConstraintEnforcement::build: no multi-point constraint "
           "has been added to the problem");
     }
+    // methods other than the default method of the strategy are not
+    // implemented yet, see issue #543
+    for (const auto& c : constraints) {
+      if (c->getStrategyMethod() != defaultMethodOf(c->getStrategy())) {
+        return error("ConstraintEnforcement::build: the method '" +
+                     c->getStrategyMethod() + "' of the strategy '" +
+                     (c->getStrategy() == Strategy::Elimination
+                          ? "Elimination"
+                          : "LagrangeMultipliers") +
+                     "' is not implemented yet, see issue #543");
+      }
+    }
     this->parallel = par;
     // storing the degrees of freedom handled by the Dirichlet boundary
     // conditions: their values are preserved by `project`, as they are fixed
@@ -153,6 +165,7 @@ namespace mfem_mgis {
               "Lagrange multipliers are not supported in parallel "
               "computations");
         }
+        const real tol = getMethodTolerance(ctx, *c);
         for (int r = 0; r != B.Height(); ++r) {
           auto has_nonzero = false;
           for (int j = 0; j != B.RowSize(r); ++j) {
@@ -164,7 +177,7 @@ namespace mfem_mgis {
                   "freedom cannot be handled by Dirichlet boundary "
                   "conditions");
             }
-            has_nonzero |= std::abs(B.GetRowEntries(r)[j]) > 1.0e-12;
+            has_nonzero |= std::abs(B.GetRowEntries(r)[j]) > tol;
           }
           if (!has_nonzero) {
             return error(

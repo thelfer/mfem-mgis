@@ -58,6 +58,13 @@ General Rules
 8. **File-Local Entities**: Entities that are only used within a translation unit
    shall be marked ``static`` rather than placed in an anonymous namespace.
 
+9. **No Abbreviations in Names**: parameter names and method names shall
+   not use abbreviations: write ``Maximum`` rather than ``Max``,
+   ``Specifications`` rather than ``Spec``, ``Tolerance`` rather than
+   ``Tol``, and so on. Full words keep the API self-documenting and avoid
+   ambiguous shortenings. Names imposed by external APIs (e.g. MFEM's
+   ``SetMaxIter``) are the only exceptions.
+
 Error Handling
 --------------
 

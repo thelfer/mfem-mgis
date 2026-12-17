@@ -56,6 +56,61 @@ subset of the rows of the constraint — the active set — as equalities,
 and iterates the nonlinear solves until the active set stabilizes; the
 last section of this page is devoted to them.
 
+Strategies and methods
+======================
+
+The ``Strategy`` parameter of a constraint reads either the name of the
+strategy (``Elimination`` or ``LagrangeMultipliers``) or a dictionary
+whose single key is the name of the strategy and whose value is a
+dictionary of the method parameters of the strategy, for instance
+
+.. code-block:: c++
+
+   {"Strategy", mfem_mgis::Parameters{
+                    {"Elimination",
+                     mfem_mgis::Parameters{{"Method", "SchurComplement"}}}}}
+
+The strategy is the algebra used to enforce the constraint; the method is
+the linear algebra route used within the strategy. The method of the
+elimination strategy is selected by the ``Method`` parameter of the
+method dictionary and defaults to ``LiftingMap`` when the ``Strategy``
+parameter is a plain string or when the method dictionary does not
+contain ``Method``.
+
+The methods of the elimination strategy are:
+
+- ``LiftingMap`` (the default): the rows of the constraint are eliminated
+  with the lifting map / the projection operator and the reduced system
+  is solved, as described below;
+- ``SchurComplement`` (not implemented yet, see issue #543): the
+  constraint block is eliminated at the linear-solve level with the Schur
+  complement formulation of MFEM.
+
+The Lagrange multipliers strategy has a single method,
+``KarushKuhnTucker``, which assembles the coupled KKT system described
+below; it has no ``Method`` parameter. It exposes the
+``MultiplierResidualTolerance`` parameter (real greater than or equal to
+zero, the tolerances of the non linear solver by default, absolute
+tolerance of the convergence check of the constraints enforced by
+Lagrange multipliers) and the common parameters.
+
+The common parameters, read by the resolution from the first constraint
+of the problem, are: ``MaximumActiveSetIterations`` (integer greater than or
+equal to one, 100 by default, maximum number of active-set iterations of
+the unilateral constraints) and ``LinearSolver`` (non-empty string, the
+linear solver of the problem by default, name of the linear solver
+registered in the :cxx:`LinearSolverFactory` factory, which overrides the
+linear solver of the problem for the constrained resolution, i.e. for
+the reduced system of the elimination strategy and for the coupled KKT
+system of the Lagrange multipliers strategy).
+
+The methods which are not implemented yet are accepted by the parameter
+parsing — so that the parameter form can be used before the methods are
+available — but they are rejected by :cxx:`ConstraintEnforcement::build`
+with a meaningful error message. Unknown strategy names, unknown methods
+and unknown method parameters are rejected when the constraint is
+created.
+
 The constraints enforced by elimination
 =======================================
 
@@ -303,7 +358,7 @@ stabilizes:
 4. if the active set changed, the enforcement data are rebuilt
    (:cxx:`ConstraintEnforcement::build`) and the iteration restarts at
    step 1, at most
-   :cxx:`ConstrainedNewtonSolver::max_active_set_iterations` times;
+   :cxx:`ConstrainedNewtonSolver::maximum_active_set_iterations` times;
    otherwise the iteration stops.
 
 An empty active set is valid: it corresponds to a constraint which is

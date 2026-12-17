@@ -64,6 +64,57 @@ taking the name of the constraint and its parameters:
                              {"Strategy", "LagrangeMultipliers"}}) |
        or_die;
 
+The ``Strategy`` parameter also accepts a dictionary whose single key is
+the name of the strategy and whose value is a dictionary of the method
+parameters of the strategy, for instance to select the Schur complement
+method of the elimination strategy:
+
+.. code-block:: c++
+
+   problem.addBoundaryCondition(
+       ctx, "ImposedNormalDisplacement",
+       mfem_mgis::Parameters{
+           {"Boundaries", mfem_mgis::list{1, 4}},
+           {"Strategy", mfem_mgis::Parameters{
+                            {"Elimination",
+                             mfem_mgis::Parameters{
+                                 {"Method", "SchurComplement"}}}}}) |
+       or_die;
+
+The method of the elimination strategy is selected by the ``Method``
+parameter of the method dictionary; it defaults to ``LiftingMap`` when
+the ``Strategy`` parameter is a plain string or when the method
+dictionary does not contain ``Method``. The ``SchurComplement`` method
+of the ``Elimination`` strategy is accepted by the parameter parsing but
+is not implemented yet: the enforcement machinery rejects it with a
+meaningful error message, see issue #543.
+
+Each method exposes the parameters which parametrize its resolution:
+
+- ``Elimination`` with ``LiftingMap`` or ``SchurComplement``: ``Method``,
+  ``Tolerance`` (real greater than zero, 1e-12 by default, the threshold
+  below which a component of the constraint matrix is considered to be
+  zero when the slaved degrees of freedom are selected), ``CoarseCoupling``
+  (boolean, true by default, enforcement of the coarse couplings in
+  parallel computations) and the common parameters;
+- ``LagrangeMultipliers`` with ``KarushKuhnTucker`` (the single method of
+  this strategy, which has no ``Method`` parameter):
+  ``MultiplierResidualTolerance`` (real greater than or equal to zero,
+  the tolerances of the non linear solver by default, absolute tolerance
+  of the convergence check of the constraints enforced by Lagrange
+  multipliers) and the common parameters;
+- common parameters: ``MaximumActiveSetIterations`` (integer greater than or
+  equal to one, 100 by default, maximum number of active-set iterations
+  of the unilateral constraints) and ``LinearSolver`` (non-empty string,
+  the linear solver of the problem by default, name of the linear solver
+  registered in the :cxx:`LinearSolverFactory` factory, which overrides
+  the linear solver of the problem for the constrained resolution).
+
+The common parameters are read from the first constraint of the problem.
+Unknown strategy names, unknown methods and unknown method parameters are
+rejected. The strategies and the methods are described in the theory
+manual, see :ref:`mfem_mgis_theory_constraint_enforcement`.
+
 Unlike Dirichlet boundary conditions, which prescribe the value of some
 degrees of freedom, multi-point constraints relate several degrees of
 freedom to each other. They are enforced by the
