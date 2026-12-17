@@ -61,7 +61,7 @@ namespace mfem_mgis {
    * `ImposedNormalDisplacementConstraint` when a non zero normal displacement
    * is imposed. \note the vector dimension of the finite element space must be
    * equal to the spatial dimension of the mesh, as required by
-   * mfem::BuildNormalConstraints, which computes the normals with
+   * buildNormalConstraints, which computes the normals with
    * mfem::CalcOrtho; an exception is thrown otherwise
    * \note the admissible maximal normal displacement can only be set with the
    * `addGap` method, i.e. the constraint shall be instantiated by hand and not

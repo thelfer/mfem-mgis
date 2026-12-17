@@ -16,7 +16,6 @@
 #include <mfem/fem/fe.hpp>
 #include <mfem/fem/eltrans.hpp>
 #include <mfem/fem/intrules.hpp>
-#include <mfem/linalg/constraints.hpp>
 #ifdef MFEM_USE_MPI
 #include <mfem/fem/pfespace.hpp>
 #include <mpi.h>
@@ -28,6 +27,7 @@
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/Constraints/NormalConstraints.hxx"
 #include "MFEMMGIS/Constraints/FractureSurfaceConstraint.hxx"
 
 namespace mfem_mgis {
@@ -89,7 +89,7 @@ namespace mfem_mgis {
      * \throws std::runtime_error if the vector dimension differs from the
      * spatial dimension of the mesh
      * \note the normal displacement constraints rely on
-     * mfem::BuildNormalConstraints, which computes the normals with
+     * buildNormalConstraints, which computes the normals with
      * mfem::CalcOrtho; the latter requires the number of components of the
      * unknowns, i.e. the vector dimension of the finite element space, to be
      * equal to the spatial dimension of the mesh
@@ -121,22 +121,12 @@ namespace mfem_mgis {
             "FractureSurfaceConstraint: at least one "
             "boundary attribute is required");
       }
-      auto constrained_atts = mfem::Array<int>{};
-      for (const auto att : atts) {
-        constrained_atts.Append(static_cast<int>(att));
-      }
       if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
         checkNormalDisplacementDimensions<true>(fed);
         checkBoundaryAttributes<true>(fed, atts);
-        // NOTE: `mfem::ParBuildNormalConstraints` does not modify the finite
-        // element space, it only reads the mesh and the dof numbering, hence
-        // the const_cast
-        auto& pfespace = const_cast<mfem::ParFiniteElementSpace&>(
-            fed.getFiniteElementSpace<true>());
-        return std::unique_ptr<mfem::SparseMatrix>{
-            mfem::ParBuildNormalConstraints(pfespace, constrained_atts,
-                                            row_starts)};
+        return buildNormalConstraints<true>(fed.getFiniteElementSpace<true>(),
+                                            atts, row_starts);
 #else  /* MFEM_USE_MPI */
         raise(
             "FractureSurfaceConstraint::"
@@ -146,13 +136,8 @@ namespace mfem_mgis {
       }
       checkNormalDisplacementDimensions<false>(fed);
       checkBoundaryAttributes<false>(fed, atts);
-      // NOTE: `mfem::BuildNormalConstraints` does not modify the finite
-      // element space, it only reads the mesh and the dof numbering, hence
-      // the const_cast
-      auto& fespace = const_cast<mfem::FiniteElementSpace&>(
-          fed.getFiniteElementSpace<false>());
-      return std::unique_ptr<mfem::SparseMatrix>{mfem::BuildNormalConstraints(
-          fespace, constrained_atts, row_starts, false)};
+      return buildNormalConstraints<false>(fed.getFiniteElementSpace<false>(),
+                                           atts, row_starts);
     }  // end of buildNormalConstraintsDispatch
 
     /*!
@@ -200,7 +185,7 @@ namespace mfem_mgis {
      *   by matching the corner vertices of the boundary elements with the
      *   faces/edges of the volume elements;
      * - the normal of each constrained boundary element, computed as in
-     *   mfem::BuildNormalConstraints at the parametric center of the element,
+     *   `buildNormalConstraints` at the parametric center of the element,
      *   points away from the interior of the associated volume element. The
      *   interior of the volume element is approximated by the average of its
      *   corner vertices, which is valid for convex elements.
@@ -366,7 +351,7 @@ namespace mfem_mgis {
           }
         }
         // normal at the center of the reference domain of the boundary
-        // element, computed as in mfem::BuildNormalConstraints
+        // element, computed as in `buildNormalConstraints`
         mfem::IsoparametricTransformation ElTr;
         mesh.GetBdrElementTransformation(i, &ElTr);
         mfem::IntegrationPoint ip;
@@ -440,7 +425,7 @@ namespace mfem_mgis {
 
     /*!
      * \brief mirror of the canonical node number used by
-     * mfem::BuildNormalConstraints
+     * `buildNormalConstraints`
      * \param[in] fespace: finite element space
      * \param[in] dof: dof of the boundary element
      * \param[in] d: component of the dof
@@ -474,13 +459,13 @@ namespace mfem_mgis {
      * candidate row
      * \throws std::runtime_error if the number of collected coordinates does
      * not match the number of candidate rows
-     * \note the rows of mfem::BuildNormalConstraints are ordered per node,
+     * \note the rows of `buildNormalConstraints` are ordered per node,
      * identified by the canonical node number returned by
      * `canonical_node_number` (ascending), one row per boundary attribute of
      * the node (ascending). This function mirrors this ordering. The
      * coordinates of the boundary dofs are computed by transforming the
      * integration points of the boundary finite element, i.e. the locations
-     * of its scalar dofs, exactly as done by mfem::BuildNormalConstraints
+     * of its scalar dofs, exactly as done by `buildNormalConstraints`
      */
     template <bool parallel>
     std::vector<mfem::Vector> collectRowCoordinates(
@@ -521,7 +506,7 @@ namespace mfem_mgis {
           dof_coordinates[tdof] = x;
         }
       }
-      // mirroring the block structure of mfem::BuildNormalConstraints: each
+      // mirroring the block structure of `buildNormalConstraints`: each
       // canonical node defines a block and each boundary attribute of the node
       // adds a row
       std::map<int, int> dof_bconstraint;
