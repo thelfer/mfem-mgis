@@ -263,6 +263,32 @@ namespace mfem_mgis {
          ++outer_iteration) {
       this->computeParticularSolution();
       this->project(x);
+      if (outer_iteration != 0) {
+        // the contact may be the only loading. The reference norm, set by the
+        // first resolution, must then take the displacements imposed by the
+        // new active rows into account
+        auto residual = mfem::Vector(this->Height());
+        if (!this->processNewUnknownsEstimate(x)) {
+          this->converged = false;
+          return;
+        }
+        this->computeResidual(residual, x);
+        const auto norm = this->Norm(residual);
+        if (norm > this->global_residual_reference_norm.value_or(0)) {
+          const auto set_norm = [&ctx, norm](const auto& criteria) {
+            return std::all_of(
+                criteria.begin(), criteria.end(), [&ctx, norm](const auto& c) {
+                  return c->setGlobalResidualReferenceNorm(ctx, norm);
+                });
+          };
+          if (!(set_norm(this->convergence_criteria) &&
+                set_norm(this->additional_convergence_criteria))) {
+            this->converged = false;
+            return;
+          }
+          this->global_residual_reference_norm = norm;
+        }
+      }
       UnconstrainedNewtonSolver::Mult(b, x);
       this->last_solution = x;
       if (!this->converged) {
