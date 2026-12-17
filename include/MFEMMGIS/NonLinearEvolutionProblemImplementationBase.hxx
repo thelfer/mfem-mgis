@@ -188,9 +188,9 @@ namespace mfem_mgis {
      * \return true on success
      * \note multi-point constraints are boundary conditions from the user
      * point of view, although their internal treatment is totally different
-     * \note a degree of freedom must be handled by at most one essential
-     * boundary condition or by one multi-point constraint, else an error is
-     * registered
+     * \note the degrees of freedom involved in a multi-point constraint must
+     * not be handled by another multi-point constraint or by an essential
+     * boundary condition, else an error is registered
      */
     [[nodiscard]] bool addBoundaryCondition(
         Context& ctx, std::unique_ptr<AbstractConstraint> c) noexcept override;
@@ -273,25 +273,29 @@ namespace mfem_mgis {
     virtual void markDegreesOfFreedomHandledByDirichletBoundaryConditions(
         std::vector<size_type> dofs) = 0;
     /*!
-     * \brief check that the given degrees of freedom are handled by no other
-     * essential boundary condition and by no other multi-point constraint
-     * already registered in the problem
+     * \brief check that the given degrees of freedom are handled by no
+     * multi-point constraint and, optionally, by no essential boundary
+     * condition already registered in the problem
      * \param[in, out] ctx: execution context
      * \param[in] dofs: degrees of freedom handled by the essential boundary
      * condition or by the multi-point constraint being added
+     * \param[in] check_essential_boundary_conditions: check the essential
+     * boundary conditions. This shall be false when an essential boundary
+     * condition is added, since two essential boundary conditions may share
+     * degrees of freedom, e.g. at the corner of two adjacent boundaries
      * \return true on success
      *
-     * \note a degree of freedom must be handled by at most one essential
-     * boundary condition or by one multi-point constraint. The elimination
-     * strategy used by `ConstrainedNewtonSolver` requires that the blocks of
-     * constraints do not share degrees of freedom, and a degree of freedom
-     * handled by an essential boundary condition cannot be slaved by a
-     * multi-point constraint. In parallel computations, the result of the
-     * check must be the same on all the processes, else the computation would
-     * be desynchronized
+     * \note the elimination strategy used by `ConstrainedNewtonSolver`
+     * requires that the blocks of constraints do not share degrees of
+     * freedom, and a degree of freedom handled by an essential boundary
+     * condition cannot be slaved by a multi-point constraint. In parallel
+     * computations, the result of the check must be the same on all the
+     * processes, else the computation would be desynchronized
      */
     [[nodiscard]] bool checkDofsAreNotShared(
-        Context& ctx, const std::vector<size_type>& dofs) const noexcept;
+        Context& ctx,
+        const std::vector<size_type>& dofs,
+        const bool check_essential_boundary_conditions) const noexcept;
     /*!
      * \brief set the time increment
      * \param[in] dt: time increment
