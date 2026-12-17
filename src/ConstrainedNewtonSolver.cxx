@@ -45,7 +45,7 @@ namespace mfem_mgis {
 
   ConstrainedNewtonSolver::ConstrainedNewtonSolver(
       NonLinearEvolutionProblemImplementation<true>& p)
-      : UnconstrainedNewtonSolver(p),
+      : NewtonSolverBase(p),
         problem_ptr(&p),
         is_parallel_computation(true) {}  // end of ConstrainedNewtonSolver
 
@@ -53,7 +53,7 @@ namespace mfem_mgis {
 
   ConstrainedNewtonSolver::ConstrainedNewtonSolver(
       NonLinearEvolutionProblemImplementation<false>& p)
-      : UnconstrainedNewtonSolver(p),
+      : NewtonSolverBase(p),
         problem_ptr(&p),
         is_parallel_computation(false) {}  // end of ConstrainedNewtonSolver
 
