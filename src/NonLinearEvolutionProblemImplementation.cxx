@@ -253,8 +253,15 @@ namespace mfem_mgis {
     // warm starts the next resolution
     auto& enforcement = p.getConstraintEnforcement();
     const auto& fed_pred = p.getFiniteElementDiscretization();
-    if (!enforcement.build(ctx, constraints, fed_pred,
-                           p.getEssentialDegreesOfFreedom(), parallel)) {
+    auto built = enforcement.build(ctx, constraints, fed_pred,
+                                   p.getEssentialDegreesOfFreedom(), parallel);
+#ifdef MFEM_USE_MPI
+    if constexpr (parallel) {
+      // the status must be the same on all the processes
+      built = isTrueOnAllProcesses(fed_pred, built);
+    }
+#endif /* MFEM_USE_MPI */
+    if (!built) {
       return {};
     }
     // particular solution `g` of `C g = d(t + dt) - C u_0`, where the
@@ -292,20 +299,49 @@ namespace mfem_mgis {
       A.Mult(g, Ag);
       w += Ag;
     }
-    w *= real{-1};
     const auto R = enforcement.multiplier_matrix.Height();
+#ifdef MFEM_USE_MPI
+    if constexpr (parallel) {
+      enforcement.prepareProjector(A);
+      // the ties between the processes, if any, are part of the elimination
+      // operator `P`; the prolongation is built before the reference norm,
+      // which is the norm of the projected residual
+      const auto pred_comm =
+          fed_pred.template getFiniteElementSpace<true>().GetComm();
+      if (!enforcement.buildProlongation(ctx, fed_pred, pred_comm)) {
+        return {};
+      }
+    }
+#endif /* MFEM_USE_MPI */
+    // the reference norm is the one of the residual of the constrained Newton
+    // solver at u_0 + g, i.e. the projection of B + A g, which excludes the
+    // reactions of the constraints enforced by elimination, completed by the
+    // contribution M^T (lambda - d~) of the constraints enforced by Lagrange
+    // multipliers, where lambda are the multipliers before the prediction
+    const auto norm = [&w, &fespace, &essential_dofs, &enforcement, R] {
+      auto r = w;
+      if (R != 0) {
+        auto v = enforcement.multipliers;
+        v -= enforcement.lifted_multiplier_rhs;
+        enforcement.multiplier_matrix.AddMultTranspose(v, r);
+      }
+      auto r_p = mfem::Vector(parallel ? r.Size()
+                                       : enforcement.primaryDofs().Size());
+      enforcement.projectTranspose(r, r_p);
+      if constexpr (parallel) {
+        for (const auto i : essential_dofs) {
+          r_p[i] = real{0};
+        }
+        return std::sqrt(mfem::InnerProduct(fespace.GetComm(), r_p, r_p));
+      } else {
+        return std::sqrt(mfem::InnerProduct(r_p, r_p));
+      }
+    }();
+    w *= real{-1};
     if (R == 0) {
       // no multiplier constraint: the prediction is the solution of the
       // reduced system
       if constexpr (parallel) {
-        enforcement.prepareProjector(A);
-        // the ties between the processes, if any, are part of the elimination
-        // operator `P`
-        const auto pred_comm =
-            fed_pred.template getFiniteElementSpace<true>().GetComm();
-        if (!enforcement.buildProlongation(ctx, fed_pred, pred_comm)) {
-          return {};
-        }
         auto w_red = mfem::Vector(N_true);
         enforcement.projectTranspose(w, w_red);
         ls.SetOperator(*enforcement.reducedJacobianParallel(A));
@@ -404,29 +440,7 @@ namespace mfem_mgis {
     for (const auto i : essential_dofs) {
       X[i] = mdu_values[i];
     }
-    a.RecoverFEMSolution(X, b, *mdu);  //
-    // the norm is the one of the projected residual, as in the non linear
-    // solver: the reactions of the constraints are excluded. The essential
-    // degrees of freedom are excluded too (they are not part of the projected
-    // residual in sequential computations)
-    auto w_red = mfem::Vector{};
-    if constexpr (parallel) {
-      w_red.SetSize(N_true);
-    } else {
-      w_red.SetSize(enforcement.primaryDofs().Size());
-    }
-    enforcement.projectTranspose(w, w_red);
-    const auto norm = [&w_red, &fespace, &essential_dofs] {
-      if constexpr (parallel) {
-        for (const auto i : essential_dofs) {
-          w_red[i] = real{0};
-        }
-        return std::sqrt(
-            mfem::InnerProduct(fespace.GetComm(), w_red, w_red));
-      } else {
-        return std::sqrt(mfem::InnerProduct(w_red, w_red));
-      }
-    }();
+    a.RecoverFEMSolution(X, b, *mdu);
     return PredictionResult<parallel>{.mdu = std::move(mdu),
                                       .initial_residual_norm = norm};
   }  // end of computePrediction

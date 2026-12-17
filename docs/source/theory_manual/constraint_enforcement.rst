@@ -171,13 +171,14 @@ form the multiplier matrix :math:`\mathbb{M}` and the coupled KKT system
    =
    \begin{bmatrix}
    -\mathbb{T}^{T}\left(\mathbb{r} +
-   \mathbb{M}^{T}\boldsymbol{\lambda}\right) \\
-   \mathbb{d}\!\!~ - \mathbb{B}\,\mathbb{u}_p
+   \mathbb{M}^{T}\left(\boldsymbol{\lambda} +
+   \mathbb{M}\,\mathbb{u} - \mathbb{d}_{M}\right)\right) \\
+   \tilde{\mathbb{d}} - \mathbb{B}\,\mathbb{u}_p
    \end{bmatrix}
 
 is assembled by :cxx:`ConstraintEnforcement::assembleCoupledSystem`,
 where :math:`\mathbb{B} = \mathbb{M}\,\mathbb{T}` is the lifted
-multiplier matrix, :math:`\mathbb{d}\!\!~` the lifted right-hand side of
+multiplier matrix, :math:`\tilde{\mathbb{d}}` the lifted right-hand side of
 the multiplier constraints (see below) and
 :math:`\boldsymbol{\lambda}` the Lagrange multipliers. The second block
 row enforces the multiplier constraints at the new estimate, and the
@@ -207,13 +208,13 @@ The lifted right-hand side of the multiplier constraints
 
 The right-hand side of the multiplier constraints entering the coupled
 system is the lifted right-hand side
-:math:`\mathbb{d}\!\!~ = \mathbb{d}_M - \mathbb{M}\,\mathbb{g}`, set by
+:math:`\tilde{\mathbb{d}} = \mathbb{d}_M - \mathbb{M}\,\mathbb{g}`, set by
 :cxx:`ConstraintEnforcement::particularSolution`, where
 :math:`\mathbb{d}_M` is the right-hand side of the multiplier
 constraints and :math:`\mathbb{g}` the particular solution of the
 elimination constraints. It expresses the constraint on the primary
 degrees of freedom: the multiplier constraints read
-:math:`\mathbb{B}\,\mathbb{u}_p = \mathbb{d}\!\!~`.
+:math:`\mathbb{B}\,\mathbb{u}_p = \tilde{\mathbb{d}}`.
 
 The prediction
 ==============
@@ -300,7 +301,8 @@ stabilizes:
    described above, and the inactive rows are not enforced;
 2. the active set is updated from the solution estimate by
    :cxx:`AbstractConstraint::updateActiveSet`: the rows whose gap is
-   violated are activated and the satisfied ones are deactivated; the
+   violated are activated, and the rows already active are kept (the
+   active set grows monotonically, which prevents chattering); the
    method returns whether the exposed constraint data changed;
 3. in parallel computations the stability of the iteration is
    synchronized across the processes, else the nonlinear solves would
@@ -320,12 +322,14 @@ The KKT conditions and the contact pressures
 --------------------------------------------
 
 At the solution of the active-set iteration, the exposed rows satisfy
-the equilibrium equations with the multipliers, and the complementarity
-conditions hold on the candidate rows: the gap is non-negative, the
-multiplier associated with a row is non-negative (the contact pressure
-cannot pull) and the product of the gap and of the multiplier vanishes:
-a row which is active (zero gap) carries the pressure, a row which is
-inactive (positive gap) carries no pressure. The multipliers of the
+the equilibrium equations with the multipliers, the gap is non-negative
+on the candidate rows and the product of the gap and of the multiplier
+vanishes: a row which is active (zero gap) carries the pressure, a row
+which is inactive (positive gap) carries no pressure. The last KKT
+condition, i.e. a non-negative multiplier (the contact pressure cannot
+pull), is not enforced: an active row is never released, hence the
+contact becomes adhesive if the surfaces shall separate. The sign of the
+multipliers must be checked in this case. The multipliers of the
 active rows are the contact pressures; they are returned by
 :cxx:`AbstractNonLinearEvolutionProblem::getConstraintMultipliers` and
 checked against the analytical solutions by

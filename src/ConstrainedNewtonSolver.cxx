@@ -348,6 +348,7 @@ namespace mfem_mgis {
         this->converged = false;
         this->final_iter = 0;
         this->final_norm = std::numeric_limits<real>::max();
+        return;
       }
       // updating the active sets of the unilateral constraints. The traction
       // forces smaller than the tolerance on the residual are not significant
