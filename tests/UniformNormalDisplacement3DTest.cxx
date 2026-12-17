@@ -121,7 +121,7 @@ int main(int argc, char** argv) {
     //   single block of constraints with several rows. The right and back
     //   faces are free, which is consistent with the analytical solution
     //   since the horizontal stresses vanish everywhere
-    problem.addConstraint(
+    problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2, 3}}}) |
         or_die;
@@ -139,7 +139,7 @@ int main(int argc, char** argv) {
     auto* uniform_ptr =
         dynamic_cast<mfem_mgis::UniformNormalDisplacementConstraint*>(
             uniform_c.get());
-    problem.addConstraint(ctx, std::move(uniform_c)) | or_die;
+    problem.addBoundaryCondition(ctx, std::move(uniform_c)) | or_die;
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
                                            parameters);

@@ -163,7 +163,7 @@ namespace mfem_mgis::unit_tests {
                  [pressure](const real t) noexcept { return pressure * t; })) |
         or_die;
     // the boundaries are not sorted
-    p.addConstraint(ctx, "ImposedNormalDisplacement",
+    p.addBoundaryCondition(ctx, "ImposedNormalDisplacement",
                     getConstraint({7, 5, 2, 1}, g)) |
         or_die;
     const auto r = p.solve(ctx, 0, 1);
@@ -195,12 +195,12 @@ namespace mfem_mgis::unit_tests {
     auto or_die = ctx.getFatalFailureHandler();
     auto p =
         buildProblem<parallel>(ctx, parameters, mfem::Element::HEXAHEDRON, 1.);
-    p.addConstraint(ctx, "ImposedNormalDisplacement",
+    p.addBoundaryCondition(ctx, "ImposedNormalDisplacement",
                     getConstraint({1, 2, 5, 7}, 0)) |
         or_die;
     check(static_cast<bool>(p.solve(ctx, 0, 1)), "the first step failed");
     p.update(ctx) | or_die;
-    p.addConstraint(ctx, "ImposedNormalDisplacement", getConstraint({8}, g)) |
+    p.addBoundaryCondition(ctx, "ImposedNormalDisplacement", getConstraint({8}, g)) |
         or_die;
     check(static_cast<bool>(p.solve(ctx, 1, 1)), "the second step failed");
     // normal displacement of the boundary 8
@@ -244,7 +244,7 @@ namespace mfem_mgis::unit_tests {
     auto or_die = ctx.getFatalFailureHandler();
     auto p =
         buildProblem<parallel>(ctx, parameters, mfem::Element::HEXAHEDRON, 1.);
-    p.addConstraint(ctx, "ImposedNormalDisplacement",
+    p.addBoundaryCondition(ctx, "ImposedNormalDisplacement",
                     getConstraint({1, 7}, 0)) |
         or_die;
     p.addUniformDirichletBoundaryCondition(

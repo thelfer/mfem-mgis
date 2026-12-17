@@ -170,8 +170,8 @@ namespace mfem_mgis {
 
   bool NonLinearEvolutionProblem::addAdditionalConvergenceCriterion(
       Context& ctx,
-      std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
-      noexcept {
+      std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion>
+          criterion) noexcept {
     return this->pimpl->addAdditionalConvergenceCriterion(ctx,
                                                           std::move(criterion));
   }  // end of addAdditionalConvergenceCriterion
@@ -286,10 +286,10 @@ namespace mfem_mgis {
     return this->pimpl->addBoundaryCondition(ctx, std::move(bc));
   }  // end of NonLinearEvolutionProblem::addBoundaryCondition
 
-  bool NonLinearEvolutionProblem::addConstraint(
+  bool NonLinearEvolutionProblem::addBoundaryCondition(
       Context& ctx, std::unique_ptr<AbstractConstraint> c) noexcept {
-    return this->pimpl->addConstraint(ctx, std::move(c));
-  }  // end of NonLinearEvolutionProblem::addConstraint
+    return this->pimpl->addBoundaryCondition(ctx, std::move(c));
+  }  // end of NonLinearEvolutionProblem::addBoundaryCondition
 
   bool NonLinearEvolutionProblem::getConstraintMultipliers(
       Context& ctx, mfem::Vector& lambda) noexcept {

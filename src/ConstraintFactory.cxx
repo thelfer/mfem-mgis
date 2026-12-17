@@ -58,6 +58,10 @@ namespace mfem_mgis {
     return true;
   }  // end of add
 
+  bool ConstraintFactory::contains(std::string_view n) const noexcept {
+    return this->generators.contains(std::string{n});
+  }  // end of contains
+
   std::unique_ptr<AbstractConstraint> ConstraintFactory::generate(
       Context& ctx,
       std::string_view n,

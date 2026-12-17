@@ -96,7 +96,7 @@ int main(int argc, char** argv) {
     //   (attribute 1) and on the bottom boundary (attribute 2), while the
     //   tangential displacement is free. These constraints remove the rigid
     //   body modes, which makes the problem well posed
-    problem.addConstraint(
+    problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
         or_die;
@@ -121,7 +121,7 @@ int main(int argc, char** argv) {
         [](const mfem_mgis::real, const mfem_mgis::real,
            const mfem_mgis::real) noexcept { return -1.0; });
     auto* contact_ptr = contact.get();
-    problem.addConstraint(ctx, std::move(contact)) | or_die;
+    problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
                                            parameters);
