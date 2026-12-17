@@ -118,8 +118,7 @@ namespace mfem_mgis {
      * \brief return the inner solver selected by the constraint list of the
      * problem
      */
-    [[nodiscard]] const AbstractNonLinearSolver&
-    activeSolver() const noexcept;
+    [[nodiscard]] AbstractNonLinearSolver& activeSolver() const noexcept;
   };  // end of struct NewtonSolver
 
 }  // end of namespace mfem_mgis
