@@ -155,13 +155,13 @@ namespace mfem_mgis {
     // contains the rows associated with the nodes owned by the process, hence
     // the difference rows tie the local nodes to a local reference node. The
     // reference nodes of the different processes are then tied together by
-    // the coarse stage of the ConstrainedNewtonSolver nonlinear solver, see
-    // getCoarseRow.
+    // the ConstrainedNewtonSolver nonlinear solver, see getCoarseRow.
     auto normal_row_starts = mfem::Array<int>{};
     std::unique_ptr<mfem::SparseMatrix> normal_constraints;
     if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
       checkNormalDisplacementDimensions<true>(fed);
+      this->comm = fed.getFiniteElementSpace<true>().GetComm();
       checkBoundaryAttributes<true>(fed, this->boundary_attributes);
       normal_constraints = buildNormalConstraints<true>(
           fed.getFiniteElementSpace<true>(), this->boundary_attributes,
@@ -197,46 +197,74 @@ namespace mfem_mgis {
       }
       row_scales[r] = std::sqrt(norm);
     }
-    // building the difference rows n_i . u - n_ref . u = 0, where the rows
-    // are divided by their norms so that the enforced quantity is the normal
-    // displacement itself. The first row is the reference row. All the
-    // difference rows form a single block of constraints
-    this->constraint_matrix = std::make_unique<mfem::SparseMatrix>(
-        n_rows > 0 ? n_rows - 1 : 0, normal_constraints->Width());
-    for (int r = 1; r != n_rows; ++r) {
-      const auto* ref_columns = normal_constraints->GetRowColumns(0);
-      const auto* ref_entries = normal_constraints->GetRowEntries(0);
-      const auto n_ref = normal_constraints->RowSize(0);
-      const auto* columns = normal_constraints->GetRowColumns(r);
-      const auto* entries = normal_constraints->GetRowEntries(r);
-      const auto n = normal_constraints->RowSize(r);
-      // the difference row spans the union of the columns of the two rows,
-      // hence the entries are accumulated in a map
-      std::map<int, real> difference;
-      for (int j = 0; j != n; ++j) {
-        difference[columns[j]] += entries[j] / row_scales[r];
-      }
-      for (int k = 0; k != n_ref; ++k) {
-        difference[ref_columns[k]] -= ref_entries[k] / row_scales[0];
-      }
-      for (const auto& [col, v] : difference) {
-        if (v != 0.0) {
-          this->constraint_matrix->Add(r - 1, col, v);
-        }
+    // NOTE: in parallel computations, a process may have no constrained node
+    const auto n_nodes = std::max(normal_row_starts.Size() - 1, 0);
+    // The reference node is the first one which has a single normal. A node
+    // located on an edge may have several ones.
+    auto reference = 0;
+    auto single_block = true;
+    for (int k = 0; k != n_nodes; ++k) {
+      if (normal_row_starts[k + 1] == normal_row_starts[k] + 1) {
+        reference = normal_row_starts[k];
+        single_block = false;
+        break;
       }
     }
-    this->constraint_matrix->Finalize();
+    const auto add_row = [&normal_constraints, &row_scales](
+                             std::map<int, real>& row, const int r,
+                             const real factor) {
+      for (int j = 0; j != normal_constraints->RowSize(r); ++j) {
+        row[normal_constraints->GetRowColumns(r)[j]] +=
+            factor * normal_constraints->GetRowEntries(r)[j] / row_scales[r];
+      }
+    };
+    // building the difference rows n_i . u - n_ref . u = 0, where the rows
+    // are divided by their norms so that the enforced quantity is the normal
+    // displacement itself. The rows of a node form a block of constraints,
+    // which shares the degrees of freedom of the reference node with the other
+    // blocks. If all the nodes have several normals, the degrees of freedom of
+    // the reference node are also constrained and a single block is used.
+    this->constraint_matrix = std::make_unique<mfem::SparseMatrix>(
+        n_rows > 0 ? n_rows - 1 : 0, normal_constraints->Width());
     this->row_starts.Append(0);
-    this->row_starts.Append(this->constraint_matrix->Height());
+    auto row = 0;
+    for (int k = 0; k != n_nodes; ++k) {
+      for (int r = normal_row_starts[k]; r != normal_row_starts[k + 1]; ++r) {
+        if (r == reference) {
+          continue;
+        }
+        // the difference row spans the union of the columns of the two rows,
+        // hence the entries are accumulated in a map
+        std::map<int, real> difference;
+        add_row(difference, r, 1);
+        add_row(difference, reference, -1);
+        for (const auto& [col, v] : difference) {
+          if (v != 0.0) {
+            this->constraint_matrix->Add(row, col, v);
+          }
+        }
+        ++row;
+      }
+      if ((!single_block) && (row != this->row_starts.Last())) {
+        this->row_starts.Append(row);
+      }
+    }
+    if (row != this->row_starts.Last()) {
+      this->row_starts.Append(row);
+    }
+    this->constraint_matrix->Finalize();
     this->constraint_rhs.SetSize(this->constraint_matrix->Height());
     this->constraint_rhs = 0.0;
     // storing the normalized row of the reference node, used to recover the
     // common normal displacement
     this->reference_row = mfem::SparseMatrix(1, normal_constraints->Width());
-    for (int j = 0; j != normal_constraints->RowSize(0); ++j) {
-      const auto v = normal_constraints->GetRowEntries(0)[j] / row_scales[0];
-      if (v != 0.0) {
-        this->reference_row.Add(0, normal_constraints->GetRowColumns(0)[j], v);
+    if (n_rows != 0) {
+      std::map<int, real> entries;
+      add_row(entries, reference, 1);
+      for (const auto& [col, v] : entries) {
+        if (v != 0.0) {
+          this->reference_row.Add(0, col, v);
+        }
       }
     }
     this->reference_row.Finalize();
@@ -270,6 +298,16 @@ namespace mfem_mgis {
       const mfem::Vector& u) const noexcept {
     mfem::Vector value(1);
     this->reference_row.Mult(u, value);
+#ifdef MFEM_USE_MPI
+    if (this->comm != MPI_COMM_NULL) {
+      // mean value over the processes which have constrained nodes
+      real sums[2] = {value[0],
+                      this->reference_row.RowSize(0) == 0 ? real{0} : real{1}};
+      MPI_Allreduce(MPI_IN_PLACE, sums, 2, mfem::MPITypeMap<real>::mpi_type,
+                    MPI_SUM, this->comm);
+      return sums[0] / sums[1];
+    }
+#endif /* MFEM_USE_MPI */
     return value[0];
   }  // end of getUniformNormalDisplacement
 
