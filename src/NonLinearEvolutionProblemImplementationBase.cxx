@@ -340,10 +340,10 @@ namespace mfem_mgis {
           "when "
           "PETSc is used");
     }
-    // a degree of freedom must be handled by at most one essential boundary
-    // condition or by one multi-point constraint, see checkDofsAreNotShared.
-    // For unilateral constraints, the candidate rows are checked, since the
-    // exposed rows may grow up to the full candidate set
+    // the degrees of freedom must not be handled by another multi-point
+    // constraint or by an essential boundary condition, see
+    // checkDofsAreNotShared. For unilateral constraints, the candidate rows
+    // are checked, since the exposed rows may grow up to the full candidate set
     auto new_dofs = std::vector<size_type>{};
     {
       const mfem::SparseMatrix* B =
@@ -356,7 +356,7 @@ namespace mfem_mgis {
         }
       }
     }
-    if (!this->checkDofsAreNotShared(ctx, new_dofs)) {
+    if (!this->checkDofsAreNotShared(ctx, new_dofs, true)) {
       return false;
     }
     this->constraints.push_back(std::move(c));
@@ -364,15 +364,15 @@ namespace mfem_mgis {
   }  // end of addBoundaryCondition
 
   bool NonLinearEvolutionProblemImplementationBase::checkDofsAreNotShared(
-      Context& ctx, const std::vector<size_type>& dofs) const noexcept {
-    // a degree of freedom must be handled by at most one essential boundary
-    // condition or by one multi-point constraint. The elimination strategy
-    // used by ConstrainedNewtonSolver requires that the blocks of constraints
-    // do not share degrees of freedom, and a degree of freedom handled by an
-    // essential boundary condition cannot be slaved by a multi-point
-    // constraint. In parallel computations, the result of the check must be
-    // the same on all the processes, else the computation would be
-    // desynchronized. For unilateral constraints, the candidate rows are
+      Context& ctx,
+      const std::vector<size_type>& dofs,
+      const bool check_essential_boundary_conditions) const noexcept {
+    // the elimination strategy used by ConstrainedNewtonSolver requires that
+    // the blocks of constraints do not share degrees of freedom, and a degree
+    // of freedom handled by an essential boundary condition cannot be slaved
+    // by a multi-point constraint. In parallel computations, the result of the
+    // check must be the same on all the processes, else the computation would
+    // be desynchronized. For unilateral constraints, the candidate rows are
     // checked, since the exposed rows may grow up to the full candidate set
     const auto& fed = this->getFiniteElementDiscretization();
     auto involved_dofs = [](const AbstractConstraint& c) {
@@ -390,15 +390,12 @@ namespace mfem_mgis {
     const std::set<size_type> new_dofs{dofs.begin(), dofs.end()};
     auto shared_dof = std::optional<size_type>{};
     // essential boundary conditions
-    for (const auto& bc : this->dirichlet_boundary_conditions) {
-      for (const auto d : bc->getHandledDegreesOfFreedom()) {
+    if (check_essential_boundary_conditions) {
+      for (const auto d : this->getEssentialDegreesOfFreedom()) {
         if (new_dofs.contains(d)) {
           shared_dof = d;
           break;
         }
-      }
-      if (shared_dof) {
-        break;
       }
     }
     // multi-point constraints
@@ -416,9 +413,9 @@ namespace mfem_mgis {
     const auto ok = isTrueOnAllProcesses(fed, !shared_dof);
     if (!ok) {
       auto msg = std::string{
-          "addBoundaryCondition: a degree of freedom must be handled by at "
-          "most one essential boundary condition or by one multi-point "
-          "constraint"};
+          "addBoundaryCondition: a degree of freedom involved in a "
+          "multi-point constraint must not be handled by another multi-point "
+          "constraint or by an essential boundary condition"};
       if (shared_dof) {
         msg += " (degree of freedom " + std::to_string(*shared_dof) + ")";
       } else {
