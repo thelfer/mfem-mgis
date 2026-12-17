@@ -144,6 +144,12 @@ namespace mfem_mgis {
 #ifdef MFEM_USE_MPI
     if (this->is_parallel_computation) {
       this->enforcement.prepareProjector(*this->oper);
+      // the ties between the processes, if any, are part of the elimination
+      // operator `P`; its status must be the same on all the processes, else
+      // the Newton iterations would not be synchronized
+      if (!this->enforcement.buildProlongation(ctx, fed, this->comm)) {
+        return false;
+      }
       this->work_primary.SetSize(this->Height());
       this->work_correction.SetSize(this->Height());
     } else
@@ -379,7 +385,7 @@ namespace mfem_mgis {
       this->prec->SetOperator(this->getJacobian(u));
       this->prec->Mult(r, this->work_correction);
       // lifting the correction back to the full space: c = P c_c
-      this->applyCoarseCorrection(this->work_correction, u, c);
+      this->enforcement.lift(this->work_correction, c);
     } else
 #endif /* MFEM_USE_MPI */
     {
@@ -462,6 +468,30 @@ namespace mfem_mgis {
     // freedom of the block
     auto residual = mfem::Vector(this->Height());
     this->oper->Mult(this->last_solution, residual);
+#ifdef MFEM_USE_MPI
+    if (!this->enforcement.coarse_couplings.empty()) {
+      // removing the forces associated with the coarse couplings, so that the
+      // residual only contains the forces of the local constraints
+      auto reduced = mfem::Vector(this->Height());
+      this->enforcement.projector->MultTranspose(residual, reduced);
+      for (const auto& coupling : this->enforcement.coarse_couplings) {
+        auto mu = real{};
+        if (coupling.slaved_dof != -1) {
+          mu = -reduced[coupling.slaved_dof] / coupling.slaved_entry;
+        }
+        auto sum = real{};
+        MPI_Allreduce(&mu, &sum, 1, mfem::MPITypeMap<real>::mpi_type, MPI_SUM,
+                      this->comm);
+        if (getMPIRank(this->comm) == coupling.root) {
+          mu = -sum;
+        }
+        for (int j = 0; j != coupling.row->RowSize(0); ++j) {
+          residual[coupling.row->GetRowColumns(0)[j]] +=
+              mu * coupling.row->GetRowEntries(0)[j];
+        }
+      }
+    }
+#endif /* MFEM_USE_MPI */
     for (std::size_t k = 0; k != this->enforcement.blocks.size(); ++k) {
       const auto& block = this->enforcement.blocks[k];
       const auto& eliminator = this->enforcement.eliminators[k];
@@ -501,163 +531,6 @@ namespace mfem_mgis {
     }
     return true;
   }  // end of getLagrangeMultipliers
-
-#ifdef MFEM_USE_MPI
-
-  void ConstrainedNewtonSolver::applyCoarseCorrection(
-      mfem::Vector& z_f,
-      const mfem::Vector& u,
-      mfem::Vector& c) const noexcept {
-    auto profiler = this->ctx_ptr != nullptr
-                        ? this->ctx_ptr->startNewProfiling(
-                              "CNS::applyCoarseCorrection",
-                              this->ctx_ptr->isProfilingEnabled())
-                        : mgis::ProfilingSection{};
-    const auto comm = this->comm;
-    const auto rank = getMPIRank(comm);
-    const auto size = getMPISize(comm);
-    const auto N = this->Height();
-    // collecting the coarse rows of the constraints
-    std::vector<const mfem::SparseMatrix*> coarse_rows;
-    for (const auto& constraint : this->problem_ptr->getConstraints()) {
-      if (const auto* row = constraint->getCoarseRow()) {
-        coarse_rows.push_back(row);
-      }
-    }
-    if (coarse_rows.empty() || size == 1) {
-      this->enforcement.projector->Mult(z_f, c);
-      return;
-    }
-    // the reference process is rank 0; the tie rows are b_p - b_0 for
-    // p = 1 .. size - 1. phi_p(x) denotes b_p . x
-    auto phi = [](const mfem::SparseMatrix* b, const mfem::Vector& x) {
-      mfem::Vector t(1);
-      b->Mult(x, t);
-      return t[0];
-    };
-    // adding the entries of a coarse row to a vector, with a sign
-    auto add_row = [](mfem::Vector& w, const mfem::SparseMatrix* b,
-                      const real sign) {
-      for (int j = 0; j != b->RowSize(0); ++j) {
-        w[b->GetRowColumns(0)[j]] += sign * b->GetRowEntries(0)[j];
-      }
-    };
-    const auto nb_ties = size - 1;
-    // res_tie_p = phi_0(u) - phi_p(u); (B_r z_f)_p = phi_p(L_zf) -
-    // phi_0(L_zf) where L_zf = P z_f. The phi_p quantities are gathered to
-    // all the processes
-    mfem::Vector L_zf(N);
-    this->enforcement.projector->Mult(z_f, L_zf);
-    std::vector<real> phi_u(size), phi_Lzf(size);
-    {
-      const real lu = phi(coarse_rows[0], u);
-      const real ll = phi(coarse_rows[0], L_zf);
-      MPI_Allgather(&lu, 1, MPI_DOUBLE, phi_u.data(), 1, MPI_DOUBLE, comm);
-      MPI_Allgather(&ll, 1, MPI_DOUBLE, phi_Lzf.data(), 1, MPI_DOUBLE, comm);
-    }
-    std::vector<real> rhs(nb_ties), res_tie(nb_ties);
-    for (int p = 1; p != size; ++p) {
-      res_tie[p - 1] = phi_u[0] - phi_u[p];
-      rhs[p - 1] = (phi_Lzf[p] - phi_Lzf[0]) - res_tie[p - 1];
-    }
-    // Z_p = J_c^{-1} P^T (b_p - b_0); L_p = P Z_p; S_{pq} = phi_p(L_q) -
-    // phi_0(L_q)
-    std::vector<mfem::Vector> Zs;
-    std::vector<mfem::Vector> Ls;
-    Zs.reserve(nb_ties);
-    Ls.reserve(nb_ties);
-    for (int p = 1; p != size; ++p) {
-      mfem::Vector w(N);
-      w = 0.0;
-      if (rank == p) {
-        add_row(w, coarse_rows[0], 1.0);
-      }
-      if (rank == 0) {
-        add_row(w, coarse_rows[0], -1.0);
-      }
-      mfem::Vector wt(N);
-      this->enforcement.projector->MultTranspose(w, wt);
-      mfem::Vector Z(N);
-      this->prec->Mult(wt, Z);
-      mfem::Vector L(N);
-      this->enforcement.projector->Mult(Z, L);
-      Zs.push_back(std::move(Z));
-      Ls.push_back(std::move(L));
-    }
-    // S assembly: row_p[s] = phi_p(Ls[s]) is computed on process p and the
-    // rows are gathered; C_s = phi_0(Ls[s]) is row 0;
-    // S[(p-1)*nb + (q-1)] = phi_p(L_q) - phi_0(L_q)
-    std::vector<real> row(nb_ties);
-    for (int s = 0; s != nb_ties; ++s) {
-      row[s] = phi(coarse_rows[0], Ls[s]);
-    }
-    std::vector<real> A_all(size * nb_ties);
-    MPI_Allgather(row.data(), nb_ties, MPI_DOUBLE, A_all.data(), nb_ties,
-                  MPI_DOUBLE, comm);
-    std::vector<real> S(nb_ties * nb_ties);
-    for (int p = 0; p != nb_ties; ++p) {
-      for (int q = 0; q != nb_ties; ++q) {
-        S[p * nb_ties + q] = A_all[(p + 1) * nb_ties + q] - A_all[q];
-      }
-    }
-    // solving S mu = rhs with a dense Gaussian elimination with partial
-    // pivoting
-    std::vector<real> mu = rhs;
-    {
-      std::vector<real> Aug(nb_ties * (nb_ties + 1));
-      for (int p = 0; p != nb_ties; ++p) {
-        for (int q = 0; q != nb_ties; ++q) {
-          Aug[p * (nb_ties + 1) + q] = S[p * nb_ties + q];
-        }
-        Aug[p * (nb_ties + 1) + nb_ties] = rhs[p];
-      }
-      for (int k = 0; k != nb_ties; ++k) {
-        // partial pivoting
-        int piv = k;
-        for (int i = k + 1; i != nb_ties; ++i) {
-          if (std::abs(Aug[i * (nb_ties + 1) + k]) >
-              std::abs(Aug[piv * (nb_ties + 1) + k])) {
-            piv = i;
-          }
-        }
-        if (piv != k) {
-          for (int j = 0; j != nb_ties + 1; ++j) {
-            std::swap(Aug[k * (nb_ties + 1) + j], Aug[piv * (nb_ties + 1) + j]);
-          }
-        }
-        const real d = Aug[k * (nb_ties + 1) + k];
-        if (d == 0.0) {
-          // the coarse system is singular; leave mu = rhs and let the
-          // linear solver failure handler take care of it
-          break;
-        }
-        for (int i = k + 1; i != nb_ties; ++i) {
-          const real f = Aug[i * (nb_ties + 1) + k] / d;
-          for (int j = k; j != nb_ties + 1; ++j) {
-            Aug[i * (nb_ties + 1) + j] -= f * Aug[k * (nb_ties + 1) + j];
-          }
-        }
-      }
-      // back substitution
-      for (int k = nb_ties - 1; k >= 0; --k) {
-        real acc = Aug[k * (nb_ties + 1) + nb_ties];
-        for (int j = k + 1; j != nb_ties; ++j) {
-          acc -= Aug[k * (nb_ties + 1) + j] * mu[j];
-        }
-        mu[k] = Aug[k * (nb_ties + 1) + k] == 0.0
-                    ? 0.0
-                    : acc / Aug[k * (nb_ties + 1) + k];
-      }
-    }
-    // dy_c = z_f - sum_p mu_p Z_p; c = P dy_c
-    for (int p = 0; p != nb_ties; ++p) {
-      for (int i = 0; i != N; ++i) {
-        z_f[i] -= mu[p] * Zs[p][i];
-      }
-    }
-    this->enforcement.projector->Mult(z_f, c);
-  }    // end of ConstrainedNewtonSolver::applyCoarseCorrection
-#endif /* MFEM_USE_MPI */
 
   ConstrainedNewtonSolver::~ConstrainedNewtonSolver() = default;
 

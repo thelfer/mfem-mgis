@@ -10,8 +10,12 @@
 #include <set>
 #include <string>
 #include <vector>
+#ifdef MFEM_USE_MPI
+#include <mfem/linalg/hypre.hpp>
+#endif /* MFEM_USE_MPI */
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
+#include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
@@ -117,6 +121,8 @@ namespace mfem_mgis {
     this->reduced_jacobian.reset();
 #ifdef MFEM_USE_MPI
     this->reduced_jacobian_parallel.reset();
+    this->prolongation.reset();
+    this->coarse_couplings.clear();
 #endif /* MFEM_USE_MPI */
     this->primary_dofs.DeleteAll();
     this->multiplier_matrix = mfem::SparseMatrix{0, 0};
@@ -218,12 +224,47 @@ namespace mfem_mgis {
     this->work_vector.SetSize(this->N);
     //
     // splitting the constraints enforced by elimination into independent
-    // blocks; each degree of freedom must belong to a single block, as
-    // required by the elimination strategy, see the documentation of
-    // mfem::EliminationProjection
+    // blocks; a slaved degree of freedom must belong to a single block. Only
+    // the constraints enforced by elimination build blocks which slave
+    // degrees of freedom; the constraints enforced by Lagrange multipliers do
+    // not take part in this count
     const std::set<size_type> essential_set{essential_dofs.begin(),
                                             essential_dofs.end()};
-    std::map<size_type, size_type> block_of_dof;
+    std::map<size_type, size_type> number_of_blocks;
+    for (const auto& c : constraints) {
+      if (c->getStrategy() == Strategy::LagrangeMultipliers) {
+        continue;
+      }
+      const auto& B = c->getConstraintMatrix();
+      if (B.Height() == 0) {
+        // the process may still be tied to the other ones by the coarse row
+        if (const auto* const row = c->getCoarseRow(); row != nullptr) {
+          for (int j = 0; j != row->RowSize(0); ++j) {
+            const auto col = row->GetRowColumns(0)[j];
+            if (essential_set.find(col) != essential_set.end()) {
+              return error(
+                  "ConstraintEnforcement::build: constrained degrees of "
+                  "freedom cannot be handled by Dirichlet boundary "
+                  "conditions");
+            }
+            ++(number_of_blocks[col]);
+          }
+        }
+        continue;
+      }
+      const auto& rs = c->getRowStarts();
+      for (int k = 0; k + 1 != rs.Size(); ++k) {
+        std::set<size_type> columns;
+        for (int r = rs[k]; r < rs[k + 1]; ++r) {
+          for (int j = 0; j != B.RowSize(r); ++j) {
+            columns.insert(B.GetRowColumns(r)[j]);
+          }
+        }
+        for (const auto col : columns) {
+          ++(number_of_blocks[col]);
+        }
+      }
+    }
     for (const auto& c : constraints) {
       const auto& B = c->getConstraintMatrix();
       if (c->getStrategy() == Strategy::LagrangeMultipliers ||
@@ -246,27 +287,20 @@ namespace mfem_mgis {
             columns.insert(B.GetRowColumns(r)[j]);
           }
         }
-        // slaved degrees of freedom
+        // slaved degrees of freedom, selected among the degrees of freedom
+        // which belong to no other block
         auto block_dofs = mfem::Array<int>{};
         for (const auto col : columns) {
-          block_dofs.Append(col);
+          if (number_of_blocks[col] == 1) {
+            block_dofs.Append(col);
+          }
         }
         auto secondary =
             selectSecondaryDegreesOfFreedom(B, rows, block_dofs);
         if (secondary.Size() != rows.Size()) {
           return error("ConstraintEnforcement::build: the "
-                       "constraints of a block are not independent");
-        }
-        // checking that the degrees of freedom of the block belong to no
-        // other block
-        for (const auto col : columns) {
-          const auto ob = block_of_dof.find(col);
-          if (ob != block_of_dof.end()) {
-            return error(
-                "ConstraintEnforcement::build: blocks of constraints must "
-                "not share degrees of freedom");
-          }
-          block_of_dof[col] = this->blocks.size();
+                       "constraints of a block are not independent, or share "
+                       "their degrees of freedom with another block");
         }
         // checking that constrained degrees of freedom are not handled by
         // Dirichlet boundary conditions
@@ -440,7 +474,7 @@ namespace mfem_mgis {
       this->work_vector = u;
       this->work_vector -= this->particular_solution;
       auto du_p = mfem::Vector(this->N);
-      this->projector->Mult(this->work_vector, du_p);
+      this->prolongation->Mult(this->work_vector, du_p);
       u = this->particular_solution;
       u += du_p;
     } else {
@@ -473,7 +507,7 @@ namespace mfem_mgis {
   void ConstraintEnforcement::projectTranspose(const mfem::Vector& r,
                                                mfem::Vector& w) const noexcept {
     if (this->parallel) {
-      this->projector->MultTranspose(r, w);
+      this->prolongation->MultTranspose(r, w);
     } else {
       this->lifting_map_transpose->Mult(r, w);
     }
@@ -482,7 +516,7 @@ namespace mfem_mgis {
   void ConstraintEnforcement::lift(const mfem::Vector& du_p,
                                    mfem::Vector& du) const noexcept {
     if (this->parallel) {
-      this->projector->Mult(du_p, du);
+      this->prolongation->Mult(du_p, du);
     } else {
       this->lifting_map->Mult(du_p, du);
     }
@@ -507,19 +541,13 @@ namespace mfem_mgis {
     // NOTE: the reduced jacobian is not cached: it depends on the current
     // estimate of the unknowns and is computed again at each Newton
     // iteration
-    auto* P_sparse = this->projector->AssembleExact();
-    mfem::HypreParMatrix P_hypre(J.GetComm(), J.GetGlobalNumRows(),
-                                 J.GetRowStarts(), P_sparse);
-    P_hypre.CopyRowStarts();
-    P_hypre.CopyColStarts();
-    auto* Jred = mfem::RAP(&J, &P_hypre);
+    auto* Jred = mfem::RAP(&J, this->prolongation.get());
     // the rows associated with the slaved degrees of freedom are zero
     // rows, replaced by identity rows so that the system remains square
     // and nonsingular
     Jred->EliminateZeroRows();
     Jred->CopyRowStarts();
     Jred->CopyColStarts();
-    delete P_sparse;
     this->reduced_jacobian_parallel.reset(Jred);
     return this->reduced_jacobian_parallel.get();
   }  // end of reducedJacobianParallel
@@ -533,6 +561,129 @@ namespace mfem_mgis {
     this->projector =
         std::make_unique<mfem::EliminationProjection>(oper, eliminator_ptrs);
   }  // end of prepareProjector
+
+  bool ConstraintEnforcement::buildProlongation(
+      Context& ctx, const FiniteElementDiscretization& fed,
+      MPI_Comm comm) noexcept {
+    const auto N = this->N;
+    const auto rank = getMPIRank(comm);
+    const auto size = getMPISize(comm);
+    const auto& fespace = fed.getFiniteElementSpace<true>();
+    const auto offset = fespace.GetMyTDofOffset();
+    // expressions of the degrees of freedom slaved by the coarse couplings
+    auto slaved = std::map<int, std::map<HYPRE_BigInt, real>>{};
+    // degrees of freedom involved in the coarse couplings
+    auto coupled = std::set<int>{};
+    auto success = true;
+    this->coarse_couplings.clear();
+    for (const auto* const constraint : this->constraints_order) {
+      const auto* const row = constraint->getCoarseRow();
+      if (row == nullptr) {
+        continue;
+      }
+      // the quantity `b u` must take the same value on all the processes. The
+      // reference process is the first one which has constrained degrees of
+      // freedom. Once the local constraints are eliminated, `b u` is equal to
+      // `a u`, where `a` only involves primary degrees of freedom
+      const auto is_concerned = row->RowSize(0) != 0;
+      const auto candidate = is_concerned ? rank : size;
+      auto root = int{};
+      MPI_Allreduce(&candidate, &root, 1, MPI_INT, MPI_MIN, comm);
+      if (root == size) {
+        continue;
+      }
+      auto b = mfem::Vector(N);
+      auto a = mfem::Vector(N);
+      b = 0.;
+      for (int j = 0; j != row->RowSize(0); ++j) {
+        b[row->GetRowColumns(0)[j]] = row->GetRowEntries(0)[j];
+      }
+      this->projector->MultTranspose(b, a);
+      for (int i = 0; i != N; ++i) {
+        if ((a[i] != 0.) && (!coupled.insert(i).second)) {
+          success = false;
+        }
+      }
+      // expression of `b u` on the reference process
+      auto dofs = std::vector<HYPRE_BigInt>{};
+      auto values = std::vector<real>{};
+      if (rank == root) {
+        for (int i = 0; i != N; ++i) {
+          if (a[i] != 0.) {
+            dofs.push_back(offset + i);
+            values.push_back(a[i]);
+          }
+        }
+      }
+      auto n = static_cast<int>(dofs.size());
+      MPI_Bcast(&n, 1, MPI_INT, root, comm);
+      dofs.resize(n);
+      values.resize(n);
+      MPI_Bcast(dofs.data(), n, HYPRE_MPI_BIG_INT, root, comm);
+      MPI_Bcast(values.data(), n, mfem::MPITypeMap<real>::mpi_type, root,
+                comm);
+      auto coupling = CoarseCoupling{.row = row, .root = root};
+      if ((is_concerned) && (rank != root)) {
+        // slaving the degree of freedom associated with the largest entry
+        int s = 0;
+        for (int i = 1; i != N; ++i) {
+          if (std::abs(a[i]) > std::abs(a[s])) {
+            s = i;
+          }
+        }
+        auto& expression = slaved[s];
+        for (int i = 0; i != N; ++i) {
+          if ((i != s) && (a[i] != 0.)) {
+            expression[offset + i] -= a[i] / a[s];
+          }
+        }
+        for (int i = 0; i != n; ++i) {
+          expression[dofs[i]] += values[i] / a[s];
+        }
+        coupling.slaved_dof = s;
+        coupling.slaved_entry = a[s];
+      }
+      this->coarse_couplings.push_back(coupling);
+    }
+    if (!isTrueOnAllProcesses(comm, success)) {
+      std::ignore = ctx.registerErrorMessage(
+          "ConstraintEnforcement::buildProlongation: the constraints which "
+          "tie several processes must not share degrees of freedom");
+      return false;
+    }
+    // `P` is the local elimination, in which the degrees of freedom slaved by
+    // the coarse couplings are replaced by their expressions
+    const auto P_local =
+        std::unique_ptr<mfem::SparseMatrix>{this->projector->AssembleExact()};
+    auto row_offsets = std::vector<int>{0};
+    auto columns = std::vector<HYPRE_BigInt>{};
+    auto entries = std::vector<real>{};
+    for (int i = 0; i != N; ++i) {
+      auto row = std::map<HYPRE_BigInt, real>{};
+      for (int j = 0; j != P_local->RowSize(i); ++j) {
+        const auto column = P_local->GetRowColumns(i)[j];
+        const auto v = P_local->GetRowEntries(i)[j];
+        const auto p = slaved.find(column);
+        if (p == slaved.end()) {
+          row[offset + column] += v;
+        } else {
+          for (const auto& [dof, w] : p->second) {
+            row[dof] += v * w;
+          }
+        }
+      }
+      for (const auto& [dof, v] : row) {
+        columns.push_back(dof);
+        entries.push_back(v);
+      }
+      row_offsets.push_back(static_cast<int>(columns.size()));
+    }
+    this->prolongation = std::make_unique<mfem::HypreParMatrix>(
+        comm, N, fespace.GlobalTrueVSize(), fespace.GlobalTrueVSize(),
+        row_offsets.data(), columns.data(), entries.data(),
+        fespace.GetTrueDofOffsets(), fespace.GetTrueDofOffsets());
+    return true;
+  }  // end of buildProlongation
 
 #endif /* MFEM_USE_MPI */
 
