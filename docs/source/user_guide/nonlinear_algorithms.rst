@@ -573,14 +573,15 @@ KKT system
 
 .. math::
 
-   \begin{bmatrix} \mathbb{K}_{c} + \mathbb{B}^{T}\,\mathbb{B}
+   \begin{bmatrix} \mathbb{K}_{c} + \mathbb{B}^{T}\,\mathbb{W}\,\mathbb{B}
    & \mathbb{B}^{T} \\ \mathbb{B} & \mathbb{0} \end{bmatrix}
    \cdot
    \begin{bmatrix} \delta\mathbb{u}_{p} \\ \delta\boldsymbol{\lambda}
    \end{bmatrix}
    =
    \begin{bmatrix} -\mathbb{r}_{c} - \mathbb{B}^{T}\left(\boldsymbol{\lambda}
-   + \mathbb{M}\,\mathbb{u} - \mathbb{d}_M\right) \\ \mathbb{d} - \mathbb{B}
+   + \mathbb{W}\left(\mathbb{M}\,\mathbb{u} - \mathbb{d}_M\right)\right)
+   \\ \mathbb{d} - \mathbb{B}
    \,\mathbb{u}_{p} \end{bmatrix}
 
 is solved with the linear solver set in the problem, where
@@ -595,14 +596,20 @@ method of the problem, together with the multipliers of the constraints
 enforced by elimination.
 
 The residual monitored by the Newton iterations is augmented with the
-transposed multiplier constraint residual :math:`\mathbb{M}^{T}\left(
-\mathbb{M}\,\mathbb{u} - \mathbb{d}_M\right)`, so that it does not vanish
+transposed multiplier constraint residual
+:math:`\mathbb{M}^{T}\,\mathbb{W}\left(\mathbb{M}\,\mathbb{u} -
+\mathbb{d}_M\right)`, so that it does not vanish
 at an estimate of the solution which satisfies the equilibrium equations
 without satisfying the multiplier constraints, which would prevent the
 Newton iterations from enforcing them. The :math:`(1, 1)` block of the
 coupled system is the associated jacobian
-:math:`\mathbb{K}_{c} + \mathbb{B}^{T}\,\mathbb{B}`. The fixed points of
-the iterations are the solutions of the classical KKT system
+:math:`\mathbb{K}_{c} + \mathbb{B}^{T}\,\mathbb{W}\,\mathbb{B}`.
+:math:`\mathbb{W}` is a diagonal matrix built from the largest diagonal term
+of :math:`\mathbb{K}` and from the norms of the rows of :math:`\mathbb{M}`:
+the residual of the constraints is then a force, which can be compared to
+the residual of the problem and to the absolute tolerance, whatever the
+units. The fixed points of the iterations are the solutions of the
+classical KKT system
 
 .. math::
 
