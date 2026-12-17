@@ -264,6 +264,9 @@ namespace mfem_mgis {
     if (!built) {
       return {};
     }
+    // the linear solver selected by the LinearSolver method parameter of the
+    // constraints, when present, the linear solver of the problem otherwise
+    auto& cls = enforcement.getLinearSolver(ls);
     // particular solution `g` of `C g = d(t + dt) - C u_0`, where the
     // right-hand side of each constraint is the increment of its imposed
     // value
@@ -344,12 +347,12 @@ namespace mfem_mgis {
       if constexpr (parallel) {
         auto w_red = mfem::Vector(N_true);
         enforcement.projectTranspose(w, w_red);
-        ls.SetOperator(*enforcement.reducedJacobianParallel(A));
+        cls.SetOperator(*enforcement.reducedJacobianParallel(A));
         auto du_p = mfem::Vector(N_true);
-        ls.Mult(w_red, du_p);
+        cls.Mult(w_red, du_p);
         clearHypreErrors();
         // check for convergence
-        if ((!discardLinearSolverFailure) && (!hasConverged(ls))) {
+        if ((!discardLinearSolverFailure) && (!hasConverged(cls))) {
           return ctx.registerErrorMessage("linear solver did not converge");
         }
         // the increment of the unknowns is g + P du_p, and `mdu` is its
@@ -361,12 +364,12 @@ namespace mfem_mgis {
       } else {
         auto w_red = mfem::Vector(enforcement.primaryDofs().Size());
         enforcement.projectTranspose(w, w_red);
-        ls.SetOperator(*enforcement.reducedJacobian(A));
+        cls.SetOperator(*enforcement.reducedJacobian(A));
         auto du_p = mfem::Vector(enforcement.primaryDofs().Size());
-        ls.Mult(w_red, du_p);
+        cls.Mult(w_red, du_p);
         clearHypreErrors();
         // check for convergence
-        if ((!discardLinearSolverFailure) && (!hasConverged(ls))) {
+        if ((!discardLinearSolverFailure) && (!hasConverged(cls))) {
           return ctx.registerErrorMessage("linear solver did not converge");
         }
         // the increment of the unknowns is g + T du_p, and `mdu` is its
@@ -406,12 +409,12 @@ namespace mfem_mgis {
         u_null = 0.0;
         enforcement.assembleCoupledSystem(*J_red, r_p, u_null, A_coupled,
                                           b_coupled);
-        ls.SetOperator(A_coupled);
+        cls.SetOperator(A_coupled);
         auto x_coupled = mfem::Vector(enforcement.primaryDofs().Size() + R);
-        ls.Mult(b_coupled, x_coupled);
+        cls.Mult(b_coupled, x_coupled);
         clearHypreErrors();
         // check for convergence
-        if ((!discardLinearSolverFailure) && (!hasConverged(ls))) {
+        if ((!discardLinearSolverFailure) && (!hasConverged(cls))) {
           return ctx.registerErrorMessage("linear solver did not converge");
         }
         // the predicted Lagrange multipliers warm start the next resolution:

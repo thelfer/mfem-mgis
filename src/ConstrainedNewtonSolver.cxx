@@ -22,7 +22,6 @@
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 #include "MFEMMGIS/Constraints/ConstraintEnforcement.hxx"
-#include "MFEMMGIS/LinearSolverFactory.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
@@ -121,9 +120,7 @@ namespace mfem_mgis {
     const auto& constraints = this->problem_ptr->getConstraints();
     const auto essential_dofs =
         this->problem_ptr->getEssentialDegreesOfFreedom();
-    // a mutable copy is needed to generate the linear solver from the
-    // finite element space of the method parameter
-    auto fed = this->problem_ptr->getFiniteElementDiscretization();
+    const auto& fed = this->problem_ptr->getFiniteElementDiscretization();
     auto built = this->enforcement.build(ctx, constraints, fed, essential_dofs,
                                          this->is_parallel_computation);
 #ifdef MFEM_USE_MPI
@@ -160,39 +157,6 @@ namespace mfem_mgis {
     for (const auto& c : constraints) {
       this->constraint_records.push_back(
           ConstraintRecord{c.get(), c->getStrategy()});
-    }
-    // the LinearSolver method parameter of the constraints, when present,
-    // overrides the linear solver of the problem for the constrained
-    // resolution
-    this->method_linear_solver.reset();
-    if (!constraints.empty()) {
-      const auto name = getMethodLinearSolver(ctx, *constraints.front());
-      if (!name.empty()) {
-        auto handler = LinearSolverHandler{};
-#ifdef MFEM_USE_MPI
-        if (this->is_parallel_computation) {
-          handler = LinearSolverFactory<true>::getFactory().generate(
-              ctx, name, fed.getFiniteElementSpace<true>(), Parameters{});
-        } else
-#endif /* MFEM_USE_MPI */
-        {
-          handler = LinearSolverFactory<false>::getFactory().generate(
-              ctx, name, fed.getFiniteElementSpace<false>(), Parameters{});
-        }
-        if (isInvalid(handler)) {
-          return ctx.registerErrorMessage(
-              "ConstrainedNewtonSolver::buildConstraintData: the linear "
-              "solver '" +
-              name + "' is not registered in the linear solver factory");
-        }
-        if (handler.preconditioner) {
-          if (auto* it = dynamic_cast<mfem::IterativeSolver*>(
-                  handler.linear_solver.get())) {
-            it->SetPreconditioner(*(handler.preconditioner));
-          }
-        }
-        this->method_linear_solver = std::move(handler);
-      }
     }
     this->constraint_data_is_built = true;
     return true;
@@ -296,8 +260,9 @@ namespace mfem_mgis {
           cs.empty() ? -1.0
                      : getMethodMultiplierResidualTolerance(ctx, *cs.front());
       const auto tolerance =
-          std::max(mrt >= 0.0 ? mrt : this->abs_tol,
-                   this->rel_tol * this->GetInitialNorm());
+          mrt >= 0.0 ? mrt
+                     : std::max(this->abs_tol,
+                                this->rel_tol * this->GetInitialNorm());
       const auto u_max = x.Normlinf();
       this->enforcement.multiplier_matrix.Mult(x, this->work_multiplier_rows);
       for (int row = 0; row != this->enforcement.multiplier_matrix.Height();
@@ -513,14 +478,12 @@ namespace mfem_mgis {
                         : mgis::ProfilingSection{};
     MFEM_ASSERT(this->oper != nullptr,
                 "the Operator is not set (use SetOperator).");
-    MFEM_ASSERT(this->prec != nullptr || this->method_linear_solver,
+    MFEM_ASSERT(this->prec != nullptr,
                 "the Solver is not set (use setLinearSolver).");
     // the linear solver used for the constrained resolution: the one
     // selected by the LinearSolver method parameter when present, the
     // linear solver of the problem otherwise
-    LinearSolver& ls = this->method_linear_solver.has_value()
-                           ? *(this->method_linear_solver->linear_solver)
-                           : *(this->prec);
+    auto& ls = this->enforcement.getLinearSolver(*(this->prec));
 #ifdef MFEM_USE_MPI
     if (this->is_parallel_computation) {
       ls.SetOperator(this->getJacobian(u));
@@ -570,7 +533,7 @@ namespace mfem_mgis {
     if (this->discardLinearSolverFailure) {
       return true;
     }
-    return hasConverged(*(this->prec));
+    return hasConverged(ls);
   }  // end of computeNewtonCorrection
 
   bool ConstrainedNewtonSolver::getLagrangeMultipliers(

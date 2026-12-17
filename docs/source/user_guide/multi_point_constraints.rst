@@ -105,12 +105,18 @@ Each method exposes the parameters which parametrize its resolution:
   multipliers) and the common parameters;
 - common parameters: ``MaximumActiveSetIterations`` (integer greater than or
   equal to one, 100 by default, maximum number of active-set iterations
-  of the unilateral constraints) and ``LinearSolver`` (non-empty string,
-  the linear solver of the problem by default, name of the linear solver
-  registered in the :cxx:`LinearSolverFactory` factory, which overrides
-  the linear solver of the problem for the constrained resolution).
+  of the unilateral constraints) and ``LinearSolver`` (the linear solver
+  of the problem by default, name of the linear solver registered in the
+  :cxx:`LinearSolverFactory` factory, or dictionary whose single key is
+  this name and whose value is a dictionary of options, which overrides
+  the linear solver of the problem for the constrained resolution and for
+  the prediction).
 
-The common parameters are read from the first constraint of the problem.
+The common parameters and ``MultiplierResidualTolerance`` apply to the
+whole resolution: they must be given by the first constraint of the
+problem, an error is reported otherwise. The options of an iterative
+linear solver (tolerance, maximum number of iterations) should always be
+given.
 Unknown strategy names, unknown methods and unknown method parameters are
 rejected. The strategies and the methods are described in the theory
 manual, see :ref:`mfem_mgis_theory_constraint_enforcement`.
