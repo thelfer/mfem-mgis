@@ -12,7 +12,6 @@
 #include <vector>
 #include <mfem/mesh/mesh.hpp>
 #include <mfem/fem/fespace.hpp>
-#include <mfem/linalg/constraints.hpp>
 #ifdef MFEM_USE_MPI
 #include <mfem/fem/pfespace.hpp>
 #include <mpi.h>
@@ -22,6 +21,7 @@
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/Constraints/NormalConstraints.hxx"
 #include "MFEMMGIS/Constraints/UniformNormalDisplacementConstraint.hxx"
 
 namespace mfem_mgis {
@@ -79,7 +79,7 @@ namespace mfem_mgis {
      * \throws std::runtime_error if the vector dimension differs from the
      * spatial dimension of the mesh
      * \note the normal displacement constraints rely on
-     * mfem::BuildNormalConstraints, which computes the normals with
+     * buildNormalConstraints, which computes the normals with
      * mfem::CalcOrtho; the latter requires the number of components of the
      * unknowns, i.e. the vector dimension of the finite element space, to be
      * equal to the spatial dimension of the mesh
@@ -149,31 +149,22 @@ namespace mfem_mgis {
           "UniformNormalDisplacementConstraint: at least one "
           "boundary attribute is required");
     }
-    // building the normal constraint rows with mfem::BuildNormalConstraints.
+    // building the normal constraint rows with buildNormalConstraints.
     // In parallel computations, the constraint matrix is processor-local: it
     // contains the rows associated with the nodes owned by the process, hence
     // the difference rows tie the local nodes to a local reference node. The
     // reference nodes of the different processes are then tied together by
     // the coarse stage of the ConstrainedNewtonSolver nonlinear solver, see
     // getCoarseRow.
-    auto constrained_atts = mfem::Array<int>{};
-    for (const auto att : this->boundary_attributes) {
-      constrained_atts.Append(static_cast<int>(att));
-    }
     auto normal_row_starts = mfem::Array<int>{};
     std::unique_ptr<mfem::SparseMatrix> normal_constraints;
     if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
       checkNormalDisplacementDimensions<true>(fed);
       checkBoundaryAttributes<true>(fed, this->boundary_attributes);
-      // NOTE: `mfem::ParBuildNormalConstraints` does not modify the finite
-      // element space, it only reads the mesh and the dof numbering, hence
-      // the const_cast
-      auto& pfespace = const_cast<mfem::ParFiniteElementSpace&>(
-          fed.getFiniteElementSpace<true>());
-      normal_constraints =
-          std::unique_ptr<mfem::SparseMatrix>{mfem::ParBuildNormalConstraints(
-              pfespace, constrained_atts, normal_row_starts)};
+      normal_constraints = buildNormalConstraints<true>(
+          fed.getFiniteElementSpace<true>(), this->boundary_attributes,
+          normal_row_starts);
 #else  /* MFEM_USE_MPI */
       raise(
           "UniformNormalDisplacementConstraint::"
@@ -183,14 +174,9 @@ namespace mfem_mgis {
     } else {
       checkNormalDisplacementDimensions<false>(fed);
       checkBoundaryAttributes<false>(fed, this->boundary_attributes);
-      // NOTE: `mfem::BuildNormalConstraints` does not modify the finite
-      // element space, it only reads the mesh and the dof numbering, hence
-      // the const_cast
-      auto& fespace = const_cast<mfem::FiniteElementSpace&>(
-          fed.getFiniteElementSpace<false>());
-      normal_constraints =
-          std::unique_ptr<mfem::SparseMatrix>{mfem::BuildNormalConstraints(
-              fespace, constrained_atts, normal_row_starts, false)};
+      normal_constraints = buildNormalConstraints<false>(
+          fed.getFiniteElementSpace<false>(), this->boundary_attributes,
+          normal_row_starts);
     }
     const auto n_rows = normal_constraints->Height();
     // computing the norms of the normal constraint rows, i.e. the local

@@ -46,7 +46,7 @@ namespace mfem_mgis {
    * which fits the constraint representation `C u = d` with `d = 0`. The
    * common value `c` is recovered a posteriori as `n_ref . u_ref`, all the
    * constrained nodes giving the same value by construction. The rows of the
-   * constraint matrix are built from the rows of `mfem::BuildNormalConstraints`
+   * constraint matrix are built from the rows of `buildNormalConstraints`
    * divided by their norms, so that the enforced quantity is the normal
    * displacement itself, independently of the local scaling factors.
    *
@@ -70,7 +70,7 @@ namespace mfem_mgis {
    * nodes of the different processes
    * \note the vector dimension of the finite element space must be equal to
    * the spatial dimension of the mesh, as required by
-   * mfem::BuildNormalConstraints, which computes the normals with
+   * buildNormalConstraints, which computes the normals with
    * mfem::CalcOrtho; an exception is thrown otherwise
    * \see ImposedNormalDisplacementConstraint
    */
