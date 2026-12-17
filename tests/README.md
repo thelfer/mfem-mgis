@@ -96,6 +96,10 @@ Multi-point constraints
   rows is refreshed at the beginning of each time step. In all cases the
   Lagrange multipliers associated with the active rows are the positive
   contact pressures.
+- `UniformNormalDisplacementConstraintTest`: this test checks the uniform
+  normal displacement constraint when it carries non uniform forces, on
+  two faces of a cube and in a spherical cavity. In parallel computations,
+  some processes have no node on the constrained faces.
 
 Heat transfer
 =============
