@@ -1192,6 +1192,27 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST HybridConstraintStrategyTest
                PROPERTY DEPENDS BehaviourTest)
 
+  # UniformNormalDisplacementConstraintTest executable: checks the uniform
+  # normal displacement constraint when it carries non uniform forces. With
+  # three processes, some processes have no node on the constrained boundaries.
+  add_test_executable(UniformNormalDisplacementConstraintTest)
+  set(UniformNormalDisplacementConstraintTestParameters "--library"
+      "$<TARGET_FILE:BehaviourTest>" "--behaviour" IsotropicLinearElasticity)
+  add_test(NAME UniformNormalDisplacementConstraintTest
+           COMMAND ./UniformNormalDisplacementConstraintTest
+                   ${UniformNormalDisplacementConstraintTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST UniformNormalDisplacementConstraintTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME UniformNormalDisplacementConstraintTestP
+             COMMAND mpirun -n 3 ./UniformNormalDisplacementConstraintTest
+                     ${UniformNormalDisplacementConstraintTestParameters}
+                     "--parallel" "1" "--linearsolver" "3")
+    set_tests_properties(UniformNormalDisplacementConstraintTestP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+  endif(MFEM_USE_MPI)
+
 endif(MFEM_MGIS_HAVE_TFEL)
 
 # Install the example 1, based on UniaxialTensileTest
