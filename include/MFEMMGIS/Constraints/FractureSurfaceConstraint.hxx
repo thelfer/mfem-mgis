@@ -48,10 +48,10 @@ namespace mfem_mgis {
    * The constraint is handled by an active-set method implemented in
    * `ConstrainedNewtonSolver`: the candidate rows (one per constrained node,
    * built as in `ImposedNormalDisplacementConstraint`) are stored internally,
-   * and the rows of the active set `A = {i : n_i . u_i - gap_i >= -tol}` are
-   * exposed to the solver as equalities `n_i . u_i = gap_i`. The active set is
-   * updated from the current solution estimate after each non linear solve,
-   * until it stabilises. The Lagrange multipliers returned by
+   * and the rows of the active set are exposed to the solver as equalities
+   * `n_i . u_i = gap_i`. After each non linear solve, the nodes which
+   * interpenetrate (`n_i . u_i > gap_i`) are added to the active set and the
+   * nodes in traction are removed from it, until it stabilises. The Lagrange multipliers returned by
    * `NonLinearEvolutionProblemImplementationBase::getConstraintMultipliers`
    * are the contact pressures on the active rows.
    *
@@ -142,6 +142,9 @@ namespace mfem_mgis {
         const noexcept override;
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
     bool updateActiveSet(Context& ctx, const mfem::Vector& u) noexcept override;
+    bool releaseTensileRows(Context& ctx,
+                            const mfem::Vector& row_multipliers,
+                            const real tolerance) noexcept override;
     //! \brief destructor
     ~FractureSurfaceConstraint() override;
 
@@ -174,6 +177,10 @@ namespace mfem_mgis {
     //! \brief scale factor of each candidate row, i.e. the norm of each row of
     //! the candidate matrix
     std::vector<real> row_scales;
+#ifdef MFEM_USE_MPI
+    //! \brief communicator, parallel computations only
+    MPI_Comm comm = MPI_COMM_NULL;
+#endif /* MFEM_USE_MPI */
     //! \brief spatial dimension of the mesh
     size_type mesh_dimension;
     //! \brief coordinates of the boundary node associated with each candidate
