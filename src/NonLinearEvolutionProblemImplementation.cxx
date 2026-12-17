@@ -405,19 +405,26 @@ namespace mfem_mgis {
       X[i] = mdu_values[i];
     }
     a.RecoverFEMSolution(X, b, *mdu);  //
-    // the essential degrees of freedom are excluded from the norm: the
-    // residual of the non linear solver is null for them, and their values in
-    // B depend on the diagonal policy (the diagonal of the stiffness in
-    // sequential, one in parallel)
-    const auto norm = [&w, &fespace, &essential_dofs] {
-      auto r = w;
-      for (const auto i : essential_dofs) {
-        r[i] = real{0};
-      }
+    // the norm is the one of the projected residual, as in the non linear
+    // solver: the reactions of the constraints are excluded. The essential
+    // degrees of freedom are excluded too (they are not part of the projected
+    // residual in sequential computations)
+    auto w_red = mfem::Vector{};
+    if constexpr (parallel) {
+      w_red.SetSize(N_true);
+    } else {
+      w_red.SetSize(enforcement.primaryDofs().Size());
+    }
+    enforcement.projectTranspose(w, w_red);
+    const auto norm = [&w_red, &fespace, &essential_dofs] {
       if constexpr (parallel) {
-        return std::sqrt(mfem::InnerProduct(fespace.GetComm(), r, r));
+        for (const auto i : essential_dofs) {
+          w_red[i] = real{0};
+        }
+        return std::sqrt(
+            mfem::InnerProduct(fespace.GetComm(), w_red, w_red));
       } else {
-        return std::sqrt(mfem::InnerProduct(r, r));
+        return std::sqrt(mfem::InnerProduct(w_red, w_red));
       }
     }();
     return PredictionResult<parallel>{.mdu = std::move(mdu),
