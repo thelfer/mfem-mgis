@@ -43,7 +43,7 @@ namespace mfem_mgis {
 
   ConstrainedNewtonSolver::ConstrainedNewtonSolver(
       NonLinearEvolutionProblemImplementation<true>& p)
-      : UnconstrainedNewtonSolver(p),
+      : NewtonSolverBase(p),
         problem_ptr(&p),
         is_parallel_computation(true),
         enforcement(p.getConstraintEnforcement()) {}  // end of
@@ -53,7 +53,7 @@ namespace mfem_mgis {
 
   ConstrainedNewtonSolver::ConstrainedNewtonSolver(
       NonLinearEvolutionProblemImplementation<false>& p)
-      : UnconstrainedNewtonSolver(p),
+      : NewtonSolverBase(p),
         problem_ptr(&p),
         is_parallel_computation(false),
         enforcement(p.getConstraintEnforcement()) {}  // end of
@@ -297,7 +297,7 @@ namespace mfem_mgis {
     if (!has_unilateral) {
       this->computeParticularSolution();
       this->project(x);
-      UnconstrainedNewtonSolver::Mult(b, x);
+      NewtonSolverBase::Mult(b, x);
       this->last_solution = x;
       if (this->converged && !check_multiplier_residual(ctx)) {
         this->converged = false;
@@ -338,7 +338,7 @@ namespace mfem_mgis {
           this->global_residual_reference_norm = norm;
         }
       }
-      UnconstrainedNewtonSolver::Mult(b, x);
+      NewtonSolverBase::Mult(b, x);
       this->last_solution = x;
       if (!this->converged) {
         // the non linear solve failed; the failure is propagated
