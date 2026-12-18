@@ -42,8 +42,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `ConstraintEnforcement::assembleCoupledSystemParallel`. The rows of the
   constraint matrices must be processor-local, i.e. their columns must be
   numbered in the true degrees of freedom of the process owning the row.
-  The coarse couplings of the constraints enforced by elimination are not
-  enforced with this strategy in parallel computations (see Issue 557)
+  Constraints tying degrees of freedom of several processes, such as
+  `UniformNormalDisplacement`, are rejected with this strategy in parallel
+  computations (see Issue 557)
 - parallel variants of the tests exercising the constraints enforced by
   Lagrange multipliers: `ConstrainedSlidingTestLMP`,
   `ImposedNormalDisplacementEvolutionTestLMP`,

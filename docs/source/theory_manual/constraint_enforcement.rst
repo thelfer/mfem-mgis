@@ -382,14 +382,15 @@ fully local, there being no gather/scatter of rows, right-hand sides or
 solution, only because the multiplier rows of a process couple
 exclusively to the degrees of freedom of that process.
 
-The coarse stage of the elimination constraints is bypassed in this
-path: a constraint enforced by Lagrange multipliers shall not tie degrees
-of freedom owned by different processes in parallel computations. The
-branches of the solver which depend on the presence of multiplier rows
-are decided by a global reduction, since a process may own no multiplier
-row while another process does, e.g. when the rows of a constraint are
-distributed over the processes and a process owns no constrained degree
-of freedom.
+This path has no coarse stage: a constraint tying degrees of freedom owned
+by different processes, such as the uniform normal displacement, is rejected
+by :cxx:`ConstraintEnforcement::build` as soon as one constraint of the
+problem is enforced by Lagrange multipliers in a computation on several
+processes. The branches of the solver which depend on the presence of
+multiplier rows are decided by a global reduction, since a process may own
+no multiplier row while another process does, e.g. when the rows of a
+constraint are distributed over the processes and a process owns no
+constrained degree of freedom.
 
 The prediction
 ==============
@@ -551,11 +552,9 @@ Guards and limitations
   :cxx:`AbstractNonLinearEvolutionProblem::addBoundaryCondition` and by
   :cxx:`ConstraintEnforcement::build`;
 - the rows of the constraints enforced by Lagrange multipliers must be
-  processor-local in parallel computations, and the coarse couplings of
-  the constraints enforced by Lagrange multipliers are not enforced in
-  parallel computations, the coarse stage being bypassed by the coupled
-  KKT path, see the parallel computations subsection of the section
-  devoted to these constraints;
+  processor-local in parallel computations, and they cannot be used with a
+  constraint tying degrees of freedom of several processes, see the parallel
+  computations subsection of the section devoted to these constraints;
 - the coarse couplings of the elimination strategy are part of the
   elimination operator built by
   :cxx:`ConstraintEnforcement::buildProlongation`, which is used by the

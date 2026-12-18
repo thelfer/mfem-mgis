@@ -355,11 +355,13 @@ Multi-point constraints
 3. **Coarse couplings**: the ``Elimination`` strategy supports constraints
    whose blocks span several MPI processes: such a constraint exposes a
    coarse row (``AbstractConstraint::getCoarseRow``), which
-   ``ConstrainedNewtonSolver::applyCoarseCorrection`` ties across the
-   processes when the ``CoarseCoupling`` method parameter is true. The
-   parallel ``LagrangeMultipliers`` path bypasses the coarse stage, hence a
-   constraint enforced by Lagrange multipliers shall not tie degrees of
-   freedom owned by different processes in parallel computations.
+   ``ConstraintEnforcement::buildProlongation`` ties across the processes,
+   as part of the elimination operator, when the ``CoarseCoupling`` method
+   parameter is true. The parallel ``LagrangeMultipliers`` path has no
+   coarse stage, hence ``ConstraintEnforcement::build`` rejects a
+   constraint tying degrees of freedom owned by different processes as
+   soon as one constraint of the problem is enforced by Lagrange
+   multipliers in a computation on several processes.
 
 Miscellaneous
 -------------

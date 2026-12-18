@@ -1088,10 +1088,9 @@ if(MFEM_MGIS_HAVE_TFEL)
                      "1" "--linearsolver" "3")
     set_property(TEST UniformNormalDisplacementTestP
                  PROPERTY DEPENDS BehaviourTest)
-    # UniformNormalDisplacementTestLMP: parallel variant of
-    # UniformNormalDisplacementTestLM, with the multi-point constraints
-    # enforced by Lagrange multipliers. The per-node comparison is skipped in
-    # parallel computations, as for UniformNormalDisplacementTestP.
+    # UniformNormalDisplacementTestLMP: the uniform normal displacement ties
+    # degrees of freedom of both processes, which is not supported with
+    # Lagrange multipliers: the test checks that an error is reported
     add_test(NAME UniformNormalDisplacementTestLMP
              COMMAND mpirun -n 2 ./UniformNormalDisplacementTest
                      ${UniformNormalDisplacementTestParameters} "--parallel"
@@ -1099,6 +1098,9 @@ if(MFEM_MGIS_HAVE_TFEL)
                      "LagrangeMultipliers")
     set_property(TEST UniformNormalDisplacementTestLMP
                  PROPERTY DEPENDS BehaviourTest)
+    set_property(TEST UniformNormalDisplacementTestLMP
+                 PROPERTY PASS_REGULAR_EXPRESSION
+                 "cannot be used with constraints enforced by Lagrange multipliers")
   endif(MFEM_USE_MPI)
 
   # UniformNormalDisplacement3DTest executable: three dimensional check of
@@ -1320,9 +1322,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   # strategy is LagrangeMultipliers are enforced by Lagrange multipliers, in
   # a single Newton solve. The solutions are compared with the analytical
   # solutions of the associated linear elasticity problems and the contact
-  # pressures of the active fracture surface case are recovered. In parallel
-  # computations, the per-node comparison is skipped, as the dof numbering
-  # differs from the sequential one.
+  # pressures of the active fracture surface case are recovered, in sequential
+  # and in parallel computations.
   add_test_executable(HybridConstraintStrategyTest)
   add_test(NAME HybridConstraintStrategyTest
            COMMAND ./HybridConstraintStrategyTest "--mesh"
@@ -1335,8 +1336,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   if(MFEM_USE_MPI)
     # HybridConstraintStrategyTestP: parallel variant. The enforcement
     # strategies are hardcoded in the test, hence no --constraint-strategy
-    # option is passed. In parallel computations, the per-node comparison is
-    # skipped, as the dof numbering differs from the sequential one.
+    # option is passed.
     add_test(NAME HybridConstraintStrategyTestP
              COMMAND mpirun -n 2 ./HybridConstraintStrategyTest "--mesh"
                      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh" "--library"

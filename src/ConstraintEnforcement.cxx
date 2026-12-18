@@ -162,6 +162,43 @@ namespace mfem_mgis {
 #ifdef MFEM_USE_MPI
     this->N = par ? fed.getFiniteElementSpace<true>().GetTrueVSize()
                   : fed.getFiniteElementSpace<false>().GetTrueVSize();
+    if (par) {
+      auto& pfes = fed.getFiniteElementSpace<true>();
+      const auto nranks = pfes.GetNRanks();
+      // the coupled KKT system has no row tying degrees of freedom of several
+      // processes: the coarse couplings would be ignored
+      auto has_multipliers = false;
+      auto has_coarse_couplings = false;
+      for (const auto& c : constraints) {
+        has_multipliers |= c->getStrategy() == Strategy::LagrangeMultipliers;
+        has_coarse_couplings |=
+            (c->getCoarseRow() != nullptr) && getMethodCoarseCoupling(ctx, *c);
+      }
+      if (nranks > 1 && has_multipliers && has_coarse_couplings) {
+        return error(
+            "ConstraintEnforcement::build: in parallel computations, a "
+            "constraint tying degrees of freedom of several processes, such "
+            "as UniformNormalDisplacement, cannot be used with constraints "
+            "enforced by Lagrange multipliers");
+      }
+      // storing the true dof partitioning: the coupled KKT system of parallel
+      // computations interleaves the multiplier rows with the degrees of
+      // freedom of the process owning them, see
+      // assembleCoupledSystemParallel. The global partitioning is built by
+      // gathering the local true sizes and taking their prefix sums, since
+      // the true dof offsets of the finite element space are local under the
+      // assumed partitioning of hypre. This collective call is made before
+      // the checks below, which may fail on some processes only
+      auto local_sizes = std::vector<size_type>(nranks, 0);
+      MPI_Allgather(&this->N, 1, mpi_type<size_type>, local_sizes.data(), 1,
+                    mpi_type<size_type>, pfes.GetComm());
+      this->true_dof_offsets.assign(nranks + 1, 0);
+      for (auto p = 0; p != nranks; ++p) {
+        this->true_dof_offsets[p + 1] =
+            this->true_dof_offsets[p] +
+            static_cast<HYPRE_BigInt>(local_sizes[p]);
+      }
+    }
 #else
     this->N = fed.getFiniteElementSpace<false>().GetTrueVSize();
 #endif /* MFEM_USE_MPI */
@@ -435,26 +472,6 @@ namespace mfem_mgis {
       for (size_type i = 0; i != this->N; ++i) {
         this->primary_dofs.Append(i);
       }
-#ifdef MFEM_USE_MPI
-      // storing the true dof partitioning: the coupled KKT system of parallel
-      // computations interleaves the multiplier rows with the degrees of
-      // freedom of the process owning them, see
-      // assembleCoupledSystemParallel. The global partitioning is built by
-      // gathering the local true sizes and taking their prefix sums, since
-      // the true dof offsets of the finite element space are local under the
-      // assumed partitioning of hypre
-      auto& pfes = fed.getFiniteElementSpace<true>();
-      const auto nranks = pfes.GetNRanks();
-      auto local_sizes = std::vector<size_type>(nranks, 0);
-      MPI_Allgather(&this->N, 1, mpi_type<size_type>, local_sizes.data(), 1,
-                    mpi_type<size_type>, pfes.GetComm());
-      this->true_dof_offsets.assign(nranks + 1, 0);
-      for (auto p = 0; p != nranks; ++p) {
-        this->true_dof_offsets[p + 1] =
-            this->true_dof_offsets[p] +
-            static_cast<HYPRE_BigInt>(local_sizes[p]);
-      }
-#endif /* MFEM_USE_MPI */
     } else {
       // sequential computations: the primary degrees of freedom are all the
       // degrees of freedom which are neither slaved by a constraint nor
@@ -847,9 +864,10 @@ namespace mfem_mgis {
     // P is the processor-local projection operator of the elimination. The
     // columns of the multiplier rows are processor-local and P is
     // processor-local, hence B is processor-local
-    auto* P_sparse = this->projector->AssembleExact();
-    auto* B = mfem::Mult(this->multiplier_matrix, *P_sparse);
-    delete P_sparse;
+    const auto P_sparse =
+        std::unique_ptr<mfem::SparseMatrix>(this->projector->AssembleExact());
+    const auto B = std::unique_ptr<mfem::SparseMatrix>(
+        mfem::Mult(this->multiplier_matrix, *P_sparse));
 
     // extracting the diagonal and off-diagonal blocks of the reduced jacobian:
     // the diagonal block is stored in the local true dof numbering and the
