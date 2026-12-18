@@ -243,3 +243,11 @@ Limitations
 - Multi-point constraints are not supported when |MFEM|'s PETSc interface
   is used, since :cxx:`mfem::PetscNonlinearSolver` bypasses the nonlinear
   solvers of the library.
+- The constraints are enforced by elimination only. The other constraint
+  enforcement strategies provided by |MFEM|, in particular the Schur
+  complement and the penalty methods, are not supported for the moment, see
+  Issue 543.
+- The reduced system solved at each Newton iteration uses the linear solver
+  of the problem. This is reasonable by default when this solver is a direct
+  solver, but an iterative solver relies on a preconditioner built for the
+  whole system, which may not be suited to the reduced system.
