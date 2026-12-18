@@ -91,6 +91,16 @@ int main(int argc, char** argv) {
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
                                            parameters);
+    // set the linear solver used for the elimination of the constraints: the
+    // reduced system arising from the elimination is solved with this solver.
+    // Providing it is mandatory when the main linear solver is iterative, see
+    // the validation performed by the problem setup.
+    problem.setEliminationLinearSolver(ctx, "CGSolver",
+                                       {{"VerbosityLevel", 0},
+                                        {"AbsoluteTolerance", 1e-12},
+                                        {"RelativeTolerance", 1e-12},
+                                        {"MaximumNumberOfIterations", 5000}}) |
+        or_die;
     // set the solver parameters
     problem.setSolverParameters(ctx, {{"VerbosityLevel", 1},
                                       {"RelativeTolerance", 1e-10},
@@ -198,6 +208,49 @@ int main(int argc, char** argv) {
     } else {
       mfem_mgis::getErrorStream() << "no reference file specified\n";
       success = false;
+    }
+  }
+  // The elimination linear solver is mandatory when the main linear solver is
+  // iterative: combining an iterative main linear solver with no elimination
+  // linear solver must fail at setup.
+  {
+    auto problem2 = mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+                        ctx,
+                        mfem_mgis::Parameters{
+                            {"MeshFileName", parameters.mesh_file},
+                            {"FiniteElementFamily", "H1"},
+                            {"FiniteElementOrder", parameters.order},
+                            {"UnknownsSize", dim},
+                            {"NumberOfUniformRefinements", 0},
+                            {"Hypothesis", "PlaneStrain"},
+                            {"NonLinearSolver",
+                             mfem_mgis::Parameters{{"ConstrainedNewton",
+                                                    mfem_mgis::Parameters{}}}},
+                            {"Parallel", bool(parameters.parallel)}}) |
+                    or_die;
+    problem2.addConstraint(
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}}}) |
+        or_die;
+    problem2.setLinearSolver(ctx, "CGSolver",
+                             {{"VerbosityLevel", 0},
+                              {"AbsoluteTolerance", 1e-12},
+                              {"RelativeTolerance", 1e-12},
+                              {"MaximumNumberOfIterations", 5000}}) |
+        or_die;
+    if (problem2.solve(ctx, 0, 1)) {
+      mfem_mgis::getErrorStream()
+          << "the resolution should have failed: the elimination linear solver "
+          << "is required when the main linear solver is iterative\n";
+      return EXIT_FAILURE;
+    }
+    // the resolution must have failed because the elimination linear solver is
+    // missing, not for some other reason
+    if (ctx.getErrorMessage().find("elimination") == std::string::npos) {
+      mfem_mgis::getErrorStream()
+          << "the resolution failed for an unexpected reason\n"
+          << ctx.getErrorMessage() << "\n";
+      return EXIT_FAILURE;
     }
   }
   mfem_mgis::Profiler::OutputManager::printTimeTable(ctx);
