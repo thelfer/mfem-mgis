@@ -1075,7 +1075,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME UniformNormalDisplacementConstraintTestP
-             COMMAND mpirun -n 3 ./UniformNormalDisplacementConstraintTest
+             COMMAND mpirun --oversubscribe -n 3 ./UniformNormalDisplacementConstraintTest
                      ${UniformNormalDisplacementConstraintTestParameters}
                      "--parallel" "1" "--linearsolver" "3")
     set_tests_properties(UniformNormalDisplacementConstraintTestP
