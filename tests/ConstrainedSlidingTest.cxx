@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <vector>
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
@@ -19,6 +20,26 @@
 #include "MFEMMGIS/UniformImposedPressureBoundaryCondition.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "UnitTestingUtilities.hxx"
+
+namespace {
+
+  //! \brief linear solver that never converges, used to test the propagation
+  //! of the failure of the linear solver associated with the constraints up to
+  //! the nonlinear evolution problem
+  struct NeverConvergingLinearSolver final : mfem::IterativeSolver {
+    //! \brief constructor
+    NeverConvergingLinearSolver() { this->SetMaxIter(10); }
+    //! \brief does nothing and reports the failure to converge
+    void Mult(const mfem::Vector& b, mfem::Vector& x) const override {
+      x = 0.0;
+      this->converged = false;
+      this->final_iter = this->max_iter;
+      this->initial_norm = 1.0;
+      this->final_norm = 1.0;
+    }
+  };  // end of NeverConvergingLinearSolver
+
+}  // namespace
 
 int main(int argc, char** argv) {
   auto ctx = mgis::Context{};
@@ -278,6 +299,106 @@ int main(int argc, char** argv) {
       mfem_mgis::getErrorStream()
           << "the resolution failed for an unexpected reason\n"
           << ctx.getErrorMessage() << "\n";
+      return EXIT_FAILURE;
+    }
+  }
+  // The failure of the linear solver associated with the constraints must be
+  // reported up to the nonlinear evolution problem: when the linear solver
+  // used for the reduced system arising from the elimination of the
+  // constraints does not converge, the resolution must fail and an error
+  // message must be registered.
+  {
+    auto problem3 = mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+                        ctx,
+                        mfem_mgis::Parameters{
+                            {"MeshFileName", parameters.mesh_file},
+                            {"FiniteElementFamily", "H1"},
+                            {"FiniteElementOrder", parameters.order},
+                            {"UnknownsSize", dim},
+                            {"NumberOfUniformRefinements", 0},
+                            {"Hypothesis", "PlaneStrain"},
+                            {"NonLinearSolver",
+                             mfem_mgis::Parameters{{"ConstrainedNewton",
+                                                    mfem_mgis::Parameters{}}}},
+                            {"Parallel", bool(parameters.parallel)}}) |
+                    or_die;
+    // the problem is the same as the first one, except that the linear solver
+    // associated with the constraints never converges
+    problem3.addBehaviourIntegrator(ctx, "Mechanics", 1, parameters.library,
+                                    parameters.behaviour) |
+        or_die;
+    auto& m1 = problem3.getMaterial(ctx, 1, 0) | or_die;
+    mgis::behaviour::setMaterialProperty(ctx, m1.s0, "FirstLameCoefficient",
+                                         mfem_mgis::real(1.0)) |
+        or_die;
+    mgis::behaviour::setMaterialProperty(ctx, m1.s0, "ShearModulus",
+                                         mfem_mgis::real(1.0)) |
+        or_die;
+    mgis::behaviour::setMaterialProperty(ctx, m1.s1, "FirstLameCoefficient",
+                                         mfem_mgis::real(1.0)) |
+        or_die;
+    mgis::behaviour::setMaterialProperty(ctx, m1.s1, "ShearModulus",
+                                         mfem_mgis::real(1.0)) |
+        or_die;
+    mgis::behaviour::setExternalStateVariable(ctx, m1.s0, "Temperature",
+                                              293.15) |
+        or_die;
+    mgis::behaviour::setExternalStateVariable(ctx, m1.s1, "Temperature",
+                                              293.15) |
+        or_die;
+    problem3.addBoundaryCondition(
+        ctx, make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
+                 ctx, problem3.getFiniteElementDiscretization(), 2,
+                 [](const mfem_mgis::real) noexcept {
+                   return mfem_mgis::real(5e-2);
+                 }) |
+                 or_die) |
+        or_die;
+    problem3.addConstraint(
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}}}) |
+        or_die;
+    // the main linear solver is direct: the validation performed by the setup
+    // does not require an elimination linear solver, but one is provided: it
+    // never converges
+    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem3,
+                                           parameters);
+    auto failing = mfem_mgis::LinearSolverHandler{};
+    failing.linear_solver = std::make_unique<NeverConvergingLinearSolver>();
+    problem3.setEliminationLinearSolver(ctx, std::move(failing)) | or_die;
+    problem3.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                       {"RelativeTolerance", 1e-10},
+                                       {"AbsoluteTolerance", 0.},
+                                       {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+    auto r = problem3.solve(ctx, 0, 1);
+    if (r) {
+      mfem_mgis::getErrorStream()
+          << "the resolution should have failed: the linear solver associated "
+          << "with the constraints does not converge\n";
+      return EXIT_FAILURE;
+    }
+    // the failure must have been reported up to the nonlinear evolution
+    // problem
+    if (ctx.getErrorMessage().find("did not converge") == std::string::npos) {
+      mfem_mgis::getErrorStream()
+          << "the resolution failed for an unexpected reason\n"
+          << ctx.getErrorMessage() << "\n";
+      return EXIT_FAILURE;
+    }
+    // the iteration at which the linear solver failed must be reported as not
+    // converged
+    if (r.iterations_information.empty()) {
+      mfem_mgis::getErrorStream() << "the iterations information is missing\n";
+      return EXIT_FAILURE;
+    }
+    const auto& last = mfem_mgis::get<mfem_mgis::Parameters>(
+        mfem_mgis::throwing, r.iterations_information.back());
+    const auto& ls = mfem_mgis::get<mfem_mgis::Parameters>(
+        mfem_mgis::throwing, last, "LinearSolver");
+    if (mfem_mgis::get<bool>(mfem_mgis::throwing, ls, "HasConverged")) {
+      mfem_mgis::getErrorStream()
+          << "the last iteration should be reported as not converged\n";
       return EXIT_FAILURE;
     }
   }
