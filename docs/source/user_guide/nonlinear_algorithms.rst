@@ -576,6 +576,17 @@ lifted back to the full space, :math:`\mathbb{c}=\mathbb{T}\,
 iteration. The initial guess is projected onto the feasible set defined
 by the constraints before running the Newton iterations.
 
+.. note::
+
+   The reduced system is solved with the linear solver set via the
+   :cxx:`setEliminationLinearSolver` method of the problem when it is
+   provided. Otherwise the main linear solver of the problem is reused: this
+   is reasonable when the main linear solver is direct, but an iterative
+   solver relies on a preconditioner built for the whole system, which may
+   not be suited to the reduced system. An error is therefore reported when
+   the main linear solver is iterative and no elimination linear solver is
+   provided, see :ref:`mfem_mgis_multi_point_constraints`.
+
 In parallel computations, the same strategy is applied using the
 processor-local projection operator :math:`\mathbb{P}` associated with
 the elimination: the residual is projected onto the null space of the

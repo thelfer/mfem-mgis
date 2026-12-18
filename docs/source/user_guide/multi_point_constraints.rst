@@ -650,6 +650,14 @@ Limitations
   :cxx:`ConstrainedNewtonSolver` nonlinear solver, which is selected through
   the ``NonLinearSolver`` parameter of the problem. An error is reported
   when constraints are registered while another nonlinear solver is used.
+- When the linear solver of the problem is iterative, the linear solver used
+  for the reduced system must be set with the
+  :cxx:`setEliminationLinearSolver` method of the problem, which takes the
+  same arguments as :cxx:`setLinearSolver`. An error is reported otherwise.
 - Multi-point constraints are not supported when |MFEM|'s PETSc interface
   is used, since :cxx:`mfem::PetscNonlinearSolver` bypasses the nonlinear
   solvers of the library.
+- The constraints are enforced by elimination only. The other constraint
+  enforcement strategies provided by |MFEM|, in particular the Schur
+  complement and the penalty methods, are not supported for the moment, see
+  Issue 543.
