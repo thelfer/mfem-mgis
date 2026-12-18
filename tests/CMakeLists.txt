@@ -41,6 +41,14 @@ function(add_mpi_test name parameters)
   endif(MFEM_USE_MPI)
 endfunction()
 
+# Open MPI 5 counts the processor cores to allocate the slots: the
+# continuous integration runners have two processor cores and four
+# hardware threads, hence two slots only, whereas some tests require
+# three processes. MPIRUN_OVERSUBSCRIBE tells mpirun to ignore the
+# number of available slots: the runners have enough hardware threads
+# to run the three processes concurrently.
+set(MPIRUN_OVERSUBSCRIBE --oversubscribe)
+
 # Simple test case (no TFEL dependency)
 add_simple_test(UnitTestParameters)
 add_simple_tfel_test(ParametersValidatorTest)
@@ -876,7 +884,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST NormalConstraintsTest PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME NormalConstraintsTestP
-             COMMAND mpirun -n 3 ./NormalConstraintsTest
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3 ./NormalConstraintsTest
                      ${NormalConstraintsTestParameters} "--parallel" "1"
                      "--linearsolver" "3")
     set_tests_properties(NormalConstraintsTestP PROPERTIES DEPENDS BehaviourTest
@@ -1200,7 +1208,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME RigidBodyUnilateralContactActiveSetTestP
-             COMMAND mpirun -n 3 ./RigidBodyUnilateralContactActiveSetTest
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3 ./RigidBodyUnilateralContactActiveSetTest
                      ${RigidBodyUnilateralContactActiveSetTestParameters}
                      "--parallel" "1" "--linearsolver" "3")
     set_tests_properties(RigidBodyUnilateralContactActiveSetTestP
@@ -1221,7 +1229,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME FractureSurfaceActiveSetTestP
-             COMMAND mpirun -n 3 ./FractureSurfaceActiveSetTest
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3 ./FractureSurfaceActiveSetTest
                      ${FractureSurfaceActiveSetTestParameters} "--parallel"
                      "1" "--linearsolver" "3")
     set_tests_properties(FractureSurfaceActiveSetTestP
@@ -1469,7 +1477,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME UniformNormalDisplacementConstraintTestP
-             COMMAND mpirun -n 3 ./UniformNormalDisplacementConstraintTest
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3 ./UniformNormalDisplacementConstraintTest
                      ${UniformNormalDisplacementConstraintTestParameters}
                      "--parallel" "1" "--linearsolver" "3")
     set_tests_properties(UniformNormalDisplacementConstraintTestP
