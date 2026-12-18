@@ -241,6 +241,19 @@ Class Design
    be pure virtual. Default implementations shall be provided by the concrete base classes
    rather than by the abstract class itself.
 
+10. **Never inline a virtual function**: The definition of a virtual function shall not be
+    placed inline in a header; only its declaration belongs there. The definition shall be
+    placed in the corresponding ``.cxx`` file. This keeps the virtual dispatch out of the
+    header and avoids redundant definitions across translation units.
+
+    .. code-block:: c++
+
+       // in the header: declaration only
+       bool hasMotion() const noexcept override;
+
+       // in the .cxx file: definition
+       bool ConcreteBody::hasMotion() const noexcept { return true; }
+
 Testing
 -------
 

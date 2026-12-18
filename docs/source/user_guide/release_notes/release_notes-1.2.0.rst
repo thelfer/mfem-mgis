@@ -40,11 +40,12 @@ Highlights
   normal displacement on the selected boundaries must not exceed an
   admissible maximal normal displacement (see Issue 522), and
   ``RigidBodyUnilateralContact``, which describes the unilateral contact
-  of a boundary on a rigid body whose outer surface is defined by an
-  implicit surface (see Issue 524). They are handled by an active-set
-  method implemented in the ``ConstrainedNewtonSolver`` nonlinear solver
-  and the Lagrange multipliers associated with the active rows are the
-  nodal contact forces.
+  of a boundary on a rigid body whose shape and motion are prescribed:
+  analytic bodies, bodies of arbitrary shape defined by an implicit
+  surface and rigid-body motions (see Issue 524). They are handled by an
+  active-set method implemented in the ``ConstrainedNewtonSolver``
+  nonlinear solver and the Lagrange multipliers associated with the
+  active rows are the nodal contact forces.
 
 New features
 ============
@@ -147,21 +148,32 @@ The contacted boundary shall be a true boundary whose normals point
 outward.
 
 The :cxx:`RigidBodyUnilateralContact` constraint describes the unilateral
-contact of a boundary on a rigid body whose outer surface is defined by
-the implicit surface :math:`f(\vec{x}, t) = 0` (see Issue 524). The
-constraint is instantiated by hand and the rigid body outer surface is
-defined with the :cxx:`defineRigidBodyOuterSurface` method, which accepts
-the surface function together with its derivatives with respect to the
-spatial coordinates, used to define the normal of the rigid body outer
-surface. This normal is oriented using the normal of the elastic boundary
-so that the initial gap is positive, and the contact condition reads
-:math:`\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i \leq g_i(t)`, where
-:math:`g_i(t)` is the distance between the boundary node and the rigid
-body outer surface. The constraint is handled by the same active-set
-method as :cxx:`FractureSurfaceConstraint`, the contact normal being
-frozen at its initial evaluation (small sliding linearization) and the
-gap being refreshed at the beginning of each time step, so that the rigid
-body may move.
+contact of a boundary on a rigid body (see Issue 524). The rigid body is
+described by a body deriving from :cxx:`AbstractRigidBody2D` or
+:cxx:`AbstractRigidBody3D`, which provides the signed distance to the outer
+surface and the outward unit normal of the outer surface: analytic bodies
+(line, circle and ellipse in 2D, plane, sphere and ellipsoid in 3D), which
+may carry a prescribed rigid-body motion described by
+:cxx:`RigidBodyMotion2D` or :cxx:`RigidBodyMotion3D`, a uniform translation
+plus a rotation, and the general fallback defined by an implicit surface
+:math:`f(\vec{x}, t) = 0`, :cxx:`GeneralRigidBody2D` and
+:cxx:`GeneralRigidBody3D`. The constraint is instantiated by hand and the
+rigid body is provided with the :cxx:`defineRigidBody` method; the
+:cxx:`defineRigidBodyOuterSurface` method is a convenience wrapper building
+a general rigid body from an implicit surface. The normal of the rigid body
+outer surface is oriented using the normal of the elastic boundary so that
+the gap is positive, and the contact condition reads
+:math:`\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i \leq g_i(t, \mathbb{u}_i)`, where
+:math:`g_i(t, \mathbb{u}_i)` is the distance between the boundary node, at
+its deformed position, and the rigid body outer surface. The constraint is
+handled by the same active-set method as :cxx:`FractureSurfaceConstraint`,
+the contact normal being frozen at its initial evaluation (small sliding
+linearization), the right-hand side of the active rows being refreshed at
+each active-set iteration so that the nodes lie on the rigid body outer
+surface, which is consistent with finite strains, and the small strain
+hypothesis, under which the gap is measured at the reference position of
+the nodes, being an option set with the :cxx:`setSmallStrainHypothesis`
+method.
 
 Issues fixed
 ============

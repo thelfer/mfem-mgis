@@ -19,12 +19,15 @@
 #include <mfem/fem/pfespace.hpp>
 #include <mpi.h>
 #endif /* MFEM_USE_MPI */
+#include <TFEL/Math/tvector.hxx>
 #include "MGIS/Raise.hxx"
 #include "MGIS/ErrorBacktrace.hxx"
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/Constraints/NormalConstraints.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/GeneralRigidBody2D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/GeneralRigidBody3D.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 
 namespace mfem_mgis {
@@ -457,8 +460,9 @@ namespace mfem_mgis {
         row_gaps{},
         row_sigmas{},
         active_rows{},
-        surface_function{},
-        surface_gradient{},
+        rigid_body{},
+        small_strain{},
+        current_time{},
         constraint_matrix{},
         row_starts{},
         constraint_rhs{},
@@ -517,13 +521,41 @@ namespace mfem_mgis {
       this->row_scales.push_back(scale);
       this->row_boundary_normals.push_back(n_b);
     }
-    // the candidate matrix is empty until the rigid body outer surface is
-    // defined with `defineRigidBodyOuterSurface`
+    // the candidate matrix is empty until the rigid body is defined with
+    // `defineRigidBody` or `defineRigidBodyOuterSurface`
     this->candidate_matrix =
         std::make_unique<mfem::SparseMatrix>(0, this->true_vsize);
     this->row_starts.Append(0);
   }  // end of
      // RigidBodyUnilateralContact::RigidBodyUnilateralContact
+
+  void RigidBodyUnilateralContact::defineRigidBody(
+      std::unique_ptr<AbstractRigidBody2D> b) {
+    if (this->mesh_dimension != 2) {
+      raise(
+          "RigidBodyUnilateralContact::defineRigidBody: the rigid body is "
+          "two dimensional, whereas the spatial dimension of the mesh is " +
+          std::to_string(this->mesh_dimension));
+    }
+    this->rigid_body = RigidBodyHandle(std::move(b));
+    this->buildCandidateRows();
+  }  // end of defineRigidBody
+
+  void RigidBodyUnilateralContact::defineRigidBody(
+      std::unique_ptr<AbstractRigidBody3D> b) {
+    if (this->mesh_dimension != 3) {
+      raise(
+          "RigidBodyUnilateralContact::defineRigidBody: the rigid body is "
+          "three dimensional, whereas the spatial dimension of the mesh is " +
+          std::to_string(this->mesh_dimension));
+    }
+    this->rigid_body = RigidBodyHandle(std::move(b));
+    this->buildCandidateRows();
+  }  // end of defineRigidBody
+
+  void RigidBodyUnilateralContact::setSmallStrainHypothesis(const bool b) {
+    this->small_strain = b;
+  }  // end of setSmallStrainHypothesis
 
   void RigidBodyUnilateralContact::defineRigidBodyOuterSurface(
       std::function<real(real, real, real)> f,
@@ -537,20 +569,15 @@ namespace mfem_mgis {
           "mesh is " +
           std::to_string(this->mesh_dimension));
     }
-    this->surface_function = [f = std::move(f)](const mfem::Vector& x,
-                                                const real t) {
-      return f(x[0], x[1], t);
-    };
-    this->surface_gradient.resize(2);
-    this->surface_gradient[0] = [df_dx = std::move(df_dx)](
-                                    const mfem::Vector& x, const real t) {
-      return df_dx(x[0], x[1], t);
-    };
-    this->surface_gradient[1] = [df_dy = std::move(df_dy)](
-                                    const mfem::Vector& x, const real t) {
-      return df_dy(x[0], x[1], t);
-    };
-    this->buildCandidateRows();
+    this->defineRigidBody(std::make_unique<GeneralRigidBody2D>(
+        [f = std::move(f)](const Point<2>& x, const real t) {
+          return f(x[0], x[1], t);
+        },
+        [df_dx = std::move(df_dx), df_dy = std::move(df_dy)](const Point<2>& x,
+                                                             const real t) {
+          return tfel::math::makeTVector2D(df_dx(x[0], x[1], t),
+                                           df_dy(x[0], x[1], t));
+        }));
   }  // end of defineRigidBodyOuterSurface
 
   void RigidBodyUnilateralContact::defineRigidBodyOuterSurface(
@@ -566,24 +593,16 @@ namespace mfem_mgis {
           "the mesh is " +
           std::to_string(this->mesh_dimension));
     }
-    this->surface_function = [f = std::move(f)](const mfem::Vector& x,
-                                                const real t) {
-      return f(x[0], x[1], x[2], t);
-    };
-    this->surface_gradient.resize(3);
-    this->surface_gradient[0] = [df_dx = std::move(df_dx)](
-                                    const mfem::Vector& x, const real t) {
-      return df_dx(x[0], x[1], x[2], t);
-    };
-    this->surface_gradient[1] = [df_dy = std::move(df_dy)](
-                                    const mfem::Vector& x, const real t) {
-      return df_dy(x[0], x[1], x[2], t);
-    };
-    this->surface_gradient[2] = [df_dz = std::move(df_dz)](
-                                    const mfem::Vector& x, const real t) {
-      return df_dz(x[0], x[1], x[2], t);
-    };
-    this->buildCandidateRows();
+    this->defineRigidBody(std::make_unique<GeneralRigidBody3D>(
+        [f = std::move(f)](const Point<3>& x, const real t) {
+          return f(x[0], x[1], x[2], t);
+        },
+        [df_dx = std::move(df_dx), df_dy = std::move(df_dy),
+         df_dz = std::move(df_dz)](const Point<3>& x, const real t) {
+          return tfel::math::makeTVector3D(df_dx(x[0], x[1], x[2], t),
+                                           df_dy(x[0], x[1], x[2], t),
+                                           df_dz(x[0], x[1], x[2], t));
+        }));
   }  // end of defineRigidBodyOuterSurface
 
   void RigidBodyUnilateralContact::buildCandidateRows() {
@@ -593,43 +612,70 @@ namespace mfem_mgis {
     this->row_sigmas.resize(n_rows);
     for (int r = 0; r != n_rows; ++r) {
       const auto& x = this->row_coordinates[r];
-      // gradient of the rigid body outer surface at the initial time, used
-      // to define the contact normal, which is frozen (small sliding
+      const auto& n_b = this->row_boundary_normals[r];
+      // normal of the rigid body outer surface at the initial time, used to
+      // define the contact normal, which is frozen (small sliding
       // linearization)
-      auto grad = mfem::Vector(this->mesh_dimension);
-      auto grad_norm = real{};
-      for (int d = 0; d != this->mesh_dimension; ++d) {
-        grad[d] = this->surface_gradient[d](x, 0.0);
-        grad_norm += grad[d] * grad[d];
+      auto n_r = mfem::Vector(this->mesh_dimension);
+      auto sigma = real{};
+      if (this->mesh_dimension == 2) {
+        const Point<2> x2 = tfel::math::makeTVector2D(x[0], x[1]);
+        const Point<2> nb2 = tfel::math::makeTVector2D(n_b[0], n_b[1]);
+        const Point<2> n = this->rigid_body->normal(x2, 0.0);
+        const auto n_norm = tfel::math::norm(n);
+        if (!std::isfinite(n_norm) || (n_norm == 0.0)) {
+          raise(
+              "RigidBodyUnilateralContact::buildCandidateRows: the normal of "
+              "the rigid body outer surface vanishes at one of the contacted "
+              "boundary nodes");
+        }
+        // the normal of the rigid body outer surface is oriented so that it
+        // is aligned with the outward normal of the elastic boundary, which
+        // makes the initial gap positive
+        const auto dot = n | nb2;
+        if (dot == 0.0) {
+          raise(
+              "RigidBodyUnilateralContact::buildCandidateRows: the normal of "
+              "the rigid body outer surface is orthogonal to the normal of "
+              "the elastic boundary at one of the contacted boundary nodes");
+        }
+        sigma = dot > 0.0 ? 1.0 : -1.0;
+        const Point<2> nr = sigma * n / n_norm;
+        for (int d = 0; d != 2; ++d) {
+          n_r[d] = nr[d];
+        }
+      } else {
+        const Point<3> x3 = tfel::math::makeTVector3D(x[0], x[1], x[2]);
+        const Point<3> nb3 = tfel::math::makeTVector3D(n_b[0], n_b[1], n_b[2]);
+        const Point<3> n = this->rigid_body->normal(x3, 0.0);
+        const auto n_norm = tfel::math::norm(n);
+        if (!std::isfinite(n_norm) || (n_norm == 0.0)) {
+          raise(
+              "RigidBodyUnilateralContact::buildCandidateRows: the normal of "
+              "the rigid body outer surface vanishes at one of the contacted "
+              "boundary nodes");
+        }
+        // the normal of the rigid body outer surface is oriented so that it
+        // is aligned with the outward normal of the elastic boundary, which
+        // makes the initial gap positive
+        const auto dot = n | nb3;
+        if (dot == 0.0) {
+          raise(
+              "RigidBodyUnilateralContact::buildCandidateRows: the normal of "
+              "the rigid body outer surface is orthogonal to the normal of "
+              "the elastic boundary at one of the contacted boundary nodes");
+        }
+        sigma = dot > 0.0 ? 1.0 : -1.0;
+        const Point<3> nr = sigma * n / n_norm;
+        for (int d = 0; d != 3; ++d) {
+          n_r[d] = nr[d];
+        }
       }
-      grad_norm = std::sqrt(grad_norm);
-      if (grad_norm == 0.0) {
-        raise(
-            "RigidBodyUnilateralContact::buildCandidateRows: the gradient "
-            "of the rigid body outer surface vanishes at one of the "
-            "contacted boundary nodes");
-      }
-      // the normal of the rigid body outer surface is oriented so that it is
-      // aligned with the outward normal of the elastic boundary, which makes
-      // the initial gap positive
-      auto dot = real{};
-      for (int d = 0; d != this->mesh_dimension; ++d) {
-        dot += grad[d] * this->row_boundary_normals[r][d];
-      }
-      if (dot == 0.0) {
-        raise(
-            "RigidBodyUnilateralContact::buildCandidateRows: the gradient "
-            "of the rigid body outer surface is orthogonal to the normal "
-            "of the elastic boundary at one of the contacted boundary "
-            "nodes");
-      }
-      const auto sigma = dot > 0.0 ? 1.0 : -1.0;
       this->row_sigmas[r] = sigma;
       for (int d = 0; d != this->mesh_dimension; ++d) {
-        const auto nr = sigma * grad[d] / grad_norm;
-        if (nr != 0.0) {
+        if (n_r[d] != 0.0) {
           this->candidate_matrix->Add(r, this->row_dofs[r][d],
-                                      this->row_scales[r] * nr);
+                                      this->row_scales[r] * n_r[d]);
         }
       }
     }
@@ -644,43 +690,44 @@ namespace mfem_mgis {
   }  // end of buildCandidateRows
 
   void RigidBodyUnilateralContact::computeRowGaps(const real t) {
-    if (!this->surface_function) {
+    if (!this->rigid_body) {
       return;
     }
     for (std::size_t r = 0; r != this->row_gaps.size(); ++r) {
       const auto& x = this->row_coordinates[r];
-      auto grad_norm = real{};
-      for (int d = 0; d != this->mesh_dimension; ++d) {
-        const auto g = this->surface_gradient[d](x, t);
-        grad_norm += g * g;
+      // signed distance between the reference position of the node and the
+      // rigid body outer surface at time `t`, positive as long as the node
+      // does not penetrate the rigid body
+      auto d = real{};
+      if (this->mesh_dimension == 2) {
+        d = this->rigid_body->distance(tfel::math::makeTVector2D(x[0], x[1]),
+                                       t);
+      } else {
+        d = this->rigid_body->distance(
+            tfel::math::makeTVector3D(x[0], x[1], x[2]), t);
       }
-      grad_norm = std::sqrt(grad_norm);
-      if (grad_norm == 0.0) {
+      if (!std::isfinite(d)) {
         raise(
-            "RigidBodyUnilateralContact::computeRowGaps: the gradient of "
-            "the rigid body outer surface vanishes at one of the contacted "
-            "boundary nodes");
+            "RigidBodyUnilateralContact::computeRowGaps: the signed distance "
+            "to the rigid body outer surface is not finite at one of the "
+            "contacted boundary nodes");
       }
-      // the gap is the distance between the node and the rigid body outer
-      // surface, measured along the oriented normal of the surface, and is
-      // positive as long as the node does not penetrate the rigid body
-      const auto f = this->surface_function(x, t);
-      this->row_gaps[r] =
-          -this->row_scales[r] * this->row_sigmas[r] * f / grad_norm;
+      this->row_gaps[r] = -this->row_scales[r] * this->row_sigmas[r] * d;
     }
   }  // end of computeRowGaps
 
   bool RigidBodyUnilateralContact::updateConstraintValue(
       Context& ctx, const real t) noexcept {
     try {
-      if (!this->surface_function) {
+      if (!this->rigid_body) {
         std::ignore = ctx.registerErrorMessage(
             "RigidBodyUnilateralContact::updateConstraintValue: the rigid "
-            "body outer surface must be defined with "
+            "body must be defined with defineRigidBody or "
             "defineRigidBodyOuterSurface before the constraint is used");
         return false;
       }
       // the gap may depend on the time at the end of the time step
+      this->current_time = t;
       this->computeRowGaps(t);
       this->fillExposedRHS();
       return true;
@@ -706,13 +753,67 @@ namespace mfem_mgis {
       }
 #endif /* MFEM_USE_MPI */
       auto changed = false;
-      for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
-        const auto penetration =
-            (this->gap_work[r] - this->row_gaps[r]) / this->row_scales[r];
-        if ((!this->active_rows[r]) && (penetration > gap_tolerance * umax)) {
-          this->active_rows[r] = 1;
-          changed = true;
+      if (this->small_strain) {
+        // the gap is measured at the reference position of the nodes: a node
+        // belongs to the active set as soon as the constraint is violated
+        for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+          const auto penetration =
+              (this->gap_work[r] - this->row_gaps[r]) / this->row_scales[r];
+          if ((!this->active_rows[r]) && (penetration > gap_tolerance * umax)) {
+            this->active_rows[r] = 1;
+            changed = true;
+          }
         }
+      } else {
+        // the gap is measured at the deformed position of the nodes: a node
+        // belongs to the active set as soon as it penetrates the rigid body,
+        // and the right-hand side of the exposed rows is refreshed at each
+        // active-set iteration, so that the fixed point of the iteration
+        // places the nodes on the rigid body outer surface. The signed
+        // distance is taken in the convention of the constraint, where it is
+        // positive as long as the node does not penetrate the body
+        auto gap_settled = true;
+        for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+          const auto& dofs = this->row_dofs[r];
+          auto d = real{};
+          if (this->mesh_dimension == 2) {
+            const auto& x = this->row_coordinates[r];
+            d = this->rigid_body->distance(
+                tfel::math::makeTVector2D(x[0] + u[dofs[0]], x[1] + u[dofs[1]]),
+                this->current_time);
+          } else {
+            const auto& x = this->row_coordinates[r];
+            d = this->rigid_body->distance(
+                tfel::math::makeTVector3D(x[0] + u[dofs[0]], x[1] + u[dofs[1]],
+                                          x[2] + u[dofs[2]]),
+                this->current_time);
+          }
+          if (!std::isfinite(d)) {
+            raise(
+                "RigidBodyUnilateralContact::updateActiveSet: the signed "
+                "distance to the rigid body outer surface is not finite at "
+                "one of the contacted boundary nodes");
+          }
+          // signed distance in the convention of the constraint, at the
+          // deformed position of the node
+          const auto gap = -this->row_sigmas[r] * d;
+          const auto tolerance = gap_tolerance * umax;
+          if ((!this->active_rows[r]) && (gap < -tolerance)) {
+            this->active_rows[r] = 1;
+            changed = true;
+          }
+          // the right-hand side of the exposed rows is refreshed so that the
+          // fixed point of the active-set iteration places the nodes on the
+          // rigid body outer surface
+          this->row_gaps[r] = this->gap_work[r] + this->row_scales[r] * gap;
+          if (this->active_rows[r] && (std::abs(gap) > tolerance)) {
+            // the gap has not reached its fixed point yet: another active-set
+            // iteration is required, else the nodes would not lie on the
+            // rigid body outer surface
+            gap_settled = false;
+          }
+        }
+        changed |= !gap_settled;
       }
       if (changed) {
         this->rebuildExposedData();

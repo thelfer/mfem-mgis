@@ -351,57 +351,89 @@ Rigid body unilateral contact
 -----------------------------
 
 The :cxx:`RigidBodyUnilateralContact` class describes the unilateral
-contact of a boundary on a rigid body whose outer surface is defined by
-the implicit surface
+contact of a boundary on a rigid body. The rigid body is described by a
+body deriving from :cxx:`AbstractRigidBody2D` or
+:cxx:`AbstractRigidBody3D`, which provides, for a point :math:`\vec{x}` of
+the global frame and a time :math:`t`, the signed distance
+:math:`d(\vec{x}, t)` to its outer surface, positive as long as the point
+does not penetrate the body, and the outward unit normal
+:math:`\vec{n}(\vec{x}, t)` of the outer surface. The following bodies are
+available:
 
-.. math::
+- in 2D: :cxx:`LineRigidBody2D`, :cxx:`CircleRigidBody2D` and
+  :cxx:`EllipseRigidBody2D`;
+- in 3D: :cxx:`PlaneRigidBody3D`, :cxx:`SphereRigidBody3D` and
+  :cxx:`EllipsoidRigidBody3D`;
+- in both dimensions: :cxx:`GeneralRigidBody2D` and
+  :cxx:`GeneralRigidBody3D`, whose outer surface is the zero level set of
+  an implicit surface :math:`f(\vec{x}, t) = 0` provided by the user,
+  together with its spatial gradient.
 
-   f(\vec{x}, t) = 0
+All these bodies may carry a prescribed rigid-body motion, described by
+:cxx:`RigidBodyMotion2D` or :cxx:`RigidBodyMotion3D`, which is a uniform
+translation plus a rotation; the motion supplies the velocity of the body
+material point at the contact, which the future friction models will rely
+on.
 
-The constraint is instantiated by hand and the rigid body outer surface
-is defined with the :cxx:`defineRigidBodyOuterSurface` method, which
-accepts the surface function together with the derivatives of this
-function with respect to the spatial coordinates, used to define the
-normal of the rigid body outer surface:
-:cxx:`defineRigidBodyOuterSurface(f, df_dx, df_dy)` in 2D and
-:cxx:`defineRigidBodyOuterSurface(f, df_dx, df_dy, df_dz)` in 3D. A
-dimension mismatch, a vanishing gradient or a gradient orthogonal to the
+The constraint is instantiated by hand and the rigid body is provided with
+the :cxx:`defineRigidBody` method. The :cxx:`defineRigidBodyOuterSurface`
+method is a convenience wrapper building a general rigid body from an
+implicit surface :math:`f(\vec{x}, t) = 0`: it accepts the surface function
+together with the derivatives of this function with respect to the spatial
+coordinates, used to define the normal of the rigid body outer surface. A
+dimension mismatch, a vanishing normal or a normal orthogonal to the
 boundary normal at one of the contacted nodes yields an error.
 
 For each node :math:`i` of the contacted boundary, with
-:math:`\vec{n}_i` the outward unit normal of the elastic boundary and
+:math:`\vec{n}_{b,i}` the outward unit normal of the elastic boundary and
 :math:`\vec{x}_i` the reference position of the node, the normal of the
 rigid body outer surface is oriented as
 
 .. math::
 
-   \sigma_i = \mathrm{sign}\left(\nabla f(\vec{x}_i, 0)
-   \cdot \vec{n}_i\right), \quad
-   \vec{n}_{r,i} = \sigma_i
-   \frac{\nabla f(\vec{x}_i, 0)}{|\nabla f(\vec{x}_i, 0)|}
+   \sigma_i = \mathrm{sign}\left(\vec{n}(\vec{x}_i, 0)
+   \cdot \vec{n}_{b,i}\right), \quad
+   \vec{n}_{r,i} = \sigma_i \vec{n}(\vec{x}_i, 0)
 
-so that it is aligned with the boundary normal and the initial gap
-
-.. math::
-
-   g_i(t) = -\sigma_i
-   \frac{f(\vec{x}_i, t)}{|\nabla f(\vec{x}_i, t)|}
-
-is positive. The contact condition reads
+so that it is aligned with the boundary normal, and the gap between the
+node and the rigid body outer surface at time :math:`t` reads
 
 .. math::
 
-   \vec{n}_{r,i}\,\cdot\,\mathbb{u}_i \leq g_i(t)
+   g_i(t) = -\sigma_i d(\vec{x}_i, t)
+
+which is positive as long as the node does not penetrate the body. The
+contact condition reads
+
+.. math::
+
+   \vec{n}_{r,i}\,\cdot\,\mathbb{u}_i \leq g_i(t, \mathbb{u}_i)
 
 : the node may move away from the rigid body freely, but it cannot
 penetrate it. If a node belongs to several of the selected boundaries,
-:math:`\vec{n}_i` is the mean normal and the node has a single contact
+:math:`\vec{n}_{b,i}` is the mean normal and the node has a single contact
 condition. The constraint is handled by the same active-set method as
 the :cxx:`FractureSurfaceConstraint`: the rows of the active set are
 exposed to the solver as equalities
-:math:`h_i\,\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i = h_i\,g_i(t)`, where
-:math:`h_i` is the boundary element scale of the node, and the Lagrange
-multipliers associated with the active rows are the nodal contact forces.
+:math:`h_i\,\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i = h_i\,g_i(t, \mathbb{u}_i)`,
+where :math:`h_i` is the boundary element scale of the node, and the
+Lagrange multipliers associated with the active rows are the nodal contact
+forces.
+
+By default, the gap is measured at the deformed position of the node:
+
+.. math::
+
+   g_i(t, \mathbb{u}_i) =
+   \vec{n}_{r,i}\,\cdot\,\mathbb{u}_i
+   - \sigma_i d(\vec{x}_i + \mathbb{u}_i, t)
+
+so that the right-hand side of the active rows is refreshed at each
+active-set iteration, until the nodes of the active set lie on the rigid
+body outer surface. This treatment is consistent with finite strains. The
+small strain hypothesis, under which the gap is measured at the reference
+position of the node, :math:`g_i(t, \mathbb{u}_i) = g_i(t)`, is an option
+set with the :cxx:`setSmallStrainHypothesis` method.
 
 .. warning::
 
@@ -409,15 +441,18 @@ multipliers associated with the active rows are the nodal contact forces.
    corresponds to a small sliding linearization: the motion of the rigid
    body enters through the time dependent gap, which is refreshed at the
    beginning of each time step with the time at the end of the time
-   step. For a rigid body translating without rotating, e.g. a flat
-   punch, the frozen normal is exact.
+   step, and through the deformed position at which the gap is measured.
+   For a rigid body translating without rotating, e.g. a flat punch, the
+   frozen normal is exact.
 
 The contacted boundary shall be a true boundary whose normals point
 outward, as for the :cxx:`FractureSurfaceConstraint`.
 
 The following snippet prescribes the contact of the boundary whose
 attribute is ``4`` on a flat rigid punch located at
-:math:`y = 1 + g_0 - v\, t`, descending with the speed ``v``:
+:math:`y = 1 + g_0 - v\, t`, descending with the speed ``v``. The punch is
+modelled by a line whose outward normal, pointing away from the body, is
+:math:`(0, -1)`, carried by a downward translation:
 
 .. code-block:: c++
 
@@ -428,6 +463,18 @@ attribute is ``4`` on a flat rigid punch located at
            ctx, problem.getFiniteElementDiscretization(),
            std::vector<mfem_mgis::size_type>{4}) |
        or_die;
+   contact->defineRigidBody(std::make_unique<mfem_mgis::LineRigidBody2D>(
+       mfem_mgis::makeTVector2D(0.0, 0.0), mfem_mgis::makeTVector2D(0.0, -1.0),
+       mfem_mgis::RigidBodyMotion2D(mfem_mgis::makeTVector2D(0.0, 1.0 + g0),
+                                    mfem_mgis::makeTVector2D(0.0, -v), 0.0,
+                                    0.0)));
+   problem.addConstraint(ctx, std::move(contact)) | or_die;
+
+The same punch is obtained with an implicit surface, with the
+:cxx:`defineRigidBodyOuterSurface` method:
+
+.. code-block:: c++
+
    contact->defineRigidBodyOuterSurface(
        [g0, v](const mfem_mgis::real, const mfem_mgis::real y,
                const mfem_mgis::real t) noexcept {

@@ -124,8 +124,14 @@ namespace mfem_mgis::unit_tests {
     auto first_solution = mfem::Vector{};
     const auto n_steps = c.number_of_contacts.size();
     for (std::size_t i = 0; i != n_steps; ++i) {
-      check(static_cast<bool>(p.solve(ctx, static_cast<real>(i), 1)),
-            "the resolution failed");
+      const auto solved = p.solve(ctx, static_cast<real>(i), 1);
+      if (!solved) {
+        mfem_mgis::getErrorStream()
+            << "RigidBodyUnilateralContactActiveSetTest: step " << i
+            << " of the test case with the moduli " << c.moduli << ": "
+            << ctx.getErrorMessage() << "\n";
+      }
+      check(solved, "the resolution failed");
       p.update(ctx) | or_die;
       const auto& u = p.getUnknowns(ets);
       // the pressures must be positive

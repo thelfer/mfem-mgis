@@ -1167,6 +1167,38 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # RigidBodyUnilateralContactMotionTest executable: checks the unilateral
+  # contact with a rigid body carrying a prescribed motion. The kinematics of
+  # the moving bodies is checked against hand-made values; a flat punch
+  # modelled by a LineRigidBody2D descending on the top boundary of the
+  # square is checked against the analytical solution, and a circle modelled
+  # by a CircleRigidBody2D checks that the nodes do not penetrate the body at
+  # their deformed position, which is guaranteed by default, where the gap is
+  # measured at the deformed position of the nodes, and that the small strain
+  # hypothesis changes the solution when the body is curved.
+  add_test_executable(RigidBodyUnilateralContactMotionTest)
+  set(RigidBodyUnilateralContactMotionTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactMotionTest
+           COMMAND ./RigidBodyUnilateralContactMotionTest
+                   ${RigidBodyUnilateralContactMotionTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactMotionTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME RigidBodyUnilateralContactMotionTestP
+             COMMAND mpirun -n 2 ./RigidBodyUnilateralContactMotionTest
+                     ${RigidBodyUnilateralContactMotionTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST RigidBodyUnilateralContactMotionTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
   # UniformNormalDisplacementConstraintTest executable: checks the uniform
   # normal displacement constraint when it carries non uniform forces. With
   # three processes, some processes have no node on the constrained boundaries.
