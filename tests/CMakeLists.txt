@@ -1148,7 +1148,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME RigidBodyUnilateralContactActiveSetTestP
-             COMMAND mpirun -n 3 ./RigidBodyUnilateralContactActiveSetTest
+             COMMAND mpirun --oversubscribe -n 3 ./RigidBodyUnilateralContactActiveSetTest
                      ${RigidBodyUnilateralContactActiveSetTestParameters}
                      "--parallel" "1" "--linearsolver" "3")
     set_tests_properties(RigidBodyUnilateralContactActiveSetTestP
@@ -1169,7 +1169,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME FractureSurfaceActiveSetTestP
-             COMMAND mpirun -n 3 ./FractureSurfaceActiveSetTest
+             COMMAND mpirun --oversubscribe -n 3 ./FractureSurfaceActiveSetTest
                      ${FractureSurfaceActiveSetTestParameters} "--parallel"
                      "1" "--linearsolver" "3")
     set_tests_properties(FractureSurfaceActiveSetTestP
@@ -1264,7 +1264,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME UniformNormalDisplacementConstraintTestP
-             COMMAND mpirun -n 3 ./UniformNormalDisplacementConstraintTest
+             COMMAND mpirun --oversubscribe -n 3 ./UniformNormalDisplacementConstraintTest
                      ${UniformNormalDisplacementConstraintTestParameters}
                      "--parallel" "1" "--linearsolver" "3")
     set_tests_properties(UniformNormalDisplacementConstraintTestP
