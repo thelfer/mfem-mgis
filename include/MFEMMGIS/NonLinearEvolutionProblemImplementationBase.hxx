@@ -99,6 +99,44 @@ namespace mfem_mgis {
     [[nodiscard]] virtual bool updateLinearSolver(
         Context& ctx, LinearSolverHandler s) noexcept;
     /*!
+     * \brief set the linear solver used for the reduced system arising from
+     * the elimination of the multi-point constraints
+     * \param[in, out] ctx: execution context
+     * \param[in] s: linear solver
+     * \return true on success
+     */
+    [[nodiscard]] virtual bool updateEliminationLinearSolver(
+        Context& ctx, std::unique_ptr<LinearSolver> s) noexcept;
+    /*!
+     * \brief set the linear solver used for the reduced system arising from
+     * the elimination of the multi-point constraints
+     * \param[in, out] ctx: execution context
+     * \param[in] s: linear solver
+     * \param[in] p: linear solver preconditioner
+     * \return true on success
+     */
+    [[nodiscard]] virtual bool updateEliminationLinearSolver(
+        Context& ctx,
+        std::unique_ptr<LinearSolver> s,
+        std::unique_ptr<LinearSolverPreconditioner> p) noexcept;
+    /*!
+     * \brief set the linear solver used for the reduced system arising from
+     * the elimination of the multi-point constraints
+     * \param[in, out] ctx: execution context
+     * \param[in] s: linear solver handler
+     * \return true on success
+     */
+    [[nodiscard]] virtual bool updateEliminationLinearSolver(
+        Context& ctx, LinearSolverHandler s) noexcept;
+    /*!
+     * \brief get the linear solver used for the reduced system arising from
+     * the elimination of the multi-point constraints
+     * \return the linear solver, or a null pointer if it is not set
+     */
+    [[nodiscard]] LinearSolver* getEliminationLinearSolver() noexcept {
+      return this->elimination_linear_solver.get();
+    }
+    /*!
      * \brief method called before each resolution
      *
      * This method must be called before `solve`: this is not done automatically
@@ -330,6 +368,12 @@ namespace mfem_mgis {
     std::unique_ptr<LinearSolver> linear_solver;
     //! \brief linear solver preconditioner
     std::unique_ptr<LinearSolverPreconditioner> linear_solver_preconditioner;
+    //! \brief linear solver used for the reduced system arising from the
+    //! elimination of the multi-point constraints
+    std::unique_ptr<LinearSolver> elimination_linear_solver;
+    //! \brief preconditioner of the linear solver used for the reduced system
+    std::unique_ptr<LinearSolverPreconditioner>
+        elimination_linear_solver_preconditioner;
     /*!
      * \brief pointer to the underlying domain integrator
      * The memory associated with this pointer must be released in derived class
