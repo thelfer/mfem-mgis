@@ -355,9 +355,10 @@ namespace mfem_mgis {
         }
         delete CT;
         if (max_abs > 1.0e-10 * c->getConstraintMatrix().MaxNorm()) {
-          return error("ConstrainedNewtonSolver::buildConstraintData: "
-                       "internal error: the lifting map does not preserve "
-                       "the constraints");
+          return error(
+              "ConstrainedNewtonSolver::buildConstraintData: "
+              "internal error: the lifting map does not preserve "
+              "the constraints");
         }
       }
       this->work_primary.SetSize(n_primary);
@@ -827,9 +828,10 @@ namespace mfem_mgis {
                 "the Operator is not set (use SetOperator).");
     MFEM_ASSERT(this->prec != nullptr,
                 "the Solver is not set (use setLinearSolver).");
+    auto& reduced_solver = this->getCorrectionLinearSolver();
     if (this->is_parallel_computation) {
-      this->prec->SetOperator(this->getJacobian(u));
-      this->prec->Mult(r, this->work_correction);
+      reduced_solver.SetOperator(this->getJacobian(u));
+      reduced_solver.Mult(r, this->work_correction);
 #ifdef MFEM_USE_MPI
       // lifting the correction back to the full space: c = P c_c
       this->prolongation->Mult(this->work_correction, c);
@@ -839,8 +841,8 @@ namespace mfem_mgis {
       for (int i = 0; i != this->work_primary.Size(); ++i) {
         this->work_primary[i] = r[this->primary_dofs[i]];
       }
-      this->prec->SetOperator(this->getJacobian(u));
-      this->prec->Mult(this->work_primary, this->work_correction);
+      reduced_solver.SetOperator(this->getJacobian(u));
+      reduced_solver.Mult(this->work_primary, this->work_correction);
       // lifting the correction back to the full space: c = T c_p
       this->lifting_map->Mult(this->work_correction, c);
     }
@@ -848,8 +850,16 @@ namespace mfem_mgis {
     if (this->discardLinearSolverFailure) {
       return true;
     }
-    return hasConverged(*(this->prec));
+    return hasConverged(reduced_solver);
   }  // end of computeNewtonCorrection
+
+  LinearSolver& ConstrainedNewtonSolver::getCorrectionLinearSolver()
+      const noexcept {
+    // reusing the main linear solver is sound when it is a direct solver, see
+    // the validation performed by the problem setup
+    auto* const s = this->problem_ptr->getEliminationLinearSolver();
+    return (s != nullptr) ? *s : *(this->prec);
+  }  // end of getCorrectionLinearSolver
 
   ConstrainedNewtonSolver::~ConstrainedNewtonSolver() = default;
 

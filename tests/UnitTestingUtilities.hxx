@@ -202,6 +202,33 @@ namespace mfem_mgis::unit_tests {
   }  // end of getLinearSolver
 
   /*!
+   * \brief build the linear solver selected by the test parameters
+   * \tparam TestParametersT: type of the test parameters
+   * \param[in, out] ctx: execution context
+   * \param[in, out] problem: non linear evolution problem
+   * \param[in] parameters: test parameters
+   * \return the linear solver, invalid on failure
+   */
+  template <typename TestParametersT>
+  static mfem_mgis::LinearSolverHandler getLinearSolver(
+      Context& ctx,
+      mfem_mgis::NonLinearEvolutionProblem& problem,
+      const TestParametersT& parameters) {
+    if (parameters.parallel == 1) {
+#ifdef MFEM_USE_MPI
+      auto& fespace = problem.getFiniteElementDiscretization()
+                          .getFiniteElementSpace<true>();
+      return getLinearSolver<true>(ctx, fespace, parameters);
+#else
+      reportUnsupportedParallelComputations();
+#endif /* MFEM_USE_MPI */
+    }
+    auto& fespace =
+        problem.getFiniteElementDiscretization().getFiniteElementSpace<false>();
+    return getLinearSolver<false>(ctx, fespace, parameters);
+  }  // end of getLinearSolver
+
+  /*!
    * \brief set the linear solver of the problem. Aborts on failure.
    * \tparam TestParametersT: type of the test parameters
    * \param[in] a: attribute stating that this function may abort on error
@@ -216,22 +243,31 @@ namespace mfem_mgis::unit_tests {
       mfem_mgis::NonLinearEvolutionProblem& problem,
       const TestParametersT& parameters) {
     auto or_die = ctx.getFatalFailureHandler();
-    auto s = [&] {
-      if (parameters.parallel == 1) {
-#ifdef MFEM_USE_MPI
-        auto& fespace = problem.getFiniteElementDiscretization()
-                            .getFiniteElementSpace<true>();
-        return getLinearSolver<true>(ctx, fespace, parameters);
-#else
-        reportUnsupportedParallelComputations();
-#endif /* MFEM_USE_MPI */
-      }
-      auto& fespace = problem.getFiniteElementDiscretization()
-                          .getFiniteElementSpace<false>();
-      return getLinearSolver<false>(ctx, fespace, parameters);
-    }();
-    problem.setLinearSolver(ctx, std::move(s)) | or_die;
+    problem.setLinearSolver(ctx, getLinearSolver(ctx, problem, parameters)) |
+        or_die;
   }  // end of setLinearSolver
+
+  /*!
+   * \brief set the linear solver used for the elimination of the multi-point
+   * constraints, which is required when the main linear solver is iterative,
+   * e.g. when MUMPS is not available. Aborts on failure.
+   * \tparam TestParametersT: type of the test parameters
+   * \param[in] a: attribute stating that this function may abort on error
+   * \param[in, out] ctx: execution context
+   * \param[in, out] problem: non linear evolution problem
+   * \param[in] parameters: test parameters
+   */
+  template <typename TestParametersT>
+  [[maybe_unused]] static void setEliminationLinearSolver(
+      [[maybe_unused]] attributes::MayAbort a,
+      Context& ctx,
+      mfem_mgis::NonLinearEvolutionProblem& problem,
+      const TestParametersT& parameters) {
+    auto or_die = ctx.getFatalFailureHandler();
+    problem.setEliminationLinearSolver(
+        ctx, getLinearSolver(ctx, problem, parameters)) |
+        or_die;
+  }  // end of setEliminationLinearSolver
 
   /*!
    * \brief append the values at the first integration point of the given
