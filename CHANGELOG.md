@@ -46,15 +46,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `UniformNormalDisplacement`, are rejected with this strategy in parallel
   computations (see Issue 557)
 - parallel variants of the tests exercising the constraints enforced by
-  Lagrange multipliers: `ConstrainedSlidingTestLMP`,
-  `ImposedNormalDisplacementEvolutionTestLMP`,
-  `UniformNormalDisplacementTestLMP`, `FractureSurfaceTestLMP`,
-  `RigidBodyUnilateralContactTestLMP` and
-  `NonZeroDirichletWithConstraintTestP` are registered, and
-  `HybridConstraintStrategyTestP` and `PredictionWithConstraintsTestP` run
-  the Lagrange multiplier cases in parallel computations too; in parallel
-  computations the per-node comparisons are skipped, as the dof numbering
-  differs from the sequential one (see Issue 557)
+  Lagrange multipliers: `ImposedNormalDisplacementEvolutionTestLMP`,
+  `HybridConstraintStrategyTestP`, `Cast3MContact3DjeuTestP`,
+  `Cast3MCoulomb3DTestP` and `CodeAsterSSNV128TestP` are registered, and
+  the Lagrange multiplier cases of `RigidBodyFrictionTest` now run in
+  parallel computations too; in parallel computations the per-node
+  comparisons are skipped, as the dof numbering differs from the sequential
+  one (see Issue 557)
 
 ### Changed
 

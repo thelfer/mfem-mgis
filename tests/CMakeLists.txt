@@ -41,6 +41,14 @@ function(add_mpi_test name parameters)
   endif(MFEM_USE_MPI)
 endfunction()
 
+# Open MPI 5 counts the processor cores to allocate the slots: the
+# continuous integration runners have two processor cores and four
+# hardware threads, hence two slots only, whereas some tests require
+# three processes. MPIRUN_OVERSUBSCRIBE tells mpirun to ignore the
+# number of available slots: the runners have enough hardware threads
+# to run the three processes concurrently.
+set(MPIRUN_OVERSUBSCRIBE --oversubscribe)
+
 # Simple test case (no TFEL dependency)
 add_simple_test(UnitTestParameters)
 add_simple_tfel_test(ParametersValidatorTest)
@@ -876,7 +884,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST NormalConstraintsTest PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME NormalConstraintsTestP
-             COMMAND mpirun -n 3 ./NormalConstraintsTest
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3 ./NormalConstraintsTest
                      ${NormalConstraintsTestParameters} "--parallel" "1"
                      "--linearsolver" "3")
     set_tests_properties(NormalConstraintsTestP PROPERTIES DEPENDS BehaviourTest
@@ -1200,7 +1208,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME RigidBodyUnilateralContactActiveSetTestP
-             COMMAND mpirun -n 3 ./RigidBodyUnilateralContactActiveSetTest
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3 ./RigidBodyUnilateralContactActiveSetTest
                      ${RigidBodyUnilateralContactActiveSetTestParameters}
                      "--parallel" "1" "--linearsolver" "3")
     set_tests_properties(RigidBodyUnilateralContactActiveSetTestP
@@ -1221,7 +1229,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME FractureSurfaceActiveSetTestP
-             COMMAND mpirun -n 3 ./FractureSurfaceActiveSetTest
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3 ./FractureSurfaceActiveSetTest
                      ${FractureSurfaceActiveSetTestParameters} "--parallel"
                      "1" "--linearsolver" "3")
     set_tests_properties(FractureSurfaceActiveSetTestP
@@ -1295,7 +1303,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME RigidBodyCoulombFrictionTestP
-             COMMAND mpirun -n 3 ./RigidBodyCoulombFrictionTest
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3 ./RigidBodyCoulombFrictionTest
                      ${RigidBodyCoulombFrictionTestParameters} "--parallel"
                      "1" "--linearsolver" "3")
     set_tests_properties(RigidBodyCoulombFrictionTestP
@@ -1357,10 +1365,10 @@ if(MFEM_MGIS_HAVE_TFEL)
   # for the constraints enforced by elimination, the same stick behaviour is
   # checked for both estimates of the normal contact multipliers selected by
   # the MultiplierEstimate parameter. In the slip regime the friction force
-  # saturates at the Coulomb bound. The Lagrange multiplier cases are
-  # sequential-only, as constraints enforced by Lagrange multipliers are
-  # sequential-only; the parallel variant runs the elimination cases, where
-  # the per-node comparison is skipped, as in FractureSurfaceTest.
+  # saturates at the Coulomb bound. The parallel variant runs the same cases:
+  # in parallel computations, the per-node comparison is skipped, as the dof
+  # numbering differs from the sequential one, and the checks which rely on
+  # the interface slip are skipped, as in FractureSurfaceTest.
   add_test_executable(RigidBodyFrictionTest)
   set(RigidBodyFrictionTestParameters
       "--mesh"
@@ -1416,9 +1424,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Contact3Djeu, a three dimensional cube in frictionless unilateral
   # contact with a rigid floor with an initial gap, and compares the
   # displacement field with the analytical uniaxial compression solution of
-  # the Cast3M test case. Only sequential computations are supported, as the
-  # contact constraint is enforced by Lagrange multipliers, which are
-  # sequential-only.
+  # the Cast3M test case. In parallel computations, the per-node comparison
+  # is skipped, as the dof numbering differs from the sequential one.
   add_test_executable(Cast3MContact3DjeuTest)
   set(Cast3MContact3DjeuTestParameters
       "--mesh"
@@ -1432,6 +1439,17 @@ if(MFEM_MGIS_HAVE_TFEL)
                    ${Cast3MContact3DjeuTestParameters} "--parallel" "0"
                    "--linearsolver" "2")
   set_property(TEST Cast3MContact3DjeuTest PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    # Cast3MContact3DjeuTestP: parallel variant. In parallel computations,
+    # the per-node comparison is skipped, as the dof numbering differs from
+    # the sequential one.
+    add_test(NAME Cast3MContact3DjeuTestP
+             COMMAND mpirun -n 2 ./Cast3MContact3DjeuTest
+                     ${Cast3MContact3DjeuTestParameters} "--parallel" "1"
+                     "--linearsolver" "3")
+    set_property(TEST Cast3MContact3DjeuTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
 
   # Cast3MCoulomb3DTest executable: reproduces the Cast3M test case
   # Coulomb3D, a three dimensional block in unilateral contact with Coulomb
@@ -1653,7 +1671,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME UniformNormalDisplacementConstraintTestP
-             COMMAND mpirun -n 3 ./UniformNormalDisplacementConstraintTest
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3 ./UniformNormalDisplacementConstraintTest
                      ${UniformNormalDisplacementConstraintTestParameters}
                      "--parallel" "1" "--linearsolver" "3")
     set_tests_properties(UniformNormalDisplacementConstraintTestP

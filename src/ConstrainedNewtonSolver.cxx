@@ -679,6 +679,16 @@ namespace mfem_mgis {
     auto forces = this->computeFrictionForces(u);
     forces -= previous_forces;
     moved = (this->Norm(forces) > tolerance) || moved;
+#ifdef MFEM_USE_MPI
+    if (this->is_parallel_computation) {
+      // the motion of the prescribed multipliers and of the friction forces
+      // is process-local: it must be merged across the processes, else the
+      // stability of the active-set iteration would not be the same on all
+      // the processes and the reductions of the next iterations would not be
+      // synchronized
+      moved = isTrueOnAnyProcess(this->comm, moved);
+    }
+#endif /* MFEM_USE_MPI */
     return true;
   }  // end of updateFrictionStates
 
@@ -993,6 +1003,12 @@ namespace mfem_mgis {
     // selected by the LinearSolver method parameter when present, the
     // linear solver of the problem otherwise
     auto& ls = this->enforcement.getLinearSolver(*(this->prec));
+    // the error messages require an execution context; `Mult` may be called
+    // without one, so a fallback context is created when needed
+    auto fallback_ctx = std::unique_ptr<Context>{};
+    auto& ctx = this->ctx_ptr != nullptr
+                    ? *(this->ctx_ptr)
+                    : *(fallback_ctx = std::make_unique<Context>());
 #ifdef MFEM_USE_MPI
     if (this->is_parallel_computation) {
       const auto R = this->enforcement.multiplier_matrix.Height();
@@ -1012,17 +1028,20 @@ namespace mfem_mgis {
         // solving the coupled KKT system: the multiplier unknowns are
         // interleaved with the degrees of freedom of the process owning their
         // constraint rows, see
-        // ConstraintEnforcement::assembleCoupledSystemParallel. The coarse
-        // stage of the elimination is bypassed: the coupled system carries
-        // the multiplier rows of the constraints enforced by Lagrange
-        // multipliers
+        // ConstraintEnforcement::assembleCoupledSystemParallel. The coupled
+        // system carries the multiplier rows of the constraints enforced by
+        // Lagrange multipliers, on top of the elimination accounted for by
+        // the projection operator `P`
         auto& J_ref = this->getJacobian(u);
         auto* J_red = dynamic_cast<mfem::HypreParMatrix*>(&J_ref);
         MFEM_VERIFY(J_red != nullptr,
                     "ConstrainedNewtonSolver::computeNewtonCorrection: the "
                     "reduced jacobian must be a hypre parallel matrix");
         auto* K = this->enforcement.assembleCoupledSystemParallel(
-            *J_red, r, u, this->coupled_rhs);
+            *J_red, r, u, this->coupled_rhs,
+            &this->prescribed_multiplier_rows,
+            &this->prescribed_multiplier_targets,
+            /*weight=*/true);
         ls.SetOperator(*K);
         this->coupled_solution.SetSize(this->Height() + R);
         ls.Mult(this->coupled_rhs, this->coupled_solution);

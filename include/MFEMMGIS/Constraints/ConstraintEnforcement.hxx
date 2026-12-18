@@ -357,7 +357,8 @@ namespace mfem_mgis {
      *
      * where `P` is the projection operator of the elimination, `B = M P`,
      * `r_p` the projected augmented residual and `d_M - M u` the violation
-     * of the multiplier constraints, all processor-local.
+     * of the multiplier constraints, all processor-local. The rows whose
+     * multiplier is prescribed are treated as in `assembleCoupledSystem`.
      * \param[in] reduced: reduced jacobian `P^T J P`, hypre parallel matrix
      * in the true degrees of freedom
      * \param[in] r_p: projected residual, local vector
@@ -367,6 +368,12 @@ namespace mfem_mgis {
      * lifted right-hand side `d~`
      * \param[out] b: right-hand side of the coupled system, local vector
      * sized as the local degrees of freedom plus the local multiplier rows
+     * \param[in] prescribed_rows: optional rows of the multiplier matrix
+     * whose multiplier is prescribed, as indices into the local rows
+     * \param[in] prescribed_targets: optional prescribed multipliers, stored
+     * scattered by local row index, conjugate to the prescribed rows
+     * \param[in] weight: weigh the (1, 1) block with the multiplier row
+     * weights, as in `assembleCoupledSystem`
      * \return the coupled operator, owned by the enforcement
      * \note the coupled operator depends on the current estimate of the
      * unknowns and is assembled again at each call
@@ -375,7 +382,10 @@ namespace mfem_mgis {
         const mfem::HypreParMatrix& reduced,
         const mfem::Vector& r_p,
         const mfem::Vector& u,
-        mfem::Vector& b) const noexcept;
+        mfem::Vector& b,
+        const mfem::Array<int>* prescribed_rows = nullptr,
+        const mfem::Vector* prescribed_targets = nullptr,
+        const bool weight = false) const noexcept;
 #endif /* MFEM_USE_MPI */
     /*!
      * \brief get the linear solver of the constrained resolution
