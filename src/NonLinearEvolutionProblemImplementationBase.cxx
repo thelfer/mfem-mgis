@@ -426,10 +426,11 @@ namespace mfem_mgis {
             "ConstrainedNewtonSolver nonlinear solver");
         return false;
       }
+      // the solvers of hypre do not inherit from `mfem::IterativeSolver`
       const bool main_linear_solver_is_iterative =
           this->linear_solver != nullptr &&
-          dynamic_cast<mfem::IterativeSolver*>(this->linear_solver.get()) !=
-              nullptr;
+          getNumberOfIterationsAtConvergence(*(this->linear_solver))
+              .has_value();
       if (!this->constraints.empty() && main_linear_solver_is_iterative &&
           this->elimination_linear_solver == nullptr) {
         std::ignore = ctx.registerErrorMessage(
@@ -533,6 +534,8 @@ namespace mfem_mgis {
     }
     this->elimination_linear_solver_preconditioner.reset();
     this->elimination_linear_solver = std::move(s);
+    // the initial guess is not initialized, see also `setLinearSolver`
+    this->elimination_linear_solver->iterative_mode = false;
     return true;
   }  // end of updateEliminationLinearSolver
 
