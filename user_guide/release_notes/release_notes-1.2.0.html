@@ -143,6 +143,13 @@ Constraints can also be created from a dictionary of parameters with the
 new <code class="docutils literal notranslate"><span class="pre">addConstraint</span></code> overload taking the name of the constraint and its
 parameters, which builds the constraint with the new <code class="docutils literal notranslate"><span class="pre">ConstraintFactory</span></code>
 class.</p></li>
+<li><p>The first unilateral constraint, <code class="docutils literal notranslate"><span class="pre">FractureSurfaceConstraint</span></code>, has been
+introduced (see Issue 522): the normal displacement on the selected
+boundaries must not exceed an admissible maximal normal displacement,
+which models a fracture surface that cannot interpenetrate. It is
+handled by an active-set method implemented in the
+<code class="docutils literal notranslate"><span class="pre">ConstrainedNewtonSolver</span></code> nonlinear solver and the Lagrange
+multipliers associated with the active rows are the contact pressures.</p></li>
 </ul>
 </section>
 <section id="new-features">
@@ -210,11 +217,32 @@ node. In parallel computations, the constrained nodes belong to several
 processes, so the constraint provides a coarse row through which the
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver ties together the normal
 displacements at the reference nodes of the different processes.</p>
+<p>The first unilateral constraint is <code class="code highlight c++ docutils literal highlight-c++"><span class="n">FractureSurfaceConstraint</span></code>, the
+counterpart of <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code>: the normal
+displacement on the selected boundaries must not exceed an admissible
+maximal normal displacement (see Issue 522):</p>
+<div class="math notranslate nohighlight">
+\[h_i\,\vec{n}_i\,\cdot\,\mathbb{u}_i \leq h_i\,g_i(\vec{x}_i, t)\]</div>
+<p>where <span class="math notranslate nohighlight">\(\vec{n}_i\)</span> is the outward unit normal at the boundary node
+<span class="math notranslate nohighlight">\(i\)</span>, <span class="math notranslate nohighlight">\(h_i\)</span> a local scale factor, <span class="math notranslate nohighlight">\(\vec{x}_i\)</span> the
+reference position of the node and <span class="math notranslate nohighlight">\(g_i\)</span> the admissible maximal
+normal displacement, a function of the coordinates of the boundary node
+and of the time whose default value is zero, set with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">addGap</span></code>
+method. This constraint models a fracture surface that cannot
+interpenetrate: a face moving along its normal would interpenetrate the
+opposite face and is forbidden, while motion against the normal opens the
+crack and is free. It is handled by an active-set method implemented in
+the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver: the rows of the
+active set are exposed to the solver as equalities and the Lagrange
+multipliers associated with the active rows are the contact pressures.
+The contacted boundary shall be a true boundary whose normals point
+outward.</p>
 </section>
 </section>
 <section id="issues-fixed">
 <h2>Issues fixed<a class="headerlink" href="#issues-fixed" title="Link to this heading"></a></h2>
 <ul class="simple">
+<li><p>Issue 522: Add the FractureSurface constraint</p></li>
 <li><p>Issue 518: Add support for multi-point constraints</p></li>
 </ul>
 </section>
