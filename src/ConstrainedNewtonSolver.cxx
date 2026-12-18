@@ -137,17 +137,17 @@ namespace mfem_mgis {
         continue;
       }
       if (d.Size() != B.Height()) {
-        return error("ConstrainedNewtonSolver::buildConstraintData: the size "
-                     "of the constraint right-hand side does not match the "
-                     "number of constraint rows");
+        return error(
+            "ConstrainedNewtonSolver::buildConstraintData: the size "
+            "of the constraint right-hand side does not match the "
+            "number of constraint rows");
       }
     }
     //
     // essential degrees of freedom, which must not be involved in the
     // constraints
     const auto ess_dofs = this->problem_ptr->getEssentialDegreesOfFreedom();
-    const std::set<size_type> essential_dofs{ess_dofs.begin(),
-                                             ess_dofs.end()};
+    const std::set<size_type> essential_dofs{ess_dofs.begin(), ess_dofs.end()};
     //
     // splitting the constraints into independent blocks
     this->blocks.clear();
@@ -166,8 +166,9 @@ namespace mfem_mgis {
       const auto& row_starts = c->getRowStarts();
       if (row_starts.Size() < 2 || row_starts[0] != 0 ||
           row_starts[row_starts.Size() - 1] != B.Height()) {
-        return error("ConstrainedNewtonSolver::buildConstraintData: invalid "
-                     "row starts");
+        return error(
+            "ConstrainedNewtonSolver::buildConstraintData: invalid "
+            "row starts");
       }
       for (int k = 0; k + 1 != row_starts.Size(); ++k) {
         const int first_row = row_starts[k];
@@ -191,17 +192,19 @@ namespace mfem_mgis {
         }
         auto secondary = selectSecondaryDegreesOfFreedom(B, rows, block_dofs);
         if (secondary.Size() != rows.Size()) {
-          return error("ConstrainedNewtonSolver::buildConstraintData: the "
-                       "constraints of a block are not independent");
+          return error(
+              "ConstrainedNewtonSolver::buildConstraintData: the "
+              "constraints of a block are not independent");
         }
         // checking that the degrees of freedom of the block belong to no
         // other block
         for (const auto col : columns) {
           const auto ob = block_of_dof.find(col);
           if (ob != block_of_dof.end()) {
-            return error("ConstrainedNewtonSolver::buildConstraintData: "
-                         "blocks of constraints must not share degrees of "
-                         "freedom");
+            return error(
+                "ConstrainedNewtonSolver::buildConstraintData: "
+                "blocks of constraints must not share degrees of "
+                "freedom");
           }
           block_of_dof[col] = blocks.size();
         }
@@ -209,9 +212,10 @@ namespace mfem_mgis {
         // Dirichlet boundary conditions
         for (const auto col : columns) {
           if (essential_dofs.find(col) != essential_dofs.end()) {
-            return error("ConstrainedNewtonSolver::buildConstraintData: "
-                         "constrained degrees of freedom cannot be handled by "
-                         "Dirichlet boundary conditions");
+            return error(
+                "ConstrainedNewtonSolver::buildConstraintData: "
+                "constrained degrees of freedom cannot be handled by "
+                "Dirichlet boundary conditions");
           }
         }
         // primary degrees of freedom: involved columns that are not slaved
@@ -222,8 +226,8 @@ namespace mfem_mgis {
           }
         }
         // computing the elimination map
-        this->eliminators.push_back(std::make_unique<mfem::Eliminator>(
-            B, rows, primary, secondary));
+        this->eliminators.push_back(
+            std::make_unique<mfem::Eliminator>(B, rows, primary, secondary));
         mfem::DenseMatrix elimination_map;
         this->eliminators.back()->ExplicitAssembly(elimination_map);
         auto block = ConstraintBlock{};
@@ -284,8 +288,9 @@ namespace mfem_mgis {
             const auto p = block.primary_dofs[j];
             const auto ip = primary_index.find(p);
             if (ip == primary_index.end()) {
-              return error("ConstrainedNewtonSolver::buildConstraintData: "
-                           "internal error while building the lifting map");
+              return error(
+                  "ConstrainedNewtonSolver::buildConstraintData: "
+                  "internal error while building the lifting map");
             }
             T->Add(s, ip->second, block.elimination_map(r, j));
           }
@@ -306,9 +311,10 @@ namespace mfem_mgis {
         }
         delete CT;
         if (max_abs > 1.0e-10 * c->getConstraintMatrix().MaxNorm()) {
-          return error("ConstrainedNewtonSolver::buildConstraintData: "
-                       "internal error: the lifting map does not preserve "
-                       "the constraints");
+          return error(
+              "ConstrainedNewtonSolver::buildConstraintData: "
+              "internal error: the lifting map does not preserve "
+              "the constraints");
         }
       }
       this->work_primary.SetSize(n_primary);
@@ -500,8 +506,9 @@ namespace mfem_mgis {
   }  // end of getJacobian
 
   bool ConstrainedNewtonSolver::computeNewtonCorrection(
-      mfem::Vector& c, const mfem::Vector& r, const mfem::Vector& u)
-      const noexcept {
+      mfem::Vector& c,
+      const mfem::Vector& r,
+      const mfem::Vector& u) const noexcept {
     auto profiler = this->ctx_ptr != nullptr
                         ? this->ctx_ptr->startNewProfiling(
                               "CNS::computeNewtonCorrection",
@@ -511,9 +518,17 @@ namespace mfem_mgis {
                 "the Operator is not set (use SetOperator).");
     MFEM_ASSERT(this->prec != nullptr,
                 "the Solver is not set (use setLinearSolver).");
+    // the reduced system is solved with the linear solver provided for the
+    // elimination of the constraints when it is set, else with the main
+    // linear solver: reusing the main linear solver is sound when it is a
+    // direct solver, see the validation performed by the problem setup
+    mfem::Solver* const elim_solver =
+        this->problem_ptr->getEliminationLinearSolver();
+    mfem::Solver& reduced_solver =
+        (elim_solver != nullptr) ? *elim_solver : *this->prec;
     if (this->is_parallel_computation) {
-      this->prec->SetOperator(this->getJacobian(u));
-      this->prec->Mult(r, this->work_correction);
+      reduced_solver.SetOperator(this->getJacobian(u));
+      reduced_solver.Mult(r, this->work_correction);
       // lifting the correction back to the full space: c = P c_c
       this->projector->Mult(this->work_correction, c);
     } else {
@@ -521,8 +536,8 @@ namespace mfem_mgis {
       for (int i = 0; i != this->work_primary.Size(); ++i) {
         this->work_primary[i] = r[this->primary_dofs[i]];
       }
-      this->prec->SetOperator(this->getJacobian(u));
-      this->prec->Mult(this->work_primary, this->work_correction);
+      reduced_solver.SetOperator(this->getJacobian(u));
+      reduced_solver.Mult(this->work_primary, this->work_correction);
       // lifting the correction back to the full space: c = T c_p
       this->lifting_map->Mult(this->work_correction, c);
     }
@@ -530,7 +545,7 @@ namespace mfem_mgis {
     if (this->discardLinearSolverFailure) {
       return true;
     }
-    return hasConverged(*(this->prec));
+    return hasConverged(reduced_solver);
   }  // end of computeNewtonCorrection
 
   ConstrainedNewtonSolver::~ConstrainedNewtonSolver() = default;

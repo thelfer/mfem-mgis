@@ -543,10 +543,14 @@ by the constraints before running the Newton iterations.
 
 .. note::
 
-   The reduced system is solved with the linear solver of the problem. When
-   this solver is iterative, its preconditioner is built for the whole
-   system and may not be suited to the reduced system, see
-   :ref:`mfem_mgis_multi_point_constraints`.
+   The reduced system is solved with the linear solver set via the
+   :cxx:`setEliminationLinearSolver` method of the problem when it is
+   provided. Otherwise the main linear solver of the problem is reused: this
+   is reasonable when the main linear solver is direct, but an iterative
+   solver relies on a preconditioner built for the whole system, which may
+   not be suited to the reduced system. An error is therefore reported when
+   the main linear solver is iterative and no elimination linear solver is
+   provided, see :ref:`mfem_mgis_multi_point_constraints`.
 
 In parallel computations, the same strategy is applied using the
 processor-local projection operator :math:`\mathbb{P}` associated with
