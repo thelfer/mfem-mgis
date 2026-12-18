@@ -54,6 +54,9 @@ namespace mfem_mgis {
     virtual bool computeNewtonCorrection(mfem::Vector& c,
                                          const mfem::Vector& r,
                                          const mfem::Vector& u) const noexcept;
+    //! \return the linear solver used to compute the Newton correction
+    [[nodiscard]] virtual LinearSolver& getCorrectionLinearSolver()
+        const noexcept;
   };  // end of struct NewtonSolver
 
 }  // end of namespace mfem_mgis
