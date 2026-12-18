@@ -431,6 +431,19 @@ namespace mfem_mgis {
             "ConstrainedNewtonSolver nonlinear solver");
         return false;
       }
+      // the solvers of hypre do not inherit from `mfem::IterativeSolver`
+      const bool main_linear_solver_is_iterative =
+          this->linear_solver != nullptr &&
+          getNumberOfIterationsAtConvergence(*(this->linear_solver))
+              .has_value();
+      if (!this->constraints.empty() && main_linear_solver_is_iterative &&
+          this->elimination_linear_solver == nullptr) {
+        std::ignore = ctx.registerErrorMessage(
+            "setup: the linear solver used for the elimination of the "
+            "multi-point constraints must be provided when the main linear "
+            "solver is iterative");
+        return false;
+      }
       if (this->initialization_phase) {
         if (!this->dirichlet_boundary_conditions.empty()) {
           this->markDegreesOfFreedomHandledByDirichletBoundaryConditions(
@@ -511,6 +524,58 @@ namespace mfem_mgis {
     return this->updateLinearSolver(ctx, std::move(s.linear_solver),
                                     std::move(s.preconditioner));
   }  // end of updateLinearSolver
+
+  bool
+  NonLinearEvolutionProblemImplementationBase::updateEliminationLinearSolver(
+      Context& ctx, std::unique_ptr<LinearSolver> s) noexcept {
+    if (usePETSc()) {
+      return ctx.registerErrorMessage(
+          "NonLinearEvolutionProblemImplementationBase::"
+          "updateEliminationLinearSolver: call to this method is meaningless "
+          "if PETSc is used");
+    }
+    if (s.get() == nullptr) {
+      return ctx.registerErrorMessage("invalid linear solver");
+    }
+    this->elimination_linear_solver_preconditioner.reset();
+    this->elimination_linear_solver = std::move(s);
+    // the initial guess is not initialized, see also `setLinearSolver`
+    this->elimination_linear_solver->iterative_mode = false;
+    return true;
+  }  // end of updateEliminationLinearSolver
+
+  bool
+  NonLinearEvolutionProblemImplementationBase::updateEliminationLinearSolver(
+      Context& ctx,
+      std::unique_ptr<LinearSolver> s,
+      std::unique_ptr<LinearSolverPreconditioner> p) noexcept {
+    if (usePETSc()) {
+      return ctx.registerErrorMessage(
+          "NonLinearEvolutionProblemImplementationBase::"
+          "updateEliminationLinearSolver: call to this method is meaningless "
+          "if PETSc is used");
+    }
+    if (p.get() != nullptr) {
+      auto* const isolver = dynamic_cast<IterativeSolver*>(s.get());
+      if (isolver != nullptr) {
+        isolver->SetPreconditioner(*p);
+      }
+      if (isInvalid(this->updateEliminationLinearSolver(ctx, std::move(s)))) {
+        return false;
+      }
+      this->elimination_linear_solver_preconditioner = std::move(p);
+      return true;
+    }
+    return this->updateEliminationLinearSolver(ctx, std::move(s));
+  }  // end of updateEliminationLinearSolver
+
+  bool
+  NonLinearEvolutionProblemImplementationBase::updateEliminationLinearSolver(
+      Context& ctx, LinearSolverHandler s) noexcept {
+    CatchTimeSection(ctx, "NLEPIB::updateEliminationLinearSolver");
+    return this->updateEliminationLinearSolver(ctx, std::move(s.linear_solver),
+                                               std::move(s.preconditioner));
+  }  // end of updateEliminationLinearSolver
 
   std::optional<LinearizedOperators>
   NonLinearEvolutionProblemImplementationBase::getLinearizedOperators(
