@@ -18,13 +18,13 @@
  * an evolving normal displacement g(t) = 1e-2 t is imposed on the top
  * boundary (attribute 3) of a unit square, while the normal displacement is
  * constrained on the bottom (attribute 1) and on the left (attribute 4)
- * boundaries. Three cases are run in sequential computations: all the
- * constraints are enforced by elimination, the constraint imposing the
- * evolving normal displacement is enforced by Lagrange multipliers while the
- * other constraints are enforced by elimination, and all the constraints are
- * enforced by Lagrange multipliers. Only the first case is run in parallel
- * computations, as the constraints enforced by Lagrange multipliers are
- * sequential-only. In sequential computations, the solution is compared with
+ * boundaries. Three cases are run: all the constraints are enforced by
+ * elimination, the constraint imposing the evolving normal displacement is
+ * enforced by Lagrange multipliers while the other constraints are enforced
+ * by elimination, and all the constraints are enforced by Lagrange
+ * multipliers. The three cases also run in parallel computations, where the
+ * per-node comparison is skipped, as the dof numbering differs from the
+ * sequential one. In sequential computations, the solution is compared with
  * the analytical solution of the associated linear elasticity problem at
  * every step, and the test checks that the Newton iterations converge at the
  * first iteration.
@@ -36,7 +36,6 @@
 #include <cstdlib>
 #include <iostream>
 #include <string>
-#include <tuple>
 #include <vector>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Profiler.hxx"
@@ -263,54 +262,6 @@ namespace {
     }
   }  // end of runCase
 
-#ifdef MFEM_USE_MPI
-
-  /*!
-   * \brief check that the constraints enforced by Lagrange multipliers are
-   * rejected in parallel computations, on all the processes: a process owning
-   * no constrained degree of freedom must not wait for the other ones
-   * \param[in, out] ctx: execution context
-   * \param[in] parameters: test parameters
-   * \param[in, out] success: state of the test
-   */
-  void checkMultipliersAreRejected(
-      mgis::Context& ctx,
-      const mfem_mgis::unit_tests::TestParameters& parameters,
-      bool& success) {
-    auto or_die = ctx.getFatalFailureHandler();
-    auto problem =
-        mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
-            ctx,
-            mfem_mgis::Parameters{{"MeshFileName", parameters.mesh_file},
-                                  {"FiniteElementFamily", "H1"},
-                                  {"FiniteElementOrder", parameters.order},
-                                  {"UnknownsSize", 2},
-                                  {"NumberOfUniformRefinements", 0},
-                                  {"Hypothesis", "PlaneStrain"},
-                                  {"Parallel", true}}) |
-        or_die;
-    addMaterial(ctx, problem, parameters) | or_die;
-    problem.addBoundaryCondition(
-        ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4}},
-                              {"Strategy", "LagrangeMultipliers"}}) |
-        or_die;
-    problem.setPredictionPolicy(
-        {.strategy =
-             mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
-    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
-                                           parameters);
-    if (problem.solve(ctx, 0, 1)) {
-      mfem_mgis::getErrorStream()
-          << "the constraints enforced by Lagrange multipliers should be "
-             "rejected in parallel computations\n";
-      success = false;
-    }
-    std::ignore = ctx.getErrorMessage();
-  }  // end of checkMultipliersAreRejected
-
-#endif /* MFEM_USE_MPI */
-
 }  // end of anonymous namespace
 
 int main(int argc, char** argv) {
@@ -321,21 +272,17 @@ int main(int argc, char** argv) {
   mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
   auto success = true;
   // all the constraints are enforced by elimination: the prediction solves
-  // the reduced system; this is the only supported case in parallel
-  // computations, as the constraints enforced by Lagrange multipliers are
-  // sequential-only
+  // the reduced system
   runCase(ctx, parameters, "Elimination", "Elimination", success);
-  if (parameters.parallel == 0) {
-    // the constraint imposing the evolving normal displacement is enforced by
-    // Lagrange multipliers, the other constraints by elimination: the
-    // prediction solves the coupled KKT system of the multiplier constraints
-    runCase(ctx, parameters, "Elimination", "LagrangeMultipliers", success);
-    // all the constraints are enforced by Lagrange multipliers: the
-    // prediction solves the coupled KKT system, and the predicted multipliers
-    // warm start the resolution
-    runCase(ctx, parameters, "LagrangeMultipliers", "LagrangeMultipliers",
-            success);
-  }
+  // the constraint imposing the evolving normal displacement is enforced by
+  // Lagrange multipliers, the other constraints by elimination: the
+  // prediction solves the coupled KKT system of the multiplier constraints
+  runCase(ctx, parameters, "Elimination", "LagrangeMultipliers", success);
+  // all the constraints are enforced by Lagrange multipliers: the
+  // prediction solves the coupled KKT system, and the predicted multipliers
+  // warm start the resolution
+  runCase(ctx, parameters, "LagrangeMultipliers", "LagrangeMultipliers",
+          success);
   {
     // an increasing pressure is imposed on the top boundary (attribute 3),
     // with a multi-point constraint on the bottom boundary (attribute 1),
@@ -420,11 +367,6 @@ int main(int argc, char** argv) {
       }
     }
   }
-#ifdef MFEM_USE_MPI
-  if (parameters.parallel != 0) {
-    checkMultipliersAreRejected(ctx, parameters, success);
-  }
-#endif /* MFEM_USE_MPI */
   if (!success) {
     mfem_mgis::getErrorStream() << "test failed\n";
     mfem_mgis::finalize();

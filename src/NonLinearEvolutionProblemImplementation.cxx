@@ -341,7 +341,16 @@ namespace mfem_mgis {
       }
     }();
     w *= real{-1};
-    if (R == 0) {
+    // the branch must be the same on all the processes, else the collective
+    // calls of the two branches would not be synchronized: a process may own
+    // no multiplier row even though another process does, e.g. when the rows
+    // of a constraint are distributed over the processes and a process owns
+    // no row of any constraint enforced by Lagrange multipliers
+    auto has_multipliers = R != 0;
+    if constexpr (parallel) {
+      has_multipliers = isTrueOnAnyProcess(fespace.GetComm(), has_multipliers);
+    }
+    if (!has_multipliers) {
       // no multiplier constraint: the prediction is the solution of the
       // reduced system
       if constexpr (parallel) {
@@ -380,10 +389,54 @@ namespace mfem_mgis {
         X *= real{-1};
       }
     } else {
-      // multiplier constraints: the coupled KKT system is solved; this path
-      // is sequential-only, as enforcement.build rejects multiplier
-      // constraints in parallel computations
-      if constexpr (!parallel) {
+      // multiplier constraints: the coupled KKT system is solved. In parallel
+      // computations, the multiplier unknowns are interleaved with the
+      // degrees of freedom of the process owning their constraint rows, see
+      // ConstraintEnforcement::assembleCoupledSystemParallel
+      if constexpr (parallel) {
+        enforcement.prepareProjector(A);
+        auto* J_red = enforcement.reducedJacobianParallel(A);
+        mfem::Vector b_coupled;
+        // the first block right-hand side follows from the stationarity of
+        // the prediction system at the predicted unknowns, as in the
+        // sequential case: the residual of the problem at u_0 is B, the
+        // residual of the prediction system at u_0 + g + P du_p is
+        // B + A (g + P du_p), whose projection is P^T (B + A g) + P^T A P du_p
+        auto r_p = mfem::Vector(N_true);
+        enforcement.projectTranspose(w, r_p);
+        r_p *= real{-1};
+        // the multiplier right-hand side is the lifted right-hand side `d~`:
+        // the particular solution is passed as the current estimate of the
+        // unknowns, so that `d_M - M u` reduces to `d~`
+        auto* K = enforcement.assembleCoupledSystemParallel(*J_red, r_p, g,
+                                                            b_coupled);
+        ls.SetOperator(*K);
+        auto x_coupled = mfem::Vector(N_true + R);
+        ls.Mult(b_coupled, x_coupled);
+        clearHypreErrors();
+        // check for convergence
+        if ((!discardLinearSolverFailure) && (!hasConverged(ls))) {
+          return ctx.registerErrorMessage("linear solver did not converge");
+        }
+        // the predicted Lagrange multipliers warm start the next resolution:
+        // the multiplier block of the coupled system is the increment of the
+        // multipliers with respect to the lifted right-hand side `d~`, see
+        // the documentation of `assembleCoupledSystemParallel`
+        for (int row = 0; row != R; ++row) {
+          enforcement.multipliers[row] =
+              x_coupled[N_true + row] + enforcement.lifted_multiplier_rhs[row];
+        }
+        // the increment of the unknowns is g + P du_p, and `mdu` is its
+        // opposite, as the solution at the end of the time step is
+        // u_0 - mdu
+        auto du_p = mfem::Vector(N_true);
+        for (int i = 0; i != du_p.Size(); ++i) {
+          du_p[i] = x_coupled[i];
+        }
+        enforcement.lift(du_p, X);
+        X += g;
+        X *= real{-1};
+      } else {
         auto* J_red = enforcement.reducedJacobian(A);
         mfem::SparseMatrix A_coupled;
         mfem::Vector b_coupled;

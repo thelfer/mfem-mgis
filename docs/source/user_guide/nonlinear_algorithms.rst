@@ -32,9 +32,7 @@ constraint: the constraints enforced by elimination are eliminated in the
 prediction linear system and the constraints enforced by Lagrange
 multipliers enter the coupled KKT system of the prediction, whose solution
 yields the predicted Lagrange multipliers, which warm start the next
-resolution. Since the constraints enforced by Lagrange multipliers are
-sequential-only, the coupled system is restricted to sequential
-computations. For a linear problem, the constrained prediction is then the
+resolution. For a linear problem, the constrained prediction is the
 exact solution of the constrained linear problem. See
 :ref:`mfem_mgis_multi_point_constraints`.
 
@@ -659,11 +657,14 @@ described in depth in the theory manual, see
    The coupled KKT system is indefinite: when constraints are enforced by
    Lagrange multipliers, the linear solver set in the problem must be able
    to handle indefinite systems, e.g. :cxx:`UMFPackSolver` in sequential
-   computations. Constraints enforced by Lagrange multipliers are
-   sequential-only: an error is registered when they are present in a
-   parallel computation, the rows of the coupled system mixing the degrees
-   of freedom of the finite element space with the constraint rows not
-   fitting into the row and column structure of :cxx:`mfem::HypreParMatrix`.
+   computations and :cxx:`MUMPSSolver` in parallel computations. In
+   parallel computations the coupled KKT system is assembled as a
+   :cxx:`mfem::HypreParMatrix` in an ordering where the multiplier rows
+   are interleaved with the degrees of freedom of the process owning
+   them: the rows of the constraints enforced by Lagrange multipliers
+   must be processor-local, i.e. the columns of a row must be numbered in
+   the local true degrees of freedom of the process owning the row, and
+   an error is registered otherwise. See the theory manual.
 
 .. warning::
 

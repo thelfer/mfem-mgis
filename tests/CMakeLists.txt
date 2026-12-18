@@ -918,6 +918,17 @@ if(MFEM_MGIS_HAVE_TFEL)
                      ${ConstrainedSlidingTestParameters} "--parallel" "1"
                      "--linearsolver" "3")
     set_property(TEST ConstrainedSlidingTestP PROPERTY DEPENDS BehaviourTest)
+    # ConstrainedSlidingTestLMP: parallel variant of ConstrainedSlidingTestLM,
+    # with the multi-point constraints enforced by Lagrange multipliers. The
+    # reference-lambda-file is omitted: in parallel computations the multipliers
+    # are processor-local and cannot be compared against the sequential
+    # reference; multiplier accuracy is checked by the sequential test.
+    add_test(NAME ConstrainedSlidingTestLMP
+             COMMAND mpirun -n 2 ./ConstrainedSlidingTest
+                     ${ConstrainedSlidingTestParameters} "--parallel" "1"
+                     "--linearsolver" "3" "--nonlinear-solver" "ConstrainedNewton" "--constraint-strategy"
+                     "LagrangeMultipliers")
+    set_property(TEST ConstrainedSlidingTestLMP PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
   # ImposedNormalDisplacementTest executable: reproduces MFEM Example 28
@@ -952,9 +963,9 @@ if(MFEM_MGIS_HAVE_TFEL)
   # ImposedNormalDisplacementEvolutionTest executable: checks that an
   # evolving normal displacement imposed through a multi-point constraint is
   # correctly enforced, by comparing the solution with the analytical
-  # solution of the associated linear elasticity problem. Parallel
-  # computations are not supported for the moment, hence no MPI variant of
-  # this test.
+  # solution of the associated linear elasticity problem. In parallel
+  # computations, the per-node comparison is skipped, as the dof numbering
+  # differs from the sequential one.
   add_test_executable(ImposedNormalDisplacementEvolutionTest)
   add_test(NAME ImposedNormalDisplacementEvolutionTest
            COMMAND ./ImposedNormalDisplacementEvolutionTest "--mesh"
@@ -976,6 +987,22 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "LagrangeMultipliers")
   set_property(TEST ImposedNormalDisplacementEvolutionTestLM
                PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    # ImposedNormalDisplacementEvolutionTestLMP: parallel variant of
+    # ImposedNormalDisplacementEvolutionTestLM, with the multi-point
+    # constraints enforced by Lagrange multipliers. In parallel computations,
+    # the per-node comparison is skipped, as the dof numbering differs from
+    # the sequential one.
+    add_test(NAME ImposedNormalDisplacementEvolutionTestLMP
+             COMMAND mpirun -n 2 ./ImposedNormalDisplacementEvolutionTest
+                     "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/rectangle.msh"
+                     "--library" "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+                     IsotropicLinearElasticity "--parallel" "1" "--linearsolver"
+                     "3" "--nonlinear-solver" "ConstrainedNewton" "--constraint-strategy"
+                     "LagrangeMultipliers")
+    set_property(TEST ImposedNormalDisplacementEvolutionTestLMP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
 
   # ImposedNormalDisplacement3DTest executable: checks the multi-point
   # constraints in three dimensions against the analytical solution of the
@@ -1061,6 +1088,19 @@ if(MFEM_MGIS_HAVE_TFEL)
                      "1" "--linearsolver" "3")
     set_property(TEST UniformNormalDisplacementTestP
                  PROPERTY DEPENDS BehaviourTest)
+    # UniformNormalDisplacementTestLMP: the uniform normal displacement ties
+    # degrees of freedom of both processes, which is not supported with
+    # Lagrange multipliers: the test checks that an error is reported
+    add_test(NAME UniformNormalDisplacementTestLMP
+             COMMAND mpirun -n 2 ./UniformNormalDisplacementTest
+                     ${UniformNormalDisplacementTestParameters} "--parallel"
+                     "1" "--linearsolver" "3" "--nonlinear-solver" "ConstrainedNewton" "--constraint-strategy"
+                     "LagrangeMultipliers")
+    set_property(TEST UniformNormalDisplacementTestLMP
+                 PROPERTY DEPENDS BehaviourTest)
+    set_property(TEST UniformNormalDisplacementTestLMP
+                 PROPERTY PASS_REGULAR_EXPRESSION
+                 "cannot be used with constraints enforced by Lagrange multipliers")
   endif(MFEM_USE_MPI)
 
   # UniformNormalDisplacement3DTest executable: three dimensional check of
@@ -1132,6 +1172,17 @@ if(MFEM_MGIS_HAVE_TFEL)
                      ${FractureSurfaceTestParameters} "--parallel"
                      "1" "--linearsolver" "3")
     set_property(TEST FractureSurfaceTestP
+                 PROPERTY DEPENDS BehaviourTest)
+    # FractureSurfaceTestLMP: parallel variant of FractureSurfaceTestLM, with
+    # the multi-point constraints enforced by Lagrange multipliers. The
+    # per-node comparison is skipped in parallel computations, as for
+    # FractureSurfaceTestP.
+    add_test(NAME FractureSurfaceTestLMP
+             COMMAND mpirun -n 2 ./FractureSurfaceTest
+                     ${FractureSurfaceTestParameters} "--parallel"
+                     "1" "--linearsolver" "3" "--nonlinear-solver" "ConstrainedNewton" "--constraint-strategy"
+                     "LagrangeMultipliers")
+    set_property(TEST FractureSurfaceTestLMP
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
@@ -1217,6 +1268,17 @@ if(MFEM_MGIS_HAVE_TFEL)
                      "1" "--linearsolver" "3")
     set_property(TEST RigidBodyUnilateralContactTestP
                  PROPERTY DEPENDS BehaviourTest)
+    # RigidBodyUnilateralContactTestLMP: parallel variant of
+    # RigidBodyUnilateralContactTestLM, with the constraints enforced by
+    # Lagrange multipliers. The per-node comparison is skipped in parallel
+    # computations, as for RigidBodyUnilateralContactTestP.
+    add_test(NAME RigidBodyUnilateralContactTestLMP
+             COMMAND mpirun -n 2 ./RigidBodyUnilateralContactTest
+                     ${RigidBodyUnilateralContactTestParameters} "--parallel"
+                     "1" "--linearsolver" "3" "--nonlinear-solver" "ConstrainedNewton" "--constraint-strategy"
+                     "LagrangeMultipliers")
+    set_property(TEST RigidBodyUnilateralContactTestLMP
+                 PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
   # NonZeroDirichletWithConstraintTest executable: checks that the
@@ -1224,9 +1286,9 @@ if(MFEM_MGIS_HAVE_TFEL)
   # boundary conditions in presence of multi-point constraints, by comparing
   # the displacement field of a plate pulled vertically on its top edge,
   # whose bottom edge is constrained by a Lagrange multiplier constraint,
-  # with the analytical solution of the associated uniaxial stress state.
-  # Only sequential computations are supported, as the constraint is enforced
-  # by Lagrange multipliers, which are sequential-only.
+  # with the analytical solution of the associated uniaxial stress state. In
+  # parallel computations, the per-node comparison is skipped, as the dof
+  # numbering differs from the sequential one.
   add_test_executable(NonZeroDirichletWithConstraintTest)
   set(NonZeroDirichletWithConstraintTestParameters
       "--mesh"
@@ -1241,6 +1303,17 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "--parallel" "0" "--linearsolver" "2")
   set_property(TEST NonZeroDirichletWithConstraintTest
                PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    # NonZeroDirichletWithConstraintTestP: parallel variant. The per-node
+    # comparison is skipped in parallel computations, as the dof numbering
+    # differs from the sequential one.
+    add_test(NAME NonZeroDirichletWithConstraintTestP
+             COMMAND mpirun -n 2 ./NonZeroDirichletWithConstraintTest
+                     ${NonZeroDirichletWithConstraintTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST NonZeroDirichletWithConstraintTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
 
   # HybridConstraintStrategyTest executable: checks the mixed enforcement
   # strategies of the multi-point constraints in the
@@ -1249,10 +1322,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   # strategy is LagrangeMultipliers are enforced by Lagrange multipliers, in
   # a single Newton solve. The solutions are compared with the analytical
   # solutions of the associated linear elasticity problems and the contact
-  # pressures of the active fracture surface case are recovered. Only
-  # sequential computations are supported, as constraints enforced by
-  # Lagrange multipliers are sequential-only: the parallel test checks that
-  # they are rejected.
+  # pressures of the active fracture surface case are recovered, in sequential
+  # and in parallel computations.
   add_test_executable(HybridConstraintStrategyTest)
   add_test(NAME HybridConstraintStrategyTest
            COMMAND ./HybridConstraintStrategyTest "--mesh"
@@ -1263,13 +1334,15 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST HybridConstraintStrategyTest
                PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
-    # checks that the constraints enforced by Lagrange multipliers are rejected
+    # HybridConstraintStrategyTestP: parallel variant. The enforcement
+    # strategies are hardcoded in the test, hence no --constraint-strategy
+    # option is passed.
     add_test(NAME HybridConstraintStrategyTestP
              COMMAND mpirun -n 2 ./HybridConstraintStrategyTest "--mesh"
                      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh" "--library"
                      "$<TARGET_FILE:BehaviourTest>" "--behaviour"
-                     IsotropicLinearElasticity "--parallel" "1"
-                     "--linearsolver" "3")
+                     IsotropicLinearElasticity "--parallel" "1" "--linearsolver"
+                     "3")
     set_property(TEST HybridConstraintStrategyTestP
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
@@ -1356,11 +1429,9 @@ if(MFEM_MGIS_HAVE_TFEL)
   # PredictionWithConstraintsTest executable: checks that the prediction
   # takes the multi-point constraints into account, with the strategies of
   # the constraints: the predicted state satisfies the constraints and the
-  # Newton iterations converge at the first iteration. In parallel
-  # computations, only the case where all the constraints are enforced by
-  # elimination is run, as the constraints enforced by Lagrange multipliers
-  # are sequential-only, and the per-node comparison is skipped: the test
-  # only checks that the resolutions converge
+  # Newton iterations converge at the first iteration. The three cases run
+  # in parallel computations as well; in parallel computations, the per-node
+  # comparison is skipped: the test only checks that the resolutions converge
   add_test_executable(PredictionWithConstraintsTest)
   set(PredictionWithConstraintsTestParameters
       "--mesh"

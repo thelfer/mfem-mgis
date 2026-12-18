@@ -20,10 +20,7 @@
 #include "MFEMMGIS/LinearSolverHandler.hxx"
 
 #ifdef MFEM_USE_MPI
-namespace mfem {
-  // forward declaration
-  class HypreParMatrix;
-}  // namespace mfem
+#include <mfem/linalg/hypre.hpp>
 #endif /* MFEM_USE_MPI */
 
 namespace mfem_mgis {
@@ -54,8 +51,15 @@ namespace mfem_mgis {
    * - the constraints whose strategy is `Strategy::LagrangeMultipliers` are
    *   enforced by Lagrange multipliers: their rows form the constraint matrix
    *   `M` of the coupled KKT system. The multipliers are first-class
-   *   unknowns, which can be warm started. They are sequential-only, as for
-   *   the constrained Newton solver.
+   *   unknowns, which can be warm started. In parallel computations, the
+   *   multiplier rows are processor-local: the rows of the constraint
+   *   matrices are distributed over the processes, each process owning the
+   *   rows associated with the degrees of freedom it owns, and the columns
+   *   of a row are numbered in the true degrees of freedom of the process
+   *   owning the row. The coupled system is assembled in an interleaved
+   *   ordering, where the degrees of freedom of a process and its multiplier
+   *   rows form a contiguous global range owned by the process, see
+   *   `assembleCoupledSystemParallel`.
    *
    * The class provides the particular solution of the constraints, the
    * projection of the unknowns onto the feasible set and of the residual onto
@@ -307,6 +311,45 @@ namespace mfem_mgis {
                                const mfem::Vector& u,
                                mfem::SparseMatrix& A,
                                mfem::Vector& b) const noexcept;
+#ifdef MFEM_USE_MPI
+    /*!
+     * \brief assemble the coupled KKT system of parallel computations
+     *
+     * The multiplier unknowns are interleaved with the degrees of freedom of
+     * the process owning their constraint rows: the global row and column
+     * space of the coupled system is ordered as
+     * `[process 0 degrees of freedom][process 0 multiplier rows]
+     * [process 1 degrees of freedom][process 1 multiplier rows] ...`, so
+     * that each process owns a contiguous range of the coupled system, as
+     * required by `mfem::HypreParMatrix`. The coupled system reads
+     *
+     * ```
+     * [ P^T J P + B^T B    B^T ] [ du_p ]   [ -r_p                    ]
+     * [ B                  0   ] [ dlambda] = [ d_M - M u              ]
+     * ```
+     *
+     * where `P` is the projection operator of the elimination, `B = M P`,
+     * `r_p` the projected augmented residual and `d_M - M u` the violation
+     * of the multiplier constraints, all processor-local.
+     * \param[in] reduced: reduced jacobian `P^T J P`, hypre parallel matrix
+     * in the true degrees of freedom
+     * \param[in] r_p: projected residual, local vector
+     * \param[in] u: current estimate of the unknowns, local vector; the
+     * multiplier right-hand side is `d_M - M u`, hence the prediction passes
+     * the particular solution, so that the right-hand side reduces to the
+     * lifted right-hand side `d~`
+     * \param[out] b: right-hand side of the coupled system, local vector
+     * sized as the local degrees of freedom plus the local multiplier rows
+     * \return the coupled operator, owned by the enforcement
+     * \note the coupled operator depends on the current estimate of the
+     * unknowns and is assembled again at each call
+     */
+    [[nodiscard]] mfem::HypreParMatrix* assembleCoupledSystemParallel(
+        const mfem::HypreParMatrix& reduced,
+        const mfem::Vector& r_p,
+        const mfem::Vector& u,
+        mfem::Vector& b) const noexcept;
+#endif /* MFEM_USE_MPI */
     /*!
      * \brief get the linear solver of the constrained resolution
      * \param[in] ls: linear solver of the problem
@@ -346,9 +389,20 @@ namespace mfem_mgis {
     //! computations
     mutable std::unique_ptr<mfem::SparseMatrix> reduced_jacobian;
 #ifdef MFEM_USE_MPI
+    //! \brief true dof partitioning of the finite element space, parallel
+    //! computations: the coupled KKT system interleaves the multiplier rows
+    //! with the degrees of freedom of the process owning them, see
+    //! `assembleCoupledSystemParallel`
+    std::vector<HYPRE_BigInt> true_dof_offsets;
     //! \brief storage for the last computed reduced jacobian, parallel
     //! computations
     mutable std::unique_ptr<mfem::HypreParMatrix> reduced_jacobian_parallel;
+    //! \brief storage for the last assembled coupled KKT system, parallel
+    //! computations
+    mutable std::unique_ptr<mfem::HypreParMatrix> coupled_operator_parallel;
+    //! \brief column map of the coupled KKT system: the column map is
+    //! borrowed by the coupled operator and must outlive it
+    mutable std::vector<HYPRE_BigInt> coupled_cmap;
 #endif /* MFEM_USE_MPI */
     //! \brief lifted rows of the multiplier constraints, `B = M T`, sequential
     //! computations

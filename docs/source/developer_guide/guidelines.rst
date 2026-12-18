@@ -317,6 +317,52 @@ Modern C++ Features
         // ...
       }
 
+Multi-point constraints
+-----------------------
+
+1. **Strategies**: each multi-point constraint inherits the strategy
+   machinery of ``ConstraintBase``: the ``Strategy`` parameter of the
+   constraint selects ``Elimination`` (the default) or
+   ``LagrangeMultipliers``. The algebra of the strategies is described in
+   the theory manual (:ref:`mfem_mgis_theory_constraint_enforcement`); this
+   section lists the restrictions that a constraint author shall fulfil.
+
+2. **Processor-local rows with Lagrange multipliers**: in parallel
+   computations, the rows of a constraint enforced by
+   ``LagrangeMultipliers`` shall be processor-local: a process owns the rows
+   associated with the constrained degrees of freedom that it owns, and the
+   columns of a row are numbered in the local true degrees of freedom of
+   the process owning the row. ``ConstraintEnforcement::build`` checks this
+   requirement and rejects the enforcement with an explicit error message
+   otherwise.
+
+   This requirement is a precondition of the parallel coupled KKT assembly
+   (``ConstraintEnforcement::assembleCoupledSystemParallel``): the
+   multiplier rows are interleaved with the degrees of freedom of the
+   process owning them, so the assembly is fully local — there is no
+   gather/scatter of rows, right-hand sides or solution — only if the
+   multiplier rows of a process couple exclusively to the degrees of
+   freedom of that process.
+
+   The constraints provided by the library fulfil the requirement by
+   construction: their rows are built with
+   ``mfem::ParBuildNormalConstraints`` (resp. the parallel overload of
+   ``mfem::BuildNormalConstraints``), which emits one row per boundary
+   element owned by the process, with local column numbers. A custom
+   constraint used with this strategy in parallel computations shall
+   follow the same rule.
+
+3. **Coarse couplings**: the ``Elimination`` strategy supports constraints
+   whose blocks span several MPI processes: such a constraint exposes a
+   coarse row (``AbstractConstraint::getCoarseRow``), which
+   ``ConstraintEnforcement::buildProlongation`` ties across the processes,
+   as part of the elimination operator, when the ``CoarseCoupling`` method
+   parameter is true. The parallel ``LagrangeMultipliers`` path has no
+   coarse stage, hence ``ConstraintEnforcement::build`` rejects a
+   constraint tying degrees of freedom owned by different processes as
+   soon as one constraint of the problem is enforced by Lagrange
+   multipliers in a computation on several processes.
+
 Miscellaneous
 -------------
 
