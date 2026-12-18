@@ -1,0 +1,372 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Multi-point constraints &mdash; The MFEM MGIS project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/custom.css" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script>window.MathJax = {"tex": {"macros": {"paren": ["{\\left(#1\\right)}", 1], "transpose": ["{\\left.#1\\right.^{T}}", 1], "bts": ["{\\left.#1\\right|_{\\mathrm{bts}}}", 1], "ets": ["{\\left.#1\\right|_{\\mathrm{ets}}}", 1]}}}</script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Post-processings" href="post_processings/post_processings.html" />
+    <link rel="prev" title="Boundary conditions" href="boundary_conditions.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            The MFEM MGIS project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../installation_guide/installation_guide.html">Installation guide</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="user_guide.html">User guide</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="tutorial.html">A tutorial introduction</a></li>
+<li class="toctree-l2"><a class="reference internal" href="overview.html">Overview and main concepts</a></li>
+<li class="toctree-l2"><a class="reference internal" href="mesh/mesh.html">Mesh</a></li>
+<li class="toctree-l2"><a class="reference internal" href="simulation/simulation.html">Simulation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="behaviour_integrators.html">Behaviour integrators</a></li>
+<li class="toctree-l2"><a class="reference internal" href="boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">Multi-point constraints</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#general-purpose">General purpose</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-imposednormaldisplacementconstraint-class">The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code> class</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#an-evolving-constraint-value">An evolving constraint value</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#creation-from-parameters">Creation from parameters</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#lagrange-multipliers">Lagrange multipliers</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#writing-a-custom-constraint">Writing a custom constraint</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#limitations">Limitations</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="post_processings/post_processings.html">Post-processings</a></li>
+<li class="toctree-l2"><a class="reference internal" href="nonlinear_algorithms.html">Available nonlinear algorithms</a></li>
+<li class="toctree-l2"><a class="reference internal" href="partial_quadrature_functions/partial_quadrature_spaces_and_functions.html">Partial quadrature spaces and functions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="glossary.html">Glossary Of Parameters</a></li>
+<li class="toctree-l2"><a class="reference internal" href="help.html">Getting help</a></li>
+<li class="toctree-l2"><a class="reference internal" href="release_notes/release_notes.html">Release notes</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tests/unit_tests.html">List of unit tests</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../commented_examples/index.html">Commented Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../developer_guide/developer_guide.html">Developer guide</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">The MFEM MGIS project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="user_guide.html">User guide</a></li>
+      <li class="breadcrumb-item active">Multi-point constraints</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/user_guide/multi_point_constraints.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="multi-point-constraints">
+<span id="mfem-mgis-multi-point-constraints"></span><h1>Multi-point constraints<a class="headerlink" href="#multi-point-constraints" title="Link to this heading"></a></h1>
+<nav class="contents local" id="contents">
+<ul class="simple">
+<li><p><a class="reference internal" href="#general-purpose" id="id1">General purpose</a></p>
+<ul>
+<li><p><a class="reference internal" href="#the-imposednormaldisplacementconstraint-class" id="id2">The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code> class</a></p></li>
+<li><p><a class="reference internal" href="#an-evolving-constraint-value" id="id3">An evolving constraint value</a></p></li>
+<li><p><a class="reference internal" href="#creation-from-parameters" id="id4">Creation from parameters</a></p></li>
+<li><p><a class="reference internal" href="#lagrange-multipliers" id="id5">Lagrange multipliers</a></p></li>
+<li><p><a class="reference internal" href="#writing-a-custom-constraint" id="id6">Writing a custom constraint</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#limitations" id="id7">Limitations</a></p></li>
+</ul>
+</nav>
+<section id="general-purpose">
+<h2>General purpose<a class="headerlink" href="#general-purpose" title="Link to this heading"></a></h2>
+<p>A multi-point constraint reads</p>
+<div class="math notranslate nohighlight">
+\[\mathbb{C}\,\mathbb{u} = \mathbb{d}\]</div>
+<p>where <span class="math notranslate nohighlight">\(\mathbb{C}\)</span> is a sparse matrix whose columns are numbered in
+the true degrees of freedom of the finite element space of the problem
+and <span class="math notranslate nohighlight">\(\mathbb{d}\)</span> is a known right-hand side. Each row of
+<span class="math notranslate nohighlight">\(\mathbb{C}\)</span> may involve several degrees of freedom, which is why
+such constraints are called <em>multi-point</em> constraints. The rows of
+<span class="math notranslate nohighlight">\(\mathbb{C}\)</span> can be grouped into independent blocks through row
+starts, a block structure which is required by the elimination strategy
+used to enforce the constraints, see
+<a class="reference internal" href="nonlinear_algorithms.html#mfem-mgis-nonlinear-algorithms"><span class="std std-ref">Available nonlinear algorithms</span></a>.</p>
+<p>Multi-point constraints are added to a nonlinear evolution problem with
+the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">addConstraint</span></code> method, which mirrors the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">addBoundaryCondition</span></code> method:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addConstraint</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">make_unique</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">ImposedNormalDisplacementConstraint</span><span class="o">&gt;</span><span class="p">(</span>
+<span class="w">             </span><span class="n">problem</span><span class="p">.</span><span class="n">getFiniteElementDiscretization</span><span class="p">(),</span>
+<span class="w">             </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">size_type</span><span class="o">&gt;</span><span class="p">{</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">}))</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+<p>Unlike Dirichlet boundary conditions, which prescribe the value of some
+degrees of freedom, multi-point constraints relate several degrees of
+freedom to each other. They are enforced by the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver, see
+<a class="reference internal" href="nonlinear_algorithms.html#mfem-mgis-nonlinear-algorithms"><span class="std std-ref">Available nonlinear algorithms</span></a>, and are not supported by the other
+nonlinear solvers.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>The value of a constraint may depend on the time, but not on
+the solution. The degrees of freedom involved in a constraint must not
+be handled by Dirichlet boundary conditions. An error is reported when
+this is not the case.</p>
+</div>
+<section id="the-imposednormaldisplacementconstraint-class">
+<h3>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code> class<a class="headerlink" href="#the-imposednormaldisplacementconstraint-class" title="Link to this heading"></a></h3>
+<p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code> class constrains the normal component
+of the displacement on a set of boundaries, while leaving the tangential
+component free. It is the multi-point counterpart of the sliding boundary
+conditions demonstrated by MFEM Example 28: for each boundary node of the
+selected boundary attributes, one row of the constraint matrix is added
+for each selected attribute. The entries of the row are the components of
+the normal to the boundary element associated with the node, scaled by a
+local factor, so that the constrained quantity reads</p>
+<div class="math notranslate nohighlight">
+\[h\,\vec{n}\,\cdot\,\mathbb{u} = 0\]</div>
+<p>where <span class="math notranslate nohighlight">\(\vec{n}\)</span> is the unit normal and <span class="math notranslate nohighlight">\(h\)</span> a local scale
+factor. The constraint matrices are built by the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">buildNormalConstraints</span></code> function, which computes the normal from
+the Jacobian of the boundary element with mfem’s <code class="code highlight c++ docutils literal highlight-c++"><span class="n">CalcOrtho</span></code> function:</p>
+<ul class="simple">
+<li><p>in 2D, for a segment element whose vertices are <span class="math notranslate nohighlight">\(v_0\)</span> and
+<span class="math notranslate nohighlight">\(v_1\)</span>, the tangent is <span class="math notranslate nohighlight">\(\vec{t} = d\vec{x}/d\xi\)</span> and the
+normal is <span class="math notranslate nohighlight">\((t_y, -t_x)\)</span>, i.e. the tangent rotated clockwise by
+90 degrees, scaled by the magnitude of the Jacobian;</p></li>
+<li><p>in 3D, for a surface element, the normal is the cross product of the
+two parametric tangent vectors, scaled by the parametric area.</p></li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>The direction of the normal depends on the ordering of the nodes of
+the boundary elements, i.e. on their orientation, and is not necessarily
+outward. It is computed in the reference configuration and is hence
+independent of the current estimate of the solution. When a node is
+shared by several boundary elements of the same attribute, the normals
+are averaged.</p>
+</div>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>A node shared by two boundaries with different normals is constrained in
+both directions. This is the expected behaviour on the edge between two
+faces. If a curved surface is split into several boundaries, the nodes
+between these boundaries can not slide: use a single boundary in this
+case. If the normals are parallel, as when a flat face is split into
+several boundaries, the node is only constrained once.</p>
+</div>
+<p>In parallel computations, the mesh is partitioned and a given process may
+own no boundary element associated with a given attribute, or no
+constrained degree of freedom at all. The check of the boundary attributes
+is therefore performed globally and empty constraint matrices are allowed.
+The normals are summed over the processes sharing a node, so that the
+constraints do not depend on the partition of the mesh.
+Each block of constraints is processor-local, since blocks are grouped per
+boundary node, as required by the elimination strategy.</p>
+<p>The following snippet constrains the normal displacement on the boundaries
+whose attributes are <code class="docutils literal notranslate"><span class="pre">1</span></code> and <code class="docutils literal notranslate"><span class="pre">4</span></code>:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addConstraint</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">make_unique</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">ImposedNormalDisplacementConstraint</span><span class="o">&gt;</span><span class="p">(</span>
+<span class="w">             </span><span class="n">problem</span><span class="p">.</span><span class="n">getFiniteElementDiscretization</span><span class="p">(),</span>
+<span class="w">             </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">size_type</span><span class="o">&gt;</span><span class="p">{</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">}))</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+</section>
+<section id="an-evolving-constraint-value">
+<h3>An evolving constraint value<a class="headerlink" href="#an-evolving-constraint-value" title="Link to this heading"></a></h3>
+<p>The value of a multi-point constraint may depend on the time.
+The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">updateConstraintValue</span></code> method of <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractConstraint</span></code> is
+called at the beginning of each time step, with the time at the end of the
+time step, and shall update the constraint value accordingly.</p>
+<p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code> class provides a constructor taking the
+imposed normal displacement as a function of the time at the end of the
+time step. The constrained quantity reads</p>
+<div class="math notranslate nohighlight">
+\[h\,\vec{n}\,\cdot\,\mathbb{u} = h\,g(t)\]</div>
+<p>so that the imposed normal displacement is <span class="math notranslate nohighlight">\(g(t)\)</span>. The following
+snippet imposes an evolving normal displacement on the boundary whose
+attribute is <code class="docutils literal notranslate"><span class="pre">3</span></code>:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addConstraint</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">make_unique</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">ImposedNormalDisplacementConstraint</span><span class="o">&gt;</span><span class="p">(</span>
+<span class="w">             </span><span class="n">problem</span><span class="p">.</span><span class="n">getFiniteElementDiscretization</span><span class="p">(),</span>
+<span class="w">             </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">size_type</span><span class="o">&gt;</span><span class="p">{</span><span class="mi">3</span><span class="p">},</span>
+<span class="w">             </span><span class="p">[](</span><span class="k">const</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">real</span><span class="w"> </span><span class="n">t</span><span class="p">)</span><span class="w"> </span><span class="k">noexcept</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="mf">1e-2</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">t</span><span class="p">;</span><span class="w"> </span><span class="p">}))</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>The sign of the imposed normal displacement depends on the orientation
+of the boundary elements, see the warning above. A non-zero imposed
+normal displacement requires the normal to be oriented outward, which
+presupposes that the constrained boundary is a true boundary, i.e. that
+each constrained boundary element belongs to a unique volume element.
+Both requirements are checked when the constraint is created and an
+error is reported if this is not the case.</p>
+</div>
+</section>
+<section id="creation-from-parameters">
+<h3>Creation from parameters<a class="headerlink" href="#creation-from-parameters" title="Link to this heading"></a></h3>
+<p>Multi-point constraints can also be created from a dictionary of parameters
+with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">addConstraint</span></code> overload taking the name of the constraint and
+its parameters. The following snippet is equivalent to the snippet above:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addConstraint</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"ImposedNormalDisplacement"</span><span class="p">,</span>
+<span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
+<span class="w">        </span><span class="p">{</span><span class="s">"Boundaries"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">}}})</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+<p>The parameters accepted by the <code class="docutils literal notranslate"><span class="pre">ImposedNormalDisplacement</span></code> constraint are
+the following:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">Boundary</span></code> or <code class="docutils literal notranslate"><span class="pre">Boundaries</span></code>: identifiers or names of the boundaries on
+which the normal displacement is constrained. Integers are interpreted as
+boundary identifiers and strings as regular expressions selecting
+boundaries by names, as for the other objects built from parameters; both
+parameters are mutually exclusive;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">NormalDisplacement</span></code>: function returning the imposed normal displacement
+at the end of the time step, see <cite>An evolving constraint value</cite>. The normal
+displacement is zero if this parameter is absent.</p></li>
+</ul>
+<p>This overload builds the constraint with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstraintFactory</span></code> class,
+which mirrors <code class="code highlight c++ docutils literal highlight-c++"><span class="n">NonLinearSolverFactory</span></code> and can be used directly, e.g.
+to build a constraint that is not attached to a problem. New constraints can
+be registered in the factory with its <code class="docutils literal notranslate"><span class="pre">add</span></code> method, which takes the name
+of the constraint and a generator.</p>
+</section>
+<section id="lagrange-multipliers">
+<h3>Lagrange multipliers<a class="headerlink" href="#lagrange-multipliers" title="Link to this heading"></a></h3>
+<p>When the constraints are enforced by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code>
+nonlinear solver, the Lagrange multipliers associated with the
+constraints can be recovered after a resolution with the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">getConstraintMultipliers</span></code> method. They represent the forces required
+to enforce the constraints, in the convention</p>
+<div class="math notranslate nohighlight">
+\[\mathbb{A}\,\mathbb{u}+\mathbb{C}^{T}\,\boldsymbol{\lambda}=\mathbb{f}\]</div>
+<p>where <span class="math notranslate nohighlight">\(\mathbb{A}\)</span> and <span class="math notranslate nohighlight">\(\mathbb{f}\)</span> are the stiffness matrix
+and the right-hand side of the problem. In parallel computations, the
+multipliers are stored on the processes owning the associated constraint
+rows.</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">mfem</span><span class="o">::</span><span class="n">Vector</span><span class="w"> </span><span class="n">lambda</span><span class="p">;</span>
+<span class="n">problem</span><span class="p">.</span><span class="n">getConstraintMultipliers</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">lambda</span><span class="p">)</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+</section>
+<section id="writing-a-custom-constraint">
+<h3>Writing a custom constraint<a class="headerlink" href="#writing-a-custom-constraint" title="Link to this heading"></a></h3>
+<p>Custom multi-point constraints can be written by deriving from the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstraintBase</span></code> class, which implements the optional features of
+the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractConstraint</span></code> interface: the constraint matrix
+<span class="math notranslate nohighlight">\(\mathbb{C}\)</span>, its row starts and its right-hand side
+<span class="math notranslate nohighlight">\(\mathbb{d}\)</span> remain to be provided. The columns of the constraint
+matrix must be numbered in the true degrees of freedom of the finite
+element space, as done by <code class="code highlight c++ docutils literal highlight-c++"><span class="n">DirichletBoundaryConditionBase</span></code> for
+Dirichlet boundary conditions.</p>
+</section>
+</section>
+<section id="limitations">
+<h2>Limitations<a class="headerlink" href="#limitations" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Distinct constraints must not share degrees of freedom. This is checked
+when a constraint is added to a problem, and by the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver, which also requires that
+the blocks of constraints do not share degrees of freedom.</p></li>
+<li><p>The constrained degrees of freedom must not be handled by Dirichlet
+boundary conditions.</p></li>
+<li><p>Multi-point constraints are enforced only by the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver, which is selected through
+the <code class="docutils literal notranslate"><span class="pre">NonLinearSolver</span></code> parameter of the problem. An error is reported
+when constraints are registered while another nonlinear solver is used.</p></li>
+<li><p>When the linear solver of the problem is iterative, the linear solver used
+for the reduced system must be set with the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">setEliminationLinearSolver</span></code> method of the problem, which takes the
+same arguments as <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setLinearSolver</span></code>. An error is reported otherwise.</p></li>
+<li><p>Multi-point constraints are not supported when mfem’s PETSc interface
+is used, since <code class="code highlight c++ docutils literal highlight-c++"><span class="n">mfem</span><span class="o">::</span><span class="n">PetscNonlinearSolver</span></code> bypasses the nonlinear
+solvers of the library.</p></li>
+<li><p>The constraints are enforced by elimination only. The other constraint
+enforcement strategies provided by mfem, in particular the Schur
+complement and the penalty methods, are not supported for the moment, see
+Issue 543.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="boundary_conditions.html" class="btn btn-neutral float-left" title="Boundary conditions" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="post_processings/post_processings.html" class="btn btn-neutral float-right" title="Post-processings" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021-2026, Thomas Helfer, Guillaume Latu, Raphaël Prat, Maxence Wangermez.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

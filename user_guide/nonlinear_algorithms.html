@@ -54,6 +54,7 @@
 <li class="toctree-l2"><a class="reference internal" href="simulation/simulation.html">Simulation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="behaviour_integrators.html">Behaviour integrators</a></li>
 <li class="toctree-l2"><a class="reference internal" href="boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="multi_point_constraints.html">Multi-point constraints</a></li>
 <li class="toctree-l2"><a class="reference internal" href="post_processings/post_processings.html">Post-processings</a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#">Available nonlinear algorithms</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#prediction-of-the-solution">Prediction of the solution</a><ul>
@@ -69,6 +70,7 @@
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="#additional-convergence-criteria">Additional convergence criteria</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#newton-algorithm-with-multi-point-constraints">Newton algorithm with multi-point constraints</a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="partial_quadrature_functions/partial_quadrature_spaces_and_functions.html">Partial quadrature spaces and functions</a></li>
@@ -128,6 +130,7 @@
 </ul>
 </li>
 <li><p><a class="reference internal" href="#additional-convergence-criteria" id="id8">Additional convergence criteria</a></p></li>
+<li><p><a class="reference internal" href="#newton-algorithm-with-multi-point-constraints" id="id9">Newton algorithm with multi-point constraints</a></p></li>
 </ul>
 </nav>
 <section id="prediction-of-the-solution">
@@ -551,6 +554,86 @@ communicator of the finite element space of the problem: the
 convergence requires that all the processes agree. The side effects
 of the criteria, e.g. the manipulation of the problem parameters,
 are not synchronized and shall be consistent across the processes.</p>
+</div>
+</section>
+<section id="newton-algorithm-with-multi-point-constraints">
+<h2>Newton algorithm with multi-point constraints<a class="headerlink" href="#newton-algorithm-with-multi-point-constraints" title="Link to this heading"></a></h2>
+<p>When multi-point constraints, see <a class="reference internal" href="multi_point_constraints.html#mfem-mgis-multi-point-constraints"><span class="std std-ref">Multi-point constraints</span></a>,
+are added to a nonlinear evolution problem, the constraints are enforced
+by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver, which is selected
+through the <code class="docutils literal notranslate"><span class="pre">NonLinearSolver</span></code> parameter of the problem:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">auto</span><span class="w"> </span><span class="n">problem</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">construct</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">NonLinearEvolutionProblem</span><span class="o">&gt;</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span>
+<span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
+<span class="w">        </span><span class="p">...,</span>
+<span class="w">        </span><span class="p">{</span><span class="s">"NonLinearSolver"</span><span class="p">,</span>
+<span class="w">         </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"ConstrainedNewton"</span><span class="p">,</span>
+<span class="w">                                </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{}}}},</span>
+<span class="w">        </span><span class="p">...})</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+<p>Like any other nonlinear solver of the library, this solver accepts the
+<code class="docutils literal notranslate"><span class="pre">VerbosityLevel</span></code>, <code class="docutils literal notranslate"><span class="pre">RelativeTolerance</span></code>, <code class="docutils literal notranslate"><span class="pre">AbsoluteTolerance</span></code> and
+<code class="docutils literal notranslate"><span class="pre">MaximumNumberOfIterations</span></code> parameters, as well as the
+<code class="docutils literal notranslate"><span class="pre">ConvergenceCriterion</span></code> and <code class="docutils literal notranslate"><span class="pre">ConvergenceCriteria</span></code> parameters. These
+parameters can be passed as sub-parameters of the <code class="docutils literal notranslate"><span class="pre">NonLinearSolver</span></code>
+parameter or set with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setSolverParameters</span></code> method of the problem.
+The tolerances parameterize the default L2 convergence criterion, which is
+evaluated on the residual projected onto the null space of the constraints.</p>
+<p>The constraints <span class="math notranslate nohighlight">\(\mathbb{C}\,\mathbb{u} = \mathbb{d}\)</span> are enforced
+by elimination. The degrees of freedom are split into primary (free)
+degrees of freedom and secondary (slaved) degrees of freedom, one per
+constraint row, such that each block of constraints can be solved
+independently:</p>
+<div class="math notranslate nohighlight">
+\[\mathbb{u}_{s} = \mathbb{B}_{s}^{-1}\left(\mathbb{d} -
+\mathbb{B}_{p}\,\mathbb{u}_{p}\right)\]</div>
+<p>In sequential computations, the solution is parameterized as
+<span class="math notranslate nohighlight">\(\mathbb{u} = \mathbb{g}+\mathbb{T}\,\mathbb{u}_{p}\)</span>, where
+<span class="math notranslate nohighlight">\(\mathbb{g}\)</span> is a particular solution of
+<span class="math notranslate nohighlight">\(\mathbb{C}\,\mathbb{g} = \mathbb{d}\)</span> and <span class="math notranslate nohighlight">\(\mathbb{T}\)</span> is a
+lifting map such that <span class="math notranslate nohighlight">\(\mathbb{C}\,\mathbb{T} = 0\)</span>. At each Newton
+iteration, the residual is projected onto the null space of the
+constraints, <span class="math notranslate nohighlight">\(\mathbb{r}_{c}=\mathbb{T}^{T}\,\mathbb{r}\)</span>, and the
+jacobian is reduced, <span class="math notranslate nohighlight">\(\mathbb{K}_{c}=\mathbb{T}^{T}\,\mathbb{K}\,
+\mathbb{T}\)</span>. The linear system</p>
+<div class="math notranslate nohighlight">
+\[\mathbb{K}_{c}\,\cdot\,\mathbb{c}_{p}=\mathbb{r}_{c}\]</div>
+<p>is solved with the linear solver set in the problem and the correction is
+lifted back to the full space, <span class="math notranslate nohighlight">\(\mathbb{c}=\mathbb{T}\,
+\mathbb{c}_{p}\)</span>, so that the constraints are satisfied exactly at each
+iteration. The initial guess is projected onto the feasible set defined
+by the constraints before running the Newton iterations.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The reduced system is solved with the linear solver set via the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">setEliminationLinearSolver</span></code> method of the problem when it is
+provided. Otherwise the main linear solver of the problem is reused: this
+is reasonable when the main linear solver is direct, but an iterative
+solver relies on a preconditioner built for the whole system, which may
+not be suited to the reduced system. An error is therefore reported when
+the main linear solver is iterative and no elimination linear solver is
+provided, see <a class="reference internal" href="multi_point_constraints.html#mfem-mgis-multi-point-constraints"><span class="std std-ref">Multi-point constraints</span></a>.</p>
+</div>
+<p>In parallel computations, the same strategy is applied using the
+processor-local projection operator <span class="math notranslate nohighlight">\(\mathbb{P}\)</span> associated with
+the elimination: the residual is projected onto the null space of the
+constraints, <span class="math notranslate nohighlight">\(\mathbb{r}_{c}=\mathbb{P}^{T}\,\mathbb{r}\)</span>, and the
+jacobian is reduced, <span class="math notranslate nohighlight">\(\mathbb{K}_{c}=\mathbb{P}^{T}\,\mathbb{K}\,
+\mathbb{P}\)</span>, the zero rows associated with the slaved degrees of freedom
+being replaced by identity rows, and the correction is lifted back to the
+full space, <span class="math notranslate nohighlight">\(\mathbb{c}=\mathbb{P}\,\mathbb{c}_{c}\)</span>.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>The value of the constraints may depend on the time, but not
+on the solution. The degrees of freedom involved in a constraint must
+not be handled by Dirichlet boundary conditions. The constrained Newton
+solver is not supported when PETSc is used, since
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">mfem</span><span class="o">::</span><span class="n">PetscNonlinearSolver</span></code> bypasses the nonlinear solvers of the
+library. The Lagrange multipliers associated with the constraints can
+be recovered with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getConstraintMultipliers</span></code> method of the
+problem, see <a class="reference internal" href="multi_point_constraints.html#mfem-mgis-multi-point-constraints"><span class="std std-ref">Multi-point constraints</span></a>.</p>
 </div>
 </section>
 </section>

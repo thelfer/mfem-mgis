@@ -22,7 +22,7 @@
     <script src="../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="Post-processings" href="post_processings/post_processings.html" />
+    <link rel="next" title="Multi-point constraints" href="multi_point_constraints.html" />
     <link rel="prev" title="Behaviour integrators" href="behaviour_integrators.html" /> 
 </head>
 
@@ -63,8 +63,10 @@
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="#heat-transfer-boundary-conditions">Heat transfer boundary conditions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#multi-point-constraints">Multi-point constraints</a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="multi_point_constraints.html">Multi-point constraints</a></li>
 <li class="toctree-l2"><a class="reference internal" href="post_processings/post_processings.html">Post-processings</a></li>
 <li class="toctree-l2"><a class="reference internal" href="nonlinear_algorithms.html">Available nonlinear algorithms</a></li>
 <li class="toctree-l2"><a class="reference internal" href="partial_quadrature_functions/partial_quadrature_spaces_and_functions.html">Partial quadrature spaces and functions</a></li>
@@ -118,6 +120,7 @@
 </ul>
 </li>
 <li><p><a class="reference internal" href="#heat-transfer-boundary-conditions" id="id5">Heat transfer boundary conditions</a></p></li>
+<li><p><a class="reference internal" href="#multi-point-constraints" id="id6">Multi-point constraints</a></p></li>
 </ul>
 </nav>
 <section id="general-purpose-boundary-conditions">
@@ -187,6 +190,13 @@ linearly with time, on the material named <code class="code docutils literal not
 </pre></div>
 </div>
 </section>
+<section id="multi-point-constraints">
+<h2><a class="toc-backref" href="#id6" role="doc-backlink">Multi-point constraints</a><a class="headerlink" href="#multi-point-constraints" title="Link to this heading"></a></h2>
+<p>Constraints that relate several degrees of freedom to each other, such as
+sliding boundary conditions, are not boundary conditions in the sense
+defined above. They are implemented as multi-point constraints, see
+<a class="reference internal" href="multi_point_constraints.html#mfem-mgis-multi-point-constraints"><span class="std std-ref">Multi-point constraints</span></a>.</p>
+</section>
 </section>
 
 
@@ -194,7 +204,7 @@ linearly with time, on the material named <code class="code docutils literal not
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
         <a href="behaviour_integrators.html" class="btn btn-neutral float-left" title="Behaviour integrators" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="post_processings/post_processings.html" class="btn btn-neutral float-right" title="Post-processings" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="multi_point_constraints.html" class="btn btn-neutral float-right" title="Multi-point constraints" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>
