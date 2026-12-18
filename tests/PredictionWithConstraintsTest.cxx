@@ -367,6 +367,90 @@ int main(int argc, char** argv) {
       }
     }
   }
+  {
+    // an increasing pressure is imposed on the top boundary (attribute 3),
+    // with a multi-point constraint on the bottom boundary (attribute 1),
+    // whose reaction balances the pressure, and a contact with a distant
+    // rigid body, which is never active
+    auto or_die = ctx.getFatalFailureHandler();
+    auto problem =
+        mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+            ctx,
+            mfem_mgis::Parameters{
+                {"MeshFileName", parameters.mesh_file},
+                {"FiniteElementFamily", "H1"},
+                {"FiniteElementOrder", parameters.order},
+                {"UnknownsSize", mfem_mgis::size_type{2}},
+                {"NumberOfUniformRefinements", 0},  // faster for testing
+                {"Hypothesis", "PlaneStrain"},
+                {"Parallel", bool(parameters.parallel)}}) |
+        or_die;
+    addMaterial(ctx, problem, parameters) | or_die;
+    const auto fed = problem.getFiniteElementDiscretization();
+    problem.addBoundaryCondition(
+        ctx,
+        mfem_mgis::make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
+            ctx, fed, 4, 0) |
+            or_die) |
+        or_die;
+    problem.addBoundaryCondition(
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1}}}) |
+        or_die;
+    auto contact =
+        mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
+            ctx, fed, std::vector<mfem_mgis::size_type>{3}) |
+        or_die;
+    using mfem_mgis::real;
+    contact->defineRigidBodyOuterSurface(
+        [](const real, const real y, const real) noexcept { return 100 - y; },
+        [](const real, const real, const real) noexcept { return real{0}; },
+        [](const real, const real, const real) noexcept { return real{-1}; });
+    problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
+    problem.addBoundaryCondition(
+        ctx, mfem_mgis::make_unique<
+                 mfem_mgis::UniformImposedPressureBoundaryCondition>(
+                 ctx, fed, 3, [](const real t) noexcept { return 1e-2 * t; }) |
+                 or_die) |
+        or_die;
+    problem.setPredictionPolicy(
+        {.strategy =
+             mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
+    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
+                                           parameters);
+    problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                      {"RelativeTolerance", 1e-10},
+                                      {"AbsoluteTolerance", 1e-14},
+                                      {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+    auto first_norm = real{};
+    for (mfem_mgis::size_type i = 0; i != 4; ++i) {
+      const auto r = problem.solve(ctx, real(i), real{1});
+      if (!r) {
+        mfem_mgis::getErrorStream()
+            << "Non convergence of the nonlinear algorithm\n"
+            << ctx.getErrorMessage() << "\n";
+        return EXIT_FAILURE;
+      }
+      problem.update(ctx) | or_die;
+      if (i == 0) {
+        first_norm = r.initial_residual_norm;
+      }
+      // the problem is linear, hence the prediction is exact. The increment
+      // of the load being constant, so is the reference norm, which must not
+      // depend on the reactions of the constraints
+      if ((r.iterations != 0) ||
+          (std::abs(r.initial_residual_norm - first_norm) >
+           1e-8 * first_norm)) {
+        mfem_mgis::getErrorStream()
+            << "invalid prediction at step " << i + 1
+            << " of the loaded problem (number of Newton iterations: "
+            << r.iterations << ", reference norm: " << r.initial_residual_norm
+            << ", expected: " << first_norm << ")\n";
+        success = false;
+      }
+    }
+  }
   if (!success) {
     mfem_mgis::getErrorStream() << "test failed\n";
     mfem_mgis::finalize();

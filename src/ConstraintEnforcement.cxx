@@ -19,6 +19,7 @@
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
+#include "MFEMMGIS/Constraints/ContactConstraintBase.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
@@ -94,6 +95,22 @@ namespace mfem_mgis {
       return error(
           "ConstraintEnforcement::build: no multi-point constraint "
           "has been added to the problem");
+    }
+    // the FixedMultiplier friction resolution method prescribes the
+    // multipliers of the coupled system, hence it is supported only by the
+    // LagrangeMultipliers strategy, see issue #547
+    for (const auto& c : constraints) {
+      if (const auto* contact =
+              dynamic_cast<const ContactConstraintBase*>(c.get())) {
+        if (contact->hasFriction() &&
+            contact->getFrictionMethod() == "FixedMultiplier" &&
+            c->getStrategy() != Strategy::LagrangeMultipliers) {
+          return error(
+              "ConstraintEnforcement::build: the FixedMultiplier friction "
+              "resolution method is supported only by the "
+              "LagrangeMultipliers strategy, see issue #547");
+        }
+      }
     }
     // methods other than the default method of the strategy are not
     // implemented yet, see issue #543
@@ -341,16 +358,17 @@ namespace mfem_mgis {
     }
     //
     // the Lagrange multipliers are resized, preserving the warm started
-    // values
+    // values: the number of multipliers may shrink, e.g. when the stick to
+    // slip transition of the FrictionForce friction resolution method removes
+    // the tangential rows, hence the warm started rows are those kept by the
+    // resize and the remaining ones are zeroed
     this->multipliers.SetSize(multiplier_rows);
-    for (int r = 0; r != std::min(multiplier_rows,
-                                  static_cast<int>(old_multipliers.Size()));
-         ++r) {
+    const auto warm_start_rows =
+        std::min(multiplier_rows, static_cast<int>(old_multipliers.Size()));
+    for (int r = 0; r != warm_start_rows; ++r) {
       this->multipliers[r] = old_multipliers[r];
     }
-    for (int r = std::min(multiplier_rows,
-                          static_cast<int>(old_multipliers.Size()));
-         r != multiplier_rows; ++r) {
+    for (int r = warm_start_rows; r != multiplier_rows; ++r) {
       this->multipliers[r] = 0.0;
     }
     this->work_rows.SetSize(multiplier_rows);
@@ -671,14 +689,49 @@ namespace mfem_mgis {
     return this->reduced_jacobian.get();
   }  // end of reducedJacobian
 
+  void ConstraintEnforcement::addToReducedJacobian(
+      const mfem::SparseMatrix& J) const noexcept {
+    // adding T^T J T to the reduced jacobian owned by the enforcement, in
+    // place, so that contributions which are not part of the problem jacobian,
+    // e.g. the consistent tangent of a friction law, do not require duplicating
+    // the problem jacobian
+    auto* TtJ = mfem::TransposeMult(*this->lifting_map, J);
+    auto* add = mfem::Mult(*TtJ, *this->lifting_map);
+    delete TtJ;
+    for (int i = 0; i != add->Height(); ++i) {
+      for (int j = 0; j != add->RowSize(i); ++j) {
+        this->reduced_jacobian->Add(i, add->GetRowColumns(i)[j],
+                                    add->GetRowEntries(i)[j]);
+      }
+    }
+    this->reduced_jacobian->Finalize();
+    delete add;
+  }  // end of addToReducedJacobian
+
 #ifdef MFEM_USE_MPI
 
   mfem::HypreParMatrix* ConstraintEnforcement::reducedJacobianParallel(
-      const mfem::HypreParMatrix& J) const noexcept {
+      const mfem::HypreParMatrix& J,
+      mfem::SparseMatrix* J_extra) const noexcept {
     // NOTE: the reduced jacobian is not cached: it depends on the current
     // estimate of the unknowns and is computed again at each Newton
     // iteration
     auto* Jred = mfem::RAP(&J, this->prolongation.get());
+    if (J_extra != nullptr) {
+      // adding the extra jacobian, e.g. the consistent tangent of a friction
+      // law which is not part of the problem jacobian: it is reduced with
+      // the same elimination operator and added to the reduced jacobian. The
+      // extra jacobian is a local sparse matrix sharing the row partitioning
+      // of the problem jacobian and must be finalized
+      mfem::HypreParMatrix J_extra_hypre(J.GetComm(), J.GetGlobalNumRows(),
+                                         J.GetRowStarts(), J_extra);
+      auto* J_extra_red =
+          mfem::RAP(&J_extra_hypre, this->prolongation.get());
+      auto* sum = mfem::ParAdd(Jred, J_extra_red);
+      delete J_extra_red;
+      delete Jred;
+      Jred = sum;
+    }
     // the rows associated with the slaved degrees of freedom are zero
     // rows, replaced by identity rows so that the system remains square
     // and nonsingular
@@ -998,7 +1051,21 @@ namespace mfem_mgis {
       const mfem::Vector& r_p,
       const mfem::Vector& u,
       mfem::SparseMatrix& A,
-      mfem::Vector& b) const noexcept {
+      mfem::Vector& b,
+      const mfem::Array<int>* prescribed_rows,
+      const mfem::Vector* prescribed_targets,
+      const bool weight) const noexcept {
+    auto is_prescribed = [prescribed_rows](int row) noexcept {
+      if (prescribed_rows == nullptr) {
+        return false;
+      }
+      for (int i = 0; i != prescribed_rows->Size(); ++i) {
+        if ((*prescribed_rows)[i] == row) {
+          return true;
+        }
+      }
+      return false;
+    };
     const auto R = this->multiplier_matrix.Height();
     const auto Np = r_p.Size();
     A = mfem::SparseMatrix{Np + R, Np + R};
@@ -1008,9 +1075,20 @@ namespace mfem_mgis {
         A.Add(i, reduced.GetRowColumns(i)[j], reduced.GetRowEntries(i)[j]);
       }
     }
-    // (1, 1) block: += B^T B, (1, 2) block: B^T and (2, 1) block: B
+    // (1, 1) block: += B^T B, or B^T W B when `weight` is set so that the
+    // coupled operator is the jacobian of the augmented residual; (1, 2)
+    // block: B^T and (2, 1) block: B
     for (int row = 0; row != R; ++row) {
+      if (is_prescribed(row)) {
+        // the multiplier of the row is prescribed: its equality row is
+        // replaced by a Dirichlet row on the multiplier increment, and the
+        // row no longer couples the displacement increment to the
+        // equilibrium
+        A.Add(Np + row, Np + row, 1.0);
+        continue;
+      }
       const auto row_size = this->lifted_multiplier_matrix->RowSize(row);
+      const auto w = weight ? this->getMultiplierRowWeight(row) : real{1.0};
       for (int j = 0; j != row_size; ++j) {
         const auto col = this->lifted_multiplier_matrix->GetRowColumns(row)[j];
         const auto v = this->lifted_multiplier_matrix->GetRowEntries(row)[j];
@@ -1018,7 +1096,7 @@ namespace mfem_mgis {
         A.Add(col, Np + row, v);
         for (int k = 0; k != row_size; ++k) {
           A.Add(col, this->lifted_multiplier_matrix->GetRowColumns(row)[k],
-                v * this->lifted_multiplier_matrix->GetRowEntries(row)[k]);
+                w * v * this->lifted_multiplier_matrix->GetRowEntries(row)[k]);
         }
       }
     }
@@ -1034,6 +1112,12 @@ namespace mfem_mgis {
     }
     this->lifted_multiplier_matrix->Mult(u_p, this->work_rows);
     for (int row = 0; row != R; ++row) {
+      if (is_prescribed(row)) {
+        // the multiplier increment brings the multiplier to its prescribed
+        // value
+        b[Np + row] = (*prescribed_targets)[row] - this->multipliers[row];
+        continue;
+      }
       b[Np + row] = this->lifted_multiplier_rhs[row] - this->work_rows[row];
     }
   }  // end of assembleCoupledSystem

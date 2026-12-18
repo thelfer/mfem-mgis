@@ -1,0 +1,346 @@
+/*!
+ * \file   tests/RigidBodyCoulombFrictionTest.cxx
+ * \brief  This file tests the Coulomb friction between a block and a rigid
+ * plane. The contact and friction laws are checked at each node in contact and
+ * at each time step. In 2D, the forces are also compared to the ones given by
+ * an independent solver.
+ * \date   17/12/2026
+ */
+
+#include <array>
+#include <cmath>
+#include <cstdlib>
+#include <algorithm>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+#include "MGIS/Raise.hxx"
+#include "MFEMMGIS/MPI.hxx"
+#include "MFEMMGIS/Parameters.hxx"
+#include "MFEMMGIS/Material.hxx"
+#include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
+#include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
+#include "UnitTestingUtilities.hxx"
+
+namespace mfem_mgis::unit_tests {
+
+  static void check(const bool b, const std::string_view msg) {
+    if (!b) {
+      mgis::raise("RigidBodyCoulombFrictionTest: " + std::string{msg});
+    }
+  }  // end of check
+
+  //! \brief in parallel, the elements are distributed in a cyclic way
+  template <bool parallel>
+  static std::shared_ptr<Mesh<parallel>> buildMesh(const int dimension) {
+    auto m =
+        dimension == 2
+            ? mfem::Mesh::MakeCartesian2D(8, 8, mfem::Element::QUADRILATERAL)
+            : mfem::Mesh::MakeCartesian3D(3, 3, 3, mfem::Element::HEXAHEDRON);
+#ifdef MFEM_USE_MPI
+    if constexpr (parallel) {
+      auto partition = mfem::Array<int>(m.GetNE());
+      for (int i = 0; i != m.GetNE(); ++i) {
+        partition[i] = i % mfem::Mpi::WorldSize();
+      }
+      return std::make_shared<Mesh<true>>(MPI_COMM_WORLD, m,
+                                          partition.GetData());
+    } else {
+      return std::make_shared<Mesh<false>>(m);
+    }
+#else  /* MFEM_USE_MPI */
+    return std::make_shared<Mesh<false>>(m);
+#endif /* MFEM_USE_MPI */
+  }  // end of buildMesh
+
+  //! \brief description of a time step
+  struct TimeStep {
+    //! \brief displacement of the top of the block
+    std::array<real, 3> displacement;
+    //! \brief angle of the rigid plane, in 2D
+    real angle = 0;
+    //! \brief expected normal and tangential forces, if known
+    std::array<real, 2> forces = {0, 0};
+  };
+
+  //! \brief description of a test case
+  struct TestCase {
+    int dimension;
+    //! \brief elastic moduli
+    real moduli;
+    //! \brief friction coefficient, null if the contact is frictionless
+    real friction_coefficient;
+    std::string strategy;
+    std::string method;
+    std::vector<TimeStep> steps;
+  };
+
+  template <bool parallel>
+  static void checkFriction(Context& ctx,
+                            const TestParameters& parameters,
+                            const TestCase& c) {
+    auto or_die = ctx.getFatalFailureHandler();
+    const auto d = c.dimension;
+    const auto getStep = [&c](const real t) -> const TimeStep& {
+      return c.steps[std::max(std::lround(t), 1l) - 1];
+    };
+    const auto fed = construct<FiniteElementDiscretization>(
+                         ctx, buildMesh<parallel>(d),
+                         Parameters{{"FiniteElementFamily", "H1"},
+                                    {"FiniteElementOrder", 1},
+                                    {"UnknownsSize", d}}) |
+                     or_die;
+    auto p = construct<NonLinearEvolutionProblem>(
+                 ctx, fed,
+                 Parameters{{"Hypothesis",
+                             d == 2 ? "PlaneStrain" : "Tridimensional"}}) |
+             or_die;
+    p.addBehaviourIntegrator(ctx, "Mechanics", 1, parameters.library,
+                             parameters.behaviour) |
+        or_die;
+    auto& m = p.getMaterial(ctx, 1, 0) | or_die;
+    for (auto* const s : {&m.s0, &m.s1}) {
+      for (const auto* const n : {"FirstLameCoefficient", "ShearModulus"}) {
+        mgis::behaviour::setMaterialProperty(ctx, *s, n, c.moduli) | or_die;
+      }
+      mgis::behaviour::setExternalStateVariable(ctx, *s, "Temperature",
+                                                293.15) |
+          or_die;
+    }
+    for (int i = 0; i != d; ++i) {
+      p.addBoundaryCondition(
+          ctx, std::make_unique<UniformDirichletBoundaryCondition>(
+                   fed, d == 2 ? 3 : 6, i,
+                   [getStep, i](const real t) {
+                     return getStep(t).displacement[i];
+                   })) |
+          or_die;
+    }
+    // the rigid plane turns around the centre of the bottom of the block
+    auto contact_parameters =
+        Parameters{{"Boundaries", list{1}}, {"Strategy", c.strategy}};
+    if (c.friction_coefficient > 0) {
+      contact_parameters.replaceOrInsert(
+          "FrictionModel", dict{{"Coulomb", dict{{"Method", c.method},
+                                                 {"FrictionCoefficient",
+                                                  c.friction_coefficient}}}});
+    }
+    auto contact =
+        std::make_unique<RigidBodyUnilateralContact>(fed, contact_parameters);
+    if (d == 2) {
+      contact->defineRigidBodyOuterSurface(
+          [getStep](const real x, const real y, const real t) {
+            const auto a = getStep(t).angle;
+            return std::cos(a) * y - std::sin(a) * (x - 0.5);
+          },
+          [getStep](const real, const real, const real t) {
+            return -std::sin(getStep(t).angle);
+          },
+          [getStep](const real, const real, const real t) {
+            return std::cos(getStep(t).angle);
+          });
+    } else {
+      const auto zero = [](const real, const real, const real, const real) {
+        return real{};
+      };
+      contact->defineRigidBodyOuterSurface(
+          [](const real, const real, const real z, const real) { return z; },
+          zero, zero,
+          [](const real, const real, const real, const real) {
+            return real{1};
+          });
+    }
+    p.addBoundaryCondition(ctx, std::move(contact)) | or_die;
+    setLinearSolver(may_abort, ctx, p, parameters);
+    p.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                {"RelativeTolerance", 1e-10},
+                                {"AbsoluteTolerance", 1e-14 * c.moduli},
+                                {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+    // degrees of freedom and positions of the nodes of the contact boundary
+    auto& implementation = p.template getImplementation<parallel>();
+    auto& fespace = implementation.getFiniteElementSpace();
+    auto positions = mfem::Vector{};
+    auto identity = mfem::VectorFunctionCoefficient(
+        d, [](const mfem::Vector& x, mfem::Vector& v) { v = x; });
+    auto x = GridFunction<parallel>(&fespace);
+    x.ProjectCoefficient(identity);
+    x.GetTrueDofs(positions);
+    auto nodes = std::vector<std::array<int, 3>>{};
+    for (int n = 0; n != fespace.GetNDofs(); ++n) {
+      auto dofs = std::array<int, 3>{};
+      for (int i = 0; i != d; ++i) {
+        dofs[i] = fespace.DofToVDof(n, i);
+        if constexpr (parallel) {
+          dofs[i] = fespace.GetLocalTDofNumber(dofs[i]);
+        }
+      }
+      if ((dofs[0] >= 0) && (std::abs(positions[dofs[d - 1]]) < 1e-12)) {
+        nodes.push_back(dofs);
+      }
+    }
+    auto u0 = mfem::Vector(positions.Size());
+    u0 = 0.0;
+    for (std::size_t i = 0; i != c.steps.size(); ++i) {
+      const auto& step = c.steps[i];
+      check(static_cast<bool>(p.solve(ctx, static_cast<real>(i), 1)),
+            "the resolution failed");
+      const auto& u = p.getUnknowns(ets);
+      auto nodal_forces = mfem::Vector(u.Size());
+      implementation.Mult(u, nodal_forces);
+      // normal of the rigid plane
+      auto normal = mfem::Vector(d);
+      normal = 0.0;
+      normal[0] = -std::sin(step.angle);
+      normal[d - 1] = std::cos(step.angle);
+      const auto eps = real{1e-7};
+      auto success = true;
+      real total_forces[2] = {0, 0};
+      for (const auto& dofs : nodes) {
+        auto position = mfem::Vector(d);
+        auto slip = mfem::Vector(d);
+        auto force = mfem::Vector(d);
+        for (int j = 0; j != d; ++j) {
+          position[j] = positions[dofs[j]] + u[dofs[j]];
+          slip[j] = u[dofs[j]] - u0[dofs[j]];
+          force[j] = nodal_forces[dofs[j]] / c.moduli;
+        }
+        if (d == 2) {
+          position[0] -= 0.5;
+        }
+        const auto gap = position * normal;
+        const auto normal_force = force * normal;
+        slip.Add(-(slip * normal), normal);
+        force.Add(-normal_force, normal);
+        total_forces[0] += normal_force;
+        total_forces[1] += force[0];
+        // contact
+        success = success && (gap > -eps) && (normal_force > -eps) &&
+                  ((gap < eps) || (normal_force < eps));
+        // friction
+        const auto bound = c.friction_coefficient * normal_force;
+        success = success && (force.Norml2() < bound + eps);
+        if (const auto s = slip.Norml2(); s > eps) {
+          force.Add(bound / s, slip);
+          success = success && (force.Norml2() < 10 * eps);
+        }
+      }
+      check(isTrueOnAllProcesses(fed, success),
+            "the contact and friction laws are not satisfied");
+#ifdef MFEM_USE_MPI
+      if constexpr (parallel) {
+        MPI_Allreduce(MPI_IN_PLACE, total_forces, 2,
+                      mfem::MPITypeMap<real>::mpi_type, MPI_SUM,
+                      MPI_COMM_WORLD);
+      }
+#endif /* MFEM_USE_MPI */
+      for (int j = 0; (step.forces[0] > 0) && (j != 2); ++j) {
+        check(std::abs(total_forces[j] - step.forces[j]) < 1e-6,
+              "invalid force");
+      }
+      u0 = u;
+      p.update(ctx) | or_die;
+    }
+  }  // end of checkFriction
+
+  template <bool parallel>
+  static void execute(Context& ctx, const TestParameters& parameters) {
+    // strategies and methods. The Lagrange multipliers are not supported in
+    // parallel
+    auto methods = std::vector<std::array<std::string, 2>>{
+        {"Elimination", "FrictionForce"}};
+    if constexpr (!parallel) {
+      methods.push_back({"LagrangeMultipliers", "FrictionForce"});
+      methods.push_back({"LagrangeMultipliers", "FixedMultiplier"});
+    }
+    for (const auto& [strategy, method] : methods) {
+      // the block is pressed, sheared until it slips, and sheared in the
+      // opposite direction. The expected forces are given by a non linear
+      // Gauss-Seidel algorithm on the condensed problem
+      const auto steps_2d = std::vector<TimeStep>{
+          {.displacement = {0, -0.01}, .forces = {0.0275886, 0}},
+          {.displacement = {0.002, -0.01}, .forces = {0.0275864, -0.00135722}},
+          {.displacement = {0.02, -0.01}, .forces = {0.0275466, -0.00826398}},
+          {.displacement = {0, -0.01}, .forces = {0.0275294, 0.00531239}}};
+      checkFriction<parallel>(ctx, parameters,
+                              {.dimension = 2,
+                               .moduli = 1,
+                               .friction_coefficient = 0.3,
+                               .strategy = strategy,
+                               .method = method,
+                               .steps = steps_2d});
+      // some nodes slip and then stick again during the same time step
+      checkFriction<parallel>(ctx, parameters,
+                              {.dimension = 2,
+                               .moduli = 1,
+                               .friction_coefficient = 0.05,
+                               .strategy = strategy,
+                               .method = method,
+                               .steps = {{.displacement = {0.005, -0.01},
+                                          .forces = {0.027128, -0.0013564}},
+                                         {.displacement = {0.005, -0.02},
+                                          .forces = {0.0544408, -0.00109605}},
+                                         {.displacement = {0.005, -0.005},
+                                          .forces = {0.0135233, -0.000410395}},
+                                         {.displacement = {-0.02, -0.01},
+                                          .forces = {0.027128, 0.0013564}}}});
+      // the rigid plane turns, so the normals change at each time step
+      for (const auto mu : {real{0}, real{0.3}}) {
+        checkFriction<parallel>(
+            ctx, parameters,
+            {.dimension = 2,
+             .moduli = 1,
+             .friction_coefficient = mu,
+             .strategy = strategy,
+             .method = method,
+             .steps = {{.displacement = {0, -0.1}},
+                       {.displacement = {0, -0.1}, .angle = 0.08},
+                       {.displacement = {0, -0.1}, .angle = 0.16}}});
+      }
+      // the direction of the slip changes
+      checkFriction<parallel>(
+          ctx, parameters,
+          {.dimension = 3,
+           .moduli = 1,
+           .friction_coefficient = 0.3,
+           .strategy = strategy,
+           .method = method,
+           .steps = {{.displacement = {0, 0, -0.01}},
+                     {.displacement = {0.004, 0.002, -0.01}},
+                     {.displacement = {0.002, 0.01, -0.01}},
+                     {.displacement = {0, 0, -0.01}}}});
+      if (strategy == "Elimination") {
+        checkFriction<parallel>(ctx, parameters,
+                                {.dimension = 2,
+                                 .moduli = 1e11,
+                                 .friction_coefficient = 0.3,
+                                 .strategy = strategy,
+                                 .method = method,
+                                 .steps = steps_2d});
+      }
+    }
+  }  // end of execute
+
+}  // end of namespace mfem_mgis::unit_tests
+
+int main(int argc, char** argv) {
+  using namespace mfem_mgis::unit_tests;
+  auto ctx = mgis::Context{};
+  auto parameters = TestParameters{};
+  mfem_mgis::initialize(argc, argv);
+  parameters.mesh_file = "";  // the mesh is built by the test
+  parseCommandLineOptions(parameters, argc, argv);
+  if (parameters.parallel != 0) {
+#ifdef MFEM_USE_MPI
+    execute<true>(ctx, parameters);
+#endif /* MFEM_USE_MPI */
+  } else {
+    execute<false>(ctx, parameters);
+  }
+  mfem_mgis::finalize();
+  return EXIT_SUCCESS;
+}
