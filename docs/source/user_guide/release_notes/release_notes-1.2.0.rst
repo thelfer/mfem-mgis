@@ -44,7 +44,7 @@ Highlights
   implicit surface (see Issue 524). They are handled by an active-set
   method implemented in the ``ConstrainedNewtonSolver`` nonlinear solver
   and the Lagrange multipliers associated with the active rows are the
-  contact pressures.
+  nodal contact forces.
 
 New features
 ============
@@ -142,7 +142,7 @@ opposite face and is forbidden, while motion against the normal opens the
 crack and is free. It is handled by an active-set method implemented in
 the :cxx:`ConstrainedNewtonSolver` nonlinear solver: the rows of the
 active set are exposed to the solver as equalities and the Lagrange
-multipliers associated with the active rows are the contact pressures.
+multipliers associated with the active rows are the nodal contact forces.
 The contacted boundary shall be a true boundary whose normals point
 outward.
 

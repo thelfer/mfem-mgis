@@ -57,7 +57,7 @@ namespace mfem_mgis {
    * `FractureSurfaceConstraint`: the rows of the active set are exposed to
    * the solver as equalities `h_i n_r,i . u_i = h_i g_i(t)`, where `h_i` is
    * the boundary element scale of the node, and the multipliers on the active
-   * rows are the contact pressures.
+   * rows are the nodal contact forces.
    *
    * \warning the contact normal is frozen at its initial evaluation, which
    * corresponds to a small sliding linearization: the motion of the rigid body

@@ -290,7 +290,7 @@ estimate, until it stabilises:
   ignored.
 
 The Lagrange multipliers associated with the active rows, recovered with the
-:cxx:`getConstraintMultipliers` method, are the contact pressures.
+:cxx:`getConstraintMultipliers` method, are the nodal contact forces.
 
 .. warning::
 
@@ -401,7 +401,7 @@ the :cxx:`FractureSurfaceConstraint`: the rows of the active set are
 exposed to the solver as equalities
 :math:`h_i\,\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i = h_i\,g_i(t)`, where
 :math:`h_i` is the boundary element scale of the node, and the Lagrange
-multipliers associated with the active rows are the contact pressures.
+multipliers associated with the active rows are the nodal contact forces.
 
 .. warning::
 
