@@ -991,8 +991,9 @@ namespace mfem_mgis {
                 "the Solver is not set (use setLinearSolver).");
     // the linear solver used for the constrained resolution: the one
     // selected by the LinearSolver method parameter when present, the
-    // linear solver of the problem otherwise
-    auto& ls = this->enforcement.getLinearSolver(*(this->prec));
+    // elimination linear solver of the problem otherwise, else the linear
+    // solver of the problem
+    auto& ls = this->getCorrectionLinearSolver();
 #ifdef MFEM_USE_MPI
     if (this->is_parallel_computation) {
       const auto R = this->enforcement.multiplier_matrix.Height();
@@ -1084,6 +1085,25 @@ namespace mfem_mgis {
     }
     return hasConverged(ls);
   }  // end of computeNewtonCorrection
+
+  LinearSolver& ConstrainedNewtonSolver::getCorrectionLinearSolver()
+      const noexcept {
+    auto* const elim = this->problem_ptr->getEliminationLinearSolver();
+    // when the constraints are enforced by Lagrange multipliers, the coupled
+    // KKT system is solved with the linear solver selected by the LinearSolver
+    // method parameter when present, else the linear solver of the problem:
+    // the coupled system is indefinite, hence the elimination linear solver,
+    // which may be iterative, does not apply in this case
+    if (this->enforcement.multiplier_matrix.Height() != 0) {
+      return this->enforcement.getLinearSolver(*(this->prec));
+    }
+    // the reduced system arising from the pure elimination is solved with the
+    // linear solver selected by the LinearSolver method parameter when present,
+    // the elimination linear solver of the problem otherwise, else the linear
+    // solver of the problem
+    return this->enforcement.getLinearSolver(
+        elim != nullptr ? *elim : *(this->prec));
+  }  // end of getCorrectionLinearSolver
 
   bool ConstrainedNewtonSolver::getLagrangeMultipliers(
       Context& ctx, mfem::Vector& lambda) const noexcept {
