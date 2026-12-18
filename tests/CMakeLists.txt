@@ -1302,40 +1302,6 @@ if(MFEM_MGIS_HAVE_TFEL)
                          PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
   endif(MFEM_USE_MPI)
 
-  # NonZeroDirichletWithConstraintTest executable: checks that the
-  # constrained Newton solver preserves the values of non zero Dirichlet
-  # boundary conditions in presence of multi-point constraints, by comparing
-  # the displacement field of a plate pulled vertically on its top edge,
-  # whose bottom edge is constrained by a Lagrange multiplier constraint,
-  # with the analytical solution of the associated uniaxial stress state. In
-  # parallel computations, the per-node comparison is skipped, as the dof
-  # numbering differs from the sequential one.
-  add_test_executable(NonZeroDirichletWithConstraintTest)
-  set(NonZeroDirichletWithConstraintTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/dirichlet-plate.msh"
-      "--library"
-      "$<TARGET_FILE:BehaviourTest>"
-      "--behaviour"
-      IsotropicLinearElasticity)
-  add_test(NAME NonZeroDirichletWithConstraintTest
-           COMMAND ./NonZeroDirichletWithConstraintTest
-                   ${NonZeroDirichletWithConstraintTestParameters}
-                   "--parallel" "0" "--linearsolver" "2")
-  set_property(TEST NonZeroDirichletWithConstraintTest
-               PROPERTY DEPENDS BehaviourTest)
-  if(MFEM_USE_MPI)
-    # NonZeroDirichletWithConstraintTestP: parallel variant. The per-node
-    # comparison is skipped in parallel computations, as the dof numbering
-    # differs from the sequential one.
-    add_test(NAME NonZeroDirichletWithConstraintTestP
-             COMMAND mpirun -n 2 ./NonZeroDirichletWithConstraintTest
-                     ${NonZeroDirichletWithConstraintTestParameters} "--parallel"
-                     "1" "--linearsolver" "3")
-    set_property(TEST NonZeroDirichletWithConstraintTestP
-                 PROPERTY DEPENDS BehaviourTest)
-  endif(MFEM_USE_MPI)
-
   # EvolvingRigidBodySurfaceTest executable: mechanism test for the
   # actualisation of the contact normal of the RigidBodyUnilateralContact
   # constraint when the position and the shape of the rigid body evolve in
@@ -1414,6 +1380,122 @@ if(MFEM_MGIS_HAVE_TFEL)
                      ${RigidBodyFrictionTestParameters} "--parallel" "1"
                      "--linearsolver" "3")
     set_property(TEST RigidBodyFrictionTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
+  # CodeAsterSSNV128Test executable: reproduces the code_aster test
+  # SSNV128A, a square plate in unilateral contact with friction on a rigid
+  # foundation, and compares the horizontal displacement of five bottom edge
+  # nodes with the external reference values checked by the code_aster test.
+  # The contact is enforced by elimination and the friction is resolved by
+  # the FrictionForce method, so the test supports parallel computations;
+  # the per-node comparison is sequential-only, as in RigidBodyFrictionTest.
+  add_test_executable(CodeAsterSSNV128Test)
+  set(CodeAsterSSNV128TestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/ssnv128-plate.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME CodeAsterSSNV128Test
+           COMMAND ./CodeAsterSSNV128Test
+                   ${CodeAsterSSNV128TestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST CodeAsterSSNV128Test PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME CodeAsterSSNV128TestP
+             COMMAND mpirun -n 2 ./CodeAsterSSNV128Test
+                     ${CodeAsterSSNV128TestParameters} "--parallel" "1"
+                     "--linearsolver" "3")
+    set_property(TEST CodeAsterSSNV128TestP PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
+
+  # Cast3MContact3DjeuTest executable: reproduces the Cast3M test case
+  # Contact3Djeu, a three dimensional cube in frictionless unilateral
+  # contact with a rigid floor with an initial gap, and compares the
+  # displacement field with the analytical uniaxial compression solution of
+  # the Cast3M test case. Only sequential computations are supported, as the
+  # contact constraint is enforced by Lagrange multipliers, which are
+  # sequential-only.
+  add_test_executable(Cast3MContact3DjeuTest)
+  set(Cast3MContact3DjeuTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/contact3djeu-cube.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME Cast3MContact3DjeuTest
+           COMMAND ./Cast3MContact3DjeuTest
+                   ${Cast3MContact3DjeuTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST Cast3MContact3DjeuTest PROPERTY DEPENDS BehaviourTest)
+
+  # Cast3MCoulomb3DTest executable: reproduces the Cast3M test case
+  # Coulomb3D, a three dimensional block in unilateral contact with Coulomb
+  # friction on a rigid floor, pressed onto the floor and then sheared, and
+  # checks the contact conditions, the Coulomb law and the Cast3M reactions
+  # as the Cast3M test case does. The contact is enforced by elimination and
+  # the friction is resolved by the FrictionForce method, so the test
+  # supports parallel computations; the quantitative checks are
+  # sequential-only, as in RigidBodyFrictionTest. The three dimensional
+  # benchmark is the slowest contact benchmark of the suite: stress tier,
+  # see issue #556
+  add_test_executable(Cast3MCoulomb3DTest)
+  set(Cast3MCoulomb3DTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/coulomb3d-block.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME Cast3MCoulomb3DTest
+           COMMAND ./Cast3MCoulomb3DTest
+                   ${Cast3MCoulomb3DTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST Cast3MCoulomb3DTest PROPERTY DEPENDS BehaviourTest)
+  set_property(TEST Cast3MCoulomb3DTest PROPERTY LABELS stress)
+  if(MFEM_USE_MPI)
+    add_test(NAME Cast3MCoulomb3DTestP
+             COMMAND mpirun -n 2 ./Cast3MCoulomb3DTest
+                     ${Cast3MCoulomb3DTestParameters} "--parallel" "1"
+                     "--linearsolver" "3")
+    set_property(TEST Cast3MCoulomb3DTestP PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
+  # NonZeroDirichletWithConstraintTest executable: checks that the
+  # constrained Newton solver preserves the values of non zero Dirichlet
+  # boundary conditions in presence of multi-point constraints, by comparing
+  # the displacement field of a plate pulled vertically on its top edge,
+  # whose bottom edge is constrained by a Lagrange multiplier constraint,
+  # with the analytical solution of the associated uniaxial stress state. In
+  # parallel computations, the per-node comparison is skipped, as the dof
+  # numbering differs from the sequential one.
+  add_test_executable(NonZeroDirichletWithConstraintTest)
+  set(NonZeroDirichletWithConstraintTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/dirichlet-plate.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME NonZeroDirichletWithConstraintTest
+           COMMAND ./NonZeroDirichletWithConstraintTest
+                   ${NonZeroDirichletWithConstraintTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST NonZeroDirichletWithConstraintTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    # NonZeroDirichletWithConstraintTestP: parallel variant. The per-node
+    # comparison is skipped in parallel computations, as the dof numbering
+    # differs from the sequential one.
+    add_test(NAME NonZeroDirichletWithConstraintTestP
+             COMMAND mpirun -n 2 ./NonZeroDirichletWithConstraintTest
+                     ${NonZeroDirichletWithConstraintTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST NonZeroDirichletWithConstraintTestP
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 

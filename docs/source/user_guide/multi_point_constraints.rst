@@ -473,9 +473,9 @@ of the parameters of the model, as extracted by
                          mfem_mgis::dict{{"FrictionCoefficient", 0.7}}}}}
 
 The only valid key is currently ``Coulomb`` and its dictionary accepts
-three keys. ``FrictionCoefficient``, associated with a strictly positive
-value, is required. The optional ``Method`` key selects the friction
-resolution method among ``FrictionForce`` (the default),
+the keys below. ``FrictionCoefficient``, associated with a strictly
+positive value, is required. The optional ``Method`` key selects the
+friction resolution method among ``FrictionForce`` (the default),
 ``FixedMultiplier`` and ``Regularized``. The ``Regularization`` key,
 associated with a strictly positive value, is the regularization
 parameter of the ``Regularized`` method, for which it is required. Any
@@ -592,6 +592,85 @@ attribute is ``4`` on a flat rigid punch located at
 In parallel computations, the candidate rows are node-local, hence they
 do not tie the processes together and the stability of the active-set
 iteration is synchronized across the processes of the communicator.
+
+Comparison of the friction resolution methods
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The ``Method`` key of the ``Coulomb`` friction model selects among
+three resolution methods. They differ by the way the Coulomb law is
+resolved, by the re-stick mechanism of the slipping nodes, by the
+supported enforcement strategies and by the cost of the resolution.
+The table compares them at a glance and the notes below detail the
+advantages and the drawbacks; the theory manual describes the
+resolution of each method. In all the
+methods the stick to slip transition is decided by the Coulomb bound
+:math:`\mu \lambda_N`, the friction coefficient times the normal contact
+force, and the contacted nodes shared with a boundary element carrying
+another attribute slip, their tangential degree of freedom being
+prescribed by another constraint.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 21 30 27 22
+
+   * - Method
+     - Friction law
+     - Re-stick of the slipping nodes
+     - Relative cost
+   * - ``FrictionForce`` (default)
+     - approximate: lagged saturated traction
+     - none, ratcheting
+     - moderate, active-set iterations without extra solve
+   * - ``FixedMultiplier``
+     - approximate: prescribed saturated traction
+     - none, ratcheting
+     - moderate, as ``FrictionForce``
+   * - ``Regularized``
+     - approximate: smooth cone differentiated by Newton
+     - not applicable, no stick/slip state
+     - high, but stiff for a small regularization
+
+- ``FrictionForce``, the default, enforces the stick by the tangential
+  rows locking the tangential displacement and releases the slip with the
+  saturated friction force applied as a lagged nodal force, the active-set
+  loop iterating until the friction state stabilizes. Advantages: it is
+  supported by the Lagrange multipliers and by the elimination strategies,
+  in sequential and, for the elimination, in parallel computations; it is
+  numerically stable, the lagged force and the under-relaxed slip direction
+  preventing the chatter of the active-set iteration; it is robust, being
+  the default. Drawbacks: the friction law is approximate, the saturated
+  force being lagged across the internal solves; there is no re-stick, the
+  stick to slip transition being irreversible within a time step, so a node
+  which slipped during a transient keeps the kinetic state. The slip regime
+  matches the exact saturated-Coulomb value.
+
+- ``FixedMultiplier`` enforces the stick as for ``FrictionForce`` and, in
+  the slip regime, replaces the tangential rows by Dirichlet conditions on
+  their multipliers, fixed to the saturated traction and entered in the
+  equilibrium through the term :math:`M^T \lambda`. Advantages: stable and
+  exact at the bound, like ``FrictionForce``. Drawbacks: the Lagrange
+  multipliers strategy only, hence sequential computations; no re-stick;
+  the prescribed-multiplier row structure gives slip regime values about
+  eight percent above the ``FrictionForce`` and ``Eliminated`` ones, a
+  structural difference which is still under investigation.
+
+- ``Regularized`` resolves the friction law directly: the smooth cone of
+  the slip, regularized by the ``Regularization`` parameter, is
+  differentiated by the Newton iteration, the friction force and its
+  consistent tangent entering the residual and the jacobian. Advantages:
+  it is the most stable method, the law being smooth everywhere, including
+  at vanishing slip, so that there is no stick/slip toggle and no chatter;
+  it is efficient, there is no friction active-set loop; it is supported by
+  the Lagrange multipliers and by the elimination strategies, in sequential
+  and parallel computations. Drawbacks: it only approximates the Coulomb
+  law, the exact friction cone being recovered in the limit of a vanishing
+  regularization parameter; a small parameter makes the stick behave as a
+  stiff tangential spring, which harms the conditioning; there is no re-stick
+  in the discrete sense, the regularized spring relaxing at vanishing drive
+  instead of locking a permanent slip.
+
+As a guideline: for friction enforced by elimination, or in parallel
+computations, ``FrictionForce`` or ``Regularized``.
 
 Lagrange multipliers
 --------------------

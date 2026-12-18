@@ -1122,7 +1122,12 @@ sheared by the normal displacement imposed on the right boundary, which
 squeezes it against the foundation. The friction is selected by the
 ``FrictionModel`` parameter of the ``RigidBodyUnilateralContact``
 constraint: Coulomb model, resolution method and friction coefficient.
-The three resolution methods are checked. With the ``Regularized``
+The Coulomb friction model exposes three resolution methods, selected by the
+``Method`` key of the model dictionary: ``FrictionForce``,
+``FixedMultiplier`` and ``Regularized``. This test checks the three
+methods, and the grammar of the whole set is checked by
+``RigidBodyFrictionModelTest``. With the
+``Regularized``
 method, in the stick regime, i.e. when the shear stress at the interface
 remains below the Coulomb bound, the regularized law behaves as a stiff
 tangential spring, hence the interface slip is proportional to the
@@ -1139,7 +1144,8 @@ drive increment ratio is one in the slip regime. With the
 ``FixedMultiplier`` method, restricted to the Lagrange-multipliers
 strategy, the saturated traction is prescribed through the multiplier of
 the tangential rows: the interface slip in the stick regime is identical
-to the ``FrictionForce`` one. An analytical displacement field is not
+to the ``FrictionForce`` one. An analytical displacement field
+is not
 available: the uniform shear stress which would transmit the tangential
 drive to the foundation entails a shear traction on the free lateral
 boundaries, hence the checks are relational. The contact is checked when
@@ -1206,6 +1212,217 @@ by elimination, where the per-node comparison is skipped, as in
        --mesh fracture2d.msh --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity \
        --parallel 1 --linearsolver 3
+
+Cast3MContact3DjeuTest
+----------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/Cast3MContact3DjeuTest.cxx``.
+
+Description:
+
+This test reproduces the Cast3M test case Contact3Djeu: a three dimensional
+cube in frictionless unilateral contact with a rigid floor, with an initial
+gap. The cube is pressed onto the floor by an imposed vertical displacement
+on the top face. The solution is compared with the analytical uniform
+uniaxial compression state of the Cast3M test case, which is exact for the
+discrete problem, with the tolerance of the Cast3M test case on the maximum
+relative error (1e-4).
+
+Problem solved
+~~~~~~~~~~~~~~
+
+.. code:: text
+
+   Linear elastic behaviour, the Lamé coefficients being set from the test
+   case values (E = 1.0e3, nu = 0.3).
+
+   The cube spans [-5, 5] along x, [0, 10] along y and [0.101, 10.101] along
+   z, discretized with the uniform 7x7x7 grid of trilinear hexahedra of
+   contact3djeu-cube.msh (343 CUB8 elements), as in the Cast3M test case.
+
+   Boundary conditions:
+   - frictionless unilateral contact on the bottom face (attribute 1),
+     through the RigidBodyUnilateralContact constraint: the rigid floor outer
+     surface reads f(x, y, z, t) = 1e-3 - z, the JEU 1e-3 parameter of the
+     Cast3M contact model; the initial gap of the bottom face nodes is 0.1
+   - vertical displacement -0.101 ramped over [0, 1] on the top face
+     (attribute 2)
+   - horizontal displacement zero on the face x = -5 (attribute 3, component
+     x) and on the face y = 0 (attribute 4, component y)
+
+   Solver : ConstrainedNewton, UMFPackSolver
+
+   Element:
+   - Family H1
+   - Order 1
+
+   Time: 10 steps from t = 0 to t = 1
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./Cast3MContact3DjeuTest \
+       --mesh contact3djeu-cube.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity \
+       --parallel 0 --linearsolver 2
+
+The options are the same as for ``ConstrainedSlidingTest``.
+
+Cast3MCoulomb3DTest
+-------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/Cast3MCoulomb3DTest.cxx``.
+
+Description:
+
+This test reproduces the Cast3M test case Coulomb3D: a three dimensional
+block in unilateral contact with Coulomb friction on a rigid floor, pressed
+onto the floor and then sheared into partial sliding. The contact is checked
+to be not transverse, the Coulomb bound to be satisfied, the deformed bottom
+face not to transverse the floor and sliding to actually occur, as in the
+Cast3M test case. The contact is enforced by elimination and the friction
+is resolved by the ``FrictionForce`` method: the total reactions match the
+Cast3M reference within one percent and there is no penetration.
+
+Problem solved
+~~~~~~~~~~~~~~
+
+.. code:: text
+
+   Linear elastic behaviour, the Lamé coefficients being set from the test
+   case values (E = 1.0e1, nu = 0.32).
+
+   The block occupies [-5, 5] x [0, 10] x [0.1, 8.1], discretized with the
+   uniform 17x17x17 grid of trilinear hexahedra of coulomb3d-block.msh
+   (4913 CUB8 elements), as in the Cast3M test case.
+
+   Boundary conditions:
+   - unilateral contact with Coulomb friction (mu = 0.2) on the bottom face
+     (attribute 1), through the RigidBodyUnilateralContact constraint: the
+     rigid floor outer surface is the plane z = 0, the initial gap is 0.1
+   - the three components of the displacement are prescribed on the top face
+     (attribute 2): the vertical displacement is ramped to -0.5 over [0, 1]
+     and held (press phase), then the horizontal displacement is ramped to
+     +0.6 over [1, 2] (shear phase)
+
+   Solver : ConstrainedNewton, UMFPackSolver
+
+   Element:
+   - Family H1
+   - Order 1
+
+   Time: 32 steps over [0, 2]
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./Cast3MCoulomb3DTest \
+       --mesh coulomb3d-block.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity \
+       --parallel 0 --linearsolver 2
+
+The options are the same as for ``ConstrainedSlidingTest``.
+
+CodeAsterSSNV128Test
+--------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/CodeAsterSSNV128Test.cxx``.
+
+Description:
+
+This test reproduces the code_aster test SSNV128A: a square plate in
+unilateral contact with friction on a rigid foundation, subjected to a
+pressure on the top edge and on the left edge. The reference values are the
+external reference displacements of the five bottom edge nodes checked by the
+code_aster test, with its 5% tolerance. The contact is enforced by
+elimination and the friction is resolved by the ``FrictionForce`` method,
+which stays within 2.4% of the external reference values for any number of
+time steps from 1 to 40.
+
+Problem solved
+~~~~~~~~~~~~~~
+
+.. code:: text
+
+   Linear elastic behaviour of steel under plane strain (E = 1.3e11, nu = 0.2).
+
+   The plate occupies [0, 0.04]^2, discretized with the uniform 32x10 grid of
+   bilinear quadrangles of ssnv128-plate.msh, as in the code_aster test.
+
+   Boundary conditions:
+   - unilateral contact with Coulomb friction (mu = 1) on the bottom edge
+     (attribute 1), through the RigidBodyUnilateralContact constraint: the
+     rigid foundation outer surface is f(x, y, t) = -y; the last bottom
+     segment carries the attribute 5 so that the corner node (0.04, 0) is
+     excluded from the contact rows
+   - pressure 5.0e7 on the top edge (attribute 3) and 1.5e8 on the left edge
+     (attribute 2), ramped over [0, 1]
+   - normal displacement zero on the right edge (attribute 4)
+   - the corner node is blocked vertically by an
+     ImposedDirichletBoundaryConditionAtClosestNode
+
+   Solver : ConstrainedNewton, UMFPackSolver
+
+   Element:
+   - Family H1
+   - Order 1
+
+   Time: 10 steps from t = 0 to t = 1
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./CodeAsterSSNV128Test \
+       --mesh ssnv128-plate.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity \
+       --parallel 0 --linearsolver 2
+
+The options are the same as for ``ConstrainedSlidingTest``.
+
+RigidBodyFrictionModelTest
+--------------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/RigidBodyFrictionModelTest.cxx``.
+
+Description:
+
+This test checks the grammar of the ``FrictionModel`` parameter of the
+``RigidBodyUnilateralContact`` constraint: the value is a dictionary with a
+single key, the name of the friction model (``Coulomb``), associated with a
+dictionary of the parameters of the model. It checks the acceptance and the
+rejection of the ``Method`` key (selecting the friction resolution method
+among ``FrictionForce``, ``FixedMultiplier`` and ``Regularized``), of the
+``FrictionCoefficient`` and ``Regularization`` keys and of their mutual
+constraints (for example ``Regularization`` is required by the
+``Regularized`` method only).
+The resolution tests are in ``RigidBodyFrictionTest`` and in the benchmark
+tests above.
+
+Problem solved
+~~~~~~~~~~~~~~
+
+.. code:: text
+
+   Parameter grammar: no physical problem is solved except for the behavioral
+   checks of the selected resolution method, which reuse the
+   RigidBodyFrictionTest setup.
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./RigidBodyFrictionModelTest
 
 HybridConstraintStrategyTest
 ----------------------------
