@@ -192,6 +192,61 @@ to build a constraint that is not attached to a problem. New constraints can
 be registered in the factory with its ``add`` method, which takes the name
 of the constraint and a generator.
 
+Uniform normal displacement
+---------------------------
+
+The :cxx:`UniformNormalDisplacementConstraint` class states that all the
+normal displacements on the constrained boundaries are equal, the common
+value being unknown and resulting from the solution of the problem:
+
+.. math::
+
+   \vec{n}_i\,\cdot\,\mathbb{u}_i = c \quad \forall i \in \Gamma,
+
+where :math:`\Gamma` is the set of the constrained nodes and :math:`c` an
+unknown scalar. This constraint is the counterpart of
+:cxx:`ImposedNormalDisplacementConstraint`, where the normal displacement
+is imposed through a known right-hand side.
+
+It is represented by the differences with respect to a reference node:
+
+.. math::
+
+   \vec{n}_i\,\cdot\,\mathbb{u}_i -
+   \vec{n}_{\mathrm{ref}}\,\cdot\,\mathbb{u}_{\mathrm{ref}} = 0
+   \quad \forall i \neq \mathrm{ref},
+
+which fits the constraint representation :math:`\mathbb{C}\,\mathbb{u} =
+\mathbb{d}` with :math:`\mathbb{d} = 0`. The common value is recovered a
+posteriori as :math:`c = \vec{n}_{\mathrm{ref}}\,\cdot\,\mathbb{u}_{\mathrm{ref}}`,
+with the :cxx:`getUniformNormalDisplacement` method of the constraint.
+The rows of each constrained node form a block of constraints. All the
+blocks share the degrees of freedom of the reference node. Note that the
+common mode remains in the trial space: the constraint removes the
+differences between the normal displacements, but not their common value,
+which is determined by the loads and by the remaining boundary conditions. If nothing determines
+the common value, the reduced system is singular, like a Neumann problem
+with a non-balanced load.
+
+.. note::
+
+   In parallel computations, the constrained nodes belong to several
+   processes, and each process has its own reference node. The constraint
+   therefore provides a coarse row through which the
+   :cxx:`ConstrainedNewtonSolver` nonlinear solver ties together the values
+   taken by the normal displacement at the reference nodes of the different
+   processes.
+
+The following snippet imposes a uniform normal displacement on the boundary
+whose attribute is ``4``:
+
+.. code-block:: c++
+
+   problem.addConstraint(ctx, "UniformNormalDisplacement",
+                         mfem_mgis::Parameters{
+                             {"Boundaries", mfem_mgis::list{4}}}) |
+       or_die;
+
 Lagrange multipliers
 --------------------
 
@@ -233,7 +288,8 @@ Limitations
 - Distinct constraints must not share degrees of freedom. This is checked
   when a constraint is added to a problem, and by the
   :cxx:`ConstrainedNewtonSolver` nonlinear solver, which also requires that
-  the blocks of constraints do not share degrees of freedom.
+  each block of constraints has enough degrees of freedom which are not
+  shared with the other blocks, i.e. one per row.
 - The constrained degrees of freedom must not be handled by Dirichlet
   boundary conditions.
 - Multi-point constraints are enforced only by the

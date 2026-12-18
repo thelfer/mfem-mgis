@@ -70,6 +70,27 @@ namespace mfem_mgis {
     }
   }  // end of checkBoundaryAttributes
 
+  template <bool parallel>
+  static void checkVectorDimension(const FiniteElementDiscretization& fed) {
+    // the normal displacement constraints rely on buildNormalConstraints,
+    // which computes the normals with mfem::CalcOrtho; the latter requires
+    // the number of components of the unknowns, i.e. the vector dimension of
+    // the finite element space, to be equal to the spatial dimension of the
+    // mesh
+    const auto vdim = fed.getFiniteElementSpace<parallel>().GetVDim();
+    const auto dimension = fed.getMesh<parallel>().Dimension();
+    if (vdim != dimension) {
+      raise(
+          "ImposedNormalDisplacementConstraint::"
+          "ImposedNormalDisplacementConstraint: the vector dimension "
+          "of the finite element space (" +
+          std::to_string(vdim) +
+          ") must be equal to the spatial "
+          "dimension of the mesh (" +
+          std::to_string(dimension) + ")");
+    }
+  }  // end of checkVectorDimension
+
   static std::unique_ptr<mfem::SparseMatrix> buildNormalConstraintsDispatch(
       attributes::MayThrow may_throw,
       const FiniteElementDiscretization& fed,
@@ -84,6 +105,7 @@ namespace mfem_mgis {
     if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
       checkBoundaryAttributes<true>(may_throw, fed, atts);
+      checkVectorDimension<true>(fed);
       return buildNormalConstraints<true>(fed.getFiniteElementSpace<true>(),
                                           atts, row_starts);
 #else  /* MFEM_USE_MPI */
@@ -94,6 +116,7 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
     }
     checkBoundaryAttributes<false>(may_throw, fed, atts);
+    checkVectorDimension<false>(fed);
     return buildNormalConstraints<false>(fed.getFiniteElementSpace<false>(),
                                          atts, row_starts);
   }  // end of buildNormalConstraintsDispatch

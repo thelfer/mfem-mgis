@@ -152,10 +152,46 @@ namespace mfem_mgis {
     // splitting the constraints into independent blocks
     this->blocks.clear();
     this->eliminators.clear();
-    // each degree of freedom must belong to a single block, as required by
-    // the elimination strategy, see the documentation of
-    // mfem::EliminationProjection
-    std::map<size_type, size_type> block_of_dof;
+    // number of blocks in which the degrees of freedom are involved. A slaved
+    // degree of freedom must belong to a single block
+    std::map<size_type, size_type> number_of_blocks;
+    for (const auto& c : constraints) {
+      const auto& B = c->getConstraintMatrix();
+      const auto& row_starts = c->getRowStarts();
+      if (B.Height() == 0) {
+        // the process may still be tied to the other ones by the coarse row
+        if (const auto* const row = c->getCoarseRow(); row != nullptr) {
+          for (int j = 0; j != row->RowSize(0); ++j) {
+            const auto col = row->GetRowColumns(0)[j];
+            if (essential_dofs.find(col) != essential_dofs.end()) {
+              return error(
+                  "ConstrainedNewtonSolver::buildConstraintData: "
+                  "constrained degrees of freedom cannot be handled by "
+                  "Dirichlet boundary conditions");
+            }
+            ++(number_of_blocks[col]);
+          }
+        }
+        continue;
+      }
+      if (row_starts.Size() < 2 || row_starts[0] != 0 ||
+          row_starts[row_starts.Size() - 1] != B.Height()) {
+        return error(
+            "ConstrainedNewtonSolver::buildConstraintData: invalid "
+            "row starts");
+      }
+      for (int k = 0; k + 1 != row_starts.Size(); ++k) {
+        std::set<size_type> columns;
+        for (int r = row_starts[k]; r < row_starts[k + 1]; ++r) {
+          for (int j = 0; j != B.RowSize(r); ++j) {
+            columns.insert(B.GetRowColumns(r)[j]);
+          }
+        }
+        for (const auto col : columns) {
+          ++(number_of_blocks[col]);
+        }
+      }
+    }
     auto row_offset = 0;
     for (const auto& c : constraints) {
       const auto& B = c->getConstraintMatrix();
@@ -164,12 +200,6 @@ namespace mfem_mgis {
         continue;
       }
       const auto& row_starts = c->getRowStarts();
-      if (row_starts.Size() < 2 || row_starts[0] != 0 ||
-          row_starts[row_starts.Size() - 1] != B.Height()) {
-        return error(
-            "ConstrainedNewtonSolver::buildConstraintData: invalid "
-            "row starts");
-      }
       for (int k = 0; k + 1 != row_starts.Size(); ++k) {
         const int first_row = row_starts[k];
         const int last_row = row_starts[k + 1];
@@ -185,28 +215,20 @@ namespace mfem_mgis {
             columns.insert(B.GetRowColumns(r)[j]);
           }
         }
-        // slaved degrees of freedom
+        // slaved degrees of freedom, selected among the degrees of freedom
+        // which belong to no other block
         auto block_dofs = mfem::Array<int>{};
         for (const auto col : columns) {
-          block_dofs.Append(col);
+          if (number_of_blocks[col] == 1) {
+            block_dofs.Append(col);
+          }
         }
         auto secondary = selectSecondaryDegreesOfFreedom(B, rows, block_dofs);
         if (secondary.Size() != rows.Size()) {
           return error(
               "ConstrainedNewtonSolver::buildConstraintData: the "
-              "constraints of a block are not independent");
-        }
-        // checking that the degrees of freedom of the block belong to no
-        // other block
-        for (const auto col : columns) {
-          const auto ob = block_of_dof.find(col);
-          if (ob != block_of_dof.end()) {
-            return error(
-                "ConstrainedNewtonSolver::buildConstraintData: "
-                "blocks of constraints must not share degrees of "
-                "freedom");
-          }
-          block_of_dof[col] = blocks.size();
+              "constraints of a block are not independent, or share their "
+              "degrees of freedom with another block");
         }
         // checking that constrained degrees of freedom are not handled by
         // Dirichlet boundary conditions
@@ -323,6 +345,133 @@ namespace mfem_mgis {
     return true;
   }  // end of buildConstraintData
 
+#ifdef MFEM_USE_MPI
+  bool ConstrainedNewtonSolver::buildProlongation() const noexcept {
+    const auto N = this->Height();
+    const auto rank = getMPIRank(this->comm);
+    const auto size = getMPISize(this->comm);
+    const auto fed = this->problem_ptr->getFiniteElementDiscretization();
+    const auto& fespace = fed.getFiniteElementSpace<true>();
+    const auto offset = fespace.GetMyTDofOffset();
+    // expressions of the degrees of freedom slaved by the coarse couplings
+    auto slaved = std::map<int, std::map<HYPRE_BigInt, real>>{};
+    // degrees of freedom involved in the coarse couplings
+    auto coupled = std::set<int>{};
+    auto success = true;
+    this->coarse_couplings.clear();
+    for (const auto& constraint : this->problem_ptr->getConstraints()) {
+      const auto* const row = constraint->getCoarseRow();
+      if (row == nullptr) {
+        continue;
+      }
+      // the quantity `b u` must take the same value on all the processes. The
+      // reference process is the first one which has constrained degrees of
+      // freedom. Once the local constraints are eliminated, `b u` is equal to
+      // `a u`, where `a` only involves primary degrees of freedom
+      const auto is_concerned = row->RowSize(0) != 0;
+      const auto candidate = is_concerned ? rank : size;
+      auto root = int{};
+      MPI_Allreduce(&candidate, &root, 1, MPI_INT, MPI_MIN, this->comm);
+      if (root == size) {
+        continue;
+      }
+      auto b = mfem::Vector(N);
+      auto a = mfem::Vector(N);
+      b = 0.;
+      for (int j = 0; j != row->RowSize(0); ++j) {
+        b[row->GetRowColumns(0)[j]] = row->GetRowEntries(0)[j];
+      }
+      this->projector->MultTranspose(b, a);
+      for (int i = 0; i != N; ++i) {
+        if ((a[i] != 0.) && (!coupled.insert(i).second)) {
+          success = false;
+        }
+      }
+      // expression of `b u` on the reference process
+      auto dofs = std::vector<HYPRE_BigInt>{};
+      auto values = std::vector<real>{};
+      if (rank == root) {
+        for (int i = 0; i != N; ++i) {
+          if (a[i] != 0.) {
+            dofs.push_back(offset + i);
+            values.push_back(a[i]);
+          }
+        }
+      }
+      auto n = static_cast<int>(dofs.size());
+      MPI_Bcast(&n, 1, MPI_INT, root, this->comm);
+      dofs.resize(n);
+      values.resize(n);
+      MPI_Bcast(dofs.data(), n, HYPRE_MPI_BIG_INT, root, this->comm);
+      MPI_Bcast(values.data(), n, mfem::MPITypeMap<real>::mpi_type, root,
+                this->comm);
+      auto coupling = CoarseCoupling{.row = row, .root = root};
+      if ((is_concerned) && (rank != root)) {
+        // slaving the degree of freedom associated with the largest entry
+        int s = 0;
+        for (int i = 1; i != N; ++i) {
+          if (std::abs(a[i]) > std::abs(a[s])) {
+            s = i;
+          }
+        }
+        auto& expression = slaved[s];
+        for (int i = 0; i != N; ++i) {
+          if ((i != s) && (a[i] != 0.)) {
+            expression[offset + i] -= a[i] / a[s];
+          }
+        }
+        for (int i = 0; i != n; ++i) {
+          expression[dofs[i]] += values[i] / a[s];
+        }
+        coupling.slaved_dof = s;
+        coupling.slaved_entry = a[s];
+      }
+      this->coarse_couplings.push_back(coupling);
+    }
+    if (!isTrueOnAllProcesses(this->comm, success)) {
+      const auto msg =
+          "ConstrainedNewtonSolver::buildProlongation: the constraints which "
+          "tie several processes must not share degrees of freedom";
+      if (this->ctx_ptr != nullptr) {
+        std::ignore = this->ctx_ptr->registerErrorMessage(msg);
+      }
+      return false;
+    }
+    // `P` is the local elimination, in which the degrees of freedom slaved by
+    // the coarse couplings are replaced by their expressions
+    const auto P_local =
+        std::unique_ptr<mfem::SparseMatrix>{this->projector->AssembleExact()};
+    auto row_offsets = std::vector<int>{0};
+    auto columns = std::vector<HYPRE_BigInt>{};
+    auto entries = std::vector<real>{};
+    for (int i = 0; i != N; ++i) {
+      auto row = std::map<HYPRE_BigInt, real>{};
+      for (int j = 0; j != P_local->RowSize(i); ++j) {
+        const auto column = P_local->GetRowColumns(i)[j];
+        const auto v = P_local->GetRowEntries(i)[j];
+        const auto p = slaved.find(column);
+        if (p == slaved.end()) {
+          row[offset + column] += v;
+        } else {
+          for (const auto& [dof, w] : p->second) {
+            row[dof] += v * w;
+          }
+        }
+      }
+      for (const auto& [dof, v] : row) {
+        columns.push_back(dof);
+        entries.push_back(v);
+      }
+      row_offsets.push_back(static_cast<int>(columns.size()));
+    }
+    this->prolongation = std::make_unique<mfem::HypreParMatrix>(
+        this->comm, N, fespace.GlobalTrueVSize(), fespace.GlobalTrueVSize(),
+        row_offsets.data(), columns.data(), entries.data(),
+        fespace.GetTrueDofOffsets(), fespace.GetTrueDofOffsets());
+    return true;
+  }  // end of buildProlongation
+#endif /* MFEM_USE_MPI */
+
   void ConstrainedNewtonSolver::computeParticularSolution() const noexcept {
     // computing the particular solution `g` of `C g = d`, block per block:
     // `g_s = B_s^{-1} d`
@@ -347,12 +496,14 @@ namespace mfem_mgis {
 
   void ConstrainedNewtonSolver::project(mfem::Vector& u) const noexcept {
     if (this->is_parallel_computation) {
+#ifdef MFEM_USE_MPI
       // u <- g + P (u - g)
       this->work_correction = u;
       this->work_correction -= this->particular_solution;
-      this->projector->Mult(this->work_correction, this->work_primary);
+      this->prolongation->Mult(this->work_correction, this->work_primary);
       u = this->particular_solution;
       u += this->work_primary;
+#endif /* MFEM_USE_MPI */
     } else {
       // u <- g + T (u - g)_p
       for (int i = 0; i != this->work_primary.Size(); ++i) {
@@ -378,6 +529,9 @@ namespace mfem_mgis {
         // the status of the building phase must be the same on all the
         // processes, else the Newton iterations would not be synchronized
         built = isTrueOnAllProcesses(this->comm, built);
+        if (built) {
+          built = this->buildProlongation();
+        }
       }
 #endif /* MFEM_USE_MPI */
       // this flag must be the same on all the processes
@@ -429,6 +583,30 @@ namespace mfem_mgis {
     // residual associated with the slaved degrees of freedom of the block
     auto residual = mfem::Vector(this->Height());
     this->oper->Mult(this->last_solution, residual);
+#ifdef MFEM_USE_MPI
+    if (!this->coarse_couplings.empty()) {
+      // removing the forces associated with the coarse couplings, so that the
+      // residual only contains the forces of the local constraints
+      auto reduced = mfem::Vector(this->Height());
+      this->projector->MultTranspose(residual, reduced);
+      for (const auto& coupling : this->coarse_couplings) {
+        auto mu = real{};
+        if (coupling.slaved_dof != -1) {
+          mu = -reduced[coupling.slaved_dof] / coupling.slaved_entry;
+        }
+        auto sum = real{};
+        MPI_Allreduce(&mu, &sum, 1, mfem::MPITypeMap<real>::mpi_type, MPI_SUM,
+                      this->comm);
+        if (getMPIRank(this->comm) == coupling.root) {
+          mu = -sum;
+        }
+        for (int j = 0; j != coupling.row->RowSize(0); ++j) {
+          residual[coupling.row->GetRowColumns(0)[j]] +=
+              mu * coupling.row->GetRowEntries(0)[j];
+        }
+      }
+    }
+#endif /* MFEM_USE_MPI */
     for (std::size_t k = 0; k != this->blocks.size(); ++k) {
       const auto& block = this->blocks[k];
       const auto n_rows_k = block.last_row - block.first_row;
@@ -449,10 +627,12 @@ namespace mfem_mgis {
                                                 const mfem::Vector& u) const {
     NonLinearSolverBase::computeResidual(r, u);
     if (this->is_parallel_computation) {
+#ifdef MFEM_USE_MPI
       // projecting the residual onto the null space of the constraints:
       // r <- P^T r
-      this->projector->MultTranspose(r, this->work_primary);
+      this->prolongation->MultTranspose(r, this->work_primary);
       r = this->work_primary;
+#endif /* MFEM_USE_MPI */
     } else {
       // projecting the residual onto the null space of the constraints:
       // r <- T^T r. The entries associated with the slaved degrees of
@@ -476,19 +656,13 @@ namespace mfem_mgis {
                   "ConstrainedNewtonSolver::getJacobian: the jacobian of the "
                   "problem must be a hypre parallel matrix");
       // reduced_jacobian <- P^T J P
-      auto* P_sparse = this->projector->AssembleExact();
-      mfem::HypreParMatrix P_hypre(Jh->GetComm(), Jh->GetGlobalNumRows(),
-                                   Jh->GetRowStarts(), P_sparse);
-      P_hypre.CopyRowStarts();
-      P_hypre.CopyColStarts();
-      auto* Jred = mfem::RAP(Jh, &P_hypre);
+      auto* Jred = mfem::RAP(Jh, this->prolongation.get());
       // the rows associated with the slaved degrees of freedom are zero rows,
       // replaced by identity rows so that the system remains square and
       // nonsingular
       Jred->EliminateZeroRows();
       Jred->CopyRowStarts();
       Jred->CopyColStarts();
-      delete P_sparse;
       this->reduced_jacobian_parallel.reset(Jred);
       return *this->reduced_jacobian_parallel;
     }
@@ -522,8 +696,10 @@ namespace mfem_mgis {
     if (this->is_parallel_computation) {
       reduced_solver.SetOperator(this->getJacobian(u));
       reduced_solver.Mult(r, this->work_correction);
+#ifdef MFEM_USE_MPI
       // lifting the correction back to the full space: c = P c_c
-      this->projector->Mult(this->work_correction, c);
+      this->prolongation->Mult(this->work_correction, c);
+#endif /* MFEM_USE_MPI */
     } else {
       // extracting the primary part of the residual
       for (int i = 0; i != this->work_primary.Size(); ++i) {

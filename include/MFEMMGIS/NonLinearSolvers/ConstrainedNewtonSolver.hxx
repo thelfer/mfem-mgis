@@ -56,16 +56,18 @@ namespace mfem_mgis {
    * iteration.
    *
    * In parallel computations, the same strategy is applied using the
-   * processor-local projection operator `P` associated with the elimination:
-   * the residual is projected onto the null space of the constraints,
+   * projection operator `P` associated with the elimination: the residual is projected onto the null space of the constraints,
    * `r_c = P^T r`, and the jacobian is reduced, `J_c = P^T J P`, the zero
    * rows introduced by the slaved degrees of freedom being replaced by
    * identity rows. The correction is finally lifted back to the full space,
    * `c = P c_c`. Each block of constraints must be processor-local, i.e. the
    * degrees of freedom involved in a block must be owned by the same process,
-   * and blocks must not share degrees of freedom. This is ensured by
-   * `ImposedNormalDisplacementConstraint`, where blocks are grouped per
-   * boundary node.
+   * and a slaved degree of freedom must not be involved in another block. This
+   * is ensured by `ImposedNormalDisplacementConstraint`, where blocks are
+   * grouped per boundary node. The constraints which tie degrees of freedom of several
+   * processes provide a row defining a quantity which must be the same on all
+   * the processes, see `AbstractConstraint::getCoarseRow`: a degree of freedom
+   * is also slaved on each of these processes, except one.
    *
    * \warning the right-hand side `d` of the constraints may depend on the
    * time at the end of the time step, through the `updateConstraintValue`
@@ -192,6 +194,33 @@ namespace mfem_mgis {
     NonLinearEvolutionProblemImplementationBase* const problem_ptr;
     //! \brief boolean stating if the computations are parallel
     const bool is_parallel_computation;
+#ifdef MFEM_USE_MPI
+    /*!
+     * \brief a constraint which ties degrees of freedom of several processes
+     *
+     * The quantity `b u`, where `b` is the local row returned by
+     * `AbstractConstraint::getCoarseRow`, must take the same value on all the
+     * processes which have constrained degrees of freedom. On each of these
+     * processes, except the reference one, a degree of freedom is slaved.
+     */
+    struct CoarseCoupling {
+      //! \brief local row defining the quantity `b u`
+      const mfem::SparseMatrix* row;
+      //! \brief reference process
+      int root;
+      //! \brief slaved degree of freedom, -1 if there is none on this process
+      int slaved_dof = -1;
+      //! \brief entry of the slaved degree of freedom
+      real slaved_entry = 0;
+    };  // end of struct CoarseCoupling
+    /*!
+     * \brief build the matrix `P` used in parallel computations, such that
+     * `u = g + P u_p` satisfies the constraints, including the coarse couplings
+     * \return true on success, false otherwise
+     * \note this method must be called by all the processes
+     */
+    [[nodiscard]] bool buildProlongation() const noexcept;
+#endif /* MFEM_USE_MPI */
     //! \brief boolean stating if the constraint data has been built
     mutable bool constraint_data_is_built = false;
     //! \brief number of constraints when the constraint data has been built
@@ -200,7 +229,14 @@ namespace mfem_mgis {
     mutable std::vector<std::unique_ptr<mfem::Eliminator>> eliminators;
     //! \brief blocks of constraints
     mutable std::vector<ConstraintBlock> blocks;
-    //! \brief projection operator associated with the elimination
+#ifdef MFEM_USE_MPI
+    //! \brief constraints which tie degrees of freedom of several processes
+    mutable std::vector<CoarseCoupling> coarse_couplings;
+    //! \brief elimination of all the constraints, parallel computations
+    mutable std::unique_ptr<mfem::HypreParMatrix> prolongation;
+#endif /* MFEM_USE_MPI */
+    //! \brief projection operator associated with the elimination of the
+    //! constraints of the current process
     mutable std::unique_ptr<mfem::EliminationProjection> projector;
     //! \brief particular solution of `C g = d`
     mutable mfem::Vector particular_solution;
