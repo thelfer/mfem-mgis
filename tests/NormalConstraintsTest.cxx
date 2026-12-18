@@ -129,6 +129,7 @@ namespace mfem_mgis::unit_tests {
           or_die;
     }
     setLinearSolver(may_abort, ctx, p, parameters);
+    setEliminationLinearSolver(may_abort, ctx, p, parameters);
     p.setSolverParameters(ctx, {{"VerbosityLevel", 0},
                                 {"RelativeTolerance", 1e-10},
                                 {"AbsoluteTolerance", 0.},

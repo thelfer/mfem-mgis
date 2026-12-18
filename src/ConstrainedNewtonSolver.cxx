@@ -692,14 +692,7 @@ namespace mfem_mgis {
                 "the Operator is not set (use SetOperator).");
     MFEM_ASSERT(this->prec != nullptr,
                 "the Solver is not set (use setLinearSolver).");
-    // the reduced system is solved with the linear solver provided for the
-    // elimination of the constraints when it is set, else with the main
-    // linear solver: reusing the main linear solver is sound when it is a
-    // direct solver, see the validation performed by the problem setup
-    mfem::Solver* const elim_solver =
-        this->problem_ptr->getEliminationLinearSolver();
-    mfem::Solver& reduced_solver =
-        (elim_solver != nullptr) ? *elim_solver : *this->prec;
+    auto& reduced_solver = this->getCorrectionLinearSolver();
     if (this->is_parallel_computation) {
       reduced_solver.SetOperator(this->getJacobian(u));
       reduced_solver.Mult(r, this->work_correction);
@@ -723,6 +716,14 @@ namespace mfem_mgis {
     }
     return hasConverged(reduced_solver);
   }  // end of computeNewtonCorrection
+
+  LinearSolver& ConstrainedNewtonSolver::getCorrectionLinearSolver()
+      const noexcept {
+    // reusing the main linear solver is sound when it is a direct solver, see
+    // the validation performed by the problem setup
+    auto* const s = this->problem_ptr->getEliminationLinearSolver();
+    return (s != nullptr) ? *s : *(this->prec);
+  }  // end of getCorrectionLinearSolver
 
   ConstrainedNewtonSolver::~ConstrainedNewtonSolver() = default;
 

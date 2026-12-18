@@ -109,6 +109,8 @@ static std::optional<RunOutput> run(
   // systems arising at each Newton iteration are solved exactly
   mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
                                          parameters);
+  mfem_mgis::unit_tests::setEliminationLinearSolver(mfem_mgis::may_abort, ctx,
+                                                    problem, parameters);
   problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
                                     {"RelativeTolerance", 1e-10},
                                     {"AbsoluteTolerance", 1e-14},

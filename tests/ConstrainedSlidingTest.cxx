@@ -115,6 +115,25 @@ int main(int argc, char** argv) {
           << ctx.getErrorMessage() << "\n";
       return EXIT_FAILURE;
     }
+    // the reported linear iterations are those of the elimination linear solver
+    for (const auto& i : r.iterations_information) {
+      const auto& iteration =
+          mfem_mgis::get<mfem_mgis::Parameters>(mfem_mgis::throwing, i);
+      if (!mfem_mgis::contains(iteration, "LinearSolver")) {
+        mfem_mgis::getErrorStream()
+            << "the iterations of the elimination linear solver are missing\n";
+        return EXIT_FAILURE;
+      }
+      const auto& ls = mfem_mgis::get<mfem_mgis::Parameters>(
+          mfem_mgis::throwing, iteration, "LinearSolver");
+      if (mfem_mgis::get<int>(mfem_mgis::throwing, ls, "NumberOfIterations") <=
+          0) {
+        mfem_mgis::getErrorStream()
+            << "invalid number of iterations of the elimination linear "
+            << "solver\n";
+        return EXIT_FAILURE;
+      }
+    }
     // comparing the solution with the reference values obtained with MFEM
     // Example 28. In parallel computations, the dof numbering differs from
     // the sequential one, hence the comparison is skipped and the test only
@@ -232,12 +251,21 @@ int main(int argc, char** argv) {
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}}}) |
         or_die;
-    problem2.setLinearSolver(ctx, "CGSolver",
-                             {{"VerbosityLevel", 0},
-                              {"AbsoluteTolerance", 1e-12},
-                              {"RelativeTolerance", 1e-12},
-                              {"MaximumNumberOfIterations", 5000}}) |
-        or_die;
+    // the iterative solvers of hypre must also be detected
+    if (parameters.parallel != 0) {
+      problem2.setLinearSolver(ctx, "HyprePCG",
+                               {{"VerbosityLevel", 0},
+                                {"Tolerance", 1e-12},
+                                {"MaximumNumberOfIterations", 5000}}) |
+          or_die;
+    } else {
+      problem2.setLinearSolver(ctx, "CGSolver",
+                               {{"VerbosityLevel", 0},
+                                {"AbsoluteTolerance", 1e-12},
+                                {"RelativeTolerance", 1e-12},
+                                {"MaximumNumberOfIterations", 5000}}) |
+          or_die;
+    }
     if (problem2.solve(ctx, 0, 1)) {
       mfem_mgis::getErrorStream()
           << "the resolution should have failed: the elimination linear solver "
