@@ -192,6 +192,16 @@ namespace mfem_mgis {
     return this->pimpl->setLinearSolver(ctx, n, params);
   }  // end of setLinearSolver
 
+  bool NonLinearEvolutionProblem::setEliminationLinearSolver(
+      Context& ctx, LinearSolverHandler s) noexcept {
+    return this->pimpl->setEliminationLinearSolver(ctx, std::move(s));
+  }  // end of setEliminationLinearSolver
+
+  bool NonLinearEvolutionProblem::setEliminationLinearSolver(
+      Context& ctx, std::string_view n, const Parameters& params) noexcept {
+    return this->pimpl->setEliminationLinearSolver(ctx, n, params);
+  }  // end of setEliminationLinearSolver
+
   void NonLinearEvolutionProblem::setPredictionPolicy(
       const PredictionPolicy& p) noexcept {
     this->pimpl->setPredictionPolicy(p);
