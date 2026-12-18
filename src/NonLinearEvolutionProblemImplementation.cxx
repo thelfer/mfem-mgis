@@ -439,6 +439,29 @@ namespace mfem_mgis {
     return true;
   }  // end of setLinearSolver
 
+  bool
+  NonLinearEvolutionProblemImplementation<true>::setEliminationLinearSolver(
+      Context& ctx, LinearSolverHandler s) noexcept {
+    if (isInvalid(s)) {
+      return ctx.registerErrorMessage("invalid linear solver");
+    }
+    this->updateEliminationLinearSolver(ctx, std::move(s));
+    return true;
+  }  // end of setEliminationLinearSolver
+
+  bool
+  NonLinearEvolutionProblemImplementation<true>::setEliminationLinearSolver(
+      Context& ctx, std::string_view n, const Parameters& p) noexcept {
+    const auto& f = LinearSolverFactory<true>::getFactory();
+    auto& fespace = this->getFiniteElementSpace();
+    auto s = f.generate(ctx, n, fespace, p);
+    if (isInvalid(s)) {
+      return false;
+    }
+    this->updateEliminationLinearSolver(ctx, std::move(s));
+    return true;
+  }  // end of setEliminationLinearSolver
+
   bool NonLinearEvolutionProblemImplementation<true>::addPostProcessing(
       Context& ctx,
       const std::function<void(const real, const real)>& p) noexcept {
@@ -734,6 +757,29 @@ namespace mfem_mgis {
     this->updateLinearSolver(ctx, std::move(s));
     return true;
   }  // end of setLinearSolver
+
+  bool
+  NonLinearEvolutionProblemImplementation<false>::setEliminationLinearSolver(
+      Context& ctx, LinearSolverHandler s) noexcept {
+    if (isInvalid(s)) {
+      return ctx.registerErrorMessage("invalid linear solver");
+    }
+    this->updateEliminationLinearSolver(ctx, std::move(s));
+    return true;
+  }  // end of setEliminationLinearSolver
+
+  bool
+  NonLinearEvolutionProblemImplementation<false>::setEliminationLinearSolver(
+      Context& ctx, std::string_view n, const Parameters& p) noexcept {
+    const auto& f = LinearSolverFactory<false>::getFactory();
+    auto& fespace = this->getFiniteElementSpace();
+    auto s = f.generate(ctx, n, fespace, p);
+    if (isInvalid(s)) {
+      return false;
+    }
+    this->updateEliminationLinearSolver(ctx, std::move(s));
+    return true;
+  }  // end of setEliminationLinearSolver
 
   bool NonLinearEvolutionProblemImplementation<false>::integrate(
       const mfem::Vector& u,
