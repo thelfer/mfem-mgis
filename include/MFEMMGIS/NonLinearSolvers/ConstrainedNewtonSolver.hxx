@@ -187,6 +187,12 @@ namespace mfem_mgis {
     bool computeNewtonCorrection(mfem::Vector& c,
                                  const mfem::Vector& r,
                                  const mfem::Vector& u) const noexcept override;
+    /*!
+     * \return the linear solver provided for the elimination of the
+     * constraints when it is set, else the main linear solver
+     */
+    [[nodiscard]] LinearSolver& getCorrectionLinearSolver()
+        const noexcept override;
 
    private:
     /*!
