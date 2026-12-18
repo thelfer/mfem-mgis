@@ -17,9 +17,6 @@
 
 namespace mfem_mgis {
 
-  // forward declarations
-  struct Context;
-
   /*!
    * \brief list of supported data file formats
    */

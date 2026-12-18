@@ -165,7 +165,7 @@ namespace mfem_mgis {
 
   // this function is a friend of BehaviourIntegratorBase, see its declaration
   // in include/MFEMMGIS/BehaviourIntegratorBase.hxx
-  bool setReferenceThermodynamicForceAmplitudes(
+  [[nodiscard]] bool setReferenceThermodynamicForceAmplitudes(
       Context& ctx,
       const std::optional<std::map<std::string, real>>& amplitudes,
       const std::unique_ptr<AbstractBehaviourIntegrator>& bi) noexcept {

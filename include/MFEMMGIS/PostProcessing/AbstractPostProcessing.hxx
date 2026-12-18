@@ -16,9 +16,7 @@
 namespace mfem_mgis {
 
   // forward declarations
-  struct Context;
   struct PhysicalSystem;
-  struct Context;
 
   //! \brief an abstract class describing a post-processing
   struct MFEM_MGIS_EXPORT AbstractPostProcessing {

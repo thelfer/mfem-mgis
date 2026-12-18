@@ -287,7 +287,7 @@ namespace mfem_mgis {
      * \param[in] bi: behaviour integrator
      * \return true on success
      */
-    [[nodiscard]] friend bool setReferenceThermodynamicForceAmplitudes(
+    friend bool setReferenceThermodynamicForceAmplitudes(
         Context& ctx,
         const std::optional<std::map<std::string, real>>& amplitudes,
         const std::unique_ptr<AbstractBehaviourIntegrator>& bi) noexcept;
