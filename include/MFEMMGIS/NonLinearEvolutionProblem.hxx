@@ -169,6 +169,12 @@ namespace mfem_mgis {
         Context &ctx,
         std::string_view n,
         const Parameters &params) noexcept override;
+    [[nodiscard]] bool setEliminationLinearSolver(
+        Context &ctx, LinearSolverHandler s) noexcept override;
+    [[nodiscard]] bool setEliminationLinearSolver(
+        Context &ctx,
+        std::string_view n,
+        const Parameters &params) noexcept override;
     [[nodiscard]] bool areStiffnessOperatorsFromLastIterationAvailable()
         const noexcept override;
     void setPredictionPolicy(const PredictionPolicy &p) noexcept override;
