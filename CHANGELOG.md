@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- the `FractureSurface` multi-point constraint, the unilateral
+  counterpart of the `ImposedNormalDisplacement` constraint: the normal
+  displacement on the selected boundaries must not exceed an admissible
+  maximal normal displacement, read `n_i . u_i <= g_i`. The constraint is
+  handled by an active-set method implemented in the
+  `ConstrainedNewtonSolver` nonlinear solver: the rows of the active set
+  are exposed to the solver as equalities and the Lagrange multipliers
+  associated with the active rows are the contact pressures. The
+  admissible maximal normal displacement is zero by default and can be
+  set with the `addGap` method, as a function of the coordinates of the
+  boundary node and of the time. The contacted boundary shall be a true
+  boundary whose normals point outward
+
 ## [1.1.0] - 2026-12-XX
 
 See the [release notes](https://thelfer.github.io/mfem-mgis/user_guide/release_notes/release_notes-1.1.0.html)

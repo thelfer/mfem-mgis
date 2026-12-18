@@ -20,6 +20,12 @@ namespace mfem_mgis {
     return r;
   }
 
+  bool isTrueOnAnyProcess(const MPI_Comm& c, const bool b) noexcept {
+    auto r = b;
+    MPI_Allreduce(MPI_IN_PLACE, &r, 1, MPI_CXX_BOOL, MPI_LOR, c);
+    return r;
+  }
+
   bool isMPIMainProcess(const MPI_Comm& c) noexcept {
     return getMPIRank(c) == 0;
   }  // end of isMPIMainProcess

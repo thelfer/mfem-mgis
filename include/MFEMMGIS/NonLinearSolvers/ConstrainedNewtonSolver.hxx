@@ -179,6 +179,11 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool buildConstraintData() const noexcept;
     /*!
+     * \brief build the data required to enforce the constraints
+     * \return true if the data has been built on all the processes
+     */
+    [[nodiscard]] bool updateConstraintData() const noexcept;
+    /*!
      * \brief compute the particular solution of `C g = d`
      * \note this method is called at the beginning of each call to `Mult`,
      * since the right-hand side of the constraints may have been updated
