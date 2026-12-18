@@ -307,6 +307,27 @@ namespace mfem_mgis {
         Context &ctx,
         std::string_view n,
         const Parameters &params) noexcept = 0;
+    /*!
+     * \brief set the linear solver used for the reduced system arising from
+     * the elimination of the multi-point constraints
+     * \param[in, out] ctx: execution context
+     * \param[in] s: linear solver
+     * \return true on success
+     */
+    [[nodiscard]] virtual bool setEliminationLinearSolver(
+        Context &ctx, LinearSolverHandler s) noexcept = 0;
+    /*!
+     * \brief set the linear solver used for the reduced system arising from
+     * the elimination of the multi-point constraints
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the linear solver
+     * \param[in] params: parameters
+     * \return true on success
+     */
+    [[nodiscard]] virtual bool setEliminationLinearSolver(
+        Context &ctx,
+        std::string_view n,
+        const Parameters &params) noexcept = 0;
     //! \return if the stiffness operators from the last iteration are available
     [[nodiscard]] virtual bool areStiffnessOperatorsFromLastIterationAvailable()
         const noexcept = 0;
