@@ -30,8 +30,9 @@
  *
  * which are checked at every node. Without the preservation of the essential
  * values by the projection, the vertical displacement of the top edge would
- * be erased and the test would fail. The test is sequential-only, as the
- * constraints enforced by Lagrange multipliers are sequential-only.
+ * be erased and the test would fail. In parallel computations, the dof
+ * numbering differs from the sequential one, hence the per-node comparison
+ * is skipped.
  * \author Thomas Helfer
  * \date   14/12/2026
  */

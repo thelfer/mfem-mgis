@@ -33,6 +33,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   constraint, the contact normal being frozen at its initial evaluation
   (small sliding linearization) and the gap being refreshed at the
   beginning of each time step
+- constraints enforced by Lagrange multipliers (`Strategy =
+  LagrangeMultipliers`) are now supported in parallel computations, for
+  both the resolution and the prediction: the coupled KKT system is
+  assembled as a `mfem::HypreParMatrix` in an interleaved ordering where
+  the degrees of freedom of a process and the multiplier rows it owns form
+  a contiguous global range, see
+  `ConstraintEnforcement::assembleCoupledSystemParallel`. The rows of the
+  constraint matrices must be processor-local, i.e. their columns must be
+  numbered in the true degrees of freedom of the process owning the row.
+  The coarse couplings of the constraints enforced by elimination are not
+  enforced with this strategy in parallel computations (see Issue 557)
+- parallel variants of the tests exercising the constraints enforced by
+  Lagrange multipliers: `ConstrainedSlidingTestLMP`,
+  `ImposedNormalDisplacementEvolutionTestLMP`,
+  `UniformNormalDisplacementTestLMP`, `FractureSurfaceTestLMP`,
+  `RigidBodyUnilateralContactTestLMP` and
+  `NonZeroDirichletWithConstraintTestP` are registered, and
+  `HybridConstraintStrategyTestP` and `PredictionWithConstraintsTestP` run
+  the Lagrange multiplier cases in parallel computations too; in parallel
+  computations the per-node comparisons are skipped, as the dof numbering
+  differs from the sequential one (see Issue 557)
 
 ### Changed
 

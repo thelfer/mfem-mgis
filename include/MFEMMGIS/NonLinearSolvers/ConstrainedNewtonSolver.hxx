@@ -81,25 +81,30 @@ namespace mfem_mgis {
    * strategies, the exposed rows being eliminated or multiplied according
    * to the strategy of the constraint.
    *
-   * In parallel computations, only the elimination strategy is supported:
-   * the same strategy as above is applied using the projection operator `P`
-   * associated with the elimination: the residual is projected onto the null
-   * space of the constraints,
-   * `r_c = P^T r`, and the jacobian is reduced, `J_c = P^T J P`, the zero
-   * rows introduced by the slaved degrees of freedom being replaced by
-   * identity rows. The correction is finally lifted back to the full space,
-   * `c = P c_c`. Each block of constraints must be processor-local, i.e. the
-   * degrees of freedom involved in a block must be owned by the same process,
-   * and a slaved degree of freedom must not be involved in another block. This
-   * is ensured by `ImposedNormalDisplacementConstraint`, where blocks are
-   * grouped per boundary node. The constraints which tie degrees of freedom of several
-   * processes provide a row defining a quantity which must be the same on all
-   * the processes, see `AbstractConstraint::getCoarseRow`: a degree of freedom
-   * is also slaved on each of these processes, except one. An error is registered when a constraint enforced by
-   * Lagrange multipliers is present in a parallel computation, the rows of
-   * the coupled system mixing the degrees of freedom of the finite element
-   * space with the constraint rows not fitting into the row and column
-   * structure of `mfem::HypreParMatrix`.
+   * In parallel computations, the constraints are enforced with the same
+   * strategies, using the projection operator `P` associated with the
+   * elimination: the residual is projected onto the null space of the
+   * constraints, `r_c = P^T r`, and the jacobian is reduced, `J_c = P^T J
+   * P`, the zero rows introduced by the slaved degrees of freedom being
+   * replaced by identity rows. The correction is finally lifted back to the
+   * full space, `c = P c_c`. Each block of constraints must be
+   * processor-local, i.e. the degrees of freedom involved in a block must be
+   * owned by the same process, and a slaved degree of freedom must not be
+   * involved in another block. This is ensured by
+   * `ImposedNormalDisplacementConstraint`, where blocks are grouped per
+   * boundary node. The constraints which tie degrees of freedom of several
+   * processes provide a row defining a quantity which must be the same on
+   * all the processes, see `AbstractConstraint::getCoarseRow`: a degree of
+   * freedom is also slaved on each of these processes, except one. The
+   * constraints enforced by Lagrange multipliers are also supported: their
+   * rows are processor-local and their columns are numbered in the true
+   * degrees of freedom of the process owning the row, and the coupled KKT
+   * system is assembled in an interleaved ordering where the degrees of
+   * freedom of a process and its multiplier rows form a contiguous global
+   * range owned by the process, see
+   * `ConstraintEnforcement::assembleCoupledSystemParallel`. The constraints
+   * tying degrees of freedom of several processes are rejected when at
+   * least one constraint is enforced by Lagrange multipliers.
    *
    * \warning the right-hand side `d` of the constraints may depend on the
    * time at the end of the time step, through the `updateConstraintValue`
