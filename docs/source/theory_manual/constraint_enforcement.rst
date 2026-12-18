@@ -545,10 +545,7 @@ strictly positive value, which is the regularization parameter of the
 ``Regularized`` method, required for it.
 
 The ``Regularized`` method is implemented for the contact constraints
-enforced by Lagrange multipliers and by elimination. The contact
-constraints enforced by Lagrange multipliers being sequential-only, their
-friction is sequential-only as well; the friction of the contact
-constraints enforced by elimination is supported in sequential and in
+enforced by Lagrange multipliers and by elimination, in sequential and in
 parallel computations. For each exposed contact row, the slip
 :math:`\mathbf{s}` is the tangential component, with respect to the
 contact normal :math:`\mathbf{n}_r`, of the displacement of the contacted
@@ -608,8 +605,8 @@ this is an estimate of the multipliers. Both estimates converge to the
 same fixed point, which is checked by ``RigidBodyFrictionTest``.
 
 The ``FrictionForce`` method is implemented for the contact constraints
-enforced by Lagrange multipliers and by elimination, in sequential and,
-for the constraints enforced by elimination, in parallel computations.
+enforced by Lagrange multipliers and by elimination, in sequential and in
+parallel computations.
 In the stick regime, i.e. while the tangential reaction remains below the
 Coulomb bound, the stick is enforced by tangential rows locking the
 tangential displacement of the contacted nodes: the reaction of these

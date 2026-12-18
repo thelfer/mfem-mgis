@@ -1357,10 +1357,10 @@ if(MFEM_MGIS_HAVE_TFEL)
   # for the constraints enforced by elimination, the same stick behaviour is
   # checked for both estimates of the normal contact multipliers selected by
   # the MultiplierEstimate parameter. In the slip regime the friction force
-  # saturates at the Coulomb bound. The Lagrange multiplier cases are
-  # sequential-only, as constraints enforced by Lagrange multipliers are
-  # sequential-only; the parallel variant runs the elimination cases, where
-  # the per-node comparison is skipped, as in FractureSurfaceTest.
+  # saturates at the Coulomb bound. The parallel variant runs the same cases:
+  # in parallel computations, the per-node comparison is skipped, as the dof
+  # numbering differs from the sequential one, and the checks which rely on
+  # the interface slip are skipped, as in FractureSurfaceTest.
   add_test_executable(RigidBodyFrictionTest)
   set(RigidBodyFrictionTestParameters
       "--mesh"
@@ -1416,9 +1416,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Contact3Djeu, a three dimensional cube in frictionless unilateral
   # contact with a rigid floor with an initial gap, and compares the
   # displacement field with the analytical uniaxial compression solution of
-  # the Cast3M test case. Only sequential computations are supported, as the
-  # contact constraint is enforced by Lagrange multipliers, which are
-  # sequential-only.
+  # the Cast3M test case. In parallel computations, the per-node comparison
+  # is skipped, as the dof numbering differs from the sequential one.
   add_test_executable(Cast3MContact3DjeuTest)
   set(Cast3MContact3DjeuTestParameters
       "--mesh"
@@ -1432,6 +1431,17 @@ if(MFEM_MGIS_HAVE_TFEL)
                    ${Cast3MContact3DjeuTestParameters} "--parallel" "0"
                    "--linearsolver" "2")
   set_property(TEST Cast3MContact3DjeuTest PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    # Cast3MContact3DjeuTestP: parallel variant. In parallel computations,
+    # the per-node comparison is skipped, as the dof numbering differs from
+    # the sequential one.
+    add_test(NAME Cast3MContact3DjeuTestP
+             COMMAND mpirun -n 2 ./Cast3MContact3DjeuTest
+                     ${Cast3MContact3DjeuTestParameters} "--parallel" "1"
+                     "--linearsolver" "3")
+    set_property(TEST Cast3MContact3DjeuTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
 
   # Cast3MCoulomb3DTest executable: reproduces the Cast3M test case
   # Coulomb3D, a three dimensional block in unilateral contact with Coulomb

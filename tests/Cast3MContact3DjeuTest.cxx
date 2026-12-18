@@ -42,9 +42,11 @@
  * test case checks that the maximum relative displacement error, defined
  * as the maximum absolute error divided by the maximum absolute analytical
  * displacement, is smaller than 1e-4; the same check is performed here. The
- * contact pressures are also checked to be non negative. The test is
- * sequential-only, as the constraints enforced by Lagrange multipliers are
- * sequential-only.
+ * contact pressures are also checked to be non negative. In parallel
+ * computations, the dof numbering differs from the sequential one, hence
+ * the per-node comparison is skipped and the test only checks that the
+ * resolution converges and that the contact pressures carried by the active
+ * rows owned by the process are the positive contact pressures.
  * \author Thomas Helfer
  * \date   13/12/2026
  */
@@ -226,7 +228,9 @@ int main(int argc, char** argv) {
     const auto n_active = contact_ptr->getConstraintMatrix().Height();
     const auto n_candidates =
         contact_ptr->getCandidateConstraintMatrix()->Height();
-    if (n_active == 0) {
+    // NOTE: in parallel computations, a process may own no contact row, hence
+    // the contact is only checked to be active in sequential computations
+    if (sequential && n_active == 0) {
       mfem_mgis::getErrorStream()
           << "the contact constraint has no active row\n";
       success = false;
@@ -268,7 +272,10 @@ int main(int argc, char** argv) {
           << lambda_min << ")\n";
       success = false;
     }
-    if (lambda_max <= 1e-8) {
+    // NOTE: in parallel computations, a process may own no active row, hence
+    // the positivity of the contact pressure is only checked where there are
+    // active rows
+    if (n_active > 0 && lambda_max <= 1e-8) {
       mfem_mgis::getErrorStream()
           << "the contact pressure must be positive (lambda = " << lambda_max
           << ")\n";

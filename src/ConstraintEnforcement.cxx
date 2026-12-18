@@ -752,6 +752,206 @@ namespace mfem_mgis {
         std::make_unique<mfem::EliminationProjection>(oper, eliminator_ptrs);
   }  // end of prepareProjector
 
+  mfem::HypreParMatrix* ConstraintEnforcement::assembleCoupledSystemParallel(
+      const mfem::HypreParMatrix& reduced,
+      const mfem::Vector& r_p,
+      const mfem::Vector& u,
+      mfem::Vector& b,
+      const mfem::Array<int>* prescribed_rows,
+      const mfem::Vector* prescribed_targets,
+      const bool weight) const noexcept {
+    // NOTE: the coupled operator is not cached: it depends on the current
+    // estimate of the unknowns and is assembled again at each call
+    auto is_prescribed = [prescribed_rows](int row) noexcept {
+      if (prescribed_rows == nullptr) {
+        return false;
+      }
+      for (int i = 0; i != prescribed_rows->Size(); ++i) {
+        if ((*prescribed_rows)[i] == row) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const auto N = static_cast<int>(r_p.Size());
+    const auto R = this->multiplier_matrix.Height();
+    const auto comm = reduced.GetComm();
+    const auto rank = getMPIRank(comm);
+    const auto size = getMPISize(comm);
+
+    // the multiplier rows are interleaved with the degrees of freedom of the
+    // process owning them: the global row and column space of the coupled
+    // system is ordered as [process 0 degrees of freedom][process 0 multiplier
+    // rows][process 1 degrees of freedom][process 1 multiplier rows] ..., so
+    // that each process owns a contiguous range, as required by
+    // mfem::HypreParMatrix. part[p] is the first global row and column owned
+    // by process p
+    auto local_rows = std::vector<int>(size, 0);
+    MPI_Allgather(&R, 1, mpi_type<int>, local_rows.data(), 1, mpi_type<int>,
+                  comm);
+    auto part = std::vector<HYPRE_BigInt>(size + 1, 0);
+    for (int p = 0; p != size; ++p) {
+      part[p + 1] =
+          part[p] + static_cast<HYPRE_BigInt>(local_rows[p]);
+    }
+    for (int p = 0; p != size; ++p) {
+      part[p] += this->true_dof_offsets[p];
+    }
+    part[size] = reduced.GetGlobalNumRows() + part[size];
+    // the matrix constructors expect the 2-element local partitioning
+    HYPRE_BigInt my_part[2] = {part[rank], part[rank + 1]};
+
+    // B = M P, the multiplier constraints expressed in the primary unknowns:
+    // P is the processor-local projection operator of the elimination. The
+    // columns of the multiplier rows are processor-local and P is
+    // processor-local, hence B is processor-local
+    const auto P_sparse =
+        std::unique_ptr<mfem::SparseMatrix>(this->projector->AssembleExact());
+    const auto B = std::unique_ptr<mfem::SparseMatrix>(
+        mfem::Mult(this->multiplier_matrix, *P_sparse));
+
+    // extracting the diagonal and off-diagonal blocks of the reduced jacobian:
+    // the diagonal block is stored in the local true dof numbering and the
+    // off-diagonal block in the global true dof numbering, through the column
+    // map
+    reduced.HostRead();
+    auto* parcsr = static_cast<hypre_ParCSRMatrix*>(reduced);
+    auto* diag_csr = hypre_ParCSRMatrixDiag(parcsr);
+    auto* offd_csr = hypre_ParCSRMatrixOffd(parcsr);
+    auto* col_map = hypre_ParCSRMatrixColMapOffd(parcsr);
+    auto csr_col = [](const hypre_CSRMatrix* csr, int k) -> HYPRE_BigInt {
+      // the column array is big_j when hypre is built with big integers and j
+      // otherwise: exactly one of them is non-null
+      if (csr->big_j != nullptr) {
+        return static_cast<HYPRE_BigInt>(csr->big_j[k]);
+      }
+      return static_cast<HYPRE_BigInt>(csr->j[k]);
+    };
+
+    // the local diagonal block of the coupled system: the diagonal block of
+    // the reduced jacobian, extended by the multiplier rows. D and O are
+    // heap-allocated and their ownership is transferred to the coupled
+    // operator (own_diag_offd = true): the 8-argument constructor deep-copies
+    // nothing in that mode and skips the sync-back that would otherwise tie
+    // the block memory to these local objects, which are destroyed when this
+    // function returns while the coupled operator outlives it
+    auto* D_ptr = new mfem::SparseMatrix(N + R, N + R);
+    auto& D = *D_ptr;
+    for (int i = 0; i != N; ++i) {
+      for (int k = diag_csr->i[i]; k != diag_csr->i[i + 1]; ++k) {
+        D.Add(i, static_cast<int>(csr_col(diag_csr, k)), diag_csr->data[k]);
+      }
+    }
+    // (1, 1) block: += B^T B, or B^T W B when `weight` is set so that the
+    // coupled operator is the jacobian of the augmented residual; (1, 2)
+    // block: B^T and (2, 1) block: B
+    for (int row = 0; row != R; ++row) {
+      const auto replaced = is_prescribed(row);
+      const auto row_size = B->RowSize(row);
+      const auto w = weight ? this->getMultiplierRowWeight(row) : real{1.0};
+      for (int j = 0; j != row_size; ++j) {
+        const auto col = B->GetRowColumns(row)[j];
+        const auto v = B->GetRowEntries(row)[j];
+        // (1, 2) block: the multiplier increment enters the equilibrium even
+        // when the equality row is replaced, since the traction acts on the
+        // nodes
+        D.Add(col, N + row, v);
+        if (!replaced) {
+          // (1, 1) block: += B^T B and (2, 1) block: B
+          D.Add(N + row, col, v);
+          for (int k = 0; k != row_size; ++k) {
+            D.Add(col, B->GetRowColumns(row)[k],
+                  w * v * B->GetRowEntries(row)[k]);
+          }
+        }
+      }
+      if (is_prescribed(row)) {
+        // the multiplier of the row is prescribed: its equality row is
+        // replaced by a Dirichlet row on the multiplier increment
+        D.Add(N + row, N + row, 1.0);
+      }
+    }
+    D.Finalize();
+
+    // the local off-diagonal block: the off-diagonal entries of the reduced
+    // jacobian, remapped from the natural true dof numbering to the
+    // interleaved numbering of the coupled system. The multiplier rows are
+    // processor-local, hence they carry no off-diagonal entry
+    auto owner_of = [&](HYPRE_BigInt col) noexcept {
+      // index of the process owning the true dof col, by binary search over
+      // the true dof offsets
+      auto lo = 0;
+      auto hi = size - 1;
+      while (lo < hi) {
+        const auto mid = (lo + hi + 1) / 2;
+        if (this->true_dof_offsets[mid] <= col) {
+          lo = mid;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      return lo;
+    };
+    auto interleaved_col = [&](HYPRE_BigInt col) noexcept {
+      const auto q = owner_of(col);
+      return part[q] + (col - this->true_dof_offsets[q]);
+    };
+    std::vector<HYPRE_BigInt> cmap_values;
+    if (col_map != nullptr) {
+      cmap_values.reserve(offd_csr->num_nonzeros);
+      for (int i = 0; i != N; ++i) {
+        for (int k = offd_csr->i[i]; k != offd_csr->i[i + 1]; ++k) {
+          cmap_values.push_back(interleaved_col(col_map[csr_col(offd_csr, k)]));
+        }
+      }
+    }
+    std::sort(cmap_values.begin(), cmap_values.end());
+    cmap_values.erase(std::unique(cmap_values.begin(), cmap_values.end()),
+                      cmap_values.end());
+    auto* O_ptr =
+        new mfem::SparseMatrix(N + R, static_cast<int>(cmap_values.size()));
+    auto& O = *O_ptr;
+    if (col_map != nullptr) {
+      for (int i = 0; i != N; ++i) {
+        for (int k = offd_csr->i[i]; k != offd_csr->i[i + 1]; ++k) {
+          const auto ic = interleaved_col(col_map[csr_col(offd_csr, k)]);
+          const auto pos = static_cast<int>(
+              std::lower_bound(cmap_values.begin(), cmap_values.end(), ic) -
+              cmap_values.begin());
+          O.Add(i, pos, offd_csr->data[k]);
+        }
+      }
+    }
+    O.Finalize();
+    reduced.HypreRead();
+
+    // right-hand side [-r_p; d_M - M u]: the multiplier rows are violated by
+    // the current estimate of the unknowns, the rows whose multiplier is
+    // prescribed being brought to their prescribed value
+    b.SetSize(N + R);
+    for (int i = 0; i != N; ++i) {
+      b[i] = -r_p[i];
+    }
+    this->multiplier_matrix.Mult(u, this->work_rows);
+    for (int row = 0; row != R; ++row) {
+      if (is_prescribed(row)) {
+        b[N + row] = (*prescribed_targets)[row] - this->multipliers[row];
+      } else {
+        b[N + row] = this->multiplier_rhs[row] - this->work_rows[row];
+      }
+    }
+
+    // the column map is borrowed by the coupled operator and must outlive it:
+    // it is stored in the enforcement. The previous coupled operator is
+    // destroyed before the column map is replaced, so that it never references
+    // a destroyed map
+    this->coupled_cmap = std::move(cmap_values);
+    this->coupled_operator_parallel.reset(new mfem::HypreParMatrix(
+        comm, part[size], part[size], my_part, my_part, D_ptr, O_ptr,
+        this->coupled_cmap.data(), true));
+    return this->coupled_operator_parallel.get();
+  }  // end of assembleCoupledSystemParallel
+
   bool ConstraintEnforcement::buildProlongation(
       Context& ctx, const FiniteElementDiscretization& fed,
       MPI_Comm comm) noexcept {
@@ -768,7 +968,12 @@ namespace mfem_mgis {
     this->coarse_couplings.clear();
     for (const auto* const constraint : this->constraints_order) {
       // the coarse couplings are enforced when the CoarseCoupling method
-      // parameter of the constraint is not set to false
+      // parameter of the constraint is not set to false; the constraints
+      // enforced by Lagrange multipliers never enforce them in parallel
+      // computations, their rows entering the coupled KKT system
+      if (constraint->getStrategy() == Strategy::LagrangeMultipliers) {
+        continue;
+      }
       const auto* const row =
           getMethodCoarseCoupling(ctx, *constraint) ? constraint->getCoarseRow()
                                                     : nullptr;
@@ -878,171 +1083,6 @@ namespace mfem_mgis {
         fespace.GetTrueDofOffsets(), fespace.GetTrueDofOffsets());
     return true;
   }  // end of buildProlongation
-  mfem::HypreParMatrix* ConstraintEnforcement::assembleCoupledSystemParallel(
-      const mfem::HypreParMatrix& reduced,
-      const mfem::Vector& r_p,
-      const mfem::Vector& u,
-      mfem::Vector& b) const noexcept {
-    // NOTE: the coupled operator is not cached: it depends on the current
-    // estimate of the unknowns and is assembled again at each call
-    const auto N = static_cast<int>(r_p.Size());
-    const auto R = this->multiplier_matrix.Height();
-    const auto comm = reduced.GetComm();
-    const auto rank = getMPIRank(comm);
-    const auto size = getMPISize(comm);
-
-    // the multiplier rows are interleaved with the degrees of freedom of the
-    // process owning them: the global row and column space of the coupled
-    // system is ordered as [process 0 degrees of freedom][process 0 multiplier
-    // rows][process 1 degrees of freedom][process 1 multiplier rows] ..., so
-    // that each process owns a contiguous range, as required by
-    // mfem::HypreParMatrix. part[p] is the first global row and column owned
-    // by process p
-    auto local_rows = std::vector<int>(size, 0);
-    MPI_Allgather(&R, 1, mpi_type<int>, local_rows.data(), 1, mpi_type<int>,
-                  comm);
-    auto part = std::vector<HYPRE_BigInt>(size + 1, 0);
-    for (int p = 0; p != size; ++p) {
-      part[p + 1] =
-          part[p] + static_cast<HYPRE_BigInt>(local_rows[p]);
-    }
-    for (int p = 0; p != size; ++p) {
-      part[p] += this->true_dof_offsets[p];
-    }
-    part[size] = reduced.GetGlobalNumRows() + part[size];
-    // the matrix constructors expect the 2-element local partitioning
-    HYPRE_BigInt my_part[2] = {part[rank], part[rank + 1]};
-
-    // B = M P, the multiplier constraints expressed in the primary unknowns:
-    // P is the processor-local projection operator of the elimination. The
-    // columns of the multiplier rows are processor-local and P is
-    // processor-local, hence B is processor-local
-    const auto P_sparse =
-        std::unique_ptr<mfem::SparseMatrix>(this->projector->AssembleExact());
-    const auto B = std::unique_ptr<mfem::SparseMatrix>(
-        mfem::Mult(this->multiplier_matrix, *P_sparse));
-
-    // extracting the diagonal and off-diagonal blocks of the reduced jacobian:
-    // the diagonal block is stored in the local true dof numbering and the
-    // off-diagonal block in the global true dof numbering, through the column
-    // map
-    reduced.HostRead();
-    auto* parcsr = static_cast<hypre_ParCSRMatrix*>(reduced);
-    auto* diag_csr = hypre_ParCSRMatrixDiag(parcsr);
-    auto* offd_csr = hypre_ParCSRMatrixOffd(parcsr);
-    auto* col_map = hypre_ParCSRMatrixColMapOffd(parcsr);
-    auto csr_col = [](const hypre_CSRMatrix* csr, int k) -> HYPRE_BigInt {
-      // the column array is big_j when hypre is built with big integers and j
-      // otherwise: exactly one of them is non-null
-      if (csr->big_j != nullptr) {
-        return static_cast<HYPRE_BigInt>(csr->big_j[k]);
-      }
-      return static_cast<HYPRE_BigInt>(csr->j[k]);
-    };
-
-    // the local diagonal block of the coupled system: the diagonal block of
-    // the reduced jacobian, extended by the multiplier rows. D and O are
-    // heap-allocated and their ownership is transferred to the coupled
-    // operator (own_diag_offd = true): the 8-argument constructor deep-copies
-    // nothing in that mode and skips the sync-back that would otherwise tie
-    // the block memory to these local objects, which are destroyed when this
-    // function returns while the coupled operator outlives it
-    auto* D_ptr = new mfem::SparseMatrix(N + R, N + R);
-    auto& D = *D_ptr;
-    for (int i = 0; i != N; ++i) {
-      for (int k = diag_csr->i[i]; k != diag_csr->i[i + 1]; ++k) {
-        D.Add(i, static_cast<int>(csr_col(diag_csr, k)), diag_csr->data[k]);
-      }
-    }
-    // (1, 1) block: += B^T B, (1, 2) block: B^T and (2, 1) block: B
-    for (int row = 0; row != R; ++row) {
-      const auto row_size = B->RowSize(row);
-      for (int j = 0; j != row_size; ++j) {
-        const auto col = B->GetRowColumns(row)[j];
-        const auto v = B->GetRowEntries(row)[j];
-        D.Add(col, N + row, v);
-        D.Add(N + row, col, v);
-        for (int k = 0; k != row_size; ++k) {
-          D.Add(col, B->GetRowColumns(row)[k],
-                v * B->GetRowEntries(row)[k]);
-        }
-      }
-    }
-    D.Finalize();
-
-    // the local off-diagonal block: the off-diagonal entries of the reduced
-    // jacobian, remapped from the natural true dof numbering to the
-    // interleaved numbering of the coupled system. The multiplier rows are
-    // processor-local, hence they carry no off-diagonal entry
-    auto owner_of = [&](HYPRE_BigInt col) noexcept {
-      // index of the process owning the true dof col, by binary search over
-      // the true dof offsets
-      auto lo = 0;
-      auto hi = size - 1;
-      while (lo < hi) {
-        const auto mid = (lo + hi + 1) / 2;
-        if (this->true_dof_offsets[mid] <= col) {
-          lo = mid;
-        } else {
-          hi = mid - 1;
-        }
-      }
-      return lo;
-    };
-    auto interleaved_col = [&](HYPRE_BigInt col) noexcept {
-      const auto q = owner_of(col);
-      return part[q] + (col - this->true_dof_offsets[q]);
-    };
-    std::vector<HYPRE_BigInt> cmap_values;
-    if (col_map != nullptr) {
-      cmap_values.reserve(offd_csr->num_nonzeros);
-      for (int i = 0; i != N; ++i) {
-        for (int k = offd_csr->i[i]; k != offd_csr->i[i + 1]; ++k) {
-          cmap_values.push_back(interleaved_col(col_map[csr_col(offd_csr, k)]));
-        }
-      }
-    }
-    std::sort(cmap_values.begin(), cmap_values.end());
-    cmap_values.erase(std::unique(cmap_values.begin(), cmap_values.end()),
-                      cmap_values.end());
-    auto* O_ptr =
-        new mfem::SparseMatrix(N + R, static_cast<int>(cmap_values.size()));
-    auto& O = *O_ptr;
-    if (col_map != nullptr) {
-      for (int i = 0; i != N; ++i) {
-        for (int k = offd_csr->i[i]; k != offd_csr->i[i + 1]; ++k) {
-          const auto ic = interleaved_col(col_map[csr_col(offd_csr, k)]);
-          const auto pos = static_cast<int>(
-              std::lower_bound(cmap_values.begin(), cmap_values.end(), ic) -
-              cmap_values.begin());
-          O.Add(i, pos, offd_csr->data[k]);
-        }
-      }
-    }
-    O.Finalize();
-    reduced.HypreRead();
-
-    // right-hand side [-r_p; d_M - M u]: the multiplier rows are violated by
-    // the current estimate of the unknowns
-    b.SetSize(N + R);
-    for (int i = 0; i != N; ++i) {
-      b[i] = -r_p[i];
-    }
-    this->multiplier_matrix.Mult(u, this->work_rows);
-    for (int row = 0; row != R; ++row) {
-      b[N + row] = this->multiplier_rhs[row] - this->work_rows[row];
-    }
-
-    // the column map is borrowed by the coupled operator and must outlive it:
-    // it is stored in the enforcement. The previous coupled operator is
-    // destroyed before the column map is replaced, so that it never references
-    // a destroyed map
-    this->coupled_cmap = std::move(cmap_values);
-    this->coupled_operator_parallel.reset(new mfem::HypreParMatrix(
-        comm, part[size], part[size], my_part, my_part, D_ptr, O_ptr,
-        this->coupled_cmap.data(), true));
-    return this->coupled_operator_parallel.get();
-  }  // end of assembleCoupledSystemParallel
 
 #endif /* MFEM_USE_MPI */
 

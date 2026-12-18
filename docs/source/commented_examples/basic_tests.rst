@@ -1199,12 +1199,11 @@ Run the simulation
        --behaviour IsotropicLinearElasticity \
        --parallel 0 --linearsolver 2
 
-The options are the same as for ``ConstrainedSlidingTest``. The cases
-where the contact is enforced by Lagrange multipliers are sequential-only,
-as constraints enforced by Lagrange multipliers are sequential-only; the
-parallel variant of the test runs the cases where the contact is enforced
-by elimination, where the per-node comparison is skipped, as in
-``FractureSurfaceTest``:
+The options are the same as for ``ConstrainedSlidingTest``. The parallel
+variant of the test runs the same cases: in parallel computations, the
+per-node comparison is skipped, as the dof numbering differs from the
+sequential one, and the checks which rely on the interface slip are
+skipped, as in ``FractureSurfaceTest``:
 
 .. code-block:: bash
 

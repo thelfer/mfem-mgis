@@ -394,7 +394,6 @@ namespace mfem_mgis {
       // degrees of freedom of the process owning their constraint rows, see
       // ConstraintEnforcement::assembleCoupledSystemParallel
       if constexpr (parallel) {
-        enforcement.prepareProjector(A);
         auto* J_red = enforcement.reducedJacobianParallel(A);
         mfem::Vector b_coupled;
         // the first block right-hand side follows from the stationarity of
@@ -410,12 +409,12 @@ namespace mfem_mgis {
         // unknowns, so that `d_M - M u` reduces to `d~`
         auto* K = enforcement.assembleCoupledSystemParallel(*J_red, r_p, g,
                                                             b_coupled);
-        ls.SetOperator(*K);
+        cls.SetOperator(*K);
         auto x_coupled = mfem::Vector(N_true + R);
-        ls.Mult(b_coupled, x_coupled);
+        cls.Mult(b_coupled, x_coupled);
         clearHypreErrors();
         // check for convergence
-        if ((!discardLinearSolverFailure) && (!hasConverged(ls))) {
+        if ((!discardLinearSolverFailure) && (!hasConverged(cls))) {
           return ctx.registerErrorMessage("linear solver did not converge");
         }
         // the predicted Lagrange multipliers warm start the next resolution:

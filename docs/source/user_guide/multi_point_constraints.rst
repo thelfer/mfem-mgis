@@ -487,11 +487,9 @@ enforced by the ``LagrangeMultipliers`` strategy and by the
 contacted nodes with respect to the contact normal and saturates at the
 Coulomb bound given by the friction coefficient times the normal force
 supported by the node, the smoothness of the regularized law allowing the
-Newton iteration to differentiate the friction law directly. The contact
-constraints enforced by the ``LagrangeMultipliers`` strategy being
-sequential-only, their friction is sequential-only as well; the friction
-of the contact constraints enforced by the ``Elimination`` strategy is
-supported in sequential and in parallel computations. For the contact
+Newton iteration to differentiate the friction law directly. The friction
+of the contact constraints enforced by either strategy is supported in
+sequential and in parallel computations. For the contact
 constraints enforced by the ``Elimination`` strategy, the normal force is
 estimated from the multipliers recovered from the residual, see the
 ``MultiplierEstimate`` method parameter of the ``Elimination`` strategy
@@ -635,7 +633,7 @@ prescribed by another constraint.
   saturated friction force applied as a lagged nodal force, the active-set
   loop iterating until the friction state stabilizes. Advantages: it is
   supported by the Lagrange multipliers and by the elimination strategies,
-  in sequential and, for the elimination, in parallel computations; it is
+  in sequential and in parallel computations; it is
   numerically stable, the lagged force and the under-relaxed slip direction
   preventing the chatter of the active-set iteration; it is robust, being
   the default. Drawbacks: the friction law is approximate, the saturated
@@ -649,7 +647,7 @@ prescribed by another constraint.
   their multipliers, fixed to the saturated traction and entered in the
   equilibrium through the term :math:`M^T \lambda`. Advantages: stable and
   exact at the bound, like ``FrictionForce``. Drawbacks: the Lagrange
-  multipliers strategy only, hence sequential computations; no re-stick;
+  multipliers strategy only; no re-stick;
   the prescribed-multiplier row structure gives slip regime values about
   eight percent above the ``FrictionForce`` and ``Eliminated`` ones, a
   structural difference which is still under investigation.
