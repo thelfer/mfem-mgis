@@ -45,7 +45,7 @@ namespace mfem_mgis {
     auto add_to_iterations_information = [this](Parameters &iteration,
                                                 const bool ls_cv) {
       auto linear_solver_iterations =
-          getNumberOfIterationsAtConvergence(*(this->prec));
+          getNumberOfIterationsAtConvergence(this->getCorrectionLinearSolver());
       if (isValid(linear_solver_iterations)) {
         auto ls = Parameters{};
         ls.replaceOrInsert("NumberOfIterations",
@@ -286,6 +286,10 @@ namespace mfem_mgis {
     }
     return hasConverged(*(this->prec));
   }  // end of computeNewtonCorrection
+
+  LinearSolver &NewtonSolverBase::getCorrectionLinearSolver() const noexcept {
+    return *(this->prec);
+  }  // end of getCorrectionLinearSolver
 
   NewtonSolverBase::~NewtonSolverBase() = default;
 
