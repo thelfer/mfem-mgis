@@ -875,8 +875,12 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "--parallel" "0" "--linearsolver" "2")
   set_property(TEST NormalConstraintsTest PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
+    # --oversubscribe: the continuous integration runners have two processor
+    # cores and Open MPI 5 counts them by default, hence two slots only,
+    # whereas the test requires three processes. The runners have four
+    # hardware threads, so the three processes do run concurrently.
     add_test(NAME NormalConstraintsTestP
-             COMMAND mpirun -n 3 ./NormalConstraintsTest
+             COMMAND mpirun --oversubscribe -n 3 ./NormalConstraintsTest
                      ${NormalConstraintsTestParameters} "--parallel" "1"
                      "--linearsolver" "3")
     set_tests_properties(NormalConstraintsTestP PROPERTIES DEPENDS BehaviourTest
