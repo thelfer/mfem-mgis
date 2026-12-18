@@ -59,6 +59,7 @@
 <li class="toctree-l4"><a class="reference internal" href="#the-imposednormaldisplacementconstraint-class">The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code> class</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#an-evolving-constraint-value">An evolving constraint value</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#creation-from-parameters">Creation from parameters</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#uniform-normal-displacement">Uniform normal displacement</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#lagrange-multipliers">Lagrange multipliers</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#writing-a-custom-constraint">Writing a custom constraint</a></li>
 </ul>
@@ -113,11 +114,12 @@
 <li><p><a class="reference internal" href="#the-imposednormaldisplacementconstraint-class" id="id2">The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code> class</a></p></li>
 <li><p><a class="reference internal" href="#an-evolving-constraint-value" id="id3">An evolving constraint value</a></p></li>
 <li><p><a class="reference internal" href="#creation-from-parameters" id="id4">Creation from parameters</a></p></li>
-<li><p><a class="reference internal" href="#lagrange-multipliers" id="id5">Lagrange multipliers</a></p></li>
-<li><p><a class="reference internal" href="#writing-a-custom-constraint" id="id6">Writing a custom constraint</a></p></li>
+<li><p><a class="reference internal" href="#uniform-normal-displacement" id="id5">Uniform normal displacement</a></p></li>
+<li><p><a class="reference internal" href="#lagrange-multipliers" id="id6">Lagrange multipliers</a></p></li>
+<li><p><a class="reference internal" href="#writing-a-custom-constraint" id="id7">Writing a custom constraint</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#limitations" id="id7">Limitations</a></p></li>
+<li><p><a class="reference internal" href="#limitations" id="id8">Limitations</a></p></li>
 </ul>
 </nav>
 <section id="general-purpose">
@@ -280,6 +282,51 @@ to build a constraint that is not attached to a problem. New constraints can
 be registered in the factory with its <code class="docutils literal notranslate"><span class="pre">add</span></code> method, which takes the name
 of the constraint and a generator.</p>
 </section>
+<section id="uniform-normal-displacement">
+<h3>Uniform normal displacement<a class="headerlink" href="#uniform-normal-displacement" title="Link to this heading"></a></h3>
+<p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">UniformNormalDisplacementConstraint</span></code> class states that all the
+normal displacements on the constrained boundaries are equal, the common
+value being unknown and resulting from the solution of the problem:</p>
+<div class="math notranslate nohighlight">
+\[\vec{n}_i\,\cdot\,\mathbb{u}_i = c \quad \forall i \in \Gamma,\]</div>
+<p>where <span class="math notranslate nohighlight">\(\Gamma\)</span> is the set of the constrained nodes and <span class="math notranslate nohighlight">\(c\)</span> an
+unknown scalar. This constraint is the counterpart of
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code>, where the normal displacement
+is imposed through a known right-hand side.</p>
+<p>It is represented by the differences with respect to a reference node:</p>
+<div class="math notranslate nohighlight">
+\[\vec{n}_i\,\cdot\,\mathbb{u}_i -
+\vec{n}_{\mathrm{ref}}\,\cdot\,\mathbb{u}_{\mathrm{ref}} = 0
+\quad \forall i \neq \mathrm{ref},\]</div>
+<p>which fits the constraint representation <span class="math notranslate nohighlight">\(\mathbb{C}\,\mathbb{u} =
+\mathbb{d}\)</span> with <span class="math notranslate nohighlight">\(\mathbb{d} = 0\)</span>. The common value is recovered a
+posteriori as <span class="math notranslate nohighlight">\(c = \vec{n}_{\mathrm{ref}}\,\cdot\,\mathbb{u}_{\mathrm{ref}}\)</span>,
+with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getUniformNormalDisplacement</span></code> method of the constraint.
+The rows of each constrained node form a block of constraints. All the
+blocks share the degrees of freedom of the reference node. Note that the
+common mode remains in the trial space: the constraint removes the
+differences between the normal displacements, but not their common value,
+which is determined by the loads and by the remaining boundary conditions. If nothing determines
+the common value, the reduced system is singular, like a Neumann problem
+with a non-balanced load.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>In parallel computations, the constrained nodes belong to several
+processes, and each process has its own reference node. The constraint
+therefore provides a coarse row through which the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver ties together the values
+taken by the normal displacement at the reference nodes of the different
+processes.</p>
+</div>
+<p>The following snippet imposes a uniform normal displacement on the boundary
+whose attribute is <code class="docutils literal notranslate"><span class="pre">4</span></code>:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addConstraint</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"UniformNormalDisplacement"</span><span class="p">,</span>
+<span class="w">                      </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
+<span class="w">                          </span><span class="p">{</span><span class="s">"Boundaries"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mi">4</span><span class="p">}}})</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+</section>
 <section id="lagrange-multipliers">
 <h3>Lagrange multipliers<a class="headerlink" href="#lagrange-multipliers" title="Link to this heading"></a></h3>
 <p>When the constraints are enforced by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code>
@@ -316,7 +363,8 @@ Dirichlet boundary conditions.</p>
 <li><p>Distinct constraints must not share degrees of freedom. This is checked
 when a constraint is added to a problem, and by the
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver, which also requires that
-the blocks of constraints do not share degrees of freedom.</p></li>
+each block of constraints has enough degrees of freedom which are not
+shared with the other blocks, i.e. one per row.</p></li>
 <li><p>The constrained degrees of freedom must not be handled by Dirichlet
 boundary conditions.</p></li>
 <li><p>Multi-point constraints are enforced only by the

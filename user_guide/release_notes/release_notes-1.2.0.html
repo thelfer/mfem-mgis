@@ -202,6 +202,14 @@ its parameters, which builds the constraint with the
 <p>The constrained degrees of freedom must not be handled by
 Dirichlet boundary conditions. See
 <a class="reference internal" href="../multi_point_constraints.html#mfem-mgis-multi-point-constraints"><span class="std std-ref">Multi-point constraints</span></a> for details.</p>
+<p>A second constraint, <code class="code highlight c++ docutils literal highlight-c++"><span class="n">UniformNormalDisplacementConstraint</span></code>, states
+that all the normal displacements on the constrained boundaries are equal,
+the common value being unknown and resulting from the solution of the
+problem. It is represented by the differences with respect to a reference
+node. In parallel computations, the constrained nodes belong to several
+processes, so the constraint provides a coarse row through which the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver ties together the normal
+displacements at the reference nodes of the different processes.</p>
 </section>
 </section>
 <section id="issues-fixed">
