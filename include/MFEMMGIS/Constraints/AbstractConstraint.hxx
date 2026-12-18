@@ -15,9 +15,6 @@
 
 namespace mfem_mgis {
 
-  // forward declarations
-  struct Context;
-
   /*!
    * \brief abstract base class for multi-point constraints
    *

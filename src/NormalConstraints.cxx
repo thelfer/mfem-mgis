@@ -129,13 +129,13 @@ namespace mfem_mgis {
     return matrix;
   }  // end of buildNormalConstraints
 
-  template MFEM_MGIS_EXPORT std::unique_ptr<mfem::SparseMatrix>
+  template std::unique_ptr<mfem::SparseMatrix>
   buildNormalConstraints<false>(const FiniteElementSpace<false>&,
                                 std::vector<size_type>,
                                 mfem::Array<int>&);
 
 #ifdef MFEM_USE_MPI
-  template MFEM_MGIS_EXPORT std::unique_ptr<mfem::SparseMatrix>
+  template std::unique_ptr<mfem::SparseMatrix>
   buildNormalConstraints<true>(const FiniteElementSpace<true>&,
                                std::vector<size_type>,
                                mfem::Array<int>&);
