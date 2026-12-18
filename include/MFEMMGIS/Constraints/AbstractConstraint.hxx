@@ -39,6 +39,12 @@ namespace mfem_mgis {
   constexpr const auto lagrange_multipliers_method = "KarushKuhnTucker";
   //! \brief name of the Schur complement method of the elimination strategy
   constexpr const auto elimination_schur_complement_method = "SchurComplement";
+  //! \brief estimate of the normal contact multipliers: the multipliers
+  //! recovered from the previous resolution are used
+  constexpr const auto multiplier_estimate_lagged = "Lagged";
+  //! \brief estimate of the normal contact multipliers: the multipliers are
+  //! recovered from the residual at each Newton step
+  constexpr const auto multiplier_estimate_newton_step = "NewtonStep";
 
   /*!
    * \brief enforcement strategy and method of a multi-point constraint
@@ -84,9 +90,12 @@ namespace mfem_mgis {
    *
    * This class is a pure interface: it defines the contract a constraint
    * shall fulfil, without providing any implementation. Default
-   * implementations of the optional features are provided by `ConstraintBase`.
+   * implementations of the optional features are provided by `ConstraintBase`,
+   * and the features specific to contact constraints, i.e. friction, are
+   * provided by `ContactConstraintBase`.
    *
-   * \see ConstraintBase, ImposedNormalDisplacementConstraint
+   * \see ConstraintBase, ContactConstraintBase,
+   * ImposedNormalDisplacementConstraint
    */
   struct MFEM_MGIS_EXPORT AbstractConstraint {
     /*!
@@ -184,17 +193,28 @@ namespace mfem_mgis {
     [[nodiscard]] virtual bool updateActiveSet(
         Context& ctx, const mfem::Vector& u) noexcept = 0;
     /*!
-     * \brief release the active rows of a unilateral constraint which are in
-     * traction
+     * \brief release the active rows of a unilateral constraint whose
+     * multiplier is tensile
      * \param[in, out] ctx: execution context
-     * \param[in] row_multipliers: Lagrange multipliers of the exposed rows
-     * \param[in] tolerance: a row is released if the norm of its traction
-     * force is greater than this value
+     * \param[in] row_multipliers: multipliers conjugate to the exposed rows,
+     * in the order of the exposed constraint matrix
+     * \param[in] tolerance: the traction forces smaller than this value are
+     * not significant
      * \return true if the exposed constraint data (matrix, row starts and
      * right-hand side) changed, false otherwise
-     * \note this method is called by `ConstrainedNewtonSolver` after each
-     * non linear solve, before `updateActiveSet`. The default implementation
-     * provided by `ConstraintBase` does nothing and returns false.
+     * \note a unilateral constraint reads `C u <= d`: the multiplier conjugate
+     * to an active row is the reaction of the constraint, which must be
+     * compressive (or vanishing) for the contact to be physical. A node whose
+     * multiplier is tensile must therefore lift off, but the active set of
+     * `updateActiveSet` grows monotonically, so such a node is never removed
+     * and is held down by an unphysical tensile reaction. This method removes
+     * the active rows whose multiplier is tensile, so that the node can lift
+     * off. It is called by `ConstrainedNewtonSolver` after each non linear
+     * solve, with the multipliers provided by this solve. Traction forces
+     * smaller than `tolerance` are ignored. The default implementation
+     * provided by `ConstraintBase` does nothing and returns false; only
+     * constraints which need it override it.
+     * \see updateActiveSet
      */
     [[nodiscard]] virtual bool releaseTensileRows(
         Context& ctx,
@@ -287,7 +307,8 @@ namespace mfem_mgis {
    * method parameters; the strategy name is unknown; the method dictionary
    * of the elimination strategy contains an unknown key, an unknown method
    * or an invalid value (`Tolerance` must be a real greater than zero,
-   * `CoarseCoupling` must be a boolean); the method dictionary of the
+   * `CoarseCoupling` must be a boolean, `MultiplierEstimate` must read
+   * `Lagged` or `NewtonStep`); the method dictionary of the
    * Lagrange multipliers strategy contains the `Method` key or an unknown
    * key; a common parameter has an invalid value (`MaximumActiveSetIterations`
    * must be an integer greater than or equal to one, `LinearSolver` must be
@@ -297,7 +318,8 @@ namespace mfem_mgis {
    * zero)
    * \note the method dictionaries are:
    * - elimination strategies: `Method` (LiftingMap, the default, or
-   *   SchurComplement), `Tolerance`, `CoarseCoupling`;
+   *   SchurComplement), `Tolerance`, `CoarseCoupling`, `MultiplierEstimate`
+   *   (Lagged, the default, or NewtonStep);
    * - Lagrange multipliers strategy (KarushKuhnTucker, the single method):
    *   no `Method` key;
    * - all methods: `MaximumActiveSetIterations`, `LinearSolver`
@@ -377,6 +399,23 @@ namespace mfem_mgis {
    * used
    */
   MFEM_MGIS_EXPORT real getMethodMultiplierResidualTolerance(
+      Context& ctx, const AbstractConstraint& c) noexcept;
+  /*!
+   * \brief get the estimate of the normal contact multipliers used by the
+   * friction law of the contact constraints enforced by elimination
+   * \param[in] ctx: execution context
+   * \param[in] c: constraint
+   * \return `multiplier_estimate_lagged` ("Lagged") when the
+   * MultiplierEstimate method parameter is absent, i.e. the multipliers
+   * recovered from the previous resolution are used,
+   * `multiplier_estimate_newton_step` ("NewtonStep") otherwise, i.e. the
+   * multipliers are recovered from the residual at each Newton step
+   * \note this parameter is only meaningful for the elimination strategy,
+   * since the multipliers of the constraints enforced by Lagrange
+   * multipliers are available during the resolution
+   * \see extractStrategySpecifications
+   */
+  MFEM_MGIS_EXPORT std::string getMethodMultiplierEstimate(
       Context& ctx, const AbstractConstraint& c) noexcept;
 
 }  // end of namespace mfem_mgis

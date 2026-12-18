@@ -455,9 +455,11 @@ The multi-point constraints are enforced by the
 options are accepted: ``--mesh`` (mesh file), ``--library`` (material
 library), ``--behaviour`` (name of the behaviour), ``--order`` (finite
 element order), ``--parallel`` (sequential or parallel run) and
-``--linearsolver`` (linear solver: 2 selects UMFPackSolver in sequential
-computations and MUMPSSolver in parallel computations). The other
-multi-point constraint tests described below accept the same options.
+``--linearsolver`` (linear solver: in sequential computations 2 selects
+UMFPackSolver; in parallel computations 2 selects HypreFGMRES and 3
+selects MUMPSSolver, or HyprePCG when MFEM is built without MUMPS). The
+other multi-point constraint tests described below accept the same
+options.
 
 ImposedNormalDisplacementTest
 -----------------------------
@@ -611,7 +613,7 @@ required by the elimination strategy.
     :alt: Scheme of the unit cube with the imposed normal displacement.
 
 .. figure:: img/ImposedNormalDisplacement3DResult.png
-    :alt: Deformed mesh of the unit cube.
+    :alt: Undeformed and deformed meshes of the unit cube side by side.
 
 Problem solved
 ~~~~~~~~~~~~~~
@@ -750,7 +752,7 @@ time step.
     :alt: Scheme of the cyclic uniaxial tensile test on the unit cube.
 
 .. figure:: img/ImposedNormalDisplacementUniaxialTensile3DResult.png
-    :alt: Deformed mesh at the end of the cycle.
+    :alt: Undeformed and deformed meshes at the end of the cycle side by side.
 
 Problem solved
 ~~~~~~~~~~~~~~
@@ -900,7 +902,7 @@ and the common normal displacement is
       displacement.
 
 .. figure:: img/UniformNormalDisplacement3DResult.png
-    :alt: Deformed mesh of the unit cube.
+    :alt: Undeformed and deformed meshes of the pressurised unit cube side by side.
 
 Problem solved
 ~~~~~~~~~~~~~~
@@ -1103,6 +1105,107 @@ Run the simulation
        --parallel 0 --linearsolver 2
 
 The options are the same as for ``ConstrainedSlidingTest``.
+
+RigidBodyFrictionTest
+---------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/RigidBodyFrictionTest.cxx``.
+
+Description:
+
+This test checks the Coulomb friction of the unilateral contact of the
+bottom boundary of a unit square in the hypothesis of plane strain on a
+flat rigid foundation rising with a constant speed. The block is
+compressed by the normal displacement imposed on the top boundary and
+sheared by the normal displacement imposed on the right boundary, which
+squeezes it against the foundation. The friction is selected by the
+``FrictionModel`` parameter of the ``RigidBodyUnilateralContact``
+constraint: Coulomb model, resolution method and friction coefficient.
+The three resolution methods are checked. With the ``Regularized``
+method, in the stick regime, i.e. when the shear stress at the interface
+remains below the Coulomb bound, the regularized law behaves as a stiff
+tangential spring, hence the interface slip is proportional to the
+regularization parameter and inversely proportional to the friction
+coefficient; in the slip regime the friction force saturates at the
+Coulomb bound and any increment of the drive is converted into slip.
+With the ``FrictionForce`` method, the stick is enforced by tangential
+rows locking the tangential displacement of the contacted nodes and the
+slip is released with the saturated friction traction applied as a lagged
+nodal force: the interface slip in the stick regime is the tangential
+displacement of the contacted nodes when they enter the active set,
+identical for both friction coefficients, and the slip increment to
+drive increment ratio is one in the slip regime. With the
+``FixedMultiplier`` method, restricted to the Lagrange-multipliers
+strategy, the saturated traction is prescribed through the multiplier of
+the tangential rows: the interface slip in the stick regime is identical
+to the ``FrictionForce`` one. An analytical displacement field is not
+available: the uniform shear stress which would transmit the tangential
+drive to the foundation entails a shear traction on the free lateral
+boundaries, hence the checks are relational. The contact is checked when
+it is enforced by Lagrange multipliers and when it is enforced by
+elimination, for which the two estimates of the normal contact
+multipliers selected by the ``MultiplierEstimate`` method parameter of
+the ``Elimination`` strategy converge to the same interface slip.
+
+.. figure:: img/RigidBodyFrictionScheme.png
+    :alt: Scheme of the block sheared on a rising rigid foundation with friction.
+
+Problem solved
+~~~~~~~~~~~~~~
+
+.. code:: text
+
+   Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+   [ parameters             , material ]
+   [ First Lame Coefficient , 1.0      ];
+   [ Shear Modulus          , 1.0      ];
+
+   Boundary conditions:
+   - unilateral contact with friction on the bottom boundary (attribute 2),
+     through the RigidBodyUnilateralContact multi-point constraint: the
+     rigid foundation outer surface reads f(x, y, t) = v_f t - y = 0, with
+     v_f = 0.03, over-closed from the start; the friction is the Coulomb
+     model with the Regularized resolution method, the friction
+     coefficient and the regularization parameter eps = 1e-3
+   - normal compression -g0 t imposed on the top boundary (attribute 4),
+     with g0 = 0.01
+   - tangential drive delta t imposed on the right boundary (attribute 3),
+     delta = 0.002 in the stick regime and 0.05, 0.1 in the slip regime
+
+   The mesh fracture2d.msh is a 16x16 grid on the unit square.
+
+   Solver : ConstrainedNewton, UMFPackSolver
+
+   Element:
+   - Family H1
+   - Order 1
+
+   Time: 5 steps from t = 0 to t = 1
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./RigidBodyFrictionTest \
+       --mesh fracture2d.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity \
+       --parallel 0 --linearsolver 2
+
+The options are the same as for ``ConstrainedSlidingTest``. The cases
+where the contact is enforced by Lagrange multipliers are sequential-only,
+as constraints enforced by Lagrange multipliers are sequential-only; the
+parallel variant of the test runs the cases where the contact is enforced
+by elimination, where the per-node comparison is skipped, as in
+``FractureSurfaceTest``:
+
+.. code-block:: bash
+
+   mpirun -n 2 ./RigidBodyFrictionTest \
+       --mesh fracture2d.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity \
+       --parallel 1 --linearsolver 3
 
 HybridConstraintStrategyTest
 ----------------------------
