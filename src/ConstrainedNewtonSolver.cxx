@@ -383,9 +383,9 @@ namespace mfem_mgis {
         is_active_set_stable = true;
         break;
       }
-      if (outer_iteration + 1 == max_active_set_iterations) {
-        break;
-      }
+      // the constraint data are rebuilt even on the last iteration, so that a
+      // retry of the resolution starts from data consistent with the last
+      // active sets
       if (!this->buildConstraintData()) {
         this->converged = false;
         this->final_iter = 0;
