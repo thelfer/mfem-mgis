@@ -30,6 +30,11 @@ list(APPEND MFEMMGIS_SOURCES
   AbstractDirichletBoundaryCondition.cxx
   DirichletBoundaryConditionBase.cxx
   UniformDirichletBoundaryCondition.cxx
+  AbstractConstraint.cxx
+  ConstraintBase.cxx
+  NormalConstraints.cxx
+  ImposedNormalDisplacementConstraint.cxx
+  ConstraintFactory.cxx
   AbstractBoundaryCondition.cxx
   UniformHeatSourceBoundaryCondition.cxx
   UniformImposedPressureBoundaryCondition.cxx
@@ -56,6 +61,7 @@ list(APPEND MFEMMGIS_SOURCES
   NonLinearSolverFactory.cxx
   NonLinearSolverConvergenceCriterionFactory.cxx
   NewtonSolver.cxx
+  ConstrainedNewtonSolver.cxx
   AnalyticalTests.cxx
   IsotropicTridimensionalStandardFiniteStrainMechanicsBehaviourIntegrator.cxx
   IsotropicTridimensionalStandardSmallStrainMechanicsBehaviourIntegrator.cxx

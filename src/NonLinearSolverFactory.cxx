@@ -5,6 +5,7 @@
  * \date   20/09/2026
  */
 
+#include "MFEMMGIS/NonLinearSolvers/ConstrainedNewtonSolver.hxx"
 #include "MFEMMGIS/NonLinearSolvers/NewtonSolver.hxx"
 #include "MFEMMGIS/NonLinearSolvers/NonLinearSolverFactory.hxx"
 
@@ -24,6 +25,9 @@ namespace mfem_mgis {
     auto g = make_unique<StandardNonLinearSolverGenerator<NewtonSolver>>(ctx) |
              or_die;
     this->add(ctx, "Newton", std::move(g)) | or_die;
+    auto gc = make_unique<StandardNonLinearSolverGenerator<
+        ConstrainedNewtonSolver>>(ctx) | or_die;
+    this->add(ctx, "ConstrainedNewton", std::move(gc)) | or_die;
   }  // end of NonLinearSolverFactory
 
   bool NonLinearSolverFactory::add(

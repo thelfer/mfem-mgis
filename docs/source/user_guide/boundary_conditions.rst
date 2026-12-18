@@ -87,3 +87,11 @@ linearly with time, on the material named :code:`fuel`:
                 problem.getFiniteElementDiscretizationPointer(), "fuel",
                 [&q](const auto t) { return q * t; })) |
        or_die;
+
+Multi-point constraints
+=======================
+
+Constraints that relate several degrees of freedom to each other, such as
+sliding boundary conditions, are not boundary conditions in the sense
+defined above. They are implemented as multi-point constraints, see
+:ref:`mfem_mgis_multi_point_constraints`.

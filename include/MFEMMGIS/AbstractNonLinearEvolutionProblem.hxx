@@ -27,6 +27,7 @@ namespace mfem_mgis {
   struct Parameters;
   struct FiniteElementDiscretization;
   struct AbstractDirichletBoundaryCondition;
+  struct AbstractConstraint;
   struct AbstractBehaviourIntegrator;
   struct Material;
   struct AbstractBoundaryCondition;
@@ -284,9 +285,9 @@ namespace mfem_mgis {
      * are not supported
      */
     [[nodiscard]] virtual bool addAdditionalConvergenceCriterion(
-        Context& ctx,
-        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
-        noexcept = 0;
+        Context &ctx,
+        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion>
+            criterion) noexcept = 0;
     /*!
      * \brief set the linear solver
      * \param[in, out] ctx: execution context
@@ -303,6 +304,27 @@ namespace mfem_mgis {
      * \return true on success
      */
     [[nodiscard]] virtual bool setLinearSolver(
+        Context &ctx,
+        std::string_view n,
+        const Parameters &params) noexcept = 0;
+    /*!
+     * \brief set the linear solver used for the reduced system arising from
+     * the elimination of the multi-point constraints
+     * \param[in, out] ctx: execution context
+     * \param[in] s: linear solver
+     * \return true on success
+     */
+    [[nodiscard]] virtual bool setEliminationLinearSolver(
+        Context &ctx, LinearSolverHandler s) noexcept = 0;
+    /*!
+     * \brief set the linear solver used for the reduced system arising from
+     * the elimination of the multi-point constraints
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the linear solver
+     * \param[in] params: parameters
+     * \return true on success
+     */
+    [[nodiscard]] virtual bool setEliminationLinearSolver(
         Context &ctx,
         std::string_view n,
         const Parameters &params) noexcept = 0;
@@ -537,6 +559,50 @@ namespace mfem_mgis {
     [[nodiscard]] virtual bool addBoundaryCondition(
         Context &ctx,
         std::unique_ptr<AbstractDirichletBoundaryCondition> bc) = 0;
+    /*!
+     * \brief add a multi-point constraint
+     * \param[in, out] ctx: execution context
+     * \param[in] c: multi-point constraint
+     * \return true on success
+     * \note the default implementation reports an error, as multi-point
+     * constraints are not supported by all the implementations of this
+     * interface. See `AbstractConstraint` for more details on multi-point
+     * constraints. Degrees of freedom must not be shared by distinct
+     * constraints, as required by the elimination strategy, see
+     * `ConstrainedNewtonSolver`.
+     */
+    [[nodiscard]] virtual bool addConstraint(
+        Context &ctx, std::unique_ptr<AbstractConstraint> c) noexcept;
+    /*!
+     * \brief add a multi-point constraint
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the multi-point constraint
+     * \param[in] p: parameters of the multi-point constraint
+     * \return true on success
+     * \note the multi-point constraint is built by the `ConstraintFactory`
+     * with the finite element discretization of the problem. See
+     * `AbstractConstraint` for more details on multi-point constraints.
+     * \see addConstraint(Context&, std::unique_ptr<AbstractConstraint>)
+     */
+    [[nodiscard]] virtual bool addConstraint(Context &ctx,
+                                             std::string_view n,
+                                             const Parameters &p) noexcept;
+    /*!
+     * \brief get the Lagrange multipliers associated with the multi-point
+     * constraints
+     * \param[in, out] ctx: execution context
+     * \param[out] lambda: the Lagrange multipliers, sized as the total
+     * number of constraint rows, ordered as the constraint rows
+     * \return true on success
+     * \note the multipliers are recovered from the solution of the last
+     * resolution. They represent the forces required to enforce the
+     * constraints. The default implementation reports an error, as
+     * multipliers are only available when the constraints are enforced by
+     * the :cxx:`ConstrainedNewtonSolver` nonlinear solver.
+     * \see AbstractConstraint
+     */
+    [[nodiscard]] virtual bool getConstraintMultipliers(
+        Context &ctx, mfem::Vector &lambda) noexcept;
     /*!
      * \brief add a new post-processing
      * \param[in, out] ctx: execution context

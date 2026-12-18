@@ -13,6 +13,7 @@ User guide
    simulation/simulation.rst
    behaviour_integrators.rst
    boundary_conditions.rst
+   multi_point_constraints.rst
    post_processings/post_processings.rst  
    nonlinear_algorithms.rst
    partial_quadrature_functions/partial_quadrature_spaces_and_functions.rst

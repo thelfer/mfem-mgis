@@ -12,6 +12,7 @@
 #include "MFEMMGIS/BoundaryUtilities.hxx"
 #include "MFEMMGIS/AbstractBoundaryCondition.hxx"
 #include "MFEMMGIS/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 #include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/QPEvaluator/QPEvaluators.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
@@ -169,8 +170,8 @@ namespace mfem_mgis {
 
   bool NonLinearEvolutionProblem::addAdditionalConvergenceCriterion(
       Context& ctx,
-      std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
-      noexcept {
+      std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion>
+          criterion) noexcept {
     return this->pimpl->addAdditionalConvergenceCriterion(ctx,
                                                           std::move(criterion));
   }  // end of addAdditionalConvergenceCriterion
@@ -190,6 +191,16 @@ namespace mfem_mgis {
       Context& ctx, std::string_view n, const Parameters& params) noexcept {
     return this->pimpl->setLinearSolver(ctx, n, params);
   }  // end of setLinearSolver
+
+  bool NonLinearEvolutionProblem::setEliminationLinearSolver(
+      Context& ctx, LinearSolverHandler s) noexcept {
+    return this->pimpl->setEliminationLinearSolver(ctx, std::move(s));
+  }  // end of setEliminationLinearSolver
+
+  bool NonLinearEvolutionProblem::setEliminationLinearSolver(
+      Context& ctx, std::string_view n, const Parameters& params) noexcept {
+    return this->pimpl->setEliminationLinearSolver(ctx, n, params);
+  }  // end of setEliminationLinearSolver
 
   void NonLinearEvolutionProblem::setPredictionPolicy(
       const PredictionPolicy& p) noexcept {
@@ -284,6 +295,16 @@ namespace mfem_mgis {
       std::unique_ptr<AbstractDirichletBoundaryCondition> bc) noexcept {
     return this->pimpl->addBoundaryCondition(ctx, std::move(bc));
   }  // end of NonLinearEvolutionProblem::addBoundaryCondition
+
+  bool NonLinearEvolutionProblem::addConstraint(
+      Context& ctx, std::unique_ptr<AbstractConstraint> c) noexcept {
+    return this->pimpl->addConstraint(ctx, std::move(c));
+  }  // end of NonLinearEvolutionProblem::addConstraint
+
+  bool NonLinearEvolutionProblem::getConstraintMultipliers(
+      Context& ctx, mfem::Vector& lambda) noexcept {
+    return this->pimpl->getConstraintMultipliers(ctx, lambda);
+  }  // end of NonLinearEvolutionProblem::getConstraintMultipliers
 
   bool NonLinearEvolutionProblem::addUniformDirichletBoundaryCondition(
       Context& ctx, const Parameters& params) noexcept {

@@ -7,6 +7,9 @@
  */
 
 #include <iostream>
+#include <optional>
+#include <set>
+#include <string>
 #include <utility>
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/MPI.hxx"
@@ -15,6 +18,8 @@
 #include "MFEMMGIS/IntegrationType.hxx"
 #include "MFEMMGIS/AbstractBoundaryCondition.hxx"
 #include "MFEMMGIS/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
+#include "MFEMMGIS/NonLinearSolvers/ConstrainedNewtonSolver.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/MultiMaterialNonLinearIntegrator.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
@@ -324,6 +329,82 @@ namespace mfem_mgis {
     return this->dirichlet_boundary_conditions;
   }  // end of getDirichletBoundaryConditions
 
+  bool NonLinearEvolutionProblemImplementationBase::addConstraint(
+      Context& ctx, std::unique_ptr<AbstractConstraint> c) noexcept {
+    if (c.get() == nullptr) {
+      return ctx.registerErrorMessage("invalid multi-point constraint");
+    }
+    if (usePETSc()) {
+      return ctx.registerErrorMessage(
+          "addConstraint: multi-point constraints are not supported when "
+          "PETSc is used");
+    }
+    // a degree of freedom must be involved in at most one constraint, as
+    // required by the elimination strategy, see ConstrainedNewtonSolver. The
+    // result of the check must be the same on all the processes, else the
+    // computation would be desynchronized
+    const auto& fed = this->getFiniteElementDiscretization();
+    auto new_dofs = std::set<size_type>{};
+    const auto& B = c->getConstraintMatrix();
+    for (int r = 0; r != B.Height(); ++r) {
+      for (int j = 0; j != B.RowSize(r); ++j) {
+        new_dofs.insert(B.GetRowColumns(r)[j]);
+      }
+    }
+    auto shared_dof = std::optional<size_type>{};
+    for (const auto& existing : this->constraints) {
+      const auto& E = existing->getConstraintMatrix();
+      for (int r = 0; r != E.Height() && !shared_dof; ++r) {
+        for (int j = 0; j != E.RowSize(r); ++j) {
+          const auto col = E.GetRowColumns(r)[j];
+          if (new_dofs.contains(col)) {
+            shared_dof = col;
+            break;
+          }
+        }
+      }
+      if (shared_dof) {
+        break;
+      }
+    }
+    const auto ok = isTrueOnAllProcesses(fed, !shared_dof);
+    if (!ok) {
+      auto msg = std::string{
+          "addConstraint: multi-point constraints must not share degrees of "
+          "freedom"};
+      if (shared_dof) {
+        msg += " (degree of freedom " + std::to_string(*shared_dof) + ")";
+      } else {
+        msg += " on one of the MPI processes";
+      }
+      return ctx.registerErrorMessage(msg);
+    }
+    this->constraints.push_back(std::move(c));
+    return true;
+  }  // end of addConstraint
+
+  bool NonLinearEvolutionProblemImplementationBase::getConstraintMultipliers(
+      Context& ctx, mfem::Vector& lambda) noexcept {
+    if (usePETSc()) {
+      return ctx.registerErrorMessage(
+          "getConstraintMultipliers: multi-point constraints are not "
+          "supported when PETSc is used");
+    }
+    auto* cns = dynamic_cast<ConstrainedNewtonSolver*>(this->solver.get());
+    if (cns == nullptr) {
+      return ctx.registerErrorMessage(
+          "getConstraintMultipliers: the Lagrange multipliers of the "
+          "multi-point constraints are only available when the constraints "
+          "are enforced by the ConstrainedNewtonSolver nonlinear solver");
+    }
+    return cns->getLagrangeMultipliers(ctx, lambda);
+  }  // end of getConstraintMultipliers
+
+  const std::vector<std::unique_ptr<AbstractConstraint>>&
+  NonLinearEvolutionProblemImplementationBase::getConstraints() const noexcept {
+    return this->constraints;
+  }  // end of getConstraints
+
   const std::vector<std::unique_ptr<AbstractBoundaryCondition>>&
   NonLinearEvolutionProblemImplementationBase::getBoundaryConditions()
       const noexcept {
@@ -335,6 +416,29 @@ namespace mfem_mgis {
     CatchTimeSection(ctx, "NLEPIB::setup");
     this->setTimeIncrement(dt);
     const auto success = [this, &ctx, t, dt] {
+      // multi-point constraints are enforced only by the
+      // ConstrainedNewtonSolver nonlinear solver, as the enforcement relies
+      // on the elimination strategy implemented in this solver
+      if (!this->constraints.empty() && dynamic_cast<ConstrainedNewtonSolver*>(
+                                            this->solver.get()) == nullptr) {
+        std::ignore = ctx.registerErrorMessage(
+            "setup: multi-point constraints are enforced only by the "
+            "ConstrainedNewtonSolver nonlinear solver");
+        return false;
+      }
+      // the solvers of hypre do not inherit from `mfem::IterativeSolver`
+      const bool main_linear_solver_is_iterative =
+          this->linear_solver != nullptr &&
+          getNumberOfIterationsAtConvergence(*(this->linear_solver))
+              .has_value();
+      if (!this->constraints.empty() && main_linear_solver_is_iterative &&
+          this->elimination_linear_solver == nullptr) {
+        std::ignore = ctx.registerErrorMessage(
+            "setup: the linear solver used for the elimination of the "
+            "multi-point constraints must be provided when the main linear "
+            "solver is iterative");
+        return false;
+      }
       if (this->initialization_phase) {
         if (!this->dirichlet_boundary_conditions.empty()) {
           this->markDegreesOfFreedomHandledByDirichletBoundaryConditions(
@@ -344,6 +448,11 @@ namespace mfem_mgis {
       this->initialization_phase = false;
       for (const auto& bc : this->dirichlet_boundary_conditions) {
         bc->updateImposedValues(this->u1, t + dt);
+      }
+      for (const auto& c : this->constraints) {
+        if (!c->updateConstraintValue(ctx, t + dt)) {
+          return false;
+        }
       }
       for (const auto& bc : this->boundary_conditions) {
         if (!bc->setup(ctx, t, dt)) {
@@ -411,6 +520,58 @@ namespace mfem_mgis {
                                     std::move(s.preconditioner));
   }  // end of updateLinearSolver
 
+  bool
+  NonLinearEvolutionProblemImplementationBase::updateEliminationLinearSolver(
+      Context& ctx, std::unique_ptr<LinearSolver> s) noexcept {
+    if (usePETSc()) {
+      return ctx.registerErrorMessage(
+          "NonLinearEvolutionProblemImplementationBase::"
+          "updateEliminationLinearSolver: call to this method is meaningless "
+          "if PETSc is used");
+    }
+    if (s.get() == nullptr) {
+      return ctx.registerErrorMessage("invalid linear solver");
+    }
+    this->elimination_linear_solver_preconditioner.reset();
+    this->elimination_linear_solver = std::move(s);
+    // the initial guess is not initialized, see also `setLinearSolver`
+    this->elimination_linear_solver->iterative_mode = false;
+    return true;
+  }  // end of updateEliminationLinearSolver
+
+  bool
+  NonLinearEvolutionProblemImplementationBase::updateEliminationLinearSolver(
+      Context& ctx,
+      std::unique_ptr<LinearSolver> s,
+      std::unique_ptr<LinearSolverPreconditioner> p) noexcept {
+    if (usePETSc()) {
+      return ctx.registerErrorMessage(
+          "NonLinearEvolutionProblemImplementationBase::"
+          "updateEliminationLinearSolver: call to this method is meaningless "
+          "if PETSc is used");
+    }
+    if (p.get() != nullptr) {
+      auto* const isolver = dynamic_cast<IterativeSolver*>(s.get());
+      if (isolver != nullptr) {
+        isolver->SetPreconditioner(*p);
+      }
+      if (isInvalid(this->updateEliminationLinearSolver(ctx, std::move(s)))) {
+        return false;
+      }
+      this->elimination_linear_solver_preconditioner = std::move(p);
+      return true;
+    }
+    return this->updateEliminationLinearSolver(ctx, std::move(s));
+  }  // end of updateEliminationLinearSolver
+
+  bool
+  NonLinearEvolutionProblemImplementationBase::updateEliminationLinearSolver(
+      Context& ctx, LinearSolverHandler s) noexcept {
+    CatchTimeSection(ctx, "NLEPIB::updateEliminationLinearSolver");
+    return this->updateEliminationLinearSolver(ctx, std::move(s.linear_solver),
+                                               std::move(s.preconditioner));
+  }  // end of updateEliminationLinearSolver
+
   std::optional<LinearizedOperators>
   NonLinearEvolutionProblemImplementationBase::getLinearizedOperators(
       Context& ctx, const mfem::Vector& U) noexcept {
@@ -437,21 +598,24 @@ namespace mfem_mgis {
     return this->prediction_policy;
   }  // end of getPredictionPolicy
 
-  bool NonLinearEvolutionProblemImplementationBase::addAdditionalConvergenceCriterion(
-      Context& ctx,
-      std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
-      noexcept {
+  bool NonLinearEvolutionProblemImplementationBase::
+      addAdditionalConvergenceCriterion(
+          Context& ctx,
+          std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion>
+              criterion) noexcept {
 #ifdef MFEM_USE_PETSC
     if (usePETSc()) {
       return ctx.registerErrorMessage(
-          "additional convergence criteria are not supported when PETSc is used");
+          "additional convergence criteria are not supported when PETSc is "
+          "used");
     }
 #endif /* MFEM_USE_PETSC */
     this->getSolver().addAdditionalConvergenceCriterion(std::move(criterion));
     return true;
   }  // end of addAdditionalConvergenceCriterion
 
-  AbstractNonLinearSolver& NonLinearEvolutionProblemImplementationBase::getSolver() noexcept {
+  AbstractNonLinearSolver&
+  NonLinearEvolutionProblemImplementationBase::getSolver() noexcept {
     return *this->solver;
   }  // end of getSolver
 

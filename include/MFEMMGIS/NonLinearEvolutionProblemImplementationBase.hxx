@@ -26,6 +26,7 @@ namespace mfem_mgis {
   // forward declarations
   struct Parameters;
   struct DirichletBoundaryCondition;
+  struct AbstractConstraint;
   struct FiniteElementDiscretization;
   struct Material;
   struct AbstractBehaviourIntegrator;
@@ -98,6 +99,44 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual bool updateLinearSolver(
         Context& ctx, LinearSolverHandler s) noexcept;
+    /*!
+     * \brief set the linear solver used for the reduced system arising from
+     * the elimination of the multi-point constraints
+     * \param[in, out] ctx: execution context
+     * \param[in] s: linear solver
+     * \return true on success
+     */
+    [[nodiscard]] virtual bool updateEliminationLinearSolver(
+        Context& ctx, std::unique_ptr<LinearSolver> s) noexcept;
+    /*!
+     * \brief set the linear solver used for the reduced system arising from
+     * the elimination of the multi-point constraints
+     * \param[in, out] ctx: execution context
+     * \param[in] s: linear solver
+     * \param[in] p: linear solver preconditioner
+     * \return true on success
+     */
+    [[nodiscard]] virtual bool updateEliminationLinearSolver(
+        Context& ctx,
+        std::unique_ptr<LinearSolver> s,
+        std::unique_ptr<LinearSolverPreconditioner> p) noexcept;
+    /*!
+     * \brief set the linear solver used for the reduced system arising from
+     * the elimination of the multi-point constraints
+     * \param[in, out] ctx: execution context
+     * \param[in] s: linear solver handler
+     * \return true on success
+     */
+    [[nodiscard]] virtual bool updateEliminationLinearSolver(
+        Context& ctx, LinearSolverHandler s) noexcept;
+    /*!
+     * \brief get the linear solver used for the reduced system arising from
+     * the elimination of the multi-point constraints
+     * \return the linear solver, or a null pointer if it is not set
+     */
+    [[nodiscard]] LinearSolver* getEliminationLinearSolver() noexcept {
+      return this->elimination_linear_solver.get();
+    }
     /*!
      * \brief method called before each resolution
      *
@@ -180,6 +219,32 @@ namespace mfem_mgis {
     getDirichletBoundaryConditions() const noexcept override;
     [[nodiscard]] const std::vector<std::unique_ptr<AbstractBoundaryCondition>>&
     getBoundaryConditions() const noexcept override;
+    /*!
+     * \brief add a multi-point constraint
+     * \param[in, out] ctx: execution context
+     * \param[in] c: multi-point constraint
+     * \return true on success
+     */
+    [[nodiscard]] bool addConstraint(
+        Context& ctx, std::unique_ptr<AbstractConstraint> c) noexcept override;
+    /*!
+     * \brief get the Lagrange multipliers associated with the multi-point
+     * constraints
+     * \param[in, out] ctx: execution context
+     * \param[out] lambda: the Lagrange multipliers, sized as the total
+     * number of constraint rows
+     * \return true on success
+     * \note the multipliers are only available when the constraints are
+     * enforced by the :cxx:`ConstrainedNewtonSolver` nonlinear solver
+     */
+    [[nodiscard]] bool getConstraintMultipliers(
+        Context& ctx, mfem::Vector& lambda) noexcept override;
+    /*!
+     * \return the list of registered multi-point constraints
+     * \warning the returned constraints must not be modified
+     */
+    [[nodiscard]] const std::vector<std::unique_ptr<AbstractConstraint>>&
+    getConstraints() const noexcept;
     void setPredictionPolicy(const PredictionPolicy& p) noexcept override;
     [[nodiscard]] bool setSolverParameters(
         Context& ctx, const Parameters& params) noexcept override;
@@ -193,8 +258,8 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool addAdditionalConvergenceCriterion(
         Context& ctx,
-        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
-        noexcept override;
+        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion>
+            criterion) noexcept override;
     [[nodiscard]] PredictionPolicy getPredictionPolicy()
         const noexcept override;
     /*!
@@ -249,6 +314,8 @@ namespace mfem_mgis {
     //! \brief list of Dirichlet boundary conditions
     std::vector<std::unique_ptr<AbstractDirichletBoundaryCondition>>
         dirichlet_boundary_conditions;
+    //! \brief list of multi-point constraints
+    std::vector<std::unique_ptr<AbstractConstraint>> constraints;
     /*!
      * \brief a boolean value to specify if the initialization phase is still
      * open.
@@ -273,6 +340,12 @@ namespace mfem_mgis {
     std::unique_ptr<LinearSolver> linear_solver;
     //! \brief linear solver preconditioner
     std::unique_ptr<LinearSolverPreconditioner> linear_solver_preconditioner;
+    //! \brief linear solver used for the reduced system arising from the
+    //! elimination of the multi-point constraints
+    std::unique_ptr<LinearSolver> elimination_linear_solver;
+    //! \brief preconditioner of the linear solver used for the reduced system
+    std::unique_ptr<LinearSolverPreconditioner>
+        elimination_linear_solver_preconditioner;
     /*!
      * \brief pointer to the underlying domain integrator
      * The memory associated with this pointer must be released in derived class
