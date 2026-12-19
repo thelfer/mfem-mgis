@@ -40,6 +40,26 @@ namespace mfem_mgis {
    */
   struct MFEM_MGIS_EXPORT EllipsoidRigidBody3D : public AbstractRigidBody3D {
     /*!
+     * \brief named arguments of the ellipsoid
+     * \note the fields mirror the constructor parameters; they allow the body
+     * to be built with designated initializers
+     */
+    struct Arguments {
+      //! \brief the center of the ellipsoid, in the body frame
+      Point<3> center;
+      //! \brief the three semi-axis lengths, in the body frame
+      std::array<real, 3> semi_axes;
+      //! \brief the orientation of the semi-axes, in the body frame
+      RigidBodyOrientation3D axes;
+      //! \brief the rigid body motion; \c std::nullopt for a fixed ellipsoid
+      std::optional<RigidBodyMotion3D> motion;
+    };
+    /*!
+     * \brief constructor from named arguments
+     * \param[in] args: the named arguments
+     */
+    EllipsoidRigidBody3D(Arguments args);
+    /*!
      * \brief constructor
      * \param[in] c: the center of the ellipsoid, in the body frame
      * \param[in] s: the three semi-axis lengths, in the body frame
@@ -47,9 +67,19 @@ namespace mfem_mgis {
      * \param[in] m: the rigid body motion; \c std::nullopt for a fixed
      * ellipsoid
      */
-    EllipsoidRigidBody3D(Point<3> c, std::array<real, 3> s,
+    EllipsoidRigidBody3D(Point<3> c,
+                         std::array<real, 3> s,
                          RigidBodyOrientation3D r,
                          std::optional<RigidBodyMotion3D> m);
+    /*!
+     * \brief constructor from parameters
+     * \param[in] params: parameters of the body; the required keys are
+     * `Center` and `SemiAxes` and the optional key `Motion` holds the
+     * parameters of the rigid body motion; the semi-axes orientation defaults
+     * to the identity
+     * \warning an exception is thrown if a parameter is invalid
+     */
+    EllipsoidRigidBody3D(const Parameters& params);
     //! \brief signed distance from `x` to the ellipsoid at time `t`
     real distance(const Point<3>& x, const real t) const noexcept override;
     //! \brief outward unit normal of the ellipsoid at time `t`
@@ -58,6 +88,9 @@ namespace mfem_mgis {
     Point<3> velocity(const Point<3>& x, const real t) const noexcept override;
     //! \brief reports whether the ellipsoid carries a rigid-body motion
     bool hasMotion() const noexcept override;
+    //! \brief set the rigid body motion
+    bool addMotion(Context& ctx,
+                   const RigidBodyMotion3D& motion) noexcept override;
     //! \brief the center of the ellipsoid, in the body frame
     Point<3> center;
     //! \brief the three semi-axis lengths, in the body frame

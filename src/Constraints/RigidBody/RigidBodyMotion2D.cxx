@@ -11,12 +11,47 @@
 
 namespace mfem_mgis {
 
+  static RigidBodyMotion2D::Arguments motion2D_arguments(
+      const Parameters& params) {
+    Context ctx;
+    auto or_raise = ctx.getThrowingFailureHandler();
+    RigidBodyMotion2D::Arguments args{
+        .origin = makePoint<2>(0.0, 0.0),
+        .linear_velocity = makeVector<2>(0.0, 0.0),
+        .initial_angle = 0.0,
+        .angular_velocity = 0.0};
+    if (contains(params, "Origin")) {
+      args.origin =
+          makePoint<2>(ctx, get(may_throw, params, "Origin")) | or_raise;
+    }
+    if (contains(params, "Velocity")) {
+      args.linear_velocity =
+          makeVector<2>(ctx, get(may_throw, params, "Velocity")) | or_raise;
+    }
+    if (contains(params, "Angle")) {
+      args.initial_angle = get<real>(may_throw, params, "Angle");
+    }
+    if (contains(params, "AngularVelocity")) {
+      args.angular_velocity = get<real>(may_throw, params, "AngularVelocity");
+    }
+    return args;
+  }  // end of motion2D_arguments
+
+  RigidBodyMotion2D::RigidBodyMotion2D(Arguments args)
+      : initial_origin(std::move(args.origin)),
+        linear_velocity(std::move(args.linear_velocity)),
+        initial_angle(args.initial_angle),
+        angular_velocity(args.angular_velocity) {}
+
   RigidBodyMotion2D::RigidBodyMotion2D(Point<2> o, Point<2> v, const real a0,
                                        const real w)
-      : initial_origin(std::move(o)),
-        linear_velocity(std::move(v)),
-        initial_angle(a0),
-        angular_velocity(w) {}
+      : RigidBodyMotion2D(Arguments{.origin = std::move(o),
+                                    .linear_velocity = std::move(v),
+                                    .initial_angle = a0,
+                                    .angular_velocity = w}) {}
+
+  RigidBodyMotion2D::RigidBodyMotion2D(const Parameters& params)
+      : RigidBodyMotion2D(motion2D_arguments(params)) {}
 
   Point<2> RigidBodyMotion2D::position(const real t) const noexcept {
     return initial_origin + linear_velocity * t;

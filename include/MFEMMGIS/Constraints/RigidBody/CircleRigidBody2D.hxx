@@ -37,12 +37,38 @@ namespace mfem_mgis {
    */
   struct MFEM_MGIS_EXPORT CircleRigidBody2D : public AbstractRigidBody2D {
     /*!
+     * \brief named arguments of the circle
+     * \note the fields mirror the constructor parameters; they allow the body
+     * to be built with designated initializers
+     */
+    struct Arguments {
+      //! \brief the center of the circle, in the body frame
+      Point<2> center;
+      //! \brief the radius of the circle
+      real radius;
+      //! \brief the rigid body motion; \c std::nullopt for a fixed circle
+      std::optional<RigidBodyMotion2D> motion;
+    };
+    /*!
+     * \brief constructor from named arguments
+     * \param[in] args: the named arguments
+     */
+    CircleRigidBody2D(Arguments args);
+    /*!
      * \brief constructor
      * \param[in] c: the center of the circle, in the body frame
      * \param[in] r: the radius of the circle
      * \param[in] m: the rigid body motion; \c std::nullopt for a fixed circle
      */
     CircleRigidBody2D(Point<2> c, real r, std::optional<RigidBodyMotion2D> m);
+    /*!
+     * \brief constructor from parameters
+     * \param[in] params: parameters of the body; the required keys are
+     * `Center` and `Radius`; the optional key `Motion` holds the parameters
+     * of the rigid body motion
+     * \warning an exception is thrown if a parameter is invalid
+     */
+    CircleRigidBody2D(const Parameters& params);
     //! \brief signed distance from `x` to the circle at time `t`
     real distance(const Point<2>& x, const real t) const noexcept override;
     //! \brief outward unit normal of the circle at time `t`
@@ -51,6 +77,9 @@ namespace mfem_mgis {
     Point<2> velocity(const Point<2>& x, const real t) const noexcept override;
     //! \brief reports whether the circle carries a rigid-body motion
     bool hasMotion() const noexcept override;
+    //! \brief set the rigid body motion
+    bool addMotion(Context& ctx,
+                   const RigidBodyMotion2D& motion) noexcept override;
     //! \brief the center of the circle, in the body frame
     Point<2> center;
     //! \brief the radius of the circle

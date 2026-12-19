@@ -6,38 +6,79 @@
  */
 
 #include "MGIS/InvalidResult.hxx"
+#include "MGIS/Raise.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/LineRigidBody2D.hxx"
 
 namespace mfem_mgis {
 
-  LineRigidBody2D::LineRigidBody2D(Point<2> p, Point<2> n,
-                                   std::optional<RigidBodyMotion2D> m)
-      : point(std::move(p)), normal_dir(std::move(n)), motion(std::move(m)) {}
+  static LineRigidBody2D::Arguments line2D_arguments(const Parameters& params) {
+    Context ctx;
+    auto or_raise = ctx.getThrowingFailureHandler();
+    LineRigidBody2D::Arguments args{};
+    args.origin =
+        makePoint<2>(ctx, get(may_throw, params, "Origin")) | or_raise;
+    args.normal =
+        makeVector<2>(ctx, get(may_throw, params, "Normal")) | or_raise;
+    if (contains(params, "Motion")) {
+      args.motion =
+          RigidBodyMotion2D(get<Parameters>(may_throw, params, "Motion"));
+    }
+    return args;
+  }  // end of line2D_arguments
 
-  real LineRigidBody2D::distance(const Point<2>& x, const real t)
-      const noexcept {
+  LineRigidBody2D::LineRigidBody2D(Arguments args)
+      : point(std::move(args.origin)),
+        normal_dir(std::move(args.normal)),
+        motion(std::move(args.motion)) {
+    const auto n = norm(this->normal_dir);
+    if (!(n > 0.0)) {
+      raise(
+          "LineRigidBody2D::LineRigidBody2D: the normal of the line "
+          "vanishes");
+    }
+    // the normal is stored as a unit vector, so that the signed distance is
+    // the true distance to the line
+    this->normal_dir /= n;
+  }
+
+  LineRigidBody2D::LineRigidBody2D(Point<2> p,
+                                   Point<2> n,
+                                   std::optional<RigidBodyMotion2D> m)
+      : LineRigidBody2D(Arguments{.origin = std::move(p),
+                                  .normal = std::move(n),
+                                  .motion = std::move(m)}) {}
+
+  LineRigidBody2D::LineRigidBody2D(const Parameters& params)
+      : LineRigidBody2D(line2D_arguments(params)) {}
+
+  real LineRigidBody2D::distance(const Point<2>& x,
+                                 const real t) const noexcept {
     const Point<2> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
     return (x_l - point) | normal_dir;
   }
 
-  Point<2> LineRigidBody2D::normal(const Point<2>&, const real t)
-      const noexcept {
+  Point<2> LineRigidBody2D::normal(const Point<2>&,
+                                   const real t) const noexcept {
     if (isValid(motion)) {
       return motion->orientation(t) * normal_dir;
     }
     return normal_dir;
   }
 
-  Point<2> LineRigidBody2D::velocity(const Point<2>& x, const real t)
-      const noexcept {
+  Point<2> LineRigidBody2D::velocity(const Point<2>& x,
+                                     const real t) const noexcept {
     if (isValid(motion)) {
       return motion->velocity(x, t);
     }
     return tfel::math::makeTVector2D(0.0, 0.0);
   }
 
-  bool LineRigidBody2D::hasMotion() const noexcept {
-    return isValid(motion);
+  bool LineRigidBody2D::hasMotion() const noexcept { return isValid(motion); }
+
+  bool LineRigidBody2D::addMotion(Context&,
+                                  const RigidBodyMotion2D& m) noexcept {
+    this->motion = m;
+    return true;
   }
 
 }  // end of namespace mfem_mgis

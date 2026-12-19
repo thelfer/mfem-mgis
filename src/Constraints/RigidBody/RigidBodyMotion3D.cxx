@@ -12,12 +12,46 @@
 
 namespace mfem_mgis {
 
+  static RigidBodyMotion3D::Arguments motion3D_arguments(
+      const Parameters& params) {
+    Context ctx;
+    auto or_raise = ctx.getThrowingFailureHandler();
+    RigidBodyMotion3D::Arguments args{
+        .origin = makePoint<3>(0.0, 0.0, 0.0),
+        .linear_velocity = makeVector<3>(0.0, 0.0, 0.0),
+        .initial_orientation = RigidBodyOrientation3D::Id(),
+        .angular_velocity = makeVector<3>(0.0, 0.0, 0.0)};
+    if (contains(params, "Origin")) {
+      args.origin =
+          makePoint<3>(ctx, get(may_throw, params, "Origin")) | or_raise;
+    }
+    if (contains(params, "Velocity")) {
+      args.linear_velocity =
+          makeVector<3>(ctx, get(may_throw, params, "Velocity")) | or_raise;
+    }
+    if (contains(params, "AngularVelocity")) {
+      args.angular_velocity = makeVector<3>(ctx, get(may_throw, params,
+                                                      "AngularVelocity")) |
+                              or_raise;
+    }
+    return args;
+  }  // end of motion3D_arguments
+
+  RigidBodyMotion3D::RigidBodyMotion3D(Arguments args)
+      : initial_origin(std::move(args.origin)),
+        linear_velocity(std::move(args.linear_velocity)),
+        initial_orientation(std::move(args.initial_orientation)),
+        angular_velocity(std::move(args.angular_velocity)) {}
+
   RigidBodyMotion3D::RigidBodyMotion3D(Point<3> o, Point<3> v,
                                        RigidBodyOrientation3D r0, Point<3> w)
-      : initial_origin(std::move(o)),
-        linear_velocity(std::move(v)),
-        initial_orientation(std::move(r0)),
-        angular_velocity(std::move(w)) {}
+      : RigidBodyMotion3D(Arguments{.origin = std::move(o),
+                                    .linear_velocity = std::move(v),
+                                    .initial_orientation = std::move(r0),
+                                    .angular_velocity = std::move(w)}) {}
+
+  RigidBodyMotion3D::RigidBodyMotion3D(const Parameters& params)
+      : RigidBodyMotion3D(motion3D_arguments(params)) {}
 
   Point<3> RigidBodyMotion3D::position(const real t) const noexcept {
     return initial_origin + linear_velocity * t;

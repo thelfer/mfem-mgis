@@ -41,15 +41,45 @@ namespace mfem_mgis {
    */
   struct MFEM_MGIS_EXPORT EllipseRigidBody2D : public AbstractRigidBody2D {
     /*!
+     * \brief named arguments of the ellipse
+     * \note the fields mirror the constructor parameters; they allow the body
+     * to be built with designated initializers
+     */
+    struct Arguments {
+      //! \brief the center of the ellipse, in the body frame
+      Point<2> center;
+      //! \brief the two semi-axis lengths, in the body frame
+      std::array<real, 2> semi_axes;
+      //! \brief the orientation of the semi-axes, in the body frame
+      RigidBodyOrientation2D axes;
+      //! \brief the rigid body motion; \c std::nullopt for a fixed ellipse
+      std::optional<RigidBodyMotion2D> motion;
+    };
+    /*!
+     * \brief constructor from named arguments
+     * \param[in] args: the named arguments
+     */
+    EllipseRigidBody2D(Arguments args);
+    /*!
      * \brief constructor
      * \param[in] c: the center of the ellipse, in the body frame
      * \param[in] s: the two semi-axis lengths, in the body frame
      * \param[in] r: the orientation of the semi-axes, in the body frame
      * \param[in] m: the rigid body motion; \c std::nullopt for a fixed ellipse
      */
-    EllipseRigidBody2D(Point<2> c, std::array<real, 2> s,
+    EllipseRigidBody2D(Point<2> c,
+                       std::array<real, 2> s,
                        RigidBodyOrientation2D r,
                        std::optional<RigidBodyMotion2D> m);
+    /*!
+     * \brief constructor from parameters
+     * \param[in] params: parameters of the body; the required keys are
+     * `Center` and `SemiAxes` and the optional key `Motion` holds the
+     * parameters of the rigid body motion; the semi-axes orientation defaults
+     * to the identity
+     * \warning an exception is thrown if a parameter is invalid
+     */
+    EllipseRigidBody2D(const Parameters& params);
     //! \brief signed distance from `x` to the ellipse at time `t`
     real distance(const Point<2>& x, const real t) const noexcept override;
     //! \brief outward unit normal of the ellipse at time `t`
@@ -58,6 +88,9 @@ namespace mfem_mgis {
     Point<2> velocity(const Point<2>& x, const real t) const noexcept override;
     //! \brief reports whether the ellipse carries a rigid-body motion
     bool hasMotion() const noexcept override;
+    //! \brief set the rigid body motion
+    bool addMotion(Context& ctx,
+                   const RigidBodyMotion2D& motion) noexcept override;
     //! \brief the center of the ellipse, in the body frame
     Point<2> center;
     //! \brief the two semi-axis lengths, in the body frame

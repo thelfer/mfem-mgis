@@ -37,13 +37,40 @@ namespace mfem_mgis {
    */
   struct MFEM_MGIS_EXPORT PlaneRigidBody3D : public AbstractRigidBody3D {
     /*!
+     * \brief named arguments of the plane
+     * \note the fields mirror the constructor parameters; they allow the body
+     * to be built with designated initializers
+     */
+    struct Arguments {
+      //! \brief a point of the plane, in the body frame
+      Point<3> origin;
+      //! \brief the unit normal of the plane, in the body frame
+      Point<3> normal;
+      //! \brief the rigid body motion; \c std::nullopt for a fixed plane
+      std::optional<RigidBodyMotion3D> motion;
+    };
+    /*!
+     * \brief constructor from named arguments
+     * \param[in] args: the named arguments
+     */
+    PlaneRigidBody3D(Arguments args);
+    /*!
      * \brief constructor
      * \param[in] p: a point of the plane, in the body frame
      * \param[in] n: the unit normal of the plane, in the body frame
      * \param[in] m: the rigid body motion; \c std::nullopt for a fixed plane
      */
-    PlaneRigidBody3D(Point<3> p, Point<3> n,
+    PlaneRigidBody3D(Point<3> p,
+                     Point<3> n,
                      std::optional<RigidBodyMotion3D> m);
+    /*!
+     * \brief constructor from parameters
+     * \param[in] params: parameters of the body; the required keys are
+     * `Origin` and `Normal`; the optional key `Motion` holds the parameters
+     * of the rigid body motion
+     * \warning an exception is thrown if a parameter is invalid
+     */
+    PlaneRigidBody3D(const Parameters& params);
     //! \brief signed distance from `x` to the plane at time `t`
     real distance(const Point<3>& x, const real t) const noexcept override;
     //! \brief unit normal of the plane at time `t`
@@ -52,6 +79,9 @@ namespace mfem_mgis {
     Point<3> velocity(const Point<3>& x, const real t) const noexcept override;
     //! \brief reports whether the plane carries a rigid-body motion
     bool hasMotion() const noexcept override;
+    //! \brief set the rigid body motion
+    bool addMotion(Context& ctx,
+                   const RigidBodyMotion3D& motion) noexcept override;
     //! \brief a point of the plane, in the body frame
     Point<3> point;
     //! \brief the unit normal of the plane, in the body frame

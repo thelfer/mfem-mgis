@@ -56,9 +56,11 @@ nonlinear solvers.
 .. warning::
 
    The value of a constraint may depend on the time, but not on
-   the solution. The degrees of freedom involved in a constraint must not
-   be handled by Dirichlet boundary conditions. An error is reported when
-   this is not the case.
+   the solution, except for the gap of the rigid body unilateral contact,
+   which is measured at the deformed position of the nodes, see
+   `Rigid body unilateral contact`. The degrees of freedom involved in a
+   constraint must not be handled by Dirichlet boundary conditions. An
+   error is reported when this is not the case.
 
 The :cxx:`ImposedNormalDisplacementConstraint` class
 ----------------------------------------------------
@@ -369,20 +371,67 @@ available:
   an implicit surface :math:`f(\vec{x}, t) = 0` provided by the user,
   together with its spatial gradient.
 
+The analytic bodies and the rigid-body motions can also be built from a
+dictionary of parameters, using the constructor of the corresponding
+class; this is how the :cxx:`RigidBodyFactory` builds them.
+
 All these bodies may carry a prescribed rigid-body motion, described by
 :cxx:`RigidBodyMotion2D` or :cxx:`RigidBodyMotion3D`, which is a uniform
 translation plus a rotation; the motion supplies the velocity of the body
 material point at the contact, which the future friction models will rely
-on.
+on. The motion is provided at construction time, or with the
+:cxx:`addMotion` method, which makes it possible to define the motion after
+the construction of the body. This is how the bodies built by the
+:cxx:`RigidBodyFactory` are given their motion.
+
+.. warning::
+
+    :cxx:`addMotion` only works for :cxx:`GeneralRigidBody2D` and
+    :cxx:`GeneralRigidBody3D` built by an implicit surface which does *not*
+    depend on the time. For such a body, the surface is expressed in the
+    body frame and the motion places the body frame in the global frame, as
+    for the analytic bodies. If the implicit surface depends on the time,
+    the evolution of the surface is already encoded in the time dependence
+    of :math:`f`, hence a rigid-body motion cannot be added:
+    :cxx:`addMotion` reports an error and returns :cxx:`false`,
+    :cxx:`hasMotion` is :cxx:`false` and the velocity of the body vanishes.
+
+A rigid body may also be registered at the mesh discretization level, like
+points, with the :cxx:`MeshDiscretization::addRigidBody` method, which
+takes the context and the name of the rigid body as its two first arguments
+and accepts either a :cxx:`RigidBodyHandle` or the parameters used to build
+the body with the :cxx:`RigidBodyFactory`. The name shall not conflict with
+the name of an existing point, points set, material, boundary or rigid
+body; the same check is performed when adding points or points sets. A
+dimension mismatch between the rigid body and the mesh yields an error. The
+registered body is retrieved with the
+:cxx:`MeshDiscretization::getRigidBody` method, which returns a handle over
+the body: the handle shares the registered body, so the motion can be
+defined with :cxx:`addMotion`.
 
 The constraint is instantiated by hand and the rigid body is provided with
-the :cxx:`defineRigidBody` method. The :cxx:`defineRigidBodyOuterSurface`
-method is a convenience wrapper building a general rigid body from an
-implicit surface :math:`f(\vec{x}, t) = 0`: it accepts the surface function
-together with the derivatives of this function with respect to the spatial
-coordinates, used to define the normal of the rigid body outer surface. A
-dimension mismatch, a vanishing normal or a normal orthogonal to the
-boundary normal at one of the contacted nodes yields an error.
+the :cxx:`defineRigidBody` method, which accepts a
+:cxx:`std::unique_ptr<AbstractRigidBody2D>`, a
+:cxx:`std::unique_ptr<AbstractRigidBody3D>` or a :cxx:`RigidBodyHandle`.
+The :cxx:`defineRigidBodyOuterSurface` method is a convenience wrapper
+building a general rigid body from an implicit surface
+:math:`f(\vec{x}, t) = 0`: it accepts the surface function together with
+the derivatives of this function with respect to the spatial coordinates,
+used to define the normal of the rigid body outer surface. A dimension
+mismatch, a vanishing normal or a normal orthogonal to the boundary normal
+at one of the contacted nodes yields an error.
+
+The constraint may also be built by the :cxx:`ConstraintFactory`, from the
+parameters accepting a :cxx:`Body` parameter, a :cxx:`Boundary` or
+:cxx:`Boundaries` parameter selecting the contacted boundaries and an
+optional :cxx:`SmallStrainHypothesis` parameter. The :cxx:`Body` parameter
+is either a dictionary with a unique entry, whose key is the name of a body
+registered in the :cxx:`RigidBodyFactory` and whose value is the dictionary
+of the parameters of this body, or the name of a rigid body registered in
+the mesh discretization with :cxx:`MeshDiscretization::addRigidBody`. A
+general rigid body built by an implicit surface cannot be described by the
+parameters of the :cxx:`ConstraintFactory`; it shall be provided with the
+:cxx:`defineRigidBody` or :cxx:`defineRigidBodyOuterSurface` method.
 
 For each node :math:`i` of the contacted boundary, with
 :math:`\vec{n}_{b,i}` the outward unit normal of the elastic boundary and
@@ -464,9 +513,9 @@ modelled by a line whose outward normal, pointing away from the body, is
            std::vector<mfem_mgis::size_type>{4}) |
        or_die;
    contact->defineRigidBody(std::make_unique<mfem_mgis::LineRigidBody2D>(
-       mfem_mgis::makeTVector2D(0.0, 0.0), mfem_mgis::makeTVector2D(0.0, -1.0),
-       mfem_mgis::RigidBodyMotion2D(mfem_mgis::makeTVector2D(0.0, 1.0 + g0),
-                                    mfem_mgis::makeTVector2D(0.0, -v), 0.0,
+       mfem_mgis::makePoint<2>(0.0, 0.0), mfem_mgis::makeVector<2>(0.0, -1.0),
+       mfem_mgis::RigidBodyMotion2D(mfem_mgis::makePoint<2>(0.0, 1.0 + g0),
+                                    mfem_mgis::makeVector<2>(0.0, -v), 0.0,
                                     0.0)));
    problem.addConstraint(ctx, std::move(contact)) | or_die;
 

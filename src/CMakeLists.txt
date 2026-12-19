@@ -151,6 +151,7 @@ if(MGIS_HAVE_TFEL)
        Constraints/RigidBody/GeneralRigidBody3D.cxx
        Constraints/RigidBody/GeneralRigidBody2D.cxx
        Constraints/RigidBody/RigidBodyHandle.cxx
+       Constraints/RigidBody/RigidBodyFactory.cxx
        RigidBodyUnilateralContact.cxx)
 endif(MGIS_HAVE_TFEL)
 

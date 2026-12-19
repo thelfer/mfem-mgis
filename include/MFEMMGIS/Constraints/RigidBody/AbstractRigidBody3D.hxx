@@ -14,6 +14,9 @@
 
 namespace mfem_mgis {
 
+  // forward declarations
+  struct RigidBodyMotion3D;
+
   /*!
    * \brief base class of the three-dimensional rigid bodies
    *
@@ -46,6 +49,18 @@ namespace mfem_mgis {
     //! motion; the friction models rely on it to skip the rigid-body velocity
     //! when there is none
     virtual bool hasMotion() const noexcept = 0;
+    /*!
+     * \brief set the rigid body motion
+     * \param[in, out] ctx: execution context
+     * \param[in] motion: the motion to apply to the body
+     * \return true on success, false on failure
+     * \note this method makes it possible to define the motion after the
+     * construction of the body; it is how the bodies built by the body
+     * factory are given their motion. It fails and a message is registered
+     * in the context if the body cannot carry a motion
+     */
+    virtual bool addMotion(Context& ctx,
+                           const RigidBodyMotion3D& motion) noexcept = 0;
   };  // end of struct AbstractRigidBody3D
 
 }  // end of namespace mfem_mgis

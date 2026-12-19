@@ -36,6 +36,26 @@ namespace mfem_mgis {
    */
   struct MFEM_MGIS_EXPORT RigidBodyMotion3D {
     /*!
+     * \brief named arguments of the motion
+     * \note the fields mirror the constructor parameters; they allow the
+     * motion to be built with designated initializers
+     */
+    struct Arguments {
+      //! \brief origin of the body frame at `t = 0`
+      Point<3> origin;
+      //! \brief constant linear velocity
+      Point<3> linear_velocity;
+      //! \brief initial orientation
+      RigidBodyOrientation3D initial_orientation;
+      //! \brief constant angular velocity
+      Point<3> angular_velocity;
+    };
+    /*!
+     * \brief constructor from named arguments
+     * \param[in] args: the named arguments
+     */
+    RigidBodyMotion3D(Arguments args);
+    /*!
      * \brief constructor
      * \param[in] o: origin of the body frame at `t = 0`
      * \param[in] v: constant linear velocity
@@ -44,6 +64,14 @@ namespace mfem_mgis {
      */
     RigidBodyMotion3D(Point<3> o, Point<3> v, RigidBodyOrientation3D r0,
                       Point<3> w);
+    /*!
+     * \brief constructor from parameters
+     * \param[in] params: parameters of the motion; the accepted keys are
+     * `Origin`, `Velocity` and `AngularVelocity`; a missing key defaults to
+     * the origin, to zero or to the identity orientation
+     * \warning an exception is thrown if a parameter is invalid
+     */
+    RigidBodyMotion3D(const Parameters& params);
     //! \brief position of the body origin at time `t`
     [[nodiscard]] Point<3> position(const real t) const noexcept;
     //! \brief orientation of the body at time `t`

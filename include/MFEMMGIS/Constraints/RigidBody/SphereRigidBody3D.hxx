@@ -36,12 +36,38 @@ namespace mfem_mgis {
    */
   struct MFEM_MGIS_EXPORT SphereRigidBody3D : public AbstractRigidBody3D {
     /*!
+     * \brief named arguments of the sphere
+     * \note the fields mirror the constructor parameters; they allow the body
+     * to be built with designated initializers
+     */
+    struct Arguments {
+      //! \brief the center of the sphere, in the body frame
+      Point<3> center;
+      //! \brief the radius of the sphere
+      real radius;
+      //! \brief the rigid body motion; \c std::nullopt for a fixed sphere
+      std::optional<RigidBodyMotion3D> motion;
+    };
+    /*!
+     * \brief constructor from named arguments
+     * \param[in] args: the named arguments
+     */
+    SphereRigidBody3D(Arguments args);
+    /*!
      * \brief constructor
      * \param[in] c: the center of the sphere, in the body frame
      * \param[in] r: the radius of the sphere
      * \param[in] m: the rigid body motion; \c std::nullopt for a fixed sphere
      */
     SphereRigidBody3D(Point<3> c, real r, std::optional<RigidBodyMotion3D> m);
+    /*!
+     * \brief constructor from parameters
+     * \param[in] params: parameters of the body; the required keys are
+     * `Center` and `Radius`; the optional key `Motion` holds the parameters
+     * of the rigid body motion
+     * \warning an exception is thrown if a parameter is invalid
+     */
+    SphereRigidBody3D(const Parameters& params);
     //! \brief signed distance from `x` to the sphere at time `t`
     real distance(const Point<3>& x, const real t) const noexcept override;
     //! \brief outward unit normal of the sphere at time `t`
@@ -50,6 +76,9 @@ namespace mfem_mgis {
     Point<3> velocity(const Point<3>& x, const real t) const noexcept override;
     //! \brief reports whether the sphere carries a rigid-body motion
     bool hasMotion() const noexcept override;
+    //! \brief set the rigid body motion
+    bool addMotion(Context& ctx,
+                   const RigidBodyMotion3D& motion) noexcept override;
     //! \brief the center of the sphere, in the body frame
     Point<3> center;
     //! \brief the radius of the sphere

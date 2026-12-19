@@ -1211,6 +1211,38 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # RigidBodyFactoryTest executable: checks the rigid body factory and the
+  # Parameters constructors of the bodies, the motion of the rigid bodies
+  # built by an implicit surface, the definition of the rigid bodies at the
+  # mesh discretization level (MeshDiscretization::addRigidBody and
+  # MeshDiscretization::getRigidBody) and the definition of the rigid body
+  # unilateral contact constraint through parameters. The flat punch problem
+  # is checked against the analytical solution, as in
+  # RigidBodyUnilateralContactMotionTest. In parallel computations, the
+  # per-node comparison is skipped.
+  add_test_executable(RigidBodyFactoryTest)
+  set(RigidBodyFactoryTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyFactoryTest
+           COMMAND ./RigidBodyFactoryTest
+                   ${RigidBodyFactoryTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST RigidBodyFactoryTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME RigidBodyFactoryTestP
+             COMMAND mpirun -n 2 ./RigidBodyFactoryTest
+                     ${RigidBodyFactoryTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST RigidBodyFactoryTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
   # UniformNormalDisplacementConstraintTest executable: checks the uniform
   # normal displacement constraint when it carries non uniform forces. With
   # three processes, some processes have no node on the constrained boundaries.

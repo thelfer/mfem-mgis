@@ -6,22 +6,54 @@
  */
 
 #include "MGIS/InvalidResult.hxx"
+#include "MGIS/Raise.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/SphereRigidBody3D.hxx"
 
 namespace mfem_mgis {
 
-  SphereRigidBody3D::SphereRigidBody3D(Point<3> c, real r,
-                                       std::optional<RigidBodyMotion3D> m)
-      : center(std::move(c)), radius(r), motion(std::move(m)) {}
+  static SphereRigidBody3D::Arguments sphere3D_arguments(
+      const Parameters& params) {
+    Context ctx;
+    auto or_raise = ctx.getThrowingFailureHandler();
+    SphereRigidBody3D::Arguments args{};
+    args.center =
+        makePoint<3>(ctx, get(may_throw, params, "Center")) | or_raise;
+    args.radius = get<real>(may_throw, params, "Radius");
+    if (contains(params, "Motion")) {
+      args.motion =
+          RigidBodyMotion3D(get<Parameters>(may_throw, params, "Motion"));
+    }
+    return args;
+  }  // end of sphere3D_arguments
 
-  real SphereRigidBody3D::distance(const Point<3>& x, const real t)
-      const noexcept {
+  SphereRigidBody3D::SphereRigidBody3D(Arguments args)
+      : center(std::move(args.center)),
+        radius(args.radius),
+        motion(std::move(args.motion)) {
+    if (!(this->radius > 0.0)) {
+      raise(
+          "SphereRigidBody3D::SphereRigidBody3D: the radius must be "
+          "positive");
+    }
+  }
+
+  SphereRigidBody3D::SphereRigidBody3D(Point<3> c,
+                                       real r,
+                                       std::optional<RigidBodyMotion3D> m)
+      : SphereRigidBody3D(Arguments{
+            .center = std::move(c), .radius = r, .motion = std::move(m)}) {}
+
+  SphereRigidBody3D::SphereRigidBody3D(const Parameters& params)
+      : SphereRigidBody3D(sphere3D_arguments(params)) {}
+
+  real SphereRigidBody3D::distance(const Point<3>& x,
+                                   const real t) const noexcept {
     const Point<3> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
     return norm(x_l - center) - radius;
   }
 
-  Point<3> SphereRigidBody3D::normal(const Point<3>& x, const real t)
-      const noexcept {
+  Point<3> SphereRigidBody3D::normal(const Point<3>& x,
+                                     const real t) const noexcept {
     const Point<3> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
     const Point<3> radial = (x_l - center) / norm(x_l - center);
     if (isValid(motion)) {
@@ -30,16 +62,20 @@ namespace mfem_mgis {
     return radial;
   }
 
-  Point<3> SphereRigidBody3D::velocity(const Point<3>& x, const real t)
-      const noexcept {
+  Point<3> SphereRigidBody3D::velocity(const Point<3>& x,
+                                       const real t) const noexcept {
     if (isValid(motion)) {
       return motion->velocity(x, t);
     }
     return tfel::math::makeTVector3D(0.0, 0.0, 0.0);
   }
 
-  bool SphereRigidBody3D::hasMotion() const noexcept {
-    return isValid(motion);
+  bool SphereRigidBody3D::hasMotion() const noexcept { return isValid(motion); }
+
+  bool SphereRigidBody3D::addMotion(Context&,
+                                    const RigidBodyMotion3D& m) noexcept {
+    this->motion = m;
+    return true;
   }
 
 }  // end of namespace mfem_mgis

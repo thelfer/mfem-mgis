@@ -6,22 +6,54 @@
  */
 
 #include "MGIS/InvalidResult.hxx"
+#include "MGIS/Raise.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/CircleRigidBody2D.hxx"
 
 namespace mfem_mgis {
 
-  CircleRigidBody2D::CircleRigidBody2D(Point<2> c, real r,
-                                       std::optional<RigidBodyMotion2D> m)
-      : center(std::move(c)), radius(r), motion(std::move(m)) {}
+  static CircleRigidBody2D::Arguments circle2D_arguments(
+      const Parameters& params) {
+    Context ctx;
+    auto or_raise = ctx.getThrowingFailureHandler();
+    CircleRigidBody2D::Arguments args{};
+    args.center =
+        makePoint<2>(ctx, get(may_throw, params, "Center")) | or_raise;
+    args.radius = get<real>(may_throw, params, "Radius");
+    if (contains(params, "Motion")) {
+      args.motion =
+          RigidBodyMotion2D(get<Parameters>(may_throw, params, "Motion"));
+    }
+    return args;
+  }  // end of circle2D_arguments
 
-  real CircleRigidBody2D::distance(const Point<2>& x, const real t)
-      const noexcept {
+  CircleRigidBody2D::CircleRigidBody2D(Arguments args)
+      : center(std::move(args.center)),
+        radius(args.radius),
+        motion(std::move(args.motion)) {
+    if (!(this->radius > 0.0)) {
+      raise(
+          "CircleRigidBody2D::CircleRigidBody2D: the radius must be "
+          "positive");
+    }
+  }
+
+  CircleRigidBody2D::CircleRigidBody2D(Point<2> c,
+                                       real r,
+                                       std::optional<RigidBodyMotion2D> m)
+      : CircleRigidBody2D(Arguments{
+            .center = std::move(c), .radius = r, .motion = std::move(m)}) {}
+
+  CircleRigidBody2D::CircleRigidBody2D(const Parameters& params)
+      : CircleRigidBody2D(circle2D_arguments(params)) {}
+
+  real CircleRigidBody2D::distance(const Point<2>& x,
+                                   const real t) const noexcept {
     const Point<2> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
     return norm(x_l - center) - radius;
   }
 
-  Point<2> CircleRigidBody2D::normal(const Point<2>& x, const real t)
-      const noexcept {
+  Point<2> CircleRigidBody2D::normal(const Point<2>& x,
+                                     const real t) const noexcept {
     const Point<2> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
     const Point<2> radial = (x_l - center) / norm(x_l - center);
     if (isValid(motion)) {
@@ -30,16 +62,20 @@ namespace mfem_mgis {
     return radial;
   }
 
-  Point<2> CircleRigidBody2D::velocity(const Point<2>& x, const real t)
-      const noexcept {
+  Point<2> CircleRigidBody2D::velocity(const Point<2>& x,
+                                       const real t) const noexcept {
     if (isValid(motion)) {
       return motion->velocity(x, t);
     }
     return tfel::math::makeTVector2D(0.0, 0.0);
   }
 
-  bool CircleRigidBody2D::hasMotion() const noexcept {
-    return isValid(motion);
+  bool CircleRigidBody2D::hasMotion() const noexcept { return isValid(motion); }
+
+  bool CircleRigidBody2D::addMotion(Context&,
+                                    const RigidBodyMotion2D& m) noexcept {
+    this->motion = m;
+    return true;
   }
 
 }  // end of namespace mfem_mgis

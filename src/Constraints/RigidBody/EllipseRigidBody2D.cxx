@@ -6,6 +6,7 @@
  */
 
 #include "MGIS/InvalidResult.hxx"
+#include "MGIS/Raise.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/EllipseRigidBody2D.hxx"
 
 namespace mfem_mgis {
@@ -48,16 +49,56 @@ namespace mfem_mgis {
                                      p[1] / (1.0 + mu / (b * b)));
   }
 
-  EllipseRigidBody2D::EllipseRigidBody2D(
-      Point<2> c, std::array<real, 2> s, RigidBodyOrientation2D r,
-      std::optional<RigidBodyMotion2D> m)
-      : center(std::move(c)),
-        semi_axes(std::move(s)),
-        axes(std::move(r)),
-        motion(std::move(m)) {}
+  static EllipseRigidBody2D::Arguments ellipse2D_arguments(
+      const Parameters& params) {
+    Context ctx;
+    auto or_raise = ctx.getThrowingFailureHandler();
+    EllipseRigidBody2D::Arguments args{};
+    args.center =
+        makePoint<2>(ctx, get(may_throw, params, "Center")) | or_raise;
+    const auto semi_axes =
+        convert<std::vector<real>>(ctx, get(may_throw, params, "SemiAxes")) |
+        or_raise;
+    if (semi_axes.size() != 2) {
+      raise("the parameter 'SemiAxes' must hold exactly 2 values");
+    }
+    args.semi_axes = std::array<real, 2>{semi_axes[0], semi_axes[1]};
+    args.axes = RigidBodyOrientation2D::Id();
+    if (contains(params, "Motion")) {
+      args.motion =
+          RigidBodyMotion2D(get<Parameters>(may_throw, params, "Motion"));
+    }
+    return args;
+  }  // end of ellipse2D_arguments
 
-  real EllipseRigidBody2D::distance(const Point<2>& x, const real t)
-      const noexcept {
+  EllipseRigidBody2D::EllipseRigidBody2D(Arguments args)
+      : center(std::move(args.center)),
+        semi_axes(std::move(args.semi_axes)),
+        axes(std::move(args.axes)),
+        motion(std::move(args.motion)) {
+    for (const auto a : this->semi_axes) {
+      if (!(a > 0.0)) {
+        raise(
+            "EllipseRigidBody2D::EllipseRigidBody2D: the semi-axes must be "
+            "positive");
+      }
+    }
+  }
+
+  EllipseRigidBody2D::EllipseRigidBody2D(Point<2> c,
+                                         std::array<real, 2> s,
+                                         RigidBodyOrientation2D r,
+                                         std::optional<RigidBodyMotion2D> m)
+      : EllipseRigidBody2D(Arguments{.center = std::move(c),
+                                     .semi_axes = std::move(s),
+                                     .axes = std::move(r),
+                                     .motion = std::move(m)}) {}
+
+  EllipseRigidBody2D::EllipseRigidBody2D(const Parameters& params)
+      : EllipseRigidBody2D(ellipse2D_arguments(params)) {}
+
+  real EllipseRigidBody2D::distance(const Point<2>& x,
+                                    const real t) const noexcept {
     const Point<2> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
     const Point<2> p = transpose(axes) * (x_l - center);
     const Point<2> q = closestPointOnEllipsePrincipal(p, semi_axes);
@@ -68,14 +109,15 @@ namespace mfem_mgis {
     return outside >= 1.0 ? d : -d;
   }
 
-  Point<2> EllipseRigidBody2D::normal(const Point<2>& x, const real t)
-      const noexcept {
+  Point<2> EllipseRigidBody2D::normal(const Point<2>& x,
+                                      const real t) const noexcept {
     const Point<2> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
     const Point<2> p = transpose(axes) * (x_l - center);
     const Point<2> q = closestPointOnEllipsePrincipal(p, semi_axes);
     // outward normal in the principal frame: grad of (X/a)^2+(Y/b)^2
-    Point<2> n = tfel::math::makeTVector2D(q[0] / (semi_axes[0] * semi_axes[0]),
-                                           q[1] / (semi_axes[1] * semi_axes[1]));
+    Point<2> n =
+        tfel::math::makeTVector2D(q[0] / (semi_axes[0] * semi_axes[0]),
+                                  q[1] / (semi_axes[1] * semi_axes[1]));
     n = n / norm(n);
     // back to the body frame, then to the global frame
     const Point<2> n_b = axes * n;
@@ -85,8 +127,8 @@ namespace mfem_mgis {
     return n_b;
   }
 
-  Point<2> EllipseRigidBody2D::velocity(const Point<2>& x, const real t)
-      const noexcept {
+  Point<2> EllipseRigidBody2D::velocity(const Point<2>& x,
+                                        const real t) const noexcept {
     if (isValid(motion)) {
       return motion->velocity(x, t);
     }
@@ -95,6 +137,12 @@ namespace mfem_mgis {
 
   bool EllipseRigidBody2D::hasMotion() const noexcept {
     return isValid(motion);
+  }
+
+  bool EllipseRigidBody2D::addMotion(Context&,
+                                     const RigidBodyMotion2D& m) noexcept {
+    this->motion = m;
+    return true;
   }
 
 }  // end of namespace mfem_mgis

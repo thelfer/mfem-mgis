@@ -6,6 +6,7 @@
  */
 
 #include "MGIS/InvalidResult.hxx"
+#include "MGIS/Raise.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/EllipsoidRigidBody3D.hxx"
 
 namespace mfem_mgis {
@@ -23,8 +24,8 @@ namespace mfem_mgis {
    * \param[in] s: the three semi-axis lengths
    * \return the closest point, principal frame
    */
-  static Point<3> closestPointOnEllipsoidPrincipal(const Point<3>& p,
-                                                   const std::array<real, 3>& s) {
+  static Point<3> closestPointOnEllipsoidPrincipal(
+      const Point<3>& p, const std::array<real, 3>& s) {
     const real a = s[0], b = s[1], c = s[2];
     auto level = [&p, a, b, c](const real mu) {
       const real u0 = p[0] / (a * (1.0 + mu / (a * a)));
@@ -50,16 +51,57 @@ namespace mfem_mgis {
                                      p[2] / (1.0 + mu / (c * c)));
   }
 
-  EllipsoidRigidBody3D::EllipsoidRigidBody3D(
-      Point<3> c, std::array<real, 3> s, RigidBodyOrientation3D r,
-      std::optional<RigidBodyMotion3D> m)
-      : center(std::move(c)),
-        semi_axes(std::move(s)),
-        axes(std::move(r)),
-        motion(std::move(m)) {}
+  static EllipsoidRigidBody3D::Arguments ellipsoid3D_arguments(
+      const Parameters& params) {
+    Context ctx;
+    auto or_raise = ctx.getThrowingFailureHandler();
+    EllipsoidRigidBody3D::Arguments args{};
+    args.center =
+        makePoint<3>(ctx, get(may_throw, params, "Center")) | or_raise;
+    const auto semi_axes =
+        convert<std::vector<real>>(ctx, get(may_throw, params, "SemiAxes")) |
+        or_raise;
+    if (semi_axes.size() != 3) {
+      raise("the parameter 'SemiAxes' must hold exactly 3 values");
+    }
+    args.semi_axes =
+        std::array<real, 3>{semi_axes[0], semi_axes[1], semi_axes[2]};
+    args.axes = RigidBodyOrientation3D::Id();
+    if (contains(params, "Motion")) {
+      args.motion =
+          RigidBodyMotion3D(get<Parameters>(may_throw, params, "Motion"));
+    }
+    return args;
+  }  // end of ellipsoid3D_arguments
 
-  real EllipsoidRigidBody3D::distance(const Point<3>& x, const real t)
-      const noexcept {
+  EllipsoidRigidBody3D::EllipsoidRigidBody3D(Arguments args)
+      : center(std::move(args.center)),
+        semi_axes(std::move(args.semi_axes)),
+        axes(std::move(args.axes)),
+        motion(std::move(args.motion)) {
+    for (const auto a : this->semi_axes) {
+      if (!(a > 0.0)) {
+        raise(
+            "EllipsoidRigidBody3D::EllipsoidRigidBody3D: the semi-axes must "
+            "be positive");
+      }
+    }
+  }
+
+  EllipsoidRigidBody3D::EllipsoidRigidBody3D(Point<3> c,
+                                             std::array<real, 3> s,
+                                             RigidBodyOrientation3D r,
+                                             std::optional<RigidBodyMotion3D> m)
+      : EllipsoidRigidBody3D(Arguments{.center = std::move(c),
+                                       .semi_axes = std::move(s),
+                                       .axes = std::move(r),
+                                       .motion = std::move(m)}) {}
+
+  EllipsoidRigidBody3D::EllipsoidRigidBody3D(const Parameters& params)
+      : EllipsoidRigidBody3D(ellipsoid3D_arguments(params)) {}
+
+  real EllipsoidRigidBody3D::distance(const Point<3>& x,
+                                      const real t) const noexcept {
     const Point<3> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
     const Point<3> p = transpose(axes) * (x_l - center);
     const Point<3> q = closestPointOnEllipsoidPrincipal(p, semi_axes);
@@ -71,16 +113,16 @@ namespace mfem_mgis {
     return outside >= 1.0 ? d : -d;
   }
 
-  Point<3> EllipsoidRigidBody3D::normal(const Point<3>& x, const real t)
-      const noexcept {
+  Point<3> EllipsoidRigidBody3D::normal(const Point<3>& x,
+                                        const real t) const noexcept {
     const Point<3> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
     const Point<3> p = transpose(axes) * (x_l - center);
     const Point<3> q = closestPointOnEllipsoidPrincipal(p, semi_axes);
     // outward normal in the principal frame: grad of (X/a)^2+(Y/b)^2+(Z/c)^2
-    Point<3> n = tfel::math::makeTVector3D(
-        q[0] / (semi_axes[0] * semi_axes[0]),
-        q[1] / (semi_axes[1] * semi_axes[1]),
-        q[2] / (semi_axes[2] * semi_axes[2]));
+    Point<3> n =
+        tfel::math::makeTVector3D(q[0] / (semi_axes[0] * semi_axes[0]),
+                                  q[1] / (semi_axes[1] * semi_axes[1]),
+                                  q[2] / (semi_axes[2] * semi_axes[2]));
     n = n / norm(n);
     // back to the body frame, then to the global frame
     const Point<3> n_b = axes * n;
@@ -90,8 +132,8 @@ namespace mfem_mgis {
     return n_b;
   }
 
-  Point<3> EllipsoidRigidBody3D::velocity(const Point<3>& x, const real t)
-      const noexcept {
+  Point<3> EllipsoidRigidBody3D::velocity(const Point<3>& x,
+                                          const real t) const noexcept {
     if (isValid(motion)) {
       return motion->velocity(x, t);
     }
@@ -100,6 +142,12 @@ namespace mfem_mgis {
 
   bool EllipsoidRigidBody3D::hasMotion() const noexcept {
     return isValid(motion);
+  }
+
+  bool EllipsoidRigidBody3D::addMotion(Context&,
+                                       const RigidBodyMotion3D& m) noexcept {
+    this->motion = m;
+    return true;
   }
 
 }  // end of namespace mfem_mgis

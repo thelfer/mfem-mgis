@@ -23,6 +23,9 @@
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
+#ifdef MGIS_HAVE_TFEL
+#include "MFEMMGIS/Constraints/RigidBody/RigidBodyFactory.hxx"
+#endif /* MGIS_HAVE_TFEL */
 #include "MFEMMGIS/MeshDiscretization.hxx"
 
 namespace mfem_mgis {
@@ -1832,6 +1835,54 @@ namespace mfem_mgis {
 #ifdef MGIS_HAVE_TFEL
 
     /*!
+     * \brief check that a name is not already used by a mesh object
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name to be checked
+     * \return true on success, false on failure
+     * \note the name shall not be empty and shall not conflict with the name
+     * of a point, a points set, a material, a boundary or a rigid body
+     */
+    [[nodiscard]] bool checkNameAvailability(
+        Context& ctx, std::string_view n) const noexcept {
+      if (n.empty()) {
+        return ctx.registerErrorMessage("empty name");
+      }
+      const auto report = [&ctx, n](const std::string_view t) noexcept {
+        return ctx.registerErrorMessage("the name '" + std::string{n} +
+                                        "' is already used by a " +
+                                        std::string{t});
+      };
+      if (this->points2D.contains(n)) {
+        return report("point");
+      }
+      if (this->points3D.contains(n)) {
+        return report("point");
+      }
+      if (this->pointsSets2D.contains(n)) {
+        return report("points set");
+      }
+      if (this->pointsSets3D.contains(n)) {
+        return report("points set");
+      }
+      for (const auto& [id, name] : this->materials_names) {
+        static_cast<void>(id);
+        if (name == n) {
+          return report("material");
+        }
+      }
+      for (const auto& [id, name] : this->boundaries_names) {
+        static_cast<void>(id);
+        if (name == n) {
+          return report("boundary");
+        }
+      }
+      if (this->rigid_bodies.contains(n)) {
+        return report("rigid body");
+      }
+      return true;
+    }  // end of checkNameAvailability
+
+    /*!
      * \brief return the registered points in 2D
      * \param[in, out] ctx: execution context
      * \return the registered 2D points
@@ -1910,12 +1961,8 @@ namespace mfem_mgis {
         return ctx.registerErrorMessage("can't add a 2D point to a " +
                                         std::to_string(d) + "D mesh");
       }
-      if (n.empty()) {
-        return ctx.registerErrorMessage("empty name");
-      }
-      if (this->points2D.contains(n)) {
-        return ctx.registerErrorMessage("a point named '" + std::string{n} +
-                                        "' is already declared");
+      if (!this->checkNameAvailability(ctx, n)) {
+        return false;
       }
       this->points2D.insert(std::pair<std::string, Point<2>>{n, pt});
       return true;
@@ -1936,12 +1983,8 @@ namespace mfem_mgis {
         return ctx.registerErrorMessage("can't add a 3D point to a " +
                                         std::to_string(d) + "D mesh");
       }
-      if (n.empty()) {
-        return ctx.registerErrorMessage("empty name");
-      }
-      if (this->points3D.contains(n)) {
-        return ctx.registerErrorMessage("a point named '" + std::string{n} +
-                                        "' is already declared");
+      if (!this->checkNameAvailability(ctx, n)) {
+        return false;
       }
       this->points3D.insert(std::pair<std::string, Point<3>>{n, pt});
       return true;
@@ -2004,12 +2047,8 @@ namespace mfem_mgis {
         return ctx.registerErrorMessage("can't add a 2D points set to a " +
                                         std::to_string(d) + "D mesh");
       }
-      if (n.empty()) {
-        return ctx.registerErrorMessage("empty name");
-      }
-      if (this->pointsSets2D.contains(n)) {
-        return ctx.registerErrorMessage(
-            "a points set named '" + std::string{n} + "' is already declared");
+      if (!this->checkNameAvailability(ctx, n)) {
+        return false;
       }
       this->pointsSets2D.insert(
           std::pair<std::string, std::vector<Point<2>>>{n, pts});
@@ -2031,12 +2070,8 @@ namespace mfem_mgis {
         return ctx.registerErrorMessage("can't add a 3D points set to a " +
                                         std::to_string(d) + "D mesh");
       }
-      if (n.empty()) {
-        return ctx.registerErrorMessage("empty name");
-      }
-      if (this->pointsSets3D.contains(n)) {
-        return ctx.registerErrorMessage(
-            "a points set named '" + std::string{n} + "' is already declared");
+      if (!this->checkNameAvailability(ctx, n)) {
+        return false;
       }
       this->pointsSets3D.insert(
           std::pair<std::string, std::vector<Point<3>>>{n, pts});
@@ -2084,6 +2119,80 @@ namespace mfem_mgis {
       }
       return {&(p->second)};
     }  // end of getPointsSet3D
+
+    /*!
+     * \brief add a rigid body
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the rigid body
+     * \param[in] b: the rigid body
+     * \return true on success, false on failure
+     */
+    [[nodiscard]] bool addRigidBody(Context& ctx,
+                                    std::string_view n,
+                                    const RigidBodyHandle& b) noexcept {
+      if (!this->checkNameAvailability(ctx, n)) {
+        return false;
+      }
+      const auto d = getSpaceDimension(*this);
+      if (b.dimension() != d) {
+        return ctx.registerErrorMessage(
+            "can't add a " + std::to_string(b.dimension()) +
+            "D rigid body to a " + std::to_string(d) + "D mesh");
+      }
+      this->rigid_bodies.insert(
+          std::pair<std::string, RigidBodyHandle>{std::string{n}, b});
+      return true;
+    }  // end of addRigidBody
+
+    /*!
+     * \brief add a rigid body built by the RigidBodyFactory
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the rigid body
+     * \param[in] params: parameters used to build the rigid body
+     * \return true on success, false on failure
+     */
+    [[nodiscard]] bool addRigidBody(Context& ctx,
+                                    std::string_view n,
+                                    const Parameters& params) noexcept {
+      if (!this->checkNameAvailability(ctx, n)) {
+        return false;
+      }
+      const auto ofa = extractFactoryArgument(ctx, params);
+      if (isInvalid(ofa)) {
+        return false;
+      }
+      const auto& [type, body_params] = *ofa;
+      auto handle = RigidBodyFactory::get().generate(ctx, type, body_params);
+      if (isInvalid(handle)) {
+        return ctx.registerErrorMessage(
+            "failed to build the rigid body named '" + std::string{n} + "'");
+      }
+      const auto d = getSpaceDimension(*this);
+      if (handle->dimension() != d) {
+        return ctx.registerErrorMessage(
+            "can't add a " + std::to_string(handle->dimension()) +
+            "D rigid body to a " + std::to_string(d) + "D mesh");
+      }
+      this->rigid_bodies.insert(std::pair<std::string, RigidBodyHandle>{
+          std::string{n}, std::move(*handle)});
+      return true;
+    }  // end of addRigidBody
+
+    /*!
+     * \brief return the rigid body with the given name
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the rigid body
+     * \return a handle over the rigid body with the given name
+     */
+    [[nodiscard]] std::optional<RigidBodyHandle> getRigidBody(
+        Context& ctx, std::string_view n) const noexcept {
+      const auto p = this->rigid_bodies.find(n);
+      if (p == this->rigid_bodies.end()) {
+        return ctx.registerErrorMessage("no rigid body named '" +
+                                        std::string{n} + "' declared");
+      }
+      return p->second;
+    }  // end of getRigidBody
 
 #endif /* MGIS_HAVE_TFEL */
 
@@ -2190,6 +2299,8 @@ namespace mfem_mgis {
     std::map<std::string, std::vector<Point<2>>, std::less<>> pointsSets2D;
     //! \brief points sets declared by the user, only valid for a 3D mesh
     std::map<std::string, std::vector<Point<3>>, std::less<>> pointsSets3D;
+    //! \brief rigid bodies declared by the user, keyed by name
+    std::map<std::string, RigidBodyHandle, std::less<>> rigid_bodies;
 #endif /* MGIS_HAVE_TFEL */
   };
 
@@ -2531,6 +2642,23 @@ namespace mfem_mgis {
                                      std::string_view n) const noexcept {
     return this->pimpl->getPointsSet3D(ctx, n);
   }  // end of getPointsSet3D
+
+  bool MeshDiscretization::addRigidBody(Context& ctx,
+                                        std::string_view n,
+                                        const RigidBodyHandle& b) noexcept {
+    return this->pimpl->addRigidBody(ctx, n, b);
+  }  // end of addRigidBody
+
+  bool MeshDiscretization::addRigidBody(Context& ctx,
+                                        std::string_view n,
+                                        const Parameters& params) noexcept {
+    return this->pimpl->addRigidBody(ctx, n, params);
+  }  // end of addRigidBody
+
+  std::optional<RigidBodyHandle> MeshDiscretization::getRigidBody(
+      Context& ctx, std::string_view n) const noexcept {
+    return this->pimpl->getRigidBody(ctx, n);
+  }  // end of getRigidBody
 
 #endif /* MGIS_HAVE_TFEL */
 

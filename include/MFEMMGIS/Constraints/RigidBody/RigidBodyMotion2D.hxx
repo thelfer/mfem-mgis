@@ -36,6 +36,26 @@ namespace mfem_mgis {
    */
   struct MFEM_MGIS_EXPORT RigidBodyMotion2D {
     /*!
+     * \brief named arguments of the motion
+     * \note the fields mirror the constructor parameters; they allow the
+     * motion to be built with designated initializers
+     */
+    struct Arguments {
+      //! \brief origin of the body frame at `t = 0`
+      Point<2> origin;
+      //! \brief constant linear velocity
+      Point<2> linear_velocity;
+      //! \brief initial rotation angle
+      real initial_angle;
+      //! \brief constant angular velocity
+      real angular_velocity;
+    };
+    /*!
+     * \brief constructor from named arguments
+     * \param[in] args: the named arguments
+     */
+    RigidBodyMotion2D(Arguments args);
+    /*!
      * \brief constructor
      * \param[in] o: origin of the body frame at `t = 0`
      * \param[in] v: constant linear velocity
@@ -43,6 +63,14 @@ namespace mfem_mgis {
      * \param[in] w: constant angular velocity
      */
     RigidBodyMotion2D(Point<2> o, Point<2> v, const real a0, const real w);
+    /*!
+     * \brief constructor from parameters
+     * \param[in] params: parameters of the motion; the accepted keys are
+     * `Origin`, `Velocity`, `Angle` and `AngularVelocity`; a missing key
+     * defaults to the origin or to zero
+     * \warning an exception is thrown if a parameter is invalid
+     */
+    RigidBodyMotion2D(const Parameters& params);
     //! \brief position of the body origin at time `t`
     [[nodiscard]] Point<2> position(const real t) const noexcept;
     //! \brief rotation matrix of the body at time `t`

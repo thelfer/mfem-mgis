@@ -5,6 +5,10 @@
  * \date   18/12/2026
  */
 
+#include <tuple>
+#include <utility>
+
+#include "MGIS/InvalidResult.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/GeneralRigidBody2D.hxx"
 
 namespace mfem_mgis {
@@ -12,25 +16,66 @@ namespace mfem_mgis {
   GeneralRigidBody2D::GeneralRigidBody2D(
       std::function<real(const Point<2>&, real)> f,
       std::function<Point<2>(const Point<2>&, real)> grad_f)
-      : surface_function(std::move(f)), surface_gradient(std::move(grad_f)) {}
+      : surface_function(std::move(f)),
+        surface_gradient(std::move(grad_f)),
+        motion(std::nullopt),
+        time_dependent(true) {}
 
-  real GeneralRigidBody2D::distance(const Point<2>& x, const real t)
-      const noexcept {
-    const Point<2> g = surface_gradient(x, t);
-    return surface_function(x, t) / norm(g);
+  GeneralRigidBody2D::GeneralRigidBody2D(
+      std::function<real(const Point<2>&)> f,
+      std::function<Point<2>(const Point<2>&)> grad_f)
+      : surface_function(
+            [f = std::move(f)](const Point<2>& x, const real) { return f(x); }),
+        surface_gradient(
+            [grad_f = std::move(grad_f)](const Point<2>& x, const real) {
+              return grad_f(x);
+            }),
+        motion(std::nullopt),
+        time_dependent(false) {}
+
+  real GeneralRigidBody2D::distance(const Point<2>& x,
+                                    const real t) const noexcept {
+    const Point<2> y = isValid(motion) ? motion->toLocal(x, t) : x;
+    const Point<2> g = surface_gradient(y, t);
+    return surface_function(y, t) / norm(g);
   }
 
-  Point<2> GeneralRigidBody2D::normal(const Point<2>& x, const real t)
-      const noexcept {
-    const Point<2> g = surface_gradient(x, t);
-    return g / norm(g);
+  Point<2> GeneralRigidBody2D::normal(const Point<2>& x,
+                                      const real t) const noexcept {
+    const Point<2> y = isValid(motion) ? motion->toLocal(x, t) : x;
+    const Point<2> g = surface_gradient(y, t);
+    const Point<2> n = g / norm(g);
+    if (isValid(motion)) {
+      return motion->orientation(t) * n;
+    }
+    return n;
   }
 
-  Point<2> GeneralRigidBody2D::velocity(const Point<2>&, const real)
-      const noexcept {
+  Point<2> GeneralRigidBody2D::velocity(const Point<2>& x,
+                                        const real t) const noexcept {
+    if (isValid(motion)) {
+      return motion->velocity(x, t);
+    }
     return tfel::math::makeTVector2D(0.0, 0.0);
   }
 
-  bool GeneralRigidBody2D::hasMotion() const noexcept { return false; }
+  bool GeneralRigidBody2D::hasMotion() const noexcept {
+    return isValid(motion);
+  }
+
+  bool GeneralRigidBody2D::addMotion(Context& ctx,
+                                     const RigidBodyMotion2D& m) noexcept {
+    if (this->time_dependent) {
+      std::ignore = ctx.registerErrorMessage(
+          "GeneralRigidBody2D::addMotion: the implicit surface of this rigid "
+          "body depends on the time; a rigid-body motion can only be added to "
+          "a rigid body built by an implicit surface which does not depend on "
+          "the time, since the evolution of the surface is then already "
+          "encoded in the time dependence of the implicit function");
+      return false;
+    }
+    this->motion = m;
+    return true;
+  }
 
 }  // end of namespace mfem_mgis

@@ -22,27 +22,58 @@ namespace mfem_mgis {
    * The two-dimensional and three-dimensional rigid bodies are disjoint
    * families (they have no common base and operate on points of different
    * sizes). This handle lets a client — typically
-   * RigidBodyUnilateralContact — hold either of them behind a single
-   * interface, so the contact logic is written once. The active family is
-   * chosen once, from the mesh dimension; the distance/normal/velocity
-   * operations are then selected by overload resolution on the point size,
-   * which avoids any template.
+   * RigidBodyUnilateralContact or MeshDiscretization — hold either of them
+   * behind a single interface, so the contact logic is written once. The
+   * active family is chosen once, from the mesh dimension; the
+   * distance/normal/velocity operations are then selected by overload
+   * resolution on the point size, which avoids any template.
    *
-   * \note the handle is movable but not copyable: it owns the body it wraps.
+   * \note the handle shares the body it wraps: copies of a handle refer to
+   * the same body, so a body registered in a mesh discretization and
+   * retrieved with MeshDiscretization::getRigidBody can be given a motion
+   * with addMotion, which is seen by every other copy of the handle.
    */
   struct MFEM_MGIS_EXPORT RigidBodyHandle {
     /*!
      * \brief constructor wrapping a two-dimensional rigid body
      * \param[in] b: the body to wrap
+     * \throws std::runtime_error if `b` is null
      */
     RigidBodyHandle(std::unique_ptr<AbstractRigidBody2D> b);
     /*!
      * \brief constructor wrapping a three-dimensional rigid body
      * \param[in] b: the body to wrap
+     * \throws std::runtime_error if `b` is null
      */
     RigidBodyHandle(std::unique_ptr<AbstractRigidBody3D> b);
     //! \brief reports whether the wrapped body carries a rigid-body motion
     bool hasMotion() const noexcept;
+    /*!
+     * \brief set the rigid body motion of the wrapped body
+     * \param[in, out] ctx: execution context
+     * \param[in] motion: the motion to apply to the wrapped two-dimensional
+     * body
+     * \return true on success
+     * \note this is the way the bodies built by the body factory are given
+     * their motion; it fails and a message is registered in the context if
+     * the wrapped body cannot carry a motion, which is the case of
+     * GeneralRigidBody2D built by an implicit surface depending on the time
+     */
+    bool addMotion(Context& ctx, const RigidBodyMotion2D& motion) noexcept;
+    /*!
+     * \brief set the rigid body motion of the wrapped body
+     * \param[in, out] ctx: execution context
+     * \param[in] motion: the motion to apply to the wrapped three-dimensional
+     * body
+     * \return true on success
+     * \note this is the way the bodies built by the body factory are given
+     * their motion; it fails and a message is registered in the context if
+     * the wrapped body cannot carry a motion, which is the case of
+     * GeneralRigidBody3D built by an implicit surface depending on the time
+     */
+    bool addMotion(Context& ctx, const RigidBodyMotion3D& motion) noexcept;
+    //! \brief spatial dimension of the wrapped body (2 or 3)
+    [[nodiscard]] size_type dimension() const noexcept;
     //! \brief signed distance from `x` to the outer surface at time `t`
     real distance(const Point<2>& x, real t) const noexcept;
     //! \brief signed distance from `x` to the outer surface at time `t`
@@ -58,8 +89,8 @@ namespace mfem_mgis {
 
    private:
     //! the wrapped body, of the family selected at construction
-    std::variant<std::unique_ptr<AbstractRigidBody2D>,
-                 std::unique_ptr<AbstractRigidBody3D>>
+    std::variant<std::shared_ptr<AbstractRigidBody2D>,
+                 std::shared_ptr<AbstractRigidBody3D>>
         body;
   };  // end of struct RigidBodyHandle
 

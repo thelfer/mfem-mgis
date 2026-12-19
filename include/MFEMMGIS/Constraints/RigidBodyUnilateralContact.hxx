@@ -23,6 +23,7 @@ namespace mfem_mgis {
 
   // forward declarations
   struct FiniteElementDiscretization;
+  struct Parameters;
 
   /*!
    * \brief a unilateral multi-point constraint describing the contact of a
@@ -91,10 +92,14 @@ namespace mfem_mgis {
    * the boundary normals are oriented outward; an exception is thrown otherwise
    * \note the vector dimension of the finite element space must be equal to
    * the spatial dimension of the mesh; an exception is thrown otherwise
-   * \note the rigid body can only be provided with the `defineRigidBody` or
-   * `defineRigidBodyOuterSurface` method; it cannot be described by the
-   * parameters of the `ConstraintFactory`, hence the constraint shall be
-   * instantiated by hand and not built by the `ConstraintFactory`
+   * \note the rigid body can be provided with the `defineRigidBody` or
+   * `defineRigidBodyOuterSurface` method, or built by the constructor taking
+   * the parameters of the constraint, which supports the rigid bodies
+   * registered in the RigidBodyFactory and the rigid bodies registered in
+   * the mesh discretization with MeshDiscretization::addRigidBody; the
+   * rigid bodies built by an implicit surface depending on the coordinates
+   * can only be provided with `defineRigidBody` or
+   * `defineRigidBodyOuterSurface`
    * \see FractureSurfaceConstraint
    */
   struct MFEM_MGIS_EXPORT RigidBodyUnilateralContact : public ConstraintBase {
@@ -113,6 +118,38 @@ namespace mfem_mgis {
     RigidBodyUnilateralContact(const FiniteElementDiscretization& fed,
                                std::vector<size_type> boundary_attributes);
     /*!
+     * \brief constructor taking the parameters of the constraint
+     * \param[in] fed: finite element discretization
+     * \param[in] params: parameters of the constraint. The following
+     * parameters are accepted:
+     * - `Body`: the rigid body on which the contact is prescribed. It shall
+     *   be a dictionary with a unique entry, whose key is the name of a
+     *   rigid body registered in the RigidBodyFactory and whose value is the
+     *   dictionary of the parameters of this rigid body, e.g.
+     *   `{"Circle", {{"Center", {0.0, 0.0}}, {"Radius", 1.0}}}`, or the name
+     *   of a rigid body previously registered in the mesh discretization
+     *   with MeshDiscretization::addRigidBody, e.g. `"punch"`;
+     * - `Boundary` or `Boundaries`: identifiers or names of the boundaries
+     * on which the unilateral contact is prescribed. Integers are
+     * interpreted as boundary identifiers and strings as regular expressions
+     * selecting boundaries by names. Both parameters are mutually exclusive.
+     * - `SmallStrainHypothesis` (optional, boolean): if true, the gap is
+     * measured at the reference position of the boundary nodes; if false,
+     * the default, the gap is measured at the deformed position of the nodes
+     * \warning an exception is thrown if the `Body` parameter is missing, if
+     * it is neither a dictionary nor a string, if the rigid body cannot be
+     * built or found in the mesh discretization, if its spatial dimension
+     * differs from the spatial dimension of the mesh, or if no boundary is
+     * selected
+     * \note the rigid body built by an implicit surface depending on the
+     * coordinates cannot be described by the parameters of the
+     * ConstraintFactory; it shall be defined with `defineRigidBody` or
+     * `defineRigidBodyOuterSurface`
+     * \see ConstraintFactory
+     */
+    RigidBodyUnilateralContact(const FiniteElementDiscretization& fed,
+                               const Parameters& params);
+    /*!
      * \brief define the rigid body on which the contact is prescribed, in 2D
      * \param[in] b: the rigid body
      * \warning an exception is thrown if the mesh is not two dimensional
@@ -128,6 +165,14 @@ namespace mfem_mgis {
      * is orthogonal to the boundary normal at one of the constrained nodes
      */
     void defineRigidBody(std::unique_ptr<AbstractRigidBody3D> b);
+    /*!
+     * \brief define the rigid body on which the contact is prescribed, from a
+     * handle built by the `RigidBodyFactory`
+     * \param[in] b: the rigid body
+     * \warning an exception is thrown if the dimension of the rigid body
+     * differs from the spatial dimension of the mesh
+     */
+    void defineRigidBody(RigidBodyHandle b);
     /*!
      * \brief set the small strain hypothesis
      * \param[in] b: if true, the gap is measured at the reference position of

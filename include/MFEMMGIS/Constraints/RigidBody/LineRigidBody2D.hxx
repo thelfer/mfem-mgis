@@ -36,12 +36,38 @@ namespace mfem_mgis {
    */
   struct MFEM_MGIS_EXPORT LineRigidBody2D : public AbstractRigidBody2D {
     /*!
+     * \brief named arguments of the line
+     * \note the fields mirror the constructor parameters; they allow the body
+     * to be built with designated initializers
+     */
+    struct Arguments {
+      //! \brief a point of the line, in the body frame
+      Point<2> origin;
+      //! \brief the unit normal of the line, in the body frame
+      Point<2> normal;
+      //! \brief the rigid body motion; \c std::nullopt for a fixed line
+      std::optional<RigidBodyMotion2D> motion;
+    };
+    /*!
+     * \brief constructor from named arguments
+     * \param[in] args: the named arguments
+     */
+    LineRigidBody2D(Arguments args);
+    /*!
      * \brief constructor
      * \param[in] p: a point of the line, in the body frame
      * \param[in] n: the unit normal of the line, in the body frame
      * \param[in] m: the rigid body motion; \c std::nullopt for a fixed line
      */
     LineRigidBody2D(Point<2> p, Point<2> n, std::optional<RigidBodyMotion2D> m);
+    /*!
+     * \brief constructor from parameters
+     * \param[in] params: parameters of the body; the required keys are
+     * `Origin` and `Normal`; the optional key `Motion` holds the parameters
+     * of the rigid body motion
+     * \warning an exception is thrown if a parameter is invalid
+     */
+    LineRigidBody2D(const Parameters& params);
     //! \brief signed distance from `x` to the line at time `t`
     real distance(const Point<2>& x, const real t) const noexcept override;
     //! \brief unit normal of the line at time `t`
@@ -50,6 +76,9 @@ namespace mfem_mgis {
     Point<2> velocity(const Point<2>& x, const real t) const noexcept override;
     //! \brief reports whether the line carries a rigid-body motion
     bool hasMotion() const noexcept override;
+    //! \brief set the rigid body motion
+    bool addMotion(Context& ctx,
+                   const RigidBodyMotion2D& motion) noexcept override;
     //! \brief a point of the line, in the body frame
     Point<2> point;
     //! \brief the unit normal of the line, in the body frame
