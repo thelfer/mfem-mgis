@@ -175,6 +175,27 @@ hypothesis, under which the gap is measured at the reference position of
 the nodes, being an option set with the :cxx:`setSmallStrainHypothesis`
 method.
 
+The rigid bodies can be built from parameters by the
+:cxx:`RigidBodyFactory`, and a rigid-body motion can be provided at
+construction time or with the :cxx:`addMotion` method. A general rigid body
+built by an implicit surface which does not depend on the time can be given
+a motion with :cxx:`addMotion`; if the implicit surface depends on the
+time, the evolution of the surface being already encoded in this dependence,
+:cxx:`addMotion` reports an error. A rigid body can also be registered at
+the mesh discretization level, like points, with the
+:cxx:`MeshDiscretization::addRigidBody` method, which accepts a
+:cxx:`RigidBodyHandle` or parameters, and retrieved with the
+:cxx:`MeshDiscretization::getRigidBody` method; the names shall not conflict
+with the names of the existing points, points sets, materials, boundaries
+and rigid bodies. Finally, the constraint can be built by the
+:cxx:`ConstraintFactory`, from parameters accepting a :cxx:`Body` parameter,
+which is either a factory argument or the name of a rigid body registered
+in the mesh discretization. The constraint is validated against the
+analytical Hertz solutions in two and three dimensions: a rigid circular or
+spherical indenter descends onto an elastic block and the total contact force
+and the vertical displacement of the contacted nodes are compared with the
+analytical relations of the Hertz theory, with a 5% relative tolerance.
+
 Issues fixed
 ============
 

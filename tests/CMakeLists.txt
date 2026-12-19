@@ -1243,6 +1243,79 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # RigidBodyUnilateralContactHertzTest executable: checks the unilateral
+  # contact of a rigid circular indenter against the top boundary of an
+  # elastic block in the hypothesis of plane strain, against the analytical
+  # Hertz solutions. Exploiting the mirror symmetry about the indenter axis,
+  # only the half-domain is modelled. The indentation is prescribed through
+  # the motion of the indenter; the contact half-width is fitted from the
+  # squared nodal contact forces and the total contact force (doubled to
+  # account for the symmetry) and the vertical displacement of the contacted
+  # nodes are compared with the analytical relations, with a 5% tolerance. In
+  # parallel computations, the displacement check is skipped and the force
+  # based checks are run on the sums reduced over the processes.
+  add_test_executable(RigidBodyUnilateralContactHertzTest)
+  set(RigidBodyUnilateralContactHertzTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/hertz2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactHertzTest
+           COMMAND ./RigidBodyUnilateralContactHertzTest
+                   ${RigidBodyUnilateralContactHertzTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactHertzTest
+               PROPERTY DEPENDS BehaviourTest TIMEOUT 600)
+  if(MFEM_USE_MPI)
+    add_test(NAME RigidBodyUnilateralContactHertzTestP
+             COMMAND mpirun -n 2 ./RigidBodyUnilateralContactHertzTest
+                     ${RigidBodyUnilateralContactHertzTestParameters}
+                     "--parallel" "1" "--linearsolver" "3")
+    set_property(TEST RigidBodyUnilateralContactHertzTestP
+                 PROPERTY DEPENDS BehaviourTest TIMEOUT 600)
+  endif(MFEM_USE_MPI)
+
+  # RigidBodyUnilateralContactHertzTest3D executable: three dimensional check
+  # of the unilateral contact with a rigid spherical indenter, against the
+  # analytical Hertz solutions. Exploiting the mirror symmetries about the
+  # indenter axis, only the quarter-domain is modelled. As for the two
+  # dimensional test, the indentation is prescribed through the motion of the
+  # indenter; the total contact force, obtained by multiplying the force
+  # summed over the modeled quarter-domain by four to account for the
+  # symmetry, is compared with the analytical Hertz force of the prescribed
+  # indentation depth, and the vertical displacement of the contacted nodes
+  # with the closure profile, with a 5% tolerance. The main
+  # linear solver is the iterative MFEM GMRES solver in both sequential and
+  # parallel computations, because the direct solvers need too much memory
+  # and time for this 3D mesh; the elimination linear solver is therefore set
+  # and the nonlinear tolerance is relaxed. In parallel computations, the
+  # displacement check is skipped and the force-based checks are run on the
+  # sums reduced over the processes.
+  add_test_executable(RigidBodyUnilateralContactHertzTest3D)
+  set(RigidBodyUnilateralContactHertzTest3DParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/hertz3d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactHertzTest3D
+           COMMAND ./RigidBodyUnilateralContactHertzTest3D
+                   ${RigidBodyUnilateralContactHertzTest3DParameters}
+                   "--parallel" "0" "--linearsolver" "1")
+  set_property(TEST RigidBodyUnilateralContactHertzTest3D
+               PROPERTY DEPENDS BehaviourTest TIMEOUT 600)
+  if(MFEM_USE_MPI)
+    add_test(NAME RigidBodyUnilateralContactHertzTest3DP
+             COMMAND mpirun -n 2 ./RigidBodyUnilateralContactHertzTest3D
+                     ${RigidBodyUnilateralContactHertzTest3DParameters}
+                     "--parallel" "1" "--linearsolver" "1")
+    set_property(TEST RigidBodyUnilateralContactHertzTest3DP
+                 PROPERTY DEPENDS BehaviourTest TIMEOUT 600)
+  endif(MFEM_USE_MPI)
+
   # UniformNormalDisplacementConstraintTest executable: checks the uniform
   # normal displacement constraint when it carries non uniform forces. With
   # three processes, some processes have no node on the constrained boundaries.

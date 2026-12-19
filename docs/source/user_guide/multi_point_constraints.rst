@@ -539,9 +539,59 @@ The same punch is obtained with an implicit surface, with the
        });
    problem.addConstraint(ctx, std::move(contact)) | or_die;
 
+The same punch is obtained by letting the :cxx:`ConstraintFactory` build
+the constraint, the rigid body being described by the :cxx:`Body` parameter
+as a dictionary with a unique entry:
+
+.. code-block:: c++
+
+   problem.addConstraint(
+       ctx, "RigidBodyUnilateralContact",
+       mfem_mgis::Parameters{
+           {"Body",
+            mfem_mgis::Parameters{{"Line",
+                                   mfem_mgis::Parameters{
+                                       {"Origin",
+                                        mfem_mgis::list{0.0, 0.0}},
+                                       {"Normal",
+                                        mfem_mgis::list{0.0, -1.0}},
+                                       {"Motion",
+                                        mfem_mgis::Parameters{
+                                            {"Origin",
+                                             mfem_mgis::list{0.0, 1.0 + g0}},
+                                            {"Velocity",
+                                             mfem_mgis::list{0.0, -v}}}}}}}},
+           {"Boundaries", mfem_mgis::list{4}}}) |
+       or_die;
+
+If the rigid body has been registered in the mesh discretization with
+:cxx:`MeshDiscretization::addRigidBody` under the name ``punch``, the
+:cxx:`Body` parameter is this name:
+
+.. code-block:: c++
+
+   problem.getFiniteElementDiscretization().addRigidBody(ctx, "punch", body);
+   problem.addConstraint(
+       ctx, "RigidBodyUnilateralContact",
+       mfem_mgis::Parameters{{"Body", "punch"},
+                             {"Boundaries", mfem_mgis::list{4}}}) |
+       or_die;
+
 In parallel computations, the candidate rows are node-local, hence no
 coarse stage is required and the stability of the active-set iteration
 is synchronized across the processes of the communicator.
+
+The constraint is validated against the analytical Hertz solutions in
+``tests/RigidBodyUnilateralContactHertzTest.cxx`` and
+``tests/RigidBodyUnilateralContactHertzTest3D.cxx``: a rigid
+circular or spherical indenter descends onto the top boundary of an elastic
+block whose bottom is clamped, the indentation being prescribed through the
+motion of the indenter. Exploiting the symmetry of the problem, only a
+half-domain (2D) or a quarter-domain (3D) is modelled. The total contact
+force, recovered from the Lagrange multipliers of the active rows, and the
+vertical displacement of the contacted nodes are compared with the analytical
+relations of the Hertz theory, with a 5% relative tolerance. See the
+:ref:`mfem_mgis_list_unit_tests` for the description of these tests.
 
 Lagrange multipliers
 --------------------
