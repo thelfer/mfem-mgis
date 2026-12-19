@@ -6,6 +6,7 @@
  */
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <map>
 #include <set>
@@ -17,6 +18,7 @@
 #ifdef MFEM_USE_MPI
 #include <mfem/linalg/hypre.hpp>
 #endif /* MFEM_USE_MPI */
+#include <TFEL/Math/General/IEEE754.hxx>
 #include "MGIS/Raise.hxx"
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
@@ -405,7 +407,8 @@ namespace mfem_mgis {
       }
       this->projector->MultTranspose(b, a);
       for (int i = 0; i != N; ++i) {
-        if ((a[i] != 0.) && (!coupled.insert(i).second)) {
+        if ((tfel::math::ieee754::fpclassify(a[i]) != FP_ZERO) &&
+            (!coupled.insert(i).second)) {
           success = false;
         }
       }
@@ -414,7 +417,7 @@ namespace mfem_mgis {
       auto values = std::vector<real>{};
       if (rank == root) {
         for (int i = 0; i != N; ++i) {
-          if (a[i] != 0.) {
+          if (tfel::math::ieee754::fpclassify(a[i]) != FP_ZERO) {
             dofs.push_back(offset + i);
             values.push_back(a[i]);
           }
@@ -438,7 +441,7 @@ namespace mfem_mgis {
         }
         auto& expression = slaved[s];
         for (int i = 0; i != N; ++i) {
-          if ((i != s) && (a[i] != 0.)) {
+          if ((i != s) && (tfel::math::ieee754::fpclassify(a[i]) != FP_ZERO)) {
             expression[offset + i] -= a[i] / a[s];
           }
         }
@@ -491,7 +494,7 @@ namespace mfem_mgis {
         row_offsets.data(), columns.data(), entries.data(),
         fespace.GetTrueDofOffsets(), fespace.GetTrueDofOffsets());
     return true;
-  }  // end of buildProlongation
+  }    // end of buildProlongation
 #endif /* MFEM_USE_MPI */
 
   void ConstrainedNewtonSolver::computeParticularSolution() const noexcept {

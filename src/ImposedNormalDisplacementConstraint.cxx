@@ -32,7 +32,7 @@
 namespace mfem_mgis {
 
   template <bool parallel>
-  static void checkBoundaryAttributes(attributes::MayThrow may_throw,
+  static void checkBoundaryAttributes(attributes::MayThrow,
                                       const FiniteElementDiscretization& fed,
                                       const std::vector<size_type>& atts) {
     auto& mesh = fed.getMesh<parallel>();
@@ -338,7 +338,7 @@ namespace mfem_mgis {
   }  // end of checkTrueOutwardBoundaries
 
   static void checkTrueOutwardBoundariesDispatch(
-      attributes::MayThrow may_throw,
+      attributes::MayThrow,
       const FiniteElementDiscretization& fed,
       const std::vector<size_type>& atts) {
     if (fed.describesAParallelComputation()) {

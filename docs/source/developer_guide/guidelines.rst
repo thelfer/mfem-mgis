@@ -58,6 +58,17 @@ General Rules
 8. **File-Local Entities**: Entities that are only used within a translation unit
    shall be marked ``static`` rather than placed in an anonymous namespace.
 
+9. **Comparisons to Zero**: Floating-point values shall not be compared to zero directly
+   with ``==`` or ``!=``: such comparisons are unsafe and raise the ``-Wfloat-equal``
+   warning. Use ``tfel::math::ieee754::fpclassify`` (declared in
+   ``TFEL/Math/General/IEEE754.hxx``) and compare its result to ``FP_ZERO``:
+
+   .. code-block:: c++
+
+       if (tfel::math::ieee754::fpclassify(x) == FP_ZERO) {
+         // x is zero
+       }
+
 Error Handling
 --------------
 
@@ -243,15 +254,18 @@ Class Design
 
 10. **Never inline a virtual function**: The definition of a virtual function shall not be
     placed inline in a header; only its declaration belongs there. The definition shall be
-    placed in the corresponding ``.cxx`` file. This keeps the virtual dispatch out of the
-    header and avoids redundant definitions across translation units.
+    placed in the corresponding ``.cxx`` file, **even if it is trivial**. The only exception
+    is a virtual function that belongs to a class or function template, whose definition
+    shall be placed in the header (or in the corresponding ``.ixx`` file) so that it can be
+    instantiated. This keeps the virtual dispatch out of the header and avoids redundant
+    definitions across translation units.
 
     .. code-block:: c++
 
        // in the header: declaration only
        bool hasMotion() const noexcept override;
 
-       // in the .cxx file: definition
+       // in the .cxx file: definition, even if trivial
        bool ConcreteBody::hasMotion() const noexcept { return true; }
 
 Testing
@@ -352,3 +366,11 @@ Miscellaneous
    for easier diffs and version control.
 
 7. **Initialization**: Prefer uniform initialization (braces ``{}``) over parentheses ``()``.
+
+8. **Points and vectors**: a point and a vector are both a ``tfel::math::tvector``.
+   Use ``makePoint`` where a point is intended and ``makeVector`` where a vector is
+   intended; the distinction is purely semantic and both return a ``tvector``. For
+   direct construction ``makePoint``/``makeVector`` take the coordinates (thin aliases
+   of ``tfel::math::makeTVector2D``/``tfel::math::makeTVector3D``); to build from
+   ``Parameters`` use the ``makePoint``/``makeVector`` overload taking a ``Parameter``,
+   which returns a ``std::optional`` to be validated.

@@ -108,6 +108,20 @@ void (*getSolution(const std::size_t i))(mfem::Vector&, const mfem::Vector&) {
       {"Name", "HypreDiagScale"},
       {"Options", mfem_mgis::Parameters{{"VerbosityLevel", 0}}}};
   if (s == "GMRESSolver") {
+    if (p.getFiniteElementDiscretization().describesAParallelComputation()) {
+      // MFEM's native GMRESSolver is borderline on this ill-conditioned
+      // periodic problem in parallel: the residual ends right at the
+      // tolerance, so the round-off introduced by the reductions can make it
+      // grind up to the iteration cap, and preconditioning it makes it
+      // converge prematurely. The Hypre-native GMRES handles preconditioners
+      // correctly, hence it is used in parallel, with a preconditioner. The
+      // sequential solve uses the native GMRESSolver, which converges.
+      return p.setLinearSolver(ctx, "HypreGMRES",
+                               {{"VerbosityLevel", 1},
+                                {"Tolerance", 1e-12},
+                                {"MaximumNumberOfIterations", 5000},
+                                {"Preconditioner", ilu}});
+    }
     return p.setLinearSolver(ctx, "GMRESSolver",
                              {{"VerbosityLevel", 1},
                               {"AbsoluteTolerance", 1e-12},

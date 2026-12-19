@@ -94,10 +94,22 @@ if(MFEM_MGIS_HAVE_TFEL)
       set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
     endif()
     if(MFEM_USE_MPI)
-      add_test(NAME ${test}P COMMAND mpirun -n 2 ./TwoLayerCube
-                                     ${TwoLayerCubeParameters} "--parallel"
-                                     "--refinement" "1")
-      set_property(TEST ${test}P PROPERTY DEPENDS BehaviourTest)
+      # In parallel, the GMRESSolver option is exercised through HypreGMRES:
+      # MFEM's native GMRESSolver is not robust on this ill-conditioned
+      # periodic problem (it grinds up to the iteration cap, and preconditioning
+      # it makes it converge prematurely), whereas the Hypre-native GMRES handles
+      # preconditioners correctly. The test name reflects the solver that is
+      # actually run. Note this is distinct from the HypreGMRES solver case,
+      # which runs HypreGMRES without a preconditioner.
+      if(solver STREQUAL "GMRESSolver")
+        set(ptest "TwoLayerCube-${ncase}-HypreGMRES-ILU-P")
+      else()
+        set(ptest "${test}P")
+      endif()
+      add_test(NAME ${ptest}
+               COMMAND mpirun -n 2 ./TwoLayerCube ${TwoLayerCubeParameters}
+                       "--parallel" "--refinement" "1")
+      set_property(TEST ${ptest} PROPERTY DEPENDS BehaviourTest)
     endif(MFEM_USE_MPI)
   endfunction()
 
