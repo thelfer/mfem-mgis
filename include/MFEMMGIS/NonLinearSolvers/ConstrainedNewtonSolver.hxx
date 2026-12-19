@@ -71,7 +71,9 @@ namespace mfem_mgis {
    *
    * \warning the right-hand side `d` of the constraints may depend on the
    * time at the end of the time step, through the `updateConstraintValue`
-   * method, but must not depend on the solution
+   * method, but must not depend on the solution; the exception is made for
+   * unilateral constraints, whose active-set rows are refreshed by
+   * `updateActiveSet` between the active-set iterations
    * \warning the constrained degrees of freedom must not be handled by
    * Dirichlet boundary conditions
    * \see AbstractConstraint

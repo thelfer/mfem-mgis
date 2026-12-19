@@ -34,13 +34,18 @@ Highlights
   new ``addConstraint`` overload taking the name of the constraint and its
   parameters, which builds the constraint with the new ``ConstraintFactory``
   class.
-- The first unilateral constraint, ``FractureSurfaceConstraint``, has been
-  introduced (see Issue 522): the normal displacement on the selected
-  boundaries must not exceed an admissible maximal normal displacement,
-  which models a fracture surface that cannot interpenetrate. It is
-  handled by an active-set method implemented in the
-  ``ConstrainedNewtonSolver`` nonlinear solver and the Lagrange
-  multipliers associated with the active rows are the contact pressures.
+- The first unilateral constraints have been introduced:
+  ``FractureSurfaceConstraint``, the counterpart of
+  ``ImposedNormalDisplacementConstraint``, which prescribes that the
+  normal displacement on the selected boundaries must not exceed an
+  admissible maximal normal displacement (see Issue 522), and
+  ``RigidBodyUnilateralContact``, which describes the unilateral contact
+  of a boundary on a rigid body whose shape and motion are prescribed:
+  analytic bodies, bodies of arbitrary shape defined by an implicit
+  surface and rigid-body motions (see Issue 524). They are handled by an
+  active-set method implemented in the ``ConstrainedNewtonSolver``
+  nonlinear solver and the Lagrange multipliers associated with the
+  active rows are the nodal contact forces.
 
 New features
 ============
@@ -138,13 +143,63 @@ opposite face and is forbidden, while motion against the normal opens the
 crack and is free. It is handled by an active-set method implemented in
 the :cxx:`ConstrainedNewtonSolver` nonlinear solver: the rows of the
 active set are exposed to the solver as equalities and the Lagrange
-multipliers associated with the active rows are the contact pressures.
+multipliers associated with the active rows are the nodal contact forces.
 The contacted boundary shall be a true boundary whose normals point
 outward.
+
+The :cxx:`RigidBodyUnilateralContact` constraint describes the unilateral
+contact of a boundary on a rigid body (see Issue 524). The rigid body is
+described by a body deriving from :cxx:`AbstractRigidBody2D` or
+:cxx:`AbstractRigidBody3D`, which provides the signed distance to the outer
+surface and the outward unit normal of the outer surface: analytic bodies
+(line, circle and ellipse in 2D, plane, sphere and ellipsoid in 3D), which
+may carry a prescribed rigid-body motion described by
+:cxx:`RigidBodyMotion2D` or :cxx:`RigidBodyMotion3D`, a uniform translation
+plus a rotation, and the general fallback defined by an implicit surface
+:math:`f(\vec{x}, t) = 0`, :cxx:`GeneralRigidBody2D` and
+:cxx:`GeneralRigidBody3D`. The constraint is instantiated by hand and the
+rigid body is provided with the :cxx:`defineRigidBody` method; the
+:cxx:`defineRigidBodyOuterSurface` method is a convenience wrapper building
+a general rigid body from an implicit surface. The normal of the rigid body
+outer surface is oriented using the normal of the elastic boundary so that
+the gap is positive, and the contact condition reads
+:math:`\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i \leq g_i(t, \mathbb{u}_i)`, where
+:math:`g_i(t, \mathbb{u}_i)` is the distance between the boundary node, at
+its deformed position, and the rigid body outer surface. The constraint is
+handled by the same active-set method as :cxx:`FractureSurfaceConstraint`,
+the contact normal being frozen at its initial evaluation (small sliding
+linearization), the right-hand side of the active rows being refreshed at
+each active-set iteration so that the nodes lie on the rigid body outer
+surface, which is consistent with finite strains, and the small strain
+hypothesis, under which the gap is measured at the reference position of
+the nodes, being an option set with the :cxx:`setSmallStrainHypothesis`
+method.
+
+The rigid bodies can be built from parameters by the
+:cxx:`RigidBodyFactory`, and a rigid-body motion can be provided at
+construction time or with the :cxx:`addMotion` method. A general rigid body
+built by an implicit surface which does not depend on the time can be given
+a motion with :cxx:`addMotion`; if the implicit surface depends on the
+time, the evolution of the surface being already encoded in this dependence,
+:cxx:`addMotion` reports an error. A rigid body can also be registered at
+the mesh discretization level, like points, with the
+:cxx:`MeshDiscretization::addRigidBody` method, which accepts a
+:cxx:`RigidBodyHandle` or parameters, and retrieved with the
+:cxx:`MeshDiscretization::getRigidBody` method; the names shall not conflict
+with the names of the existing points, points sets, materials, boundaries
+and rigid bodies. Finally, the constraint can be built by the
+:cxx:`ConstraintFactory`, from parameters accepting a :cxx:`Body` parameter,
+which is either a factory argument or the name of a rigid body registered
+in the mesh discretization. The constraint is validated against the
+analytical Hertz solutions in two and three dimensions: a rigid circular or
+spherical indenter descends onto an elastic block and the total contact force
+and the vertical displacement of the contacted nodes are compared with the
+analytical relations of the Hertz theory, with a 5% relative tolerance.
 
 Issues fixed
 ============
 
+- Issue 524: Add the RigidBodyUnilateralContact constraint
 - Issue 522: Add the FractureSurface constraint
 
 - Issue 518: Add support for multi-point constraints

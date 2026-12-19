@@ -1,0 +1,341 @@
+/*!
+ * \file   include/MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx
+ * \brief  This file declares the `RigidBodyUnilateralContact` class
+ * \author Thomas Helfer
+ * \date   11/12/2026
+ */
+
+#ifndef LIB_MFEM_MGIS_CONSTRAINTS_RIGIDBODYUNILATERALCONTACT_HXX
+#define LIB_MFEM_MGIS_CONSTRAINTS_RIGIDBODYUNILATERALCONTACT_HXX
+
+#include <functional>
+#include <memory>
+#include <optional>
+#include <vector>
+#include <mfem/linalg/sparsemat.hpp>
+#include <mfem/linalg/vector.hpp>
+#include <mfem/general/array.hpp>
+#include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/Constraints/ConstraintBase.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/RigidBodyHandle.hxx"
+
+namespace mfem_mgis {
+
+  // forward declarations
+  struct FiniteElementDiscretization;
+  struct Parameters;
+
+  /*!
+   * \brief a unilateral multi-point constraint describing the contact of a
+   * boundary on a rigid body
+   *
+   * The rigid body is described by a body deriving from
+   * AbstractRigidBody2D or AbstractRigidBody3D, provided with the
+   * `defineRigidBody` method: analytic bodies (line, circle and ellipse in
+   * 2D, plane, sphere and ellipsoid in 3D), which may carry a prescribed
+   * rigid-body motion (RigidBodyMotion2D and RigidBodyMotion3D), and the
+   * general fallback defined by an implicit surface
+   * (GeneralRigidBody2D and GeneralRigidBody3D), which is built by the
+   * `defineRigidBodyOuterSurface` method and preserves the behaviour of the
+   * first versions of this constraint. The body provides, for a point `x` of
+   * the global frame and a time `t`, the signed distance `d(x, t)` to its
+   * outer surface, positive as long as `x` does not penetrate the body, and
+   * the outward unit normal `n(x, t)` of the outer surface.
+   *
+   * For each node `i` of the contacted boundary, with `n_b,i` the outward
+   * unit normal of the elastic boundary and `x_i` the reference position of
+   * the node, the normal of the rigid body outer surface is oriented as
+   *
+   * ```
+   * sigma_i = sign(n(x_i, 0) . n_b,i)
+   * n_r,i   = sigma_i n(x_i, 0)
+   * ```
+   *
+   * so that it is aligned with the boundary normal. The gap between the node
+   * and the rigid body outer surface at time `t` is
+   *
+   * ```
+   * g_i(t) = -sigma_i d(x_i, t)
+   * ```
+   *
+   * which is positive as long as the node does not penetrate the body. The
+   * constraint reads
+   *
+   * ```
+   * n_r,i . u_i <= g_i(t, u_i)
+   * ```
+   *
+   * : the node may move away from the rigid body freely, but it cannot
+   * penetrate it. By default the gap is measured at the deformed position of
+   * the node, `g_i(t, u_i) = n_r,i . u_i - sigma_i d(x_i + u_i, t)`, so that
+   * the nodes of the active set lie on the rigid body outer surface at the
+   * end of the time step, which is consistent with finite strains; the small
+   * strain hypothesis, under which the gap is measured at the reference
+   * position of the node, `g_i(t, u_i) = g_i(t)`, is an option set with the
+   * `setSmallStrainHypothesis` method. The constraint is handled by the same
+   * active-set method as `FractureSurfaceConstraint`: the rows of the active
+   * set are exposed to the solver as equalities
+   * `h_i n_r,i . u_i = h_i g_i(t, u_i)`, where `h_i` is the boundary element
+   * scale of the node, the gap being refreshed at each active-set iteration
+   * until the nodes lie on the rigid body outer surface, and the multipliers
+   * on the active rows are the nodal contact forces.
+   *
+   * \warning the contact normal is frozen at its initial evaluation, which
+   * corresponds to a small sliding linearization: the motion of the rigid
+   * body enters through the time dependent gap, which is refreshed at the
+   * beginning of each time step with the time at the end of the time step,
+   * and through the deformed position at which the gap is measured. For a
+   * rigid body translating without rotating, e.g. a flat punch, the frozen
+   * normal is exact
+   * \warning the contacted boundary shall be a true boundary whose normals
+   * point outward, as the orientation of the rigid body normal presumes that
+   * the boundary normals are oriented outward; an exception is thrown otherwise
+   * \note the vector dimension of the finite element space must be equal to
+   * the spatial dimension of the mesh; an exception is thrown otherwise
+   * \note the rigid body can be provided with the `defineRigidBody` or
+   * `defineRigidBodyOuterSurface` method, or built by the constructor taking
+   * the parameters of the constraint, which supports the rigid bodies
+   * registered in the RigidBodyFactory and the rigid bodies registered in
+   * the mesh discretization with MeshDiscretization::addRigidBody; the
+   * rigid bodies built by an implicit surface depending on the coordinates
+   * can only be provided with `defineRigidBody` or
+   * `defineRigidBodyOuterSurface`
+   * \see FractureSurfaceConstraint
+   */
+  struct MFEM_MGIS_EXPORT RigidBodyUnilateralContact : public ConstraintBase {
+    /*!
+     * \brief constructor
+     * \param[in] fed: finite element discretization
+     * \param[in] boundary_attributes: identifiers of the boundaries on which
+     * the unilateral contact is prescribed
+     * \warning an exception is thrown if `boundary_attributes` is empty or if
+     * one of the identifiers does not correspond to any boundary element of
+     * the mesh. The rigid body shall be defined with `defineRigidBody` or
+     * `defineRigidBodyOuterSurface` before the constraint is added to the
+     * problem, else a failure is registered when the constraint values are
+     * updated
+     */
+    RigidBodyUnilateralContact(const FiniteElementDiscretization& fed,
+                               std::vector<size_type> boundary_attributes);
+    /*!
+     * \brief constructor taking the parameters of the constraint
+     * \param[in] fed: finite element discretization
+     * \param[in] params: parameters of the constraint. The following
+     * parameters are accepted:
+     * - `Body`: the rigid body on which the contact is prescribed. It shall
+     *   be a dictionary with a unique entry, whose key is the name of a
+     *   rigid body registered in the RigidBodyFactory and whose value is the
+     *   dictionary of the parameters of this rigid body, e.g.
+     *   `{"Circle", {{"Center", {0.0, 0.0}}, {"Radius", 1.0}}}`, or the name
+     *   of a rigid body previously registered in the mesh discretization
+     *   with MeshDiscretization::addRigidBody, e.g. `"punch"`;
+     * - `Boundary` or `Boundaries`: identifiers or names of the boundaries
+     * on which the unilateral contact is prescribed. Integers are
+     * interpreted as boundary identifiers and strings as regular expressions
+     * selecting boundaries by names. Both parameters are mutually exclusive.
+     * - `SmallStrainHypothesis` (optional, boolean): if true, the gap is
+     * measured at the reference position of the boundary nodes; if false,
+     * the default, the gap is measured at the deformed position of the nodes
+     * \warning an exception is thrown if the `Body` parameter is missing, if
+     * it is neither a dictionary nor a string, if the rigid body cannot be
+     * built or found in the mesh discretization, if its spatial dimension
+     * differs from the spatial dimension of the mesh, or if no boundary is
+     * selected
+     * \note the rigid body built by an implicit surface depending on the
+     * coordinates cannot be described by the parameters of the
+     * ConstraintFactory; it shall be defined with `defineRigidBody` or
+     * `defineRigidBodyOuterSurface`
+     * \see ConstraintFactory
+     */
+    RigidBodyUnilateralContact(const FiniteElementDiscretization& fed,
+                               const Parameters& params);
+    /*!
+     * \brief define the rigid body on which the contact is prescribed, in 2D
+     * \param[in] b: the rigid body
+     * \warning an exception is thrown if the mesh is not two dimensional
+     * \throws std::runtime_error if the normal of the rigid body vanishes or
+     * is orthogonal to the boundary normal at one of the constrained nodes
+     */
+    void defineRigidBody(std::unique_ptr<AbstractRigidBody2D> b);
+    /*!
+     * \brief define the rigid body on which the contact is prescribed, in 3D
+     * \param[in] b: the rigid body
+     * \warning an exception is thrown if the mesh is not three dimensional
+     * \throws std::runtime_error if the normal of the rigid body vanishes or
+     * is orthogonal to the boundary normal at one of the constrained nodes
+     */
+    void defineRigidBody(std::unique_ptr<AbstractRigidBody3D> b);
+    /*!
+     * \brief define the rigid body on which the contact is prescribed, from a
+     * handle built by the `RigidBodyFactory`
+     * \param[in] b: the rigid body
+     * \warning an exception is thrown if the dimension of the rigid body
+     * differs from the spatial dimension of the mesh
+     */
+    void defineRigidBody(RigidBodyHandle b);
+    /*!
+     * \brief set the small strain hypothesis
+     * \param[in] b: if true, the gap is measured at the reference position of
+     * the boundary nodes; if false, the default, the gap is measured at the
+     * deformed position of the nodes, which is consistent with finite strains
+     * \note this method shall be called before the constraint is added to the
+     * problem
+     */
+    void setSmallStrainHypothesis(const bool b);
+    /*!
+     * \brief define the outer surface of the rigid body in 2D
+     * \param[in] f: function defining the outer surface of the rigid body:
+     * the surface reads `f(x, y, t) = 0`
+     * \param[in] df_dx: function defining the derivative of `f` with respect
+     * to `x`
+     * \param[in] df_dy: function defining the derivative of `f` with respect
+     * to `y`
+     * \note this method is a convenience wrapper building a
+     * GeneralRigidBody2D from the implicit surface; the rigid body may be
+     * defined with `defineRigidBody` instead
+     * \warning an exception is thrown if the mesh is not two dimensional, if
+     * the gradient of `f` vanishes at one of the constrained nodes or if it
+     * is orthogonal to the boundary normal at one of the constrained nodes
+     * \throws std::runtime_error if the evaluation of the surface or of its
+     * derivatives fails
+     */
+    void defineRigidBodyOuterSurface(
+        std::function<real(real, real, real)> f,
+        std::function<real(real, real, real)> df_dx,
+        std::function<real(real, real, real)> df_dy);
+    /*!
+     * \brief define the outer surface of the rigid body in 3D
+     * \param[in] f: function defining the outer surface of the rigid body:
+     * the surface reads `f(x, y, z, t) = 0`
+     * \param[in] df_dx: function defining the derivative of `f` with respect
+     * to `x`
+     * \param[in] df_dy: function defining the derivative of `f` with respect
+     * to `y`
+     * \param[in] df_dz: function defining the derivative of `f` with respect
+     * to `z`
+     * \note this method is a convenience wrapper building a
+     * GeneralRigidBody3D from the implicit surface; the rigid body may be
+     * defined with `defineRigidBody` instead
+     * \warning an exception is thrown if the mesh is not three dimensional, if
+     * the gradient of `f` vanishes at one of the constrained nodes or if it
+     * is orthogonal to the boundary normal at one of the constrained nodes
+     * \throws std::runtime_error if the evaluation of the surface or of its
+     * derivatives fails
+     */
+    void defineRigidBodyOuterSurface(
+        std::function<real(real, real, real, real)> f,
+        std::function<real(real, real, real, real)> df_dx,
+        std::function<real(real, real, real, real)> df_dy,
+        std::function<real(real, real, real, real)> df_dz);
+    //! \brief deleted copy constructor
+    RigidBodyUnilateralContact(const RigidBodyUnilateralContact&) = delete;
+    //! \brief deleted copy assignment operator
+    RigidBodyUnilateralContact& operator=(const RigidBodyUnilateralContact&) =
+        delete;
+    //! \brief move constructor
+    RigidBodyUnilateralContact(RigidBodyUnilateralContact&&) = default;
+    //! \brief move assignment operator
+    RigidBodyUnilateralContact& operator=(RigidBodyUnilateralContact&&) =
+        default;
+    const mfem::SparseMatrix& getConstraintMatrix() const noexcept override;
+    const mfem::Array<int>& getRowStarts() const noexcept override;
+    const mfem::Vector& getConstraintRHS() const noexcept override;
+    bool isUnilateral() const noexcept override;
+    const mfem::SparseMatrix* getCandidateConstraintMatrix()
+        const noexcept override;
+    bool updateConstraintValue(Context& ctx, const real t) noexcept override;
+    bool updateActiveSet(Context& ctx, const mfem::Vector& u) noexcept override;
+    bool releaseTensileRows(Context& ctx,
+                            const mfem::Vector& row_multipliers,
+                            const real tolerance) noexcept override;
+    //! \brief destructor
+    ~RigidBodyUnilateralContact() override;
+
+   private:
+    /*!
+     * \brief build the candidate rows from the rigid body: the normal of each
+     * row is the normal of the rigid body outer surface at the associated
+     * node, at the initial time, oriented as documented and scaled by the
+     * boundary element scale of the node
+     * \throws std::runtime_error if the normal of the rigid body vanishes or
+     * if it is orthogonal to the boundary normal at one of the constrained
+     * nodes
+     */
+    void buildCandidateRows();
+    /*!
+     * \brief compute the scaled gap `-h_i sigma_i d(x_i, t)` of each candidate
+     * row, at the reference position of the boundary nodes
+     * \param[in] t: time at the end of the time step
+     * \throws std::runtime_error if the signed distance to the rigid body
+     * outer surface is not finite at one of the contacted boundary nodes
+     */
+    void computeRowGaps(const real t);
+    /*!
+     * \brief rebuild the exposed constraint data (matrix, row starts and
+     * right-hand side) from the active set
+     */
+    void rebuildExposedData() noexcept;
+    /*!
+     * \brief refresh the right-hand side of the exposed constraints from the
+     * gaps of the active rows
+     */
+    void fillExposedRHS() noexcept;
+    //! \brief identifiers of the contacted boundaries
+    std::vector<size_type> boundary_attributes;
+    //! \brief spatial dimension of the mesh
+    size_type mesh_dimension;
+    //! \brief number of true degrees of freedom of the finite element space
+    size_type true_vsize;
+#ifdef MFEM_USE_MPI
+    //! \brief communicator, only defined in parallel computations
+    MPI_Comm comm = MPI_COMM_NULL;
+#endif /* MFEM_USE_MPI */
+    //! \brief scale factor of each candidate row, i.e. the norm of the
+    //! boundary normal row built by buildNormalConstraints, or of the
+    //! sum of these rows if the node belongs to several boundaries
+    std::vector<real> row_scales;
+    //! \brief reference position of the boundary node associated with each
+    //! candidate row
+    std::vector<mfem::Vector> row_coordinates;
+    //! \brief degrees of freedom of the boundary node associated with each
+    //! candidate row, ordered by component
+    std::vector<std::vector<int>> row_dofs;
+    //! \brief outward unit normal of the elastic boundary at the node
+    //! associated with each candidate row, ordered by component
+    std::vector<mfem::Vector> row_boundary_normals;
+    //! \brief the candidate constraint matrix, holding one row per contacted
+    //! node; empty until the rigid body is defined
+    std::unique_ptr<mfem::SparseMatrix> candidate_matrix;
+    //! \brief scaled gap of each candidate row. Under the small strain
+    //! hypothesis, it is the scaled gap `-h_i sigma_i d(x_i, t)` at the
+    //! reference position of the boundary nodes, at the time at the end of
+    //! the last time step. Otherwise, it is refreshed by `updateActiveSet`
+    //! with the scaled gap `h_i (n_r,i . u_i - sigma_i d(x_i + u_i, t))` at
+    //! the deformed position of the nodes, from the last active-set iteration
+    std::vector<real> row_gaps;
+    //! \brief orientation factor `sigma_i` of each candidate row
+    std::vector<real> row_sigmas;
+    //! \brief the active set, one boolean per candidate row
+    std::vector<char> active_rows;
+    //! \brief the rigid body on which the contact is prescribed, if defined
+    std::optional<RigidBodyHandle> rigid_body;
+    //! \brief the small strain hypothesis: if true, the gap is measured at
+    //! the reference position of the boundary nodes; if false, the default,
+    //! the gap is measured at the deformed position of the nodes
+    bool small_strain;
+    //! \brief time at the end of the last time step, set by
+    //! `updateConstraintValue`
+    real current_time;
+    //! \brief the exposed constraint matrix, holding the rows of the active set
+    std::unique_ptr<mfem::SparseMatrix> constraint_matrix;
+    //! \brief block structure of the exposed constraint matrix
+    mfem::Array<int> row_starts;
+    //! \brief right-hand side of the exposed constraints
+    mfem::Vector constraint_rhs;
+    //! \brief work vector used to compute the gaps `h_i n_r,i . u_i`
+    mutable mfem::Vector gap_work;
+  };  // end of struct RigidBodyUnilateralContact
+
+}  // end of namespace mfem_mgis
+
+#endif /* LIB_MFEM_MGIS_CONSTRAINTS_RIGIDBODYUNILATERALCONTACT_HXX */

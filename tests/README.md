@@ -10,6 +10,9 @@ Mechanical tests
   The results are compared to reference results
 - `ImposedPressureTest`: a simple test to check that the imposed
   pressure boundary condition works as expected.
+- `ImposedPressureTest2`: this test checks that the prediction of the
+  solution gives the exact solution for a linear elastic material submitted
+  to an external pressure.
 	   
 Multi-point constraints
 =======================
@@ -95,11 +98,71 @@ Multi-point constraints
   growing linearly with time, for which the right-hand side of the active
   rows is refreshed at the beginning of each time step. In all cases the
   Lagrange multipliers associated with the active rows are the positive
-  contact pressures.
+  nodal contact forces.
 - `FractureSurfaceActiveSetTest`: this test closes and opens a fracture
   surface several times, with a total or a partial contact. It checks that
   the nodes in traction are released and that the results do not depend on
   the previous time steps.
+- `RigidBodyUnilateralContactTest`: this test checks the unilateral
+  contact of the top boundary of a unit square in the hypothesis of
+  plane strain on a flat rigid punch described by the implicit surface
+  `f(x, y, t) = 1 + g0 - v t - y`, descending with a constant speed. The
+  normal displacement is constrained on the left and bottom boundaries.
+  Before the contact the constraint is inactive and the solution vanishes;
+  once the punch has reached the top boundary the contact is active, the
+  normal displacement on the top boundary is equal to the gap and the
+  recovered Lagrange multipliers are the positive nodal contact forces.
+  The solution is compared with the analytical solutions of the associated
+  linear elasticity problems.
+- `RigidBodyUnilateralContactActiveSetTest`: this test moves a rigid body
+  closer to a unit square, and then away from it. It checks that the nodes in
+  traction are released and that the results do not depend on the previous
+  time steps, for a flat punch, a cylinder and a plane in contact with a
+  corner of the square.
+- `RigidBodyUnilateralContactMotionTest`: this test checks the unilateral
+  contact with a rigid body carrying a prescribed motion. The kinematics of
+  the moving bodies is first checked against hand-made values. A flat rigid
+  punch, modelled by a line translating downward, descends on the top
+  boundary of a unit square and the solution is compared with the
+  analytical solution. A circle translating downward indents the top
+  boundary: the nodal contact forces are positive, the nodes do not
+  penetrate the body at their deformed position, which is guaranteed by
+  default, where the gap is measured at the deformed position, and the
+  small strain solution differs from the default one.
+- `RigidBodyFactoryTest`: this test checks the rigid body infrastructure:
+  the `RigidBodyFactory` builds the six registered bodies from parameters
+  and refuses the unknown names and the invalid parameters; a rigid body
+  built by a time-independent implicit surface accepts a rigid-body motion,
+  while a time-dependent one refuses it; the type-erased handle shares the
+  body; a rigid body can be registered at the mesh discretization level
+  with `addRigidBody` and retrieved with `getRigidBody`; finally the
+  unilateral contact constraint is built by the `ConstraintFactory` from a
+  `Body` parameter, which is either a factory argument or the name of a
+  rigid body registered in the mesh discretization.
+- `RigidBodyUnilateralContactHertzTest`: this test checks the unilateral
+  contact of a rigid circular indenter, modelled by a `CircleRigidBody2D`
+  descending with a constant speed, on the top boundary of an elastic block
+  in the hypothesis of plane strain, against the analytical Hertz solutions.
+  Exploiting the mirror symmetry about the indenter axis, only the half-domain
+  is modelled. The indentation is prescribed through the motion of the
+  indenter. The contact half-width is fitted from the squared nodal contact
+  forces and the total contact force, recovered from the Lagrange multipliers
+  of the active rows and doubled to account for the symmetry, and the vertical
+  displacement of the contacted nodes are compared with the analytical
+  relations, with a 5% relative tolerance. In parallel computations, the
+  displacement check is skipped and the force-based checks are run on the sums
+  reduced over the processes.
+- `RigidBodyUnilateralContactHertzTest3D`: the three dimensional counterpart
+  of the previous test, with a spherical indenter (`SphereRigidBody3D`)
+  pressing on the top face of an elastic block. Exploiting the mirror
+  symmetries about the indenter axis, only the quarter-domain is modelled. The
+  total contact force, obtained by multiplying the force summed over the
+  modeled quarter-domain by four, and the vertical displacement of the
+  contacted nodes are checked against the analytical Hertz relations of the
+  prescribed indentation depth, with a 5% relative tolerance. The main linear
+  solver is iterative, because the direct solvers need too much memory for
+  this mesh; the elimination linear solver is therefore set and the nonlinear
+  tolerance is relaxed.
 - `UniformNormalDisplacementConstraintTest`: this test checks the uniform
   normal displacement constraint when it carries non uniform forces, on
   two faces of a cube and in a spherical cavity. In parallel computations,
@@ -154,6 +217,64 @@ Unit tests
 - `ImplicitGradientRegularizationTest`: test the
   `computeImplicitGradientRegularization` which computes the implicit
   gradient regularization of a partial quadrature function.
+- `MeshDiscretizationTest`: tests of the `MeshDiscretization` class.
+- `FiniteElementDiscretizationTest`: tests of the
+  `FiniteElementDiscretization` and `FiniteElementSpacesManager` classes.
+- `FiniteElementSpaceOrderingTest`: this test checks that the results do not
+  depend on the ordering of the degrees of freedom
+  (`FiniteElementSpaceOrdering` parameter). A cube clamped on the face x = 0
+  is loaded by a pressure on the face x = 1; the problem is solved with the
+  degrees of freedom ordered by nodes and by vector dimension, and the
+  thermodynamic forces at the integration points and the resultant force on
+  the clamped face must be the same.
+- `AddBehaviourIntegratorTest`: this test checks that the non throwing
+  version of the `addBehaviourIntegrator` method reports errors in the
+  execution context.
+- `BehaviourIntegratorBaseTest`: this test checks that the behaviour
+  integrators reject behaviours whose type, stress measure, symmetry or
+  hypothesis are not the expected ones.
+- `BehaviourIntegratorsSelectionTest`: test of the selection of the behaviour
+  integrators used by the post-processings.
+- `UseMultiMaterialNonLinearIntegratorTest`: this test checks that the
+  `UseMultiMaterialNonLinearIntegrator` parameter of a non linear evolution
+  problem is taken into account.
+- `ReferenceThermodynamicForceAmplitudeTest`: tests of the
+  ReferenceThermodynamicForceAmplitude parameter for behaviours declaring
+  several thermodynamic forces.
+- `MaterialQuantityProviderSearchTest`: this test checks the search of the
+  behaviour integrator providing a gradient, a thermodynamic force or an
+  internal state variable when several behaviour integrators are defined on
+  the same material, and the export of the integration points results at
+  nodes in this case.
+- `StateManagerTest`: tests of the `StateManager` class.
+- `PartialQuadratureSpaceTest2`: tests of the equivalence of partial
+  quadrature spaces and of the `PartialQuadratureSpaceIdentifiersManager`
+  class.
+- `GridFunctionInterpolatorTest`: tests of the `GridFunctionInterpolator`
+  class.
+- `GridFunctionOnSubMeshTest`: this test checks that a grid function can only
+  be built from partial quadrature functions defined on all the materials or
+  on all the boundaries from a linear field defined on another mesh.
+- `ConvergenceCriteriaTest`: tests of the ConvergenceCriteria parameter of
+  the non linear solvers.
+- `AdditionalConvergenceCriterionTest`: tests of the additional convergence
+  criteria mechanisms.
+- `ElementaryResidualConvergenceCriterionTest`: tests of the
+  ElementaryResidualConvergenceCriterion class.
+- `MaximumNumberOfTimeStepsTest`: this test checks the maximum number of time
+  steps performed by a call to the `run` method of the `Simulation` class.
+- `SubSteppingMessageTest`: this test checks that, when a time step fails and
+  is cut, the message of the simulation describes the failed time step, not
+  the sub-step which replaces it.
+- `UnreliableResultsTest`: this test checks that a simulation whose time
+  steps return unreliable results returns the `unreliableResults` status.
+- `HypreBoomerAMGTest`: test of the system and elasticity BoomerAMG
+  preconditioners built by the linear solver factory.
+- `GeometryTest`: tests of the `makePointsOnCurve` function.
+- `PointsSetCurveTest`: tests of the `PointsSetCurvesWriter` class.
+- `NonLinearEvolutionProblemPostProcessingsTest`: this test checks that the
+  post-processings of a non linear evolution problem are executed at the
+  initial time and at the end of the time steps.
 
 <!--
 ## Benchmark

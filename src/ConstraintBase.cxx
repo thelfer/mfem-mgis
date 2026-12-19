@@ -11,4 +11,32 @@ namespace mfem_mgis {
 
   ConstraintBase::~ConstraintBase() noexcept = default;
 
+  bool ConstraintBase::updateConstraintValue(Context&, const real) noexcept {
+    return true;
+  }  // end of ConstraintBase::updateConstraintValue
+
+  const mfem::SparseMatrix* ConstraintBase::getCoarseRow()
+      const noexcept {
+    return nullptr;
+  }  // end of ConstraintBase::getCoarseRow
+
+  bool ConstraintBase::isUnilateral() const noexcept {
+    return false;
+  }  // end of ConstraintBase::isUnilateral
+
+  const mfem::SparseMatrix* ConstraintBase::getCandidateConstraintMatrix()
+      const noexcept {
+    return nullptr;
+  }  // end of ConstraintBase::getCandidateConstraintMatrix
+
+  bool ConstraintBase::updateActiveSet(Context&,
+                                       const mfem::Vector&) noexcept {
+    return false;
+  }  // end of ConstraintBase::updateActiveSet
+
+  bool ConstraintBase::releaseTensileRows(
+      Context&, const mfem::Vector&, const real) noexcept {
+    return false;
+  }  // end of ConstraintBase::releaseTensileRows
+
 }  // end of namespace mfem_mgis

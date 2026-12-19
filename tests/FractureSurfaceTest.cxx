@@ -29,14 +29,14 @@
  *   ```
  *
  *   The Lagrange multipliers associated with the fracture surface are the
- *   contact pressures and must be positive.
+ *   nodal contact forces and must be positive.
  *
  * The normal displacement is constrained on the left and bottom boundaries,
  * which removes the rigid body modes and makes the problems well posed. In
  * parallel computations, the dof numbering differs from the sequential one,
  * hence the per-node comparison is skipped and the test only checks that the
  * resolution converges and that the multipliers associated with the fracture
- * surface are the positive contact pressures.
+ * surface are the positive nodal contact forces.
  *
  * Two additional load cases check the admissible maximal normal displacement
  * set with the `addGap` method, the constraint being then instantiated by
@@ -65,7 +65,7 @@
 namespace {
 
   // tolerance on the Lagrange multipliers associated with the fracture
-  // surface; the contact pressures are positive and much larger than the
+  // surface; the nodal contact forces are positive and much larger than the
   // numerical noise
   constexpr const auto lambda_tolerance = mfem_mgis::real{-1e-10};
 
@@ -347,7 +347,7 @@ int main(int argc, char** argv) {
       // recovering the Lagrange multipliers associated with the multi-point
       // constraints. The fracture surface constraint has been added last, hence
       // its multipliers are the last entries of the vector. They are the
-      // contact pressures and must be positive
+      // nodal contact forces and must be positive
       mfem::Vector lambda;
       if (!problem.getConstraintMultipliers(ctx, lambda)) {
         mfem_mgis::getErrorStream()
@@ -384,18 +384,18 @@ int main(int argc, char** argv) {
           lam_min = std::min(lam_min, lambda(k));
           lam_max = std::max(lam_max, lambda(k));
         }
-        mfem_mgis::getOutputStream()
-            << ", contact pressures: [" << lam_min << ", " << lam_max << "]\n";
+        mfem_mgis::getOutputStream() << ", nodal contact forces: [" << lam_min
+                                     << ", " << lam_max << "]\n";
         if (lam_min < lambda_tolerance) {
           mfem_mgis::getErrorStream()
-              << "the contact pressure must be non negative (lambda = "
+              << "the nodal contact force must be non negative (lambda = "
               << lam_min << ")\n";
           success = false;
         }
         if (lam_max <= 1e-8) {
           mfem_mgis::getErrorStream()
-              << "the contact pressure must be positive (lambda = " << lam_max
-              << ")\n";
+              << "the nodal contact force must be positive (lambda = "
+              << lam_max << ")\n";
           success = false;
         }
       }
@@ -540,14 +540,14 @@ int main(int argc, char** argv) {
         }
         if (lam_min < lambda_tolerance) {
           mfem_mgis::getErrorStream()
-              << "the contact pressure must be non negative (lambda = "
+              << "the nodal contact force must be non negative (lambda = "
               << lam_min << ")\n";
           success = false;
         }
         if (lam_max <= 1e-8) {
           mfem_mgis::getErrorStream()
-              << "the contact pressure must be positive (lambda = " << lam_max
-              << ")\n";
+              << "the nodal contact force must be positive (lambda = "
+              << lam_max << ")\n";
           success = false;
         }
       }
@@ -687,14 +687,14 @@ int main(int argc, char** argv) {
         }
         if (lam_min < lambda_tolerance) {
           mfem_mgis::getErrorStream()
-              << "the contact pressure must be non negative (lambda = "
+              << "the nodal contact force must be non negative (lambda = "
               << lam_min << ")\n";
           success = false;
         }
         if (lam_max <= 1e-8) {
           mfem_mgis::getErrorStream()
-              << "the contact pressure must be positive (lambda = " << lam_max
-              << ")\n";
+              << "the nodal contact force must be positive (lambda = "
+              << lam_max << ")\n";
           success = false;
         }
       }
