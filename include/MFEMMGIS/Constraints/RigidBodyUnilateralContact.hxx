@@ -91,6 +91,10 @@ namespace mfem_mgis {
    * the boundary normals are oriented outward; an exception is thrown otherwise
    * \note the vector dimension of the finite element space must be equal to
    * the spatial dimension of the mesh; an exception is thrown otherwise
+   * \note the rigid body can only be provided with the `defineRigidBody` or
+   * `defineRigidBodyOuterSurface` method; it cannot be described by the
+   * parameters of the `ConstraintFactory`, hence the constraint shall be
+   * instantiated by hand and not built by the `ConstraintFactory`
    * \see FractureSurfaceConstraint
    */
   struct MFEM_MGIS_EXPORT RigidBodyUnilateralContact : public ConstraintBase {

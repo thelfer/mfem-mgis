@@ -134,7 +134,7 @@ namespace mfem_mgis::unit_tests {
       check(solved, "the resolution failed");
       p.update(ctx) | or_die;
       const auto& u = p.getUnknowns(ets);
-      // the pressures must be positive
+      // the nodal contact forces must be positive
       auto lambda = mfem::Vector{};
       p.getConstraintMultipliers(ctx, lambda) | or_die;
       auto success = true;
