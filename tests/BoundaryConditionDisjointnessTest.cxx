@@ -251,6 +251,33 @@ int main(int argc, char** argv) {
       success = false;
     }
   }
+  // a unilateral constraint on the bottom boundary (attribute 1) shares a
+  // corner node with the clamped right boundary (attribute 2): the candidate
+  // row of this node only involves degrees of freedom handled by essential
+  // boundary conditions, hence it is not checked, whatever the order in which
+  // the conditions are added
+  for (const auto constraint_first : {true, false}) {
+    auto problem = buildProblem(ctx, parameters) | or_die;
+    addMaterial(ctx, problem, parameters) | or_die;
+    auto add_constraint = [&ctx, &problem] {
+      return problem.addBoundaryCondition(
+          ctx, "FractureSurface",
+          mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1}}});
+    };
+    auto add_clamping = [&ctx, &problem] {
+      return addEssentialBoundaryCondition(ctx, problem, 2, 0) &&
+             addEssentialBoundaryCondition(ctx, problem, 2, 1);
+    };
+    const auto ok = constraint_first ? add_constraint() && add_clamping()
+                                     : add_clamping() && add_constraint();
+    if (!ok) {
+      mfem_mgis::getErrorStream()
+          << "a unilateral constraint sharing a corner node with a clamped "
+             "boundary should be accepted\n"
+          << ctx.getErrorMessage() << "\n";
+      success = false;
+    }
+  }
   if (!success) {
     mfem_mgis::getErrorStream() << "test failed\n";
     mfem_mgis::finalize();

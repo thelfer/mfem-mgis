@@ -231,11 +231,22 @@ namespace mfem_mgis::unit_tests {
                return (y - yc(t)) / std::hypot(x - 0.5, y - yc(t));
              },
          .number_of_contacts = {3, 7, 3}});
-    // NOTE: the third case of the reference test, a plane in contact with a
-    // corner belonging to two boundaries, is not registered here: the clamped
-    // boundary necessarily shares a corner node with the contacted boundaries,
-    // which the guard of Issue 532 rejects. It is registered on the branches
-    // where that guard is not yet active.
+    // a plane in contact with a corner, which belongs to two boundaries. The
+    // clamped boundary shares a corner node with a contacted boundary: the
+    // candidate row of this node is not checked against the essential
+    // boundary conditions, since its degrees of freedom are all fixed
+    checkContact<parallel>(
+        ctx, parameters,
+        {.moduli = 1,
+         .clamped_boundary = 4,
+         .contact_boundaries = {2, 3},
+         .f =
+             [h](const real x, const real y, const real t) noexcept {
+               return x + y - 2 - h(t, {-0.02, 0.1, -0.02});
+             },
+         .df_dx = [](const real, const real, const real) noexcept { return 1; },
+         .df_dy = [](const real, const real, const real) noexcept { return 1; },
+         .number_of_contacts = {1, 0, 1}});
     // a cylinder above the right side of the square. This side does not face
     // the cylinder, which only reaches the upper corner
     const auto yc2 = [h](const real t) {
