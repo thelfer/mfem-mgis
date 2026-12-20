@@ -35,6 +35,13 @@ The resulting python package is ``mfem_mgis``. In the build tree it lives in
 directory to ``PYTHONPATH``. The extension module is named ``_core``; the
 package ``__init__.py`` re-exports its content.
 
+The library is initialized when the module is imported:
+``mfem_mgis::initialize`` is called with the arguments of the python
+interpreter, so that ``MPI_Init`` is called in parallel builds. The
+arguments are consumed by ``MPI_Init`` as they are in a C++ program, but
+the python list ``sys.argv`` is left unchanged. ``mfem_mgis::finalize`` is
+called when the process exits.
+
 The ``Context`` class
 ---------------------
 
@@ -87,6 +94,12 @@ i.e. the value it holds is returned to python:
 - ``ExitStatus``: the status is returned to python. A ``recoverableError`` raises
   a ``RecoverableError`` and an ``unrecoverableError`` raises an
   ``UnrecoverableError``;
+- ``std::pair<ExitStatus, T>``: the exit status is checked as for ``ExitStatus``:
+  a ``recoverableError`` raises a ``RecoverableError`` and an ``unrecoverableError``
+  raises an ``UnrecoverableError``. Otherwise, the pair is returned to python as a
+  tuple, the exit status being ``success`` or ``unreliableResults``. This result
+  type is used by ``Simulation::run``, whose ``SimulationOutput`` structure, which
+  derives from ``Parameters``, is converted to a python dictionary;
 - ``std::optional<T>``, ``std::unique_ptr<T>`` and ``std::shared_ptr<T>``: the
   held value is returned, an exception is raised if the result is invalid. The
   smart pointers are returned **unchanged**, so that they can be passed back to

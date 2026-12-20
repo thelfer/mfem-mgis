@@ -248,8 +248,12 @@ namespace mfem_mgis::python {
      */
     template <typename... Types>
     constexpr bool shallGenerateKwargsOverload() {
-      return (sizeof...(Types) > 0) && isLastTypeAParameters<Types...>() &&
-             (countParameters<Types...>() == 1);
+      if constexpr (sizeof...(Types) > 0) {
+        return isLastTypeAParameters<Types...>() &&
+               (countParameters<Types...>() == 1);
+      } else {
+        return false;
+      }
     }  // end of shallGenerateKwargsOverload
 
     //! \brief the type of a keyword-argument overload parameter

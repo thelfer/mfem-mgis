@@ -50,6 +50,14 @@ namespace mfem_mgis::python::internal {
   template <typename T>
   inline constexpr bool is_shared_ptr_v<std::shared_ptr<T>> = true;
 
+  //! \brief trait used to identify `std::pair` types whose first element is an
+  //! `mfem_mgis::ExitStatus`
+  template <typename T>
+  inline constexpr bool is_pair_with_exit_status_v = false;
+  template <typename T>
+  inline constexpr bool
+      is_pair_with_exit_status_v<std::pair<mfem_mgis::ExitStatus, T>> = true;
+
   /*!
    * \brief trait providing the type returned to python by a wrapped function
    *
@@ -60,6 +68,8 @@ namespace mfem_mgis::python::internal {
    *   exception is raised if the result is invalid;
    * - `mfem_mgis::ExitStatus`: the status is returned to python, exceptions
    *   are raised for recoverable and unrecoverable errors;
+   * - `std::pair<mfem_mgis::ExitStatus, T>`: the exit status is checked as
+   *   for `mfem_mgis::ExitStatus` and the pair is returned to python;
    * - `std::optional<T>`, `std::unique_ptr<T>` and `std::shared_ptr<T>`: the
    *   held value is returned to python, an exception is raised if the result
    *   is invalid. The smart pointers are returned unchanged so that they can
@@ -97,6 +107,11 @@ namespace mfem_mgis::python::internal {
   template <>
   struct MonadicResultType<mfem_mgis::ExitStatus> {
     using type = mfem_mgis::ExitStatus;
+  };
+
+  template <typename T>
+  struct MonadicResultType<std::pair<mfem_mgis::ExitStatus, T>> {
+    using type = std::pair<mfem_mgis::ExitStatus, T>;
   };
 
   template <typename T>
@@ -139,6 +154,10 @@ namespace mfem_mgis::python::internal {
   struct IsMonadicResult<mfem_mgis::ExitStatus> : std::true_type {};
 
   template <typename T>
+  struct IsMonadicResult<std::pair<mfem_mgis::ExitStatus, T>> : std::true_type {
+  };
+
+  template <typename T>
   struct IsMonadicResult<std::optional<T>> : std::true_type {};
 
   template <typename T>
@@ -171,13 +190,33 @@ namespace mfem_mgis::python::internal {
   [[noreturn]] void raiseFromContext(mgis::Context&);
 
   /*!
+   * \brief raises the exception associated with the given exit status
+   *
+   * If the status requires stopping, a `RecoverableError` or an
+   * `UnrecoverableError` exception is raised, carrying the error messages
+   * registered in the context. Otherwise, nothing is raised.
+   * \param[in, out] ctx: execution context
+   * \param[in] s: exit status to check
+   */
+  inline void raiseIfStopping(mgis::Context& ctx,
+                              const mfem_mgis::ExitStatus s) {
+    if (s.shallStop()) {
+      if (s == mfem_mgis::ExitStatus::recoverableError) {
+        mfem_mgis::raise<RecoverableError>(ctx.getErrorMessage());
+      } else {
+        mfem_mgis::raise<UnrecoverableError>(ctx.getErrorMessage());
+      }
+    }
+  }  // end of raiseIfStopping
+
+  /*!
    * \brief checks the result of a call and returns the value that must be
    * returned to python
    *
    * If the call failed, an exception is raised. The error message is the one
-   * registered in the context. For `mfem_mgis::ExitStatus`, recoverable and
-   * unrecoverable errors raise `RecoverableError` and `UnrecoverableError`
-   * exceptions.
+   * registered in the context. For `mfem_mgis::ExitStatus` and
+   * `std::pair<mfem_mgis::ExitStatus, T>`, recoverable and unrecoverable
+   * errors raise `RecoverableError` and `UnrecoverableError` exceptions.
    * \param[in, out] ctx: execution context
    * \param[in] r: result of the call
    * \return the value that must be returned to python
@@ -198,13 +237,10 @@ namespace mfem_mgis::python::internal {
         raiseFromContext(ctx);
       }
     } else if constexpr (std::is_same_v<Result, mfem_mgis::ExitStatus>) {
-      if (r.shallStop()) {
-        if (r == mfem_mgis::ExitStatus::recoverableError) {
-          mfem_mgis::raise<RecoverableError>(ctx.getErrorMessage());
-        } else {
-          mfem_mgis::raise<UnrecoverableError>(ctx.getErrorMessage());
-        }
-      }
+      raiseIfStopping(ctx, r);
+      return r;
+    } else if constexpr (is_pair_with_exit_status_v<Result>) {
+      raiseIfStopping(ctx, r.first);
       return r;
     } else if constexpr (is_std_optional_v<Result>) {
       if (mgis::isInvalid(r)) {

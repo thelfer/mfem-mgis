@@ -32,6 +32,7 @@ pybind11_add_module(_core
   src/ExitStatus.cxx
   src/VerbosityLevel.cxx
   src/NonLinearEvolutionProblem.cxx
+  src/Simulation.cxx
   src/Core.cxx)
 
 target_link_libraries(_core PRIVATE MFEMMGIS)
@@ -87,6 +88,12 @@ add_test(NAME python_non_linear_evolution_problem
   COMMAND "${Python_EXECUTABLE}"
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_non_linear_evolution_problem.py")
 set_tests_properties(python_non_linear_evolution_problem PROPERTIES
+  ENVIRONMENT "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR};PYTHONDONTWRITEBYTECODE=1")
+
+add_test(NAME python_simulation
+  COMMAND "${Python_EXECUTABLE}"
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulation.py")
+set_tests_properties(python_simulation PROPERTIES
   ENVIRONMENT "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR};PYTHONDONTWRITEBYTECODE=1")
 
 # the python modules must be built before running the test suite
