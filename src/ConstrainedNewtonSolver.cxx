@@ -1048,6 +1048,12 @@ namespace mfem_mgis {
     // residual associated with the slaved degrees of freedom of the block
     auto residual = mfem::Vector(this->Height());
     this->oper->Mult(this->last_solution, residual);
+    // adding the forces of the constraints enforced by Lagrange multipliers,
+    // which may act on the slaved degrees of freedom of the blocks
+    if (this->multiplier_constraint_matrix.Height() != 0) {
+      this->multiplier_constraint_matrix.AddMultTranspose(this->multipliers,
+                                                          residual);
+    }
 #ifdef MFEM_USE_MPI
     if (!this->coarse_couplings.empty()) {
       // removing the forces associated with the coarse couplings, so that the

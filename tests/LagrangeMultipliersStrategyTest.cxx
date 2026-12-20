@@ -2,8 +2,9 @@
  * \file   tests/LagrangeMultipliersStrategyTest.cxx
  * \brief  This file tests the multi-point constraints enforced by Lagrange
  * multipliers with an iterative linear solver, with a loose tolerance, with two
- * materials whose stiffnesses are very different and with a material whose
- * stiffness changes between two time steps.
+ * materials whose stiffnesses are very different, with a material whose
+ * stiffness changes between two time steps and with a constraint enforced by
+ * elimination which acts on the same node.
  * \date   20/12/2026
  */
 
@@ -15,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/Parameters.hxx"
@@ -23,6 +25,7 @@
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/UniformImposedPressureBoundaryCondition.hxx"
+#include "MFEMMGIS/Constraints/ImposedNormalDisplacementConstraint.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 #include "UnitTestingUtilities.hxx"
 
@@ -230,6 +233,71 @@ namespace mfem_mgis::unit_tests {
     }
   }  // end of checkContact
 
+  /*!
+   * \brief a disc in contact with the upper left corner of the square, which
+   * also belongs to a symmetry plane. The multipliers must not depend on the
+   * strategies used to enforce both constraints.
+   */
+  static void checkSharedNode(Context& ctx, const TestParameters& parameters) {
+    auto or_die = ctx.getFatalFailureHandler();
+    const auto compute_multipliers = [&](const Strategy symmetry_strategy,
+                                         const Strategy contact_strategy) {
+      // the disc only reaches the corner, with a normal closer to the x axis
+      // than to the y axis
+      constexpr auto xc = real{-1.5};
+      constexpr auto yc = real{2.292};
+      auto p = buildProblem(ctx, parameters, 8, 1, 1);
+      p.addUniformDirichletBoundaryCondition(
+          ctx, Parameters{{"Boundary", 1}, {"Component", 1}}) |
+          or_die;
+      const auto fed = p.getFiniteElementDiscretization();
+      auto symmetry = std::make_unique<ImposedNormalDisplacementConstraint>(
+          fed, std::vector<size_type>{4},
+          [](const real) noexcept { return real{}; });
+      symmetry->setStrategy(symmetry_strategy);
+      p.addBoundaryCondition(ctx, std::move(symmetry)) | or_die;
+      auto contact = std::make_unique<RigidBodyUnilateralContact>(
+          fed, std::vector<size_type>{3});
+      contact->setStrategy(contact_strategy);
+      auto& c = *contact;
+      p.addBoundaryCondition(ctx, std::move(contact)) | or_die;
+      // the shared node is not known when the contact is added
+      c.defineRigidBodyOuterSurface(
+          [](const real x, const real y, const real) noexcept {
+            return std::hypot(x - xc, y - yc) - 2;
+          },
+          [](const real x, const real y, const real) noexcept {
+            return (x - xc) / std::hypot(x - xc, y - yc);
+          },
+          [](const real x, const real y, const real) noexcept {
+            return (y - yc) / std::hypot(x - xc, y - yc);
+          });
+      p.setLinearSolver(ctx, "UMFPackSolver", {}) | or_die;
+      p.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                  {"RelativeTolerance", 1e-12},
+                                  {"AbsoluteTolerance", 1e-14},
+                                  {"MaximumNumberOfIterations", 10}}) |
+          or_die;
+      check(static_cast<bool>(p.solve(ctx, 0, 1)),
+            "shared node: the resolution failed");
+      check(c.getConstraintMatrix().Height() == 1,
+            "shared node: invalid number of nodes in contact");
+      auto lambda = mfem::Vector{};
+      p.getConstraintMultipliers(ctx, lambda) | or_die;
+      return lambda;
+    };
+    const auto reference = compute_multipliers(Strategy::LagrangeMultipliers,
+                                               Strategy::LagrangeMultipliers);
+    for (const auto& [symmetry_strategy, contact_strategy] :
+         {std::pair{Strategy::Elimination, Strategy::LagrangeMultipliers},
+          std::pair{Strategy::LagrangeMultipliers, Strategy::Elimination}}) {
+      auto lambda = compute_multipliers(symmetry_strategy, contact_strategy);
+      lambda -= reference;
+      check(lambda.Normlinf() < 1e-8 * reference.Normlinf(),
+            "shared node: invalid multipliers");
+    }
+  }  // end of checkSharedNode
+
 }  // end of namespace mfem_mgis::unit_tests
 
 int main(int argc, char** argv) {
@@ -270,6 +338,7 @@ int main(int argc, char** argv) {
   checkContact(ctx, softening,
                {{0.3, 2.95}, {0.3, 2.9}, {0.3, 3.05}, {0.6, 2.9}}, 1e-6,
                "softening material", "UMFPackSolver", {}, 1);
+  checkSharedNode(ctx, parameters);
 #endif /* MFEM_USE_SUITESPARSE */
   mfem_mgis::finalize();
   return EXIT_SUCCESS;
