@@ -5,13 +5,24 @@
  *
  * The test reproduces the classical Hertz problem of a cylinder pressed
  * against a large elastic body under the plane strain hypothesis. The
- * indenter is modelled by a CircleRigidBody2D carrying a prescribed downward
- * translation, the elastic block being clamped along its bottom boundary. The
- * indentation is prescribed through the motion of the rigid indenter, which
- * descends with a constant speed, so that the total indentation depth is
+ * indenter carries a prescribed downward translation, the elastic block
+ * being clamped along its bottom boundary. The indentation is prescribed
+ * through the motion of the rigid indenter, which descends with a constant
+ * speed, so that the total indentation depth is
  * delta at the end of the time loop. The small strain hypothesis is used, so
  * that the gap is measured at the reference position of the nodes, which is
  * consistent with the linear elasticity assumptions of the Hertz theory.
+ *
+ * The indenter is defined in two ways and the checks are run for every
+ * variant:
+ *
+ * - a `CircleRigidBody2D` built by the `RigidBodyFactory` from a dictionary
+ *   of parameters, the descent being provided by the `Motion` parameter of
+ *   the body;
+ * - a `GeneralRigidBody2D` built by the implicit surface of the indenter,
+ *   `f(x, y, t) = hypot(x - cx, y - cy(t)) - R`, defined with the
+ *   `defineRigidBodyOuterSurface` method, the descent being encoded in the
+ *   time dependence of the surface.
  *
  * The problem is symmetric about the indenter axis, so only the half-domain
  * on one side of this axis is modelled: the symmetry condition u_x = 0 is
@@ -92,8 +103,7 @@
 
 #include <mfem/fem/coefficient.hpp>
 #include <mfem/fem/gridfunc.hpp>
-#include "MFEMMGIS/Constraints/RigidBody/CircleRigidBody2D.hxx"
-#include "MFEMMGIS/Constraints/RigidBody/RigidBodyMotion2D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/RigidBodyFactory.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
@@ -369,169 +379,261 @@ namespace {
     return std::sqrt(-u / v);
   }  // end of fitContactHalfWidth
 
+  //! \brief the indenter variants exercised by the test
+  enum class Indenter {
+    //! \brief CircleRigidBody2D built by the RigidBodyFactory
+    factory,
+    //! \brief GeneralRigidBody2D built by an implicit surface
+    general
+  };
+
+  //! \brief string representation of an indenter variant
+  std::string toString(const Indenter indenter) {
+    switch (indenter) {
+      case Indenter::factory:
+        return "CircleRigidBody2D from the factory";
+      case Indenter::general:
+        return "GeneralRigidBody2D from an implicit surface";
+    }
+    return "unknown indenter";
+  }
+
+  /*!
+   * \brief run the Hertz verification for one indenter variant
+   *
+   * The problem, the time loop and the checks are the same for every
+   * variant; only the definition of the indenter differs: it is either
+   * built by the RigidBodyFactory (CircleRigidBody2D carrying the motion
+   * provided by the Motion parameter) or by the implicit surface of the
+   * indenter (GeneralRigidBody2D, the descent being encoded in the time
+   * dependence of the surface).
+   * \param[in, out] ctx: execution context
+   * \param[in] parameters: test parameters
+   * \param[in] indenter: the indenter variant
+   * \param[in, out] success: set to false if a check fails
+   * \return false on fatal error, true otherwise
+   */
+  bool runHertzTest(mgis::Context& ctx,
+                    const mfem_mgis::unit_tests::TestParameters& parameters,
+                    const Indenter indenter,
+                    bool& success) {
+    auto or_die = ctx.getFatalFailureHandler();
+    const auto check = [&success, indenter](
+                           const bool b, const std::string_view msg) noexcept {
+      if (!b) {
+        mfem_mgis::getErrorStream()
+            << "RigidBodyUnilateralContactHertzTest [" << toString(indenter)
+            << "]: " << msg << "\n";
+        success = false;
+      }
+    };
+    const bool sequential = parameters.parallel == 0;
+
+    // the problem: the bottom boundary (attribute 2) is clamped and the
+    // symmetry cut (attribute 1, x = cx) enforces u_x = 0, which reduces the
+    // problem to the half-domain [cx, 1] x [0, top]
+    auto problem = buildProblem(ctx, parameters);
+    for (const auto i : {0, 1}) {
+      problem.addUniformDirichletBoundaryCondition(
+          ctx, mfem_mgis::Parameters{{"Boundary", 2}, {"Component", i}}) |
+          or_die;
+    }
+    problem.addUniformDirichletBoundaryCondition(
+        ctx, mfem_mgis::Parameters{{"Boundary", 1}, {"Component", 0}}) |
+        or_die;
+    // the contact constraint: the top boundary (attribute 4) is in unilateral
+    // contact with the circular indenter, whose centre descends from (cx, cy0)
+    // with the speed delta / T
+    const auto delta = prescribedIndentation();
+    const auto v = delta / T;
+    auto contact =
+        mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
+            ctx, problem.getFiniteElementDiscretization(),
+            std::vector<mfem_mgis::size_type>{4}) |
+        or_die;
+    switch (indenter) {
+      case Indenter::factory: {
+        // the indenter is built by the RigidBodyFactory: the descent is
+        // provided by the Motion parameter of the body
+        auto body = mfem_mgis::RigidBodyFactory::get().generate(
+            ctx, "Circle",
+            mfem_mgis::Parameters{
+                {"Center", mfem_mgis::list{cx, cy0}},
+                {"Radius", R},
+                {"Motion", mfem_mgis::Parameters{
+                               {"Origin", mfem_mgis::list{0.0, 0.0}},
+                               {"Velocity", mfem_mgis::list{0.0, -v}}}}});
+        if (isInvalid(body)) {
+          mfem_mgis::getErrorStream()
+              << "cannot build the circular indenter with the "
+                 "RigidBodyFactory\n"
+              << ctx.getErrorMessage() << "\n";
+          return false;
+        }
+        contact->defineRigidBody(*body);
+        break;
+      }
+      case Indenter::general: {
+        // the indenter is the circle of radius R whose centre descends from
+        // (cx, cy0) with the speed v: its outer surface reads
+        // hypot(x - cx, y - cy(t)) = R, with cy(t) = cy0 - v t. The function
+        // is positive outside the indenter and its gradient is the outward
+        // unit normal of the surface
+        const auto cy = [v](const mfem_mgis::real t) noexcept {
+          return cy0 - v * t;
+        };
+        contact->defineRigidBodyOuterSurface(
+            [cy](const mfem_mgis::real x, const mfem_mgis::real y,
+                 const mfem_mgis::real t) noexcept {
+              return std::hypot(x - cx, y - cy(t)) - R;
+            },
+            [cy](const mfem_mgis::real x, const mfem_mgis::real y,
+                 const mfem_mgis::real t) noexcept {
+              return (x - cx) / std::hypot(x - cx, y - cy(t));
+            },
+            [cy](const mfem_mgis::real x, const mfem_mgis::real y,
+                 const mfem_mgis::real t) noexcept {
+              return (y - cy(t)) / std::hypot(x - cx, y - cy(t));
+            });
+        break;
+      }
+    }
+    // the small strain hypothesis is consistent with the linear elasticity
+    // assumptions of the Hertz theory
+    contact->setSmallStrainHypothesis(true);
+    auto* contact_ptr = contact.get();
+    problem.addConstraint(ctx, std::move(contact)) | or_die;
+    // linear solver and solver parameters
+    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
+                                           parameters);
+    problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                      {"RelativeTolerance", 1e-10},
+                                      {"AbsoluteTolerance", 1e-14},
+                                      {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+
+    // time loop
+    auto t = 0.0;
+    const auto dt = T / static_cast<mfem_mgis::real>(nbsteps);
+    for (mfem_mgis::size_type i = 0; i != nbsteps; ++i) {
+      if (!problem.solve(ctx, t, dt)) {
+        mfem_mgis::getErrorStream()
+            << "Non convergence of the nonlinear algorithm (step " << i + 1
+            << ")\n"
+            << ctx.getErrorMessage() << "\n";
+        return false;
+      }
+      problem.update(ctx) | or_die;
+      t += dt;
+    }
+
+    auto fed = problem.getFiniteElementDiscretization();
+    const auto& u = problem.getUnknowns(mfem_mgis::ets);
+    if (sequential) {
+      if (u.Size() != 2 * fed.getMesh<false>().GetNV()) {
+        mfem_mgis::getErrorStream()
+            << "the test requires a finite element order of 1\n";
+        return false;
+      }
+    } else {
+#ifdef MFEM_USE_MPI
+      if (u.Size() != fed.getFiniteElementSpace<true>().GetTrueVSize()) {
+        mfem_mgis::getErrorStream()
+            << "the test requires a finite element order of 1\n";
+        return false;
+      }
+#endif /* MFEM_USE_MPI */
+    }
+
+    ContactData data;
+    if (sequential) {
+      data = extractContactData<false>(ctx, problem, *contact_ptr, u,
+                                       fed.getFiniteElementSpace<false>());
+    } else {
+#ifdef MFEM_USE_MPI
+      data = extractContactData<true>(ctx, problem, *contact_ptr, u,
+                                      fed.getFiniteElementSpace<true>());
+      // reduce the sums, the force and the number of active rows over the
+      // processes
+      std::array<mfem_mgis::real, 7> buf{};
+      buf[0] = data.force;
+      std::copy(data.sums.begin(), data.sums.end(), buf.begin() + 1);
+      buf[6] = static_cast<mfem_mgis::real>(data.n_active);
+      MPI_Allreduce(MPI_IN_PLACE, buf.data(), 7, MPI_DOUBLE, MPI_SUM,
+                    MPI_COMM_WORLD);
+      data.force = buf[0];
+      data.sums = {buf[1], buf[2], buf[3], buf[4], buf[5]};
+      data.n_active = static_cast<std::size_t>(buf[6]);
+      data.xs.clear();
+      data.uys.clear();
+#endif /* MFEM_USE_MPI */
+    }
+
+    check(data.n_active != 0, "the contact must be active");
+    const auto b_fit = fitContactHalfWidth(data.sums);
+    // the modeled part of the domain is half of the full domain by symmetry,
+    // hence the total contact force is twice the recovered sum
+    const auto force_total = 2.0 * data.force;
+    mfem_mgis::getOutputStream()
+        << "Hertz test [" << toString(indenter) << "]: delta = " << delta
+        << ", b fitted = " << b_fit << ", F' = " << force_total
+        << ", active rows = " << data.n_active << "\n";
+
+    // the implicit contact half-width for the prescribed indentation depth
+    const auto b_implicit = contactHalfWidth(delta);
+    const auto force_implicit =
+        Estar * b_implicit * b_implicit * M_PI / (4.0 * R);
+    mfem_mgis::getOutputStream() << "implicit solution: b = " << b_implicit
+                                 << ", F' = " << force_implicit << "\n";
+
+    // the contact force is checked against the analytical Hertz relation
+    // written in terms of the fitted contact half-width. The finite width of
+    // the block shifts the force-indentation relation with respect to the
+    // half-space relation, which is why the reference uses the fitted
+    // half-width
+    const auto force_hertz = Estar * b_fit * b_fit * M_PI / (4.0 * R);
+    const auto force_err = std::abs(force_total - force_hertz) / force_hertz;
+    mfem_mgis::getOutputStream() << "force: analytical = " << force_hertz
+                                 << ", relative error = " << force_err << "\n";
+    check(force_err < 5e-2,
+          "the contact force does not match the Hertz "
+          "solution (error: " +
+              std::to_string(force_err) + ")");
+
+    if (sequential) {
+      // the vertical displacement of the contacted nodes must follow the
+      // parabolic closure profile u_y(x) = x^2 / (2 R) - delta
+      auto disp_err = mfem_mgis::real{};
+      for (std::size_t k = 0; k != data.xs.size(); ++k) {
+        const auto expected = data.xs[k] * data.xs[k] / (2.0 * R) - delta;
+        disp_err = std::max(disp_err, std::abs(data.uys[k] - expected));
+      }
+      const auto disp_err_rel = disp_err / delta;
+      mfem_mgis::getOutputStream()
+          << "maximum relative error on the vertical displacement of the "
+          << "contacted nodes: " << disp_err_rel << "\n";
+      check(disp_err_rel < 5e-2,
+            "the vertical displacement of the contacted "
+            "nodes does not match the parabolic profile");
+    }
+    return true;
+  }  // end of runHertzTest
+
 }  // end of anonymous namespace
 
 int main(int argc, char** argv) {
   auto ctx = mgis::Context{};
-  auto or_die = ctx.getFatalFailureHandler();
   auto parameters = mfem_mgis::unit_tests::TestParameters{};
   mfem_mgis::initialize(argc, argv);
   mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
   auto success = true;
-  const auto check = [&success](const bool b,
-                                const std::string_view msg) noexcept {
-    if (!b) {
-      mfem_mgis::getErrorStream()
-          << "RigidBodyUnilateralContactHertzTest: " << msg << "\n";
-      success = false;
-    }
-  };
-  const bool sequential = parameters.parallel == 0;
-
-  // the problem: the bottom boundary (attribute 2) is clamped and the
-  // symmetry cut (attribute 1, x = cx) enforces u_x = 0, which reduces the
-  // problem to the half-domain [cx, 1] x [0, top]
-  auto problem = buildProblem(ctx, parameters);
-  for (const auto i : {0, 1}) {
-    problem.addUniformDirichletBoundaryCondition(
-        ctx, mfem_mgis::Parameters{{"Boundary", 2}, {"Component", i}}) |
-        or_die;
-  }
-  problem.addUniformDirichletBoundaryCondition(
-      ctx, mfem_mgis::Parameters{{"Boundary", 1}, {"Component", 0}}) |
-      or_die;
-  // the contact constraint: the top boundary (attribute 4) is in unilateral
-  // contact with the circular indenter, whose centre descends from (cx, cy0)
-  // with the speed delta / T
-  const auto delta = prescribedIndentation();
-  const auto v = delta / T;
-  auto contact = mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
-                     ctx, problem.getFiniteElementDiscretization(),
-                     std::vector<mfem_mgis::size_type>{4}) |
-                 or_die;
-  contact->defineRigidBody(std::make_unique<mfem_mgis::CircleRigidBody2D>(
-      mfem_mgis::makePoint<2>(cx, cy0), R,
-      mfem_mgis::RigidBodyMotion2D(mfem_mgis::makePoint<2>(0.0, 0.0),
-                                   mfem_mgis::makeVector<2>(0.0, -v), 0.0,
-                                   0.0)));
-  // the small strain hypothesis is consistent with the linear elasticity
-  // assumptions of the Hertz theory
-  contact->setSmallStrainHypothesis(true);
-  auto* contact_ptr = contact.get();
-  problem.addConstraint(ctx, std::move(contact)) | or_die;
-  // linear solver and solver parameters
-  mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
-                                         parameters);
-  problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
-                                    {"RelativeTolerance", 1e-10},
-                                    {"AbsoluteTolerance", 1e-14},
-                                    {"MaximumNumberOfIterations", 10}}) |
-      or_die;
-
-  // time loop
-  auto t = 0.0;
-  const auto dt = T / static_cast<mfem_mgis::real>(nbsteps);
-  for (mfem_mgis::size_type i = 0; i != nbsteps; ++i) {
-    if (!problem.solve(ctx, t, dt)) {
-      mfem_mgis::getErrorStream()
-          << "Non convergence of the nonlinear algorithm (step " << i + 1
-          << ")\n"
-          << ctx.getErrorMessage() << "\n";
+  // every indenter variant is exercised: the analytic body built by the
+  // factory and the implicit surface
+  for (const auto indenter : {Indenter::factory, Indenter::general}) {
+    if (!runHertzTest(ctx, parameters, indenter, success)) {
       return EXIT_FAILURE;
     }
-    problem.update(ctx) | or_die;
-    t += dt;
   }
-
-  auto fed = problem.getFiniteElementDiscretization();
-  const auto& u = problem.getUnknowns(mfem_mgis::ets);
-  if (sequential) {
-    if (u.Size() != 2 * fed.getMesh<false>().GetNV()) {
-      mfem_mgis::getErrorStream()
-          << "the test requires a finite element order of 1\n";
-      return EXIT_FAILURE;
-    }
-  } else {
-#ifdef MFEM_USE_MPI
-    if (u.Size() != fed.getFiniteElementSpace<true>().GetTrueVSize()) {
-      mfem_mgis::getErrorStream()
-          << "the test requires a finite element order of 1\n";
-      return EXIT_FAILURE;
-    }
-#endif /* MFEM_USE_MPI */
-  }
-
-  ContactData data;
-  if (sequential) {
-    data = extractContactData<false>(ctx, problem, *contact_ptr, u,
-                                     fed.getFiniteElementSpace<false>());
-  } else {
-#ifdef MFEM_USE_MPI
-    data = extractContactData<true>(ctx, problem, *contact_ptr, u,
-                                    fed.getFiniteElementSpace<true>());
-    // reduce the sums, the force and the number of active rows over the
-    // processes
-    std::array<mfem_mgis::real, 7> buf{};
-    buf[0] = data.force;
-    std::copy(data.sums.begin(), data.sums.end(), buf.begin() + 1);
-    buf[6] = static_cast<mfem_mgis::real>(data.n_active);
-    MPI_Allreduce(MPI_IN_PLACE, buf.data(), 7, MPI_DOUBLE, MPI_SUM,
-                  MPI_COMM_WORLD);
-    data.force = buf[0];
-    data.sums = {buf[1], buf[2], buf[3], buf[4], buf[5]};
-    data.n_active = static_cast<std::size_t>(buf[6]);
-    data.xs.clear();
-    data.uys.clear();
-#endif /* MFEM_USE_MPI */
-  }
-
-  check(data.n_active != 0, "the contact must be active");
-  const auto b_fit = fitContactHalfWidth(data.sums);
-  // the modeled part of the domain is half of the full domain by symmetry,
-  // hence the total contact force is twice the recovered sum
-  const auto force_total = 2.0 * data.force;
-  mfem_mgis::getOutputStream()
-      << "Hertz test: delta = " << delta << ", b fitted = " << b_fit
-      << ", F' = " << force_total << ", active rows = " << data.n_active
-      << "\n";
-
-  // the implicit contact half-width for the prescribed indentation depth
-  const auto b_implicit = contactHalfWidth(delta);
-  const auto force_implicit =
-      Estar * b_implicit * b_implicit * M_PI / (4.0 * R);
-  mfem_mgis::getOutputStream() << "implicit solution: b = " << b_implicit
-                               << ", F' = " << force_implicit << "\n";
-
-  // the contact force is checked against the analytical Hertz relation
-  // written in terms of the fitted contact half-width. The finite width of
-  // the block shifts the force-indentation relation with respect to the
-  // half-space relation, which is why the reference uses the fitted half-width
-  const auto force_hertz = Estar * b_fit * b_fit * M_PI / (4.0 * R);
-  const auto force_err = std::abs(force_total - force_hertz) / force_hertz;
-  mfem_mgis::getOutputStream() << "force: analytical = " << force_hertz
-                               << ", relative error = " << force_err << "\n";
-  check(force_err < 5e-2,
-        "the contact force does not match the Hertz "
-        "solution (error: " +
-            std::to_string(force_err) + ")");
-
-  if (sequential) {
-    // the vertical displacement of the contacted nodes must follow the
-    // parabolic closure profile u_y(x) = x^2 / (2 R) - delta
-    auto disp_err = mfem_mgis::real{};
-    for (std::size_t k = 0; k != data.xs.size(); ++k) {
-      const auto expected = data.xs[k] * data.xs[k] / (2.0 * R) - delta;
-      disp_err = std::max(disp_err, std::abs(data.uys[k] - expected));
-    }
-    const auto disp_err_rel = disp_err / delta;
-    mfem_mgis::getOutputStream()
-        << "maximum relative error on the vertical displacement of the "
-        << "contacted nodes: " << disp_err_rel << "\n";
-    check(disp_err_rel < 5e-2,
-          "the vertical displacement of the contacted "
-          "nodes does not match the parabolic profile");
-  }
-
   if (!success) {
     return EXIT_FAILURE;
   }

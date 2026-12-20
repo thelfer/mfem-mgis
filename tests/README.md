@@ -145,29 +145,36 @@ Multi-point constraints
   `Body` parameter, which is either a factory argument or the name of a
   rigid body registered in the mesh discretization.
 - `RigidBodyUnilateralContactHertzTest`: this test checks the unilateral
-  contact of a rigid circular indenter, modelled by a `CircleRigidBody2D`
-  descending with a constant speed, on the top boundary of an elastic block
-  in the hypothesis of plane strain, against the analytical Hertz solutions.
-  Exploiting the mirror symmetry about the indenter axis, only the half-domain
-  is modelled. The indentation is prescribed through the motion of the
-  indenter. The contact half-width is fitted from the squared nodal contact
-  forces and the total contact force, recovered from the Lagrange multipliers
-  of the active rows and doubled to account for the symmetry, and the vertical
-  displacement of the contacted nodes are compared with the analytical
-  relations, with a 5% relative tolerance. In parallel computations, the
-  displacement check is skipped and the force-based checks are run on the sums
-  reduced over the processes.
+  contact of a rigid circular indenter descending with a constant speed, on
+  the top boundary of an elastic block in the hypothesis of plane strain,
+  against the analytical Hertz solutions. The indenter is defined in two
+  ways and the checks are run for every variant: a `CircleRigidBody2D`
+  built by the `RigidBodyFactory`, the descent being provided by the
+  `Motion` parameter of the body, and a `GeneralRigidBody2D` built by the
+  implicit surface of the indenter, the descent being encoded in the time
+  dependence of the surface. Exploiting the mirror symmetry about the
+  indenter axis, only the half-domain is modelled. The indentation is
+  prescribed through the motion of the indenter. The contact half-width is
+  fitted from the squared nodal contact forces and the total contact force,
+  recovered from the Lagrange multipliers of the active rows and doubled to
+  account for the symmetry, and the vertical displacement of the contacted
+  nodes are compared with the analytical relations, with a 5% relative
+  tolerance. In parallel computations, the displacement check is skipped and
+  the force-based checks are run on the sums reduced over the processes.
 - `RigidBodyUnilateralContactHertzTest3D`: the three dimensional counterpart
-  of the previous test, with a spherical indenter (`SphereRigidBody3D`)
-  pressing on the top face of an elastic block. Exploiting the mirror
-  symmetries about the indenter axis, only the quarter-domain is modelled. The
-  total contact force, obtained by multiplying the force summed over the
-  modeled quarter-domain by four, and the vertical displacement of the
-  contacted nodes are checked against the analytical Hertz relations of the
-  prescribed indentation depth, with a 5% relative tolerance. The main linear
-  solver is iterative, because the direct solvers need too much memory for
-  this mesh; the elimination linear solver is therefore set and the nonlinear
-  tolerance is relaxed.
+  of the previous test, with a spherical indenter pressing on the top face
+  of an elastic block. The indenter is defined in the same two ways: a
+  `SphereRigidBody3D` built by the `RigidBodyFactory` or a
+  `GeneralRigidBody3D` built by the implicit surface of the indenter, and
+  the checks are run for every variant. Exploiting the mirror symmetries
+  about the indenter axis, only the quarter-domain is modelled. The total
+  contact force, obtained by multiplying the force summed over the modeled
+  quarter-domain by four, and the vertical displacement of the contacted
+  nodes are checked against the analytical Hertz relations of the prescribed
+  indentation depth, with a 5% relative tolerance. The main linear solver is
+  iterative, because the direct solvers need too much memory for this mesh;
+  the elimination linear solver is therefore set and the nonlinear tolerance
+  is relaxed.
 - `UniformNormalDisplacementConstraintTest`: this test checks the uniform
   normal displacement constraint when it carries non uniform forces, on
   two faces of a cube and in a spherical cavity. In parallel computations,
