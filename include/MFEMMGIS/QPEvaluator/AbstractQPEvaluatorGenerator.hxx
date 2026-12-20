@@ -16,7 +16,6 @@
 namespace mfem_mgis {
 
   // forward declarations
-  struct Context;
   struct AbstractQPEvaluator;
   struct QPEvaluatorsFactory;
   struct QPEvaluatorDescription;

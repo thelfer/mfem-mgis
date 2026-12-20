@@ -12,6 +12,7 @@
 #ifdef MFEM_USE_MPI
 #include <mfem/fem/pfespace.hpp>
 #endif /* MFEM_USE_MPI */
+#include <TFEL/Math/General/IEEE754.hxx>
 #include "MFEMMGIS/Constraints/NormalConstraints.hxx"
 
 namespace mfem_mgis {
@@ -89,7 +90,8 @@ namespace mfem_mgis {
       const auto true_counts = sum_contributions(counts);
       for (int n = 0; n != fes.GetNDofs(); ++n) {
         const auto dof = get_true_dof(n, 0);
-        if ((dof < 0) || (true_counts[dof] == 0.)) {
+        if ((dof < 0) ||
+            (tfel::math::ieee754::fpclassify(true_counts[dof]) == FP_ZERO)) {
           continue;
         }
         auto dofs = std::vector<int>(dim);
@@ -129,16 +131,19 @@ namespace mfem_mgis {
     return matrix;
   }  // end of buildNormalConstraints
 
-  template MFEM_MGIS_EXPORT std::unique_ptr<mfem::SparseMatrix>
-  buildNormalConstraints<false>(const FiniteElementSpace<false>&,
-                                std::vector<size_type>,
-                                mfem::Array<int>&);
+  // NOTE: the export attribute of the declaration in NormalConstraints.hxx
+  // cannot be repeated here: an attribute list cannot appear in an explicit
+  // instantiation with clang
+  template std::unique_ptr<mfem::SparseMatrix> buildNormalConstraints<false>(
+      const FiniteElementSpace<false>&,
+      std::vector<size_type>,
+      mfem::Array<int>&);
 
 #ifdef MFEM_USE_MPI
-  template MFEM_MGIS_EXPORT std::unique_ptr<mfem::SparseMatrix>
-  buildNormalConstraints<true>(const FiniteElementSpace<true>&,
-                               std::vector<size_type>,
-                               mfem::Array<int>&);
+  template std::unique_ptr<mfem::SparseMatrix> buildNormalConstraints<true>(
+      const FiniteElementSpace<true>&,
+      std::vector<size_type>,
+      mfem::Array<int>&);
 #endif /* MFEM_USE_MPI */
 
 }  // end of namespace mfem_mgis

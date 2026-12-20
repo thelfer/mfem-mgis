@@ -350,10 +350,10 @@ namespace mfem_mgis {
    */
   template <>
   void buildFactory<Hypothesis::TRIDIMENSIONAL>(BehaviourIntegratorFactory& f) {
-    auto ctx = Context{};
-    auto or_die = ctx.getFatalFailureHandler();
+    auto reg_ctx = Context{};
+    auto or_die = reg_ctx.getFatalFailureHandler();
     fillWithDefaultBehaviourIntegrators<Hypothesis::TRIDIMENSIONAL>(f);
-    f.addGenerator(ctx, "Mechanics",
+    f.addGenerator(reg_ctx, "Mechanics",
                    generateTridimensionalMechanicalBehaviourIntegrators) |
         or_die;
     f.addGenerator(
@@ -388,8 +388,8 @@ namespace mfem_mgis {
         may_abort, "MicromorphicDamage",  //
         [](Context& ctx, const FiniteElementDiscretization& fed,
            const size_type m, std::unique_ptr<const Behaviour> b,
-           const Parameters& params)
-            -> std::unique_ptr<AbstractBehaviourIntegrator> {
+           const Parameters& params) noexcept
+        -> std::unique_ptr<AbstractBehaviourIntegrator> {
           return generateBehaviourIntegratorWithReferenceAmplitudes(
               ctx, fed, m, std::move(b), params,
               [](const FiniteElementDiscretization& nfed, const size_type nm,
@@ -516,10 +516,10 @@ namespace mfem_mgis {
    */
   template <>
   void buildFactory<Hypothesis::PLANESTRAIN>(BehaviourIntegratorFactory& f) {
-    auto ctx = Context{};
-    auto or_die = ctx.getFatalFailureHandler();
+    auto reg_ctx = Context{};
+    auto or_die = reg_ctx.getFatalFailureHandler();
     fillWithDefaultBehaviourIntegrators<Hypothesis::PLANESTRAIN>(f);
-    f.addGenerator(ctx, "Mechanics",
+    f.addGenerator(reg_ctx, "Mechanics",
                    generatePlaneStrainMechanicalBehaviourIntegrators) |
         or_die;
     f.addGenerator(
@@ -544,8 +544,8 @@ namespace mfem_mgis {
         "MicromorphicDamage",  //
         [](Context& ctx, const FiniteElementDiscretization& fed,
            const size_type m, std::unique_ptr<const Behaviour> b,
-           const Parameters& params)
-            -> std::unique_ptr<AbstractBehaviourIntegrator> {
+           const Parameters& params) noexcept
+        -> std::unique_ptr<AbstractBehaviourIntegrator> {
           return generateBehaviourIntegratorWithReferenceAmplitudes(
               ctx, fed, m, std::move(b), params,
               [](const FiniteElementDiscretization& nfed, const size_type nm,
@@ -668,10 +668,10 @@ namespace mfem_mgis {
    */
   template <>
   void buildFactory<Hypothesis::PLANESTRESS>(BehaviourIntegratorFactory& f) {
-    auto ctx = Context{};
-    auto or_die = ctx.getFatalFailureHandler();
+    auto reg_ctx = Context{};
+    auto or_die = reg_ctx.getFatalFailureHandler();
     fillWithDefaultBehaviourIntegrators<Hypothesis::PLANESTRESS>(f);
-    f.addGenerator(ctx, "Mechanics",
+    f.addGenerator(reg_ctx, "Mechanics",
                    generatePlaneStressMechanicalBehaviourIntegrators) |
         or_die;
     f.addGenerator(
@@ -696,8 +696,8 @@ namespace mfem_mgis {
         "MicromorphicDamage",  //
         [](Context& ctx, const FiniteElementDiscretization& fed,
            const size_type m, std::unique_ptr<const Behaviour> b,
-           const Parameters& params)
-            -> std::unique_ptr<AbstractBehaviourIntegrator> {
+           const Parameters& params) noexcept
+        -> std::unique_ptr<AbstractBehaviourIntegrator> {
           return generateBehaviourIntegratorWithReferenceAmplitudes(
               ctx, fed, m, std::move(b), params,
               [](const FiniteElementDiscretization& nfed, const size_type nm,

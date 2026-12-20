@@ -16,9 +16,6 @@
 
 namespace mfem_mgis {
 
-  // forward declarations
-  struct Context;
-
   /*!
    * \brief base struct for curves
    *
