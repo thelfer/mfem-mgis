@@ -331,8 +331,6 @@ namespace mfem_mgis {
       NonLinearEvolutionProblem &p,
       const NonLinearEvolutionProblem &provider) noexcept;
 
-#ifdef MFEM_USE_MPI
-
   //! \brief parallel specialisation
   template <>
   NonLinearEvolutionProblemImplementation<true>
@@ -342,20 +340,6 @@ namespace mfem_mgis {
   template <>
   const NonLinearEvolutionProblemImplementation<true>
       &NonLinearEvolutionProblem::getImplementation() const noexcept;
-
-#else /* MFEM_USE_MPI */
-
-  //! \brief parallel specialisation
-  template <>
-  [[noreturn]] NonLinearEvolutionProblemImplementation<true>
-      &NonLinearEvolutionProblem::getImplementation() noexcept;
-
-  //! \brief parallel specialisation
-  template <>
-  [[noreturn]] const NonLinearEvolutionProblemImplementation<true>
-      &NonLinearEvolutionProblem::getImplementation() const noexcept;
-
-#endif /* MFEM_USE_MPI */
 
   //! \brief sequential specialisation
   template <>
