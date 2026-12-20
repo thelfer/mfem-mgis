@@ -1280,8 +1280,9 @@ if(MFEM_MGIS_HAVE_TFEL)
   endif(MFEM_USE_MPI)
 
   # LagrangeMultipliersStrategyTest executable: checks the constraints
-  # enforced by Lagrange multipliers with an iterative linear solver, and with
-  # a loose tolerance for a contact which moves slightly at each time step.
+  # enforced by Lagrange multipliers with an iterative linear solver, with a
+  # loose tolerance for a contact which moves slightly at each time step, and
+  # with two materials whose stiffnesses are very different.
   add_test_executable(LagrangeMultipliersStrategyTest)
   add_test(NAME LagrangeMultipliersStrategyTest
            COMMAND ./LagrangeMultipliersStrategyTest "--library"

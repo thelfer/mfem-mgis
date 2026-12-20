@@ -621,11 +621,11 @@ without satisfying the multiplier constraints, which would prevent the
 Newton iterations from enforcing them. The :math:`(1, 1)` block of the
 coupled system is the associated jacobian
 :math:`\mathbb{K}_{c} + \mathbb{B}^{T}\,\mathbb{W}\,\mathbb{B}`.
-:math:`\mathbb{W}` is a diagonal matrix built from the largest diagonal term
-of :math:`\mathbb{K}` and from the norms of the rows of :math:`\mathbb{M}`:
-the residual of the constraints is then a force, which can be compared to
-the residual of the problem and to the absolute tolerance, whatever the
-units. The fixed points of the iterations are the solutions of the
+:math:`\mathbb{W}` is a diagonal matrix built from the diagonal terms of
+:math:`\mathbb{K}` associated with each row of :math:`\mathbb{M}` and from the
+norms of these rows: the residual of the constraints is then a force, which can
+be compared to the residual of the problem and to the absolute tolerance,
+whatever the units. The fixed points of the iterations are the solutions of the
 classical KKT system
 
 .. math::
@@ -646,7 +646,9 @@ forces divided by the scale factors of the rows, see
    The coupled KKT system is indefinite: when constraints are enforced by
    Lagrange multipliers, the linear solver set in the problem must be able
    to handle indefinite systems, e.g. :cxx:`UMFPackSolver` in sequential
-   computations. Constraints enforced by Lagrange multipliers are
+   computations. An iterative linear solver must be more precise than the
+   nonlinear solver if a unilateral constraint is enforced by Lagrange
+   multipliers, else the active set may not stabilize. Constraints enforced by Lagrange multipliers are
    sequential-only: an error is registered when they are present in a
    parallel computation, the rows of the coupled system mixing the degrees
    of freedom of the finite element space with the constraint rows not
