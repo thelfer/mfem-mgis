@@ -109,7 +109,8 @@ int main(int argc, char** argv) {
     // the tangential displacement is free, as in MFEM Example 28
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}}}) |
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}},
+                              {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
@@ -140,9 +141,10 @@ int main(int argc, char** argv) {
     }
     // the reported linear iterations are those of the elimination linear
     // solver. This does not apply when the constraints are enforced by
-    // Lagrange multipliers, since there is no reduced system in this case
-    if (std::string_view(parameters.nonlinear_solver) !=
-        "LagrangeMultiplierConstrainedNewton") {
+    // Lagrange multipliers, since the coupled KKT system is then solved with
+    // the main linear solver
+    if (std::string_view(parameters.constraint_strategy) !=
+        "LagrangeMultipliers") {
       for (const auto& i : r.iterations_information) {
         const auto& iteration =
             mfem_mgis::get<mfem_mgis::Parameters>(mfem_mgis::throwing, i);

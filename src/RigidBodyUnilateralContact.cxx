@@ -632,8 +632,13 @@ namespace mfem_mgis {
                 "identifiers or names of the contacted boundaries")
             .add<bool>("SmallStrainHypothesis",
                        "measure the gap at the reference position of the "
-                       "boundary nodes");
+                       "boundary nodes")
+            .add<std::string>(
+                "Strategy",
+                "enforcement strategy, either 'Elimination' or "
+                "'LagrangeMultipliers'");
     validator.validate(ctx, params) | or_raise;
+    this->setStrategy(extractStrategy(may_throw, params));
     // the rigid body is built from the Body parameter, either by the
     // RigidBodyFactory or retrieved from the mesh discretization
     auto handle = getRigidBodyHandle(may_throw, fed, params);

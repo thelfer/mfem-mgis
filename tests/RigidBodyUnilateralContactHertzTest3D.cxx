@@ -445,6 +445,7 @@ namespace {
     // the small strain hypothesis is consistent with the linear elasticity
     // assumptions of the Hertz theory
     contact->setSmallStrainHypothesis(true);
+    contact->setStrategy(mfem_mgis::unit_tests::constraintStrategy(parameters));
     auto* contact_ptr = contact.get();
     problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     // linear solver and solver parameters. The elimination linear solver is

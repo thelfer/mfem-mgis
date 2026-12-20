@@ -116,6 +116,7 @@ namespace mfem_mgis::unit_tests {
     }
     auto contact =
         std::make_unique<RigidBodyUnilateralContact>(fed, c.contact_boundaries);
+    contact->setStrategy(constraintStrategy(parameters));
     if (c.is_outward) {
       contact->defineRigidBody(std::make_unique<GeneralRigidBody2D>(
           [&c](const Point<2>& x, const real t) { return c.f(x[0], x[1], t); },

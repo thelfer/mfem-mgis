@@ -103,6 +103,15 @@ Multi-point constraints
   surface several times, with a total or a partial contact. It checks that
   the nodes in traction are released and that the results do not depend on
   the previous time steps.
+- `HybridConstraintStrategyTest`: this test mixes constraints enforced by
+  elimination and constraints enforced by Lagrange multipliers on a unit
+  square. The solutions are compared with the analytical solutions. In parallel
+  computations, it checks that the constraints enforced by Lagrange
+  multipliers are rejected.
+- `LagrangeMultipliersStrategyTest`: this test checks the constraints enforced
+  by Lagrange multipliers with an iterative linear solver, and with a loose
+  tolerance for a disc which slides slightly on a unit square at each time
+  step.
 - `RigidBodyUnilateralContactTest`: this test checks the unilateral
   contact of the top boundary of a unit square in the hypothesis of
   plane strain on a flat rigid punch described by the implicit surface
