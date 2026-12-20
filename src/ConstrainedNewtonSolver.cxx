@@ -6,6 +6,7 @@
  */
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <map>
 #include <set>
@@ -17,6 +18,7 @@
 #ifdef MFEM_USE_MPI
 #include <mfem/linalg/hypre.hpp>
 #endif /* MFEM_USE_MPI */
+#include <TFEL/Math/General/IEEE754.hxx>
 #include "MGIS/Raise.hxx"
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
@@ -405,7 +407,8 @@ namespace mfem_mgis {
       }
       this->projector->MultTranspose(b, a);
       for (int i = 0; i != N; ++i) {
-        if ((a[i] != 0.) && (!coupled.insert(i).second)) {
+        if ((tfel::math::ieee754::fpclassify(a[i]) != FP_ZERO) &&
+            (!coupled.insert(i).second)) {
           success = false;
         }
       }
@@ -414,7 +417,7 @@ namespace mfem_mgis {
       auto values = std::vector<real>{};
       if (rank == root) {
         for (int i = 0; i != N; ++i) {
-          if (a[i] != 0.) {
+          if (tfel::math::ieee754::fpclassify(a[i]) != FP_ZERO) {
             dofs.push_back(offset + i);
             values.push_back(a[i]);
           }
@@ -438,7 +441,7 @@ namespace mfem_mgis {
         }
         auto& expression = slaved[s];
         for (int i = 0; i != N; ++i) {
-          if ((i != s) && (a[i] != 0.)) {
+          if ((i != s) && (tfel::math::ieee754::fpclassify(a[i]) != FP_ZERO)) {
             expression[offset + i] -= a[i] / a[s];
           }
         }
@@ -646,6 +649,7 @@ namespace mfem_mgis {
           this->rel_tol * this->global_residual_reference_norm.value_or(0),
           this->abs_tol);
       auto changed = false;
+      auto failed = false;
       auto row_offset = 0;
       for (const auto& c : constraints) {
         const auto n_rows = c->getConstraintMatrix().Height();
@@ -653,7 +657,9 @@ namespace mfem_mgis {
           const auto row_multipliers =
               mfem::Vector(lambda.GetData() + row_offset, n_rows);
           changed |= c->releaseTensileRows(ctx, row_multipliers, tolerance);
-          changed |= c->updateActiveSet(ctx, x);
+          const auto updated = c->updateActiveSet(ctx, x);
+          failed |= !updated.has_value();
+          changed |= updated.value_or(false);
         }
         row_offset += n_rows;
       }
@@ -662,16 +668,17 @@ namespace mfem_mgis {
         // the stability of the active-set iteration must be the same on all
         // the processes, else the non linear solves would not be synchronized
         changed = isTrueOnAnyProcess(this->comm, changed);
+        failed = isTrueOnAnyProcess(this->comm, failed);
       }
 #endif /* MFEM_USE_MPI */
-      if (!changed) {
+      if (!(changed || failed)) {
         is_active_set_stable = true;
         break;
       }
-      // the constraint data are rebuilt even on the last iteration, so that a
-      // retry of the resolution starts from data consistent with the last
-      // active sets
-      if (!this->updateConstraintData()) {
+      // the constraint data are rebuilt even on the last iteration or if an
+      // update failed, so that a retry of the resolution starts from data
+      // consistent with the last active sets
+      if ((!this->updateConstraintData()) || failed) {
         this->converged = false;
         this->final_iter = 0;
         this->final_norm = std::numeric_limits<real>::max();

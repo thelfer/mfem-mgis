@@ -74,8 +74,11 @@ struct PointsSetCurveTest final : public tfel::tests::TestCase {
                            {"FinalPoint", "A"},
                            {"Discretization",
                             dict{{"Uniform", dict{{"NumberOfPoints", 20}}}}}}}};
-    auto lCB =
-        dict{{"Line", dict{{"InitialPoint", "C"},
+    // NOTE: the point and the points set are named `D` and `lDB` rather than
+    // `C` and `lCB` because `C` is the name of a boundary of the mesh `bar.msh`
+    // and names shall not conflict within a mesh discretization
+    auto lDB =
+        dict{{"Line", dict{{"InitialPoint", "D"},
                            {"FinalPoint", "B"},
                            {"Discretization",
                             dict{{"Uniform", dict{{"NumberOfPoints", 20}}}}}}}};
@@ -89,9 +92,9 @@ struct PointsSetCurveTest final : public tfel::tests::TestCase {
                   {"Points", dict{{"O", list{0, 0}},
                                   {"A", list{1, 0}},
                                   {"B", list{1, 0.2}},
-                                  {"C", list{0, 0.2}}}},
+                                  {"D", list{0, 0.2}}}},
                   {"PointsSets", dict{{"lOA", lOA},  //
-                                      {"lCB", lCB}}}});
+                                      {"lDB", lDB}}}});
     TFEL_TESTS_ASSERT(isValid(ofed));
     //
     auto ospace = PartialQuadratureSpace(
@@ -115,7 +118,7 @@ struct PointsSetCurveTest final : public tfel::tests::TestCase {
         dict{{"File", parameters.parallel == 1
                           ? "ParallelPointsSetCurveTestResults.txt"
                           : "PointsSetCurveTestResults.txt"},
-             {"PointsSet", "lCB"},
+             {"PointsSet", "lDB"},
              {"Precision", 14},
              {"ExportCurvilinearAbscissa", true},
              {"ExportCoordinates", true}});
