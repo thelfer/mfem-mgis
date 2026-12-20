@@ -339,6 +339,68 @@ namespace mfem_mgis::unit_tests {
     ctx.clearErrorMessages();
   }  // end of checkRedundantConstraints
 
+  //! \brief compression of a cube whose size is one micrometre
+  static void checkSmallElements(Context& ctx,
+                                 const TestParameters& parameters) {
+    constexpr auto length = real{1e-6};
+    constexpr auto displacement = 1e-3 * length;
+    auto or_die = ctx.getFatalFailureHandler();
+    const auto fed =
+        construct<FiniteElementDiscretization>(
+            ctx,
+            std::make_shared<Mesh<false>>(mfem::Mesh::MakeCartesian3D(
+                2, 2, 2, mfem::Element::HEXAHEDRON, length, length, length)),
+            Parameters{{"FiniteElementFamily", "H1"},
+                       {"FiniteElementOrder", 1},
+                       {"UnknownsSize", 3}}) |
+        or_die;
+    auto p =
+        construct<NonLinearEvolutionProblem>(
+            ctx, fed,
+            Parameters{{"Hypothesis", "Tridimensional"},
+                       {"NonLinearSolver",
+                        Parameters{{"ConstrainedNewton", Parameters{}}}}}) |
+        or_die;
+    p.addBehaviourIntegrator(ctx, "Mechanics", 1, parameters.library,
+                             parameters.behaviour) |
+        or_die;
+    setElasticModuli(ctx, p, 1, 1e11);
+    auto& m = p.getMaterial(ctx, 1, 0) | or_die;
+    for (auto* const s : {&m.s0, &m.s1}) {
+      mgis::behaviour::setExternalStateVariable(ctx, *s, "Temperature",
+                                                293.15) |
+          or_die;
+    }
+    for (const size_type i : {0, 1, 2}) {
+      p.addUniformDirichletBoundaryCondition(
+          ctx, Parameters{{"Boundary", 1}, {"Component", i}}) |
+          or_die;
+    }
+    // the boundary 6 is the top of the cube
+    auto constraint = std::make_unique<ImposedNormalDisplacementConstraint>(
+        fed, std::vector<size_type>{6},
+        [](const real) noexcept { return -displacement; });
+    constraint->setStrategy(Strategy::LagrangeMultipliers);
+    p.addBoundaryCondition(ctx, std::move(constraint)) | or_die;
+    p.setLinearSolver(ctx, "UMFPackSolver", {}) | or_die;
+    p.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                {"RelativeTolerance", 1e-10},
+                                {"AbsoluteTolerance", 0.},
+                                {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+    check(static_cast<bool>(p.solve(ctx, 0, 1)),
+          "small elements: the resolution failed");
+    const auto& u = p.getUnknowns(ets);
+    const auto& mesh = fed.getMesh<false>();
+    const auto nv = mesh.GetNV();
+    for (int n = 0; n != nv; ++n) {
+      if (mesh.GetVertex(n)[2] > 0.99 * length) {
+        check(std::abs(u[2 * nv + n] + displacement) < 1e-8 * displacement,
+              "small elements: invalid displacement");
+      }
+    }
+  }  // end of checkSmallElements
+
 }  // end of namespace mfem_mgis::unit_tests
 
 int main(int argc, char** argv) {
@@ -381,6 +443,7 @@ int main(int argc, char** argv) {
                "softening material", "UMFPackSolver", {}, 1);
   checkSharedNode(ctx, parameters);
   checkRedundantConstraints(ctx, parameters);
+  checkSmallElements(ctx, parameters);
 #endif /* MFEM_USE_SUITESPARSE */
   mfem_mgis::finalize();
   return EXIT_SUCCESS;

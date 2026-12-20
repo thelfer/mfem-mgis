@@ -114,7 +114,8 @@ Multi-point constraints
   step, with a disc on a square whose lower part is much stiffer, with a disc
   on a square whose stiffness decreases between two time steps, and with a
   disc in contact with a node of a symmetry plane enforced by elimination. It
-  also checks that redundant constraints are rejected.
+  also checks that redundant constraints are rejected and that very small
+  elements are accepted.
 - `RigidBodyUnilateralContactTest`: this test checks the unilateral
   contact of the top boundary of a unit square in the hypothesis of
   plane strain on a flat rigid punch described by the implicit surface
