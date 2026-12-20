@@ -1327,6 +1327,17 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST RigidBodyUnilateralContactHertzTestP
                  PROPERTY DEPENDS BehaviourTest TIMEOUT 600)
   endif(MFEM_USE_MPI)
+  # RigidBodyUnilateralContactHertzTestLM: same test as
+  # RigidBodyUnilateralContactHertzTest, with the multi-point constraints
+  # enforced by Lagrange multipliers. The coupled KKT system is indefinite,
+  # hence the direct UMFPack solver is used.
+  add_test(NAME RigidBodyUnilateralContactHertzTestLM
+           COMMAND ./RigidBodyUnilateralContactHertzTest
+                   ${RigidBodyUnilateralContactHertzTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--nonlinear-solver"
+                   "LagrangeMultiplierConstrainedNewton")
+  set_property(TEST RigidBodyUnilateralContactHertzTestLM
+               PROPERTY DEPENDS BehaviourTest TIMEOUT 600)
 
   # RigidBodyUnilateralContactHertzTest3D executable: three dimensional check
   # of the unilateral contact with a rigid spherical indenter, against the
@@ -1366,6 +1377,19 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST RigidBodyUnilateralContactHertzTest3DP
                  PROPERTY DEPENDS BehaviourTest TIMEOUT 600)
   endif(MFEM_USE_MPI)
+  # RigidBodyUnilateralContactHertzTest3DLM: same test as
+  # RigidBodyUnilateralContactHertzTest3D, with the multi-point constraints
+  # enforced by Lagrange multipliers. No elimination is performed, hence the
+  # elimination linear solver is not required: the coupled KKT system, which
+  # is indefinite, is solved with the direct UMFPack solver instead of the
+  # iterative GMRES solver of the elimination-based test.
+  add_test(NAME RigidBodyUnilateralContactHertzTest3DLM
+           COMMAND ./RigidBodyUnilateralContactHertzTest3D
+                   ${RigidBodyUnilateralContactHertzTest3DParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--nonlinear-solver"
+                   "LagrangeMultiplierConstrainedNewton")
+  set_property(TEST RigidBodyUnilateralContactHertzTest3DLM
+               PROPERTY DEPENDS BehaviourTest TIMEOUT 600)
 
   # UniformNormalDisplacementConstraintTest executable: checks the uniform
   # normal displacement constraint when it carries non uniform forces. With
