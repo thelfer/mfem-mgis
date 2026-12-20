@@ -31,6 +31,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   They are built by the `RigidBodyFactory` or by hand and can be registered
   in the mesh discretization with `MeshDiscretization::addRigidBody`
 
+### Changed
+
+- the `addBoundaryCondition` method of `AbstractNonLinearEvolutionProblem`
+  gains an overload taking a multi-point constraint and an overload taking
+  the name and the parameters of a multi-point constraint (see Issue 526)
+
 ## [1.1.0] - 2026-12-XX
 
 See the [release notes](https://thelfer.github.io/mfem-mgis/user_guide/release_notes/release_notes-1.1.0.html)

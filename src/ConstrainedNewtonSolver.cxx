@@ -494,7 +494,7 @@ namespace mfem_mgis {
         row_offsets.data(), columns.data(), entries.data(),
         fespace.GetTrueDofOffsets(), fespace.GetTrueDofOffsets());
     return true;
-  }    // end of buildProlongation
+  }  // end of buildProlongation
 #endif /* MFEM_USE_MPI */
 
   void ConstrainedNewtonSolver::computeParticularSolution() const noexcept {

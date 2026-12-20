@@ -65,7 +65,8 @@ namespace mfem_mgis {
      * \param[out] r: residual
      */
     void Mult(const mfem::Vector& u, mfem::Vector& r) const override;
-    //
+    //! \brief expose the other addBoundaryCondition overloads of the base class
+    using AbstractNonLinearEvolutionProblem::addBoundaryCondition;
     [[nodiscard]] bool addBoundaryCondition(
         Context& ctx,
         std::unique_ptr<AbstractDirichletBoundaryCondition> bc) noexcept
@@ -154,7 +155,8 @@ namespace mfem_mgis {
     //! \return the finite element space
     [[nodiscard]] const FiniteElementSpace<false>& getFiniteElementSpace()
         const noexcept;
-    //
+    //! \brief expose the other addBoundaryCondition overloads of the base class
+    using AbstractNonLinearEvolutionProblem::addBoundaryCondition;
     [[nodiscard]] bool addBoundaryCondition(
         Context& ctx,
         std::unique_ptr<AbstractDirichletBoundaryCondition> bc) noexcept

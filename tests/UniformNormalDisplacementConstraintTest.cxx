@@ -115,7 +115,7 @@ namespace mfem_mgis::unit_tests {
     auto c = std::make_unique<UniformNormalDisplacementConstraint>(
         p.getFiniteElementDiscretization(), std::vector<size_type>{boundary});
     const auto* const ptr = c.get();
-    p.addConstraint(ctx, std::move(c)) | or_die;
+    p.addBoundaryCondition(ctx, std::move(c)) | or_die;
     return ptr;
   }  // end of addConstraint
 

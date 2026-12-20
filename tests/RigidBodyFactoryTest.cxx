@@ -962,7 +962,7 @@ namespace {
       // the normal displacement is constrained on the left boundary
       // (attribute 1) and on the bottom boundary (attribute 2), while the
       // tangential displacement is free
-      problem.addConstraint(
+      problem.addBoundaryCondition(
           ctx, "ImposedNormalDisplacement",
           mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
           or_die;
@@ -976,7 +976,7 @@ namespace {
           or_die;
       auto* contact_ptr =
           dynamic_cast<mfem_mgis::RigidBodyUnilateralContact*>(contact.get());
-      problem.addConstraint(ctx, std::move(contact)) | or_die;
+      problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
       runPunchCheck(success, problem, *contact_ptr, parameters,
                     "factory argument");
     }
@@ -987,7 +987,7 @@ namespace {
       // the same setup as case 1: the normal displacement is constrained on
       // the left boundary (attribute 1) and on the bottom boundary
       // (attribute 2)
-      problem.addConstraint(
+      problem.addBoundaryCondition(
           ctx, "ImposedNormalDisplacement",
           mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
           or_die;
@@ -1007,7 +1007,7 @@ namespace {
           or_die;
       auto* contact_ptr =
           dynamic_cast<mfem_mgis::RigidBodyUnilateralContact*>(contact.get());
-      problem.addConstraint(ctx, std::move(contact)) | or_die;
+      problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
       runPunchCheck(success, problem, *contact_ptr, parameters, "named body");
     }
     // 3. the SmallStrainHypothesis parameter is accepted
@@ -1033,14 +1033,14 @@ namespace {
           mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4}}};
       // the Body parameter is missing
       ctx.clearErrorMessages();
-      check(
-          !problem.addConstraint(ctx, "RigidBodyUnilateralContact", boundaries),
-          "the constraint shall be refused without the Body parameter");
+      check(!problem.addBoundaryCondition(ctx, "RigidBodyUnilateralContact",
+                                          boundaries),
+            "the constraint shall be refused without the Body parameter");
       check(!ctx.getErrorMessage().empty(),
             "an error message shall be registered without the Body parameter");
       // the Body parameter is neither a dictionary nor a string
       ctx.clearErrorMessages();
-      check(!problem.addConstraint(
+      check(!problem.addBoundaryCondition(
                 ctx, "RigidBodyUnilateralContact",
                 mfem_mgis::Parameters{{"Body", 42},
                                       {"Boundaries", mfem_mgis::list{4}}}),
@@ -1050,7 +1050,7 @@ namespace {
             "parameter");
       // the Body parameter is the name of an unknown rigid body
       ctx.clearErrorMessages();
-      check(!problem.addConstraint(
+      check(!problem.addBoundaryCondition(
                 ctx, "RigidBodyUnilateralContact",
                 mfem_mgis::Parameters{{"Body", "unknown"},
                                       {"Boundaries", mfem_mgis::list{4}}}),
@@ -1060,7 +1060,7 @@ namespace {
       // the Body parameter describes a rigid body whose dimension differs
       // from the mesh dimension
       ctx.clearErrorMessages();
-      check(!problem.addConstraint(
+      check(!problem.addBoundaryCondition(
                 ctx, "RigidBodyUnilateralContact",
                 mfem_mgis::Parameters{
                     {"Body",

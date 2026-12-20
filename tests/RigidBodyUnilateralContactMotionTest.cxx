@@ -255,7 +255,7 @@ int main(int argc, char** argv) {
     // displacement is free. These constraints remove the rigid body modes,
     // which makes the problem well posed, and are compatible with the
     // analytical solution used below
-    problem.addConstraint(
+    problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
         or_die;
@@ -273,7 +273,7 @@ int main(int argc, char** argv) {
         mfem_mgis::RigidBodyMotion2D(makeTVector2D(0.0, 1.0 + g0),
                                      makeTVector2D(0.0, -v), 0.0, 0.0)));
     auto* contact_ptr = contact.get();
-    problem.addConstraint(ctx, std::move(contact)) | or_die;
+    problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
                                            parameters);
@@ -426,7 +426,7 @@ int main(int argc, char** argv) {
         mfem_mgis::RigidBodyMotion2D(makeTVector2D(0.0, 0.0),
                                      makeTVector2D(0.0, -speed), 0.0, 0.0)));
     auto* contact_fs_ptr = contact_fs.get();
-    problem_fs.addConstraint(ctx, std::move(contact_fs)) | or_die;
+    problem_fs.addBoundaryCondition(ctx, std::move(contact_fs)) | or_die;
     auto problem_ss = buildProblem(ctx, parameters);
     for (const auto i : {0, 1}) {
       problem_ss.addUniformDirichletBoundaryCondition(
@@ -444,7 +444,7 @@ int main(int argc, char** argv) {
                                      makeTVector2D(0.0, -speed), 0.0, 0.0)));
     contact_ss->setSmallStrainHypothesis(true);
     auto* contact_ss_ptr = contact_ss.get();
-    problem_ss.addConstraint(ctx, std::move(contact_ss)) | or_die;
+    problem_ss.addBoundaryCondition(ctx, std::move(contact_ss)) | or_die;
     // set the linear solvers and the solver parameters
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx,
                                            problem_fs, parameters);
@@ -606,7 +606,7 @@ int main(int argc, char** argv) {
     auto problem = buildProblem(ctx, parameters);
     // the normal displacement is constrained on the left boundary (attribute
     // 1) and on the bottom boundary (attribute 2), as in the first test
-    problem.addConstraint(
+    problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
         or_die;
@@ -623,7 +623,7 @@ int main(int argc, char** argv) {
         or_die;
     contact->defineRigidBody(punch);
     auto* contact_ptr = contact.get();
-    problem.addConstraint(ctx, std::move(contact)) | or_die;
+    problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     // the motion is added after the constraint has been added: the outer
     // surface of the punch reads y = 1 + g0 - v t once the constraint has
     // taken the motion into account

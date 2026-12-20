@@ -105,8 +105,8 @@ namespace mfem_mgis::unit_tests {
             or_die;
       }
     } else {
-      p.addConstraint(ctx, "ImposedNormalDisplacement",
-                      Parameters{{"Boundaries", list{1, 4}}}) |
+      p.addBoundaryCondition(ctx, "ImposedNormalDisplacement",
+                             Parameters{{"Boundaries", list{1, 4}}}) |
           or_die;
     }
     const auto add_pressure = [&ctx, &p, &or_die](const size_type b,
@@ -158,7 +158,8 @@ namespace mfem_mgis::unit_tests {
     const auto loadings =
         std::vector<Loading>{{0, 0}, {0, p}, {p, 0}, {0, p}, {p, 0}};
     auto problem = buildProblem<parallel>(ctx, parameters, loadings, false);
-    problem.addConstraint(ctx, "FractureSurface", Parameters{{"Boundary", 2}}) |
+    problem.addBoundaryCondition(
+        ctx, "FractureSurface", Parameters{{"Boundary", 2}}) |
         or_die;
     for (std::size_t i = 0; i != loadings.size(); ++i) {
       check(static_cast<bool>(problem.solve(ctx, static_cast<real>(i), 1)),
@@ -192,7 +193,7 @@ namespace mfem_mgis::unit_tests {
     auto c = std::make_unique<FractureSurfaceConstraint>(
         p.getFiniteElementDiscretization(), std::vector<size_type>{2});
     c->addGap(gap);
-    p.addConstraint(ctx, std::move(c)) | or_die;
+    p.addBoundaryCondition(ctx, std::move(c)) | or_die;
     auto first_solution = mfem::Vector{};
     for (const auto step : {0, 1, 2}) {
       check(static_cast<bool>(p.solve(ctx, step, 1)), "the resolution failed");

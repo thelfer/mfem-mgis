@@ -502,7 +502,7 @@ namespace {
     // assumptions of the Hertz theory
     contact->setSmallStrainHypothesis(true);
     auto* contact_ptr = contact.get();
-    problem.addConstraint(ctx, std::move(contact)) | or_die;
+    problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     // linear solver and solver parameters
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
                                            parameters);

@@ -105,7 +105,7 @@ int main(int argc, char** argv) {
     // multi-point constraints: the normal displacement is constrained on the
     // bottom (attribute 1) and on the left (attribute 4) boundaries, while
     // the tangential displacement is free, as in MFEM Example 28
-    problem.addConstraint(
+    problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}}}) |
         or_die;
@@ -268,7 +268,7 @@ int main(int argc, char** argv) {
                                                     mfem_mgis::Parameters{}}}},
                             {"Parallel", bool(parameters.parallel)}}) |
                     or_die;
-    problem2.addConstraint(
+    problem2.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}}}) |
         or_die;
@@ -354,7 +354,7 @@ int main(int argc, char** argv) {
                  }) |
                  or_die) |
         or_die;
-    problem3.addConstraint(
+    problem3.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}}}) |
         or_die;

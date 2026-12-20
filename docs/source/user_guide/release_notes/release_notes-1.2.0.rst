@@ -30,10 +30,15 @@ Highlights
   Example 28. The constraints are enforced by the new
   ``ConstrainedNewtonSolver`` nonlinear solver, which relies on an
   elimination strategy and works in sequential and parallel computations.
-  Constraints can also be created from a dictionary of parameters with the
-  new ``addConstraint`` overload taking the name of the constraint and its
-  parameters, which builds the constraint with the new ``ConstraintFactory``
-  class.
+  From the user point of view, multi-point constraints are boundary
+  conditions, although their internal treatment is totally different: they
+  are added with the ``addBoundaryCondition`` method, like the boundary
+  conditions. They
+  can also be created from a dictionary of parameters with the
+  ``addBoundaryCondition`` overload taking the name of the constraint and
+  its parameters, which checks whether the name refers to a multi-point
+  constraint or to a boundary condition, and builds the constraint with the
+  new ``ConstraintFactory`` class.
 - The first unilateral constraints have been introduced:
   ``FractureSurfaceConstraint``, the counterpart of
   ``ImposedNormalDisplacementConstraint``, which prescribes that the
@@ -70,9 +75,10 @@ Support for multi-point constraints has been introduced (see Issue 518).
 A multi-point constraint reads :math:`\mathbb{C}\,\mathbb{u} =
 \mathbb{d}`, where :math:`\mathbb{C}` is a sparse matrix whose columns
 are numbered in the true degrees of freedom of the finite element space
-of the problem. Constraints are added to a nonlinear evolution problem
-with the :cxx:`addConstraint` method, which mirrors the
-:cxx:`addBoundaryCondition` method.
+of the problem. From the user point of view, multi-point constraints are
+boundary conditions, although their internal treatment is totally
+different: they are added to a nonlinear evolution problem with the
+:cxx:`addBoundaryCondition` method, like the boundary conditions.
 
 The first supported constraint is :cxx:`ImposedNormalDisplacementConstraint`, which
 constrains the normal component of the displacement on a set of
@@ -81,7 +87,7 @@ the sliding boundary conditions demonstrated by MFEM Example 28:
 
 .. code:: c++
 
-   problem.addConstraint(
+   problem.addBoundaryCondition(
        ctx, std::make_unique<mfem_mgis::ImposedNormalDisplacementConstraint>(
                 problem.getFiniteElementDiscretization(),
                 std::vector<mfem_mgis::size_type>{1, 4})) |
@@ -111,13 +117,14 @@ on the time, through the :cxx:`updateConstraintValue` method of
 the constraints, which represent the forces required to enforce them, can
 be recovered with the :cxx:`getConstraintMultipliers` method of the
 problem. Constraints can also be created from a dictionary of parameters
-with the :cxx:`addConstraint` overload taking the name of the constraint and
-its parameters, which builds the constraint with the
-:cxx:`ConstraintFactory` class:
+with the :cxx:`addBoundaryCondition` overload taking the name of the
+constraint and its parameters, the method checking whether the name refers
+to a multi-point constraint or to a boundary condition; the constraint is
+then built with the :cxx:`ConstraintFactory` class:
 
 .. code:: c++
 
-   problem.addConstraint(
+   problem.addBoundaryCondition(
        ctx, "ImposedNormalDisplacement",
        mfem_mgis::Parameters{
            {"Boundaries", mfem_mgis::list{1, 4}}}) |

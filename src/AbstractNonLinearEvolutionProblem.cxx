@@ -27,22 +27,34 @@ namespace mfem_mgis {
   AbstractNonLinearEvolutionProblem::~AbstractNonLinearEvolutionProblem() =
       default;
 
-  bool AbstractNonLinearEvolutionProblem::addConstraint(
+  bool AbstractNonLinearEvolutionProblem::addBoundaryCondition(
       Context &ctx, std::unique_ptr<AbstractConstraint>) noexcept {
     return ctx.registerErrorMessage(
-        "addConstraint: multi-point constraints are not supported by this "
-        "problem");
-  }  // end of AbstractNonLinearEvolutionProblem::addConstraint
+        "addBoundaryCondition: multi-point constraints are not supported by "
+        "this problem");
+  }  // end of
+     // AbstractNonLinearEvolutionProblem::addBoundaryCondition
 
-  bool AbstractNonLinearEvolutionProblem::addConstraint(
+  bool AbstractNonLinearEvolutionProblem::addBoundaryCondition(
       Context &ctx, std::string_view n, const Parameters &p) noexcept {
+    // checking whether the user is talking about a multi-point constraint or
+    // about a boundary condition: the names of the multi-point constraints
+    // are declared in the `ConstraintFactory`; boundary conditions cannot
+    // yet be built from parameters, as there is no `BoundaryConditionFactory`
+    if (!ConstraintFactory::get().contains(n)) {
+      return ctx.registerErrorMessage(
+          "addBoundaryCondition: no boundary condition or multi-point "
+          "constraint named '" +
+          std::string{n} + "' declared");
+    }
     auto c = ConstraintFactory::get().generate(
         ctx, n, this->getFiniteElementDiscretization(), p);
     if (isInvalid(c)) {
       return false;
     }
-    return this->addConstraint(ctx, std::move(c));
-  }  // end of AbstractNonLinearEvolutionProblem::addConstraint
+    return this->addBoundaryCondition(ctx, std::move(c));
+  }  // end of
+     // AbstractNonLinearEvolutionProblem::addBoundaryCondition
 
   bool AbstractNonLinearEvolutionProblem::getConstraintMultipliers(
       Context &ctx, mfem::Vector &) noexcept {

@@ -446,7 +446,7 @@ namespace {
     // assumptions of the Hertz theory
     contact->setSmallStrainHypothesis(true);
     auto* contact_ptr = contact.get();
-    problem.addConstraint(ctx, std::move(contact)) | or_die;
+    problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     // linear solver and solver parameters. The elimination linear solver is
     // required when the main linear solver is iterative; it is set
     // unconditionally

@@ -126,7 +126,7 @@ namespace mfem_mgis::unit_tests {
       contact->defineRigidBodyOuterSurface(c.f, c.df_dx, c.df_dy);
     }
     const auto& active_rows = *contact;
-    p.addConstraint(ctx, std::move(contact)) | or_die;
+    p.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     setLinearSolver(may_abort, ctx, p, parameters);
     // the absolute tolerance does not depend on the elastic moduli
     p.setSolverParameters(ctx, {{"VerbosityLevel", 0},

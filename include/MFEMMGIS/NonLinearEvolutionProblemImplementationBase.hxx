@@ -219,17 +219,18 @@ namespace mfem_mgis {
     getDirichletBoundaryConditions() const noexcept override;
     [[nodiscard]] const std::vector<std::unique_ptr<AbstractBoundaryCondition>>&
     getBoundaryConditions() const noexcept override;
+    //! \brief expose the other addBoundaryCondition overloads of the base class
+    using AbstractNonLinearEvolutionProblem::addBoundaryCondition;
     /*!
      * \brief add a multi-point constraint
      * \param[in, out] ctx: execution context
      * \param[in] c: multi-point constraint
      * \return true on success
+     * \note multi-point constraints are boundary conditions from the user
+     * point of view, although their internal treatment is totally different
      */
-    [[nodiscard]] bool addConstraint(
+    [[nodiscard]] bool addBoundaryCondition(
         Context& ctx, std::unique_ptr<AbstractConstraint> c) noexcept override;
-    // the declaration above hides the addConstraint overloads of the base
-    // class, which must remain visible
-    using AbstractNonLinearEvolutionProblem::addConstraint;
     /*!
      * \brief get the Lagrange multipliers associated with the multi-point
      * constraints
