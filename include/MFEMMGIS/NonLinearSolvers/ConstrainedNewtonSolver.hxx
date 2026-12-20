@@ -8,7 +8,9 @@
 #ifndef LIB_MFEM_MGIS_NONLINEARSOLVERS_CONSTRAINEDNEWTONSOLVER_HXX
 #define LIB_MFEM_MGIS_NONLINEARSOLVERS_CONSTRAINEDNEWTONSOLVER_HXX
 
+#include <map>
 #include <memory>
+#include <utility>
 #include <vector>
 #include <mfem/linalg/sparsemat.hpp>
 #include <mfem/linalg/densemat.hpp>
@@ -240,6 +242,22 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool updateConstraintData() const noexcept;
     /*!
+     * \brief Lagrange multipliers sorted by constraint and by degrees of
+     * freedom on which their rows act. This description remains valid when the
+     * active sets change
+     */
+    using MultiplierMap =
+        std::multimap<std::pair<const AbstractConstraint*, std::vector<int>>,
+                      real>;
+    //! \return the current values of the Lagrange multipliers
+    [[nodiscard]] MultiplierMap getMultipliersOfRows() const;
+    /*!
+     * \brief set the Lagrange multipliers. The multipliers of the rows which
+     * are not described by the given values are null
+     * \param[in] values: values of the multipliers
+     */
+    void setMultipliersOfRows(MultiplierMap values) const;
+    /*!
      * \return true if the constraint data has been built and if no constraint
      * has been added, no strategy has been changed and no number of rows has
      * been changed since, e.g. because the rigid body of a contact has been
@@ -251,7 +269,8 @@ namespace mfem_mgis {
      * `multiplier_constraint_matrix`, if not already done, i.e. the largest
      * diagonal term of the jacobian among the degrees of freedom of the row.
      * The stiffness of the rest of the problem must not be used: it would
-     * spoil the reference norm of the residual, hence the tolerances
+     * spoil the reference norm of the residual, hence the tolerances.
+     * The stiffnesses are constant during a resolution
      * \param[in] u: current estimate of the unknowns
      */
     void computeMultiplierRowStiffnesses(const mfem::Vector& u) const;
@@ -375,10 +394,11 @@ namespace mfem_mgis {
     //! `multiplier_constraint_matrix`
     mutable mfem::Vector multipliers;
     //! \brief Lagrange multipliers of the last converged resolution
-    mutable mfem::Vector last_multipliers;
+    mutable MultiplierMap last_multipliers;
     //! \brief norms of the rows of `multiplier_constraint_matrix`
     mutable mfem::Vector multiplier_row_norms;
-    //! \brief diagonal of the first jacobian, empty if not computed
+    //! \brief diagonal of the first jacobian of the resolution, empty if not
+    //! computed
     mutable mfem::Vector jacobian_diagonal;
     //! \brief characteristic stiffnesses of the rows of
     //! `multiplier_constraint_matrix`, empty if not computed

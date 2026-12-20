@@ -744,6 +744,53 @@ namespace mfem_mgis {
     }
   }  // end of project
 
+  ConstrainedNewtonSolver::MultiplierMap
+  ConstrainedNewtonSolver::getMultipliersOfRows() const {
+    const auto& M = this->multiplier_constraint_matrix;
+    auto values = MultiplierMap{};
+    for (const auto& record : this->constraint_records) {
+      if (record.strategy != Strategy::LagrangeMultipliers) {
+        continue;
+      }
+      for (int r = 0; r != record.number_of_rows; ++r) {
+        const auto row = record.multiplier_offset + r;
+        const auto* const columns = M.GetRowColumns(row);
+        values.emplace(
+            std::pair{record.constraint_ptr,
+                      std::vector<int>(columns, columns + M.RowSize(row))},
+            this->multipliers[row]);
+      }
+    }
+    return values;
+  }  // end of getMultipliersOfRows
+
+  void ConstrainedNewtonSolver::setMultipliersOfRows(
+      MultiplierMap values) const {
+    const auto& M = this->multiplier_constraint_matrix;
+    this->multipliers = 0.0;
+    for (const auto& record : this->constraint_records) {
+      if (record.strategy != Strategy::LagrangeMultipliers) {
+        continue;
+      }
+      for (int r = 0; r != record.number_of_rows; ++r) {
+        const auto row = record.multiplier_offset + r;
+        const auto* const columns = M.GetRowColumns(row);
+        // the rows which act on the same degrees of freedom are stored in the
+        // order of their insertion
+        const auto p = values.lower_bound(
+            std::pair{record.constraint_ptr,
+                      std::vector<int>(columns, columns + M.RowSize(row))});
+        if ((p == values.end()) || (p->first.first != record.constraint_ptr) ||
+            (!std::equal(p->first.second.begin(), p->first.second.end(),
+                         columns, columns + M.RowSize(row)))) {
+          continue;
+        }
+        this->multipliers[row] = p->second;
+        values.erase(p);
+      }
+    }
+  }  // end of setMultipliersOfRows
+
   bool ConstrainedNewtonSolver::updateConstraintData() const noexcept {
     auto built = this->buildConstraintData();
 #ifdef MFEM_USE_MPI
@@ -776,11 +823,10 @@ namespace mfem_mgis {
     }
     // starting from the multipliers of the last converged resolution, as the
     // last resolution may have failed
-    if (this->last_multipliers.Size() == this->multipliers.Size()) {
-      this->multipliers = this->last_multipliers;
-    } else {
-      this->multipliers = 0.0;
-    }
+    this->setMultipliersOfRows(this->last_multipliers);
+    // the stiffness may have changed since the last resolution
+    this->jacobian_diagonal.SetSize(0);
+    this->multiplier_row_stiffnesses.SetSize(0);
     // the error messages require an execution context; `Mult` may be called
     // without one, so a fallback context is created when needed
     auto fallback_ctx = std::unique_ptr<Context>{};
@@ -862,7 +908,7 @@ namespace mfem_mgis {
       this->computeParticularSolution();
       this->project(x);
       if (solve(false)) {
-        this->last_multipliers = this->multipliers;
+        this->last_multipliers = this->getMultipliersOfRows();
       }
       return;
     }
@@ -940,13 +986,20 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
       if (!(changed || failed)) {
         is_active_set_stable = true;
-        this->last_multipliers = this->multipliers;
+        this->last_multipliers = this->getMultipliersOfRows();
         break;
       }
       // the constraint data are rebuilt even on the last iteration or if an
       // update failed, so that a retry of the resolution starts from data
-      // consistent with the last active sets
-      if ((!this->updateConstraintData()) || failed) {
+      // consistent with the last active sets. The multipliers of the rows which
+      // are still active are kept: else, their forces would raise the reference
+      // norm, and the precision of an iterative linear solver would be limited
+      auto values = this->getMultipliersOfRows();
+      const auto updated = this->updateConstraintData();
+      if (updated) {
+        this->setMultipliersOfRows(std::move(values));
+      }
+      if ((!updated) || failed) {
         this->converged = false;
         this->final_iter = 0;
         this->final_norm = std::numeric_limits<real>::max();
@@ -970,10 +1023,11 @@ namespace mfem_mgis {
                               "CNS::getLagrangeMultipliers",
                               this->ctx_ptr->isProfilingEnabled())
                         : mgis::ProfilingSection{};
-    if (!this->constraint_data_is_built) {
+    if (!this->isConstraintDataUpToDate()) {
       return ctx.registerErrorMessage(
           "ConstrainedNewtonSolver::getLagrangeMultipliers: the constraint "
-          "data has not been built yet, please call `Mult` first");
+          "data has not been built yet or the constraints have been changed "
+          "since the last resolution, please call `Mult` first");
     }
     // NOTE: in parallel computations, a process may own no degree of freedom
     if (this->last_solution.Size() != this->Height()) {

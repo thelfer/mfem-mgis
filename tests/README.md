@@ -115,7 +115,8 @@ Multi-point constraints
 - `LagrangeMultipliersStrategyTest`: this test checks the constraints enforced
   by Lagrange multipliers with an iterative linear solver, with a loose
   tolerance for a disc which slides slightly on a unit square at each time
-  step, and with a disc on a square whose lower part is much stiffer.
+  step, with a disc on a square whose lower part is much stiffer, and with a
+  disc on a square whose stiffness decreases between two time steps.
 - `RigidBodyUnilateralContactTest`: this test checks the unilateral
   contact of the top boundary of a unit square in the hypothesis of
   plane strain on a flat rigid punch described by the implicit surface

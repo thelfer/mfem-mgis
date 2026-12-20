@@ -148,6 +148,13 @@ namespace mfem_mgis::unit_tests {
     for (std::size_t i = 0; i != n_steps; ++i) {
       if (c.is_redefined) {
         define_body();
+        // the multipliers of the previous rigid body are not valid any more
+        if ((i != 0) && (c.number_of_contacts[i - 1] != 0)) {
+          auto lambda = mfem::Vector{};
+          check(!p.getConstraintMultipliers(ctx, lambda),
+                "the multipliers must not be available");
+          ctx.clearErrorMessages();
+        }
       }
       const auto solved = p.solve(ctx, static_cast<real>(i), 1);
       if (c.number_of_contacts[i] < 0) {
