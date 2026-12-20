@@ -1294,6 +1294,19 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # Timeout of the Hertz tests, the slowest tests of the suite: the
+  # elimination of the contact constraints ill-conditions the linear systems,
+  # hence the iterative linear solvers need hundreds of iterations. The
+  # coverage instrumentation divides the speed by about 15 with respect to
+  # the Release build, and the continuous integration runners can be several
+  # times slower than the reference runner: the timeout is thus relaxed in
+  # the Coverage build.
+  if(CMAKE_BUILD_TYPE STREQUAL "Coverage")
+    set(HertzTestTimeout 3600)
+  else()
+    set(HertzTestTimeout 600)
+  endif()
+
   # RigidBodyUnilateralContactHertzTest executable: checks the unilateral
   # contact of a rigid circular indenter against the top boundary of an
   # elastic block in the hypothesis of plane strain, against the analytical
@@ -1317,15 +1330,17 @@ if(MFEM_MGIS_HAVE_TFEL)
            COMMAND ./RigidBodyUnilateralContactHertzTest
                    ${RigidBodyUnilateralContactHertzTestParameters}
                    "--parallel" "0" "--linearsolver" "2")
-  set_property(TEST RigidBodyUnilateralContactHertzTest
-               PROPERTY DEPENDS BehaviourTest TIMEOUT 600)
+  set_tests_properties(RigidBodyUnilateralContactHertzTest
+                       PROPERTIES DEPENDS BehaviourTest
+                                  TIMEOUT ${HertzTestTimeout})
   if(MFEM_USE_MPI)
     add_test(NAME RigidBodyUnilateralContactHertzTestP
              COMMAND mpirun -n 2 ./RigidBodyUnilateralContactHertzTest
                      ${RigidBodyUnilateralContactHertzTestParameters}
                      "--parallel" "1" "--linearsolver" "3")
-    set_property(TEST RigidBodyUnilateralContactHertzTestP
-                 PROPERTY DEPENDS BehaviourTest TIMEOUT 600)
+    set_tests_properties(RigidBodyUnilateralContactHertzTestP
+                         PROPERTIES DEPENDS BehaviourTest
+                                    TIMEOUT ${HertzTestTimeout})
   endif(MFEM_USE_MPI)
   # RigidBodyUnilateralContactHertzTestLM: same test as
   # RigidBodyUnilateralContactHertzTest, with the multi-point constraints
@@ -1336,8 +1351,9 @@ if(MFEM_MGIS_HAVE_TFEL)
                    ${RigidBodyUnilateralContactHertzTestParameters}
                    "--parallel" "0" "--linearsolver" "2" "--nonlinear-solver"
                    "LagrangeMultiplierConstrainedNewton")
-  set_property(TEST RigidBodyUnilateralContactHertzTestLM
-               PROPERTY DEPENDS BehaviourTest TIMEOUT 600)
+  set_tests_properties(RigidBodyUnilateralContactHertzTestLM
+                       PROPERTIES DEPENDS BehaviourTest
+                                  TIMEOUT ${HertzTestTimeout})
 
   # RigidBodyUnilateralContactHertzTest3D executable: three dimensional check
   # of the unilateral contact with a rigid spherical indenter, against the
@@ -1367,15 +1383,17 @@ if(MFEM_MGIS_HAVE_TFEL)
            COMMAND ./RigidBodyUnilateralContactHertzTest3D
                    ${RigidBodyUnilateralContactHertzTest3DParameters}
                    "--parallel" "0" "--linearsolver" "1")
-  set_property(TEST RigidBodyUnilateralContactHertzTest3D
-               PROPERTY DEPENDS BehaviourTest TIMEOUT 600)
+  set_tests_properties(RigidBodyUnilateralContactHertzTest3D
+                       PROPERTIES DEPENDS BehaviourTest
+                                  TIMEOUT ${HertzTestTimeout})
   if(MFEM_USE_MPI)
     add_test(NAME RigidBodyUnilateralContactHertzTest3DP
              COMMAND mpirun -n 2 ./RigidBodyUnilateralContactHertzTest3D
                      ${RigidBodyUnilateralContactHertzTest3DParameters}
                      "--parallel" "1" "--linearsolver" "1")
-    set_property(TEST RigidBodyUnilateralContactHertzTest3DP
-                 PROPERTY DEPENDS BehaviourTest TIMEOUT 600)
+    set_tests_properties(RigidBodyUnilateralContactHertzTest3DP
+                         PROPERTIES DEPENDS BehaviourTest
+                                    TIMEOUT ${HertzTestTimeout})
   endif(MFEM_USE_MPI)
   # RigidBodyUnilateralContactHertzTest3DLM: same test as
   # RigidBodyUnilateralContactHertzTest3D, with the multi-point constraints
@@ -1388,8 +1406,9 @@ if(MFEM_MGIS_HAVE_TFEL)
                    ${RigidBodyUnilateralContactHertzTest3DParameters}
                    "--parallel" "0" "--linearsolver" "2" "--nonlinear-solver"
                    "LagrangeMultiplierConstrainedNewton")
-  set_property(TEST RigidBodyUnilateralContactHertzTest3DLM
-               PROPERTY DEPENDS BehaviourTest TIMEOUT 600)
+  set_tests_properties(RigidBodyUnilateralContactHertzTest3DLM
+                       PROPERTIES DEPENDS BehaviourTest
+                                  TIMEOUT ${HertzTestTimeout})
 
   # UniformNormalDisplacementConstraintTest executable: checks the uniform
   # normal displacement constraint when it carries non uniform forces. With
