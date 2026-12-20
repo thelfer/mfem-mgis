@@ -1,14 +1,23 @@
 """Tests of the python bindings of the `NonLinearEvolutionProblem` class.
 
-Only the constructor and the parameter-taking methods can be exercised here:
-building a real problem requires a mesh file, which is out of scope for these
-unit tests. They therefore check that the constructors and methods are
-exposed and that the error handling works as expected.
+Some tests require a real problem, which is built from a mesh file of the C++
+test suite. Running a resolution requires a complete physical setup (materials
+and behaviours), which is out of scope for these unit tests: they check that
+the constructors and methods are exposed and that the error handling works as
+expected.
 """
 
 import unittest
+from pathlib import Path
 
 import mfem_mgis
+
+MESH_FILE = str(Path(__file__).resolve().parents[3] / "tests" / "cube2d.msh")
+
+
+def build_problem():
+    return mfem_mgis.NonLinearEvolutionProblem(
+        MeshFileName=MESH_FILE, Hypothesis="PlaneStrain", UnknownsSize=2)
 
 
 class NonLinearEvolutionProblemTest(unittest.TestCase):
@@ -37,6 +46,10 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         for name in (
             "setSolverParameters",
             "addUniformDirichletBoundaryCondition",
+            "addBehaviourIntegrator",
+            "setLinearSolver",
+            "setEliminationLinearSolver",
+            "solve",
             "getMaterialIdentifier",
             "getBoundaryIdentifier",
             "getMaterialsIdentifiers",
@@ -50,6 +63,50 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         # be exposed
         cls = mfem_mgis.NonLinearEvolutionProblem
         self.assertFalse(hasattr(cls, "addBoundaryCondition"))
+
+    def test_solve_reports_missing_behaviour_integrators(self):
+        # the problem has no behaviour integrator: solving it must report a
+        # clean error instead of aborting the process
+        problem = build_problem()
+        with self.assertRaises(RuntimeError) as cm:
+            problem.solve(0.0, 1.0)
+        self.assertIn("no behaviour integrator", str(cm.exception))
+        # the version with context is exposed as well
+        ctx = mfem_mgis.Context()
+        with self.assertRaises(RuntimeError):
+            problem.solve(ctx, 0.0, 1.0)
+
+    def test_set_linear_solver_with_invalid_name(self):
+        problem = build_problem()
+        with self.assertRaises(RuntimeError) as cm:
+            problem.setLinearSolver("NotASolver", {})
+        self.assertIn("no linear solver", str(cm.exception))
+        # the version with context is exposed as well
+        ctx = mfem_mgis.Context()
+        with self.assertRaises(RuntimeError):
+            problem.setLinearSolver(ctx, "NotASolver", {})
+
+    def test_set_elimination_linear_solver_with_invalid_name(self):
+        problem = build_problem()
+        with self.assertRaises(RuntimeError):
+            problem.setEliminationLinearSolver("NotASolver", {})
+
+    def test_add_behaviour_integrator_with_invalid_material(self):
+        problem = build_problem()
+        # the material is described by an index or by a name: both forms
+        # reject unknown materials
+        with self.assertRaises(RuntimeError):
+            problem.addBehaviourIntegrator("bi", 999, "lib", "behaviour")
+        with self.assertRaises(RuntimeError):
+            problem.addBehaviourIntegrator(
+                "bi", "NoSuchMaterial", "lib", "behaviour")
+
+    def test_add_behaviour_integrator_with_invalid_library(self):
+        # the library does not exist: the loading failure is reported
+        problem = build_problem()
+        with self.assertRaises(RuntimeError):
+            problem.addBehaviourIntegrator(
+                "bi", 1, "NoSuchLibrary", "NoSuchBehaviour")
 
 
 if __name__ == "__main__":

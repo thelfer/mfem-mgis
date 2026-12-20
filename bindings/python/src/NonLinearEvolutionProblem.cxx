@@ -16,6 +16,8 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -80,6 +82,81 @@ namespace mfem_mgis::python {
         &NonLinearEvolutionProblem::addUniformDirichletBoundaryCondition,
         py::arg("params"),
         "adds a uniform Dirichlet boundary condition defined by parameters");
+
+    // adds a behaviour integrator. The material is described by the given
+    // parameter, i.e. by its index or by its name, and the behaviour is loaded
+    // from the given library. The method returns the dictionary mapping each
+    // material identifier to the identifier of the associated behaviour
+    // integrator.
+    def(cls, "addBehaviourIntegrator",
+        static_cast<std::optional<std::map<size_type, size_type>> (
+            NonLinearEvolutionProblem::*)(mgis::Context&, const std::string&,
+                                          const Parameter&, const std::string&,
+                                          const std::string&)>(
+            &NonLinearEvolutionProblem::addBehaviourIntegrator),
+        py::arg("name"), py::arg("material"), py::arg("library"),
+        py::arg("behaviour"),
+        "adds a behaviour integrator for the materials described by the given "
+        "parameter, i.e. by its index or by its name.\n"
+        "\n"
+        "The behaviour is loaded from the library named `library` and the "
+        "behaviour named `behaviour`. The method returns the dictionary "
+        "mapping each material identifier to the identifier of the associated "
+        "behaviour integrator.");
+
+    // same as the overload above, with additional parameters passed to the
+    // behaviour integrator
+    def(cls, "addBehaviourIntegrator",
+        static_cast<std::optional<std::map<size_type, size_type>> (
+            NonLinearEvolutionProblem::*)(
+            mgis::Context&, const std::string&, const Parameter&,
+            const std::string&, const std::string&, const Parameters&)>(
+            &NonLinearEvolutionProblem::addBehaviourIntegrator),
+        py::arg("name"), py::arg("material"), py::arg("library"),
+        py::arg("behaviour"), py::arg("params"),
+        "adds a behaviour integrator for the materials described by the given "
+        "parameter, i.e. by its index or by its name.\n"
+        "\n"
+        "The behaviour is loaded from the library named `library` and the "
+        "behaviour named `behaviour`. The additional parameters are passed to "
+        "the behaviour integrator. The method returns the dictionary mapping "
+        "each material identifier to the identifier of the associated "
+        "behaviour integrator.");
+
+    // sets the linear solver, given by its name and parameters. The overload
+    // taking a linear solver object is not exposed.
+    def(cls, "setLinearSolver",
+        static_cast<bool (NonLinearEvolutionProblem::*)(
+            mgis::Context&, std::string_view, const Parameters&)>(
+            &NonLinearEvolutionProblem::setLinearSolver),
+        py::arg("name"), py::arg("params"),
+        "sets the linear solver, given by its name and parameters.\n"
+        "\n"
+        "An exception is raised if no linear solver is declared with the "
+        "given name.");
+
+    // sets the linear solver used for the elimination of the degrees of
+    // freedom associated with the multi-point constraints
+    def(cls, "setEliminationLinearSolver",
+        static_cast<bool (NonLinearEvolutionProblem::*)(
+            mgis::Context&, std::string_view, const Parameters&)>(
+            &NonLinearEvolutionProblem::setEliminationLinearSolver),
+        py::arg("name"), py::arg("params"),
+        "sets the linear solver used for the elimination of the degrees of "
+        "freedom associated with the multi-point constraints, given by its "
+        "name and parameters.\n"
+        "\n"
+        "An exception is raised if no linear solver is declared with the "
+        "given name.");
+
+    // solves the non linear problem over the given time step. Nothing is
+    // returned: an exception is raised if the resolution failed.
+    def(cls, "solve", &NonLinearEvolutionProblem::solve, py::arg("t"),
+        py::arg("dt"),
+        "solves the non linear problem over the given time step.\n"
+        "\n"
+        "The time step spans from `t` to `t + dt`. Nothing is returned: an "
+        "exception is raised if the resolution failed.");
 
     // returns the identifier of the material described by the given parameter,
     // i.e. by its index or by its name. The material descriptor is transparent
