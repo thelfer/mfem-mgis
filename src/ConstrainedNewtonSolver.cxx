@@ -277,6 +277,8 @@ namespace mfem_mgis {
         // the exposed rows of a constraint enforced by Lagrange multipliers
         // form the rows of `multiplier_constraint_matrix`
         this->constraint_records.back().multiplier_offset = multiplier_offset;
+        // the entries of the rows may be proportional to the area of the faces
+        const auto minimal_entry = 1.0e-12 * B.MaxNorm();
         for (int r = 0; r != B.Height(); ++r) {
           auto has_nonzero = false;
           for (int j = 0; j != B.RowSize(r); ++j) {
@@ -287,7 +289,7 @@ namespace mfem_mgis {
                   "constrained degrees of freedom cannot be handled by "
                   "Dirichlet boundary conditions");
             }
-            has_nonzero |= std::abs(B.GetRowEntries(r)[j]) > 1.0e-12;
+            has_nonzero |= std::abs(B.GetRowEntries(r)[j]) > minimal_entry;
           }
           if (!has_nonzero) {
             return error(
@@ -465,6 +467,23 @@ namespace mfem_mgis {
         this->lifted_multiplier_matrix.reset(
             mfem::Mult(this->multiplier_constraint_matrix,
                        *this->lifting_map));
+        // the coupled system is singular if a constraint only acts on the
+        // degrees of freedom slaved by the constraints enforced by elimination
+        for (int row = 0; row != R; ++row) {
+          auto n = real{};
+          for (int j = 0; j != this->lifted_multiplier_matrix->RowSize(row);
+               ++j) {
+            n = std::max(
+                n, std::abs(
+                       this->lifted_multiplier_matrix->GetRowEntries(row)[j]));
+          }
+          if (n < 1.0e-10 * this->multiplier_row_norms[row]) {
+            return error(
+                "ConstrainedNewtonSolver::buildConstraintData: a constraint "
+                "enforced by Lagrange multipliers is not independent of the "
+                "constraints enforced by elimination");
+          }
+        }
       }
       //
       // checking that `C T = 0` for the constraints enforced by elimination
