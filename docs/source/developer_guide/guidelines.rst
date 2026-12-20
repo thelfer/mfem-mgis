@@ -77,6 +77,18 @@ The project uses a **dual error handling model** (see `MGIS error handling docum
 1. **Non-throwing mode**: For functions that accept a ``Context``.
 2. **Throwing mode**: For constructors or functions marked with ``attributes::Throwing``.
 
+Aborting the Process
+~~~~~~~~~~~~~~~~~~~~
+
+- **Every abort from python is a bug and shall be fixed.** A function that can
+  be called from python shall never abort the process: errors shall be reported
+  using the ``Context`` or by throwing exceptions, so that python can handle
+  them.
+- Errors caused by a misconfigured problem, e.g. a material of the mesh without
+  behaviour integrator, shall be reported cleanly: they shall be checked as
+  early as possible, e.g. in a method taking a ``Context`` before starting the
+  computation, instead of interrupting the process.
+
 Non-throwing Mode
 ~~~~~~~~~~~~~~~~~
 
