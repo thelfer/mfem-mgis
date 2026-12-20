@@ -162,6 +162,15 @@ surface and rigid-body motions (see Issue 524). They are handled by an
 active-set method implemented in the <code class="docutils literal notranslate"><span class="pre">ConstrainedNewtonSolver</span></code>
 nonlinear solver and the Lagrange multipliers associated with the
 active rows give the nodal contact forces.</p></li>
+<li><p>The degrees of freedom involved in a multi-point constraint must not be
+handled by another multi-point constraint or by an essential boundary
+condition (see Issue 532). This is checked when a boundary condition or a
+constraint is added to the problem. The check being done degree of
+freedom by degree of freedom, two multi-point constraints on adjacent
+boundaries sharing a corner node are accepted. A unilateral constraint may
+share nodes with an essential boundary condition, e.g. when a contact
+boundary is adjacent to a clamped boundary: an error is only reported if such
+a node comes into contact.</p></li>
 <li><p>The multi-point constraints can now also be enforced by Lagrange
 multipliers (see Issues 528 and 530). The unique
 <code class="docutils literal notranslate"><span class="pre">ConstrainedNewtonSolver</span></code> nonlinear solver enforces the constraints

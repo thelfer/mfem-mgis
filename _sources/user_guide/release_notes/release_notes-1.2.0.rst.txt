@@ -51,6 +51,15 @@ Highlights
   active-set method implemented in the ``ConstrainedNewtonSolver``
   nonlinear solver and the Lagrange multipliers associated with the
   active rows give the nodal contact forces.
+- The degrees of freedom involved in a multi-point constraint must not be
+  handled by another multi-point constraint or by an essential boundary
+  condition (see Issue 532). This is checked when a boundary condition or a
+  constraint is added to the problem. The check being done degree of
+  freedom by degree of freedom, two multi-point constraints on adjacent
+  boundaries sharing a corner node are accepted. A unilateral constraint may
+  share nodes with an essential boundary condition, e.g. when a contact
+  boundary is adjacent to a clamped boundary: an error is only reported if such
+  a node comes into contact.
 - The multi-point constraints can now also be enforced by Lagrange
   multipliers (see Issues 528 and 530). The unique
   ``ConstrainedNewtonSolver`` nonlinear solver enforces the constraints
