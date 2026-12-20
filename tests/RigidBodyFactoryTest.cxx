@@ -366,8 +366,10 @@ namespace {
     // (0, 1) and the velocity is (0, -0.5)
     {
       mfem_mgis::GeneralRigidBody2D body(
-          [](const mfem_mgis::Point<2>& x) { return x[1] - 1.0; },
-          [](const mfem_mgis::Point<2>&) { return makeTVector2D(0.0, 1.0); });
+          [](const mfem_mgis::Point<2>& x) noexcept { return x[1] - 1.0; },
+          [](const mfem_mgis::Point<2>&) noexcept {
+            return makeTVector2D(0.0, 1.0);
+          });
       check(!body.hasMotion(), "the body shall carry no motion initially");
       const mfem_mgis::RigidBodyMotion2D motion(
           makeTVector2D(0.0, 3.0), makeTVector2D(0.0, -0.5), 0.0, 0.0);
@@ -390,8 +392,10 @@ namespace {
     {
       ctx.clearErrorMessages();
       mfem_mgis::GeneralRigidBody2D body(
-          [](const mfem_mgis::Point<2>& x, const real t) { return x[1] - t; },
-          [](const mfem_mgis::Point<2>&, const real) {
+          [](const mfem_mgis::Point<2>& x, const real t) noexcept {
+            return x[1] - t;
+          },
+          [](const mfem_mgis::Point<2>&, const real) noexcept {
             return makeTVector2D(0.0, 1.0);
           });
       const mfem_mgis::RigidBodyMotion2D motion(
@@ -410,8 +414,10 @@ namespace {
     // normal (0, 1) of the body frame is rotated to (-1, 0)
     {
       mfem_mgis::GeneralRigidBody2D body(
-          [](const mfem_mgis::Point<2>& x) { return x[1] - 1.0; },
-          [](const mfem_mgis::Point<2>&) { return makeTVector2D(0.0, 1.0); });
+          [](const mfem_mgis::Point<2>& x) noexcept { return x[1] - 1.0; },
+          [](const mfem_mgis::Point<2>&) noexcept {
+            return makeTVector2D(0.0, 1.0);
+          });
       const mfem_mgis::RigidBodyMotion2D motion(
           makeTVector2D(0.0, 0.0), makeTVector2D(0.0, 0.0), M_PI / 2.0, 0.0);
       check(body.addMotion(ctx, motion),
@@ -431,8 +437,8 @@ namespace {
     // so at time t the surface reads z = 4 - t in the global frame
     {
       mfem_mgis::GeneralRigidBody3D body(
-          [](const mfem_mgis::Point<3>& x) { return x[2] - 1.0; },
-          [](const mfem_mgis::Point<3>&) {
+          [](const mfem_mgis::Point<3>& x) noexcept { return x[2] - 1.0; },
+          [](const mfem_mgis::Point<3>&) noexcept {
             return makeTVector3D(0.0, 0.0, 1.0);
           });
       const mfem_mgis::RigidBodyMotion3D motion(
@@ -460,8 +466,10 @@ namespace {
     {
       ctx.clearErrorMessages();
       mfem_mgis::GeneralRigidBody3D body(
-          [](const mfem_mgis::Point<3>& x, const real t) { return x[2] - t; },
-          [](const mfem_mgis::Point<3>&, const real) {
+          [](const mfem_mgis::Point<3>& x, const real t) noexcept {
+            return x[2] - t;
+          },
+          [](const mfem_mgis::Point<3>&, const real) noexcept {
             return makeTVector3D(0.0, 0.0, 1.0);
           });
       const mfem_mgis::RigidBodyMotion3D motion(
@@ -498,7 +506,9 @@ namespace {
           [](const mfem_mgis::Point<2>&) -> real {
             throw std::runtime_error("undefined surface");
           },
-          [](const mfem_mgis::Point<2>&) { return makeTVector2D(0.0, 1.0); });
+          [](const mfem_mgis::Point<2>&) noexcept {
+            return makeTVector2D(0.0, 1.0);
+          });
       check(std::isnan(body.distance(makeTVector2D(0.0, 0.0), 0.0)),
             "the distance shall not be finite if the surface throws");
     }
