@@ -18,23 +18,13 @@
 #include "MGIS/Raise.hxx"
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementationBase.hxx"
 #include "MFEMMGIS/NonLinearSolvers/LagrangeMultiplierConstrainedNewtonSolver.hxx"
 
 namespace mfem_mgis {
-
-  namespace {
-
-    /*!
-     * \brief maximum number of active-set iterations performed by
-     * `LagrangeMultiplierConstrainedNewtonSolver::Mult` for unilateral
-     * constraints
-     */
-    constexpr const auto max_active_set_iterations = 100;
-
-  }  // end of anonymous namespace
 
 #ifdef MFEM_USE_MPI
 
@@ -53,6 +43,35 @@ namespace mfem_mgis {
   LagrangeMultiplierConstrainedNewtonSolver(
       NonLinearEvolutionProblemImplementation<false>& p)
       : NewtonSolver(p), problem_ptr(&p) {}
+
+  bool LagrangeMultiplierConstrainedNewtonSolver::setSolverParameters(
+      Context& ctx, const Parameters& params) noexcept {
+    if (!contains(params, "MaximumActiveSetIterations")) {
+      return NonLinearSolverBase::setSolverParameters(ctx, params);
+    }
+    // the parameter specific to this solver must be a strictly positive
+    // integer; the other parameters are validated and consumed by the base
+    // solver
+    auto validator = ParametersValidator{}.addStrictlyPositiveIntegerCheck(
+        "MaximumActiveSetIterations",
+        "maximum number of active-set iterations performed for unilateral "
+        "constraints");
+    auto osubparams = extract(ctx, params, {"MaximumActiveSetIterations"});
+    if (isInvalid(osubparams)) {
+      return false;
+    }
+    if (!validator.validate(ctx, *osubparams)) {
+      return false;
+    }
+    const auto o = get<int>(ctx, *osubparams, "MaximumActiveSetIterations");
+    if (isInvalid(o)) {
+      return false;
+    }
+    this->max_active_set_iterations = *o;
+    return NonLinearSolverBase::setSolverParameters(
+        ctx, remove(params, {"MaximumActiveSetIterations"}));
+  }  // end of
+      // LagrangeMultiplierConstrainedNewtonSolver::setSolverParameters
 
   bool LagrangeMultiplierConstrainedNewtonSolver::buildConstraintData()
       const noexcept {
@@ -391,7 +410,8 @@ namespace mfem_mgis {
     }
     auto is_active_set_stable = false;
     for (auto outer_iteration = 0;
-         !is_active_set_stable && outer_iteration < max_active_set_iterations;
+         !is_active_set_stable &&
+         outer_iteration < this->max_active_set_iterations;
          ++outer_iteration) {
       NewtonSolver::Mult(b, x);
       this->last_solution = x;
@@ -420,7 +440,7 @@ namespace mfem_mgis {
         this->last_multipliers = this->multipliers;
         break;
       }
-      if (outer_iteration + 1 == max_active_set_iterations) {
+      if (outer_iteration + 1 == this->max_active_set_iterations) {
         break;
       }
       // the constraint data are rebuilt even if an update failed, so that a

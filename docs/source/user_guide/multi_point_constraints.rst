@@ -295,6 +295,11 @@ estimate, until it stabilises:
   released. Traction forces smaller than the tolerances on the residual are
   ignored.
 
+The maximum number of active-set iterations is set with the
+``MaximumActiveSetIterations`` parameter of the constrained Newton solvers.
+This parameter is optional, defaults to 100 and must be a strictly positive
+integer, see :ref:`mfem_mgis_nonlinear_algorithms`.
+
 The Lagrange multipliers associated with the active rows, recovered with the
 :cxx:`getConstraintMultipliers` method, are the nodal contact forces divided
 by the scale factors: if :math:`\lambda_i` is the multiplier of the row of the

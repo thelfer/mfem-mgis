@@ -110,6 +110,20 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool getLagrangeMultipliers(
         Context& ctx, mfem::Vector& lambda) const noexcept;
+    /*!
+     * \brief set the solver parameters
+     * \param[in, out] ctx: execution context
+     * \param[in] params: parameters
+     * \return true on success
+     * \note in addition to the parameters supported by
+     * `NonLinearSolverBase::setSolverParameters`, the following parameter is
+     * supported:
+     * - `MaximumActiveSetIterations`: the maximum number of active-set
+     *   iterations performed for unilateral constraints. This parameter is
+     *   optional, defaults to 100 and must be a strictly positive integer
+     */
+    [[nodiscard]] bool setSolverParameters(
+        Context& ctx, const Parameters& params) noexcept override;
     //! \brief destructor
     ~LagrangeMultiplierConstrainedNewtonSolver() override;
 
@@ -158,6 +172,10 @@ namespace mfem_mgis {
     [[nodiscard]] real getRowWeight(const int row) const noexcept;
     //! \brief pointer to the non linear evolution problem
     NonLinearEvolutionProblemImplementationBase* const problem_ptr;
+    //! \brief maximum number of active-set iterations performed for
+    //! unilateral constraints, set with the `MaximumActiveSetIterations`
+    //! parameter of `setSolverParameters`
+    int max_active_set_iterations = 100;
     //! \brief boolean stating if the constraint data has been built
     mutable bool constraint_data_is_built = false;
     //! \brief the constraint matrix `C`, formed with the rows exposed by the

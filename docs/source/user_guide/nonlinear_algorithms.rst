@@ -510,6 +510,11 @@ parameter or set with the :cxx:`setSolverParameters` method of the problem.
 The tolerances parameterize the default L2 convergence criterion, which is
 evaluated on the residual projected onto the null space of the constraints.
 
+The two constrained Newton solvers additionally accept the
+``MaximumActiveSetIterations`` parameter, which sets the maximum number of
+active-set iterations performed for unilateral constraints. This parameter
+is optional, defaults to 100 and must be a strictly positive integer.
+
 The constraints :math:`\mathbb{C}\,\mathbb{u} = \mathbb{d}` are enforced
 by elimination. The degrees of freedom are split into primary (free)
 degrees of freedom and secondary (slaved) degrees of freedom, one per

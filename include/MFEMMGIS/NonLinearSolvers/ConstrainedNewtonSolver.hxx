@@ -114,6 +114,20 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool getLagrangeMultipliers(
         Context& ctx, mfem::Vector& lambda) const noexcept;
+    /*!
+     * \brief set the solver parameters
+     * \param[in, out] ctx: execution context
+     * \param[in] params: parameters
+     * \return true on success
+     * \note in addition to the parameters supported by
+     * `NonLinearSolverBase::setSolverParameters`, the following parameter is
+     * supported:
+     * - `MaximumActiveSetIterations`: the maximum number of active-set
+     *   iterations performed for unilateral constraints. This parameter is
+     *   optional, defaults to 100 and must be a strictly positive integer
+     */
+    [[nodiscard]] bool setSolverParameters(
+        Context& ctx, const Parameters& params) noexcept override;
     //! \brief destructor
     ~ConstrainedNewtonSolver() override;
 
@@ -201,6 +215,10 @@ namespace mfem_mgis {
     NonLinearEvolutionProblemImplementationBase* const problem_ptr;
     //! \brief boolean stating if the computations are parallel
     const bool is_parallel_computation;
+    //! \brief maximum number of active-set iterations performed for
+    //! unilateral constraints, set with the `MaximumActiveSetIterations`
+    //! parameter of `setSolverParameters`
+    int max_active_set_iterations = 100;
 #ifdef MFEM_USE_MPI
     /*!
      * \brief a constraint which ties degrees of freedom of several processes

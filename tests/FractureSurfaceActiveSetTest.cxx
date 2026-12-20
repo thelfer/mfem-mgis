@@ -84,7 +84,9 @@ namespace mfem_mgis::unit_tests {
             ctx, fed,
             Parameters{{"Hypothesis", "PlaneStrain"},
                        {"NonLinearSolver",
-                        Parameters{{"ConstrainedNewton", Parameters{}}}}}) |
+                        Parameters{{"ConstrainedNewton",
+                                    Parameters{{"MaximumActiveSetIterations",
+                                                10}}}}}}) |
         or_die;
     p.addBehaviourIntegrator(ctx, "Mechanics", 1, parameters.library,
                              parameters.behaviour) |
