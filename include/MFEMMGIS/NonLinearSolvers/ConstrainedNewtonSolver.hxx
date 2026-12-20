@@ -74,9 +74,11 @@ namespace mfem_mgis {
    * the projected augmented residual `T^T ( R(u) + M^T lambda + M^T W (M u -
    * d_M) )`, which vanishes only at a solution satisfying both the
    * equilibrium equations and the multiplier constraints. `W` is a diagonal
-   * matrix built from a characteristic stiffness of the problem and from the
-   * norms of the rows of `M`: the residual of the constraints is then a force,
-   * which can be compared to `R(u)` whatever the units. When no
+   * matrix built from the diagonal terms of `J` associated with each row of `M`
+   * and from the norms of these rows: the residual of the constraints is then a
+   * force, which can be compared to `R(u)` whatever the units. The rows `B` of
+   * the coupled system are scaled likewise, for the iterative linear solvers.
+   * When no
    * multiplier constraint is present, the system reduces to the reduced
    * system `T^T J T` and the residual to `T^T R(u)`. The unilateral
    * constraints are handled by the same active-set method for both
@@ -239,15 +241,20 @@ namespace mfem_mgis {
     [[nodiscard]] bool updateConstraintData() const noexcept;
     /*!
      * \return true if the constraint data has been built and if no constraint
-     * has been added and no strategy has been changed since
+     * has been added, no strategy has been changed and no number of rows has
+     * been changed since, e.g. because the rigid body of a contact has been
+     * changed. The result is the same on all the processes
      */
     [[nodiscard]] bool isConstraintDataUpToDate() const noexcept;
     /*!
-     * \brief compute the characteristic stiffness of the problem, i.e. the
-     * largest diagonal term of the jacobian, at the first call
+     * \brief compute the characteristic stiffness of each row of
+     * `multiplier_constraint_matrix`, if not already done, i.e. the largest
+     * diagonal term of the jacobian among the degrees of freedom of the row.
+     * The stiffness of the rest of the problem must not be used: it would
+     * spoil the reference norm of the residual, hence the tolerances
      * \param[in] u: current estimate of the unknowns
      */
-    void computeStiffnessScale(const mfem::Vector& u) const;
+    void computeMultiplierRowStiffnesses(const mfem::Vector& u) const;
     /*!
      * \return the weight of a row in the augmented residual, which converts
      * the residual of this row to a force
@@ -352,6 +359,8 @@ namespace mfem_mgis {
       //! \brief offset of the rows in `multiplier_constraint_matrix`, -1 for
       //! the constraints enforced by elimination
       int multiplier_offset;
+      //! \brief number of rows of the constraint
+      int number_of_rows;
     };  // end of struct ConstraintRecord
     //! \brief records of the constraints, in constraint order
     mutable std::vector<ConstraintRecord> constraint_records;
@@ -369,8 +378,11 @@ namespace mfem_mgis {
     mutable mfem::Vector last_multipliers;
     //! \brief norms of the rows of `multiplier_constraint_matrix`
     mutable mfem::Vector multiplier_row_norms;
-    //! \brief characteristic stiffness of the problem, null if not computed
-    mutable real stiffness_scale = 0;
+    //! \brief diagonal of the first jacobian, empty if not computed
+    mutable mfem::Vector jacobian_diagonal;
+    //! \brief characteristic stiffnesses of the rows of
+    //! `multiplier_constraint_matrix`, empty if not computed
+    mutable mfem::Vector multiplier_row_stiffnesses;
     //! \brief lifted multiplier constraint matrix `B = M T`, acting on the
     //! primary unknowns
     mutable std::unique_ptr<mfem::SparseMatrix> lifted_multiplier_matrix;

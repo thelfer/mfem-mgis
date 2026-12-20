@@ -1,14 +1,17 @@
 /*!
  * \file   tests/LagrangeMultipliersStrategyTest.cxx
  * \brief  This file tests the multi-point constraints enforced by Lagrange
- * multipliers with an iterative linear solver and with a loose tolerance.
+ * multipliers with an iterative linear solver, with a loose tolerance and with
+ * two materials whose stiffnesses are very different.
  * \date   20/12/2026
  */
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 #include "MGIS/Raise.hxx"
@@ -29,19 +32,33 @@ namespace mfem_mgis::unit_tests {
     }
   }  // end of check
 
-  //! \brief build a problem on a unit square, with unit elastic moduli
+  /*!
+   * \brief build a problem on a unit square
+   * \param[in] n: number of elements along each side
+   * \param[in] moduli: elastic moduli
+   * \param[in] bottom_moduli: elastic moduli of the lower quarter of the square
+   */
   static NonLinearEvolutionProblem buildProblem(
-      Context& ctx, const TestParameters& parameters, const int n) {
+      Context& ctx,
+      const TestParameters& parameters,
+      const int n,
+      const real moduli,
+      const real bottom_moduli) {
     auto or_die = ctx.getFatalFailureHandler();
-    const auto fed =
-        construct<FiniteElementDiscretization>(
-            ctx,
-            std::make_shared<Mesh<false>>(mfem::Mesh::MakeCartesian2D(
-                n, n, mfem::Element::QUADRILATERAL)),
-            Parameters{{"FiniteElementFamily", "H1"},
-                       {"FiniteElementOrder", 1},
-                       {"UnknownsSize", 2}}) |
-        or_die;
+    auto mesh = std::make_shared<Mesh<false>>(
+        mfem::Mesh::MakeCartesian2D(n, n, mfem::Element::QUADRILATERAL));
+    for (int i = 0; i != mesh->GetNE(); ++i) {
+      auto x = mfem::Vector{};
+      mesh->GetElementCenter(i, x);
+      mesh->SetAttribute(i, x[1] < 0.25 ? 2 : 1);
+    }
+    mesh->SetAttributes();
+    const auto fed = construct<FiniteElementDiscretization>(
+                         ctx, mesh,
+                         Parameters{{"FiniteElementFamily", "H1"},
+                                    {"FiniteElementOrder", 1},
+                                    {"UnknownsSize", 2}}) |
+                     or_die;
     auto p =
         construct<NonLinearEvolutionProblem>(
             ctx, fed,
@@ -49,17 +66,21 @@ namespace mfem_mgis::unit_tests {
                        {"NonLinearSolver",
                         Parameters{{"ConstrainedNewton", Parameters{}}}}}) |
         or_die;
-    p.addBehaviourIntegrator(ctx, "Mechanics", 1, parameters.library,
-                             parameters.behaviour) |
-        or_die;
-    auto& m = p.getMaterial(ctx, 1, 0) | or_die;
-    for (auto* const s : {&m.s0, &m.s1}) {
-      for (const auto* const mp : {"FirstLameCoefficient", "ShearModulus"}) {
-        mgis::behaviour::setMaterialProperty(ctx, *s, mp, 1.) | or_die;
-      }
-      mgis::behaviour::setExternalStateVariable(ctx, *s, "Temperature",
-                                                293.15) |
+    for (const size_type id : {1, 2}) {
+      p.addBehaviourIntegrator(ctx, "Mechanics", id, parameters.library,
+                               parameters.behaviour) |
           or_die;
+      auto& m = p.getMaterial(ctx, id, 0) | or_die;
+      for (auto* const s : {&m.s0, &m.s1}) {
+        for (const auto* const mp : {"FirstLameCoefficient", "ShearModulus"}) {
+          mgis::behaviour::setMaterialProperty(
+              ctx, *s, mp, id == 1 ? moduli : bottom_moduli) |
+              or_die;
+        }
+        mgis::behaviour::setExternalStateVariable(ctx, *s, "Temperature",
+                                                  293.15) |
+            or_die;
+      }
     }
     return p;
   }  // end of buildProblem
@@ -70,10 +91,12 @@ namespace mfem_mgis::unit_tests {
    * the non linear solver. No elimination linear solver is given.
    */
   static void checkIterativeLinearSolver(Context& ctx,
-                                         const TestParameters& parameters) {
+                                         const TestParameters& parameters,
+                                         const real moduli) {
+    // pressure divided by the elastic moduli
     constexpr auto pressure = real{1e-2};
     auto or_die = ctx.getFatalFailureHandler();
-    auto p = buildProblem(ctx, parameters, 8);
+    auto p = buildProblem(ctx, parameters, 8, moduli, moduli);
     p.addBoundaryCondition(ctx, "ImposedNormalDisplacement",
                            Parameters{{"Boundaries", list{1, 4}},
                                       {"Strategy", "LagrangeMultipliers"}}) |
@@ -81,7 +104,9 @@ namespace mfem_mgis::unit_tests {
     p.addBoundaryCondition(
         ctx, std::make_unique<UniformImposedPressureBoundaryCondition>(
                  p.getFiniteElementDiscretization(), 3,
-                 [](const real t) noexcept { return pressure * t; })) |
+                 [moduli](const real t) noexcept {
+                   return moduli * pressure * t;
+                 })) |
         or_die;
     p.setLinearSolver(ctx, "GMRESSolver",
                       {{"RelativeTolerance", 1e-6},
@@ -110,23 +135,27 @@ namespace mfem_mgis::unit_tests {
 
   /*!
    * \brief a disc in contact with the top of the square, which is clamped at
-   * its bottom, slides slightly. The violation of the contact is then smaller
-   * than the tolerance of the non linear solver.
+   * its bottom. The nodes must not penetrate the disc.
+   * \param[in] centres: positions of the centre of the disc at each time step
    */
-  static void checkSlightSliding(Context& ctx,
-                                 const TestParameters& parameters) {
+  static void checkContact(Context& ctx,
+                           NonLinearEvolutionProblem& p,
+                           const std::vector<std::array<real, 2>>& centres,
+                           const real relative_tolerance,
+                           const std::string_view description) {
     constexpr auto radius = real{2};
     auto or_die = ctx.getFatalFailureHandler();
-    auto p = buildProblem(ctx, parameters, 64);
+    const auto raise_if_failed = [description](const bool b,
+                                               const std::string_view msg) {
+      check(b, std::string{description} + ": " + std::string{msg});
+    };
     for (const size_type i : {0, 1}) {
       p.addUniformDirichletBoundaryCondition(
           ctx, Parameters{{"Boundary", 1}, {"Component", i}}) |
           or_die;
     }
-    // position of the centre of the disc at each time step
-    const auto centre = [](const real t) noexcept -> std::array<real, 2> {
-      const auto n = std::lround(t);
-      return {0.3 + 1e-3 * n, n == 0 ? 3.1 : 2.85 - 1e-4 * n};
+    const auto centre = [&centres](const real t) noexcept {
+      return centres[std::max(std::lround(t), 1l) - 1];
     };
     const auto distance = [centre](const real x, const real y,
                                    const real t) noexcept {
@@ -146,29 +175,38 @@ namespace mfem_mgis::unit_tests {
           const auto c = centre(t);
           return (y - c[1]) / std::hypot(x - c[0], y - c[1]);
         });
+    const auto& active_rows = *contact;
     p.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     p.setLinearSolver(ctx, "UMFPackSolver", {}) | or_die;
     p.setSolverParameters(ctx, {{"VerbosityLevel", 0},
-                                {"RelativeTolerance", 1e-2},
+                                {"RelativeTolerance", relative_tolerance},
                                 {"AbsoluteTolerance", 0.},
                                 {"MaximumNumberOfIterations", 10}}) |
         or_die;
     const auto fed = p.getFiniteElementDiscretization();
     const auto& mesh = fed.getMesh<false>();
-    for (int i = 0; i != 5; ++i) {
-      check(static_cast<bool>(p.solve(ctx, i, 1)),
-            "the resolution with a slight sliding failed");
+    const auto nv = mesh.GetNV();
+    for (std::size_t i = 0; i != centres.size(); ++i) {
+      const auto t = static_cast<real>(i);
+      raise_if_failed(static_cast<bool>(p.solve(ctx, t, 1)),
+                      "the resolution failed");
       p.update(ctx) | or_die;
       const auto& u = p.getUnknowns(ets);
-      const auto nv = mesh.GetNV();
+      auto is_separated = true;
       for (int n = 0; n != nv; ++n) {
         const auto* const x = mesh.GetVertex(n);
-        check((x[1] < 1 - 1e-10) ||
-                  (distance(x[0] + u[n], x[1] + u[nv + n], i + 1) > -1e-9),
-              "a node penetrates the disc");
+        if (x[1] < 1 - 1e-10) {
+          continue;
+        }
+        raise_if_failed(distance(x[0] + u[n], x[1] + u[nv + n], t + 1) > -1e-9,
+                        "a node penetrates the disc");
+        is_separated = is_separated && (distance(x[0], x[1], t + 1) > 0);
       }
+      raise_if_failed(
+          (active_rows.getConstraintMatrix().Height() == 0) == is_separated,
+          "invalid number of nodes in contact");
     }
-  }  // end of checkSlightSliding
+  }  // end of checkContact
 
 }  // end of namespace mfem_mgis::unit_tests
 
@@ -179,9 +217,25 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   parameters.mesh_file = "";  // the meshes are built by the test
   parseCommandLineOptions(parameters, argc, argv);
-  checkIterativeLinearSolver(ctx, parameters);
+  for (const auto moduli : {1., 1e11}) {
+    checkIterativeLinearSolver(ctx, parameters, moduli);
+  }
 #ifdef MFEM_USE_SUITESPARSE
-  checkSlightSliding(ctx, parameters);
+  // the violation of the contact is smaller than the tolerance of the non
+  // linear solver
+  auto sliding = buildProblem(ctx, parameters, 64, 1, 1);
+  checkContact(ctx, sliding,
+               {{0.3, 2.85},
+                {0.301, 2.8499},
+                {0.302, 2.8498},
+                {0.303, 2.8497},
+                {0.304, 2.8496}},
+               1e-2, "slight sliding");
+  // the stiffness of the lower part of the square must not have any influence
+  // on the precision
+  auto stiff_support = buildProblem(ctx, parameters, 16, 1, 1e5);
+  checkContact(ctx, stiff_support, {{0.3, 2.95}, {0.3, 3.05}, {0.6, 2.9}}, 1e-6,
+               "stiff support");
 #endif /* MFEM_USE_SUITESPARSE */
   mfem_mgis::finalize();
   return EXIT_SUCCESS;
