@@ -542,7 +542,7 @@ the optional ``Method`` key, selecting the friction resolution method
 among ``FrictionForce`` (the default), ``FixedMultiplier`` and
 ``Regularized``, and the ``Regularization`` key, associated with a
 strictly positive value, which is the regularization parameter of the
-``Regularized`` method and is required for it.
+``Regularized`` method, required for it.
 
 The ``Regularized`` method is implemented for the contact constraints
 enforced by Lagrange multipliers and by elimination. The contact
