@@ -1,8 +1,9 @@
 /*!
  * \file   tests/LagrangeMultipliersStrategyTest.cxx
  * \brief  This file tests the multi-point constraints enforced by Lagrange
- * multipliers with an iterative linear solver, with a loose tolerance and with
- * two materials whose stiffnesses are very different.
+ * multipliers with an iterative linear solver, with a loose tolerance, with two
+ * materials whose stiffnesses are very different and with a material whose
+ * stiffness changes between two time steps.
  * \date   20/12/2026
  */
 
@@ -11,6 +12,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -31,6 +33,20 @@ namespace mfem_mgis::unit_tests {
       mgis::raise("LagrangeMultipliersStrategyTest: " + std::string{msg});
     }
   }  // end of check
+
+  //! \brief set the elastic moduli of a material
+  static void setElasticModuli(Context& ctx,
+                               NonLinearEvolutionProblem& p,
+                               const size_type id,
+                               const real moduli) {
+    auto or_die = ctx.getFatalFailureHandler();
+    auto& m = p.getMaterial(ctx, id, 0) | or_die;
+    for (auto* const s : {&m.s0, &m.s1}) {
+      for (const auto* const mp : {"FirstLameCoefficient", "ShearModulus"}) {
+        mgis::behaviour::setMaterialProperty(ctx, *s, mp, moduli) | or_die;
+      }
+    }
+  }  // end of setElasticModuli
 
   /*!
    * \brief build a problem on a unit square
@@ -70,13 +86,9 @@ namespace mfem_mgis::unit_tests {
       p.addBehaviourIntegrator(ctx, "Mechanics", id, parameters.library,
                                parameters.behaviour) |
           or_die;
+      setElasticModuli(ctx, p, id, id == 1 ? moduli : bottom_moduli);
       auto& m = p.getMaterial(ctx, id, 0) | or_die;
       for (auto* const s : {&m.s0, &m.s1}) {
-        for (const auto* const mp : {"FirstLameCoefficient", "ShearModulus"}) {
-          mgis::behaviour::setMaterialProperty(
-              ctx, *s, mp, id == 1 ? moduli : bottom_moduli) |
-              or_die;
-        }
         mgis::behaviour::setExternalStateVariable(ctx, *s, "Temperature",
                                                   293.15) |
             or_die;
@@ -137,12 +149,18 @@ namespace mfem_mgis::unit_tests {
    * \brief a disc in contact with the top of the square, which is clamped at
    * its bottom. The nodes must not penetrate the disc.
    * \param[in] centres: positions of the centre of the disc at each time step
+   * \param[in] linear_solver: name of the linear solver
+   * \param[in] linear_solver_parameters: parameters of the linear solver
+   * \param[in] final_moduli: elastic moduli after the first time step, if any
    */
   static void checkContact(Context& ctx,
                            NonLinearEvolutionProblem& p,
                            const std::vector<std::array<real, 2>>& centres,
                            const real relative_tolerance,
-                           const std::string_view description) {
+                           const std::string_view description,
+                           const std::string& linear_solver,
+                           const Parameters& linear_solver_parameters,
+                           const std::optional<real> final_moduli = {}) {
     constexpr auto radius = real{2};
     auto or_die = ctx.getFatalFailureHandler();
     const auto raise_if_failed = [description](const bool b,
@@ -177,7 +195,7 @@ namespace mfem_mgis::unit_tests {
         });
     const auto& active_rows = *contact;
     p.addBoundaryCondition(ctx, std::move(contact)) | or_die;
-    p.setLinearSolver(ctx, "UMFPackSolver", {}) | or_die;
+    p.setLinearSolver(ctx, linear_solver, linear_solver_parameters) | or_die;
     p.setSolverParameters(ctx, {{"VerbosityLevel", 0},
                                 {"RelativeTolerance", relative_tolerance},
                                 {"AbsoluteTolerance", 0.},
@@ -188,6 +206,10 @@ namespace mfem_mgis::unit_tests {
     const auto nv = mesh.GetNV();
     for (std::size_t i = 0; i != centres.size(); ++i) {
       const auto t = static_cast<real>(i);
+      if ((i == 1) && (final_moduli.has_value())) {
+        setElasticModuli(ctx, p, 1, *final_moduli);
+        setElasticModuli(ctx, p, 2, *final_moduli);
+      }
       raise_if_failed(static_cast<bool>(p.solve(ctx, t, 1)),
                       "the resolution failed");
       p.update(ctx) | or_die;
@@ -220,6 +242,13 @@ int main(int argc, char** argv) {
   for (const auto moduli : {1., 1e11}) {
     checkIterativeLinearSolver(ctx, parameters, moduli);
   }
+  // the linear solver is less precise than the non linear solver
+  auto iterative = buildProblem(ctx, parameters, 8, 1e11, 1e11);
+  checkContact(ctx, iterative, {{0.3, 2.95}, {0.3, 3.05}, {0.6, 2.9}}, 1e-6,
+               "iterative linear solver", "GMRESSolver",
+               {{"RelativeTolerance", 1e-4},
+                {"AbsoluteTolerance", 0.},
+                {"MaximumNumberOfIterations", 2000}});
 #ifdef MFEM_USE_SUITESPARSE
   // the violation of the contact is smaller than the tolerance of the non
   // linear solver
@@ -230,12 +259,17 @@ int main(int argc, char** argv) {
                 {0.302, 2.8498},
                 {0.303, 2.8497},
                 {0.304, 2.8496}},
-               1e-2, "slight sliding");
+               1e-2, "slight sliding", "UMFPackSolver", {});
   // the stiffness of the lower part of the square must not have any influence
   // on the precision
   auto stiff_support = buildProblem(ctx, parameters, 16, 1, 1e5);
   checkContact(ctx, stiff_support, {{0.3, 2.95}, {0.3, 3.05}, {0.6, 2.9}}, 1e-6,
-               "stiff support");
+               "stiff support", "UMFPackSolver", {});
+  // same check if the stiffness decreases after the first time step
+  auto softening = buildProblem(ctx, parameters, 16, 1e5, 1e5);
+  checkContact(ctx, softening,
+               {{0.3, 2.95}, {0.3, 2.9}, {0.3, 3.05}, {0.6, 2.9}}, 1e-6,
+               "softening material", "UMFPackSolver", {}, 1);
 #endif /* MFEM_USE_SUITESPARSE */
   mfem_mgis::finalize();
   return EXIT_SUCCESS;

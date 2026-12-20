@@ -646,9 +646,7 @@ forces divided by the scale factors of the rows, see
    The coupled KKT system is indefinite: when constraints are enforced by
    Lagrange multipliers, the linear solver set in the problem must be able
    to handle indefinite systems, e.g. :cxx:`UMFPackSolver` in sequential
-   computations. An iterative linear solver must be more precise than the
-   nonlinear solver if a unilateral constraint is enforced by Lagrange
-   multipliers, else the active set may not stabilize. Constraints enforced by Lagrange multipliers are
+   computations. Constraints enforced by Lagrange multipliers are
    sequential-only: an error is registered when they are present in a
    parallel computation, the rows of the coupled system mixing the degrees
    of freedom of the finite element space with the constraint rows not
