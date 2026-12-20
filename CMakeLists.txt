@@ -24,6 +24,7 @@ enable_testing()
 # portable-build
 option(enable-portable-build "Produce binary that can be shared between various machine (same architecture, same gcc version, different processors" OFF)
 option(BENCHMARKS "Compile benchmarks" OFF)
+option(enable-python-bindings "Compile the python bindings of the MFEM/MGIS library" OFF)
 
 #compiler options
 include(cmake/modules/compiler.cmake)
@@ -132,6 +133,9 @@ add_subdirectory(tests)
 if(BENCHMARKS)
   add_subdirectory(benchmarks)
 endif(BENCHMARKS)
+if(enable-python-bindings)
+  add_subdirectory(bindings)
+endif(enable-python-bindings)
 
 # install
 install(FILES
