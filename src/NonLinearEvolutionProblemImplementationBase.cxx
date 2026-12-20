@@ -333,17 +333,23 @@ namespace mfem_mgis {
   /*!
    * \return the degrees of freedom involved in a multi-point constraint. For
    * unilateral constraints, the candidate rows are considered, since the
-   * exposed rows may grow up to the full candidate set
+   * exposed rows may grow up to the full candidate set. In parallel
+   * computations, a process may only be involved through the coarse row
    * \param[in] c: constraint
    */
   static std::set<size_type> getInvolvedDegreesOfFreedom(
       const AbstractConstraint& c) {
     auto dofs = std::set<size_type>{};
+    const auto insert_columns = [&dofs](const mfem::SparseMatrix& m) {
+      for (int r = 0; r != m.Height(); ++r) {
+        dofs.insert(m.GetRowColumns(r), m.GetRowColumns(r) + m.RowSize(r));
+      }
+    };
     const auto* const candidates = c.getCandidateConstraintMatrix();
-    const auto& B =
-        candidates != nullptr ? *candidates : c.getConstraintMatrix();
-    for (int r = 0; r != B.Height(); ++r) {
-      dofs.insert(B.GetRowColumns(r), B.GetRowColumns(r) + B.RowSize(r));
+    insert_columns(candidates != nullptr ? *candidates
+                                         : c.getConstraintMatrix());
+    if (const auto* const row = c.getCoarseRow(); row != nullptr) {
+      insert_columns(*row);
     }
     return dofs;
   }  // end of getInvolvedDegreesOfFreedom

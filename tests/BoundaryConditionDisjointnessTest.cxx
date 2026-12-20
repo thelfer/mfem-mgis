@@ -35,6 +35,7 @@
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
+#include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
@@ -331,6 +332,60 @@ int main(int argc, char** argv) {
       }
     }
   }
+#ifdef MFEM_USE_MPI
+  // the only node of the second process on the top boundary (attribute 3),
+  // whose normal displacement is uniform, also belongs to the right boundary
+  // (attribute 2)
+  if (parameters.parallel != 0) {
+    auto mesh = mfem::Mesh::MakeCartesian2D(4, 4, mfem::Element::QUADRILATERAL);
+    auto partition = mfem::Array<int>(mesh.GetNE());
+    for (int i = 0; i != mesh.GetNE(); ++i) {
+      auto x = mfem::Vector{};
+      mesh.GetElementCenter(i, x);
+      partition[i] =
+          (mfem::Mpi::WorldSize() > 1) && (x[0] > 0.75) && (x[1] > 0.75);
+    }
+    const auto fed =
+        mfem_mgis::construct<mfem_mgis::FiniteElementDiscretization>(
+            ctx,
+            std::make_shared<mfem_mgis::Mesh<true>>(MPI_COMM_WORLD, mesh,
+                                                    partition.GetData()),
+            mfem_mgis::Parameters{{"FiniteElementFamily", "H1"},
+                                  {"FiniteElementOrder", 1},
+                                  {"UnknownsSize", 2}}) |
+        or_die;
+    for (const auto constraint_first : {true, false}) {
+      auto problem =
+          mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+              ctx, fed,
+              mfem_mgis::Parameters{
+                  {"Hypothesis", "PlaneStrain"},
+                  {"NonLinearSolver",
+                   mfem_mgis::Parameters{
+                       {"ConstrainedNewton", mfem_mgis::Parameters{}}}}}) |
+          or_die;
+      auto add_constraint = [&ctx, &problem] {
+        return problem.addBoundaryCondition(
+            ctx, "UniformNormalDisplacement",
+            mfem_mgis::Parameters{{"Boundary", 3}});
+      };
+      auto add_essential_boundary_condition = [&ctx, &problem] {
+        return addEssentialBoundaryCondition(ctx, problem, 2, 1);
+      };
+      const auto ok =
+          constraint_first
+              ? add_constraint() && add_essential_boundary_condition()
+              : add_essential_boundary_condition() && add_constraint();
+      if (ok) {
+        mfem_mgis::getErrorStream()
+            << "a uniform normal displacement sharing a degree of freedom with "
+               "an essential boundary condition should be rejected\n";
+        success = false;
+      }
+      ctx.clearErrorMessages();
+    }
+  }
+#endif /* MFEM_USE_MPI */
   if (!success) {
     mfem_mgis::getErrorStream() << "test failed\n";
     mfem_mgis::finalize();
