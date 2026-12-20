@@ -40,6 +40,74 @@ namespace mfem_mgis {
           Context& ctx, const Parameter& p) noexcept;
 
   /*!
+   * \brief create a point from its coordinates, for direct construction
+   * \return the point whose coordinates are the given values
+   * \param[in] x: first coordinate
+   * \param[in] y: second coordinate
+   * \note thin alias of `tfel::math::makeTVector2D`; the counterpart of
+   * makePoint(ctx, parameter) used when the coordinates are available
+   */
+  template <size_type N>
+  requires(N == 2)                               //
+      [[nodiscard]] Point<N> makePoint(const real x, const real y) noexcept {
+    return tfel::math::makeTVector2D(x, y);
+  }                                             //
+  /*!
+   * \brief create a point from its coordinates, for direct construction
+   * \return the point whose coordinates are the given values
+   * \param[in] x: first coordinate
+   * \param[in] y: second coordinate
+   * \param[in] z: third coordinate
+   * \note thin alias of `tfel::math::makeTVector3D`
+   */
+  template <size_type N>
+  requires(N == 3)                                              //
+      [[nodiscard]] Point<N> makePoint(const real x, const real y,
+                                       const real z) noexcept {
+    return tfel::math::makeTVector3D(x, y, z);
+  }                                                            //
+  /*!
+   * \brief create a vector from its coordinates, for direct construction
+   * \return the vector whose coordinates are the given values
+   * \param[in] x: first component
+   * \param[in] y: second component
+   * \note semantic alias of makePoint: a point and a vector are both
+   * `tfel::math::tvector`s; makeVector is used where a vector is intended
+   */
+  template <size_type N>
+  requires(N == 2)                               //
+      [[nodiscard]] Point<N> makeVector(const real x, const real y) noexcept {
+    return makePoint<N>(x, y);
+  }                                             //
+  /*!
+   * \brief create a vector from its coordinates, for direct construction
+   * \return the vector whose coordinates are the given values
+   * \param[in] x: first component
+   * \param[in] y: second component
+   * \param[in] z: third component
+   * \note semantic alias of makePoint
+   */
+  template <size_type N>
+  requires(N == 3)                                              //
+      [[nodiscard]] Point<N> makeVector(const real x, const real y,
+                                        const real z) noexcept {
+    return makePoint<N>(x, y, z);
+  }                                                            //
+  /*!
+   * \brief create a vector from a parameter
+   * \return the vector defined by the given parameter, empty on failure
+   * \param[in, out] ctx: execution context
+   * \param[in] p: parameter holding the components of the vector
+   * \note semantic alias of makePoint(ctx, parameter)
+   */
+  template <size_type N>
+  requires((N == 2) || (N == 3))                            //
+      [[nodiscard]] std::optional<Point<N>> makeVector(
+          Context& ctx, const Parameter& p) noexcept {
+    return makePoint<N>(ctx, p);
+  }                                                         //
+
+  /*!
    * \brief create a points set from a parameter
    * \return the points set defined by the given parameter, empty on failure
    * \param[in, out] ctx: execution context

@@ -16,6 +16,7 @@
 #include <mfem/fem/pfespace.hpp>
 #include <mpi.h>
 #endif /* MFEM_USE_MPI */
+#include <TFEL/Math/General/IEEE754.hxx>
 #include "MGIS/Raise.hxx"
 #include "MGIS/ErrorBacktrace.hxx"
 #include "MFEMMGIS/Parameter.hxx"
@@ -138,9 +139,8 @@ namespace mfem_mgis {
   }  // end of anonymous namespace
 
   UniformNormalDisplacementConstraint::UniformNormalDisplacementConstraint(
-      const FiniteElementDiscretization& fed,
-      std::vector<size_type> boundary_attributes)
-      : boundary_attributes(std::move(boundary_attributes)),
+      const FiniteElementDiscretization& fed, std::vector<size_type> atts)
+      : boundary_attributes(std::move(atts)),
         row_starts{},
         constraint_matrix{},
         constraint_rhs{} {
@@ -189,7 +189,7 @@ namespace mfem_mgis {
         const auto v = normal_constraints->GetRowEntries(r)[j];
         norm += v * v;
       }
-      if (norm == 0.0) {
+      if (tfel::math::ieee754::fpclassify(norm) == FP_ZERO) {
         raise(
             "UniformNormalDisplacementConstraint::"
             "UniformNormalDisplacementConstraint: degenerate boundary "
@@ -239,7 +239,7 @@ namespace mfem_mgis {
         add_row(difference, r, 1);
         add_row(difference, reference, -1);
         for (const auto& [col, v] : difference) {
-          if (v != 0.0) {
+          if (tfel::math::ieee754::fpclassify(v) != FP_ZERO) {
             this->constraint_matrix->Add(row, col, v);
           }
         }
@@ -262,7 +262,7 @@ namespace mfem_mgis {
       std::map<int, real> entries;
       add_row(entries, reference, 1);
       for (const auto& [col, v] : entries) {
-        if (v != 0.0) {
+        if (tfel::math::ieee754::fpclassify(v) != FP_ZERO) {
           this->reference_row.Add(0, col, v);
         }
       }

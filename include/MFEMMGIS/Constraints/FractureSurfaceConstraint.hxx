@@ -53,7 +53,8 @@ namespace mfem_mgis {
    * interpenetrate (`n_i . u_i > gap_i`) are added to the active set and the
    * nodes in traction are removed from it, until it stabilises. The Lagrange multipliers returned by
    * `NonLinearEvolutionProblemImplementationBase::getConstraintMultipliers`
-   * are the contact pressures on the active rows.
+   * are the nodal contact forces divided by the scale factors `h_i` of the
+   * active rows.
    *
    * \warning the constrained boundary shall be a true boundary whose normals
    * point outward, as the direction of the inequality presumes that the normals
@@ -143,7 +144,8 @@ namespace mfem_mgis {
     const mfem::SparseMatrix* getCandidateConstraintMatrix()
         const noexcept override;
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
-    bool updateActiveSet(Context& ctx, const mfem::Vector& u) noexcept override;
+    std::optional<bool> updateActiveSet(
+        Context& ctx, const mfem::Vector& u) noexcept override;
     bool releaseTensileRows(Context& ctx,
                             const mfem::Vector& row_multipliers,
                             const real tolerance) noexcept override;

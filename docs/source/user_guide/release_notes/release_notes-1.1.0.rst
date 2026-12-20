@@ -4,12 +4,11 @@
 Release notes of Version 1.1.0
 ==============================
 
-Version 1.1.0 has been released on December XX, 2026.
+Version 1.1.0 has been released on December 16, 2026.
 It is meant to work with:
 
-- Tag `TFEL-5.2dev-MFEMMGIS-1.1.0` of the `TFEL`'s project,
-- Tag `MFrontGenericInterfaceSupport-3.2dev-MFEMMGIS-1.1.0` of the `MGIS`'s
-  project.
+- Version 5.2 of the `TFEL`'s project,
+- Version 3.2 of the `MGIS`'s project.
 
 It has been tested with |MFEM| 4.10.
 

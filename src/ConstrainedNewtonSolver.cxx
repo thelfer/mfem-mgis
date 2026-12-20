@@ -19,27 +19,19 @@
 #ifdef MFEM_USE_MPI
 #include <mfem/linalg/hypre.hpp>
 #endif /* MFEM_USE_MPI */
+#include <TFEL/Math/General/IEEE754.hxx>
 #include "MGIS/Raise.hxx"
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementationBase.hxx"
 #include "MFEMMGIS/NonLinearSolvers/ConstrainedNewtonSolver.hxx"
 
 namespace mfem_mgis {
-
-  namespace {
-
-    /*!
-     * \brief maximum number of active-set iterations performed by
-     * `ConstrainedNewtonSolver::Mult` for unilateral constraints
-     */
-    constexpr const auto max_active_set_iterations = 100;
-
-  }  // end of anonymous namespace
 
 #ifdef MFEM_USE_MPI
 
@@ -56,6 +48,34 @@ namespace mfem_mgis {
       : NewtonSolver(p),
         problem_ptr(&p),
         is_parallel_computation(false) {}  // end of ConstrainedNewtonSolver
+
+  bool ConstrainedNewtonSolver::setSolverParameters(
+      Context& ctx, const Parameters& params) noexcept {
+    if (!contains(params, "MaximumActiveSetIterations")) {
+      return NonLinearSolverBase::setSolverParameters(ctx, params);
+    }
+    // the parameter specific to this solver must be a strictly positive
+    // integer; the other parameters are validated and consumed by the base
+    // solver
+    auto validator = ParametersValidator{}.addStrictlyPositiveIntegerCheck(
+        "MaximumActiveSetIterations",
+        "maximum number of active-set iterations performed for unilateral "
+        "constraints");
+    auto osubparams = extract(ctx, params, {"MaximumActiveSetIterations"});
+    if (isInvalid(osubparams)) {
+      return false;
+    }
+    if (!validator.validate(ctx, *osubparams)) {
+      return false;
+    }
+    const auto o = get<int>(ctx, *osubparams, "MaximumActiveSetIterations");
+    if (isInvalid(o)) {
+      return false;
+    }
+    this->max_active_set_iterations = *o;
+    return NonLinearSolverBase::setSolverParameters(
+        ctx, remove(params, {"MaximumActiveSetIterations"}));
+  }  // end of ConstrainedNewtonSolver::setSolverParameters
 
   /*!
    * \brief select the slaved degrees of freedom of a block of constraints
@@ -814,7 +834,8 @@ namespace mfem_mgis {
     }
     auto is_active_set_stable = false;
     for (auto outer_iteration = 0;
-         !is_active_set_stable && outer_iteration < max_active_set_iterations;
+         !is_active_set_stable &&
+         outer_iteration < this->max_active_set_iterations;
          ++outer_iteration) {
       // the right-hand side of the constraints may have been updated since
       // the last time step
@@ -869,6 +890,7 @@ namespace mfem_mgis {
           this->rel_tol * this->global_residual_reference_norm.value_or(0),
           this->abs_tol);
       auto changed = false;
+      auto failed = false;
       auto row_offset = 0;
       for (const auto& c : constraints) {
         const auto n_rows = c->getConstraintMatrix().Height();
@@ -876,7 +898,9 @@ namespace mfem_mgis {
           const auto row_multipliers =
               mfem::Vector(lambda.GetData() + row_offset, n_rows);
           changed |= c->releaseTensileRows(ctx, row_multipliers, tolerance);
-          changed |= c->updateActiveSet(ctx, x);
+          const auto updated = c->updateActiveSet(ctx, x);
+          failed |= isInvalid(updated);
+          changed |= updated.value_or(false);
         }
         row_offset += n_rows;
       }
@@ -885,9 +909,10 @@ namespace mfem_mgis {
         // the stability of the active-set iteration must be the same on all
         // the processes, else the non linear solves would not be synchronized
         changed = isTrueOnAnyProcess(this->comm, changed);
+        failed = isTrueOnAnyProcess(this->comm, failed);
       }
 #endif /* MFEM_USE_MPI */
-      if (!changed) {
+      if (!(changed || failed)) {
         is_active_set_stable = true;
         this->last_multipliers = this->multipliers;
         break;
