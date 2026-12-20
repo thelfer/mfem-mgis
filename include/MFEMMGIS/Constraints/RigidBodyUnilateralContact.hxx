@@ -142,6 +142,8 @@ namespace mfem_mgis {
      * - `SmallStrainHypothesis` (optional, boolean): if true, the gap is
      * measured at the reference position of the boundary nodes; if false,
      * the default, the gap is measured at the deformed position of the nodes
+     * - `Strategy`: enforcement strategy, `Elimination` (the default) or
+     * `LagrangeMultipliers`, see `AbstractConstraint::getStrategy`.
      * \warning an exception is thrown if the `Body` parameter is missing, if
      * it is neither a dictionary nor a string, if the rigid body cannot be
      * built or found in the mesh discretization, if its spatial dimension

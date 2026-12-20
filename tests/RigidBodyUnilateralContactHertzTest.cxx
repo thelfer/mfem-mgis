@@ -175,9 +175,9 @@ namespace {
   }  // end of contactHalfWidth
 
   /*!
-   * \brief build a non linear evolution problem solved with the
-   * ConstrainedNewtonSolver: a linear elastic material with lambda = 3 and
-   * mu = 2 (nu = 0.3) in plane strain
+   * \brief build a non linear evolution problem solved with the constrained
+   * Newton solver selected by the test parameters: a linear elastic material
+   * with lambda = 3 and mu = 2 (nu = 0.3) in plane strain
    */
   mfem_mgis::NonLinearEvolutionProblem buildProblem(
       mgis::Context& ctx,
@@ -194,7 +194,7 @@ namespace {
                            {"NumberOfUniformRefinements", 0},
                            {"Hypothesis", "PlaneStrain"},
                            {"NonLinearSolver",
-                            mfem_mgis::Parameters{{"ConstrainedNewton",
+                            mfem_mgis::Parameters{{parameters.nonlinear_solver,
                                                    mfem_mgis::Parameters{}}}},
                            {"Parallel", bool(parameters.parallel)}}) |
                    or_die;
@@ -501,6 +501,7 @@ namespace {
     // the small strain hypothesis is consistent with the linear elasticity
     // assumptions of the Hertz theory
     contact->setSmallStrainHypothesis(true);
+    contact->setStrategy(mfem_mgis::unit_tests::constraintStrategy(parameters));
     auto* contact_ptr = contact.get();
     problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     // linear solver and solver parameters

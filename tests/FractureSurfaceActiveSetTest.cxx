@@ -84,7 +84,9 @@ namespace mfem_mgis::unit_tests {
             ctx, fed,
             Parameters{{"Hypothesis", "PlaneStrain"},
                        {"NonLinearSolver",
-                        Parameters{{"ConstrainedNewton", Parameters{}}}}}) |
+                        Parameters{{"ConstrainedNewton",
+                                    Parameters{{"MaximumActiveSetIterations",
+                                                10}}}}}}) |
         or_die;
     p.addBehaviourIntegrator(ctx, "Mechanics", 1, parameters.library,
                              parameters.behaviour) |
@@ -105,8 +107,10 @@ namespace mfem_mgis::unit_tests {
             or_die;
       }
     } else {
-      p.addBoundaryCondition(ctx, "ImposedNormalDisplacement",
-                             Parameters{{"Boundaries", list{1, 4}}}) |
+      p.addBoundaryCondition(
+          ctx, "ImposedNormalDisplacement",
+          Parameters{{"Boundaries", list{1, 4}},
+                     {"Strategy", parameters.constraint_strategy}}) |
           or_die;
     }
     const auto add_pressure = [&ctx, &p, &or_die](const size_type b,
@@ -159,7 +163,9 @@ namespace mfem_mgis::unit_tests {
         std::vector<Loading>{{0, 0}, {0, p}, {p, 0}, {0, p}, {p, 0}};
     auto problem = buildProblem<parallel>(ctx, parameters, loadings, false);
     problem.addBoundaryCondition(
-        ctx, "FractureSurface", Parameters{{"Boundary", 2}}) |
+        ctx, "FractureSurface",
+        Parameters{{"Boundary", 2},
+                   {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     for (std::size_t i = 0; i != loadings.size(); ++i) {
       check(static_cast<bool>(problem.solve(ctx, static_cast<real>(i), 1)),
@@ -192,6 +198,7 @@ namespace mfem_mgis::unit_tests {
                                     {{0.1, 0}, {0, 0.1}, {0.1, 0}}, true);
     auto c = std::make_unique<FractureSurfaceConstraint>(
         p.getFiniteElementDiscretization(), std::vector<size_type>{2});
+    c->setStrategy(constraintStrategy(parameters));
     c->addGap(gap);
     p.addBoundaryCondition(ctx, std::move(c)) | or_die;
     auto first_solution = mfem::Vector{};

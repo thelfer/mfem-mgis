@@ -609,6 +609,8 @@ namespace mfem_mgis {
      * constraints. The default implementation reports an error, as
      * multipliers are only available when the constraints are enforced by
      * the :cxx:`ConstrainedNewtonSolver` nonlinear solver.
+     * \note in parallel computations, this method must be called by all the
+     * processes
      * \see AbstractConstraint
      */
     [[nodiscard]] virtual bool getConstraintMultipliers(
