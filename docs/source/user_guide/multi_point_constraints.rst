@@ -680,9 +680,10 @@ Limitations
 
 - Distinct constraints must not share degrees of freedom. This is checked
   when a constraint is added to a problem, and by the
-  :cxx:`ConstrainedNewtonSolver` nonlinear solver, which also requires that
-  each block of constraints has enough degrees of freedom which are not
-  shared with the other blocks, i.e. one per row.
+  :cxx:`ConstrainedNewtonSolver` nonlinear solver for the constraints enforced
+  by elimination, which also requires that each block of constraints has enough
+  degrees of freedom which are not shared with the other blocks, i.e. one per
+  row.
 - The constrained degrees of freedom must not be handled by Dirichlet
   boundary conditions.
 - Multi-point constraints are enforced only by the
