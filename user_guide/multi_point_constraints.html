@@ -145,10 +145,11 @@ used to enforce the constraints, see
 active-set method implemented in the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code>
 nonlinear solver, see <cite>Fracture surface</cite> and
 <cite>Rigid body unilateral contact</cite>.</p>
-<p>Multi-point constraints are added to a nonlinear evolution problem with
-the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">addConstraint</span></code> method, which mirrors the
-<code class="code highlight c++ docutils literal highlight-c++"><span class="n">addBoundaryCondition</span></code> method:</p>
-<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addConstraint</span><span class="p">(</span>
+<p>From the user point of view, multi-point constraints are boundary
+conditions, although their internal treatment is totally different: they
+are added to a nonlinear evolution problem with the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">addBoundaryCondition</span></code> method, like the boundary conditions:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">make_unique</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">ImposedNormalDisplacementConstraint</span><span class="o">&gt;</span><span class="p">(</span>
 <span class="w">             </span><span class="n">problem</span><span class="p">.</span><span class="n">getFiniteElementDiscretization</span><span class="p">(),</span>
 <span class="w">             </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">size_type</span><span class="o">&gt;</span><span class="p">{</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">}))</span><span class="w"> </span><span class="o">|</span>
@@ -222,7 +223,7 @@ Each block of constraints is processor-local, since blocks are grouped per
 boundary node, as required by the elimination strategy.</p>
 <p>The following snippet constrains the normal displacement on the boundaries
 whose attributes are <code class="docutils literal notranslate"><span class="pre">1</span></code> and <code class="docutils literal notranslate"><span class="pre">4</span></code>:</p>
-<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addConstraint</span><span class="p">(</span>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">make_unique</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">ImposedNormalDisplacementConstraint</span><span class="o">&gt;</span><span class="p">(</span>
 <span class="w">             </span><span class="n">problem</span><span class="p">.</span><span class="n">getFiniteElementDiscretization</span><span class="p">(),</span>
 <span class="w">             </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">size_type</span><span class="o">&gt;</span><span class="p">{</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">}))</span><span class="w"> </span><span class="o">|</span>
@@ -244,7 +245,7 @@ time step. The constrained quantity reads</p>
 <p>so that the imposed normal displacement is <span class="math notranslate nohighlight">\(g(t)\)</span>. The following
 snippet imposes an evolving normal displacement on the boundary whose
 attribute is <code class="docutils literal notranslate"><span class="pre">3</span></code>:</p>
-<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addConstraint</span><span class="p">(</span>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">make_unique</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">ImposedNormalDisplacementConstraint</span><span class="o">&gt;</span><span class="p">(</span>
 <span class="w">             </span><span class="n">problem</span><span class="p">.</span><span class="n">getFiniteElementDiscretization</span><span class="p">(),</span>
 <span class="w">             </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">size_type</span><span class="o">&gt;</span><span class="p">{</span><span class="mi">3</span><span class="p">},</span>
@@ -266,9 +267,11 @@ error is reported if this is not the case.</p>
 <section id="creation-from-parameters">
 <h3>Creation from parameters<a class="headerlink" href="#creation-from-parameters" title="Link to this heading"></a></h3>
 <p>Multi-point constraints can also be created from a dictionary of parameters
-with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">addConstraint</span></code> overload taking the name of the constraint and
-its parameters. The following snippet is equivalent to the snippet above:</p>
-<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addConstraint</span><span class="p">(</span>
+with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">addBoundaryCondition</span></code> overload taking the name of the
+constraint and its parameters, the method checking whether the name refers
+to a multi-point constraint or to a boundary condition. The following
+snippet is equivalent to the snippet above:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"ImposedNormalDisplacement"</span><span class="p">,</span>
 <span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
 <span class="w">        </span><span class="p">{</span><span class="s">"Boundaries"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">}}})</span><span class="w"> </span><span class="o">|</span>
@@ -331,7 +334,7 @@ processes.</p>
 </div>
 <p>The following snippet imposes a uniform normal displacement on the boundary
 whose attribute is <code class="docutils literal notranslate"><span class="pre">4</span></code>:</p>
-<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addConstraint</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"UniformNormalDisplacement"</span><span class="p">,</span>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"UniformNormalDisplacement"</span><span class="p">,</span>
 <span class="w">                      </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
 <span class="w">                          </span><span class="p">{</span><span class="s">"Boundaries"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mi">4</span><span class="p">}}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
@@ -394,7 +397,7 @@ is synchronized across the processes of the communicator.</p>
 <p>The constraint can be created from parameters, like the other normal
 displacement constraints, in which case the admissible maximal normal
 displacement is zero:</p>
-<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addConstraint</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"FractureSurface"</span><span class="p">,</span>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"FractureSurface"</span><span class="p">,</span>
 <span class="w">                      </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
 <span class="w">                          </span><span class="p">{</span><span class="s">"Boundaries"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mi">4</span><span class="p">}}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
@@ -416,7 +419,7 @@ following snippet:</p>
 <span class="w">       </span><span class="k">const</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">real</span><span class="w"> </span><span class="n">t</span><span class="p">)</span><span class="w"> </span><span class="k">noexcept</span><span class="w"> </span><span class="p">{</span>
 <span class="w">      </span><span class="k">return</span><span class="w"> </span><span class="mf">1e-2</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mf">1e-3</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">t</span><span class="p">;</span>
 <span class="w">    </span><span class="p">});</span>
-<span class="n">problem</span><span class="p">.</span><span class="n">addConstraint</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">move</span><span class="p">(</span><span class="n">fracture_surface</span><span class="p">))</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">or_die</span><span class="p">;</span>
+<span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">move</span><span class="p">(</span><span class="n">fracture_surface</span><span class="p">))</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
 </div>
 <p>The right-hand side of the active rows is refreshed at the beginning of
@@ -576,7 +579,7 @@ modelled by a line whose outward normal, pointing away from the body, is
 <span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">RigidBodyMotion2D</span><span class="p">(</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">makePoint</span><span class="o">&lt;</span><span class="mi">2</span><span class="o">&gt;</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">g0</span><span class="p">),</span>
 <span class="w">                                 </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">makeVector</span><span class="o">&lt;</span><span class="mi">2</span><span class="o">&gt;</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="n">v</span><span class="p">),</span><span class="w"> </span><span class="mf">0.0</span><span class="p">,</span>
 <span class="w">                                 </span><span class="mf">0.0</span><span class="p">)));</span>
-<span class="n">problem</span><span class="p">.</span><span class="n">addConstraint</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">move</span><span class="p">(</span><span class="n">contact</span><span class="p">))</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">or_die</span><span class="p">;</span>
+<span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">move</span><span class="p">(</span><span class="n">contact</span><span class="p">))</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
 </div>
 <p>The same punch is obtained with an implicit surface, with the
@@ -594,13 +597,13 @@ modelled by a line whose outward normal, pointing away from the body, is
 <span class="w">       </span><span class="k">const</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">real</span><span class="p">)</span><span class="w"> </span><span class="k">noexcept</span><span class="w"> </span><span class="p">{</span>
 <span class="w">      </span><span class="k">return</span><span class="w"> </span><span class="mf">-1.0</span><span class="p">;</span>
 <span class="w">    </span><span class="p">});</span>
-<span class="n">problem</span><span class="p">.</span><span class="n">addConstraint</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">move</span><span class="p">(</span><span class="n">contact</span><span class="p">))</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">or_die</span><span class="p">;</span>
+<span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">move</span><span class="p">(</span><span class="n">contact</span><span class="p">))</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
 </div>
 <p>The same punch is obtained by letting the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstraintFactory</span></code> build
 the constraint, the rigid body being described by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Body</span></code> parameter
 as a dictionary with a unique entry:</p>
-<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addConstraint</span><span class="p">(</span>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"RigidBodyUnilateralContact"</span><span class="p">,</span>
 <span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
 <span class="w">        </span><span class="p">{</span><span class="s">"Body"</span><span class="p">,</span>
@@ -624,7 +627,7 @@ as a dictionary with a unique entry:</p>
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">MeshDiscretization</span><span class="o">::</span><span class="n">addRigidBody</span></code> under the name <code class="docutils literal notranslate"><span class="pre">punch</span></code>, the
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Body</span></code> parameter is this name:</p>
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">getFiniteElementDiscretization</span><span class="p">().</span><span class="n">addRigidBody</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"punch"</span><span class="p">,</span><span class="w"> </span><span class="n">body</span><span class="p">);</span>
-<span class="n">problem</span><span class="p">.</span><span class="n">addConstraint</span><span class="p">(</span>
+<span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"RigidBodyUnilateralContact"</span><span class="p">,</span>
 <span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"Body"</span><span class="p">,</span><span class="w"> </span><span class="s">"punch"</span><span class="p">},</span>
 <span class="w">                          </span><span class="p">{</span><span class="s">"Boundaries"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mi">4</span><span class="p">}}})</span><span class="w"> </span><span class="o">|</span>

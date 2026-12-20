@@ -17,6 +17,8 @@
       <script src="../_static/documentation_options.js?v=5929fcd5"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script>window.MathJax = {"tex": {"macros": {"paren": ["{\\left(#1\\right)}", 1], "transpose": ["{\\left.#1\\right.^{T}}", 1], "bts": ["{\\left.#1\\right|_{\\mathrm{bts}}}", 1], "ets": ["{\\left.#1\\right|_{\\mathrm{ets}}}", 1]}}}</script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script src="../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
@@ -53,6 +55,16 @@
 <li class="toctree-l4"><a class="reference internal" href="#twolayercube">TwoLayerCube</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#satoh">Satoh</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#ssna303-example-2d-and-3d">Ssna303 Example (2D and 3D)</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#constrainedslidingtest">ConstrainedSlidingTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#imposednormaldisplacementtest">ImposedNormalDisplacementTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#imposednormaldisplacementevolutiontest">ImposedNormalDisplacementEvolutionTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#imposednormaldisplacement3dtest">ImposedNormalDisplacement3DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#imposednormaldisplacementuniaxialtensile2dtest">ImposedNormalDisplacementUniaxialTensile2DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#imposednormaldisplacementuniaxialtensile3dtest">ImposedNormalDisplacementUniaxialTensile3DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#uniformnormaldisplacementtest">UniformNormalDisplacementTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#uniformnormaldisplacement3dtest">UniformNormalDisplacement3DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#fracturesurfacetest">FractureSurfaceTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#rigidbodyunilateralcontacttest">RigidBodyUnilateralContactTest</a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="rve_elastic_inclusions.html">Representative Volume Element with Elastic inclusions</a></li>
@@ -92,38 +104,98 @@
            <div itemprop="articleBody">
              
   <section id="basic-tests">
-<h1><a class="toc-backref" href="#id6" role="doc-backlink">Basic Tests</a><a class="headerlink" href="#basic-tests" title="Link to this heading"></a></h1>
+<h1><a class="toc-backref" href="#id26" role="doc-backlink">Basic Tests</a><a class="headerlink" href="#basic-tests" title="Link to this heading"></a></h1>
 <nav class="contents" id="contents">
 <p class="topic-title">Contents</p>
 <ul class="simple">
-<li><p><a class="reference internal" href="#basic-tests" id="id6">Basic Tests</a></p>
+<li><p><a class="reference internal" href="#basic-tests" id="id26">Basic Tests</a></p>
 <ul>
-<li><p><a class="reference internal" href="#tensiletest" id="id7">TensileTest</a></p>
+<li><p><a class="reference internal" href="#tensiletest" id="id27">TensileTest</a></p>
 <ul>
-<li><p><a class="reference internal" href="#problem-solved" id="id8">Problem Solved</a></p></li>
-<li><p><a class="reference internal" href="#run-this-simulation" id="id9">Run This Simulation</a></p></li>
-<li><p><a class="reference internal" href="#available-options" id="id10">Available options</a></p></li>
+<li><p><a class="reference internal" href="#problem-solved" id="id28">Problem Solved</a></p></li>
+<li><p><a class="reference internal" href="#run-this-simulation" id="id29">Run This Simulation</a></p></li>
+<li><p><a class="reference internal" href="#available-options" id="id30">Available options</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#twolayercube" id="id11">TwoLayerCube</a></p>
+<li><p><a class="reference internal" href="#twolayercube" id="id31">TwoLayerCube</a></p>
 <ul>
-<li><p><a class="reference internal" href="#id1" id="id12">Problem solved</a></p></li>
-<li><p><a class="reference internal" href="#run-the-simulation" id="id13">Run the simulation</a></p></li>
-<li><p><a class="reference internal" href="#id2" id="id14">Available options</a></p></li>
+<li><p><a class="reference internal" href="#id1" id="id32">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#run-the-simulation" id="id33">Run the simulation</a></p></li>
+<li><p><a class="reference internal" href="#id2" id="id34">Available options</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#satoh" id="id15">Satoh</a></p>
+<li><p><a class="reference internal" href="#satoh" id="id35">Satoh</a></p>
 <ul>
-<li><p><a class="reference internal" href="#id3" id="id16">Problem solved</a></p></li>
-<li><p><a class="reference internal" href="#id4" id="id17">Run the simulation</a></p></li>
+<li><p><a class="reference internal" href="#id3" id="id36">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id4" id="id37">Run the simulation</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#ssna303-example-2d-and-3d" id="id18">Ssna303 Example (2D and 3D)</a></p>
+<li><p><a class="reference internal" href="#ssna303-example-2d-and-3d" id="id38">Ssna303 Example (2D and 3D)</a></p>
 <ul>
-<li><p><a class="reference internal" href="#problem-solved-in-3d" id="id19">Problem solved in 3D</a></p></li>
-<li><p><a class="reference internal" href="#run-the-3d-simulation" id="id20">Run the 3D simulation</a></p></li>
-<li><p><a class="reference internal" href="#id5" id="id21">Available options</a></p></li>
-<li><p><a class="reference internal" href="#tests" id="id22">Tests</a></p></li>
+<li><p><a class="reference internal" href="#problem-solved-in-3d" id="id39">Problem solved in 3D</a></p></li>
+<li><p><a class="reference internal" href="#run-the-3d-simulation" id="id40">Run the 3D simulation</a></p></li>
+<li><p><a class="reference internal" href="#id5" id="id41">Available options</a></p></li>
+<li><p><a class="reference internal" href="#tests" id="id42">Tests</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#constrainedslidingtest" id="id43">ConstrainedSlidingTest</a></p>
+<ul>
+<li><p><a class="reference internal" href="#id6" id="id44">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id7" id="id45">Run the simulation</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#imposednormaldisplacementtest" id="id46">ImposedNormalDisplacementTest</a></p>
+<ul>
+<li><p><a class="reference internal" href="#id8" id="id47">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id9" id="id48">Run the simulation</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#imposednormaldisplacementevolutiontest" id="id49">ImposedNormalDisplacementEvolutionTest</a></p>
+<ul>
+<li><p><a class="reference internal" href="#id10" id="id50">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id11" id="id51">Run the simulation</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#imposednormaldisplacement3dtest" id="id52">ImposedNormalDisplacement3DTest</a></p>
+<ul>
+<li><p><a class="reference internal" href="#id12" id="id53">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id13" id="id54">Run the simulation</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#imposednormaldisplacementuniaxialtensile2dtest" id="id55">ImposedNormalDisplacementUniaxialTensile2DTest</a></p>
+<ul>
+<li><p><a class="reference internal" href="#id14" id="id56">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id15" id="id57">Run the simulation</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#imposednormaldisplacementuniaxialtensile3dtest" id="id58">ImposedNormalDisplacementUniaxialTensile3DTest</a></p>
+<ul>
+<li><p><a class="reference internal" href="#id16" id="id59">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id17" id="id60">Run the simulation</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#uniformnormaldisplacementtest" id="id61">UniformNormalDisplacementTest</a></p>
+<ul>
+<li><p><a class="reference internal" href="#id18" id="id62">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id19" id="id63">Run the simulation</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#uniformnormaldisplacement3dtest" id="id64">UniformNormalDisplacement3DTest</a></p>
+<ul>
+<li><p><a class="reference internal" href="#id20" id="id65">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id21" id="id66">Run the simulation</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#fracturesurfacetest" id="id67">FractureSurfaceTest</a></p>
+<ul>
+<li><p><a class="reference internal" href="#id22" id="id68">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id23" id="id69">Run the simulation</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#rigidbodyunilateralcontacttest" id="id70">RigidBodyUnilateralContactTest</a></p>
+<ul>
+<li><p><a class="reference internal" href="#id24" id="id71">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id25" id="id72">Run the simulation</a></p></li>
 </ul>
 </li>
 </ul>
@@ -131,7 +203,7 @@
 </ul>
 </nav>
 <section id="tensiletest">
-<h2><a class="toc-backref" href="#id7" role="doc-backlink">TensileTest</a><a class="headerlink" href="#tensiletest" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id27" role="doc-backlink">TensileTest</a><a class="headerlink" href="#tensiletest" title="Link to this heading"></a></h2>
 <p>website : <a class="reference external" href="https://github.com/latug0/mfem-mgis-examples/tree/master/ex1">https://github.com/latug0/mfem-mgis-examples/tree/master/ex1</a></p>
 <p>The sources of this example live in mfem-mgis, in
 <code class="docutils literal notranslate"><span class="pre">tests/UniaxialTensileTest.cxx</span></code>. They are installed in
@@ -148,7 +220,7 @@ file <code class="docutils literal notranslate"><span class="pre">IsotropicLinea
 <img alt="Illustration of the end of the TensileTest simulation." src="../_images/ex1End.png" />
 </figure>
 <section id="problem-solved">
-<h3><a class="toc-backref" href="#id8" role="doc-backlink">Problem Solved</a><a class="headerlink" href="#problem-solved" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id28" role="doc-backlink">Problem Solved</a><a class="headerlink" href="#problem-solved" title="Link to this heading"></a></h3>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Plastic behaviour with linear isotropic hardening,
 IsotropicLinearHardeningPlasticity.mfront :
 [ parameters      , material ]
@@ -170,7 +242,7 @@ Element:
 </div>
 </section>
 <section id="run-this-simulation">
-<h3><a class="toc-backref" href="#id9" role="doc-backlink">Run This Simulation</a><a class="headerlink" href="#run-this-simulation" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id29" role="doc-backlink">Run This Simulation</a><a class="headerlink" href="#run-this-simulation" title="Link to this heading"></a></h3>
 <p>Without any option, the example runs as described above. The
 <code class="docutils literal notranslate"><span class="pre">--reference-file</span></code> option compares the results to the reference file:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./uniaxial_tensile_test
@@ -180,7 +252,7 @@ mpirun<span class="w"> </span>-n<span class="w"> </span><span class="m">2</span>
 </div>
 </section>
 <section id="available-options">
-<h3><a class="toc-backref" href="#id10" role="doc-backlink">Available options</a><a class="headerlink" href="#available-options" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id30" role="doc-backlink">Available options</a><a class="headerlink" href="#available-options" title="Link to this heading"></a></h3>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Command line</p></th>
@@ -258,7 +330,7 @@ Paraview</p></td>
 </section>
 </section>
 <section id="twolayercube">
-<h2><a class="toc-backref" href="#id11" role="doc-backlink">TwoLayerCube</a><a class="headerlink" href="#twolayercube" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id31" role="doc-backlink">TwoLayerCube</a><a class="headerlink" href="#twolayercube" title="Link to this heading"></a></h2>
 <p>website: <a class="reference external" href="https://github.com/latug0/mfem-mgis-examples/tree/master/ex3">https://github.com/latug0/mfem-mgis-examples/tree/master/ex3</a></p>
 <p>The sources of this example live in mfem-mgis, in <code class="docutils literal notranslate"><span class="pre">tests/TwoLayerCube.cxx</span></code>.
 They are installed in <code class="docutils literal notranslate"><span class="pre">share/mfem-mgis/examples/ex3</span></code>.</p>
@@ -266,7 +338,7 @@ They are installed in <code class="docutils literal notranslate"><span class="pr
 <p>Periodic unit cube made of two elastic layers. A macroscopic strain is
 imposed. The solution is compared to the analytical one.</p>
 <section id="id1">
-<h3><a class="toc-backref" href="#id12" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id1" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id32" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id1" title="Link to this heading"></a></h3>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>The layers are split at x = 0.5. Material 1 fills x &lt; 0.5. Material 2
 fills x &gt; 0.5.
 
@@ -289,7 +361,7 @@ Element:
 </div>
 </section>
 <section id="run-the-simulation">
-<h3><a class="toc-backref" href="#id13" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#run-the-simulation" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id33" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#run-the-simulation" title="Link to this heading"></a></h3>
 <p>The first command runs the default case Eyy. The second one runs the case
 Exy on 4 processes:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./two_layer_cube
@@ -304,7 +376,7 @@ requires MFEM built with MED support:</p>
 </div>
 </section>
 <section id="id2">
-<h3><a class="toc-backref" href="#id14" role="doc-backlink">Available options</a><a class="headerlink" href="#id2" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id34" role="doc-backlink">Available options</a><a class="headerlink" href="#id2" title="Link to this heading"></a></h3>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Command line</p></th>
@@ -374,7 +446,7 @@ valid for the provided meshes.</p></td>
 </section>
 </section>
 <section id="satoh">
-<h2><a class="toc-backref" href="#id15" role="doc-backlink">Satoh</a><a class="headerlink" href="#satoh" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id35" role="doc-backlink">Satoh</a><a class="headerlink" href="#satoh" title="Link to this heading"></a></h2>
 <p>website: <a class="reference external" href="https://github.com/latug0/mfem-mgis-examples/tree/master/ex5">https://github.com/latug0/mfem-mgis-examples/tree/master/ex5</a></p>
 <p>Description:</p>
 <p>Plate of length 1 in plane strain, clamped on its left and right boundaries.
@@ -383,7 +455,7 @@ A parabolic temperature profile is imposed along the x-axis.</p>
 <img alt="Illustration of the displacement of the plate." src="../_images/SatohTest.png" />
 </figure>
 <section id="id3">
-<h3><a class="toc-backref" href="#id16" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id3" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id36" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id3" title="Link to this heading"></a></h3>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>This test models a 2D plate of length 1 in plane strain clamped on the left
 and right boundaries and subjected to a parabolic temperature profile along
 the x-axis:
@@ -411,7 +483,7 @@ Element:
 </div>
 </section>
 <section id="id4">
-<h3><a class="toc-backref" href="#id17" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id4" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id37" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id4" title="Link to this heading"></a></h3>
 <p>Parameters are hardcoded in this example.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./satoh
 </pre></div>
@@ -424,7 +496,7 @@ Element:
 </section>
 </section>
 <section id="ssna303-example-2d-and-3d">
-<h2><a class="toc-backref" href="#id18" role="doc-backlink">Ssna303 Example (2D and 3D)</a><a class="headerlink" href="#ssna303-example-2d-and-3d" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id38" role="doc-backlink">Ssna303 Example (2D and 3D)</a><a class="headerlink" href="#ssna303-example-2d-and-3d" title="Link to this heading"></a></h2>
 <ul class="simple">
 <li><p>website 2D example: <a class="reference external" href="https://github.com/latug0/mfem-mgis-examples/tree/master/ex2">https://github.com/latug0/mfem-mgis-examples/tree/master/ex2</a></p></li>
 <li><p>website 3D example: <a class="reference external" href="https://github.com/latug0/mfem-mgis-examples/tree/master/ex4">https://github.com/latug0/mfem-mgis-examples/tree/master/ex4</a></p></li>
@@ -440,7 +512,7 @@ describes it. The 3D example ex4 is described below.</p>
 <img alt="Illustration of the end of the 3D ssna303 simulation." src="../_images/ssna303End.png" />
 </figure>
 <section id="problem-solved-in-3d">
-<h3><a class="toc-backref" href="#id19" role="doc-backlink">Problem solved in 3D</a><a class="headerlink" href="#problem-solved-in-3d" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id39" role="doc-backlink">Problem solved in 3D</a><a class="headerlink" href="#problem-solved-in-3d" title="Link to this heading"></a></h3>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>The mesh ssna303_3d.msh is made of hexahedra. Lengths are in meters.
 The mesh is 1.5e-3 thick.
 
@@ -467,7 +539,7 @@ Element:
 </div>
 </section>
 <section id="run-the-3d-simulation">
-<h3><a class="toc-backref" href="#id20" role="doc-backlink">Run the 3D simulation</a><a class="headerlink" href="#run-the-3d-simulation" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id40" role="doc-backlink">Run the 3D simulation</a><a class="headerlink" href="#run-the-3d-simulation" title="Link to this heading"></a></h3>
 <p>Three executables solve this problem with different linear solvers:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">ssna303_3d_mumps</span></code> uses MUMPS in parallel and UMFPack sequentially. It
@@ -484,7 +556,7 @@ mpirun<span class="w"> </span>-n<span class="w"> </span><span class="m">4</span>
 </div>
 </section>
 <section id="id5">
-<h3><a class="toc-backref" href="#id21" role="doc-backlink">Available options</a><a class="headerlink" href="#id5" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id41" role="doc-backlink">Available options</a><a class="headerlink" href="#id5" title="Link to this heading"></a></h3>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Command line</p></th>
@@ -564,7 +636,7 @@ no PETSc otherwise</p></td>
 </table>
 </section>
 <section id="tests">
-<h3><a class="toc-backref" href="#id22" role="doc-backlink">Tests</a><a class="headerlink" href="#tests" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id42" role="doc-backlink">Tests</a><a class="headerlink" href="#tests" title="Link to this heading"></a></h3>
 <p>In the full test mode, <code class="docutils literal notranslate"><span class="pre">ssna303_3d_mumps</span></code> and <code class="docutils literal notranslate"><span class="pre">ssna303_3d_hypre</span></code> compute
 the whole loading in 10 time steps. In the restricted test mode, they only
 compute the first time step, up to 0.1. The resultant force is compared to
@@ -574,6 +646,643 @@ resultant force to <code class="docutils literal notranslate"><span class="pre">
 values without FBar with a larger tolerance.</p>
 <p>The test <code class="docutils literal notranslate"><span class="pre">ssna303_3d_petsc</span></code> always computes one time step up to 0.02. It
 compares the resultant force to <code class="docutils literal notranslate"><span class="pre">ssna303_3d-force-1step.ref</span></code>.</p>
+</section>
+</section>
+<section id="constrainedslidingtest">
+<h2><a class="toc-backref" href="#id43" role="doc-backlink">ConstrainedSlidingTest</a><a class="headerlink" href="#constrainedslidingtest" title="Link to this heading"></a></h2>
+<p>The sources of this example live in mfem-mgis, in
+<code class="docutils literal notranslate"><span class="pre">tests/ConstrainedSlidingTest.cxx</span></code>.</p>
+<p>Description:</p>
+<p>This test reproduces the linear elasticity problem solved by MFEM Example
+28 with multi-point constraints: a trapezoid is pushed into a rigid notch,
+the normal displacement being constrained on the bottom and on the slanted
+left boundaries, while the tangential displacement is free. A uniform
+pressure is imposed on the right boundary. The solution is compared with
+the reference solution obtained by solving the associated constrained
+linear system with a dense LU factorization of the full KKT system, and
+the Lagrange multipliers associated with the constraints are compared with
+the reference values.</p>
+<figure class="align-default">
+<img alt="Scheme of the trapezoid pushed into the rigid notch." src="../_images/ConstrainedSlidingScheme.png" />
+</figure>
+<figure class="align-default">
+<img alt="Deformed mesh of the trapezoid." src="../_images/ConstrainedSlidingResult.png" />
+</figure>
+<section id="id6">
+<h3><a class="toc-backref" href="#id44" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id6" title="Link to this heading"></a></h3>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+[ parameters             , material ]
+[ First Lame Coefficient , 1.0      ];
+[ Shear Modulus          , 1.0      ];
+
+Boundary conditions:
+- uniform pressure 5e-2 on the right boundary (attribute 2), directed
+  towards the notch
+- normal displacement constrained on the bottom (attribute 1) and on
+  the slanted left boundary (attribute 4), tangential displacement
+  free, through the ImposedNormalDisplacement multi-point constraint
+
+The mesh trapezoid.msh is a graded 16x16 grid of quadrilaterals on the
+trapezoid whose vertices are (0, 0), (1, 0), (1, 1) and (0.3, 1).
+
+Solver : ConstrainedNewton, UMFPackSolver
+
+Element:
+- Family H1
+- Order 1
+</pre></div>
+</div>
+</section>
+<section id="id7">
+<h3><a class="toc-backref" href="#id45" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id7" title="Link to this heading"></a></h3>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./ConstrainedSlidingTest<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--mesh<span class="w"> </span>trapezoid.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--reference-file<span class="w"> </span>references/ConstrainedSlidingTest.ref<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--reference-lambda-file<span class="w"> </span>references/ConstrainedSlidingTest-lambda.ref<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--parallel<span class="w"> </span><span class="m">0</span><span class="w"> </span>--linearsolver<span class="w"> </span><span class="m">2</span>
+</pre></div>
+</div>
+<p>The multi-point constraints are enforced by the
+<code class="docutils literal notranslate"><span class="pre">ConstrainedNewtonSolver</span></code> nonlinear solver, selected through the
+<code class="docutils literal notranslate"><span class="pre">NonLinearSolver</span></code> parameter of the problem. The common unit-test
+options are accepted: <code class="docutils literal notranslate"><span class="pre">--mesh</span></code> (mesh file), <code class="docutils literal notranslate"><span class="pre">--library</span></code> (material
+library), <code class="docutils literal notranslate"><span class="pre">--behaviour</span></code> (name of the behaviour), <code class="docutils literal notranslate"><span class="pre">--order</span></code> (finite
+element order), <code class="docutils literal notranslate"><span class="pre">--parallel</span></code> (sequential or parallel run) and
+<code class="docutils literal notranslate"><span class="pre">--linearsolver</span></code> (linear solver: in sequential computations 2 selects
+UMFPackSolver; in parallel computations 2 selects HypreFGMRES and 3
+selects MUMPSSolver, or HyprePCG when MFEM is built without MUMPS). The
+other multi-point constraint tests described below accept the same
+options.</p>
+</section>
+</section>
+<section id="imposednormaldisplacementtest">
+<h2><a class="toc-backref" href="#id46" role="doc-backlink">ImposedNormalDisplacementTest</a><a class="headerlink" href="#imposednormaldisplacementtest" title="Link to this heading"></a></h2>
+<p>The sources of this example live in mfem-mgis, in
+<code class="docutils literal notranslate"><span class="pre">tests/ImposedNormalDisplacementTest.cxx</span></code>.</p>
+<p>Description:</p>
+<p>This test reproduces the problem solved by MFEM Example 28 with a non
+linear resolution: a finite strain Saint Venant Kirchhoff material and an
+incremental loading are used. The material parameters are such that the
+small strain limit coincides with the linear problem solved by MFEM
+Example 28, which allows to check the consistency between the non linear
+solution and the linear reference solution. The results of the full load
+resolution are exported to Paraview.</p>
+<figure class="align-default">
+<img alt="Scheme of the trapezoid pushed into the rigid notch." src="../_images/ConstrainedSlidingScheme.png" />
+</figure>
+<figure class="align-default">
+<img alt="Deformed mesh of the trapezoid." src="../_images/ConstrainedSlidingResult.png" />
+</figure>
+<section id="id8">
+<h3><a class="toc-backref" href="#id47" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id8" title="Link to this heading"></a></h3>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Finite strain Saint Venant Kirchhoff behaviour,
+SaintVenantKirchhoffElasticityV2.mfront :
+[ parameters       , material ]
+[ YoungModulus     , 2.5      ];
+[ PoissonRatio     , 0.25     ];
+
+These parameters are such that the first and the second lame
+coefficients are equal to 1, as in the linear problem.
+
+Boundary conditions and multi-point constraints: as in
+ConstrainedSlidingTest, with an incremental loading.
+
+Solver : ConstrainedNewton, UMFPackSolver
+
+Element:
+- Family H1
+- Order 1
+</pre></div>
+</div>
+</section>
+<section id="id9">
+<h3><a class="toc-backref" href="#id48" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id9" title="Link to this heading"></a></h3>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./ImposedNormalDisplacementTest<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--mesh<span class="w"> </span>trapezoid.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--behaviour<span class="w"> </span>SaintVenantKirchhoffElasticityV2<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--reference-file<span class="w"> </span>references/ConstrainedSlidingTest.ref<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--parallel<span class="w"> </span><span class="m">0</span><span class="w"> </span>--linearsolver<span class="w"> </span><span class="m">2</span>
+</pre></div>
+</div>
+</section>
+</section>
+<section id="imposednormaldisplacementevolutiontest">
+<h2><a class="toc-backref" href="#id49" role="doc-backlink">ImposedNormalDisplacementEvolutionTest</a><a class="headerlink" href="#imposednormaldisplacementevolutiontest" title="Link to this heading"></a></h2>
+<p>The sources of this example live in mfem-mgis, in
+<code class="docutils literal notranslate"><span class="pre">tests/ImposedNormalDisplacementEvolutionTest.cxx</span></code>.</p>
+<p>Description:</p>
+<p>This test checks that an evolving normal displacement imposed through a
+multi-point constraint is correctly enforced. An evolving normal
+displacement is imposed on the top boundary of a unit square, while the
+normal displacement is constrained on the bottom and left boundaries. The
+solution is compared with the analytical solution of the associated linear
+elasticity problem, obtained for lambda = mu = 1:</p>
+<div class="math notranslate nohighlight">
+\[u(x, y) = \left( -\frac{1}{3}\, g(t)\, x, \; g(t)\, y \right)\]</div>
+<p>where <span class="math notranslate nohighlight">\(g(t) = 10^{-2}\, t\)</span> is the imposed normal displacement at the
+end of the time step.</p>
+<figure class="align-default">
+<img alt="Scheme of the unit square with the evolving normal displacement." src="../_images/ImposedNormalDisplacementEvolutionScheme.png" />
+</figure>
+<figure class="align-default">
+<img alt="Deformed mesh of the unit square." src="../_images/ImposedNormalDisplacementEvolutionResult.png" />
+</figure>
+<section id="id10">
+<h3><a class="toc-backref" href="#id50" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id10" title="Link to this heading"></a></h3>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+[ parameters             , material ]
+[ First Lame Coefficient , 1.0      ];
+[ Shear Modulus          , 1.0      ];
+
+Boundary conditions:
+- evolving normal displacement g(t) = 1e-2 t imposed on the top
+  boundary (attribute 3)
+- normal displacement constrained on the bottom (attribute 1) and on
+  the left boundary (attribute 4), tangential displacement free
+
+The mesh rectangle.msh is a 16x16 grid on the unit square.
+
+Solver : ConstrainedNewton, UMFPackSolver
+
+Element:
+- Family H1
+- Order 1
+
+Time: 10 steps from t = 0 to t = 1
+</pre></div>
+</div>
+</section>
+<section id="id11">
+<h3><a class="toc-backref" href="#id51" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id11" title="Link to this heading"></a></h3>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./ImposedNormalDisplacementEvolutionTest<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--mesh<span class="w"> </span>rectangle.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--parallel<span class="w"> </span><span class="m">0</span><span class="w"> </span>--linearsolver<span class="w"> </span><span class="m">2</span>
+</pre></div>
+</div>
+<p>The options are the same as for <code class="docutils literal notranslate"><span class="pre">ConstrainedSlidingTest</span></code>.</p>
+</section>
+</section>
+<section id="imposednormaldisplacement3dtest">
+<h2><a class="toc-backref" href="#id52" role="doc-backlink">ImposedNormalDisplacement3DTest</a><a class="headerlink" href="#imposednormaldisplacement3dtest" title="Link to this heading"></a></h2>
+<p>The sources of this example live in mfem-mgis, in
+<code class="docutils literal notranslate"><span class="pre">tests/ImposedNormalDisplacement3DTest.cxx</span></code>.</p>
+<p>Description:</p>
+<p>This test checks the multi-point constraints in three dimensions. An
+evolving normal displacement is imposed on the top face of a unit cube,
+while the normal displacement is constrained on the bottom face and on the
+interiors of the left and front faces. The solution is compared with the
+analytical solution of the associated linear elasticity problem, obtained
+for lambda = mu = 1:</p>
+<div class="math notranslate nohighlight">
+\[u(x, y, z) = \left( -\frac{1}{4}\, g(t)\, x, \;
+-\frac{1}{4}\, g(t)\, y, \; g(t)\, z \right)\]</div>
+<p>where <span class="math notranslate nohighlight">\(g(t) = 10^{-2}\, t\)</span> is the imposed normal displacement at the
+end of the time step. The constraints on the left and front faces are
+restricted to the interiors of the faces, so that the sets of nodes
+associated with the constrained attributes are pairwise disjoint, as
+required by the elimination strategy.</p>
+<figure class="align-default">
+<img alt="Scheme of the unit cube with the imposed normal displacement." src="../_images/ImposedNormalDisplacement3DScheme.png" />
+</figure>
+<figure class="align-default">
+<img alt="Deformed mesh of the unit cube." src="../_images/ImposedNormalDisplacement3DResult.png" />
+</figure>
+<section id="id12">
+<h3><a class="toc-backref" href="#id53" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id12" title="Link to this heading"></a></h3>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+[ parameters             , material ]
+[ First Lame Coefficient , 1.0      ];
+[ Shear Modulus          , 1.0      ];
+
+Boundary conditions:
+- evolving normal displacement g(t) = 1e-2 t imposed on the top face
+  (attribute 2)
+- normal displacement constrained on the bottom face (attribute 1) and
+  on the interiors of the left (attribute 3) and front (attribute 4)
+  faces, tangential displacement free
+
+The mesh cube3d.msh is a 4x4x4 grid of hexahedra on the unit cube.
+
+Solver : ConstrainedNewton, UMFPackSolver
+
+Element:
+- Family H1
+- Order 1
+
+Time: 10 steps from t = 0 to t = 1
+</pre></div>
+</div>
+</section>
+<section id="id13">
+<h3><a class="toc-backref" href="#id54" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id13" title="Link to this heading"></a></h3>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./ImposedNormalDisplacement3DTest<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--mesh<span class="w"> </span>cube3d.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--parallel<span class="w"> </span><span class="m">0</span><span class="w"> </span>--linearsolver<span class="w"> </span><span class="m">2</span>
+</pre></div>
+</div>
+<p>The options are the same as for <code class="docutils literal notranslate"><span class="pre">ConstrainedSlidingTest</span></code>.</p>
+</section>
+</section>
+<section id="imposednormaldisplacementuniaxialtensile2dtest">
+<h2><a class="toc-backref" href="#id55" role="doc-backlink">ImposedNormalDisplacementUniaxialTensile2DTest</a><a class="headerlink" href="#imposednormaldisplacementuniaxialtensile2dtest" title="Link to this heading"></a></h2>
+<p>The sources of this example live in mfem-mgis, in
+<code class="docutils literal notranslate"><span class="pre">tests/ImposedNormalDisplacementUniaxialTensile2DTest.cxx</span></code>.</p>
+<p>Description:</p>
+<p>This test reproduces a cyclic uniaxial tensile test on a unit square in
+the hypothesis of plane strain, with all the boundary conditions imposed
+through multi-point constraints: the axial displacement is imposed on the
+right boundary, while the normal displacement is constrained on the left
+and bottom boundaries. The solution is compared with the analytical
+solution of the associated linear elasticity problem, obtained for
+lambda = mu = 1:</p>
+<div class="math notranslate nohighlight">
+\[u(x, y) = \left( g(t)\, x, \; -\frac{1}{3}\, g(t)\, y \right)\]</div>
+<p>where <span class="math notranslate nohighlight">\(g(t)\)</span> is the imposed axial displacement at the end of the
+time step; it goes up to 0.9 %, down to -2.1 % and back up to 1.9 %, like
+in UniaxialTensileTest.</p>
+<figure class="align-default">
+<img alt="Scheme of the cyclic uniaxial tensile test." src="../_images/ImposedNormalDisplacementUniaxialTensile2DScheme.png" />
+</figure>
+<figure class="align-default">
+<img alt="Deformed mesh at the end of the cycle." src="../_images/ImposedNormalDisplacementUniaxialTensile2DResult.png" />
+</figure>
+<section id="id14">
+<h3><a class="toc-backref" href="#id56" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id14" title="Link to this heading"></a></h3>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+[ parameters             , material ]
+[ First Lame Coefficient , 1.0      ];
+[ Shear Modulus          , 1.0      ];
+
+Boundary conditions:
+- cyclic axial displacement imposed on the right boundary (attribute 3)
+- normal displacement constrained on the left boundary (attribute 1)
+  and on the bottom boundary (attribute 2), tangential displacement
+  free
+
+The mesh uniaxial2d.msh is a 16x16 grid on the unit square; it excludes
+the last segment of the bottom boundary, so that the blocks of
+constraints belonging to different constraints do not share degrees of
+freedom.
+
+Solver : ConstrainedNewton, UMFPackSolver
+
+Element:
+- Family H1
+- Order 1
+
+Time: 100 steps from t = 0 to t = 1
+</pre></div>
+</div>
+</section>
+<section id="id15">
+<h3><a class="toc-backref" href="#id57" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id15" title="Link to this heading"></a></h3>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./ImposedNormalDisplacementUniaxialTensile2DTest<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--mesh<span class="w"> </span>uniaxial2d.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--parallel<span class="w"> </span><span class="m">0</span><span class="w"> </span>--linearsolver<span class="w"> </span><span class="m">2</span>
+</pre></div>
+</div>
+<p>The options are the same as for <code class="docutils literal notranslate"><span class="pre">ConstrainedSlidingTest</span></code>.</p>
+</section>
+</section>
+<section id="imposednormaldisplacementuniaxialtensile3dtest">
+<h2><a class="toc-backref" href="#id58" role="doc-backlink">ImposedNormalDisplacementUniaxialTensile3DTest</a><a class="headerlink" href="#imposednormaldisplacementuniaxialtensile3dtest" title="Link to this heading"></a></h2>
+<p>The sources of this example live in mfem-mgis, in
+<code class="docutils literal notranslate"><span class="pre">tests/ImposedNormalDisplacementUniaxialTensile3DTest.cxx</span></code>.</p>
+<p>Description:</p>
+<p>This test reproduces a cyclic uniaxial tensile test on a unit cube, with
+all the boundary conditions imposed through multi-point constraints: the
+axial displacement is imposed on the right face, while the normal
+displacement is constrained on the left, front and bottom faces. The
+solution is compared with the analytical solution of the associated linear
+elasticity problem, obtained for lambda = mu = 1:</p>
+<div class="math notranslate nohighlight">
+\[u(x, y, z) = \left( g(t)\, x, \; -\frac{1}{4}\, g(t)\, y, \;
+-\frac{1}{4}\, g(t)\, z \right)\]</div>
+<p>where <span class="math notranslate nohighlight">\(g(t)\)</span> is the imposed axial displacement at the end of the
+time step.</p>
+<figure class="align-default">
+<img alt="Scheme of the cyclic uniaxial tensile test on the unit cube." src="../_images/ImposedNormalDisplacementUniaxialTensile3DScheme.png" />
+</figure>
+<figure class="align-default">
+<img alt="Deformed mesh at the end of the cycle." src="../_images/ImposedNormalDisplacementUniaxialTensile3DResult.png" />
+</figure>
+<section id="id16">
+<h3><a class="toc-backref" href="#id59" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id16" title="Link to this heading"></a></h3>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+[ parameters             , material ]
+[ First Lame Coefficient , 1.0      ];
+[ Shear Modulus          , 1.0      ];
+
+Boundary conditions:
+- cyclic axial displacement imposed on the right face (attribute 4)
+- normal displacement constrained on the left face (attribute 1) and
+  on the partial bottom (attribute 2) and front (attribute 3) faces,
+  tangential displacement free
+
+The mesh uniaxial3d.msh is a 4x4x4 grid of hexahedra on the unit cube;
+the bottom and front attributes are partial, so that the blocks of
+constraints belonging to different constraints do not share degrees of
+freedom.
+
+Solver : ConstrainedNewton, UMFPackSolver
+
+Element:
+- Family H1
+- Order 1
+
+Time: 100 steps from t = 0 to t = 1
+</pre></div>
+</div>
+</section>
+<section id="id17">
+<h3><a class="toc-backref" href="#id60" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id17" title="Link to this heading"></a></h3>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./ImposedNormalDisplacementUniaxialTensile3DTest<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--mesh<span class="w"> </span>uniaxial3d.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--parallel<span class="w"> </span><span class="m">0</span><span class="w"> </span>--linearsolver<span class="w"> </span><span class="m">2</span>
+</pre></div>
+</div>
+<p>The options are the same as for <code class="docutils literal notranslate"><span class="pre">ConstrainedSlidingTest</span></code>.</p>
+</section>
+</section>
+<section id="uniformnormaldisplacementtest">
+<h2><a class="toc-backref" href="#id61" role="doc-backlink">UniformNormalDisplacementTest</a><a class="headerlink" href="#uniformnormaldisplacementtest" title="Link to this heading"></a></h2>
+<p>The sources of this example live in mfem-mgis, in
+<code class="docutils literal notranslate"><span class="pre">tests/UniformNormalDisplacementTest.cxx</span></code>.</p>
+<p>Description:</p>
+<p>This test checks the uniform normal displacement constraint, which states
+that all the normal displacements on the constrained boundaries are equal,
+the common value being unknown and resulting from the solution of the
+problem. The normal displacement is uniform on the top boundary of a unit
+square submitted to a uniform pressure, while the normal displacement is
+constrained on the bottom and left boundaries and the right boundary is
+free. The solution is compared with the analytical solution of the
+associated linear elasticity problem, obtained for lambda = mu = 1:</p>
+<div class="math notranslate nohighlight">
+\[u(x, y) = \left( \frac{p(t)\, x}{8}, \; -\frac{3\, p(t)\, y}{8} \right)\]</div>
+<p>where <span class="math notranslate nohighlight">\(p(t) = 0.1\, t\)</span> is the imposed pressure at the end of the
+time step. The pressure is compressive, hence the top boundary moves
+downward and the common normal displacement is
+<span class="math notranslate nohighlight">\(c(t) = -3\, p(t) / 8\)</span>, which is also recovered with the
+<code class="docutils literal notranslate"><span class="pre">getUniformNormalDisplacement</span></code> method of the constraint.</p>
+<figure class="align-default">
+<img alt="Scheme of the pressurised unit square with the uniform normal displacement." src="../_images/UniformNormalDisplacementScheme.png" />
+</figure>
+<figure class="align-default">
+<img alt="Deformed mesh of the unit square." src="../_images/UniformNormalDisplacementResult.png" />
+</figure>
+<section id="id18">
+<h3><a class="toc-backref" href="#id62" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id18" title="Link to this heading"></a></h3>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+[ parameters             , material ]
+[ First Lame Coefficient , 1.0      ];
+[ Shear Modulus          , 1.0      ];
+
+Boundary conditions:
+- uniform pressure p(t) = 0.1 t on the top boundary (attribute 4)
+- uniform normal displacement on the top boundary (attribute 4), through
+  the UniformNormalDisplacement multi-point constraint
+- normal displacement constrained on the bottom (attribute 1) and on
+  the left boundary (attribute 2), tangential displacement free
+
+The mesh uniform2d.msh is a 16x16 grid on the unit square; the left
+attribute is partial, so that the blocks of constraints belonging to
+different constraints do not share degrees of freedom.
+
+Solver : ConstrainedNewton, UMFPackSolver
+
+Element:
+- Family H1
+- Order 1
+
+Time: 10 steps from t = 0 to t = 1
+</pre></div>
+</div>
+</section>
+<section id="id19">
+<h3><a class="toc-backref" href="#id63" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id19" title="Link to this heading"></a></h3>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./UniformNormalDisplacementTest<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--mesh<span class="w"> </span>uniform2d.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--parallel<span class="w"> </span><span class="m">0</span><span class="w"> </span>--linearsolver<span class="w"> </span><span class="m">2</span>
+</pre></div>
+</div>
+<p>The options are the same as for <code class="docutils literal notranslate"><span class="pre">ConstrainedSlidingTest</span></code>.</p>
+</section>
+</section>
+<section id="uniformnormaldisplacement3dtest">
+<h2><a class="toc-backref" href="#id64" role="doc-backlink">UniformNormalDisplacement3DTest</a><a class="headerlink" href="#uniformnormaldisplacement3dtest" title="Link to this heading"></a></h2>
+<p>The sources of this example live in mfem-mgis, in
+<code class="docutils literal notranslate"><span class="pre">tests/UniformNormalDisplacement3DTest.cxx</span></code>.</p>
+<p>Description:</p>
+<p>This test checks the uniform normal displacement constraint in three
+dimensions. The normal displacement is uniform on the top face of a unit
+cube submitted to a uniform pressure, the common value being unknown and
+resulting from the solution of the problem: the normal displacement is
+constrained on the bottom, front and left faces and the right and back
+faces are free. The solution is compared with the analytical solution of
+the associated linear elasticity problem, obtained for lambda = mu = 1:</p>
+<div class="math notranslate nohighlight">
+\[u(x, y, z) = \left( \frac{p(t)\, x}{10}, \; \frac{p(t)\, y}{10}, \;
+-\frac{2\, p(t)\, z}{5} \right)\]</div>
+<p>where <span class="math notranslate nohighlight">\(p(t) = 0.1\, t\)</span> is the imposed pressure at the end of the
+time step. The pressure is compressive, hence the top face moves downward
+and the common normal displacement is
+<span class="math notranslate nohighlight">\(c(t) = -2\, p(t) / 5\)</span>, which is also recovered with the
+<code class="docutils literal notranslate"><span class="pre">getUniformNormalDisplacement</span></code> method of the constraint.</p>
+<figure class="align-default">
+<img alt="Scheme of the pressurised unit cube with the uniform normal displacement." src="../_images/UniformNormalDisplacement3DScheme.png" />
+</figure>
+<figure class="align-default">
+<img alt="Deformed mesh of the unit cube." src="../_images/UniformNormalDisplacement3DResult.png" />
+</figure>
+<section id="id20">
+<h3><a class="toc-backref" href="#id65" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id20" title="Link to this heading"></a></h3>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+[ parameters             , material ]
+[ First Lame Coefficient , 1.0      ];
+[ Shear Modulus          , 1.0      ];
+
+Boundary conditions:
+- uniform pressure p(t) = 0.1 t on the top face (attribute 4)
+- uniform normal displacement on the top face (attribute 4), through
+  the UniformNormalDisplacement multi-point constraint
+- normal displacement constrained on the bottom (attribute 1), on the
+  partial front (attribute 2) and on the partial left (attribute 3)
+  faces, tangential displacement free; the right and back faces are
+  free
+
+The mesh uniform3d.msh is a 4x4x4 grid of hexahedra on the unit cube;
+the front and left attributes are partial, so that the blocks of
+constraints belonging to different constraints do not share degrees of
+freedom.
+
+Solver : ConstrainedNewton, UMFPackSolver
+
+Element:
+- Family H1
+- Order 1
+
+Time: 10 steps from t = 0 to t = 1
+</pre></div>
+</div>
+</section>
+<section id="id21">
+<h3><a class="toc-backref" href="#id66" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id21" title="Link to this heading"></a></h3>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./UniformNormalDisplacement3DTest<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--mesh<span class="w"> </span>uniform3d.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--parallel<span class="w"> </span><span class="m">0</span><span class="w"> </span>--linearsolver<span class="w"> </span><span class="m">2</span>
+</pre></div>
+</div>
+<p>The options are the same as for <code class="docutils literal notranslate"><span class="pre">ConstrainedSlidingTest</span></code>.</p>
+</section>
+</section>
+<section id="fracturesurfacetest">
+<h2><a class="toc-backref" href="#id67" role="doc-backlink">FractureSurfaceTest</a><a class="headerlink" href="#fracturesurfacetest" title="Link to this heading"></a></h2>
+<p>The sources of this example live in mfem-mgis, in
+<code class="docutils literal notranslate"><span class="pre">tests/FractureSurfaceTest.cxx</span></code>.</p>
+<p>Description:</p>
+<p>This test checks the fracture surface constraint, i.e. the unilateral
+constraint which prescribes that the normal displacement on the right
+boundary of a unit square in the hypothesis of plane strain must not
+exceed an admissible maximal normal displacement. The constraint is
+handled by an active-set method implemented in the
+<code class="docutils literal notranslate"><span class="pre">ConstrainedNewtonSolver</span></code> nonlinear solver: the rows of the active set
+are exposed to the solver as equalities and the Lagrange multipliers
+associated with the active rows are the contact pressures. Four load cases
+are checked, with lambda = mu = 1:</p>
+<ul class="simple">
+<li><p>a compressive pressure is imposed on the right boundary, which is pushed
+inward: the gap is negative everywhere, hence the constraint is
+inactive and the solution is
+<span class="math notranslate nohighlight">\(u(x, y) = (-3\, p\, x / 8, \; p\, y / 8)\)</span>;</p></li>
+<li><p>a compressive pressure is imposed on the top boundary: the Poisson
+effect pushes the right boundary outward, hence the constraint becomes
+active and the solution is
+<span class="math notranslate nohighlight">\(u(x, y) = (0, \; -p\, y / 3)\)</span>;</p></li>
+<li><p>a constant admissible gap: the constraint is inactive as long as the
+Poisson effect remains below the gap and active otherwise;</p></li>
+<li><p>a gap growing linearly with time: the right-hand side of the active rows
+is refreshed at the beginning of each time step.</p></li>
+</ul>
+<p>In all cases the solution is compared with the analytical solutions of the
+associated linear elasticity problems to machine precision, and the
+contact pressures are positive.</p>
+<figure class="align-default">
+<img alt="Scheme of the fracture surface on the right boundary." src="../_images/FractureSurfaceScheme.png" />
+</figure>
+<figure class="align-default">
+<img alt="Deformed mesh and contact pressures of the active case." src="../_images/FractureSurfaceResult.png" />
+</figure>
+<section id="id22">
+<h3><a class="toc-backref" href="#id68" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id22" title="Link to this heading"></a></h3>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+[ parameters             , material ]
+[ First Lame Coefficient , 1.0      ];
+[ Shear Modulus          , 1.0      ];
+
+Boundary conditions:
+- uniform pressure p(t) = 0.1 t on the top (attribute 4) or on the
+  right (attribute 3) boundary, depending on the load case
+- fracture surface on the right boundary (attribute 3), through the
+  FractureSurface multi-point constraint: n . u &lt;= gap, the admissible
+  maximal normal displacement being zero or set with the addGap method
+- normal displacement constrained on the left (attribute 1) and on the
+  bottom (attribute 2) boundaries, tangential displacement free
+
+The mesh fracture2d.msh is a 16x16 grid on the unit square, derived
+from uniaxial2d.msh with a complete bottom boundary attribute.
+
+Solver : ConstrainedNewton, UMFPackSolver
+
+Element:
+- Family H1
+- Order 1
+
+Time: 10 steps from t = 0 to t = 1
+</pre></div>
+</div>
+</section>
+<section id="id23">
+<h3><a class="toc-backref" href="#id69" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id23" title="Link to this heading"></a></h3>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./FractureSurfaceTest<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--mesh<span class="w"> </span>fracture2d.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--parallel<span class="w"> </span><span class="m">0</span><span class="w"> </span>--linearsolver<span class="w"> </span><span class="m">2</span>
+</pre></div>
+</div>
+<p>The options are the same as for <code class="docutils literal notranslate"><span class="pre">ConstrainedSlidingTest</span></code>.</p>
+</section>
+</section>
+<section id="rigidbodyunilateralcontacttest">
+<h2><a class="toc-backref" href="#id70" role="doc-backlink">RigidBodyUnilateralContactTest</a><a class="headerlink" href="#rigidbodyunilateralcontacttest" title="Link to this heading"></a></h2>
+<p>The sources of this example live in mfem-mgis, in
+<code class="docutils literal notranslate"><span class="pre">tests/RigidBodyUnilateralContactTest.cxx</span></code>.</p>
+<p>Description:</p>
+<p>This test checks the unilateral contact of the top boundary of a unit
+square in the hypothesis of plane strain on a flat rigid punch described
+by the implicit surface <span class="math notranslate nohighlight">\(f(x, y, t) = 1 + g_0 - v\, t - y\)</span>,
+descending with the constant speed <span class="math notranslate nohighlight">\(v\)</span>. The normal displacement is
+constrained on the left and bottom boundaries. Before the contact the
+constraint is inactive and the solution vanishes; once the punch has
+reached the top boundary the contact is active, the normal displacement on
+the top boundary is equal to the gap and the solution is</p>
+<div class="math notranslate nohighlight">
+\[u(x, y) = \left( -\frac{(h(t) - 1)\, x}{3}, \; (h(t) - 1)\, y \right)\]</div>
+<p>where <span class="math notranslate nohighlight">\(h(t) = 1 + g_0 - v\, t\)</span> is the height of the punch. The
+recovered Lagrange multipliers are the positive contact pressures
+<span class="math notranslate nohighlight">\(p_c = 8\, (v\, t - g_0) / 3\)</span>. The contact normal is frozen at its
+initial evaluation, which corresponds to a small sliding linearization;
+for this rigid body translating without rotating the frozen normal is
+exact.</p>
+<figure class="align-default">
+<img alt="Scheme of the descending rigid punch." src="../_images/RigidBodyUnilateralContactScheme.png" />
+</figure>
+<figure class="align-default">
+<img alt="Compressed block in contact with the punch." src="../_images/RigidBodyUnilateralContactResult.png" />
+</figure>
+<section id="id24">
+<h3><a class="toc-backref" href="#id71" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id24" title="Link to this heading"></a></h3>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+[ parameters             , material ]
+[ First Lame Coefficient , 1.0      ];
+[ Shear Modulus          , 1.0      ];
+
+Boundary conditions:
+- unilateral contact on the top boundary (attribute 4), through the
+  RigidBodyUnilateralContact multi-point constraint: the rigid body
+  outer surface reads f(x, y, t) = 1 + g0 - v t - y = 0, with
+  g0 = 0.01 and v = 0.03; the surface and its derivatives are defined
+  with the defineRigidBodyOuterSurface method
+- normal displacement constrained on the left (attribute 1) and on the
+  bottom (attribute 2) boundaries, tangential displacement free
+
+The mesh fracture2d.msh is a 16x16 grid on the unit square.
+
+Solver : ConstrainedNewton, UMFPackSolver
+
+Element:
+- Family H1
+- Order 1
+
+Time: 10 steps from t = 0 to t = 1
+</pre></div>
+</div>
+</section>
+<section id="id25">
+<h3><a class="toc-backref" href="#id72" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id25" title="Link to this heading"></a></h3>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./RigidBodyUnilateralContactTest<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--mesh<span class="w"> </span>fracture2d.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--parallel<span class="w"> </span><span class="m">0</span><span class="w"> </span>--linearsolver<span class="w"> </span><span class="m">2</span>
+</pre></div>
+</div>
+<p>The options are the same as for <code class="docutils literal notranslate"><span class="pre">ConstrainedSlidingTest</span></code>.</p>
 </section>
 </section>
 </section>

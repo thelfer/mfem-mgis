@@ -141,10 +141,15 @@ reproduces the sliding boundary conditions demonstrated by MFEM
 Example 28. The constraints are enforced by the new
 <code class="docutils literal notranslate"><span class="pre">ConstrainedNewtonSolver</span></code> nonlinear solver, which relies on an
 elimination strategy and works in sequential and parallel computations.
-Constraints can also be created from a dictionary of parameters with the
-new <code class="docutils literal notranslate"><span class="pre">addConstraint</span></code> overload taking the name of the constraint and its
-parameters, which builds the constraint with the new <code class="docutils literal notranslate"><span class="pre">ConstraintFactory</span></code>
-class.</p></li>
+From the user point of view, multi-point constraints are boundary
+conditions, although their internal treatment is totally different: they
+are added with the <code class="docutils literal notranslate"><span class="pre">addBoundaryCondition</span></code> method, like the boundary
+conditions. They
+can also be created from a dictionary of parameters with the
+<code class="docutils literal notranslate"><span class="pre">addBoundaryCondition</span></code> overload taking the name of the constraint and
+its parameters, which checks whether the name refers to a multi-point
+constraint or to a boundary condition, and builds the constraint with the
+new <code class="docutils literal notranslate"><span class="pre">ConstraintFactory</span></code> class.</p></li>
 <li><p>The first unilateral constraints have been introduced:
 <code class="docutils literal notranslate"><span class="pre">FractureSurfaceConstraint</span></code>, the counterpart of
 <code class="docutils literal notranslate"><span class="pre">ImposedNormalDisplacementConstraint</span></code>, which prescribes that the
@@ -181,14 +186,15 @@ same name as a boundary.</p></li>
 A multi-point constraint reads <span class="math notranslate nohighlight">\(\mathbb{C}\,\mathbb{u} =
 \mathbb{d}\)</span>, where <span class="math notranslate nohighlight">\(\mathbb{C}\)</span> is a sparse matrix whose columns
 are numbered in the true degrees of freedom of the finite element space
-of the problem. Constraints are added to a nonlinear evolution problem
-with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">addConstraint</span></code> method, which mirrors the
-<code class="code highlight c++ docutils literal highlight-c++"><span class="n">addBoundaryCondition</span></code> method.</p>
+of the problem. From the user point of view, multi-point constraints are
+boundary conditions, although their internal treatment is totally
+different: they are added to a nonlinear evolution problem with the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">addBoundaryCondition</span></code> method, like the boundary conditions.</p>
 <p>The first supported constraint is <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code>, which
 constrains the normal component of the displacement on a set of
 boundaries, while leaving the tangential component free. It reproduces
 the sliding boundary conditions demonstrated by MFEM Example 28:</p>
-<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addConstraint</span><span class="p">(</span>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">make_unique</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">ImposedNormalDisplacementConstraint</span><span class="o">&gt;</span><span class="p">(</span>
 <span class="w">             </span><span class="n">problem</span><span class="p">.</span><span class="n">getFiniteElementDiscretization</span><span class="p">(),</span>
 <span class="w">             </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">size_type</span><span class="o">&gt;</span><span class="p">{</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">}))</span><span class="w"> </span><span class="o">|</span>
@@ -217,10 +223,11 @@ on the time, through the <code class="code highlight c++ docutils literal highli
 the constraints, which represent the forces required to enforce them, can
 be recovered with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getConstraintMultipliers</span></code> method of the
 problem. Constraints can also be created from a dictionary of parameters
-with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">addConstraint</span></code> overload taking the name of the constraint and
-its parameters, which builds the constraint with the
-<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstraintFactory</span></code> class:</p>
-<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addConstraint</span><span class="p">(</span>
+with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">addBoundaryCondition</span></code> overload taking the name of the
+constraint and its parameters, the method checking whether the name refers
+to a multi-point constraint or to a boundary condition; the constraint is
+then built with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstraintFactory</span></code> class:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"ImposedNormalDisplacement"</span><span class="p">,</span>
 <span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
 <span class="w">        </span><span class="p">{</span><span class="s">"Boundaries"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">}}})</span><span class="w"> </span><span class="o">|</span>
