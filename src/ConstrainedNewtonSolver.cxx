@@ -465,6 +465,23 @@ namespace mfem_mgis {
         this->lifted_multiplier_matrix.reset(
             mfem::Mult(this->multiplier_constraint_matrix,
                        *this->lifting_map));
+        // the coupled system is singular if a constraint only acts on the
+        // degrees of freedom slaved by the constraints enforced by elimination
+        for (int row = 0; row != R; ++row) {
+          auto n = real{};
+          for (int j = 0; j != this->lifted_multiplier_matrix->RowSize(row);
+               ++j) {
+            n = std::max(
+                n, std::abs(
+                       this->lifted_multiplier_matrix->GetRowEntries(row)[j]));
+          }
+          if (n < 1.0e-10 * this->multiplier_row_norms[row]) {
+            return error(
+                "ConstrainedNewtonSolver::buildConstraintData: a constraint "
+                "enforced by Lagrange multipliers is not independent of the "
+                "constraints enforced by elimination");
+          }
+        }
       }
       //
       // checking that `C T = 0` for the constraints enforced by elimination
