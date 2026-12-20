@@ -44,6 +44,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - the `addBoundaryCondition` method of `AbstractNonLinearEvolutionProblem`
   gains an overload taking a multi-point constraint and an overload taking
   the name and the parameters of a multi-point constraint (see Issue 526)
+- an error is reported as soon as a degree of freedom involved in a
+  multi-point constraint is also handled by an essential boundary condition,
+  except for the unilateral constraints, for which the error is only reported
+  if the node comes into contact (see Issue 532)
 
 ## [1.1.0] - 2026-12-XX
 

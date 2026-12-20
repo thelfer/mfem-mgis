@@ -82,7 +82,8 @@ Lagrange multipliers, in a single Newton solve.
    `Rigid body unilateral contact`. The degrees of freedom involved in a
    constraint must not be handled by Dirichlet boundary conditions or by
    another multi-point constraint. An error is reported when this is not
-   the case.
+   the case. A unilateral constraint may however share nodes with a Dirichlet
+   boundary condition, as long as these nodes do not come into contact.
 
 The :cxx:`ImposedNormalDisplacementConstraint` class
 ----------------------------------------------------

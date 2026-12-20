@@ -108,6 +108,10 @@ Multi-point constraints
   square. The solutions are compared with the analytical solutions. In parallel
   computations, it checks that the constraints enforced by Lagrange
   multipliers are rejected.
+- `BoundaryConditionDisjointnessTest`: this test checks that a degree of
+  freedom involved in a multi-point constraint cannot be handled by another
+  multi-point constraint or by an essential boundary condition. It also checks
+  the accepted cases, e.g. a contact boundary adjacent to a clamped boundary.
 - `LagrangeMultipliersStrategyTest`: this test checks the constraints enforced
   by Lagrange multipliers with an iterative linear solver, and with a loose
   tolerance for a disc which slides slightly on a unit square at each time

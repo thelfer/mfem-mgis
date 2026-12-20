@@ -1280,8 +1280,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   endif(MFEM_USE_MPI)
 
   # BoundaryConditionDisjointnessTest executable: checks the guard ensuring
-  # that a degree of freedom is handled by at most one essential boundary
-  # condition or by one multi-point constraint
+  # that a degree of freedom involved in a multi-point constraint is not handled
+  # by another multi-point constraint or by an essential boundary condition
   add_test_executable(BoundaryConditionDisjointnessTest)
   set(BoundaryConditionDisjointnessTestParameters
       "--mesh"

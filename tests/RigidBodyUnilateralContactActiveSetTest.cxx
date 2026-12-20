@@ -233,9 +233,7 @@ namespace mfem_mgis::unit_tests {
              },
          .number_of_contacts = {3, 7, 3}});
     // a plane in contact with a corner, which belongs to two boundaries. The
-    // clamped boundary shares a corner node with a contacted boundary: the
-    // candidate row of this node is not checked against the essential
-    // boundary conditions, since its degrees of freedom are all fixed
+    // clamped boundary shares a corner node with a contacted boundary
     checkContact<parallel>(
         ctx, parameters,
         {.moduli = 1,

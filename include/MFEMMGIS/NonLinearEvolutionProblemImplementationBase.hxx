@@ -230,7 +230,9 @@ namespace mfem_mgis {
      * point of view, although their internal treatment is totally different
      * \note the degrees of freedom involved in a multi-point constraint must
      * not be handled by another multi-point constraint or by an essential
-     * boundary condition, else an error is registered
+     * boundary condition, else an error is registered. For a unilateral
+     * constraint, the essential boundary conditions are only checked by the
+     * non linear solver, for the active rows
      */
     [[nodiscard]] bool addBoundaryCondition(
         Context& ctx, std::unique_ptr<AbstractConstraint> c) noexcept override;
@@ -309,12 +311,16 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] dofs: degrees of freedom handled by the essential boundary
      * condition or by the multi-point constraint being added
-     * \param[in] check_essential_boundary_conditions: check the essential
-     * boundary conditions. This shall be false when an essential boundary
-     * condition is added, since two essential boundary conditions may share
-     * degrees of freedom, e.g. at the corner of two adjacent boundaries
+     * \param[in] new_constraint: multi-point constraint being added. This
+     * shall be null when an essential boundary condition is added: two
+     * essential boundary conditions may share degrees of freedom, e.g. at the
+     * corner of two adjacent boundaries
      * \return true on success
      *
+     * \note the essential boundary conditions and the unilateral constraints
+     * are not checked against each other, so that a contact boundary may share
+     * nodes with a clamped boundary. If such a node comes into contact, the
+     * conflict is reported by `ConstrainedNewtonSolver`
      * \note the elimination strategy used by `ConstrainedNewtonSolver`
      * requires that the blocks of constraints do not share degrees of
      * freedom, and a degree of freedom handled by an essential boundary
@@ -325,7 +331,7 @@ namespace mfem_mgis {
     [[nodiscard]] bool checkDofsAreNotShared(
         Context& ctx,
         const std::vector<size_type>& dofs,
-        const bool check_essential_boundary_conditions) const noexcept;
+        const AbstractConstraint* const new_constraint) const noexcept;
     /*!
      * \brief set the time increment
      * \param[in] dt: time increment

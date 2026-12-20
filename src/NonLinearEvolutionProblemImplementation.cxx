@@ -389,7 +389,7 @@ namespace mfem_mgis {
     // They may be handled by another essential boundary condition, e.g. at the
     // corner of two adjacent boundaries
     if (!this->checkDofsAreNotShared(ctx, bc->getHandledDegreesOfFreedom(),
-                                     false)) {
+                                     nullptr)) {
       return false;
     }
     this->dirichlet_boundary_conditions.push_back(std::move(bc));
@@ -658,7 +658,7 @@ namespace mfem_mgis {
     // They may be handled by another essential boundary condition, e.g. at the
     // corner of two adjacent boundaries
     if (!this->checkDofsAreNotShared(ctx, bc->getHandledDegreesOfFreedom(),
-                                     false)) {
+                                     nullptr)) {
       return false;
     }
     this->dirichlet_boundary_conditions.push_back(std::move(bc));

@@ -56,10 +56,10 @@ Highlights
   condition (see Issue 532). This is checked when a boundary condition or a
   constraint is added to the problem. The check being done degree of
   freedom by degree of freedom, two multi-point constraints on adjacent
-  boundaries sharing a corner node are accepted. The candidate rows of a
-  unilateral constraint whose degrees of freedom are all handled by
-  essential boundary conditions are not checked, so that a contact boundary
-  may share a corner node with a clamped boundary.
+  boundaries sharing a corner node are accepted. A unilateral constraint may
+  share nodes with an essential boundary condition, e.g. when a contact
+  boundary is adjacent to a clamped boundary: an error is only reported if such
+  a node comes into contact.
 - The multi-point constraints can now also be enforced by Lagrange
   multipliers (see Issues 528 and 530). The unique
   ``ConstrainedNewtonSolver`` nonlinear solver enforces the constraints

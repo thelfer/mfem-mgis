@@ -333,30 +333,17 @@ namespace mfem_mgis {
   /*!
    * \return the degrees of freedom involved in a multi-point constraint. For
    * unilateral constraints, the candidate rows are considered, since the
-   * exposed rows may grow up to the full candidate set, except the candidate
-   * rows whose degrees of freedom are all fixed: such a row can only become
-   * active if its gap is negative, which the non linear solver reports. This
-   * allows a contact boundary to share a node with a clamped boundary.
+   * exposed rows may grow up to the full candidate set
    * \param[in] c: constraint
-   * \param[in] fixed_dofs: degrees of freedom handled by essential boundary
-   * conditions
    */
   static std::set<size_type> getInvolvedDegreesOfFreedom(
-      const AbstractConstraint& c, const std::set<size_type>& fixed_dofs) {
+      const AbstractConstraint& c) {
     auto dofs = std::set<size_type>{};
     const auto* const candidates = c.getCandidateConstraintMatrix();
     const auto& B =
         candidates != nullptr ? *candidates : c.getConstraintMatrix();
     for (int r = 0; r != B.Height(); ++r) {
-      const auto* const columns = B.GetRowColumns(r);
-      const auto* const columns_end = columns + B.RowSize(r);
-      if ((candidates != nullptr) &&
-          std::all_of(columns, columns_end, [&fixed_dofs](const int col) {
-            return fixed_dofs.contains(col);
-          })) {
-        continue;
-      }
-      dofs.insert(columns, columns_end);
+      dofs.insert(B.GetRowColumns(r), B.GetRowColumns(r) + B.RowSize(r));
     }
     return dofs;
   }  // end of getInvolvedDegreesOfFreedom
@@ -374,13 +361,11 @@ namespace mfem_mgis {
     }
     // the degrees of freedom must not be handled by another multi-point
     // constraint or by an essential boundary condition, see
-    // checkDofsAreNotShared and getInvolvedDegreesOfFreedom
-    const auto essential_dofs = this->getEssentialDegreesOfFreedom();
-    const auto involved_dofs = getInvolvedDegreesOfFreedom(
-        *c, {essential_dofs.begin(), essential_dofs.end()});
+    // checkDofsAreNotShared
+    const auto involved_dofs = getInvolvedDegreesOfFreedom(*c);
     const auto new_dofs =
         std::vector<size_type>{involved_dofs.begin(), involved_dofs.end()};
-    if (!this->checkDofsAreNotShared(ctx, new_dofs, true)) {
+    if (!this->checkDofsAreNotShared(ctx, new_dofs, c.get())) {
       return false;
     }
     this->constraints.push_back(std::move(c));
@@ -390,28 +375,19 @@ namespace mfem_mgis {
   bool NonLinearEvolutionProblemImplementationBase::checkDofsAreNotShared(
       Context& ctx,
       const std::vector<size_type>& dofs,
-      const bool check_essential_boundary_conditions) const noexcept {
+      const AbstractConstraint* const new_constraint) const noexcept {
     // the elimination strategy used by ConstrainedNewtonSolver requires that
     // the blocks of constraints do not share degrees of freedom, and a degree
     // of freedom handled by an essential boundary condition cannot be slaved
     // by a multi-point constraint. In parallel computations, the result of the
     // check must be the same on all the processes, else the computation would
-    // be desynchronized. For unilateral constraints, see
-    // getInvolvedDegreesOfFreedom
+    // be desynchronized
     const auto& fed = this->getFiniteElementDiscretization();
     const std::set<size_type> new_dofs{dofs.begin(), dofs.end()};
-    const auto essential_dofs = this->getEssentialDegreesOfFreedom();
-    auto fixed_dofs =
-        std::set<size_type>{essential_dofs.begin(), essential_dofs.end()};
-    if (!check_essential_boundary_conditions) {
-      // the degrees of freedom are the ones of a new essential boundary
-      // condition
-      fixed_dofs.insert(new_dofs.begin(), new_dofs.end());
-    }
     auto shared_dof = std::optional<size_type>{};
     // essential boundary conditions
-    if (check_essential_boundary_conditions) {
-      for (const auto d : essential_dofs) {
+    if ((new_constraint != nullptr) && (!new_constraint->isUnilateral())) {
+      for (const auto d : this->getEssentialDegreesOfFreedom()) {
         if (new_dofs.contains(d)) {
           shared_dof = d;
           break;
@@ -420,7 +396,10 @@ namespace mfem_mgis {
     }
     // multi-point constraints
     for (const auto& c : this->constraints) {
-      for (const auto col : getInvolvedDegreesOfFreedom(*c, fixed_dofs)) {
+      if ((new_constraint == nullptr) && (c->isUnilateral())) {
+        continue;
+      }
+      for (const auto col : getInvolvedDegreesOfFreedom(*c)) {
         if (new_dofs.contains(col)) {
           shared_dof = col;
           break;

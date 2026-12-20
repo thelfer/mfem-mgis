@@ -1,7 +1,8 @@
 /*!
  * \file   tests/BoundaryConditionDisjointnessTest.cxx
- * \brief  Test of the guard ensuring that a degree of freedom is handled by
- * at most one essential boundary condition or by one multi-point constraint.
+ * \brief  Test of the guard ensuring that a degree of freedom involved in a
+ * multi-point constraint is not handled by another multi-point constraint or
+ * by an essential boundary condition.
  *
  * A degree of freedom handled by an essential boundary condition cannot be
  * slaved by a multi-point constraint, the elimination strategy used by the
@@ -13,26 +14,29 @@
  *   already handled by an essential boundary condition or by another
  *   multi-point constraint;
  * - an essential boundary condition is rejected when it handles degrees of
- *   freedom already handled by another essential boundary condition or by a
- *   multi-point constraint;
+ *   freedom already handled by a multi-point constraint.
  *
- * the check being done degree of freedom by degree of freedom, two essential
- * boundary conditions prescribing different components of the same boundary
- * are accepted, as well as two multi-point constraints on adjacent boundaries
- * sharing a corner node, these constraints handling different degrees of
- * freedom at this node.
+ * Two essential boundary conditions may share degrees of freedom. The check
+ * being done degree of freedom by degree of freedom, two multi-point
+ * constraints on adjacent boundaries sharing a corner node are accepted, these
+ * constraints handling different degrees of freedom at this node. A unilateral
+ * constraint may share nodes with an essential boundary condition.
  * \author Thomas Helfer
  * \date   11/12/2026
  */
 
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
+#include <optional>
+#include <vector>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "UnitTestingUtilities.hxx"
 
@@ -56,14 +60,12 @@ namespace {
     mgis::behaviour::setMaterialProperty(ctx, m1.s0, "FirstLameCoefficient",
                                          1.0) |
         or_die;
-    mgis::behaviour::setMaterialProperty(ctx, m1.s0, "ShearModulus",
-                                         1.0) |
+    mgis::behaviour::setMaterialProperty(ctx, m1.s0, "ShearModulus", 1.0) |
         or_die;
     mgis::behaviour::setMaterialProperty(ctx, m1.s1, "FirstLameCoefficient",
                                          1.0) |
         or_die;
-    mgis::behaviour::setMaterialProperty(ctx, m1.s1, "ShearModulus",
-                                         1.0) |
+    mgis::behaviour::setMaterialProperty(ctx, m1.s1, "ShearModulus", 1.0) |
         or_die;
     mgis::behaviour::setExternalStateVariable(ctx, m1.s0, "Temperature",
                                               293.15) |
@@ -87,20 +89,19 @@ namespace {
     auto or_die = ctx.getFatalFailureHandler();
     constexpr const auto dim = mfem_mgis::size_type{2};
     return mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
-        ctx,
-        mfem_mgis::Parameters{
-            {"MeshFileName", parameters.mesh_file},
-            {"FiniteElementFamily", "H1"},
-            {"FiniteElementOrder", parameters.order},
-            {"UnknownsSize", dim},
-            {"NumberOfUniformRefinements", 0},  // faster for testing
-            {"Hypothesis", "PlaneStrain"},
-            {"NonLinearSolver",
-             mfem_mgis::Parameters{
-                 {parameters.nonlinear_solver,
-                  mfem_mgis::Parameters{}}}},
-            {"Parallel", bool(parameters.parallel)}}) |
-        or_die;
+               ctx,
+               mfem_mgis::Parameters{
+                   {"MeshFileName", parameters.mesh_file},
+                   {"FiniteElementFamily", "H1"},
+                   {"FiniteElementOrder", parameters.order},
+                   {"UnknownsSize", dim},
+                   {"NumberOfUniformRefinements", 0},  // faster for testing
+                   {"Hypothesis", "PlaneStrain"},
+                   {"NonLinearSolver",
+                    mfem_mgis::Parameters{{parameters.nonlinear_solver,
+                                           mfem_mgis::Parameters{}}}},
+                   {"Parallel", bool(parameters.parallel)}}) |
+           or_die;
   }  // end of buildProblem
 
   /*!
@@ -113,15 +114,15 @@ namespace {
    * \param[in] c: component of the unknowns
    * \return true on success
    */
-  bool addEssentialBoundaryCondition(mgis::Context& ctx,
-                                     mfem_mgis::NonLinearEvolutionProblem&
-                                         problem,
-                                     const mfem_mgis::size_type bid,
-                                     const mfem_mgis::size_type c) {
+  bool addEssentialBoundaryCondition(
+      mgis::Context& ctx,
+      mfem_mgis::NonLinearEvolutionProblem& problem,
+      const mfem_mgis::size_type bid,
+      const mfem_mgis::size_type c) {
     return problem.addBoundaryCondition(
-        ctx, mfem_mgis::make_unique<
-                 mfem_mgis::UniformDirichletBoundaryCondition>(
-                 ctx, problem.getFiniteElementDiscretization(), bid, c));
+        ctx,
+        mfem_mgis::make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
+            ctx, problem.getFiniteElementDiscretization(), bid, c));
   }  // end of addEssentialBoundaryCondition
 
 }  // end of anonymous namespace
@@ -252,10 +253,8 @@ int main(int argc, char** argv) {
     }
   }
   // a unilateral constraint on the bottom boundary (attribute 1) shares a
-  // corner node with the clamped right boundary (attribute 2): the candidate
-  // row of this node only involves degrees of freedom handled by essential
-  // boundary conditions, hence it is not checked, whatever the order in which
-  // the conditions are added
+  // corner node with the clamped right boundary (attribute 2), whatever the
+  // order in which the conditions are added
   for (const auto constraint_first : {true, false}) {
     auto problem = buildProblem(ctx, parameters) | or_die;
     addMaterial(ctx, problem, parameters) | or_die;
@@ -276,6 +275,60 @@ int main(int argc, char** argv) {
              "boundary should be accepted\n"
           << ctx.getErrorMessage() << "\n";
       success = false;
+    }
+  }
+  // a disc in contact with the bottom boundary, far from the right boundary
+  // which is clamped or whose normal displacement is null. The normal of the
+  // disc involves both components at the corner node
+  for (const auto number_of_components : {1, 2}) {
+    for (const auto constraint_first : {true, false}) {
+      auto problem = buildProblem(ctx, parameters) | or_die;
+      addMaterial(ctx, problem, parameters) | or_die;
+      auto add_contact = [&ctx, &problem] {
+        // the disc is at a distance -1e-2 of the point (0.3, 0)
+        constexpr auto yc = mfem_mgis::real{-0.99};
+        auto contact = std::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
+            problem.getFiniteElementDiscretization(),
+            std::vector<mfem_mgis::size_type>{1});
+        contact->defineRigidBodyOuterSurface(
+            [](const auto x, const auto y, const auto) noexcept {
+              return std::hypot(x - 0.3, y - yc) - 1;
+            },
+            [](const auto x, const auto y, const auto) noexcept {
+              return (x - 0.3) / std::hypot(x - 0.3, y - yc);
+            },
+            [](const auto x, const auto y, const auto) noexcept {
+              return (y - yc) / std::hypot(x - 0.3, y - yc);
+            });
+        return problem.addBoundaryCondition(ctx, std::move(contact));
+      };
+      auto add_essential_boundary_conditions = [&] {
+        auto r = addEssentialBoundaryCondition(ctx, problem, 3, 0) &&
+                 addEssentialBoundaryCondition(ctx, problem, 3, 1);
+        for (mfem_mgis::size_type c = 0; c != number_of_components; ++c) {
+          r = r && addEssentialBoundaryCondition(ctx, problem, 2, c);
+        }
+        return r;
+      };
+      auto ok = constraint_first
+                    ? add_contact() && add_essential_boundary_conditions()
+                    : add_essential_boundary_conditions() && add_contact();
+      if (ok) {
+        mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx,
+                                               problem, parameters);
+        problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                          {"RelativeTolerance", 1e-10},
+                                          {"AbsoluteTolerance", 1e-14},
+                                          {"MaximumNumberOfIterations", 10}}) |
+            or_die;
+        ok = static_cast<bool>(problem.solve(ctx, 0.0, 1.0));
+      }
+      if (!ok) {
+        mfem_mgis::getErrorStream()
+            << "a contact far from a clamped boundary should be accepted\n"
+            << ctx.getErrorMessage() << "\n";
+        success = false;
+      }
     }
   }
   if (!success) {
