@@ -54,7 +54,7 @@ namespace mfem_mgis::unit_tests {
 #else  /* MFEM_USE_MPI */
     return std::make_shared<Mesh<false>>(m);
 #endif /* MFEM_USE_MPI */
-  }  // end of buildMesh
+  }    // end of buildMesh
 
   //! \brief pressures applied on the top and on the right side at a time step
   struct Loading {
@@ -185,7 +185,7 @@ namespace mfem_mgis::unit_tests {
   static void checkPartialContact(Context& ctx,
                                   const TestParameters& parameters) {
     auto or_die = ctx.getFatalFailureHandler();
-    const auto gap = [](const real, const real y, const real) -> real {
+    const auto gap = [](const real, const real y, const real) noexcept -> real {
       return 2e-3 * y;
     };
     auto p = buildProblem<parallel>(ctx, parameters,

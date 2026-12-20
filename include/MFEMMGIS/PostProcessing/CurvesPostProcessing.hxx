@@ -19,7 +19,6 @@ namespace mfem_mgis {
   // forward declaration
   struct Parameters;
   struct AbstractCurve;
-  struct Context;
 
   /*!
    * \brief post-processing meant to export values extracted using

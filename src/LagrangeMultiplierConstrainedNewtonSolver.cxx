@@ -407,12 +407,15 @@ namespace mfem_mgis {
       }
       // updating the active sets of the unilateral constraints
       auto changed = false;
+      auto failed = false;
       for (const auto& c : constraints) {
         if (c->isUnilateral()) {
-          changed |= c->updateActiveSet(ctx, x);
+          const auto updated = c->updateActiveSet(ctx, x);
+          failed |= !updated.has_value();
+          changed |= updated.value_or(false);
         }
       }
-      if (!changed) {
+      if (!(changed || failed)) {
         is_active_set_stable = true;
         this->last_multipliers = this->multipliers;
         break;
@@ -420,8 +423,11 @@ namespace mfem_mgis {
       if (outer_iteration + 1 == max_active_set_iterations) {
         break;
       }
+      // the constraint data are rebuilt even if an update failed, so that a
+      // retry of the resolution starts from data consistent with the last
+      // active sets
       built = this->buildConstraintData();
-      if (!built) {
+      if ((!built) || failed) {
         this->converged = false;
         this->final_iter = 0;
         this->final_norm = std::numeric_limits<real>::max();

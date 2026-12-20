@@ -18,8 +18,8 @@
  * u(x, y) = ( -(h - 1) x / 3, (h - 1) y )             (active)
  * ```
  *
- * The Lagrange multipliers associated with the contact rows are the contact
- * pressures and must be positive. In parallel computations, the dof
+ * The Lagrange multipliers associated with the contact rows are the nodal
+ * contact forces and must be positive. In parallel computations, the dof
  * numbering differs from the sequential one, hence the per-node comparison
  * is skipped and the test only checks that the resolution converges and that
  * the multipliers associated with the contact are positive.
@@ -202,8 +202,8 @@ int main(int argc, char** argv) {
       }
       // recovering the Lagrange multipliers associated with the multi-point
       // constraints. The contact constraint has been added last, hence its
-      // multipliers are the last entries of the vector. They are the contact
-      // pressures and must be positive
+      // multipliers are the last entries of the vector. They are the nodal
+      // contact forces and must be positive
       mfem::Vector lambda;
       if (!problem.getConstraintMultipliers(ctx, lambda)) {
         mfem_mgis::getErrorStream()
@@ -235,18 +235,18 @@ int main(int argc, char** argv) {
           lam_min = std::min(lam_min, lambda(k));
           lam_max = std::max(lam_max, lambda(k));
         }
-        mfem_mgis::getOutputStream()
-            << ", contact pressures: [" << lam_min << ", " << lam_max << "]\n";
+        mfem_mgis::getOutputStream() << ", nodal contact forces: [" << lam_min
+                                     << ", " << lam_max << "]\n";
         if (lam_min < -1e-10 * modulus) {
           mfem_mgis::getErrorStream()
-              << "the contact pressure must be non negative (lambda = "
+              << "the nodal contact force must be non negative (lambda = "
               << lam_min << ")\n";
           success = false;
         }
         if (lam_max <= 1e-8 * modulus) {
           mfem_mgis::getErrorStream()
-              << "the contact pressure must be positive (lambda = " << lam_max
-              << ")\n";
+              << "the nodal contact force must be positive (lambda = "
+              << lam_max << ")\n";
           success = false;
         }
       }
