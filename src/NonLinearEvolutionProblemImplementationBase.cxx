@@ -493,7 +493,12 @@ namespace mfem_mgis {
           this->linear_solver != nullptr &&
           getNumberOfIterationsAtConvergence(*(this->linear_solver))
               .has_value();
-      if (!this->constraints.empty() && main_linear_solver_is_iterative &&
+      const auto is_elimination_used =
+          std::any_of(this->constraints.begin(), this->constraints.end(),
+                      [](const auto& c) noexcept {
+                        return c->getStrategy() == Strategy::Elimination;
+                      });
+      if (is_elimination_used && main_linear_solver_is_iterative &&
           this->elimination_linear_solver == nullptr) {
         std::ignore = ctx.registerErrorMessage(
             "setup: the linear solver used for the elimination of the "

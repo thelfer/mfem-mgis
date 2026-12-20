@@ -459,8 +459,10 @@ the behaviour), ``--order`` (finite element order), ``--parallel``
 (sequential or parallel run) and ``--linearsolver`` (linear solver: in
 sequential computations 2 selects UMFPackSolver; in parallel computations
 2 selects HypreFGMRES and 3 selects MUMPSSolver, or HyprePCG when MFEM is
-built without MUMPS). The other multi-point constraint tests described
-below accept the same options.
+built without MUMPS). In sequential computations, the
+``--constraint-strategy`` option selects the strategy used to enforce the
+constraints: ``Elimination`` (default) or ``LagrangeMultipliers``. The other
+multi-point constraint tests described below accept the same options.
 
 ImposedNormalDisplacementTest
 -----------------------------
@@ -1136,7 +1138,7 @@ cases are checked, with lambda = mu = 1:
   effect pushes the right boundary outward, hence the fracture surface
   constraint becomes active: the solution is compared with the
   analytical solution of the associated equality constrained problem and
-  the recovered Lagrange multipliers are the positive contact pressures.
+  the recovered Lagrange multipliers are positive.
 
 The figures show the first load case: the scheme of the mixed strategies
 and the deformed mesh at the end of the ramp.

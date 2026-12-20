@@ -315,8 +315,15 @@ estimate, until it stabilises:
   released. Traction forces smaller than the tolerances on the residual are
   ignored.
 
+The maximum number of active-set iterations is set with the
+``MaximumActiveSetIterations`` parameter of :cxx:`ConstrainedNewtonSolver`.
+This parameter is optional, defaults to 100 and must be a strictly positive
+integer, see :ref:`mfem_mgis_nonlinear_algorithms`.
+
 The Lagrange multipliers associated with the active rows, recovered with the
-:cxx:`getConstraintMultipliers` method, are the contact pressures.
+:cxx:`getConstraintMultipliers` method, are the nodal contact forces divided
+by the scale factors: if :math:`\lambda_i` is the multiplier of the row of the
+node :math:`i`, the contact force on this node is :math:`h_i\,\lambda_i`.
 
 .. warning::
 
@@ -484,7 +491,7 @@ contact condition reads
 
 : the node may move away from the rigid body freely, but it cannot
 penetrate it. If a node belongs to several of the selected boundaries,
-:math:`\vec{n}_i` is the mean normal and the node has a single contact
+:math:`\vec{n}_{b,i}` is the mean normal and the node has a single contact
 condition. The constraint is handled by the same active-set method as
 the :cxx:`FractureSurfaceConstraint`: the rows of the active set are
 exposed to the solver as equalities
@@ -681,14 +688,15 @@ Limitations
   :cxx:`ConstrainedNewtonSolver` nonlinear solver, which is selected through
   the ``NonLinearSolver`` parameter of the problem. An error is reported
   when constraints are registered while another nonlinear solver is used.
-- When the linear solver of the problem is iterative, the linear solver used
-  for the reduced system must be set with the
-  :cxx:`setEliminationLinearSolver` method of the problem, which takes the
-  same arguments as :cxx:`setLinearSolver`. An error is reported otherwise.
+- When the linear solver of the problem is iterative and at least one
+  constraint is enforced by elimination, the linear solver used for the reduced
+  system must be set with the :cxx:`setEliminationLinearSolver` method of the
+  problem, which takes the same arguments as :cxx:`setLinearSolver`. An error
+  is reported otherwise.
 - Multi-point constraints are not supported when |MFEM|'s PETSc interface
   is used, since :cxx:`mfem::PetscNonlinearSolver` bypasses the nonlinear
   solvers of the library.
-- The constraints are enforced by elimination only. The other constraint
-  enforcement strategies provided by |MFEM|, in particular the Schur
-  complement and the penalty methods, are not supported for the moment, see
-  Issue 543.
+- The constraints are enforced by elimination or, in sequential computations,
+  by Lagrange multipliers. The other constraint enforcement strategies provided
+  by |MFEM|, in particular the Schur complement and the penalty methods, are
+  not supported for the moment, see Issue 543.
