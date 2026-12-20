@@ -182,7 +182,16 @@ namespace mfem_mgis {
     static bool first = true;
     if (first) {
       mgis::setDefaultLogStream(mfem_mgis::getOutputStream());
-      MPI_Init(&argc, &argv);
+      // MPI may already be initialized, e.g. by another component of an
+      // embedded application: calling MPI_Init twice is an error, so the
+      // initialization is skipped in that case
+      int mpi_initialized = 0;
+      MPI_Initialized(&mpi_initialized);
+      if (mpi_initialized == 0) {
+        MPI_Init(&argc, &argv);
+      }
+      // mfem::Hypre::Init is idempotent: it does nothing if hypre has
+      // already been initialized
       mfem::Hypre::Init();
       if (getMPIRankForDefaultCommunicator() != 0) {
         mfem::out.Disable();
