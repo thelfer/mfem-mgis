@@ -31,8 +31,8 @@
  *   u(x, y) = ( 0, -p(t) y / 3 )
  *   ```
  *
- *   The Lagrange multipliers associated with the fracture surface are the
- *   contact pressures and must be positive.
+ *   The Lagrange multipliers associated with the fracture surface must be
+ *   positive.
  *
  * The test also checks that a constraint can be added, and that the strategy
  * of a constraint can be changed, between two time steps.

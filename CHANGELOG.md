@@ -30,6 +30,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   in 3D, or any implicit surface), which may carry a rigid-body motion.
   They are built by the `RigidBodyFactory` or by hand and can be registered
   in the mesh discretization with `MeshDiscretization::addRigidBody`
+- the multi-point constraints can be enforced by Lagrange multipliers, in
+  sequential computations only. The strategy of each constraint is selected
+  with its `Strategy` parameter or with the `setStrategy` method:
+  `Elimination` (the default) or `LagrangeMultipliers` (see Issues 528
+  and 530)
+- the `MaximumActiveSetIterations` parameter of `ConstrainedNewtonSolver`,
+  which sets the maximum number of active-set iterations performed for the
+  unilateral constraints
 
 ### Changed
 

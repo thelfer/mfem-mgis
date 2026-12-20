@@ -562,8 +562,9 @@ by the constraints before running the Newton iterations.
    is reasonable when the main linear solver is direct, but an iterative
    solver relies on a preconditioner built for the whole system, which may
    not be suited to the reduced system. An error is therefore reported when
-   the main linear solver is iterative and no elimination linear solver is
-   provided, see :ref:`mfem_mgis_multi_point_constraints`.
+   the main linear solver is iterative, at least one constraint is enforced by
+   elimination and no elimination linear solver is provided, see
+   :ref:`mfem_mgis_multi_point_constraints`.
 
 In parallel computations, the same strategy is applied using the
 processor-local projection operator :math:`\mathbb{P}` associated with
@@ -636,8 +637,9 @@ where :math:`\mathbb{C}` and :math:`\mathbb{d}` gather the rows of all
 the constraints, whatever their strategy.
 
 The unilateral constraints are handled by the same active-set method for
-both strategies and the multipliers on the active rows are the contact
-pressures.
+both strategies and the multipliers on the active rows are the nodal contact
+forces divided by the scale factors of the rows, see
+:ref:`mfem_mgis_multi_point_constraints`.
 
 .. warning::
 

@@ -10,7 +10,6 @@
 #include <limits>
 #include <map>
 #include <set>
-#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -569,7 +568,8 @@ namespace mfem_mgis {
       }
       this->projector->MultTranspose(b, a);
       for (int i = 0; i != N; ++i) {
-        if ((a[i] != 0.) && (!coupled.insert(i).second)) {
+        if ((tfel::math::ieee754::fpclassify(a[i]) != FP_ZERO) &&
+            (!coupled.insert(i).second)) {
           success = false;
         }
       }
@@ -578,7 +578,7 @@ namespace mfem_mgis {
       auto values = std::vector<real>{};
       if (rank == root) {
         for (int i = 0; i != N; ++i) {
-          if (a[i] != 0.) {
+          if (tfel::math::ieee754::fpclassify(a[i]) != FP_ZERO) {
             dofs.push_back(offset + i);
             values.push_back(a[i]);
           }
@@ -602,7 +602,7 @@ namespace mfem_mgis {
         }
         auto& expression = slaved[s];
         for (int i = 0; i != N; ++i) {
-          if ((i != s) && (a[i] != 0.)) {
+          if ((i != s) && (tfel::math::ieee754::fpclassify(a[i]) != FP_ZERO)) {
             expression[offset + i] -= a[i] / a[s];
           }
         }
@@ -772,11 +772,10 @@ namespace mfem_mgis {
     auto& ctx = this->ctx_ptr != nullptr
                     ? *(this->ctx_ptr)
                     : *(fallback_ctx = std::make_unique<Context>());
-    // guarding against a premature convergence: the residual of the
-    // constraints enforced by Lagrange multipliers must be small enough. It is
-    // converted to a force, so that it can be compared to the tolerances of the
-    // solver
-    auto check_multiplier_residual = [&](Context&) noexcept -> bool {
+    // the residual of the constraints enforced by Lagrange multipliers must be
+    // small enough. It is converted to a force, so that it can be compared to
+    // the tolerances of the solver
+    auto are_multiplier_constraints_satisfied = [&]() noexcept -> bool {
       if (this->multiplier_constraint_matrix.Height() == 0) {
         return true;
       }
@@ -795,16 +794,43 @@ namespace mfem_mgis {
             std::abs(this->work_multiplier_rows[row] - d) / n;
         const auto round_off = eps * (u_max + std::abs(d) / n);
         if (k * violation > std::max(tolerance, k * round_off)) {
-          auto msg = std::ostringstream{};
-          msg << "ConstrainedNewtonSolver::Mult: the residual of the "
-                 "constraints enforced by Lagrange multipliers did not "
-                 "converge (violation = "
-              << violation << ")";
-          std::ignore = ctx.registerErrorMessage(msg.str());
           return false;
         }
       }
       return true;
+    };
+    // the convergence criteria only check the augmented residual. The solution
+    // is corrected again as long as the constraints enforced by Lagrange
+    // multipliers are not satisfied, e.g. because of an iterative linear
+    // solver. If `x` is accepted at once after a change of the constraint data,
+    // it must also be corrected, as `project` does for the constraints enforced
+    // by elimination, else the gap of a contact would never settle
+    auto solve = [&](const bool has_constraint_data_changed) -> bool {
+      NewtonSolver::Mult(b, x);
+      auto correct = has_constraint_data_changed && (this->final_iter == 0) &&
+                     (this->multiplier_constraint_matrix.Height() != 0);
+      for (auto i = size_type{};
+           this->converged &&
+           (correct || !are_multiplier_constraints_satisfied());
+           ++i) {
+        auto r = mfem::Vector(this->Height());
+        auto c = mfem::Vector(this->Height());
+        this->computeResidual(r, x);
+        if ((i == this->max_iter) || !this->computeNewtonCorrection(c, r, x)) {
+          std::ignore = ctx.registerErrorMessage(
+              "ConstrainedNewtonSolver::Mult: the residual of the constraints "
+              "enforced by Lagrange multipliers did not converge");
+          this->converged = false;
+          this->final_iter = 0;
+          this->final_norm = std::numeric_limits<real>::max();
+          break;
+        }
+        x -= c;
+        NewtonSolver::Mult(b, x);
+        correct = false;
+      }
+      this->last_solution = x;
+      return this->converged;
     };
     const auto& constraints = this->problem_ptr->getConstraints();
     // unilateral constraints are handled by an active-set method: the non
@@ -820,14 +846,7 @@ namespace mfem_mgis {
       // the last time step
       this->computeParticularSolution();
       this->project(x);
-      NewtonSolver::Mult(b, x);
-      this->last_solution = x;
-      if (this->converged && !check_multiplier_residual(ctx)) {
-        this->converged = false;
-        this->final_iter = 0;
-        this->final_norm = std::numeric_limits<real>::max();
-      }
-      if (this->converged) {
+      if (solve(false)) {
         this->last_multipliers = this->multipliers;
       }
       return;
@@ -867,16 +886,8 @@ namespace mfem_mgis {
           this->global_residual_reference_norm = norm;
         }
       }
-      NewtonSolver::Mult(b, x);
-      this->last_solution = x;
-      if (!this->converged) {
+      if (!solve(outer_iteration != 0)) {
         // the non linear solve failed; the failure is propagated
-        return;
-      }
-      if (!check_multiplier_residual(ctx)) {
-        this->converged = false;
-        this->final_iter = 0;
-        this->final_norm = std::numeric_limits<real>::max();
         return;
       }
       // updating the active sets of the unilateral constraints. The traction
@@ -917,10 +928,10 @@ namespace mfem_mgis {
         this->last_multipliers = this->multipliers;
         break;
       }
-      // the constraint data are rebuilt even on the last iteration, so that a
-      // retry of the resolution starts from data consistent with the last
-      // active sets
-      if (!this->updateConstraintData()) {
+      // the constraint data are rebuilt even on the last iteration or if an
+      // update failed, so that a retry of the resolution starts from data
+      // consistent with the last active sets
+      if ((!this->updateConstraintData()) || failed) {
         this->converged = false;
         this->final_iter = 0;
         this->final_norm = std::numeric_limits<real>::max();
