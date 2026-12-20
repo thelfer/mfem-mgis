@@ -25,6 +25,7 @@ struct ParametersValidatorTest final : public tfel::tests::TestCase {
     this->test4();
     this->test5();
     this->test6();
+    this->test7();
     return this->result;
   }  // end of execute
 
@@ -202,6 +203,39 @@ struct ParametersValidatorTest final : public tfel::tests::TestCase {
     TFEL_TESTS_CHECK(!validator.validate(ctx, d1));
     TFEL_TESTS_CHECK_EQUAL(ctx.getRawErrorMessage(),
                            "required parameter 'a' is missing");
+  }
+  void test7() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto validator = ParametersValidator{}
+                         .add<std::string>("a")
+                         .add<std::string>("b")
+                         .add<std::string>("c")
+                         .addRequirements("a", {"b", "c"});
+    // a is not required, so this is ok
+    auto d1 = Parameters{};
+    TFEL_TESTS_CHECK(validator.validate(ctx, d1));
+    // b and c can be present without a
+    auto d2 = Parameters{{"b", "test"}, {"c", "test"}};
+    TFEL_TESTS_CHECK(validator.validate(ctx, d2));
+    // a is present, but b and c are not
+    auto d3 = Parameters{{"a", "test"}};
+    TFEL_TESTS_CHECK(!validator.validate(ctx, d3));
+    TFEL_TESTS_CHECK_EQUAL(ctx.getRawErrorMessage(),
+                           "parameter 'a' requires parameter 'b'");
+    // a and b are present, but c is not
+    auto d4 = Parameters{{"a", "test"}, {"b", "test"}};
+    TFEL_TESTS_CHECK(!validator.validate(ctx, d4));
+    TFEL_TESTS_CHECK_EQUAL(ctx.getRawErrorMessage(),
+                           "parameter 'a' requires parameter 'c'");
+    // a, b and c are present
+    auto d5 = Parameters{{"a", "test"}, {"b", "test"}, {"c", "test"}};
+    TFEL_TESTS_CHECK(validator.validate(ctx, d5));
+    // the required keys are automatically declared
+    auto validator2 = ParametersValidator{}.addRequirements("a", {"b"});
+    auto obd = validator2.getDescription(ctx, "b");
+    TFEL_TESTS_ASSERT(isValid(obd));
+    TFEL_TESTS_CHECK_EQUAL(obd.value(), "");
   }
 };
 

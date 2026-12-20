@@ -51,6 +51,13 @@ Highlights
   active-set method implemented in the ``ConstrainedNewtonSolver``
   nonlinear solver and the Lagrange multipliers associated with the
   active rows give the nodal contact forces.
+- The mesh can now be built by a mesh generator rather than being read
+  from a file (see Issue 208). The generator is declared with the
+  ``MeshGenerator`` parameter of ``MeshDiscretization``, a factory
+  argument which is incompatible with the ``MeshFileName`` parameter. The
+  first supported generator, ``CartesianMesh``, exposes the Cartesian mesh
+  construction helpers of MFEM, such as ``mfem::MakeCartesian3D``, in one,
+  two and three space dimensions.
 
 Known incompatibilities
 =======================
@@ -216,9 +223,51 @@ spherical indenter descends onto an elastic block and the total contact force
 and the vertical displacement of the contacted nodes are compared with the
 analytical relations of the Hertz theory, with a 5% relative tolerance.
 
+Mesh generation
+---------------
+
+The mesh can be built by a mesh generator rather than being read from a
+file (see Issue 208). The generator is declared with the
+``MeshGenerator`` parameter of :cxx:`MeshDiscretization`, which is a
+factory argument:
+
+.. code-block:: c++
+
+   auto omesh = construct<MeshDiscretization>(
+       ctx,
+       Parameters{{"MeshGenerator",
+                   dict{{"CartesianMesh",
+                        dict{{"SpaceDimension", 3},
+                             {"Lengths", list{1.0, 2.0, 3.0}},
+                             {"CenterPosition", list{0.0, 0.0, 0.0}},
+                             {"NumberOfElements", list{4, 8, 12}}}}}}});
+
+The ``MeshGenerator`` parameter is incompatible with the ``MeshFileName``
+parameter: one of them must be defined. The only supported generator is
+``CartesianMesh``, which exposes the Cartesian mesh construction helpers
+of MFEM, such as ``mfem::MakeCartesian1D``, ``mfem::MakeCartesian2D`` and
+``mfem::MakeCartesian3D``. It accepts the following parameters:
+
+- ``SpaceDimension``: the space dimension of the mesh. The allowed values
+  are 1, 2 and 3.
+- ``Lengths``: the lengths of the mesh along each axis. This array shall
+  have ``SpaceDimension`` values, each one being strictly positive.
+- ``CenterPosition``: the position of the center of the mesh. This array
+  shall have ``SpaceDimension`` values.
+- ``NumberOfElements``: the number of elements along each axis. This array
+  shall have ``SpaceDimension`` values, each one being a strictly positive
+  integer.
+
+The generated mesh is then handled as any other mesh: it is refined with
+the ``NumberOfUniformRefinements`` parameter and it is distributed over
+the MPI processes when the ``Parallel`` parameter is set to true. The
+``MeshReadMode`` parameter now requires the ``MeshFileName`` parameter to
+be defined.
+
 Issues fixed
 ============
 
+- Issue 208: Expose mesh construction helpers, such as mfem::MakeCartesianMesh3D
 - Issue 524: Add the RigidBodyUnilateralContact constraint
 - Issue 522: Add the FractureSurface constraint
 

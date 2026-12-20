@@ -168,6 +168,8 @@ namespace mfem_mgis {
     static const char* const Parallel;
     //! \brief string associated to the `MeshFileName` parameter
     static const char* const MeshFileName;
+    //! \brief string associated to the `MeshGenerator` parameter
+    static const char* const MeshGenerator;
     //! \brief string associated to the `MeshReadMode` parameter
     static const char* const MeshReadMode;
     //! \brief string associated to the `Materials` parameter
@@ -194,8 +196,23 @@ namespace mfem_mgis {
      * - `Parallel` (boolean): if true, a parallel computation is to be
      *    performed. This value is assumed to be false by default.
      * - `MeshFileName` (string): mesh file.
+     * - `MeshGenerator` (dictionary): parameters of the generator used to
+     *    build the mesh. This parameter is incompatible with `MeshFileName`.
+     *    The only supported generator is `CartesianMesh`, which expects the
+     *    following parameters:
+     *    - `SpaceDimension` (int): spatial dimension of the mesh. Allowed
+     *      values are 1, 2 and 3.
+     *    - `Lengths` (array): lengths of the mesh along each axis. This array
+     *      shall have `SpaceDimension` values, each one being strictly
+     *      positive.
+     *    - `CenterPosition` (array): position of the center of the mesh. This
+     *      array shall have `SpaceDimension` values.
+     *    - `NumberOfElements` (array): number of elements along each axis.
+     *      This array shall have `SpaceDimension` values, each one being a
+     *      strictly positive integer.
      * - `MeshReadMode` (string): how to read the mesh. Supported values are
      *   "FromScratch" and "Restart". The default value is "FromScratch".
+     *   This parameter requires `MeshFileName` to be defined.
      * - `NumberOfUniformRefinements` (int): number of uniform refinements
      *   applied to the mesh
      * - `Materials` (map): mapping between material names and identifiers

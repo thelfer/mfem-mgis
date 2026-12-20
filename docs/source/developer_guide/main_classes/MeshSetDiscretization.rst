@@ -52,6 +52,21 @@ Parameters
 ----------
 
 - ``MeshFileName`` (string): Path to the mesh file.
+- ``MeshGenerator`` (dictionary): Parameters of the generator used to build the mesh. This
+  parameter is incompatible with ``MeshFileName``. The only supported generator is
+  ``CartesianMesh``, which expects the following parameters:
+
+  - ``SpaceDimension`` (int): Spatial dimension of the mesh. Allowed values are 1, 2 and 3.
+  - ``Lengths`` (array): Lengths of the mesh along each axis. This array shall have
+    ``SpaceDimension`` values, each one being strictly positive.
+  - ``CenterPosition`` (array): Position of the center of the mesh. This array shall have
+    ``SpaceDimension`` values.
+  - ``NumberOfElements`` (array): Number of elements along each axis. This array shall have
+    ``SpaceDimension`` values, each one being a strictly positive integer.
+
+- ``MeshReadMode`` (string): How to read the mesh. Supported values are ``FromScratch`` and
+  ``Restart``. The default value is ``FromScratch``. This parameter requires ``MeshFileName``
+  to be defined.
 - ``NumberOfUniformRefinements`` (int): Number of uniform refinements to apply to the mesh.
 - ``Materials`` (dictionary): Mapping between material names and their identifiers.
 - ``Boundaries`` (dictionary): Mapping between boundary names and their identifiers.
