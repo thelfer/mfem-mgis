@@ -1279,6 +1279,32 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # BoundaryConditionDisjointnessTest executable: checks the guard ensuring
+  # that a degree of freedom involved in a multi-point constraint is not handled
+  # by another multi-point constraint or by an essential boundary condition
+  add_test_executable(BoundaryConditionDisjointnessTest)
+  set(BoundaryConditionDisjointnessTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/rectangle.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME BoundaryConditionDisjointnessTest
+           COMMAND ./BoundaryConditionDisjointnessTest
+                   ${BoundaryConditionDisjointnessTestParameters} "--parallel"
+                   "0" "--linearsolver" "2")
+  set_property(TEST BoundaryConditionDisjointnessTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME BoundaryConditionDisjointnessTestP
+             COMMAND mpirun -n 2 ./BoundaryConditionDisjointnessTest
+                     ${BoundaryConditionDisjointnessTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST BoundaryConditionDisjointnessTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
   # LagrangeMultipliersStrategyTest executable: checks the constraints
   # enforced by Lagrange multipliers with an iterative linear solver, with a
   # loose tolerance for a contact which moves slightly at each time step, and

@@ -236,8 +236,10 @@ namespace mfem_mgis::unit_tests {
   }  // end of checkConstraintAddedLater
 
   /*!
-   * \brief the resolution fails if a degree of freedom is constrained twice.
-   * All the processes must stay synchronized if the resolution is called again.
+   * \brief a degree of freedom handled by an essential boundary condition
+   * cannot be slaved by a multi-point constraint. The conflict is reported
+   * when the conflicting boundary condition is added; repeated failures must
+   * not desynchronize the processes.
    */
   template <bool parallel>
   static void checkRepeatedFailure(Context& ctx,
@@ -248,11 +250,10 @@ namespace mfem_mgis::unit_tests {
     p.addBoundaryCondition(ctx, "ImposedNormalDisplacement",
                     getConstraint({1, 7}, 0)) |
         or_die;
-    p.addUniformDirichletBoundaryCondition(
-        ctx, Parameters{{"Boundary", 2}, {"Component", 1}}) |
-        or_die;
     for (int i = 0; i != 2; ++i) {
-      check(!p.solve(ctx, 0, 1), "a failure was expected");
+      check(!p.addUniformDirichletBoundaryCondition(
+                ctx, Parameters{{"Boundary", 2}, {"Component", 1}}),
+            "a failure was expected");
       ctx.clearErrorMessages();
     }
   }  // end of checkRepeatedFailure

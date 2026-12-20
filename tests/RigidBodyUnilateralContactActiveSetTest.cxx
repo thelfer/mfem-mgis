@@ -265,7 +265,8 @@ namespace mfem_mgis::unit_tests {
                return (y - yc(t)) / std::hypot(x - 0.5, y - yc(t));
              },
          .number_of_contacts = {3, 7, 3}});
-    // a plane in contact with a corner, which belongs to two boundaries
+    // a plane in contact with a corner, which belongs to two boundaries. The
+    // clamped boundary shares a corner node with a contacted boundary
     checkContact<parallel>(
         ctx, parameters,
         {.moduli = 1,
