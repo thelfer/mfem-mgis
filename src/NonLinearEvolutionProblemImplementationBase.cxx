@@ -375,11 +375,12 @@ namespace mfem_mgis {
     // be desynchronized. For unilateral constraints, the candidate rows are
     // checked, since the exposed rows may grow up to the full candidate set
     const auto& fed = this->getFiniteElementDiscretization();
-    auto involved_dofs = [](const AbstractConstraint& c) {
+    auto involved_dofs = [](const AbstractConstraint& con) {
       auto dofs = std::set<size_type>{};
-      const mfem::SparseMatrix* B = c.getCandidateConstraintMatrix() != nullptr
-                                        ? c.getCandidateConstraintMatrix()
-                                        : &c.getConstraintMatrix();
+      const mfem::SparseMatrix* B =
+          con.getCandidateConstraintMatrix() != nullptr
+              ? con.getCandidateConstraintMatrix()
+              : &con.getConstraintMatrix();
       for (int r = 0; r != B->Height(); ++r) {
         for (int j = 0; j != B->RowSize(r); ++j) {
           dofs.insert(B->GetRowColumns(r)[j]);

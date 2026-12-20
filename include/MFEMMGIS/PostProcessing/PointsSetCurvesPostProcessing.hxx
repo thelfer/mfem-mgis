@@ -18,7 +18,6 @@ namespace mfem_mgis {
 
   // forward declaration
   struct Parameters;
-  struct Context;
 
   /*!
    * \brief post-processing meant to export the values of grid functions on a

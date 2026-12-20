@@ -449,15 +449,18 @@ Run the simulation
 
 The multi-point constraints are enforced by the
 ``ConstrainedNewtonSolver`` nonlinear solver, selected through the
-``NonLinearSolver`` parameter of the problem. The common unit-test
-options are accepted: ``--mesh`` (mesh file), ``--library`` (material
-library), ``--behaviour`` (name of the behaviour), ``--order`` (finite
-element order), ``--parallel`` (sequential or parallel run) and
-``--linearsolver`` (linear solver: in sequential computations 2 selects
-UMFPackSolver; in parallel computations 2 selects HypreFGMRES and 3
-selects MUMPSSolver, or HyprePCG when MFEM is built without MUMPS). The
-other multi-point constraint tests described below accept the same
-options.
+``NonLinearSolver`` parameter of the problem. The unilateral constraints
+are handled by an active-set method; the maximum number of active-set
+iterations is set with the optional ``MaximumActiveSetIterations``
+parameter of the solver, which defaults to 100 and must be a strictly
+positive integer. The common unit-test options are accepted: ``--mesh``
+(mesh file), ``--library`` (material library), ``--behaviour`` (name of
+the behaviour), ``--order`` (finite element order), ``--parallel``
+(sequential or parallel run) and ``--linearsolver`` (linear solver: in
+sequential computations 2 selects UMFPackSolver; in parallel computations
+2 selects HypreFGMRES and 3 selects MUMPSSolver, or HyprePCG when MFEM is
+built without MUMPS). The other multi-point constraint tests described
+below accept the same options.
 
 ImposedNormalDisplacementTest
 -----------------------------

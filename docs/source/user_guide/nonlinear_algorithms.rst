@@ -517,6 +517,11 @@ evaluated on the residual projected onto the null space of the constraints
 enforced by elimination, augmented with the transposed residual of the
 constraints enforced by Lagrange multipliers, see below.
 
+This solver additionally accepts the ``MaximumActiveSetIterations``
+parameter, which sets the maximum number of active-set iterations performed
+for unilateral constraints. This parameter is optional, defaults to 100 and
+must be a strictly positive integer.
+
 The constraints whose strategy is ``Elimination``, i.e. the constraints
 :math:`\mathbb{C}\,\mathbb{u} = \mathbb{d}`, are enforced by elimination.
 The degrees of freedom are split into primary (free)

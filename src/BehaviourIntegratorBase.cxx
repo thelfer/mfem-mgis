@@ -861,16 +861,16 @@ namespace mfem_mgis {
           "at least one reference thermodynamic force amplitude must be "
           "provided");
     }
-    for (const auto& [n, amplitude] : amplitudes) {
+    for (const auto& [name, amplitude] : amplitudes) {
       if (amplitude <= real{}) {
         return ctx.registerErrorMessage(
-            "the reference amplitude of the thermodynamic force '" + n +
+            "the reference amplitude of the thermodynamic force '" + name +
             "' must be positive");
       }
-      if (!mgis::behaviour::contains(this->b.thermodynamic_forces, n)) {
+      if (!mgis::behaviour::contains(this->b.thermodynamic_forces, name)) {
         return ctx.registerErrorMessage(
-            "the behaviour does not declare a thermodynamic force named '" + n +
-            "'");
+            "the behaviour does not declare a thermodynamic force named '" +
+            name + "'");
       }
     }
     this->reference_thermodynamic_force_amplitudes = amplitudes;

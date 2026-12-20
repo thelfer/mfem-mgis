@@ -19,6 +19,7 @@
 #include <mfem/fem/pfespace.hpp>
 #include <mpi.h>
 #endif /* MFEM_USE_MPI */
+#include <TFEL/Math/General/IEEE754.hxx>
 #include "MGIS/Raise.hxx"
 #include "MGIS/ErrorBacktrace.hxx"
 #include "MFEMMGIS/Config.hxx"
@@ -467,9 +468,8 @@ namespace mfem_mgis {
   }  // end of anonymous namespace
 
   FractureSurfaceConstraint::FractureSurfaceConstraint(
-      const FiniteElementDiscretization& fed,
-      std::vector<size_type> boundary_attributes)
-      : boundary_attributes(std::move(boundary_attributes)),
+      const FiniteElementDiscretization& fed, std::vector<size_type> atts)
+      : boundary_attributes(std::move(atts)),
         candidate_row_starts{},
         candidate_matrix(buildNormalConstraintsDispatch(
             fed, this->boundary_attributes, this->candidate_row_starts)),
@@ -496,7 +496,7 @@ namespace mfem_mgis {
         const auto v = this->candidate_matrix->GetRowEntries(r)[j];
         norm += v * v;
       }
-      if (norm == 0.0) {
+      if (tfel::math::ieee754::fpclassify(norm) == FP_ZERO) {
         raise(
             "FractureSurfaceConstraint::"
             "FractureSurfaceConstraint: degenerate boundary "
@@ -649,7 +649,7 @@ namespace mfem_mgis {
     this->fillExposedRHS();
   }  // end of addGap
 
-  bool FractureSurfaceConstraint::updateActiveSet(
+  std::optional<bool> FractureSurfaceConstraint::updateActiveSet(
       Context& ctx, const mfem::Vector& u) noexcept {
     try {
       // computing the gaps `h_i n_i . u` for all the candidate rows
@@ -679,7 +679,7 @@ namespace mfem_mgis {
       return changed;
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
-      return false;
+      return std::nullopt;
     }
   }  // end of updateActiveSet
 

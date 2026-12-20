@@ -9,12 +9,15 @@
 #define LIB_MFEM_MGIS_MESHDISCRETIZATION_HXX
 
 #include <map>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <memory>
 #include "MFEMMGIS/Info.hxx"
 #include "MFEMMGIS/Config.hxx"
 #ifdef MGIS_HAVE_TFEL
+#include "MFEMMGIS/Constraints/RigidBody/RigidBodyHandle.hxx"
 #include "MFEMMGIS/Geometry.hxx"
 #endif /* MGIS_HAVE_TFEL */
 
@@ -801,6 +804,56 @@ namespace mfem_mgis {
     requires((N == 2) || (N == 3))                                    //
         [[nodiscard]] OptionalReference<const std::vector<Point<N>>>  //
         getPointsSet(Context& ctx, std::string_view n) const noexcept;
+    /*!
+     * \brief add a rigid body
+     * \return true on success
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the rigid body
+     * \param[in] b: the rigid body
+     * \warning the name shall not conflict with the name of an existing
+     * point, points set, material, boundary or rigid body, and the spatial
+     * dimension of the rigid body shall be equal to the spatial dimension
+     * of the mesh; a message is registered in the context otherwise
+     * \note the mesh discretization shares the rigid body: modifying the
+     * body through a handle returned by getRigidBody, e.g. by adding a
+     * motion with RigidBodyHandle::addMotion, is seen by every user of the
+     * body
+     */
+    [[nodiscard]] bool addRigidBody(Context& ctx,
+                                    std::string_view n,
+                                    const RigidBodyHandle& b) noexcept;
+    /*!
+     * \brief add a rigid body built by the RigidBodyFactory
+     * \return true on success
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the rigid body
+     * \param[in] params: parameters used to build the rigid body; they shall
+     * hold a single entry whose key is the name of a rigid body registered
+     * in the RigidBodyFactory and whose value is the dictionary of the
+     * parameters of this rigid body, e.g.
+     * `{"Circle", {{"Center", {0.0, 0.0}}, {"Radius", 1.0}}}`
+     * \warning the name shall not conflict with the name of an existing
+     * point, points set, material, boundary or rigid body, and the spatial
+     * dimension of the built rigid body shall be equal to the spatial
+     * dimension of the mesh; a message is registered in the context
+     * otherwise
+     * \see RigidBodyFactory
+     */
+    [[nodiscard]] bool addRigidBody(Context& ctx,
+                                    std::string_view n,
+                                    const Parameters& params) noexcept;
+    /*!
+     * \brief get a rigid body by its name
+     * \return a handle over the rigid body with the given name, empty on
+     * failure
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the rigid body
+     * \note the returned handle shares the rigid body stored in the mesh
+     * discretization: it can be used to define the motion of the body with
+     * RigidBodyHandle::addMotion
+     */
+    [[nodiscard]] std::optional<RigidBodyHandle> getRigidBody(
+        Context& ctx, std::string_view n) const noexcept;
 #endif /* MGIS_HAVE_TFEL */
 
     //! \brief destructor
