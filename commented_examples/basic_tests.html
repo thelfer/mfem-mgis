@@ -65,6 +65,7 @@
 <li class="toctree-l4"><a class="reference internal" href="#uniformnormaldisplacement3dtest">UniformNormalDisplacement3DTest</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#fracturesurfacetest">FractureSurfaceTest</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#rigidbodyunilateralcontacttest">RigidBodyUnilateralContactTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#hybridconstraintstrategytest">HybridConstraintStrategyTest</a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="rve_elastic_inclusions.html">Representative Volume Element with Elastic inclusions</a></li>
@@ -104,98 +105,104 @@
            <div itemprop="articleBody">
              
   <section id="basic-tests">
-<h1><a class="toc-backref" href="#id26" role="doc-backlink">Basic Tests</a><a class="headerlink" href="#basic-tests" title="Link to this heading"></a></h1>
+<h1><a class="toc-backref" href="#id28" role="doc-backlink">Basic Tests</a><a class="headerlink" href="#basic-tests" title="Link to this heading"></a></h1>
 <nav class="contents" id="contents">
 <p class="topic-title">Contents</p>
 <ul class="simple">
-<li><p><a class="reference internal" href="#basic-tests" id="id26">Basic Tests</a></p>
+<li><p><a class="reference internal" href="#basic-tests" id="id28">Basic Tests</a></p>
 <ul>
-<li><p><a class="reference internal" href="#tensiletest" id="id27">TensileTest</a></p>
+<li><p><a class="reference internal" href="#tensiletest" id="id29">TensileTest</a></p>
 <ul>
-<li><p><a class="reference internal" href="#problem-solved" id="id28">Problem Solved</a></p></li>
-<li><p><a class="reference internal" href="#run-this-simulation" id="id29">Run This Simulation</a></p></li>
-<li><p><a class="reference internal" href="#available-options" id="id30">Available options</a></p></li>
+<li><p><a class="reference internal" href="#problem-solved" id="id30">Problem Solved</a></p></li>
+<li><p><a class="reference internal" href="#run-this-simulation" id="id31">Run This Simulation</a></p></li>
+<li><p><a class="reference internal" href="#available-options" id="id32">Available options</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#twolayercube" id="id31">TwoLayerCube</a></p>
+<li><p><a class="reference internal" href="#twolayercube" id="id33">TwoLayerCube</a></p>
 <ul>
-<li><p><a class="reference internal" href="#id1" id="id32">Problem solved</a></p></li>
-<li><p><a class="reference internal" href="#run-the-simulation" id="id33">Run the simulation</a></p></li>
-<li><p><a class="reference internal" href="#id2" id="id34">Available options</a></p></li>
+<li><p><a class="reference internal" href="#id1" id="id34">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#run-the-simulation" id="id35">Run the simulation</a></p></li>
+<li><p><a class="reference internal" href="#id2" id="id36">Available options</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#satoh" id="id35">Satoh</a></p>
+<li><p><a class="reference internal" href="#satoh" id="id37">Satoh</a></p>
 <ul>
-<li><p><a class="reference internal" href="#id3" id="id36">Problem solved</a></p></li>
-<li><p><a class="reference internal" href="#id4" id="id37">Run the simulation</a></p></li>
+<li><p><a class="reference internal" href="#id3" id="id38">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id4" id="id39">Run the simulation</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#ssna303-example-2d-and-3d" id="id38">Ssna303 Example (2D and 3D)</a></p>
+<li><p><a class="reference internal" href="#ssna303-example-2d-and-3d" id="id40">Ssna303 Example (2D and 3D)</a></p>
 <ul>
-<li><p><a class="reference internal" href="#problem-solved-in-3d" id="id39">Problem solved in 3D</a></p></li>
-<li><p><a class="reference internal" href="#run-the-3d-simulation" id="id40">Run the 3D simulation</a></p></li>
-<li><p><a class="reference internal" href="#id5" id="id41">Available options</a></p></li>
-<li><p><a class="reference internal" href="#tests" id="id42">Tests</a></p></li>
+<li><p><a class="reference internal" href="#problem-solved-in-3d" id="id41">Problem solved in 3D</a></p></li>
+<li><p><a class="reference internal" href="#run-the-3d-simulation" id="id42">Run the 3D simulation</a></p></li>
+<li><p><a class="reference internal" href="#id5" id="id43">Available options</a></p></li>
+<li><p><a class="reference internal" href="#tests" id="id44">Tests</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#constrainedslidingtest" id="id43">ConstrainedSlidingTest</a></p>
+<li><p><a class="reference internal" href="#constrainedslidingtest" id="id45">ConstrainedSlidingTest</a></p>
 <ul>
-<li><p><a class="reference internal" href="#id6" id="id44">Problem solved</a></p></li>
-<li><p><a class="reference internal" href="#id7" id="id45">Run the simulation</a></p></li>
+<li><p><a class="reference internal" href="#id6" id="id46">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id7" id="id47">Run the simulation</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#imposednormaldisplacementtest" id="id46">ImposedNormalDisplacementTest</a></p>
+<li><p><a class="reference internal" href="#imposednormaldisplacementtest" id="id48">ImposedNormalDisplacementTest</a></p>
 <ul>
-<li><p><a class="reference internal" href="#id8" id="id47">Problem solved</a></p></li>
-<li><p><a class="reference internal" href="#id9" id="id48">Run the simulation</a></p></li>
+<li><p><a class="reference internal" href="#id8" id="id49">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id9" id="id50">Run the simulation</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#imposednormaldisplacementevolutiontest" id="id49">ImposedNormalDisplacementEvolutionTest</a></p>
+<li><p><a class="reference internal" href="#imposednormaldisplacementevolutiontest" id="id51">ImposedNormalDisplacementEvolutionTest</a></p>
 <ul>
-<li><p><a class="reference internal" href="#id10" id="id50">Problem solved</a></p></li>
-<li><p><a class="reference internal" href="#id11" id="id51">Run the simulation</a></p></li>
+<li><p><a class="reference internal" href="#id10" id="id52">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id11" id="id53">Run the simulation</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#imposednormaldisplacement3dtest" id="id52">ImposedNormalDisplacement3DTest</a></p>
+<li><p><a class="reference internal" href="#imposednormaldisplacement3dtest" id="id54">ImposedNormalDisplacement3DTest</a></p>
 <ul>
-<li><p><a class="reference internal" href="#id12" id="id53">Problem solved</a></p></li>
-<li><p><a class="reference internal" href="#id13" id="id54">Run the simulation</a></p></li>
+<li><p><a class="reference internal" href="#id12" id="id55">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id13" id="id56">Run the simulation</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#imposednormaldisplacementuniaxialtensile2dtest" id="id55">ImposedNormalDisplacementUniaxialTensile2DTest</a></p>
+<li><p><a class="reference internal" href="#imposednormaldisplacementuniaxialtensile2dtest" id="id57">ImposedNormalDisplacementUniaxialTensile2DTest</a></p>
 <ul>
-<li><p><a class="reference internal" href="#id14" id="id56">Problem solved</a></p></li>
-<li><p><a class="reference internal" href="#id15" id="id57">Run the simulation</a></p></li>
+<li><p><a class="reference internal" href="#id14" id="id58">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id15" id="id59">Run the simulation</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#imposednormaldisplacementuniaxialtensile3dtest" id="id58">ImposedNormalDisplacementUniaxialTensile3DTest</a></p>
+<li><p><a class="reference internal" href="#imposednormaldisplacementuniaxialtensile3dtest" id="id60">ImposedNormalDisplacementUniaxialTensile3DTest</a></p>
 <ul>
-<li><p><a class="reference internal" href="#id16" id="id59">Problem solved</a></p></li>
-<li><p><a class="reference internal" href="#id17" id="id60">Run the simulation</a></p></li>
+<li><p><a class="reference internal" href="#id16" id="id61">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id17" id="id62">Run the simulation</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#uniformnormaldisplacementtest" id="id61">UniformNormalDisplacementTest</a></p>
+<li><p><a class="reference internal" href="#uniformnormaldisplacementtest" id="id63">UniformNormalDisplacementTest</a></p>
 <ul>
-<li><p><a class="reference internal" href="#id18" id="id62">Problem solved</a></p></li>
-<li><p><a class="reference internal" href="#id19" id="id63">Run the simulation</a></p></li>
+<li><p><a class="reference internal" href="#id18" id="id64">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id19" id="id65">Run the simulation</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#uniformnormaldisplacement3dtest" id="id64">UniformNormalDisplacement3DTest</a></p>
+<li><p><a class="reference internal" href="#uniformnormaldisplacement3dtest" id="id66">UniformNormalDisplacement3DTest</a></p>
 <ul>
-<li><p><a class="reference internal" href="#id20" id="id65">Problem solved</a></p></li>
-<li><p><a class="reference internal" href="#id21" id="id66">Run the simulation</a></p></li>
+<li><p><a class="reference internal" href="#id20" id="id67">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id21" id="id68">Run the simulation</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#fracturesurfacetest" id="id67">FractureSurfaceTest</a></p>
+<li><p><a class="reference internal" href="#fracturesurfacetest" id="id69">FractureSurfaceTest</a></p>
 <ul>
-<li><p><a class="reference internal" href="#id22" id="id68">Problem solved</a></p></li>
-<li><p><a class="reference internal" href="#id23" id="id69">Run the simulation</a></p></li>
+<li><p><a class="reference internal" href="#id22" id="id70">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id23" id="id71">Run the simulation</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#rigidbodyunilateralcontacttest" id="id70">RigidBodyUnilateralContactTest</a></p>
+<li><p><a class="reference internal" href="#rigidbodyunilateralcontacttest" id="id72">RigidBodyUnilateralContactTest</a></p>
 <ul>
-<li><p><a class="reference internal" href="#id24" id="id71">Problem solved</a></p></li>
-<li><p><a class="reference internal" href="#id25" id="id72">Run the simulation</a></p></li>
+<li><p><a class="reference internal" href="#id24" id="id73">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id25" id="id74">Run the simulation</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#hybridconstraintstrategytest" id="id75">HybridConstraintStrategyTest</a></p>
+<ul>
+<li><p><a class="reference internal" href="#id26" id="id76">Problem solved</a></p></li>
+<li><p><a class="reference internal" href="#id27" id="id77">Run the simulation</a></p></li>
 </ul>
 </li>
 </ul>
@@ -203,7 +210,7 @@
 </ul>
 </nav>
 <section id="tensiletest">
-<h2><a class="toc-backref" href="#id27" role="doc-backlink">TensileTest</a><a class="headerlink" href="#tensiletest" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id29" role="doc-backlink">TensileTest</a><a class="headerlink" href="#tensiletest" title="Link to this heading"></a></h2>
 <p>website : <a class="reference external" href="https://github.com/latug0/mfem-mgis-examples/tree/master/ex1">https://github.com/latug0/mfem-mgis-examples/tree/master/ex1</a></p>
 <p>The sources of this example live in mfem-mgis, in
 <code class="docutils literal notranslate"><span class="pre">tests/UniaxialTensileTest.cxx</span></code>. They are installed in
@@ -220,7 +227,7 @@ file <code class="docutils literal notranslate"><span class="pre">IsotropicLinea
 <img alt="Illustration of the end of the TensileTest simulation." src="../_images/ex1End.png" />
 </figure>
 <section id="problem-solved">
-<h3><a class="toc-backref" href="#id28" role="doc-backlink">Problem Solved</a><a class="headerlink" href="#problem-solved" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id30" role="doc-backlink">Problem Solved</a><a class="headerlink" href="#problem-solved" title="Link to this heading"></a></h3>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Plastic behaviour with linear isotropic hardening,
 IsotropicLinearHardeningPlasticity.mfront :
 [ parameters      , material ]
@@ -242,7 +249,7 @@ Element:
 </div>
 </section>
 <section id="run-this-simulation">
-<h3><a class="toc-backref" href="#id29" role="doc-backlink">Run This Simulation</a><a class="headerlink" href="#run-this-simulation" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id31" role="doc-backlink">Run This Simulation</a><a class="headerlink" href="#run-this-simulation" title="Link to this heading"></a></h3>
 <p>Without any option, the example runs as described above. The
 <code class="docutils literal notranslate"><span class="pre">--reference-file</span></code> option compares the results to the reference file:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./uniaxial_tensile_test
@@ -252,7 +259,7 @@ mpirun<span class="w"> </span>-n<span class="w"> </span><span class="m">2</span>
 </div>
 </section>
 <section id="available-options">
-<h3><a class="toc-backref" href="#id30" role="doc-backlink">Available options</a><a class="headerlink" href="#available-options" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id32" role="doc-backlink">Available options</a><a class="headerlink" href="#available-options" title="Link to this heading"></a></h3>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Command line</p></th>
@@ -330,7 +337,7 @@ Paraview</p></td>
 </section>
 </section>
 <section id="twolayercube">
-<h2><a class="toc-backref" href="#id31" role="doc-backlink">TwoLayerCube</a><a class="headerlink" href="#twolayercube" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id33" role="doc-backlink">TwoLayerCube</a><a class="headerlink" href="#twolayercube" title="Link to this heading"></a></h2>
 <p>website: <a class="reference external" href="https://github.com/latug0/mfem-mgis-examples/tree/master/ex3">https://github.com/latug0/mfem-mgis-examples/tree/master/ex3</a></p>
 <p>The sources of this example live in mfem-mgis, in <code class="docutils literal notranslate"><span class="pre">tests/TwoLayerCube.cxx</span></code>.
 They are installed in <code class="docutils literal notranslate"><span class="pre">share/mfem-mgis/examples/ex3</span></code>.</p>
@@ -338,7 +345,7 @@ They are installed in <code class="docutils literal notranslate"><span class="pr
 <p>Periodic unit cube made of two elastic layers. A macroscopic strain is
 imposed. The solution is compared to the analytical one.</p>
 <section id="id1">
-<h3><a class="toc-backref" href="#id32" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id1" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id34" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id1" title="Link to this heading"></a></h3>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>The layers are split at x = 0.5. Material 1 fills x &lt; 0.5. Material 2
 fills x &gt; 0.5.
 
@@ -361,7 +368,7 @@ Element:
 </div>
 </section>
 <section id="run-the-simulation">
-<h3><a class="toc-backref" href="#id33" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#run-the-simulation" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id35" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#run-the-simulation" title="Link to this heading"></a></h3>
 <p>The first command runs the default case Eyy. The second one runs the case
 Exy on 4 processes:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./two_layer_cube
@@ -376,7 +383,7 @@ requires MFEM built with MED support:</p>
 </div>
 </section>
 <section id="id2">
-<h3><a class="toc-backref" href="#id34" role="doc-backlink">Available options</a><a class="headerlink" href="#id2" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id36" role="doc-backlink">Available options</a><a class="headerlink" href="#id2" title="Link to this heading"></a></h3>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Command line</p></th>
@@ -446,7 +453,7 @@ valid for the provided meshes.</p></td>
 </section>
 </section>
 <section id="satoh">
-<h2><a class="toc-backref" href="#id35" role="doc-backlink">Satoh</a><a class="headerlink" href="#satoh" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id37" role="doc-backlink">Satoh</a><a class="headerlink" href="#satoh" title="Link to this heading"></a></h2>
 <p>website: <a class="reference external" href="https://github.com/latug0/mfem-mgis-examples/tree/master/ex5">https://github.com/latug0/mfem-mgis-examples/tree/master/ex5</a></p>
 <p>Description:</p>
 <p>Plate of length 1 in plane strain, clamped on its left and right boundaries.
@@ -455,7 +462,7 @@ A parabolic temperature profile is imposed along the x-axis.</p>
 <img alt="Illustration of the displacement of the plate." src="../_images/SatohTest.png" />
 </figure>
 <section id="id3">
-<h3><a class="toc-backref" href="#id36" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id3" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id38" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id3" title="Link to this heading"></a></h3>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>This test models a 2D plate of length 1 in plane strain clamped on the left
 and right boundaries and subjected to a parabolic temperature profile along
 the x-axis:
@@ -483,7 +490,7 @@ Element:
 </div>
 </section>
 <section id="id4">
-<h3><a class="toc-backref" href="#id37" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id4" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id39" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id4" title="Link to this heading"></a></h3>
 <p>Parameters are hardcoded in this example.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./satoh
 </pre></div>
@@ -496,7 +503,7 @@ Element:
 </section>
 </section>
 <section id="ssna303-example-2d-and-3d">
-<h2><a class="toc-backref" href="#id38" role="doc-backlink">Ssna303 Example (2D and 3D)</a><a class="headerlink" href="#ssna303-example-2d-and-3d" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id40" role="doc-backlink">Ssna303 Example (2D and 3D)</a><a class="headerlink" href="#ssna303-example-2d-and-3d" title="Link to this heading"></a></h2>
 <ul class="simple">
 <li><p>website 2D example: <a class="reference external" href="https://github.com/latug0/mfem-mgis-examples/tree/master/ex2">https://github.com/latug0/mfem-mgis-examples/tree/master/ex2</a></p></li>
 <li><p>website 3D example: <a class="reference external" href="https://github.com/latug0/mfem-mgis-examples/tree/master/ex4">https://github.com/latug0/mfem-mgis-examples/tree/master/ex4</a></p></li>
@@ -512,7 +519,7 @@ describes it. The 3D example ex4 is described below.</p>
 <img alt="Illustration of the end of the 3D ssna303 simulation." src="../_images/ssna303End.png" />
 </figure>
 <section id="problem-solved-in-3d">
-<h3><a class="toc-backref" href="#id39" role="doc-backlink">Problem solved in 3D</a><a class="headerlink" href="#problem-solved-in-3d" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id41" role="doc-backlink">Problem solved in 3D</a><a class="headerlink" href="#problem-solved-in-3d" title="Link to this heading"></a></h3>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>The mesh ssna303_3d.msh is made of hexahedra. Lengths are in meters.
 The mesh is 1.5e-3 thick.
 
@@ -539,7 +546,7 @@ Element:
 </div>
 </section>
 <section id="run-the-3d-simulation">
-<h3><a class="toc-backref" href="#id40" role="doc-backlink">Run the 3D simulation</a><a class="headerlink" href="#run-the-3d-simulation" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id42" role="doc-backlink">Run the 3D simulation</a><a class="headerlink" href="#run-the-3d-simulation" title="Link to this heading"></a></h3>
 <p>Three executables solve this problem with different linear solvers:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">ssna303_3d_mumps</span></code> uses MUMPS in parallel and UMFPack sequentially. It
@@ -556,7 +563,7 @@ mpirun<span class="w"> </span>-n<span class="w"> </span><span class="m">4</span>
 </div>
 </section>
 <section id="id5">
-<h3><a class="toc-backref" href="#id41" role="doc-backlink">Available options</a><a class="headerlink" href="#id5" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id43" role="doc-backlink">Available options</a><a class="headerlink" href="#id5" title="Link to this heading"></a></h3>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Command line</p></th>
@@ -636,7 +643,7 @@ no PETSc otherwise</p></td>
 </table>
 </section>
 <section id="tests">
-<h3><a class="toc-backref" href="#id42" role="doc-backlink">Tests</a><a class="headerlink" href="#tests" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id44" role="doc-backlink">Tests</a><a class="headerlink" href="#tests" title="Link to this heading"></a></h3>
 <p>In the full test mode, <code class="docutils literal notranslate"><span class="pre">ssna303_3d_mumps</span></code> and <code class="docutils literal notranslate"><span class="pre">ssna303_3d_hypre</span></code> compute
 the whole loading in 10 time steps. In the restricted test mode, they only
 compute the first time step, up to 0.1. The resultant force is compared to
@@ -649,7 +656,7 @@ compares the resultant force to <code class="docutils literal notranslate"><span
 </section>
 </section>
 <section id="constrainedslidingtest">
-<h2><a class="toc-backref" href="#id43" role="doc-backlink">ConstrainedSlidingTest</a><a class="headerlink" href="#constrainedslidingtest" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id45" role="doc-backlink">ConstrainedSlidingTest</a><a class="headerlink" href="#constrainedslidingtest" title="Link to this heading"></a></h2>
 <p>The sources of this example live in mfem-mgis, in
 <code class="docutils literal notranslate"><span class="pre">tests/ConstrainedSlidingTest.cxx</span></code>.</p>
 <p>Description:</p>
@@ -669,7 +676,7 @@ the reference values.</p>
 <img alt="Deformed mesh of the trapezoid." src="../_images/ConstrainedSlidingResult.png" />
 </figure>
 <section id="id6">
-<h3><a class="toc-backref" href="#id44" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id6" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id46" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id6" title="Link to this heading"></a></h3>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront :
 [ parameters             , material ]
 [ First Lame Coefficient , 1.0      ];
@@ -694,7 +701,7 @@ Element:
 </div>
 </section>
 <section id="id7">
-<h3><a class="toc-backref" href="#id45" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id7" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id47" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id7" title="Link to this heading"></a></h3>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./ConstrainedSlidingTest<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--mesh<span class="w"> </span>trapezoid.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
@@ -705,19 +712,24 @@ Element:
 </div>
 <p>The multi-point constraints are enforced by the
 <code class="docutils literal notranslate"><span class="pre">ConstrainedNewtonSolver</span></code> nonlinear solver, selected through the
-<code class="docutils literal notranslate"><span class="pre">NonLinearSolver</span></code> parameter of the problem. The common unit-test
-options are accepted: <code class="docutils literal notranslate"><span class="pre">--mesh</span></code> (mesh file), <code class="docutils literal notranslate"><span class="pre">--library</span></code> (material
-library), <code class="docutils literal notranslate"><span class="pre">--behaviour</span></code> (name of the behaviour), <code class="docutils literal notranslate"><span class="pre">--order</span></code> (finite
-element order), <code class="docutils literal notranslate"><span class="pre">--parallel</span></code> (sequential or parallel run) and
-<code class="docutils literal notranslate"><span class="pre">--linearsolver</span></code> (linear solver: in sequential computations 2 selects
-UMFPackSolver; in parallel computations 2 selects HypreFGMRES and 3
-selects MUMPSSolver, or HyprePCG when MFEM is built without MUMPS). The
-other multi-point constraint tests described below accept the same
-options.</p>
+<code class="docutils literal notranslate"><span class="pre">NonLinearSolver</span></code> parameter of the problem. The unilateral constraints
+are handled by an active-set method; the maximum number of active-set
+iterations is set with the optional <code class="docutils literal notranslate"><span class="pre">MaximumActiveSetIterations</span></code>
+parameter of the solver, which defaults to 100 and must be a strictly
+positive integer. The common unit-test options are accepted: <code class="docutils literal notranslate"><span class="pre">--mesh</span></code>
+(mesh file), <code class="docutils literal notranslate"><span class="pre">--library</span></code> (material library), <code class="docutils literal notranslate"><span class="pre">--behaviour</span></code> (name of
+the behaviour), <code class="docutils literal notranslate"><span class="pre">--order</span></code> (finite element order), <code class="docutils literal notranslate"><span class="pre">--parallel</span></code>
+(sequential or parallel run) and <code class="docutils literal notranslate"><span class="pre">--linearsolver</span></code> (linear solver: in
+sequential computations 2 selects UMFPackSolver; in parallel computations
+2 selects HypreFGMRES and 3 selects MUMPSSolver, or HyprePCG when MFEM is
+built without MUMPS). In sequential computations, the
+<code class="docutils literal notranslate"><span class="pre">--constraint-strategy</span></code> option selects the strategy used to enforce the
+constraints: <code class="docutils literal notranslate"><span class="pre">Elimination</span></code> (default) or <code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code>. The other
+multi-point constraint tests described below accept the same options.</p>
 </section>
 </section>
 <section id="imposednormaldisplacementtest">
-<h2><a class="toc-backref" href="#id46" role="doc-backlink">ImposedNormalDisplacementTest</a><a class="headerlink" href="#imposednormaldisplacementtest" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id48" role="doc-backlink">ImposedNormalDisplacementTest</a><a class="headerlink" href="#imposednormaldisplacementtest" title="Link to this heading"></a></h2>
 <p>The sources of this example live in mfem-mgis, in
 <code class="docutils literal notranslate"><span class="pre">tests/ImposedNormalDisplacementTest.cxx</span></code>.</p>
 <p>Description:</p>
@@ -735,7 +747,7 @@ resolution are exported to Paraview.</p>
 <img alt="Deformed mesh of the trapezoid." src="../_images/ConstrainedSlidingResult.png" />
 </figure>
 <section id="id8">
-<h3><a class="toc-backref" href="#id47" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id8" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id49" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id8" title="Link to this heading"></a></h3>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Finite strain Saint Venant Kirchhoff behaviour,
 SaintVenantKirchhoffElasticityV2.mfront :
 [ parameters       , material ]
@@ -757,7 +769,7 @@ Element:
 </div>
 </section>
 <section id="id9">
-<h3><a class="toc-backref" href="#id48" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id9" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id50" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id9" title="Link to this heading"></a></h3>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./ImposedNormalDisplacementTest<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--mesh<span class="w"> </span>trapezoid.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--behaviour<span class="w"> </span>SaintVenantKirchhoffElasticityV2<span class="w"> </span><span class="se">\</span>
@@ -768,7 +780,7 @@ Element:
 </section>
 </section>
 <section id="imposednormaldisplacementevolutiontest">
-<h2><a class="toc-backref" href="#id49" role="doc-backlink">ImposedNormalDisplacementEvolutionTest</a><a class="headerlink" href="#imposednormaldisplacementevolutiontest" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id51" role="doc-backlink">ImposedNormalDisplacementEvolutionTest</a><a class="headerlink" href="#imposednormaldisplacementevolutiontest" title="Link to this heading"></a></h2>
 <p>The sources of this example live in mfem-mgis, in
 <code class="docutils literal notranslate"><span class="pre">tests/ImposedNormalDisplacementEvolutionTest.cxx</span></code>.</p>
 <p>Description:</p>
@@ -789,7 +801,7 @@ end of the time step.</p>
 <img alt="Deformed mesh of the unit square." src="../_images/ImposedNormalDisplacementEvolutionResult.png" />
 </figure>
 <section id="id10">
-<h3><a class="toc-backref" href="#id50" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id10" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id52" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id10" title="Link to this heading"></a></h3>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront :
 [ parameters             , material ]
 [ First Lame Coefficient , 1.0      ];
@@ -814,7 +826,7 @@ Time: 10 steps from t = 0 to t = 1
 </div>
 </section>
 <section id="id11">
-<h3><a class="toc-backref" href="#id51" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id11" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id53" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id11" title="Link to this heading"></a></h3>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./ImposedNormalDisplacementEvolutionTest<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--mesh<span class="w"> </span>rectangle.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
@@ -825,7 +837,7 @@ Time: 10 steps from t = 0 to t = 1
 </section>
 </section>
 <section id="imposednormaldisplacement3dtest">
-<h2><a class="toc-backref" href="#id52" role="doc-backlink">ImposedNormalDisplacement3DTest</a><a class="headerlink" href="#imposednormaldisplacement3dtest" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id54" role="doc-backlink">ImposedNormalDisplacement3DTest</a><a class="headerlink" href="#imposednormaldisplacement3dtest" title="Link to this heading"></a></h2>
 <p>The sources of this example live in mfem-mgis, in
 <code class="docutils literal notranslate"><span class="pre">tests/ImposedNormalDisplacement3DTest.cxx</span></code>.</p>
 <p>Description:</p>
@@ -850,7 +862,7 @@ required by the elimination strategy.</p>
 <img alt="Deformed mesh of the unit cube." src="../_images/ImposedNormalDisplacement3DResult.png" />
 </figure>
 <section id="id12">
-<h3><a class="toc-backref" href="#id53" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id12" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id55" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id12" title="Link to this heading"></a></h3>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront :
 [ parameters             , material ]
 [ First Lame Coefficient , 1.0      ];
@@ -876,7 +888,7 @@ Time: 10 steps from t = 0 to t = 1
 </div>
 </section>
 <section id="id13">
-<h3><a class="toc-backref" href="#id54" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id13" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id56" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id13" title="Link to this heading"></a></h3>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./ImposedNormalDisplacement3DTest<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--mesh<span class="w"> </span>cube3d.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
@@ -887,7 +899,7 @@ Time: 10 steps from t = 0 to t = 1
 </section>
 </section>
 <section id="imposednormaldisplacementuniaxialtensile2dtest">
-<h2><a class="toc-backref" href="#id55" role="doc-backlink">ImposedNormalDisplacementUniaxialTensile2DTest</a><a class="headerlink" href="#imposednormaldisplacementuniaxialtensile2dtest" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id57" role="doc-backlink">ImposedNormalDisplacementUniaxialTensile2DTest</a><a class="headerlink" href="#imposednormaldisplacementuniaxialtensile2dtest" title="Link to this heading"></a></h2>
 <p>The sources of this example live in mfem-mgis, in
 <code class="docutils literal notranslate"><span class="pre">tests/ImposedNormalDisplacementUniaxialTensile2DTest.cxx</span></code>.</p>
 <p>Description:</p>
@@ -910,7 +922,7 @@ in UniaxialTensileTest.</p>
 <img alt="Deformed mesh at the end of the cycle." src="../_images/ImposedNormalDisplacementUniaxialTensile2DResult.png" />
 </figure>
 <section id="id14">
-<h3><a class="toc-backref" href="#id56" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id14" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id58" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id14" title="Link to this heading"></a></h3>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront :
 [ parameters             , material ]
 [ First Lame Coefficient , 1.0      ];
@@ -938,7 +950,7 @@ Time: 100 steps from t = 0 to t = 1
 </div>
 </section>
 <section id="id15">
-<h3><a class="toc-backref" href="#id57" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id15" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id59" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id15" title="Link to this heading"></a></h3>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./ImposedNormalDisplacementUniaxialTensile2DTest<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--mesh<span class="w"> </span>uniaxial2d.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
@@ -949,7 +961,7 @@ Time: 100 steps from t = 0 to t = 1
 </section>
 </section>
 <section id="imposednormaldisplacementuniaxialtensile3dtest">
-<h2><a class="toc-backref" href="#id58" role="doc-backlink">ImposedNormalDisplacementUniaxialTensile3DTest</a><a class="headerlink" href="#imposednormaldisplacementuniaxialtensile3dtest" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id60" role="doc-backlink">ImposedNormalDisplacementUniaxialTensile3DTest</a><a class="headerlink" href="#imposednormaldisplacementuniaxialtensile3dtest" title="Link to this heading"></a></h2>
 <p>The sources of this example live in mfem-mgis, in
 <code class="docutils literal notranslate"><span class="pre">tests/ImposedNormalDisplacementUniaxialTensile3DTest.cxx</span></code>.</p>
 <p>Description:</p>
@@ -971,7 +983,7 @@ time step.</p>
 <img alt="Deformed mesh at the end of the cycle." src="../_images/ImposedNormalDisplacementUniaxialTensile3DResult.png" />
 </figure>
 <section id="id16">
-<h3><a class="toc-backref" href="#id59" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id16" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id61" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id16" title="Link to this heading"></a></h3>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront :
 [ parameters             , material ]
 [ First Lame Coefficient , 1.0      ];
@@ -999,7 +1011,7 @@ Time: 100 steps from t = 0 to t = 1
 </div>
 </section>
 <section id="id17">
-<h3><a class="toc-backref" href="#id60" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id17" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id62" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id17" title="Link to this heading"></a></h3>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./ImposedNormalDisplacementUniaxialTensile3DTest<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--mesh<span class="w"> </span>uniaxial3d.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
@@ -1010,7 +1022,7 @@ Time: 100 steps from t = 0 to t = 1
 </section>
 </section>
 <section id="uniformnormaldisplacementtest">
-<h2><a class="toc-backref" href="#id61" role="doc-backlink">UniformNormalDisplacementTest</a><a class="headerlink" href="#uniformnormaldisplacementtest" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id63" role="doc-backlink">UniformNormalDisplacementTest</a><a class="headerlink" href="#uniformnormaldisplacementtest" title="Link to this heading"></a></h2>
 <p>The sources of this example live in mfem-mgis, in
 <code class="docutils literal notranslate"><span class="pre">tests/UniformNormalDisplacementTest.cxx</span></code>.</p>
 <p>Description:</p>
@@ -1036,7 +1048,7 @@ downward and the common normal displacement is
 <img alt="Deformed mesh of the unit square." src="../_images/UniformNormalDisplacementResult.png" />
 </figure>
 <section id="id18">
-<h3><a class="toc-backref" href="#id62" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id18" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id64" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id18" title="Link to this heading"></a></h3>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront :
 [ parameters             , material ]
 [ First Lame Coefficient , 1.0      ];
@@ -1064,7 +1076,7 @@ Time: 10 steps from t = 0 to t = 1
 </div>
 </section>
 <section id="id19">
-<h3><a class="toc-backref" href="#id63" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id19" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id65" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id19" title="Link to this heading"></a></h3>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./UniformNormalDisplacementTest<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--mesh<span class="w"> </span>uniform2d.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
@@ -1075,7 +1087,7 @@ Time: 10 steps from t = 0 to t = 1
 </section>
 </section>
 <section id="uniformnormaldisplacement3dtest">
-<h2><a class="toc-backref" href="#id64" role="doc-backlink">UniformNormalDisplacement3DTest</a><a class="headerlink" href="#uniformnormaldisplacement3dtest" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id66" role="doc-backlink">UniformNormalDisplacement3DTest</a><a class="headerlink" href="#uniformnormaldisplacement3dtest" title="Link to this heading"></a></h2>
 <p>The sources of this example live in mfem-mgis, in
 <code class="docutils literal notranslate"><span class="pre">tests/UniformNormalDisplacement3DTest.cxx</span></code>.</p>
 <p>Description:</p>
@@ -1101,7 +1113,7 @@ and the common normal displacement is
 <img alt="Deformed mesh of the unit cube." src="../_images/UniformNormalDisplacement3DResult.png" />
 </figure>
 <section id="id20">
-<h3><a class="toc-backref" href="#id65" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id20" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id67" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id20" title="Link to this heading"></a></h3>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront :
 [ parameters             , material ]
 [ First Lame Coefficient , 1.0      ];
@@ -1132,7 +1144,7 @@ Time: 10 steps from t = 0 to t = 1
 </div>
 </section>
 <section id="id21">
-<h3><a class="toc-backref" href="#id66" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id21" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id68" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id21" title="Link to this heading"></a></h3>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./UniformNormalDisplacement3DTest<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--mesh<span class="w"> </span>uniform3d.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
@@ -1143,7 +1155,7 @@ Time: 10 steps from t = 0 to t = 1
 </section>
 </section>
 <section id="fracturesurfacetest">
-<h2><a class="toc-backref" href="#id67" role="doc-backlink">FractureSurfaceTest</a><a class="headerlink" href="#fracturesurfacetest" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id69" role="doc-backlink">FractureSurfaceTest</a><a class="headerlink" href="#fracturesurfacetest" title="Link to this heading"></a></h2>
 <p>The sources of this example live in mfem-mgis, in
 <code class="docutils literal notranslate"><span class="pre">tests/FractureSurfaceTest.cxx</span></code>.</p>
 <p>Description:</p>
@@ -1180,7 +1192,7 @@ contact pressures are positive.</p>
 <img alt="Deformed mesh and contact pressures of the active case." src="../_images/FractureSurfaceResult.png" />
 </figure>
 <section id="id22">
-<h3><a class="toc-backref" href="#id68" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id22" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id70" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id22" title="Link to this heading"></a></h3>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront :
 [ parameters             , material ]
 [ First Lame Coefficient , 1.0      ];
@@ -1209,7 +1221,7 @@ Time: 10 steps from t = 0 to t = 1
 </div>
 </section>
 <section id="id23">
-<h3><a class="toc-backref" href="#id69" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id23" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id71" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id23" title="Link to this heading"></a></h3>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./FractureSurfaceTest<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--mesh<span class="w"> </span>fracture2d.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
@@ -1220,7 +1232,7 @@ Time: 10 steps from t = 0 to t = 1
 </section>
 </section>
 <section id="rigidbodyunilateralcontacttest">
-<h2><a class="toc-backref" href="#id70" role="doc-backlink">RigidBodyUnilateralContactTest</a><a class="headerlink" href="#rigidbodyunilateralcontacttest" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id72" role="doc-backlink">RigidBodyUnilateralContactTest</a><a class="headerlink" href="#rigidbodyunilateralcontacttest" title="Link to this heading"></a></h2>
 <p>The sources of this example live in mfem-mgis, in
 <code class="docutils literal notranslate"><span class="pre">tests/RigidBodyUnilateralContactTest.cxx</span></code>.</p>
 <p>Description:</p>
@@ -1247,7 +1259,7 @@ exact.</p>
 <img alt="Compressed block in contact with the punch." src="../_images/RigidBodyUnilateralContactResult.png" />
 </figure>
 <section id="id24">
-<h3><a class="toc-backref" href="#id71" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id24" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id73" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id24" title="Link to this heading"></a></h3>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront :
 [ parameters             , material ]
 [ First Lame Coefficient , 1.0      ];
@@ -1275,7 +1287,7 @@ Time: 10 steps from t = 0 to t = 1
 </div>
 </section>
 <section id="id25">
-<h3><a class="toc-backref" href="#id72" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id25" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id74" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id25" title="Link to this heading"></a></h3>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./RigidBodyUnilateralContactTest<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--mesh<span class="w"> </span>fracture2d.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
@@ -1283,6 +1295,90 @@ Time: 10 steps from t = 0 to t = 1
 </pre></div>
 </div>
 <p>The options are the same as for <code class="docutils literal notranslate"><span class="pre">ConstrainedSlidingTest</span></code>.</p>
+</section>
+</section>
+<section id="hybridconstraintstrategytest">
+<h2><a class="toc-backref" href="#id75" role="doc-backlink">HybridConstraintStrategyTest</a><a class="headerlink" href="#hybridconstraintstrategytest" title="Link to this heading"></a></h2>
+<p>The sources of this example live in mfem-mgis, in
+<code class="docutils literal notranslate"><span class="pre">tests/HybridConstraintStrategyTest.cxx</span></code>.</p>
+<p>Description:</p>
+<p>This test checks the mixed enforcement strategies of the multi-point
+constraints in the <code class="docutils literal notranslate"><span class="pre">ConstrainedNewtonSolver</span></code> nonlinear solver: the
+constraints whose strategy is <code class="docutils literal notranslate"><span class="pre">Elimination</span></code> are enforced by elimination
+and the constraints whose strategy is <code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code> are
+enforced by Lagrange multipliers, in a single Newton solve. Two load
+cases are checked, with lambda = mu = 1:</p>
+<ul class="simple">
+<li><p>an evolving normal displacement g(t) = 1e-2 t is imposed on the top
+boundary (attribute 4) through a constraint enforced by Lagrange
+multipliers, while the normal displacement is constrained on the left
+(attribute 1) and on the bottom (attribute 2) boundaries through
+constraints enforced by elimination. The solution is compared with the
+analytical solution of the associated linear elasticity problem;</p></li>
+<li><p>a compressive pressure p(t) = 0.1 t is imposed on the top boundary,
+the fracture surface constraint is imposed on the right boundary
+(attribute 3) through a constraint enforced by Lagrange multipliers
+and the normal displacement is constrained on the left and bottom
+boundaries through constraints enforced by elimination. The Poisson
+effect pushes the right boundary outward, hence the fracture surface
+constraint becomes active: the solution is compared with the
+analytical solution of the associated equality constrained problem and
+the recovered Lagrange multipliers are positive.</p></li>
+</ul>
+<p>The figures show the first load case: the scheme of the mixed strategies
+and the deformed mesh at the end of the ramp.</p>
+<figure class="align-default">
+<img alt="Scheme of the mixed enforcement strategies." src="../_images/HybridConstraintStrategyScheme.png" />
+</figure>
+<figure class="align-default">
+<img alt="Deformed mesh of the unit square." src="../_images/HybridConstraintStrategyResult.png" />
+</figure>
+<section id="id26">
+<h3><a class="toc-backref" href="#id76" role="doc-backlink">Problem solved</a><a class="headerlink" href="#id26" title="Link to this heading"></a></h3>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront:
+[ parameters             , material ]
+[ First Lame Coefficient , 1.0      ];
+[ Shear Modulus          , 1.0      ];
+
+Boundary conditions:
+- first load case: evolving normal displacement g(t) = 1e-2 t imposed
+  on the top boundary (attribute 4), through the
+  ImposedNormalDisplacement multi-point constraint whose strategy is
+  LagrangeMultipliers; normal displacement constrained on the left
+  (attribute 1) and on the bottom (attribute 2) boundaries, tangential
+  displacement free, through ImposedNormalDisplacement constraints
+  whose strategy is Elimination
+- second load case: uniform pressure p(t) = 0.1 t on the top boundary
+  (attribute 4); fracture surface on the right boundary (attribute 3),
+  through the FractureSurface multi-point constraint whose strategy is
+  LagrangeMultipliers; normal displacement constrained on the left
+  (attribute 1) and on the bottom (attribute 2) boundaries, tangential
+  displacement free, through ImposedNormalDisplacement constraints
+  whose strategy is Elimination
+
+The mesh fracture2d.msh is a 16x16 grid on the unit square.
+
+Solver : ConstrainedNewton, UMFPackSolver
+
+Element:
+- Family H1
+- Order 1
+
+Time: 10 steps from t = 0 to t = 1
+</pre></div>
+</div>
+</section>
+<section id="id27">
+<h3><a class="toc-backref" href="#id77" role="doc-backlink">Run the simulation</a><a class="headerlink" href="#id27" title="Link to this heading"></a></h3>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./HybridConstraintStrategyTest<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--mesh<span class="w"> </span>fracture2d.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--parallel<span class="w"> </span><span class="m">0</span><span class="w"> </span>--linearsolver<span class="w"> </span><span class="m">2</span>
+</pre></div>
+</div>
+<p>The options are the same as for <code class="docutils literal notranslate"><span class="pre">ConstrainedSlidingTest</span></code>. Only
+sequential computations are supported, as constraints enforced by
+Lagrange multipliers are sequential-only.</p>
 </section>
 </section>
 </section>

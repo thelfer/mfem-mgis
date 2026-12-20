@@ -162,6 +162,19 @@ surface and rigid-body motions (see Issue 524). They are handled by an
 active-set method implemented in the <code class="docutils literal notranslate"><span class="pre">ConstrainedNewtonSolver</span></code>
 nonlinear solver and the Lagrange multipliers associated with the
 active rows give the nodal contact forces.</p></li>
+<li><p>The multi-point constraints can now also be enforced by Lagrange
+multipliers (see Issues 528 and 530). The unique
+<code class="docutils literal notranslate"><span class="pre">ConstrainedNewtonSolver</span></code> nonlinear solver enforces the constraints
+whose strategy is <code class="docutils literal notranslate"><span class="pre">Elimination</span></code> by elimination and the constraints
+whose strategy is <code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code> by Lagrange multipliers,
+through the coupled KKT system, in a single Newton solve. Each
+constraint accepts a <code class="docutils literal notranslate"><span class="pre">Strategy</span></code> parameter, whose value is
+<code class="docutils literal notranslate"><span class="pre">Elimination</span></code> (the default) or <code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code>. The Lagrange
+multipliers are first-class unknowns of the coupled KKT system, which
+is solved with a linear solver able to handle indefinite systems, and
+the constrained degrees of freedom of the multiplier constraints remain
+unknowns. Constraints enforced by Lagrange multipliers are sequential
+only.</p></li>
 </ul>
 </section>
 <section id="known-incompatibilities">

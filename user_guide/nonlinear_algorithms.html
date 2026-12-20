@@ -70,7 +70,10 @@
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="#additional-convergence-criteria">Additional convergence criteria</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#newton-algorithm-with-multi-point-constraints">Newton algorithm with multi-point constraints</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#newton-algorithm-with-multi-point-constraints">Newton algorithm with multi-point constraints</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#enforcing-the-constraints-by-lagrange-multipliers">Enforcing the constraints by Lagrange multipliers</a></li>
+</ul>
+</li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="partial_quadrature_functions/partial_quadrature_spaces_and_functions.html">Partial quadrature spaces and functions</a></li>
@@ -130,7 +133,11 @@
 </ul>
 </li>
 <li><p><a class="reference internal" href="#additional-convergence-criteria" id="id8">Additional convergence criteria</a></p></li>
-<li><p><a class="reference internal" href="#newton-algorithm-with-multi-point-constraints" id="id9">Newton algorithm with multi-point constraints</a></p></li>
+<li><p><a class="reference internal" href="#newton-algorithm-with-multi-point-constraints" id="id9">Newton algorithm with multi-point constraints</a></p>
+<ul>
+<li><p><a class="reference internal" href="#enforcing-the-constraints-by-lagrange-multipliers" id="id10">Enforcing the constraints by Lagrange multipliers</a></p></li>
+</ul>
+</li>
 </ul>
 </nav>
 <section id="prediction-of-the-solution">
@@ -560,8 +567,13 @@ are not synchronized and shall be consistent across the processes.</p>
 <h2>Newton algorithm with multi-point constraints<a class="headerlink" href="#newton-algorithm-with-multi-point-constraints" title="Link to this heading"></a></h2>
 <p>When multi-point constraints, see <a class="reference internal" href="multi_point_constraints.html#mfem-mgis-multi-point-constraints"><span class="std std-ref">Multi-point constraints</span></a>,
 are added to a nonlinear evolution problem, the constraints are enforced
-by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver, which is selected
-through the <code class="docutils literal notranslate"><span class="pre">NonLinearSolver</span></code> parameter of the problem:</p>
+by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver, the unique
+constrained solver of the library, selected through the <code class="docutils literal notranslate"><span class="pre">NonLinearSolver</span></code>
+parameter of the problem. Each constraint chooses its enforcement
+strategy, see <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractConstraint</span><span class="o">::</span><span class="n">getStrategy</span></code>: the constraints
+whose strategy is <code class="docutils literal notranslate"><span class="pre">Elimination</span></code> (the default) are enforced by
+elimination and the constraints whose strategy is <code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code>
+are enforced by Lagrange multipliers, in a single Newton solve:</p>
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">auto</span><span class="w"> </span><span class="n">problem</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">construct</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">NonLinearEvolutionProblem</span><span class="o">&gt;</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span>
 <span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
@@ -580,9 +592,16 @@ through the <code class="docutils literal notranslate"><span class="pre">NonLine
 parameters can be passed as sub-parameters of the <code class="docutils literal notranslate"><span class="pre">NonLinearSolver</span></code>
 parameter or set with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setSolverParameters</span></code> method of the problem.
 The tolerances parameterize the default L2 convergence criterion, which is
-evaluated on the residual projected onto the null space of the constraints.</p>
-<p>The constraints <span class="math notranslate nohighlight">\(\mathbb{C}\,\mathbb{u} = \mathbb{d}\)</span> are enforced
-by elimination. The degrees of freedom are split into primary (free)
+evaluated on the residual projected onto the null space of the constraints
+enforced by elimination, augmented with the transposed residual of the
+constraints enforced by Lagrange multipliers, see below.</p>
+<p>This solver additionally accepts the <code class="docutils literal notranslate"><span class="pre">MaximumActiveSetIterations</span></code>
+parameter, which sets the maximum number of active-set iterations performed
+for unilateral constraints. This parameter is optional, defaults to 100 and
+must be a strictly positive integer.</p>
+<p>The constraints whose strategy is <code class="docutils literal notranslate"><span class="pre">Elimination</span></code>, i.e. the constraints
+<span class="math notranslate nohighlight">\(\mathbb{C}\,\mathbb{u} = \mathbb{d}\)</span>, are enforced by elimination.
+The degrees of freedom are split into primary (free)
 degrees of freedom and secondary (slaved) degrees of freedom, one per
 constraint row, such that each block of constraints can be solved
 independently:</p>
@@ -613,8 +632,9 @@ provided. Otherwise the main linear solver of the problem is reused: this
 is reasonable when the main linear solver is direct, but an iterative
 solver relies on a preconditioner built for the whole system, which may
 not be suited to the reduced system. An error is therefore reported when
-the main linear solver is iterative and no elimination linear solver is
-provided, see <a class="reference internal" href="multi_point_constraints.html#mfem-mgis-multi-point-constraints"><span class="std std-ref">Multi-point constraints</span></a>.</p>
+the main linear solver is iterative, at least one constraint is enforced by
+elimination and no elimination linear solver is provided, see
+<a class="reference internal" href="multi_point_constraints.html#mfem-mgis-multi-point-constraints"><span class="std std-ref">Multi-point constraints</span></a>.</p>
 </div>
 <p>In parallel computations, the same strategy is applied using the
 processor-local projection operator <span class="math notranslate nohighlight">\(\mathbb{P}\)</span> associated with
@@ -624,6 +644,73 @@ jacobian is reduced, <span class="math notranslate nohighlight">\(\mathbb{K}_{c}
 \mathbb{P}\)</span>, the zero rows associated with the slaved degrees of freedom
 being replaced by identity rows, and the correction is lifted back to the
 full space, <span class="math notranslate nohighlight">\(\mathbb{c}=\mathbb{P}\,\mathbb{c}_{c}\)</span>.</p>
+<section id="enforcing-the-constraints-by-lagrange-multipliers">
+<h3>Enforcing the constraints by Lagrange multipliers<a class="headerlink" href="#enforcing-the-constraints-by-lagrange-multipliers" title="Link to this heading"></a></h3>
+<p>The constraints whose strategy is <code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code>, i.e. the
+constraints <span class="math notranslate nohighlight">\(\mathbb{M}\,\mathbb{u} = \mathbb{d}_M\)</span>, are enforced
+by Lagrange multipliers. Let <span class="math notranslate nohighlight">\(\mathbb{B} = \mathbb{M}\,
+\mathbb{T}\)</span> and <span class="math notranslate nohighlight">\(\mathbb{d} = \mathbb{d}_M − \mathbb{M}\,
+\mathbb{g}\)</span> be their expression in the primary unknowns of the
+elimination; when no constraint is enforced by elimination, the lifting
+map is the identity, <span class="math notranslate nohighlight">\(\mathbb{g} = \mathbb{0}\)</span>, and
+<span class="math notranslate nohighlight">\(\mathbb{B} = \mathbb{M}\)</span>. At each Newton iteration, the coupled
+KKT system</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}\begin{bmatrix} \mathbb{K}_{c} + \mathbb{B}^{T}\,\mathbb{W}\,\mathbb{B}
+&amp; \mathbb{B}^{T} \\ \mathbb{B} &amp; \mathbb{0} \end{bmatrix}
+\cdot
+\begin{bmatrix} \delta\mathbb{u}_{p} \\ \delta\boldsymbol{\lambda}
+\end{bmatrix}
+=
+\begin{bmatrix} -\mathbb{r}_{c} - \mathbb{B}^{T}\left(\boldsymbol{\lambda}
++ \mathbb{W}\left(\mathbb{M}\,\mathbb{u} - \mathbb{d}_M\right)\right)
+\\ \mathbb{d} - \mathbb{B}
+\,\mathbb{u}_{p} \end{bmatrix}\end{split}\]</div>
+<p>is solved with the linear solver set in the problem, where
+<span class="math notranslate nohighlight">\(\mathbb{K}_{c}=\mathbb{T}^{T}\,\mathbb{K}\,\mathbb{T}\)</span> is the
+reduced jacobian, <span class="math notranslate nohighlight">\(\mathbb{r}_{c}=\mathbb{T}^{T}\,\mathbb{r}\)</span> the
+projected residual of the problem, <span class="math notranslate nohighlight">\(\mathbb{r}\)</span> the residual of
+the problem and <span class="math notranslate nohighlight">\(\boldsymbol{\lambda}\)</span> the Lagrange multipliers,
+which are updated at each iteration. The constrained degrees of freedom
+of the multiplier constraints remain unknowns: the multipliers are
+first-class unknowns, returned by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getConstraintMultipliers</span></code>
+method of the problem, together with the multipliers of the constraints
+enforced by elimination.</p>
+<p>The residual monitored by the Newton iterations is augmented with the
+transposed multiplier constraint residual
+<span class="math notranslate nohighlight">\(\mathbb{M}^{T}\,\mathbb{W}\left(\mathbb{M}\,\mathbb{u} -
+\mathbb{d}_M\right)\)</span>, so that it does not vanish
+at an estimate of the solution which satisfies the equilibrium equations
+without satisfying the multiplier constraints, which would prevent the
+Newton iterations from enforcing them. The <span class="math notranslate nohighlight">\((1, 1)\)</span> block of the
+coupled system is the associated jacobian
+<span class="math notranslate nohighlight">\(\mathbb{K}_{c} + \mathbb{B}^{T}\,\mathbb{W}\,\mathbb{B}\)</span>.
+<span class="math notranslate nohighlight">\(\mathbb{W}\)</span> is a diagonal matrix built from the diagonal terms of
+<span class="math notranslate nohighlight">\(\mathbb{K}\)</span> associated with each row of <span class="math notranslate nohighlight">\(\mathbb{M}\)</span> and from the
+norms of these rows: the residual of the constraints is then a force, which can
+be compared to the residual of the problem and to the absolute tolerance,
+whatever the units. The fixed points of the iterations are the solutions of the
+classical KKT system</p>
+<div class="math notranslate nohighlight">
+\[\mathbb{A}\,\mathbb{u}+\mathbb{C}^{T}\,\boldsymbol{\lambda}
+=\mathbb{f},\quad \mathbb{C}\,\mathbb{u}=\mathbb{d}\]</div>
+<p>where <span class="math notranslate nohighlight">\(\mathbb{C}\)</span> and <span class="math notranslate nohighlight">\(\mathbb{d}\)</span> gather the rows of all
+the constraints, whatever their strategy.</p>
+<p>The unilateral constraints are handled by the same active-set method for
+both strategies and the multipliers on the active rows are the nodal contact
+forces divided by the scale factors of the rows, see
+<a class="reference internal" href="multi_point_constraints.html#mfem-mgis-multi-point-constraints"><span class="std std-ref">Multi-point constraints</span></a>.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>The coupled KKT system is indefinite: when constraints are enforced by
+Lagrange multipliers, the linear solver set in the problem must be able
+to handle indefinite systems, e.g. <code class="code highlight c++ docutils literal highlight-c++"><span class="n">UMFPackSolver</span></code> in sequential
+computations. Constraints enforced by Lagrange multipliers are
+sequential-only: an error is registered when they are present in a
+parallel computation, the rows of the coupled system mixing the degrees
+of freedom of the finite element space with the constraint rows not
+fitting into the row and column structure of <code class="code highlight c++ docutils literal highlight-c++"><span class="n">mfem</span><span class="o">::</span><span class="n">HypreParMatrix</span></code>.</p>
+</div>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>The value of the constraints may depend on the time, but not
@@ -635,6 +722,7 @@ library. The Lagrange multipliers associated with the constraints can
 be recovered with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getConstraintMultipliers</span></code> method of the
 problem, see <a class="reference internal" href="multi_point_constraints.html#mfem-mgis-multi-point-constraints"><span class="std std-ref">Multi-point constraints</span></a>.</p>
 </div>
+</section>
 </section>
 </section>
 

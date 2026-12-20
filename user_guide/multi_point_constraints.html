@@ -142,8 +142,8 @@ used to enforce the constraints, see
 <a class="reference internal" href="nonlinear_algorithms.html#mfem-mgis-nonlinear-algorithms"><span class="std std-ref">Available nonlinear algorithms</span></a>.</p>
 <p>Some multi-point constraints are unilateral, i.e. they read
 <span class="math notranslate nohighlight">\(\mathbb{C}\,\mathbb{u} \leq \mathbb{d}\)</span>. They are handled by an
-active-set method implemented in the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code>
-nonlinear solver, see <cite>Fracture surface</cite> and
+active-set method implemented in the constrained Newton solvers of the
+library, see <cite>Fracture surface</cite> and
 <cite>Rigid body unilateral contact</cite>.</p>
 <p>From the user point of view, multi-point constraints are boundary
 conditions, although their internal treatment is totally different: they
@@ -156,12 +156,30 @@ are added to a nonlinear evolution problem with the
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
 </div>
+<p>Each constraint accepts a <code class="docutils literal notranslate"><span class="pre">Strategy</span></code> parameter, whose value is
+<code class="docutils literal notranslate"><span class="pre">Elimination</span></code> (the default) or <code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code>, which
+determines how the constraint is enforced by the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver, see
+<a class="reference internal" href="nonlinear_algorithms.html#mfem-mgis-nonlinear-algorithms"><span class="std std-ref">Available nonlinear algorithms</span></a>. It is accepted by the parameters
+constructor of every constraint, hence by the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstraintFactory</span></code> and by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">addBoundaryCondition</span></code> overload
+taking the name of the constraint and its parameters:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"ImposedNormalDisplacement"</span><span class="p">,</span>
+<span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"Boundaries"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">}},</span>
+<span class="w">                          </span><span class="p">{</span><span class="s">"Strategy"</span><span class="p">,</span><span class="w"> </span><span class="s">"LagrangeMultipliers"</span><span class="p">}})</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
 <p>Unlike Dirichlet boundary conditions, which prescribe the value of some
 degrees of freedom, multi-point constraints relate several degrees of
 freedom to each other. They are enforced by the
-<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver, see
-<a class="reference internal" href="nonlinear_algorithms.html#mfem-mgis-nonlinear-algorithms"><span class="std std-ref">Available nonlinear algorithms</span></a>, and are not supported by the other
-nonlinear solvers.</p>
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver, the unique constrained
+solver of the library, see <a class="reference internal" href="nonlinear_algorithms.html#mfem-mgis-nonlinear-algorithms"><span class="std std-ref">Available nonlinear algorithms</span></a>, and
+are not supported by the other nonlinear solvers: the constraints whose
+strategy is <code class="docutils literal notranslate"><span class="pre">Elimination</span></code> are enforced by elimination and the
+constraints whose strategy is <code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code> are enforced by
+Lagrange multipliers, in a single Newton solve.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>The value of a constraint may depend on the time, but not on
@@ -359,7 +377,7 @@ interpenetrate: with the normals oriented into the crack, a face moving
 along its normal would interpenetrate the opposite face and is forbidden,
 while motion against the normal opens the crack and is free.</p>
 <p>The constraint is handled by an active-set method implemented in the
-<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver: the candidate rows (one
+constrained Newton solvers of the library: the candidate rows (one
 row per constrained node, built as in
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code>) are stored internally, and
 the rows of the active set are exposed to the solver as equalities. After
@@ -372,6 +390,10 @@ estimate, until it stabilises:</p>
 released. Traction forces smaller than the tolerances on the residual are
 ignored.</p></li>
 </ul>
+<p>The maximum number of active-set iterations is set with the
+<code class="docutils literal notranslate"><span class="pre">MaximumActiveSetIterations</span></code> parameter of <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code>.
+This parameter is optional, defaults to 100 and must be a strictly positive
+integer, see <a class="reference internal" href="nonlinear_algorithms.html#mfem-mgis-nonlinear-algorithms"><span class="std std-ref">Available nonlinear algorithms</span></a>.</p>
 <p>The Lagrange multipliers associated with the active rows, recovered with the
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getConstraintMultipliers</span></code> method, are the nodal contact forces divided
 by the scale factors: if <span class="math notranslate nohighlight">\(\lambda_i\)</span> is the multiplier of the row of the
@@ -651,17 +673,21 @@ relations of the Hertz theory, with a 5% relative tolerance. See the
 </section>
 <section id="lagrange-multipliers">
 <h3>Lagrange multipliers<a class="headerlink" href="#lagrange-multipliers" title="Link to this heading"></a></h3>
-<p>When the constraints are enforced by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code>
-nonlinear solver, the Lagrange multipliers associated with the
+<p>When the constraints are enforced by the constrained Newton solvers of
+the library, the Lagrange multipliers associated with the
 constraints can be recovered after a resolution with the
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getConstraintMultipliers</span></code> method. They represent the forces required
 to enforce the constraints, in the convention</p>
 <div class="math notranslate nohighlight">
 \[\mathbb{A}\,\mathbb{u}+\mathbb{C}^{T}\,\boldsymbol{\lambda}=\mathbb{f}\]</div>
 <p>where <span class="math notranslate nohighlight">\(\mathbb{A}\)</span> and <span class="math notranslate nohighlight">\(\mathbb{f}\)</span> are the stiffness matrix
-and the right-hand side of the problem. In parallel computations, the
-multipliers are stored on the processes owning the associated constraint
-rows.</p>
+and the right-hand side of the problem. The multipliers of the
+constraints enforced by Lagrange multipliers are the unknowns of the
+coupled system, they are returned as stored in the solver; the
+multipliers of the constraints enforced by elimination are recovered
+from the residual. In parallel computations, only the elimination
+strategy is supported and the multipliers are stored on the processes
+owning the associated constraint rows.</p>
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">mfem</span><span class="o">::</span><span class="n">Vector</span><span class="w"> </span><span class="n">lambda</span><span class="p">;</span>
 <span class="n">problem</span><span class="p">.</span><span class="n">getConstraintMultipliers</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">lambda</span><span class="p">)</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
@@ -686,26 +712,28 @@ and <code class="code highlight c++ docutils literal highlight-c++"><span class=
 <ul class="simple">
 <li><p>Distinct constraints must not share degrees of freedom. This is checked
 when a constraint is added to a problem, and by the
-<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver, which also requires that
-each block of constraints has enough degrees of freedom which are not
-shared with the other blocks, i.e. one per row.</p></li>
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver for the constraints enforced
+by elimination, which also requires that each block of constraints has enough
+degrees of freedom which are not shared with the other blocks, i.e. one per
+row.</p></li>
 <li><p>The constrained degrees of freedom must not be handled by Dirichlet
 boundary conditions.</p></li>
 <li><p>Multi-point constraints are enforced only by the
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver, which is selected through
 the <code class="docutils literal notranslate"><span class="pre">NonLinearSolver</span></code> parameter of the problem. An error is reported
 when constraints are registered while another nonlinear solver is used.</p></li>
-<li><p>When the linear solver of the problem is iterative, the linear solver used
-for the reduced system must be set with the
-<code class="code highlight c++ docutils literal highlight-c++"><span class="n">setEliminationLinearSolver</span></code> method of the problem, which takes the
-same arguments as <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setLinearSolver</span></code>. An error is reported otherwise.</p></li>
+<li><p>When the linear solver of the problem is iterative and at least one
+constraint is enforced by elimination, the linear solver used for the reduced
+system must be set with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setEliminationLinearSolver</span></code> method of the
+problem, which takes the same arguments as <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setLinearSolver</span></code>. An error
+is reported otherwise.</p></li>
 <li><p>Multi-point constraints are not supported when mfem’s PETSc interface
 is used, since <code class="code highlight c++ docutils literal highlight-c++"><span class="n">mfem</span><span class="o">::</span><span class="n">PetscNonlinearSolver</span></code> bypasses the nonlinear
 solvers of the library.</p></li>
-<li><p>The constraints are enforced by elimination only. The other constraint
-enforcement strategies provided by mfem, in particular the Schur
-complement and the penalty methods, are not supported for the moment, see
-Issue 543.</p></li>
+<li><p>The constraints are enforced by elimination or, in sequential computations,
+by Lagrange multipliers. The other constraint enforcement strategies provided
+by mfem, in particular the Schur complement and the penalty methods, are
+not supported for the moment, see Issue 543.</p></li>
 </ul>
 </section>
 </section>
