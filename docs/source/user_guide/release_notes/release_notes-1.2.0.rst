@@ -45,7 +45,20 @@ Highlights
   surface and rigid-body motions (see Issue 524). They are handled by an
   active-set method implemented in the ``ConstrainedNewtonSolver``
   nonlinear solver and the Lagrange multipliers associated with the
-  active rows are the nodal contact forces.
+  active rows give the nodal contact forces.
+
+Known incompatibilities
+=======================
+
+- The names of the points, points sets, materials, boundaries and rigid
+  bodies registered in a mesh discretization must not conflict: the
+  :cxx:`MeshDiscretization::addPoint` and
+  :cxx:`MeshDiscretization::addPointsSet` methods now reject a name which
+  is already used by a point, a points set, a material, a boundary or a
+  rigid body, the names of the materials and of the boundaries loaded
+  from the mesh being taken into account. An input which was valid with
+  Version 1.1.0 may thus be rejected, for instance if a point has the
+  same name as a boundary.
 
 New features
 ============
@@ -143,7 +156,8 @@ opposite face and is forbidden, while motion against the normal opens the
 crack and is free. It is handled by an active-set method implemented in
 the :cxx:`ConstrainedNewtonSolver` nonlinear solver: the rows of the
 active set are exposed to the solver as equalities and the Lagrange
-multipliers associated with the active rows are the nodal contact forces.
+multipliers associated with the active rows are the nodal contact forces
+divided by the scale factors :math:`h_i`.
 The contacted boundary shall be a true boundary whose normals point
 outward.
 
@@ -160,9 +174,8 @@ plus a rotation, and the general fallback defined by an implicit surface
 :cxx:`GeneralRigidBody3D`. The constraint is instantiated by hand and the
 rigid body is provided with the :cxx:`defineRigidBody` method; the
 :cxx:`defineRigidBodyOuterSurface` method is a convenience wrapper building
-a general rigid body from an implicit surface. The normal of the rigid body
-outer surface is oriented using the normal of the elastic boundary so that
-the gap is positive, and the contact condition reads
+a general rigid body from an implicit surface, whose sign is free. The
+contact condition reads
 :math:`\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i \leq g_i(t, \mathbb{u}_i)`, where
 :math:`g_i(t, \mathbb{u}_i)` is the distance between the boundary node, at
 its deformed position, and the rigid body outer surface. The constraint is

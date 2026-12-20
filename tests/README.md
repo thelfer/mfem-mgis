@@ -98,7 +98,7 @@ Multi-point constraints
   growing linearly with time, for which the right-hand side of the active
   rows is refreshed at the beginning of each time step. In all cases the
   Lagrange multipliers associated with the active rows are the positive
-  nodal contact forces.
+  nodal contact forces, divided by the scale factors of the rows.
 - `FractureSurfaceActiveSetTest`: this test closes and opens a fracture
   surface several times, with a total or a partial contact. It checks that
   the nodes in traction are released and that the results do not depend on
@@ -111,14 +111,15 @@ Multi-point constraints
   Before the contact the constraint is inactive and the solution vanishes;
   once the punch has reached the top boundary the contact is active, the
   normal displacement on the top boundary is equal to the gap and the
-  recovered Lagrange multipliers are the positive nodal contact forces.
+  recovered Lagrange multipliers are positive.
   The solution is compared with the analytical solutions of the associated
   linear elasticity problems.
 - `RigidBodyUnilateralContactActiveSetTest`: this test moves a rigid body
   closer to a unit square, and then away from it. It checks that the nodes in
   traction are released and that the results do not depend on the previous
   time steps, for a flat punch, a cylinder and a plane in contact with a
-  corner of the square.
+  corner of the square. It also checks a side which does not face the rigid
+  body and a surface which is not defined everywhere.
 - `RigidBodyUnilateralContactMotionTest`: this test checks the unilateral
   contact with a rigid body carrying a prescribed motion. The kinematics of
   the moving bodies is first checked against hand-made values. A flat rigid
@@ -128,7 +129,11 @@ Multi-point constraints
   boundary: the nodal contact forces are positive, the nodes do not
   penetrate the body at their deformed position, which is guaranteed by
   default, where the gap is measured at the deformed position, and the
-  small strain solution differs from the default one.
+  small strain solution differs from the default one. The motion can also
+  be added after the constraint has been added to the problem: the flat
+  punch of the first test is run again with the motion added afterwards
+  and the contact normal is refreshed, so that the solution still matches
+  the analytical solution.
 - `RigidBodyFactoryTest`: this test checks the rigid body infrastructure:
   the `RigidBodyFactory` builds the six registered bodies from parameters
   and refuses the unknown names and the invalid parameters; a rigid body

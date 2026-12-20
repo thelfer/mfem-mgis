@@ -292,7 +292,9 @@ estimate, until it stabilises:
   ignored.
 
 The Lagrange multipliers associated with the active rows, recovered with the
-:cxx:`getConstraintMultipliers` method, are the nodal contact forces.
+:cxx:`getConstraintMultipliers` method, are the nodal contact forces divided
+by the scale factors: if :math:`\lambda_i` is the multiplier of the row of the
+node :math:`i`, the contact force on this node is :math:`h_i\,\lambda_i`.
 
 .. warning::
 
@@ -418,8 +420,8 @@ building a general rigid body from an implicit surface
 :math:`f(\vec{x}, t) = 0`: it accepts the surface function together with
 the derivatives of this function with respect to the spatial coordinates,
 used to define the normal of the rigid body outer surface. A dimension
-mismatch, a vanishing normal or a normal orthogonal to the boundary normal
-at one of the contacted nodes yields an error.
+mismatch or a vanishing normal at one of the contacted nodes yields an error,
+as does a surface whose normal is orthogonal to the boundary normal.
 
 The constraint may also be built by the :cxx:`ConstraintFactory`, from the
 parameters accepting a :cxx:`Body` parameter, a :cxx:`Boundary` or
@@ -433,19 +435,19 @@ general rigid body built by an implicit surface cannot be described by the
 parameters of the :cxx:`ConstraintFactory`; it shall be provided with the
 :cxx:`defineRigidBody` or :cxx:`defineRigidBodyOuterSurface` method.
 
-For each node :math:`i` of the contacted boundary, with
-:math:`\vec{n}_{b,i}` the outward unit normal of the elastic boundary and
-:math:`\vec{x}_i` the reference position of the node, the normal of the
-rigid body outer surface is oriented as
+For each node :math:`i` of the contacted boundary, with :math:`\vec{x}_i`
+the reference position of the node, the contact normal is
 
 .. math::
 
-   \sigma_i = \mathrm{sign}\left(\vec{n}(\vec{x}_i, 0)
-   \cdot \vec{n}_{b,i}\right), \quad
    \vec{n}_{r,i} = \sigma_i \vec{n}(\vec{x}_i, 0)
 
-so that it is aligned with the boundary normal, and the gap between the
-node and the rigid body outer surface at time :math:`t` reads
+where :math:`\sigma_i = -1`, as the normal of a body points outward. The sign
+of the function given to :cxx:`defineRigidBodyOuterSurface` is free. In this
+case, :math:`\sigma_i` is the sign of :math:`\vec{n}(\vec{x}_i, 0) \cdot
+\vec{n}_{b,i}`, where :math:`\vec{n}_{b,i}` is the outward unit normal of the
+elastic boundary: the contacted boundary must then face the rigid body. The
+gap between the node and the rigid body outer surface at time :math:`t` reads
 
 .. math::
 
@@ -465,9 +467,9 @@ condition. The constraint is handled by the same active-set method as
 the :cxx:`FractureSurfaceConstraint`: the rows of the active set are
 exposed to the solver as equalities
 :math:`h_i\,\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i = h_i\,g_i(t, \mathbb{u}_i)`,
-where :math:`h_i` is the boundary element scale of the node, and the
-Lagrange multipliers associated with the active rows are the nodal contact
-forces.
+where :math:`h_i` is the boundary element scale of the node. If
+:math:`\lambda_i` is the Lagrange multiplier of an active row, the contact
+force on the node is :math:`h_i\,\lambda_i`.
 
 By default, the gap is measured at the deformed position of the node:
 
@@ -491,8 +493,17 @@ set with the :cxx:`setSmallStrainHypothesis` method.
    body enters through the time dependent gap, which is refreshed at the
    beginning of each time step with the time at the end of the time
    step, and through the deformed position at which the gap is measured.
-   For a rigid body translating without rotating, e.g. a flat punch, the
-   frozen normal is exact.
+   The frozen normal is exact for a flat punch translating without
+   rotating.
+
+.. note::
+
+   The motion of the rigid body can also be added after the rigid body
+   has been given to the constraint, with the :cxx:`addMotion` method of
+   any handle sharing the body, e.g. a handle retrieved with
+   :cxx:`MeshDiscretization::getRigidBody`. As the motion changes the
+   initial normal, the contact normal is then refreshed at the beginning
+   of the next time step.
 
 The contacted boundary shall be a true boundary whose normals point
 outward, as for the :cxx:`FractureSurfaceConstraint`.

@@ -19,11 +19,35 @@
  * recovered by multiplying the force summed over the modeled part of the
  * domain by four.
  *
- * The results are compared with the analytical Hertz solutions given in
- * hertz_contact_2d_3d_displacement.md, for the effective modulus
- * E* = E / (1 - nu^2) (the indenter being rigid) and the reduced radius R
- * (the block being flat). The following quantities are checked against the
- * analytical relations, with a 5% relative tolerance:
+ * The results are compared with the analytical Hertz solution of a sphere
+ * pressed against a flat surface. With `E*` the effective modulus and `R`
+ * the reduced radius of the contact,
+ *
+ * ```
+ * 1 / E* = (1 - nu_1^2) / E_1 + (1 - nu_2^2) / E_2
+ * 1 / R  = 1 / R_1 + 1 / R_2
+ * ```
+ *
+ * the indenter being rigid (`E_2` infinite) and the block being flat
+ * (`R_2` infinite), `E* = E / (1 - nu^2)` and `R` is the radius of the
+ * indenter. The contact radius `a` and the indentation depth `delta` are
+ * related by `a = sqrt(R delta)` and the total normal force reads
+ *
+ * ```
+ * F = (4 / 3) E* R^(1 / 2) delta^(3 / 2)
+ * ```
+ *
+ * The pressure distribution over the contact circle reads
+ *
+ * ```
+ * p(r) = p0 sqrt(1 - (r / a)^2),    r <= a
+ * ```
+ *
+ * with the peak pressure `p0 = 3 F / (2 pi a^2) = (2 E* / pi) sqrt(delta / R)`
+ * and the mean pressure `p_m = F / (pi a^2) = (2 / 3) p0`.
+ *
+ * The following quantities are checked against the analytical relations,
+ * with a 5% relative tolerance:
  *
  * - the total contact force F = 4 sum_i lambda_i h_i, recovered from the
  *   Lagrange multipliers of the active rows, against the analytical force
@@ -33,11 +57,11 @@
  *   profile u_z(r) = r^2 / (2 R) - delta.
  *
  * The finite size of the block makes the force-indentation relation of the
- * discrete problem differ from the half-space relation. Pointwise comparisons
- * of the subsurface stress field and of the peak pressure are not performed:
- * the half-space stress formulae are asymptotic and the lateral extent of the
- * block truncates the lateral stress field, an effect that would require a
- * mesh this large that is not affordable for a unit test.
+ * discrete problem differ from the half-space relation. The peak pressure
+ * is not checked: the half-space pressure formulae and the subsurface
+ * stress field are asymptotic and the lateral extent of the block truncates
+ * the lateral stress field, an effect that would require a mesh this large
+ * that is not affordable for a unit test.
  *
  * The displacement check is run sequentially; in parallel computations, the
  * checks based on the contact forces are run on the sums reduced over the

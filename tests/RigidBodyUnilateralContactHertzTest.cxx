@@ -18,33 +18,59 @@
  * imposed on the cut. The total contact force is recovered by doubling the
  * force summed over the modeled part of the domain.
  *
- * The results are compared with the analytical Hertz solutions given in
- * hertz_contact_2d_3d_displacement.md, for the effective modulus
- * E* = E / (1 - nu^2) (the indenter being rigid) and the reduced radius R
- * (the block being flat). The contact half-width b is fitted from the squared
- * nodal contact forces, which follow the elliptical profile
- * p(x) = p0 sqrt(1 - (x/b)^2); the element size cancels in this fit, so the
- * nodes lying on the symmetry cut, whose tributary width is reduced, are
- * excluded from it. The following quantities are checked against the
- * analytical relations written in terms of this fitted half-width, with a 5%
- * relative tolerance:
+ * The results are compared with the analytical Hertz solution of a cylinder
+ * pressed against a flat surface under the plane strain hypothesis. With
+ * `E*` the effective modulus and `R` the reduced radius of the contact,
+ *
+ * ```
+ * 1 / E* = (1 - nu_1^2) / E_1 + (1 - nu_2^2) / E_2
+ * 1 / R  = 1 / R_1 + 1 / R_2
+ * ```
+ *
+ * the indenter being rigid (`E_2` infinite) and the block being flat
+ * (`R_2` infinite), `E* = E / (1 - nu^2)` and `R` is the radius of the
+ * indenter. The indentation depth `delta` and the contact half-width `b`
+ * are related by the implicit 2D Hertz relation
+ *
+ * ```
+ * delta = (b^2 / (4 R)) (2 ln(2 R / b) - nu / (1 - nu))
+ * ```
+ *
+ * the contact half-width being related to the line load `F'` (force per
+ * unit length) by `b = sqrt(4 F' R / (pi E*))`, i.e.
+ * `F' = pi E* b^2 / (4 R)`. The pressure distribution across the contact
+ * strip reads
+ *
+ * ```
+ * p(x) = p0 sqrt(1 - (x / b)^2),    |x| <= b
+ * ```
+ *
+ * with the peak pressure `p0 = E* b / (2 R) = 2 F' / (pi b)` and the mean
+ * pressure `p_m = F' / (2 b) = (pi / 4) p0`.
+ *
+ * The contact half-width `b` is fitted from the squared nodal contact
+ * forces, which follow the elliptical profile above; the element size
+ * cancels in this fit, so the nodes lying on the symmetry cut, whose
+ * tributary width is reduced, are excluded from it. The following
+ * quantities are checked against the analytical relations written in terms
+ * of this fitted half-width, with a 5% relative tolerance:
  *
  * - the total contact force F' = 2 sum_i lambda_i h_i, recovered from the
  *   Lagrange multipliers of the active rows, against F' = pi E* b^2 / (4 R);
  * - the vertical displacement of the contacted nodes against the parabolic
  *   closure profile u_y(x) = x^2 / (2 R) - delta.
  *
- * The contact half-width given by the implicit 2D Hertz relation
- * delta = (b^2 / (4 R)) (2 ln(2 R / b) - nu / (1 - nu)) is also reported for
- * the prescribed indentation depth. The finite size of the block makes the
- * force-indentation relation of the discrete problem differ from the
- * half-space relation, which is why the force check is run against the
- * analytical relation written in terms of the fitted contact half-width.
- * Pointwise comparisons of the subsurface stress field and of the peak
- * pressure are not performed: the half-space stress formulae are asymptotic
- * and the lateral extent of the block truncates the lateral stress field
- * (2D side compliance), an effect that decays only slowly with the
- * width-to-contact ratio and would require an affordable mesh.
+ * The contact half-width given by the implicit Hertz relation above is also
+ * reported for the prescribed indentation depth. The finite size of the
+ * block makes the force-indentation relation of the discrete problem differ
+ * from the half-space relation, which is why the force check is run against
+ * the analytical relation written in terms of the fitted contact
+ * half-width. The peak pressure is not checked: the half-space pressure
+ * formulae and the subsurface stress field are asymptotic and the lateral
+ * extent of the block truncates the lateral stress field (2D side
+ * compliance), an effect that decays only slowly with the width-to-contact
+ * ratio; checking them would require a mesh this large that is not
+ * affordable for a unit test.
  *
  * The displacement check is run sequentially; in parallel computations, the
  * checks based on the contact forces are run on the sums reduced over the
