@@ -42,16 +42,18 @@ namespace mfem_mgis {
    * outer surface, positive as long as `x` does not penetrate the body, and
    * the outward unit normal `n(x, t)` of the outer surface.
    *
-   * For each node `i` of the contacted boundary, with `n_b,i` the outward
-   * unit normal of the elastic boundary and `x_i` the reference position of
-   * the node, the normal of the rigid body outer surface is oriented as
+   * For each node `i` of the contacted boundary, with `x_i` the reference
+   * position of the node, the contact normal is
    *
    * ```
-   * sigma_i = sign(n(x_i, 0) . n_b,i)
-   * n_r,i   = sigma_i n(x_i, 0)
+   * n_r,i = sigma_i n(x_i, 0)
    * ```
    *
-   * so that it is aligned with the boundary normal. The gap between the node
+   * where `sigma_i` is -1, as the normal of a body points outward. The sign of
+   * the function given to `defineRigidBodyOuterSurface` is free. In this case,
+   * `sigma_i` is the sign of `n(x_i, 0) . n_b,i`, with `n_b,i` the outward
+   * unit normal of the elastic boundary: the contacted boundary must then face
+   * the rigid body. The gap between the node
    * and the rigid body outer surface at time `t` is
    *
    * ```
@@ -77,16 +79,20 @@ namespace mfem_mgis {
    * set are exposed to the solver as equalities
    * `h_i n_r,i . u_i = h_i g_i(t, u_i)`, where `h_i` is the boundary element
    * scale of the node, the gap being refreshed at each active-set iteration
-   * until the nodes lie on the rigid body outer surface, and the multipliers
-   * on the active rows are the nodal contact forces.
+   * until the nodes lie on the rigid body outer surface. If `lambda_i` is the
+   * multiplier of an active row, the contact force on the node is
+   * `h_i lambda_i`.
    *
    * \warning the contact normal is frozen at its initial evaluation, which
    * corresponds to a small sliding linearization: the motion of the rigid
    * body enters through the time dependent gap, which is refreshed at the
    * beginning of each time step with the time at the end of the time step,
-   * and through the deformed position at which the gap is measured. For a
-   * rigid body translating without rotating, e.g. a flat punch, the frozen
-   * normal is exact
+   * and through the deformed position at which the gap is measured. The frozen
+   * normal is exact for a flat punch translating without rotating
+   * \note the motion of the rigid body can be added after the rigid body has
+   * been given to the constraint, with the addMotion method of any handle
+   * sharing the body: the frozen normal is then refreshed at the beginning
+   * of the next time step
    * \warning the contacted boundary shall be a true boundary whose normals
    * point outward, as the orientation of the rigid body normal presumes that
    * the boundary normals are oriented outward; an exception is thrown otherwise
@@ -244,7 +250,8 @@ namespace mfem_mgis {
     const mfem::SparseMatrix* getCandidateConstraintMatrix()
         const noexcept override;
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
-    bool updateActiveSet(Context& ctx, const mfem::Vector& u) noexcept override;
+    std::optional<bool> updateActiveSet(
+        Context& ctx, const mfem::Vector& u) noexcept override;
     bool releaseTensileRows(Context& ctx,
                             const mfem::Vector& row_multipliers,
                             const real tolerance) noexcept override;
@@ -253,15 +260,24 @@ namespace mfem_mgis {
 
    private:
     /*!
+     * \brief set the rigid body and build the candidate rows
+     * \param[in] b: the rigid body
+     * \param[in] orient_normals: see `buildCandidateRows`
+     */
+    void setRigidBody(RigidBodyHandle b, const bool orient_normals);
+    /*!
      * \brief build the candidate rows from the rigid body: the normal of each
      * row is the normal of the rigid body outer surface at the associated
      * node, at the initial time, oriented as documented and scaled by the
      * boundary element scale of the node
+     * \param[in] orient_normals: if true, the normal of the rigid body is
+     * oriented with the normal of the elastic boundary. If false, the normal
+     * of the rigid body is known to be outward
      * \throws std::runtime_error if the normal of the rigid body vanishes or
      * if it is orthogonal to the boundary normal at one of the constrained
-     * nodes
+     * nodes while being oriented
      */
-    void buildCandidateRows();
+    void buildCandidateRows(const bool orient_normals);
     /*!
      * \brief compute the scaled gap `-h_i sigma_i d(x_i, t)` of each candidate
      * row, at the reference position of the boundary nodes
@@ -319,6 +335,16 @@ namespace mfem_mgis {
     std::vector<char> active_rows;
     //! \brief the rigid body on which the contact is prescribed, if defined
     std::optional<RigidBodyHandle> rigid_body;
+    //! \brief motion version of the rigid body when the candidate rows were
+    //! built. It is compared with RigidBodyHandle::motionVersion to detect
+    //! that a motion has been added after the rigid body was given to the
+    //! constraint, in which case the candidate rows are refreshed
+    size_type motion_version;
+    //! \brief if true, the normal of the rigid body is oriented with the
+    //! normal of the elastic boundary, as the sign of the implicit surface
+    //! given to defineRigidBodyOuterSurface is free; if false, the normal of
+    //! the rigid body is known to be outward
+    bool orient_normals;
     //! \brief the small strain hypothesis: if true, the gap is measured at
     //! the reference position of the boundary nodes; if false, the default,
     //! the gap is measured at the deformed position of the nodes

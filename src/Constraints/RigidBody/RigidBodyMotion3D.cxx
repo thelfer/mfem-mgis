@@ -9,6 +9,7 @@
 
 #include "TFEL/Math/General/IEEE754.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyMotion3D.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -16,6 +17,14 @@ namespace mfem_mgis {
       const Parameters& params) {
     Context ctx;
     auto or_raise = ctx.getThrowingFailureHandler();
+    const auto validator =
+        ParametersValidator{}
+            .add<std::vector<Parameter>>("Origin", "origin of the motion")
+            .add<std::vector<Parameter>>("Velocity",
+                                         "linear velocity of the motion")
+            .add<std::vector<Parameter>>("AngularVelocity",
+                                         "angular velocity of the motion");
+    validator.validate(ctx, params) | or_raise;
     RigidBodyMotion3D::Arguments args{
         .origin = makePoint<3>(0.0, 0.0, 0.0),
         .linear_velocity = makeVector<3>(0.0, 0.0, 0.0),
@@ -30,9 +39,9 @@ namespace mfem_mgis {
           makeVector<3>(ctx, get(may_throw, params, "Velocity")) | or_raise;
     }
     if (contains(params, "AngularVelocity")) {
-      args.angular_velocity = makeVector<3>(ctx, get(may_throw, params,
-                                                      "AngularVelocity")) |
-                              or_raise;
+      args.angular_velocity =
+          makeVector<3>(ctx, get(may_throw, params, "AngularVelocity")) |
+          or_raise;
     }
     return args;
   }  // end of motion3D_arguments
@@ -43,8 +52,10 @@ namespace mfem_mgis {
         initial_orientation(std::move(args.initial_orientation)),
         angular_velocity(std::move(args.angular_velocity)) {}
 
-  RigidBodyMotion3D::RigidBodyMotion3D(Point<3> o, Point<3> v,
-                                       RigidBodyOrientation3D r0, Point<3> w)
+  RigidBodyMotion3D::RigidBodyMotion3D(Point<3> o,
+                                       Point<3> v,
+                                       RigidBodyOrientation3D r0,
+                                       Point<3> w)
       : RigidBodyMotion3D(Arguments{.origin = std::move(o),
                                     .linear_velocity = std::move(v),
                                     .initial_orientation = std::move(r0),
@@ -57,8 +68,8 @@ namespace mfem_mgis {
     return initial_origin + linear_velocity * t;
   }
 
-  RigidBodyOrientation3D RigidBodyMotion3D::orientation(const real t)
-      const noexcept {
+  RigidBodyOrientation3D RigidBodyMotion3D::orientation(
+      const real t) const noexcept {
     const auto s = norm(angular_velocity);
     if (tfel::math::ieee754::fpclassify(s) == FP_ZERO) {
       return initial_orientation;
@@ -71,8 +82,10 @@ namespace mfem_mgis {
     const real r2[3] = {-k[1], k[0], 0.0};
     const RigidBodyOrientation3D skew{r0, r1, r2};
     const auto skew2 = skew * skew;
-    return RigidBodyOrientation3D::Id() + std::sin(theta) * skew +
-           (1.0 - std::cos(theta)) * skew2;
+    const RigidBodyOrientation3D r = RigidBodyOrientation3D::Id() +
+                                     std::sin(theta) * skew +
+                                     (1.0 - std::cos(theta)) * skew2;
+    return r * initial_orientation;
   }
 
   Point<3> RigidBodyMotion3D::toGlobal(const Point<3>& local,

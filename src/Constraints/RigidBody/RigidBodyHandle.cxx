@@ -33,18 +33,35 @@ namespace mfem_mgis {
 
   bool RigidBodyHandle::addMotion(Context& ctx,
                                   const RigidBodyMotion2D& motion) noexcept {
-    return std::get<std::shared_ptr<AbstractRigidBody2D>>(body)->addMotion(
-        ctx, motion);
+    const auto* const b =
+        std::get_if<std::shared_ptr<AbstractRigidBody2D>>(&body);
+    if (b == nullptr) {
+      return ctx.registerErrorMessage(
+          "RigidBodyHandle::addMotion: a 2D motion cannot be added to a 3D "
+          "rigid body");
+    }
+    return (*b)->addMotion(ctx, motion);
   }
 
   bool RigidBodyHandle::addMotion(Context& ctx,
                                   const RigidBodyMotion3D& motion) noexcept {
-    return std::get<std::shared_ptr<AbstractRigidBody3D>>(body)->addMotion(
-        ctx, motion);
+    const auto* const b =
+        std::get_if<std::shared_ptr<AbstractRigidBody3D>>(&body);
+    if (b == nullptr) {
+      return ctx.registerErrorMessage(
+          "RigidBodyHandle::addMotion: a 3D motion cannot be added to a 2D "
+          "rigid body");
+    }
+    return (*b)->addMotion(ctx, motion);
   }
 
   size_type RigidBodyHandle::dimension() const noexcept {
     return this->body.index() == 0 ? 2 : 3;
+  }
+
+  size_type RigidBodyHandle::motionVersion() const noexcept {
+    return std::visit([](const auto& b) noexcept { return b->motionVersion(); },
+                      body);
   }
 
   real RigidBodyHandle::distance(const Point<2>& x, real t) const noexcept {

@@ -92,7 +92,9 @@ namespace mfem_mgis {
     //! \brief destructor
     ~RigidBodyFactory();
     //! \brief registered generators
-    std::map<std::string, std::unique_ptr<AbstractRigidBodyGenerator>, std::less<>>
+    std::map<std::string,
+             std::unique_ptr<AbstractRigidBodyGenerator>,
+             std::less<>>
         generators;
   };  // end of struct RigidBodyFactory
 

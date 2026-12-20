@@ -67,7 +67,7 @@ namespace mfem_mgis {
      * \return false, the constraint not being unilateral and the exposed
      * constraint data being left unchanged
      */
-    [[nodiscard]] bool updateActiveSet(
+    [[nodiscard]] std::optional<bool> updateActiveSet(
         Context& ctx, const mfem::Vector& u) noexcept override;
     /*!
      * \brief release the active rows of a unilateral constraint which are in

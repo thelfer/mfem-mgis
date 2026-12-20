@@ -36,6 +36,13 @@
  * solution differs from the default one, because the body is curved. In
  * parallel computations, the dof numbering differs from the sequential one,
  * hence the per-node comparison is skipped.
+ *
+ * 3. the motion of a rigid body can be added after the constraint has been
+ * added to the problem: the LineRigidBody2D of the flat punch is built
+ * without motion, the constraint is defined and added, then the motion is
+ * added through the handle sharing the body. The contact normal, frozen at
+ * the initial time, is refreshed at the beginning of the first time step and
+ * the solution matches the analytical solution of the first test.
  * \author Thomas Helfer
  * \date   19/12/2026
  */
@@ -57,6 +64,7 @@
 #include "MFEMMGIS/Constraints/RigidBody/PlaneRigidBody3D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyMotion2D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyMotion3D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/RigidBodyHandle.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "UnitTestingUtilities.hxx"
@@ -582,6 +590,139 @@ int main(int argc, char** argv) {
             << "the small strain hypothesis shall change the solution when "
             << "the body is curved\n";
         success = false;
+      }
+    }
+  }
+  // 3. the motion of a rigid body can be added after the constraint has been
+  // added to the problem: the contact normal, frozen at the initial time, is
+  // then refreshed. The flat punch of the first test is used again: the
+  // LineRigidBody2D is built without motion, the constraint is defined and
+  // added, then the motion is added through the handle sharing the body. The
+  // solution must match the analytical solution of the first test
+  {
+    constexpr const auto g0 = mfem_mgis::real(0.01);
+    constexpr const auto v = mfem_mgis::real(0.03);
+    constexpr const auto nbsteps = mfem_mgis::size_type{10};
+    auto problem = buildProblem(ctx, parameters);
+    // the normal displacement is constrained on the left boundary (attribute
+    // 1) and on the bottom boundary (attribute 2), as in the first test
+    problem.addConstraint(
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
+        or_die;
+    // the line of the punch, built without motion: in the body frame, the
+    // line passes through the origin and its outward normal, pointing away
+    // from the body, is (0, -1)
+    mfem_mgis::RigidBodyHandle punch(
+        std::make_unique<mfem_mgis::LineRigidBody2D>(
+            makeTVector2D(0.0, 0.0), makeTVector2D(0.0, -1.0), std::nullopt));
+    auto contact =
+        mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
+            ctx, problem.getFiniteElementDiscretization(),
+            std::vector<mfem_mgis::size_type>{4}) |
+        or_die;
+    contact->defineRigidBody(punch);
+    auto* contact_ptr = contact.get();
+    problem.addConstraint(ctx, std::move(contact)) | or_die;
+    // the motion is added after the constraint has been added: the outer
+    // surface of the punch reads y = 1 + g0 - v t once the constraint has
+    // taken the motion into account
+    punch.addMotion(
+        ctx, mfem_mgis::RigidBodyMotion2D(makeTVector2D(0.0, 1.0 + g0),
+                                          makeTVector2D(0.0, -v), 0.0, 0.0)) |
+        or_die;
+    // set the linear solver and the solver parameters
+    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
+                                           parameters);
+    problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                      {"RelativeTolerance", 1e-10},
+                                      {"AbsoluteTolerance", 1e-14},
+                                      {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+    auto fed = problem.getFiniteElementDiscretization();
+    const bool sequential = parameters.parallel == 0;
+    const auto* mesh = sequential ? &fed.getMesh<false>() : nullptr;
+    const auto nvs = sequential ? mesh->GetNV() : 0;
+    const auto n_candidates =
+        contact_ptr->getCandidateConstraintMatrix()->Height();
+    // time loop
+    auto t = 0.0;
+    const auto dt = 1.0 / nbsteps;
+    for (mfem_mgis::size_type i = 0; i != nbsteps; ++i) {
+      if (!problem.solve(ctx, t, dt)) {
+        mfem_mgis::getErrorStream()
+            << "Non convergence of the nonlinear algorithm\n"
+            << ctx.getErrorMessage() << "\n";
+        return EXIT_FAILURE;
+      }
+      problem.update(ctx) | or_die;
+      t += dt;
+      const auto& u = problem.getUnknowns(mfem_mgis::ets);
+      if (sequential && u.Size() != 2 * nvs) {
+        mfem_mgis::getErrorStream()
+            << "the test requires a finite element order of 1\n";
+        return EXIT_FAILURE;
+      }
+      // height of the punch at the end of the time step
+      const auto h = 1.0 + g0 - v * t;
+      // the contact is active once the punch has reached the top boundary
+      const auto is_active = h < 1.0;
+      mfem_mgis::real err = 0.0;
+      mfem_mgis::real ref_norm = 0.0;
+      if (sequential) {
+        for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
+          const auto* vertex = mesh->GetVertex(node);
+          const auto x = vertex[0];
+          const auto y = vertex[1];
+          // analytical solution, as in the first test
+          const auto expected_x = is_active ? -(h - 1.0) * x / 3.0 : 0.0;
+          const auto expected_y = is_active ? (h - 1.0) * y : 0.0;
+          const auto diff_x = u(node) - expected_x;
+          const auto diff_y = u(nvs + node) - expected_y;
+          err += diff_x * diff_x + diff_y * diff_y;
+          ref_norm += expected_x * expected_x + expected_y * expected_y;
+        }
+        err = std::sqrt(err);
+        ref_norm = std::sqrt(ref_norm);
+      }
+      // the contact constraint has been added last, hence its multipliers are
+      // the last entries of the vector: they are the nodal contact forces and
+      // must be positive
+      mfem::Vector lambda;
+      if (!problem.getConstraintMultipliers(ctx, lambda)) {
+        mfem_mgis::getErrorStream()
+            << "cannot recover the Lagrange multipliers\n"
+            << ctx.getErrorMessage() << "\n";
+        return EXIT_FAILURE;
+      }
+      const auto n_active = contact_ptr->getConstraintMatrix().Height();
+      const auto expected_n_active = is_active ? n_candidates : 0;
+      mfem_mgis::getOutputStream()
+          << "line punch with a motion added after the constraint, step "
+          << i + 1 << ": h = " << h << ", L2 error on the displacement: " << err
+          << " (analytical norm: " << ref_norm << "), active rows: " << n_active
+          << " (expected: " << expected_n_active << ")\n";
+      if (sequential && err > 1e-8 * ref_norm + 1e-14) {
+        mfem_mgis::getErrorStream()
+            << "the solution does not match the analytical solution\n";
+        success = false;
+      }
+      if (n_active != expected_n_active) {
+        mfem_mgis::getErrorStream()
+            << "the number of active rows does not match the expected value\n";
+        success = false;
+      }
+      if (n_active != 0) {
+        auto lam_min = std::numeric_limits<mfem_mgis::real>::max();
+        for (auto k = lambda.Size() - n_active; k != lambda.Size(); ++k) {
+          lam_min = std::min(lam_min, lambda(k));
+        }
+        if (lam_min < -1e-10) {
+          mfem_mgis::getErrorStream()
+              << "the nodal contact force must be non negative (lambda = "
+              << lam_min << ")\n";
+          success = false;
+        }
       }
     }
   }

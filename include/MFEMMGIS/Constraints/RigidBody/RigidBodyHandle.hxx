@@ -74,6 +74,13 @@ namespace mfem_mgis {
     bool addMotion(Context& ctx, const RigidBodyMotion3D& motion) noexcept;
     //! \brief spatial dimension of the wrapped body (2 or 3)
     [[nodiscard]] size_type dimension() const noexcept;
+    /*!
+     * \brief get the number of motions added to the wrapped body
+     * \return the number of motions successfully added since the construction
+     * of the wrapped body
+     * \see AbstractRigidBody2D::motionVersion
+     */
+    [[nodiscard]] size_type motionVersion() const noexcept;
     //! \brief signed distance from `x` to the outer surface at time `t`
     real distance(const Point<2>& x, real t) const noexcept;
     //! \brief signed distance from `x` to the outer surface at time `t`

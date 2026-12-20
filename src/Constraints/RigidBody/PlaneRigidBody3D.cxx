@@ -8,6 +8,7 @@
 #include "MGIS/InvalidResult.hxx"
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/PlaneRigidBody3D.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -15,6 +16,14 @@ namespace mfem_mgis {
       const Parameters& params) {
     Context ctx;
     auto or_raise = ctx.getThrowingFailureHandler();
+    const auto validator =
+        ParametersValidator{}
+            .add<std::vector<Parameter>>("Origin", "origin of the plane",
+                                         {.required = true})
+            .add<std::vector<Parameter>>(
+                "Normal", "normal direction of the plane", {.required = true})
+            .add<Parameters>("Motion", "rigid-body motion of the plane");
+    validator.validate(ctx, params) | or_raise;
     PlaneRigidBody3D::Arguments args{};
     args.origin =
         makePoint<3>(ctx, get(may_throw, params, "Origin")) | or_raise;
@@ -79,6 +88,7 @@ namespace mfem_mgis {
   bool PlaneRigidBody3D::addMotion(Context&,
                                    const RigidBodyMotion3D& m) noexcept {
     this->motion = m;
+    ++this->motion_version;
     return true;
   }
 

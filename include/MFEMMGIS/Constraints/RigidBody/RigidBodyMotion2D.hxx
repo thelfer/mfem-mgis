@@ -74,8 +74,8 @@ namespace mfem_mgis {
     //! \brief position of the body origin at time `t`
     [[nodiscard]] Point<2> position(const real t) const noexcept;
     //! \brief rotation matrix of the body at time `t`
-    [[nodiscard]] RigidBodyOrientation2D
-    orientation(const real t) const noexcept;
+    [[nodiscard]] RigidBodyOrientation2D orientation(
+        const real t) const noexcept;
     //! \brief maps a point of the body frame to the global frame at time `t`
     [[nodiscard]] Point<2> toGlobal(const Point<2>& local,
                                     const real t) const noexcept;

@@ -8,6 +8,7 @@
 #include "MGIS/InvalidResult.hxx"
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/CircleRigidBody2D.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -15,6 +16,13 @@ namespace mfem_mgis {
       const Parameters& params) {
     Context ctx;
     auto or_raise = ctx.getThrowingFailureHandler();
+    const auto validator =
+        ParametersValidator{}
+            .add<std::vector<Parameter>>("Center", "center of the circle",
+                                         {.required = true})
+            .add<real>("Radius", "radius of the circle", {.required = true})
+            .add<Parameters>("Motion", "rigid-body motion of the circle");
+    validator.validate(ctx, params) | or_raise;
     CircleRigidBody2D::Arguments args{};
     args.center =
         makePoint<2>(ctx, get(may_throw, params, "Center")) | or_raise;
@@ -75,6 +83,7 @@ namespace mfem_mgis {
   bool CircleRigidBody2D::addMotion(Context&,
                                     const RigidBodyMotion2D& m) noexcept {
     this->motion = m;
+    ++this->motion_version;
     return true;
   }
 

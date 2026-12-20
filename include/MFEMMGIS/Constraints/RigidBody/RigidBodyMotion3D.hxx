@@ -62,7 +62,9 @@ namespace mfem_mgis {
      * \param[in] r0: initial orientation
      * \param[in] w: constant angular velocity
      */
-    RigidBodyMotion3D(Point<3> o, Point<3> v, RigidBodyOrientation3D r0,
+    RigidBodyMotion3D(Point<3> o,
+                      Point<3> v,
+                      RigidBodyOrientation3D r0,
                       Point<3> w);
     /*!
      * \brief constructor from parameters
@@ -75,8 +77,8 @@ namespace mfem_mgis {
     //! \brief position of the body origin at time `t`
     [[nodiscard]] Point<3> position(const real t) const noexcept;
     //! \brief orientation of the body at time `t`
-    [[nodiscard]] RigidBodyOrientation3D
-    orientation(const real t) const noexcept;
+    [[nodiscard]] RigidBodyOrientation3D orientation(
+        const real t) const noexcept;
     //! \brief maps a point of the body frame to the global frame at time `t`
     [[nodiscard]] Point<3> toGlobal(const Point<3>& local,
                                     const real t) const noexcept;

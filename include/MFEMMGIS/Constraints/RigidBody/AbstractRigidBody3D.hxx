@@ -61,6 +61,24 @@ namespace mfem_mgis {
      */
     virtual bool addMotion(Context& ctx,
                            const RigidBodyMotion3D& motion) noexcept = 0;
+    /*!
+     * \brief get the number of motions added to this rigid body
+     * \return the number of motions successfully added since the construction
+     * of the body
+     * \note the value is monotonically increasing. A constraint which froze
+     * data depending on the motion of the body, such as the contact normal of
+     * RigidBodyUnilateralContact, compares this value to detect that the
+     * motion has changed and to refresh the frozen data
+     */
+    [[nodiscard]] size_type motionVersion() const noexcept {
+      return this->motion_version;
+    }
+
+   protected:
+    //! \brief number of motions added to the body, see motionVersion
+    size_type motion_version = 0;
+
+   public:
   };  // end of struct AbstractRigidBody3D
 
 }  // end of namespace mfem_mgis

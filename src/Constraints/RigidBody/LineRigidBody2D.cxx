@@ -8,12 +8,21 @@
 #include "MGIS/InvalidResult.hxx"
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/LineRigidBody2D.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
   static LineRigidBody2D::Arguments line2D_arguments(const Parameters& params) {
     Context ctx;
     auto or_raise = ctx.getThrowingFailureHandler();
+    const auto validator =
+        ParametersValidator{}
+            .add<std::vector<Parameter>>("Origin", "origin of the line",
+                                         {.required = true})
+            .add<std::vector<Parameter>>(
+                "Normal", "normal direction of the line", {.required = true})
+            .add<Parameters>("Motion", "rigid-body motion of the line");
+    validator.validate(ctx, params) | or_raise;
     LineRigidBody2D::Arguments args{};
     args.origin =
         makePoint<2>(ctx, get(may_throw, params, "Origin")) | or_raise;
@@ -78,6 +87,7 @@ namespace mfem_mgis {
   bool LineRigidBody2D::addMotion(Context&,
                                   const RigidBodyMotion2D& m) noexcept {
     this->motion = m;
+    ++this->motion_version;
     return true;
   }
 

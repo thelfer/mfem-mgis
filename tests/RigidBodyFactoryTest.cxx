@@ -40,6 +40,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -203,6 +204,62 @@ namespace {
         check(std::abs(h->distance(makeTVector3D(4.0, 0.0, 0.0), 0.0) - 2.0) <
                   1e-10,
               "invalid distance to the Ellipsoid rigid body");
+      }
+    }
+    // the inner points of the ellipse and of the ellipsoid. If the semi-axes
+    // are equal, the distances are the ones to the circle and to the sphere
+    {
+      const mfem_mgis::CircleRigidBody2D circle(makeTVector2D(0.5, 0.0), 2.0,
+                                                std::nullopt);
+      const mfem_mgis::EllipseRigidBody2D ellipse(
+          makeTVector2D(0.5, 0.0), {2.0, 2.0},
+          mfem_mgis::RigidBodyOrientation2D::Id(), std::nullopt);
+      const mfem_mgis::SphereRigidBody3D sphere(makeTVector3D(0.5, 0.0, 1.0),
+                                                2.0, std::nullopt);
+      const mfem_mgis::EllipsoidRigidBody3D ellipsoid(
+          makeTVector3D(0.5, 0.0, 1.0), {2.0, 2.0, 2.0},
+          mfem_mgis::RigidBodyOrientation3D::Id(), std::nullopt);
+      for (const auto r : {1.5, 1.9, 2.0, 2.1}) {
+        const auto x2 = makeTVector2D(0.5 + 0.6 * r, -0.8 * r);
+        const auto x3 = makeTVector3D(0.5 + 0.6 * r, -0.8 * r, 1.0);
+        check(std::abs(ellipse.distance(x2, 0.0) - circle.distance(x2, 0.0)) <
+                  1e-14,
+              "the ellipse and the circle shall have the same distance");
+        check(norm(ellipse.normal(x2, 0.0) - circle.normal(x2, 0.0)) < 1e-14,
+              "the ellipse and the circle shall have the same normal");
+        check(std::abs(ellipsoid.distance(x3, 0.0) - sphere.distance(x3, 0.0)) <
+                  1e-14,
+              "the ellipsoid and the sphere shall have the same distance");
+        check(norm(ellipsoid.normal(x3, 0.0) - sphere.normal(x3, 0.0)) < 1e-14,
+              "the ellipsoid and the sphere shall have the same normal");
+      }
+      // (x/2)^2 + y^2 = 1: the closest points of (0, 0.7), (1.9, 0) and (0, 0)
+      // are (0, 1), (2, 0) and (0, 1)
+      const mfem_mgis::EllipseRigidBody2D e(
+          makeTVector2D(0.0, 0.0), {2.0, 1.0},
+          mfem_mgis::RigidBodyOrientation2D::Id(), std::nullopt);
+      check(
+          std::abs(e.distance(makeTVector2D(0.0, 0.7), 0.0) + 0.3) < 1e-14 &&
+              std::abs(e.distance(makeTVector2D(1.9, 0.0), 0.0) + 0.1) <
+                  1e-14 &&
+              std::abs(e.distance(makeTVector2D(0.0, 0.0), 0.0) + 1.0) < 1e-14,
+          "invalid distance of the inner points of the Ellipse rigid body");
+    }
+    // the unknown parameters are refused
+    {
+      const auto center = mfem_mgis::list{0.0, 0.0};
+      for (const auto& p :
+           {mfem_mgis::Parameters{
+                {"Center", center}, {"Radius", 1.0}, {"Motions", 1.0}},
+            mfem_mgis::Parameters{
+                {"Center", center},
+                {"Radius", 1.0},
+                {"Motion", mfem_mgis::Parameters{{"Speed", center}}}}}) {
+        ctx.clearErrorMessages();
+        check(!f.generate(ctx, "Circle", p),
+              "an unknown parameter shall be refused");
+        check(!ctx.getErrorMessage().empty(),
+              "an error message shall be registered for an unknown parameter");
       }
     }
     // an unknown rigid body is refused and a message is registered
@@ -417,6 +474,34 @@ namespace {
             "an error message shall be registered for a time dependent 3D "
             "body");
     }
+    // 3D, the initial orientation maps the x-axis on the y-axis. It is combined
+    // with a rotation around the z-axis
+    {
+      const real r0[3] = {0.0, -1.0, 0.0};
+      const real r1[3] = {1.0, 0.0, 0.0};
+      const real r2[3] = {0.0, 0.0, 1.0};
+      const mfem_mgis::RigidBodyMotion3D motion(
+          makeTVector3D(0.0, 0.0, 0.0), makeTVector3D(0.0, 0.0, 0.0),
+          mfem_mgis::RigidBodyOrientation3D{r0, r1, r2},
+          makeTVector3D(0.0, 0.0, M_PI / 2.0));
+      const mfem_mgis::PlaneRigidBody3D plane(
+          makeTVector3D(0.0, 0.0, 0.0), makeTVector3D(1.0, 0.0, 0.0), motion);
+      const auto x = makeTVector3D(0.2, 0.3, 0.5);
+      check(norm(plane.normal(x, 0.0) - makeTVector3D(0.0, 1.0, 0.0)) < 1e-14,
+            "invalid initial orientation of a rotating 3D body");
+      check(norm(plane.normal(x, 1.0) - makeTVector3D(-1.0, 0.0, 0.0)) < 1e-14,
+            "invalid orientation of a rotating 3D body");
+    }
+    // an exception thrown by the functions of the user is not fatal
+    {
+      const mfem_mgis::GeneralRigidBody2D body(
+          [](const mfem_mgis::Point<2>&) -> real {
+            throw std::runtime_error("undefined surface");
+          },
+          [](const mfem_mgis::Point<2>&) { return makeTVector2D(0.0, 1.0); });
+      check(std::isnan(body.distance(makeTVector2D(0.0, 0.0), 0.0)),
+            "the distance shall not be finite if the surface throws");
+    }
   }  // end of checkGeneralRigidBodyMotion
 
   /*!
@@ -475,6 +560,15 @@ namespace {
       check(!h.hasMotion(), "the circle shall carry no motion initially");
       const mfem_mgis::RigidBodyMotion2D motion(
           makeTVector2D(0.0, 3.0), makeTVector2D(0.0, 0.0), 0.0, 0.0);
+      ctx.clearErrorMessages();
+      check(!h.addMotion(ctx, mfem_mgis::RigidBodyMotion3D(
+                                  makeTVector3D(0.0, 0.0, 0.0),
+                                  makeTVector3D(0.0, 0.0, 0.0),
+                                  mfem_mgis::RigidBodyOrientation3D::Id(),
+                                  makeTVector3D(0.0, 0.0, 0.0))),
+            "a 2D rigid body shall refuse a 3D motion");
+      check(!ctx.getErrorMessage().empty(),
+            "an error message shall be registered for a 3D motion");
       check(h.addMotion(ctx, motion), "the handle shall accept a motion");
       check(h.hasMotion(), "the handle shall report the motion");
       // a copy of the handle shares the body: the distance seen through the

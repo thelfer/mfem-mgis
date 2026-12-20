@@ -8,6 +8,7 @@
 #include "MGIS/InvalidResult.hxx"
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/SphereRigidBody3D.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -15,6 +16,13 @@ namespace mfem_mgis {
       const Parameters& params) {
     Context ctx;
     auto or_raise = ctx.getThrowingFailureHandler();
+    const auto validator =
+        ParametersValidator{}
+            .add<std::vector<Parameter>>("Center", "center of the sphere",
+                                         {.required = true})
+            .add<real>("Radius", "radius of the sphere", {.required = true})
+            .add<Parameters>("Motion", "rigid-body motion of the sphere");
+    validator.validate(ctx, params) | or_raise;
     SphereRigidBody3D::Arguments args{};
     args.center =
         makePoint<3>(ctx, get(may_throw, params, "Center")) | or_raise;
@@ -75,6 +83,7 @@ namespace mfem_mgis {
   bool SphereRigidBody3D::addMotion(Context&,
                                     const RigidBodyMotion3D& m) noexcept {
     this->motion = m;
+    ++this->motion_version;
     return true;
   }
 

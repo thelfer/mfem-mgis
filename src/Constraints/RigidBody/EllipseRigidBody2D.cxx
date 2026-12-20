@@ -8,51 +8,23 @@
 #include "MGIS/InvalidResult.hxx"
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/EllipseRigidBody2D.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
+#include "ClosestPointOnEllipsoid.hxx"
 
 namespace mfem_mgis {
-
-  /*!
-   * \brief closest point, in the principal frame of the ellipse
-   * `(X/a)^2 + (Y/b)^2 = 1`, of the point `p`
-   *
-   * Two-dimensional counterpart of the ellipsoid closest point: `q_i =
-   * p_i / (1 + mu/a_i^2)` where `mu` solves
-   * `sum (p_i / (a_i (1 + mu/a_i^2)))^2 = 1`, found by bisection for an
-   * external point (`mu > 0`). A deeply interior point is only approximately
-   * handled.
-   * \param[in] p: query point, principal frame
-   * \param[in] s: the two semi-axis lengths
-   * \return the closest point, principal frame
-   */
-  static Point<2> closestPointOnEllipsePrincipal(const Point<2>& p,
-                                                 const std::array<real, 2>& s) {
-    const real a = s[0], b = s[1];
-    auto level = [&p, a, b](const real mu) {
-      const real u0 = p[0] / (a * (1.0 + mu / (a * a)));
-      const real u1 = p[1] / (b * (1.0 + mu / (b * b)));
-      return u0 * u0 + u1 * u1;
-    };
-    real lo = 0.0, hi = 1.0;
-    while (level(hi) > 1.0) {
-      hi *= 2.0;
-    }
-    for (int it = 0; it != 60; ++it) {
-      const real mid = 0.5 * (lo + hi);
-      if (level(mid) > 1.0) {
-        lo = mid;
-      } else {
-        hi = mid;
-      }
-    }
-    const real mu = 0.5 * (lo + hi);
-    return tfel::math::makeTVector2D(p[0] / (1.0 + mu / (a * a)),
-                                     p[1] / (1.0 + mu / (b * b)));
-  }
 
   static EllipseRigidBody2D::Arguments ellipse2D_arguments(
       const Parameters& params) {
     Context ctx;
     auto or_raise = ctx.getThrowingFailureHandler();
+    const auto validator =
+        ParametersValidator{}
+            .add<std::vector<Parameter>>("Center", "center of the ellipse",
+                                         {.required = true})
+            .add<std::vector<Parameter>>("SemiAxes", "semi-axes of the ellipse",
+                                         {.required = true})
+            .add<Parameters>("Motion", "rigid-body motion of the ellipse");
+    validator.validate(ctx, params) | or_raise;
     EllipseRigidBody2D::Arguments args{};
     args.center =
         makePoint<2>(ctx, get(may_throw, params, "Center")) | or_raise;
@@ -101,7 +73,7 @@ namespace mfem_mgis {
                                     const real t) const noexcept {
     const Point<2> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
     const Point<2> p = transpose(axes) * (x_l - center);
-    const Point<2> q = closestPointOnEllipsePrincipal(p, semi_axes);
+    const Point<2> q = computeClosestPointOnEllipsoid<2>(p, semi_axes);
     const Point<2> y = center + axes * q;
     const real outside = (p[0] * p[0]) / (semi_axes[0] * semi_axes[0]) +
                          (p[1] * p[1]) / (semi_axes[1] * semi_axes[1]);
@@ -113,7 +85,7 @@ namespace mfem_mgis {
                                       const real t) const noexcept {
     const Point<2> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
     const Point<2> p = transpose(axes) * (x_l - center);
-    const Point<2> q = closestPointOnEllipsePrincipal(p, semi_axes);
+    const Point<2> q = computeClosestPointOnEllipsoid<2>(p, semi_axes);
     // outward normal in the principal frame: grad of (X/a)^2+(Y/b)^2
     Point<2> n =
         tfel::math::makeTVector2D(q[0] / (semi_axes[0] * semi_axes[0]),
@@ -142,6 +114,7 @@ namespace mfem_mgis {
   bool EllipseRigidBody2D::addMotion(Context&,
                                      const RigidBodyMotion2D& m) noexcept {
     this->motion = m;
+    ++this->motion_version;
     return true;
   }
 

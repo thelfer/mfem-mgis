@@ -29,8 +29,8 @@ namespace mfem_mgis {
     return nullptr;
   }  // end of ConstraintBase::getCandidateConstraintMatrix
 
-  bool ConstraintBase::updateActiveSet(Context&,
-                                       const mfem::Vector&) noexcept {
+  std::optional<bool> ConstraintBase::updateActiveSet(
+      Context&, const mfem::Vector&) noexcept {
     return false;
   }  // end of ConstraintBase::updateActiveSet
 

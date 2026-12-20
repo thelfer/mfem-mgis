@@ -5,6 +5,7 @@
  * \date   18/12/2026
  */
 
+#include <limits>
 #include <tuple>
 #include <utility>
 
@@ -33,22 +34,33 @@ namespace mfem_mgis {
         motion(std::nullopt),
         time_dependent(false) {}
 
+  // NOTE: the functions provided by the user may throw. The distance and the
+  // normal are then not finite, which is reported by the contact constraint
   real GeneralRigidBody3D::distance(const Point<3>& x,
                                     const real t) const noexcept {
-    const Point<3> y = isValid(motion) ? motion->toLocal(x, t) : x;
-    const Point<3> g = surface_gradient(y, t);
-    return surface_function(y, t) / norm(g);
+    try {
+      const Point<3> y = isValid(motion) ? motion->toLocal(x, t) : x;
+      const Point<3> g = surface_gradient(y, t);
+      return surface_function(y, t) / norm(g);
+    } catch (...) {
+      return std::numeric_limits<real>::quiet_NaN();
+    }
   }
 
   Point<3> GeneralRigidBody3D::normal(const Point<3>& x,
                                       const real t) const noexcept {
-    const Point<3> y = isValid(motion) ? motion->toLocal(x, t) : x;
-    const Point<3> g = surface_gradient(y, t);
-    const Point<3> n = g / norm(g);
-    if (isValid(motion)) {
-      return motion->orientation(t) * n;
+    try {
+      const Point<3> y = isValid(motion) ? motion->toLocal(x, t) : x;
+      const Point<3> g = surface_gradient(y, t);
+      const Point<3> n = g / norm(g);
+      if (isValid(motion)) {
+        return motion->orientation(t) * n;
+      }
+      return n;
+    } catch (...) {
+      constexpr auto nan = std::numeric_limits<real>::quiet_NaN();
+      return tfel::math::makeTVector3D(nan, nan, nan);
     }
-    return n;
   }
 
   Point<3> GeneralRigidBody3D::velocity(const Point<3>& x,
@@ -75,6 +87,7 @@ namespace mfem_mgis {
       return false;
     }
     this->motion = m;
+    ++this->motion_version;
     return true;
   }
 

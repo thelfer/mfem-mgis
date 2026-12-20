@@ -8,6 +8,7 @@
 #include <cmath>
 
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyMotion2D.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -15,6 +16,14 @@ namespace mfem_mgis {
       const Parameters& params) {
     Context ctx;
     auto or_raise = ctx.getThrowingFailureHandler();
+    const auto validator =
+        ParametersValidator{}
+            .add<std::vector<Parameter>>("Origin", "origin of the motion")
+            .add<std::vector<Parameter>>("Velocity",
+                                         "linear velocity of the motion")
+            .add<real>("Angle", "initial angle of the motion")
+            .add<real>("AngularVelocity", "angular velocity of the motion");
+    validator.validate(ctx, params) | or_raise;
     RigidBodyMotion2D::Arguments args{
         .origin = makePoint<2>(0.0, 0.0),
         .linear_velocity = makeVector<2>(0.0, 0.0),
@@ -43,7 +52,9 @@ namespace mfem_mgis {
         initial_angle(args.initial_angle),
         angular_velocity(args.angular_velocity) {}
 
-  RigidBodyMotion2D::RigidBodyMotion2D(Point<2> o, Point<2> v, const real a0,
+  RigidBodyMotion2D::RigidBodyMotion2D(Point<2> o,
+                                       Point<2> v,
+                                       const real a0,
                                        const real w)
       : RigidBodyMotion2D(Arguments{.origin = std::move(o),
                                     .linear_velocity = std::move(v),
@@ -57,8 +68,8 @@ namespace mfem_mgis {
     return initial_origin + linear_velocity * t;
   }
 
-  RigidBodyOrientation2D RigidBodyMotion2D::orientation(const real t)
-      const noexcept {
+  RigidBodyOrientation2D RigidBodyMotion2D::orientation(
+      const real t) const noexcept {
     const real theta = initial_angle + angular_velocity * t;
     const real c = std::cos(theta);
     const real s = std::sin(theta);
@@ -82,9 +93,8 @@ namespace mfem_mgis {
     const Point<2> d = global - position(t);
     // two-dimensional scalar cross product: w × (dx, dy) = (-w dy, w dx);
     // TFEL provides no two-dimensional counterpart of cross_product
-    return linear_velocity +
-           tfel::math::makeTVector2D(-angular_velocity * d[1],
-                                     angular_velocity * d[0]);
+    return linear_velocity + tfel::math::makeTVector2D(-angular_velocity * d[1],
+                                                       angular_velocity * d[0]);
   }
 
 }  // end of namespace mfem_mgis
