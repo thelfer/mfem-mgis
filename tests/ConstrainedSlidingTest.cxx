@@ -30,7 +30,7 @@ namespace {
     //! \brief constructor
     NeverConvergingLinearSolver() { this->SetMaxIter(10); }
     //! \brief does nothing and reports the failure to converge
-    void Mult(const mfem::Vector& b, mfem::Vector& x) const override {
+    void Mult(const mfem::Vector&, mfem::Vector& x) const override {
       x = 0.0;
       this->converged = false;
       this->final_iter = this->max_iter;

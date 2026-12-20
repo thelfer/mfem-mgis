@@ -227,6 +227,9 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool addConstraint(
         Context& ctx, std::unique_ptr<AbstractConstraint> c) noexcept override;
+    // the declaration above hides the addConstraint overloads of the base
+    // class, which must remain visible
+    using AbstractNonLinearEvolutionProblem::addConstraint;
     /*!
      * \brief get the Lagrange multipliers associated with the multi-point
      * constraints

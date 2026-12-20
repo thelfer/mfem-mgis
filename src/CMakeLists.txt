@@ -139,7 +139,20 @@ if(MGIS_HAVE_TFEL)
        FBarIsotropicPlaneStrainBehaviourIntegrator.cxx
        FBarIsotropicTridimensionalBehaviourIntegrator.cxx
        FBarOrthotropicPlaneStrainBehaviourIntegrator.cxx
-       FBarOrthotropicTridimensionalBehaviourIntegrator.cxx)
+       FBarOrthotropicTridimensionalBehaviourIntegrator.cxx
+       Constraints/RigidBody/RigidBodyMotion2D.cxx
+       Constraints/RigidBody/RigidBodyMotion3D.cxx
+       Constraints/RigidBody/PlaneRigidBody3D.cxx
+       Constraints/RigidBody/LineRigidBody2D.cxx
+       Constraints/RigidBody/SphereRigidBody3D.cxx
+       Constraints/RigidBody/CircleRigidBody2D.cxx
+       Constraints/RigidBody/EllipsoidRigidBody3D.cxx
+       Constraints/RigidBody/EllipseRigidBody2D.cxx
+       Constraints/RigidBody/GeneralRigidBody3D.cxx
+       Constraints/RigidBody/GeneralRigidBody2D.cxx
+       Constraints/RigidBody/RigidBodyHandle.cxx
+       Constraints/RigidBody/RigidBodyFactory.cxx
+       RigidBodyUnilateralContact.cxx)
 endif(MGIS_HAVE_TFEL)
 
 if(MFEM_USE_GSLIB AND MGIS_HAVE_TFEL)

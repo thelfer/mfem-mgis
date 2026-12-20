@@ -15,11 +15,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   handled by an active-set method implemented in the
   `ConstrainedNewtonSolver` nonlinear solver: the rows of the active set
   are exposed to the solver as equalities and the Lagrange multipliers
-  associated with the active rows are the contact pressures. The
-  admissible maximal normal displacement is zero by default and can be
-  set with the `addGap` method, as a function of the coordinates of the
-  boundary node and of the time. The contacted boundary shall be a true
-  boundary whose normals point outward
+  associated with the active rows are the nodal contact forces divided
+  by the scale factors of the rows. The admissible maximal normal
+  displacement is zero by default and can be set with the `addGap` method,
+  as a function of the coordinates of the boundary node and of the time.
+  The contacted boundary shall be a true boundary whose normals point
+  outward
+- the `RigidBodyUnilateralContact` multi-point constraint: the unilateral
+  contact of a boundary on a rigid body, handled by the same active-set
+  method as the `FractureSurface` constraint. The contact normal is frozen
+  at its initial evaluation and the gap is measured at the deformed
+  position of the nodes, unless the small strain hypothesis is chosen
+- rigid bodies (line, circle and ellipse in 2D, plane, sphere and ellipsoid
+  in 3D, or any implicit surface), which may carry a rigid-body motion.
+  They are built by the `RigidBodyFactory` or by hand and can be registered
+  in the mesh discretization with `MeshDiscretization::addRigidBody`
 
 ## [1.1.0] - 2026-12-XX
 

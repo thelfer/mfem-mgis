@@ -23,6 +23,27 @@
 namespace mfem_mgis {
 
   /*!
+   * \brief set the reference thermodynamic force amplitudes of the given
+   * behaviour integrator if they are set
+   *
+   * This function is a friend of `BehaviourIntegratorBase` because it is
+   * the only client of `setReferenceThermodynamicForceAmplitudes`, which is
+   * not part of the public interface defined by
+   * `AbstractBehaviourIntegrator`. Its declaration is separated from the
+   * friend declaration because an attribute list cannot appear in a friend
+   * declaration with clang.
+   *
+   * \param[in, out] ctx: execution context
+   * \param[in] amplitudes: reference thermodynamic force amplitudes
+   * \param[in] bi: behaviour integrator
+   * \return true on success
+   */
+  [[nodiscard]] bool setReferenceThermodynamicForceAmplitudes(
+      Context& ctx,
+      const std::optional<std::map<std::string, real>>& amplitudes,
+      const std::unique_ptr<AbstractBehaviourIntegrator>& bi) noexcept;
+
+  /*!
    * \brief base class for behaviour integrators based on MFront
    */
   struct MFEM_MGIS_EXPORT BehaviourIntegratorBase : AbstractBehaviourIntegrator,
@@ -274,18 +295,8 @@ namespace mfem_mgis {
     [[nodiscard]] bool setReferenceThermodynamicForceAmplitudes(
         Context& ctx, const std::map<std::string, real>& amplitudes) noexcept;
     /*!
-     * \brief set the reference thermodynamic force amplitudes of the given
-     * behaviour integrator if they are set
-     *
-     * This function is a friend of `BehaviourIntegratorBase` because it is
-     * the only client of `setReferenceThermodynamicForceAmplitudes`, which is
-     * not part of the public interface defined by
-     * `AbstractBehaviourIntegrator`.
-     *
-     * \param[in, out] ctx: execution context
-     * \param[in] amplitudes: reference thermodynamic force amplitudes
-     * \param[in] bi: behaviour integrator
-     * \return true on success
+     * \brief friend declaration of setReferenceThermodynamicForceAmplitudes,
+     * declared above with its documentation
      */
     friend bool setReferenceThermodynamicForceAmplitudes(
         Context& ctx,
