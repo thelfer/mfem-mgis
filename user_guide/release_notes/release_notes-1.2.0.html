@@ -63,6 +63,7 @@
 <li class="toctree-l2 current"><a class="reference internal" href="release_notes.html">Release notes</a><ul class="current">
 <li class="toctree-l3 current"><a class="current reference internal" href="#">Release notes of Version 1.2.0</a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#highlights">Highlights</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#known-incompatibilities">Known incompatibilities</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#new-features">New features</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#issues-fixed">Issues fixed</a></li>
 </ul>
@@ -120,12 +121,13 @@
 <p class="topic-title">Table of Contents</p>
 <ul class="simple">
 <li><p><a class="reference internal" href="#highlights" id="id1">Highlights</a></p></li>
-<li><p><a class="reference internal" href="#new-features" id="id2">New features</a></p>
+<li><p><a class="reference internal" href="#known-incompatibilities" id="id2">Known incompatibilities</a></p></li>
+<li><p><a class="reference internal" href="#new-features" id="id3">New features</a></p>
 <ul>
-<li><p><a class="reference internal" href="#multi-point-constraints" id="id3">Multi-point constraints</a></p></li>
+<li><p><a class="reference internal" href="#multi-point-constraints" id="id4">Multi-point constraints</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#issues-fixed" id="id4">Issues fixed</a></p></li>
+<li><p><a class="reference internal" href="#issues-fixed" id="id5">Issues fixed</a></p></li>
 </ul>
 </nav>
 <section id="highlights">
@@ -143,13 +145,32 @@ Constraints can also be created from a dictionary of parameters with the
 new <code class="docutils literal notranslate"><span class="pre">addConstraint</span></code> overload taking the name of the constraint and its
 parameters, which builds the constraint with the new <code class="docutils literal notranslate"><span class="pre">ConstraintFactory</span></code>
 class.</p></li>
-<li><p>The first unilateral constraint, <code class="docutils literal notranslate"><span class="pre">FractureSurfaceConstraint</span></code>, has been
-introduced (see Issue 522): the normal displacement on the selected
-boundaries must not exceed an admissible maximal normal displacement,
-which models a fracture surface that cannot interpenetrate. It is
-handled by an active-set method implemented in the
-<code class="docutils literal notranslate"><span class="pre">ConstrainedNewtonSolver</span></code> nonlinear solver and the Lagrange
-multipliers associated with the active rows are the contact pressures.</p></li>
+<li><p>The first unilateral constraints have been introduced:
+<code class="docutils literal notranslate"><span class="pre">FractureSurfaceConstraint</span></code>, the counterpart of
+<code class="docutils literal notranslate"><span class="pre">ImposedNormalDisplacementConstraint</span></code>, which prescribes that the
+normal displacement on the selected boundaries must not exceed an
+admissible maximal normal displacement (see Issue 522), and
+<code class="docutils literal notranslate"><span class="pre">RigidBodyUnilateralContact</span></code>, which describes the unilateral contact
+of a boundary on a rigid body whose shape and motion are prescribed:
+analytic bodies, bodies of arbitrary shape defined by an implicit
+surface and rigid-body motions (see Issue 524). They are handled by an
+active-set method implemented in the <code class="docutils literal notranslate"><span class="pre">ConstrainedNewtonSolver</span></code>
+nonlinear solver and the Lagrange multipliers associated with the
+active rows give the nodal contact forces.</p></li>
+</ul>
+</section>
+<section id="known-incompatibilities">
+<h2>Known incompatibilities<a class="headerlink" href="#known-incompatibilities" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>The names of the points, points sets, materials, boundaries and rigid
+bodies registered in a mesh discretization must not conflict: the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">MeshDiscretization</span><span class="o">::</span><span class="n">addPoint</span></code> and
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">MeshDiscretization</span><span class="o">::</span><span class="n">addPointsSet</span></code> methods now reject a name which
+is already used by a point, a points set, a material, a boundary or a
+rigid body, the names of the materials and of the boundaries loaded
+from the mesh being taken into account. An input which was valid with
+Version 1.1.0 may thus be rejected, for instance if a point has the
+same name as a boundary.</p></li>
 </ul>
 </section>
 <section id="new-features">
@@ -234,14 +255,62 @@ opposite face and is forbidden, while motion against the normal opens the
 crack and is free. It is handled by an active-set method implemented in
 the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver: the rows of the
 active set are exposed to the solver as equalities and the Lagrange
-multipliers associated with the active rows are the contact pressures.
+multipliers associated with the active rows are the nodal contact forces
+divided by the scale factors <span class="math notranslate nohighlight">\(h_i\)</span>.
 The contacted boundary shall be a true boundary whose normals point
 outward.</p>
+<p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">RigidBodyUnilateralContact</span></code> constraint describes the unilateral
+contact of a boundary on a rigid body (see Issue 524). The rigid body is
+described by a body deriving from <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractRigidBody2D</span></code> or
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractRigidBody3D</span></code>, which provides the signed distance to the outer
+surface and the outward unit normal of the outer surface: analytic bodies
+(line, circle and ellipse in 2D, plane, sphere and ellipsoid in 3D), which
+may carry a prescribed rigid-body motion described by
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">RigidBodyMotion2D</span></code> or <code class="code highlight c++ docutils literal highlight-c++"><span class="n">RigidBodyMotion3D</span></code>, a uniform translation
+plus a rotation, and the general fallback defined by an implicit surface
+<span class="math notranslate nohighlight">\(f(\vec{x}, t) = 0\)</span>, <code class="code highlight c++ docutils literal highlight-c++"><span class="n">GeneralRigidBody2D</span></code> and
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">GeneralRigidBody3D</span></code>. The constraint is instantiated by hand and the
+rigid body is provided with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">defineRigidBody</span></code> method; the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">defineRigidBodyOuterSurface</span></code> method is a convenience wrapper building
+a general rigid body from an implicit surface, whose sign is free. The
+contact condition reads
+<span class="math notranslate nohighlight">\(\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i \leq g_i(t, \mathbb{u}_i)\)</span>, where
+<span class="math notranslate nohighlight">\(g_i(t, \mathbb{u}_i)\)</span> is the distance between the boundary node, at
+its deformed position, and the rigid body outer surface. The constraint is
+handled by the same active-set method as <code class="code highlight c++ docutils literal highlight-c++"><span class="n">FractureSurfaceConstraint</span></code>,
+the contact normal being frozen at its initial evaluation (small sliding
+linearization), the right-hand side of the active rows being refreshed at
+each active-set iteration so that the nodes lie on the rigid body outer
+surface, which is consistent with finite strains, and the small strain
+hypothesis, under which the gap is measured at the reference position of
+the nodes, being an option set with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setSmallStrainHypothesis</span></code>
+method.</p>
+<p>The rigid bodies can be built from parameters by the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">RigidBodyFactory</span></code>, and a rigid-body motion can be provided at
+construction time or with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">addMotion</span></code> method. A general rigid body
+built by an implicit surface which does not depend on the time can be given
+a motion with <code class="code highlight c++ docutils literal highlight-c++"><span class="n">addMotion</span></code>; if the implicit surface depends on the
+time, the evolution of the surface being already encoded in this dependence,
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">addMotion</span></code> reports an error. A rigid body can also be registered at
+the mesh discretization level, like points, with the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">MeshDiscretization</span><span class="o">::</span><span class="n">addRigidBody</span></code> method, which accepts a
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">RigidBodyHandle</span></code> or parameters, and retrieved with the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">MeshDiscretization</span><span class="o">::</span><span class="n">getRigidBody</span></code> method; the names shall not conflict
+with the names of the existing points, points sets, materials, boundaries
+and rigid bodies. Finally, the constraint can be built by the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstraintFactory</span></code>, from parameters accepting a <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Body</span></code> parameter,
+which is either a factory argument or the name of a rigid body registered
+in the mesh discretization. The constraint is validated against the
+analytical Hertz solutions in two and three dimensions: a rigid circular or
+spherical indenter descends onto an elastic block and the total contact force
+and the vertical displacement of the contacted nodes are compared with the
+analytical relations of the Hertz theory, with a 5% relative tolerance.</p>
 </section>
 </section>
 <section id="issues-fixed">
 <h2>Issues fixed<a class="headerlink" href="#issues-fixed" title="Link to this heading"></a></h2>
 <ul class="simple">
+<li><p>Issue 524: Add the RigidBodyUnilateralContact constraint</p></li>
 <li><p>Issue 522: Add the FractureSurface constraint</p></li>
 <li><p>Issue 518: Add support for multi-point constraints</p></li>
 </ul>

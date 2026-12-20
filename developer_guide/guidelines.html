@@ -149,6 +149,16 @@ Avoid redundant <code class="docutils literal notranslate"><span class="pre">\br
 (e.g., parameter names, expected types, or constraints).</p></li>
 <li><p><strong>File-Local Entities</strong>: Entities that are only used within a translation unit
 shall be marked <code class="docutils literal notranslate"><span class="pre">static</span></code> rather than placed in an anonymous namespace.</p></li>
+<li><p><strong>Comparisons to Zero</strong>: Floating-point values shall not be compared to zero directly
+with <code class="docutils literal notranslate"><span class="pre">==</span></code> or <code class="docutils literal notranslate"><span class="pre">!=</span></code>: such comparisons are unsafe and raise the <code class="docutils literal notranslate"><span class="pre">-Wfloat-equal</span></code>
+warning. Use <code class="docutils literal notranslate"><span class="pre">tfel::math::ieee754::fpclassify</span></code> (declared in
+<code class="docutils literal notranslate"><span class="pre">TFEL/Math/General/IEEE754.hxx</span></code>) and compare its result to <code class="docutils literal notranslate"><span class="pre">FP_ZERO</span></code>:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">tfel</span><span class="o">::</span><span class="n">math</span><span class="o">::</span><span class="n">ieee754</span><span class="o">::</span><span class="n">fpclassify</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">FP_ZERO</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="c1">// x is zero</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+</li>
 </ol>
 </section>
 <section id="error-handling">
@@ -298,7 +308,7 @@ Mark it as <code class="docutils literal notranslate"><span class="pre">noexcept
 </div>
 </li>
 </ol>
-<ol class="arabic simple" start="2">
+<ol class="arabic" start="2">
 <li><p><strong>Override Specifier</strong>: Always use the <code class="docutils literal notranslate"><span class="pre">override</span></code> specifier for virtual functions
 that override a base class method.</p></li>
 <li><p><strong>Final Specifier</strong>: Use the <code class="docutils literal notranslate"><span class="pre">final</span></code> specifier for classes or methods that should not
@@ -320,6 +330,21 @@ or protected. Friendship may be granted to a specific client that requires acces
 <li><p><strong>Pure virtual abstract classes</strong>: Virtual functions of an abstract class shall always
 be pure virtual. Default implementations shall be provided by the concrete base classes
 rather than by the abstract class itself.</p></li>
+<li><p><strong>Never inline a virtual function</strong>: The definition of a virtual function shall not be
+placed inline in a header; only its declaration belongs there. The definition shall be
+placed in the corresponding <code class="docutils literal notranslate"><span class="pre">.cxx</span></code> file, <strong>even if it is trivial</strong>. The only exception
+is a virtual function that belongs to a class or function template, whose definition
+shall be placed in the header (or in the corresponding <code class="docutils literal notranslate"><span class="pre">.ixx</span></code> file) so that it can be
+instantiated. This keeps the virtual dispatch out of the header and avoids redundant
+definitions across translation units.</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="c1">// in the header: declaration only</span>
+<span class="kt">bool</span><span class="w"> </span><span class="nf">hasMotion</span><span class="p">()</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="k">noexcept</span><span class="w"> </span><span class="k">override</span><span class="p">;</span>
+
+<span class="c1">// in the .cxx file: definition, even if trivial</span>
+<span class="kt">bool</span><span class="w"> </span><span class="nf">ConcreteBody::hasMotion</span><span class="p">()</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="k">noexcept</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="nb">true</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+</pre></div>
+</div>
+</li>
 </ol>
 </section>
 <section id="testing">
@@ -406,6 +431,13 @@ widely understood (e.g., <code class="docutils literal notranslate"><span class=
 <li><p><strong>Trailing Commas</strong>: Use trailing commas in lists, parameter lists, and similar constructs
 for easier diffs and version control.</p></li>
 <li><p><strong>Initialization</strong>: Prefer uniform initialization (braces <code class="docutils literal notranslate"><span class="pre">{}</span></code>) over parentheses <code class="docutils literal notranslate"><span class="pre">()</span></code>.</p></li>
+<li><p><strong>Points and vectors</strong>: a point and a vector are both a <code class="docutils literal notranslate"><span class="pre">tfel::math::tvector</span></code>.
+Use <code class="docutils literal notranslate"><span class="pre">makePoint</span></code> where a point is intended and <code class="docutils literal notranslate"><span class="pre">makeVector</span></code> where a vector is
+intended; the distinction is purely semantic and both return a <code class="docutils literal notranslate"><span class="pre">tvector</span></code>. For
+direct construction <code class="docutils literal notranslate"><span class="pre">makePoint</span></code>/<code class="docutils literal notranslate"><span class="pre">makeVector</span></code> take the coordinates (thin aliases
+of <code class="docutils literal notranslate"><span class="pre">tfel::math::makeTVector2D</span></code>/<code class="docutils literal notranslate"><span class="pre">tfel::math::makeTVector3D</span></code>); to build from
+<code class="docutils literal notranslate"><span class="pre">Parameters</span></code> use the <code class="docutils literal notranslate"><span class="pre">makePoint</span></code>/<code class="docutils literal notranslate"><span class="pre">makeVector</span></code> overload taking a <code class="docutils literal notranslate"><span class="pre">Parameter</span></code>,
+which returns a <code class="docutils literal notranslate"><span class="pre">std::optional</span></code> to be validated.</p></li>
 </ol>
 </section>
 </section>
