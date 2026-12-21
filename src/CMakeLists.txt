@@ -40,6 +40,7 @@ list(APPEND MFEMMGIS_SOURCES
   AbstractBoundaryCondition.cxx
   AbstractLoadingEvolution.cxx
   LoadingEvolutionFactory.cxx
+  LoadingEvolutionManager.cxx
   UniformHeatSourceBoundaryCondition.cxx
   UniformImposedPressureBoundaryCondition.cxx
   ImposedDirichletBoundaryConditionAtClosestNode.cxx

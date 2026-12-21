@@ -1,7 +1,7 @@
 /*!
  * \file   tests/LoadingEvolutionTest.cxx
- * \brief  Tests of the loading evolution classes and of the
- * `LoadingEvolutionFactory` class
+ * \brief  Tests of the loading evolution classes, of the
+ * `LoadingEvolutionFactory` class and of the `LoadingEvolutionManager` class
  * \author Thomas Helfer
  * \date   21/12/2026
  */
@@ -17,6 +17,7 @@
 #include "TFEL/Tests/TestManager.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/LoadingEvolutionFactory.hxx"
+#include "MFEMMGIS/LoadingEvolutionManager.hxx"
 
 struct LoadingEvolutionTest final : public tfel::tests::TestCase {
   LoadingEvolutionTest()
@@ -25,6 +26,7 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
 
   tfel::tests::TestResult execute() override {
     this->testFactory();
+    this->testManager();
     this->testLinearInterpolation();
     this->testLinearExtrapolation();
     this->testCubicSpline();
@@ -65,6 +67,60 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
     TFEL_TESTS_CHECK(factory.contains("Formula"));
     TFEL_TESTS_CHECK(!factory.contains("Unknown"));
   }  // end of testFactory
+
+  void testManager() {
+    using namespace mfem_mgis;
+    auto manager = LoadingEvolutionManager{};
+    auto ctx = Context{};
+    // no loading evolution is registered
+    TFEL_TESTS_CHECK(!manager.contains("Data"));
+    // registering a loading evolution from parameters: the name of the
+    // loading evolution is the name declared in the `LoadingEvolutionFactory`
+    const auto params =
+        Parameters{{"Values", Parameters{{"0.0", 0.0}, {"1.0", 1.0}}}};
+    TFEL_TESTS_CHECK(manager.add(ctx, "Data", params));
+    TFEL_TESTS_CHECK(manager.contains("Data"));
+    // registering a loading evolution with the same name fails
+    auto ctx2 = Context{};
+    TFEL_TESTS_CHECK(!manager.add(ctx2, "Data", params));
+    TFEL_TESTS_CHECK(ctx2.getRawErrorMessage().find(
+                         "a loading evolution named 'Data' has already been "
+                         "registered") != std::string::npos);
+    // registering a loading evolution with invalid parameters fails
+    auto ctx3 = Context{};
+    TFEL_TESTS_CHECK(!manager.add(
+        ctx3, "Formula", Parameters{{"Values", Parameters{{"toto", 1.0}}}}));
+    TFEL_TESTS_CHECK(!manager.contains("Formula"));
+    // getting a registered loading evolution
+    const auto oloading = manager.get(ctx, "Data");
+    TFEL_TESTS_ASSERT(isValid(oloading));
+    this->checkValue(*oloading, 0.5, 0.5);
+    // getting an unregistered loading evolution fails
+    auto ctx4 = Context{};
+    TFEL_TESTS_CHECK(isInvalid(manager.get(ctx4, "unknown")));
+    TFEL_TESTS_CHECK(ctx4.getRawErrorMessage().find(
+                         "no loading evolution named 'unknown' registered") !=
+                     std::string::npos);
+    // registering a loading evolution from a shared pointer: the name is
+    // not constrained by the `LoadingEvolutionFactory`
+    auto loading = LoadingEvolutionFactory::get().generate(
+        ctx, "Formula", Parameters{{"Formula", "t"}});
+    TFEL_TESTS_ASSERT(isValid(loading));
+    const auto ptr =
+        std::shared_ptr<AbstractLoadingEvolution>(std::move(loading));
+    TFEL_TESTS_CHECK(manager.add(ctx, "identity", ptr));
+    const auto oidentity = manager.get(ctx, "identity");
+    TFEL_TESTS_ASSERT(isValid(oidentity));
+    TFEL_TESTS_CHECK(oidentity.get() == ptr.get());
+    this->checkValue(*oidentity, 3.0, 3.0);
+    // registering an invalid shared pointer fails
+    auto ctx5 = Context{};
+    TFEL_TESTS_CHECK(!manager.add(ctx5, "null",
+                                  std::shared_ptr<AbstractLoadingEvolution>{}));
+    TFEL_TESTS_CHECK(
+        ctx5.getRawErrorMessage().find("invalid loading evolution 'null'") !=
+        std::string::npos);
+  }  // end of testManager
 
   void testLinearInterpolation() {
     using namespace mfem_mgis;
