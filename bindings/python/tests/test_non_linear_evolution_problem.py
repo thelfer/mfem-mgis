@@ -68,6 +68,7 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         for name in (
             "setSolverParameters",
             "addUniformDirichletBoundaryCondition",
+            "addBoundaryCondition",
             "addBehaviourIntegrator",
             "setLinearSolver",
             "setEliminationLinearSolver",
@@ -79,12 +80,6 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
             "getNumberOfBehaviourIntegrators",
         ):
             self.assertTrue(hasattr(cls, name), f"missing method: {name}")
-
-    def test_object_taking_methods_are_not_exposed(self):
-        # addBoundaryCondition takes a boundary condition object and must not
-        # be exposed
-        cls = mfem_mgis.NonLinearEvolutionProblem
-        self.assertFalse(hasattr(cls, "addBoundaryCondition"))
 
     def test_solve_reports_missing_behaviour_integrators(self):
         # the problem has no behaviour integrator: solving it must report a
@@ -105,6 +100,39 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
             problem.addUniformDirichletBoundaryCondition(
                 Boundary=2, Component=2)
         self.assertIn("invalid component '2'", str(cm.exception))
+
+    def test_add_boundary_condition_with_unknown_name(self):
+        # an unknown boundary condition name must be reported cleanly instead
+        # of aborting the process
+        problem = build_problem()
+        with self.assertRaises(RuntimeError) as cm:
+            problem.addBoundaryCondition("NoSuchBoundaryCondition", {})
+        self.assertIn(
+            "no boundary condition or multi-point constraint named "
+            "'NoSuchBoundaryCondition'",
+            str(cm.exception),
+        )
+        # the version with context is exposed as well
+        ctx = mfem_mgis.Context()
+        with self.assertRaises(RuntimeError):
+            problem.addBoundaryCondition(ctx, "NoSuchBoundaryCondition", {})
+
+    def test_add_boundary_condition_with_invalid_parameters(self):
+        # the UniformDirichlet boundary condition requires the Component
+        # parameter: its absence must be reported cleanly
+        problem = build_problem()
+        with self.assertRaises(RuntimeError) as cm:
+            problem.addBoundaryCondition("UniformDirichlet", {"Boundary": 2})
+        self.assertIn("Component", str(cm.exception))
+
+    def test_add_dirichlet_boundary_condition(self):
+        # a Dirichlet boundary condition can be added by name and parameters:
+        # boundary 2 and component 0 are valid for this 2D problem
+        problem = build_problem()
+        problem.addBoundaryCondition("UniformDirichlet", {
+            "Boundary": 2,
+            "Component": 0,
+        })
 
     def test_set_linear_solver_with_invalid_name(self):
         problem = build_problem()

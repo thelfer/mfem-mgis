@@ -98,6 +98,23 @@ namespace mfem_mgis::python {
         py::arg("params"),
         "adds a uniform Dirichlet boundary condition defined by parameters");
 
+    // adds a boundary condition or a multi-point constraint from its name and
+    // parameters: the name is looked up in the `BoundaryConditionFactory` and
+    // in the `ConstraintFactory`. The addBoundaryCondition overloads taking a
+    // boundary condition object are not exposed
+    def(cls, "addBoundaryCondition",
+        static_cast<bool (NonLinearEvolutionProblem::*)(
+            mgis::Context&, std::string_view, const Parameters&)>(
+            &NonLinearEvolutionProblem::addBoundaryCondition),
+        py::arg("name"), py::arg("params"),
+        "adds a boundary condition or a multi-point constraint from its name "
+        "and parameters.\n"
+        "\n"
+        "The name is looked up in the `BoundaryConditionFactory` and in the "
+        "`ConstraintFactory`. The declared boundary conditions are "
+        "`UniformDirichlet`, `UniformImposedPressure` and `UniformHeatSource`."
+        );
+
     // adds a behaviour integrator. The material is described by the given
     // parameter, i.e. by its index or by its name, and the behaviour is loaded
     // from the given library. The method returns the dictionary mapping each
