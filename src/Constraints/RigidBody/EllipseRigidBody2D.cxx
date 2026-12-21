@@ -14,8 +14,7 @@
 namespace mfem_mgis {
 
   static EllipseRigidBody2D::Arguments ellipse2D_arguments(
-      attributes::MayThrow, const Parameters& params) {
-    Context ctx;
+      attributes::MayThrow, Context& ctx, const Parameters& params) {
     auto or_raise = ctx.getThrowingFailureHandler();
     const auto validator =
         ParametersValidator{}
@@ -38,7 +37,7 @@ namespace mfem_mgis {
     args.axes = RigidBodyOrientation2D::Id();
     if (contains(params, "Motion")) {
       args.motion =
-          RigidBodyMotion2D(get<Parameters>(may_throw, params, "Motion"));
+          RigidBodyMotion2D(ctx, get<Parameters>(may_throw, params, "Motion"));
     }
     return args;
   }  // end of ellipse2D_arguments
@@ -66,8 +65,8 @@ namespace mfem_mgis {
                                      .axes = std::move(r),
                                      .motion = std::move(m)}) {}
 
-  EllipseRigidBody2D::EllipseRigidBody2D(const Parameters& params)
-      : EllipseRigidBody2D(ellipse2D_arguments(may_throw, params)) {}
+  EllipseRigidBody2D::EllipseRigidBody2D(Context& ctx, const Parameters& params)
+      : EllipseRigidBody2D(ellipse2D_arguments(may_throw, ctx, params)) {}
 
   real EllipseRigidBody2D::distance(const Point<2>& x,
                                     const real t) const noexcept {

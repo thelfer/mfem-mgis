@@ -13,8 +13,7 @@
 namespace mfem_mgis {
 
   static PlaneRigidBody3D::Arguments plane3D_arguments(
-      attributes::MayThrow, const Parameters& params) {
-    Context ctx;
+      attributes::MayThrow, Context& ctx, const Parameters& params) {
     auto or_raise = ctx.getThrowingFailureHandler();
     const auto validator =
         ParametersValidator{}
@@ -31,7 +30,7 @@ namespace mfem_mgis {
         makeVector<3>(ctx, get(may_throw, params, "Normal")) | or_raise;
     if (contains(params, "Motion")) {
       args.motion =
-          RigidBodyMotion3D(get<Parameters>(may_throw, params, "Motion"));
+          RigidBodyMotion3D(ctx, get<Parameters>(may_throw, params, "Motion"));
     }
     return args;
   }  // end of plane3D_arguments
@@ -58,8 +57,8 @@ namespace mfem_mgis {
                                    .normal = std::move(n),
                                    .motion = std::move(m)}) {}
 
-  PlaneRigidBody3D::PlaneRigidBody3D(const Parameters& params)
-      : PlaneRigidBody3D(plane3D_arguments(may_throw, params)) {}
+  PlaneRigidBody3D::PlaneRigidBody3D(Context& ctx, const Parameters& params)
+      : PlaneRigidBody3D(plane3D_arguments(may_throw, ctx, params)) {}
 
   real PlaneRigidBody3D::distance(const Point<3>& x,
                                   const real t) const noexcept {

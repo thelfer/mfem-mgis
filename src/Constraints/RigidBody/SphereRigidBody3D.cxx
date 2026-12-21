@@ -13,8 +13,7 @@
 namespace mfem_mgis {
 
   static SphereRigidBody3D::Arguments sphere3D_arguments(
-      attributes::MayThrow, const Parameters& params) {
-    Context ctx;
+      attributes::MayThrow, Context& ctx, const Parameters& params) {
     auto or_raise = ctx.getThrowingFailureHandler();
     const auto validator =
         ParametersValidator{}
@@ -29,7 +28,7 @@ namespace mfem_mgis {
     args.radius = get<real>(may_throw, params, "Radius");
     if (contains(params, "Motion")) {
       args.motion =
-          RigidBodyMotion3D(get<Parameters>(may_throw, params, "Motion"));
+          RigidBodyMotion3D(ctx, get<Parameters>(may_throw, params, "Motion"));
     }
     return args;
   }  // end of sphere3D_arguments
@@ -51,8 +50,8 @@ namespace mfem_mgis {
       : SphereRigidBody3D(Arguments{
             .center = std::move(c), .radius = r, .motion = std::move(m)}) {}
 
-  SphereRigidBody3D::SphereRigidBody3D(const Parameters& params)
-      : SphereRigidBody3D(sphere3D_arguments(may_throw, params)) {}
+  SphereRigidBody3D::SphereRigidBody3D(Context& ctx, const Parameters& params)
+      : SphereRigidBody3D(sphere3D_arguments(may_throw, ctx, params)) {}
 
   real SphereRigidBody3D::distance(const Point<3>& x,
                                    const real t) const noexcept {

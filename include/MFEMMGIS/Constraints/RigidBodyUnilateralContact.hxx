@@ -125,6 +125,7 @@ namespace mfem_mgis {
                                std::vector<size_type> boundary_attributes);
     /*!
      * \brief constructor taking the parameters of the constraint
+     * \param[in, out] ctx: execution context
      * \param[in] fed: finite element discretization
      * \param[in] params: parameters of the constraint. The following
      * parameters are accepted:
@@ -155,7 +156,8 @@ namespace mfem_mgis {
      * `defineRigidBodyOuterSurface`
      * \see ConstraintFactory
      */
-    RigidBodyUnilateralContact(const FiniteElementDiscretization& fed,
+    RigidBodyUnilateralContact(Context& ctx,
+                               const FiniteElementDiscretization& fed,
                                const Parameters& params);
     /*!
      * \brief define the rigid body on which the contact is prescribed, in 2D

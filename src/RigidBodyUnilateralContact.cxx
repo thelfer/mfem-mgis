@@ -496,8 +496,10 @@ namespace mfem_mgis {
      * discretization
      */
     RigidBodyHandle getRigidBodyHandle(attributes::Throwing may_throw,
+                                       Context& ctx,
                                        const FiniteElementDiscretization& fed,
                                        const Parameters& params) {
+      auto or_raise = ctx.getThrowingFailureHandler();
       if (!contains(params, "Body")) {
         raise("RigidBodyUnilateralContact: no parameter named Body given");
       }
@@ -508,8 +510,6 @@ namespace mfem_mgis {
         // value is the dictionary of the parameters of this rigid body
         const auto ofa =
             extractFactoryArgument(may_throw, get<Parameters>(may_throw, p));
-        Context ctx;
-        auto or_raise = ctx.getThrowingFailureHandler();
         return RigidBodyFactory::get().generate(ctx, ofa.first, ofa.second) |
                or_raise;
       }
@@ -517,8 +517,6 @@ namespace mfem_mgis {
         // the body is the name of a rigid body registered in the mesh
         // discretization with MeshDiscretization::addRigidBody
         const auto& n = get<std::string>(may_throw, p);
-        Context ctx;
-        auto or_raise = ctx.getThrowingFailureHandler();
         return fed.getRigidBody(ctx, n) | or_raise;
       }
       raise(
@@ -615,11 +613,12 @@ namespace mfem_mgis {
      // RigidBodyUnilateralContact::RigidBodyUnilateralContact
 
   RigidBodyUnilateralContact::RigidBodyUnilateralContact(
-      const FiniteElementDiscretization& fed, const Parameters& params)
+      Context& ctx,
+      const FiniteElementDiscretization& fed,
+      const Parameters& params)
       : RigidBodyUnilateralContact(
             fed, getBoundaryIdentifiers(may_throw, fed, params)) {
     // NOTE: members are initialized in declaration order
-    Context ctx;
     auto or_raise = ctx.getThrowingFailureHandler();
     const auto validator =
         ParametersValidator{}
@@ -645,7 +644,7 @@ namespace mfem_mgis {
     this->setStrategy(extractStrategy(may_throw, params));
     // the rigid body is built from the Body parameter, either by the
     // RigidBodyFactory or retrieved from the mesh discretization
-    auto handle = getRigidBodyHandle(may_throw, fed, params);
+    auto handle = getRigidBodyHandle(may_throw, ctx, fed, params);
     if (contains(params, "SmallStrainHypothesis")) {
       this->setSmallStrainHypothesis(
           get<bool>(may_throw, params, "SmallStrainHypothesis"));
