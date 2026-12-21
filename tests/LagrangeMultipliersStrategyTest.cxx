@@ -187,7 +187,7 @@ namespace mfem_mgis::unit_tests {
         p.getFiniteElementDiscretization(), std::vector<size_type>{3});
     contact->setStrategy(Strategy::LagrangeMultipliers);
     contact->defineRigidBodyOuterSurface(
-        distance,
+        ctx, distance,
         [centre](const real x, const real y, const real t) noexcept {
           const auto c = centre(t);
           return (x - c[0]) / std::hypot(x - c[0], y - c[1]);
@@ -195,7 +195,8 @@ namespace mfem_mgis::unit_tests {
         [centre](const real x, const real y, const real t) noexcept {
           const auto c = centre(t);
           return (y - c[1]) / std::hypot(x - c[0], y - c[1]);
-        });
+        }) |
+        or_die;
     const auto& active_rows = *contact;
     p.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     p.setLinearSolver(ctx, linear_solver, linear_solver_parameters) | or_die;
@@ -263,6 +264,7 @@ namespace mfem_mgis::unit_tests {
       p.addBoundaryCondition(ctx, std::move(contact)) | or_die;
       // the shared node is not known when the contact is added
       c.defineRigidBodyOuterSurface(
+          ctx,
           [](const real x, const real y, const real) noexcept {
             return std::hypot(x - xc, y - yc) - 2;
           },
@@ -271,7 +273,8 @@ namespace mfem_mgis::unit_tests {
           },
           [](const real x, const real y, const real) noexcept {
             return (y - yc) / std::hypot(x - xc, y - yc);
-          });
+          }) |
+          or_die;
       p.setLinearSolver(ctx, "UMFPackSolver", {}) | or_die;
       p.setSolverParameters(ctx, {{"VerbosityLevel", 0},
                                   {"RelativeTolerance", 1e-12},
@@ -323,11 +326,13 @@ namespace mfem_mgis::unit_tests {
     // the shared nodes are not known when the contacts are added
     for (auto* const contact : contacts) {
       contact->defineRigidBodyOuterSurface(
+          ctx,
           [](const real, const real y, const real) noexcept {
             return 0.99 - y;
           },
           [](const real, const real, const real) noexcept { return 0; },
-          [](const real, const real, const real) noexcept { return -1; });
+          [](const real, const real, const real) noexcept { return -1; }) |
+          or_die;
     }
     p.setLinearSolver(ctx, "UMFPackSolver", {}) | or_die;
     p.setSolverParameters(ctx, {{"VerbosityLevel", -1},

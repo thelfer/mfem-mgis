@@ -454,8 +454,9 @@ int main(int argc, char** argv) {
     fracture_surface->setStrategy(
         mfem_mgis::unit_tests::constraintStrategy(parameters));
     fracture_surface->addGap(
-        [](const mfem_mgis::real, const mfem_mgis::real,
-           const mfem_mgis::real) noexcept { return gap_value; });
+        ctx, [](const mfem_mgis::real, const mfem_mgis::real,
+                const mfem_mgis::real) noexcept { return gap_value; }) |
+        or_die;
     auto* fs_ptr = fracture_surface.get();
     problem.addBoundaryCondition(ctx, std::move(fracture_surface)) | or_die;
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
@@ -610,8 +611,9 @@ int main(int argc, char** argv) {
     fracture_surface->setStrategy(
         mfem_mgis::unit_tests::constraintStrategy(parameters));
     fracture_surface->addGap(
-        [](const mfem_mgis::real, const mfem_mgis::real,
-           const mfem_mgis::real t) noexcept { return gap_rate * t; });
+        ctx, [](const mfem_mgis::real, const mfem_mgis::real,
+                const mfem_mgis::real t) noexcept { return gap_rate * t; }) |
+        or_die;
     auto* fs_ptr = fracture_surface.get();
     problem.addBoundaryCondition(ctx, std::move(fracture_surface)) | or_die;
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,

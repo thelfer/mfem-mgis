@@ -123,6 +123,7 @@ int main(int argc, char** argv) {
         or_die;
     contact->setStrategy(mfem_mgis::unit_tests::constraintStrategy(parameters));
     contact->defineRigidBodyOuterSurface(
+        ctx,
         [g0, v](const mfem_mgis::real, const mfem_mgis::real y,
                 const mfem_mgis::real t) noexcept {
           return 1.0 + g0 - v * t - y;
@@ -130,7 +131,8 @@ int main(int argc, char** argv) {
         [](const mfem_mgis::real, const mfem_mgis::real,
            const mfem_mgis::real) noexcept { return 0.0; },
         [](const mfem_mgis::real, const mfem_mgis::real,
-           const mfem_mgis::real) noexcept { return -1.0; });
+           const mfem_mgis::real) noexcept { return -1.0; }) |
+        or_die;
     auto* contact_ptr = contact.get();
     problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     // set the linear solver

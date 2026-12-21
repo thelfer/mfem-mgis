@@ -470,7 +470,7 @@ namespace {
               << ctx.getErrorMessage() << "\n";
           return false;
         }
-        contact->defineRigidBody(*body);
+        contact->defineRigidBody(ctx, *body) | or_die;
         break;
       }
       case Indenter::general: {
@@ -483,6 +483,7 @@ namespace {
           return cy0 - v * t;
         };
         contact->defineRigidBodyOuterSurface(
+            ctx,
             [cy](const mfem_mgis::real x, const mfem_mgis::real y,
                  const mfem_mgis::real t) noexcept {
               return std::hypot(x - cx, y - cy(t)) - R;
@@ -494,7 +495,8 @@ namespace {
             [cy](const mfem_mgis::real x, const mfem_mgis::real y,
                  const mfem_mgis::real t) noexcept {
               return (y - cy(t)) / std::hypot(x - cx, y - cy(t));
-            });
+            }) |
+            or_die;
         break;
       }
     }

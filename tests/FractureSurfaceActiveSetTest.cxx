@@ -199,7 +199,7 @@ namespace mfem_mgis::unit_tests {
     auto c = std::make_unique<FractureSurfaceConstraint>(
         p.getFiniteElementDiscretization(), std::vector<size_type>{2});
     c->setStrategy(constraintStrategy(parameters));
-    c->addGap(gap);
+    c->addGap(ctx, gap) | or_die;
     p.addBoundaryCondition(ctx, std::move(c)) | or_die;
     auto first_solution = mfem::Vector{};
     for (const auto step : {0, 1, 2}) {

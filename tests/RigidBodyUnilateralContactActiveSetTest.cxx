@@ -120,18 +120,21 @@ namespace mfem_mgis::unit_tests {
         std::make_unique<RigidBodyUnilateralContact>(fed, c.contact_boundaries);
     contact->setStrategy(constraintStrategy(parameters));
     auto& active_rows = *contact;
-    const auto define_body = [&c, &active_rows] {
+    const auto define_body = [&ctx, &or_die, &c, &active_rows] {
       if (c.is_outward) {
-        active_rows.defineRigidBody(std::make_unique<GeneralRigidBody2D>(
-            [&c](const Point<2>& x, const real t) {
-              return c.f(x[0], x[1], t);
-            },
-            [&c](const Point<2>& x, const real t) {
-              return makePoint<2>(c.df_dx(x[0], x[1], t),
-                                  c.df_dy(x[0], x[1], t));
-            }));
+        active_rows.defineRigidBody(
+            ctx, std::make_unique<GeneralRigidBody2D>(
+                    [&c](const Point<2>& x, const real t) {
+                      return c.f(x[0], x[1], t);
+                    },
+                    [&c](const Point<2>& x, const real t) {
+                      return makePoint<2>(c.df_dx(x[0], x[1], t),
+                                          c.df_dy(x[0], x[1], t));
+                    })) |
+            or_die;
       } else {
-        active_rows.defineRigidBodyOuterSurface(c.f, c.df_dx, c.df_dy);
+        active_rows.defineRigidBodyOuterSurface(ctx, c.f, c.df_dx, c.df_dy) |
+            or_die;
       }
     };
     define_body();

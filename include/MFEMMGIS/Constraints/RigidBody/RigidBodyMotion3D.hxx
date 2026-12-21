@@ -68,12 +68,13 @@ namespace mfem_mgis {
                       Point<3> w);
     /*!
      * \brief constructor from parameters
+     * \param[in, out] ctx: execution context
      * \param[in] params: parameters of the motion; the accepted keys are
      * `Origin`, `Velocity` and `AngularVelocity`; a missing key defaults to
      * the origin, to zero or to the identity orientation
      * \warning an exception is thrown if a parameter is invalid
      */
-    RigidBodyMotion3D(const Parameters& params);
+    RigidBodyMotion3D(Context& ctx, const Parameters& params);
     //! \brief position of the body origin at time `t`
     [[nodiscard]] Point<3> position(const real t) const noexcept;
     //! \brief orientation of the body at time `t`

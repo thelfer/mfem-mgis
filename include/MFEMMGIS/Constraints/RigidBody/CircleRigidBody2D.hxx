@@ -63,12 +63,13 @@ namespace mfem_mgis {
     CircleRigidBody2D(Point<2> c, real r, std::optional<RigidBodyMotion2D> m);
     /*!
      * \brief constructor from parameters
+     * \param[in, out] ctx: execution context
      * \param[in] params: parameters of the body; the required keys are
      * `Center` and `Radius`; the optional key `Motion` holds the parameters
      * of the rigid body motion
      * \warning an exception is thrown if a parameter is invalid
      */
-    CircleRigidBody2D(const Parameters& params);
+    CircleRigidBody2D(Context& ctx, const Parameters& params);
     //! \brief signed distance from `x` to the circle at time `t`
     real distance(const Point<2>& x, const real t) const noexcept override;
     //! \brief outward unit normal of the circle at time `t`

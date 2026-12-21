@@ -371,10 +371,11 @@ following snippet:
            std::vector<mfem_mgis::size_type>{4}) |
        or_die;
    fracture_surface->addGap(
-       [](const mfem_mgis::real x, const mfem_mgis::real y,
-          const mfem_mgis::real t) noexcept {
+       ctx, [](const mfem_mgis::real x, const mfem_mgis::real y,
+               const mfem_mgis::real t) noexcept {
          return 1e-2 - 1e-3 * t;
-       });
+       }) |
+       or_die;
    problem.addBoundaryCondition(ctx, std::move(fracture_surface)) | or_die;
 
 The right-hand side of the active rows is refreshed at the beginning of
@@ -553,11 +554,14 @@ modelled by a line whose outward normal, pointing away from the body, is
            ctx, problem.getFiniteElementDiscretization(),
            std::vector<mfem_mgis::size_type>{4}) |
        or_die;
-   contact->defineRigidBody(std::make_unique<mfem_mgis::LineRigidBody2D>(
-       mfem_mgis::makePoint<2>(0.0, 0.0), mfem_mgis::makeVector<2>(0.0, -1.0),
-       mfem_mgis::RigidBodyMotion2D(mfem_mgis::makePoint<2>(0.0, 1.0 + g0),
-                                    mfem_mgis::makeVector<2>(0.0, -v), 0.0,
-                                    0.0)));
+   contact->defineRigidBody(
+       ctx, std::make_unique<mfem_mgis::LineRigidBody2D>(
+               mfem_mgis::makePoint<2>(0.0, 0.0),
+               mfem_mgis::makeVector<2>(0.0, -1.0),
+               mfem_mgis::RigidBodyMotion2D(
+                   mfem_mgis::makePoint<2>(0.0, 1.0 + g0),
+                   mfem_mgis::makeVector<2>(0.0, -v), 0.0, 0.0))) |
+       or_die;
    problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
 
 The same punch is obtained with an implicit surface, with the
@@ -566,6 +570,7 @@ The same punch is obtained with an implicit surface, with the
 .. code-block:: c++
 
    contact->defineRigidBodyOuterSurface(
+       ctx,
        [g0, v](const mfem_mgis::real, const mfem_mgis::real y,
                const mfem_mgis::real t) noexcept {
          return 1.0 + g0 - v * t - y;
@@ -577,7 +582,8 @@ The same punch is obtained with an implicit surface, with the
        [](const mfem_mgis::real, const mfem_mgis::real,
           const mfem_mgis::real) noexcept {
          return -1.0;
-       });
+       }) |
+       or_die;
    problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
 
 The same punch is obtained by letting the :cxx:`ConstraintFactory` build

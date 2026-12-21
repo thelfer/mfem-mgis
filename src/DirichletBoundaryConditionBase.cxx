@@ -36,6 +36,7 @@ namespace mfem_mgis {
   }  // end of buildDegreesOfFreedomList
 
   static std::vector<size_type> buildDegreesOfFreedomListDispatch(
+      attributes::MayThrow,
       const FiniteElementDiscretization& fed,
       const std::vector<size_type>& bids,
       const size_type c) {
@@ -55,7 +56,7 @@ namespace mfem_mgis {
       const FiniteElementDiscretization& fed,
       const std::vector<size_type>& bid,
       const size_type c)
-      : dofs(buildDegreesOfFreedomListDispatch(fed, bid, c)) {
+      : dofs(buildDegreesOfFreedomListDispatch(may_throw, fed, bid, c)) {
   }  // end of DirichletBoundaryConditionBase::DirichletBoundaryConditionBase
 
   std::vector<size_type>
