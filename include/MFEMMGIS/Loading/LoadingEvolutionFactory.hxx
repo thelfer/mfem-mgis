@@ -1,0 +1,112 @@
+/*!
+ * \file   include/MFEMMGIS/Loading/LoadingEvolutionFactory.hxx
+ * \brief  This file declares the `LoadingEvolutionFactory` class
+ * \author Thomas Helfer
+ * \date   21/12/2026
+ */
+
+#ifndef LIB_MFEM_MGIS_LOADING_LOADINGEVOLUTIONFACTORY_HXX
+#define LIB_MFEM_MGIS_LOADING_LOADINGEVOLUTIONFACTORY_HXX
+
+#include <map>
+#include <memory>
+#include <concepts>
+#include <string_view>
+#include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/Loading/AbstractLoadingEvolution.hxx"
+
+namespace mfem_mgis {
+
+  // forward declarations
+  struct Parameters;
+
+  //! \brief interface class for generators of loading evolutions
+  struct AbstractLoadingEvolutionGenerator {
+    /*!
+     * \brief generate a loading evolution
+     * \param[in, out] ctx: execution context
+     * \param[in] parameters: parameters used to initialize the loading
+     * evolution
+     * \return the loading evolution
+     */
+    [[nodiscard]] virtual std::unique_ptr<AbstractLoadingEvolution> operator()(
+        Context& ctx, const Parameters& parameters) noexcept = 0;
+    //! \brief destructor
+    virtual ~AbstractLoadingEvolutionGenerator() noexcept;
+  };  // end of struct AbstractLoadingEvolutionGenerator
+
+  //! \brief generator suitable for most loading evolutions
+  template <std::derived_from<AbstractLoadingEvolution> LoadingEvolutionType>
+  struct StandardLoadingEvolutionGenerator : AbstractLoadingEvolutionGenerator {
+    /*!
+     * \brief generate a loading evolution of type `LoadingEvolutionType`
+     * \param[in, out] ctx: execution context
+     * \param[in] parameters: parameters used to initialize the loading
+     * evolution
+     * \return the loading evolution
+     */
+    [[nodiscard]] std::unique_ptr<AbstractLoadingEvolution> operator()(
+        Context& ctx, const Parameters& parameters) noexcept override;
+    //! \brief destructor
+    ~StandardLoadingEvolutionGenerator() noexcept override;
+  };  // end of struct StandardLoadingEvolutionGenerator
+
+  //! \brief abstract factory for loading evolutions
+  struct MFEM_MGIS_EXPORT LoadingEvolutionFactory {
+    //! \return the unique instance of the class
+    [[nodiscard]] static LoadingEvolutionFactory& get() noexcept;
+    //
+    //! \brief deleted move constructor
+    LoadingEvolutionFactory(LoadingEvolutionFactory&&) = delete;
+    //! \brief deleted copy constructor
+    LoadingEvolutionFactory(const LoadingEvolutionFactory&) = delete;
+    //! \brief deleted move assignment
+    LoadingEvolutionFactory& operator=(LoadingEvolutionFactory&&) = delete;
+    //! \brief deleted copy assignment
+    LoadingEvolutionFactory& operator=(const LoadingEvolutionFactory&) = delete;
+    /*!
+     * \brief register a new loading evolution
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the loading evolution
+     * \param[in] g: generator of the loading evolution
+     * \return true on success
+     */
+    [[nodiscard]] bool add(
+        Context& ctx,
+        std::string_view n,
+        std::unique_ptr<AbstractLoadingEvolutionGenerator> g) noexcept;
+    /*!
+     * \brief check whether a loading evolution is declared
+     * \param[in] n: name of the loading evolution
+     * \return true if a loading evolution is declared with this name
+     */
+    [[nodiscard]] bool contains(std::string_view n) const noexcept;
+    /*!
+     * \brief generate a loading evolution
+     * \return the requested loading evolution
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the loading evolution
+     * \param[in] parameters: parameters passed to the loading evolution
+     */
+    [[nodiscard]] std::unique_ptr<AbstractLoadingEvolution> generate(
+        Context& ctx,
+        std::string_view n,
+        const Parameters& parameters) const noexcept;
+
+   private:
+    //! \brief default constructor
+    LoadingEvolutionFactory() noexcept;
+    //! \brief destructor
+    ~LoadingEvolutionFactory();
+    //! \brief registered generators
+    std::map<std::string,
+             std::unique_ptr<AbstractLoadingEvolutionGenerator>,
+             std::less<>>
+        generators;
+  };  // end of struct LoadingEvolutionFactory
+
+}  // end of namespace mfem_mgis
+
+#include "MFEMMGIS/Loading/LoadingEvolutionFactory.ixx"
+
+#endif /* LIB_MFEM_MGIS_LOADING_LOADINGEVOLUTIONFACTORY_HXX */

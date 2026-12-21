@@ -17,9 +17,11 @@
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/IntegrationType.hxx"
-#include "MFEMMGIS/AbstractBoundaryCondition.hxx"
-#include "MFEMMGIS/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/BoundaryConditionFactory.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
+#include "MFEMMGIS/Constraints/ConstraintFactory.hxx"
 #include "MFEMMGIS/NonLinearSolvers/ConstrainedNewtonSolver.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/MultiMaterialNonLinearIntegrator.hxx"
@@ -378,6 +380,28 @@ namespace mfem_mgis {
     return true;
   }  // end of addBoundaryCondition
 
+  bool NonLinearEvolutionProblemImplementationBase::addBoundaryCondition(
+      Context& ctx, std::string_view n, const Parameters& p) noexcept {
+    // checking whether the user is talking about a multi-point constraint or
+    // about a boundary condition: the names are looked up in the
+    // `ConstraintFactory` and in the `BoundaryConditionFactory`
+    if (ConstraintFactory::get().contains(n)) {
+      auto c =
+          ConstraintFactory::get().generate(ctx, n, this->fe_discretization, p);
+      if (isInvalid(c)) {
+        return false;
+      }
+      return this->addBoundaryCondition(ctx, std::move(c));
+    }
+    if (BoundaryConditionFactory::get().contains(n)) {
+      return BoundaryConditionFactory::get().generate(ctx, n, *this, p);
+    }
+    return ctx.registerErrorMessage(
+        "addBoundaryCondition: no boundary condition or multi-point "
+        "constraint named '" +
+        std::string{n} + "' declared");
+  }  // end of addBoundaryCondition
+
   bool NonLinearEvolutionProblemImplementationBase::checkDofsAreNotShared(
       Context& ctx,
       const std::vector<size_type>& dofs,
@@ -453,6 +477,40 @@ namespace mfem_mgis {
     return this->constraints;
   }  // end of getConstraints
 
+  bool NonLinearEvolutionProblemImplementationBase::addLoadingEvolution(
+      Context& ctx, std::string_view n, const Parameters& p) noexcept {
+    return LoadingEvolutionManager::add(ctx, n, p);
+  }  // end of addLoadingEvolution
+
+  bool NonLinearEvolutionProblemImplementationBase::addLoadingEvolution(
+      Context& ctx,
+      std::string_view n,
+      std::shared_ptr<AbstractLoadingEvolution> loading) noexcept {
+    return LoadingEvolutionManager::add(ctx, n, std::move(loading));
+  }  // end of addLoadingEvolution
+
+  bool NonLinearEvolutionProblemImplementationBase::containsLoadingEvolution(
+      std::string_view n) const noexcept {
+    return LoadingEvolutionManager::contains(n);
+  }  // end of containsLoadingEvolution
+
+  std::shared_ptr<AbstractLoadingEvolution>
+  NonLinearEvolutionProblemImplementationBase::getLoadingEvolution(
+      Context& ctx, std::string_view n) const noexcept {
+    return LoadingEvolutionManager::get(ctx, n);
+  }  // end of getLoadingEvolution
+
+  LoadingEvolutionManager& NonLinearEvolutionProblemImplementationBase::
+      getLoadingEvolutionManager() noexcept {
+    return *this;
+  }  // end of getLoadingEvolutionManager
+
+  const LoadingEvolutionManager&
+  NonLinearEvolutionProblemImplementationBase::getLoadingEvolutionManager()
+      const noexcept {
+    return *this;
+  }  // end of getLoadingEvolutionManager
+
   const std::vector<std::unique_ptr<AbstractBoundaryCondition>>&
   NonLinearEvolutionProblemImplementationBase::getBoundaryConditions()
       const noexcept {
@@ -498,8 +556,17 @@ namespace mfem_mgis {
         }
       }
       this->initialization_phase = false;
-      for (const auto& bc : this->dirichlet_boundary_conditions) {
-        bc->updateImposedValues(this->u1, t + dt);
+      // a boundary condition may fail on some processes only, e.g. if its
+      // degrees of freedom are handled by one process
+      const auto imposed_values_success = std::all_of(
+          this->dirichlet_boundary_conditions.begin(),
+          this->dirichlet_boundary_conditions.end(),
+          [this, &ctx, t, dt](const auto& bc) {
+            return bc->updateImposedValues(ctx, this->u1, t + dt);
+          });
+      if (!isTrueOnAllProcesses(this->fe_discretization,
+                                imposed_values_success)) {
+        return false;
       }
       for (const auto& c : this->constraints) {
         if (!c->updateConstraintValue(ctx, t + dt)) {

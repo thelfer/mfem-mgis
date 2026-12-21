@@ -54,7 +54,7 @@
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
-#include "MFEMMGIS/UniformImposedPressureBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/UniformImposedPressureBoundaryCondition.hxx"
 #include "MFEMMGIS/Constraints/ConstraintFactory.hxx"
 #include "MFEMMGIS/Constraints/FractureSurfaceConstraint.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"

@@ -400,8 +400,11 @@ parameters of the problem until a target is achieved during the
 resolution. This is the purpose of the additional convergence criteria,
 which are registered on the non linear solver and checked in addition
 to the configured criterion. They are implemented by deriving from
-:cxx:`AbstractNonLinearSolverConvergenceCriterion`, the same base class
-as the criteria registered in the factory.
+:cxx:`NonLinearSolverConvergenceCriterionBase`, which provides neutral
+default implementations of the methods of
+:cxx:`AbstractNonLinearSolverConvergenceCriterion`, the base class of
+the criteria registered in the factory, so that a criterion only has to
+implement :cxx:`isSatisfied`.
 
 A criterion implements :cxx:`isSatisfied`, which is called at each
 iteration of the non linear solver, see :cxx:`NewtonSolver::Mult`, and
@@ -452,7 +455,7 @@ third iteration is reached:
 
 .. code-block:: c++
 
-   struct MyCriterion : public mfem_mgis::AbstractNonLinearSolverConvergenceCriterion {
+   struct MyCriterion : public mfem_mgis::NonLinearSolverConvergenceCriterionBase {
      [[nodiscard]] bool isSatisfied(
          mfem_mgis::Context& ctx,
          const mfem_mgis::AbstractNonLinearSolverConvergenceCriterion::CheckArguments& s)

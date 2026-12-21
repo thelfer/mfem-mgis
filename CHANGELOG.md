@@ -8,6 +8,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- the `AbstractLoadingEvolution` class, which provides the value of a loading
+  as a function of time, along with the `LoadingEvolutionFactory` and its
+  three implementations, `DataLoadingEvolution`, which interpolates a set of
+  time/value pairs, `FormulaLoadingEvolution`, which evaluates a formula, and
+  `FunctionLoadingEvolution`, which wraps a `std::function`, and the
+  `LoadingEvolutionManager` class, which handles a set of loading evolutions
+  sorted by names (see Issue 566). The `UniformDirichletBoundaryCondition`
+  and `UniformImposedPressureBoundaryCondition` classes make use of loading
+  evolutions; the functions passed as parameters or to the constructors are
+  wrapped into `FunctionLoadingEvolution` objects
+- the `BoundaryConditionFactory` class, which builds boundary conditions
+  from their name and parameters, like the `ConstraintFactory` class does
+  for multi-point constraints. The `addBoundaryCondition` method of the
+  nonlinear evolution problems taking the name and the parameters of a
+  boundary condition or of a multi-point constraint dispatches to the two
+  factories. The `AbstractNonLinearEvolutionProblem` class is now a pure
+  abstract class: the `addBoundaryCondition` and
+  `getConstraintMultipliers` methods are implemented by
+  `NonLinearEvolutionProblemImplementationBase` and forwarded by
+  `NonLinearEvolutionProblem`
+- the loading evolutions registered in a nonlinear evolution problem are
+  accessible through the `addLoadingEvolution`,
+  `containsLoadingEvolution`, `getLoadingEvolution` and
+  `getLoadingEvolutionManager` methods of `AbstractNonLinearEvolutionProblem`.
+  The `LoadingEvolution` parameter of the uniform boundary conditions may
+  be a string naming a loading evolution registered in the problem; the
+  loading evolution is then retrieved lazily, the first time it is
+  required, so that it can be declared after the boundary condition. A
+  boundary condition built for a problem cannot be added to another
+  problem (see Issue 566)
 - the `FractureSurface` multi-point constraint, the unilateral
   counterpart of the `ImposedNormalDisplacement` constraint: the normal
   displacement on the selected boundaries must not exceed an admissible
@@ -41,6 +71,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- the convergence criteria of the nonlinear solvers: all the methods of
+  the `AbstractNonLinearSolverConvergenceCriterion` class are now pure
+  virtual. Neutral default implementations are provided by the new
+  `NonLinearSolverConvergenceCriterionBase` class, from which user-defined
+  criteria shall derive: a criterion deriving from this base class only has
+  to implement `isSatisfied`
 - the `addBoundaryCondition` method of `AbstractNonLinearEvolutionProblem`
   gains an overload taking a multi-point constraint and an overload taking
   the name and the parameters of a multi-point constraint (see Issue 526)
@@ -48,6 +84,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   multi-point constraint is also handled by an essential boundary condition,
   except for the unilateral constraints, for which the error is only reported
   if the node comes into contact (see Issue 532)
+- the headers of the boundary conditions have been moved to the
+  `MFEMMGIS/BoundaryConditions` directory. The headers at the previous
+  locations are kept for backward compatibility and include the new ones
+- the `updateImposedValues` and `setImposedValuesIncrements` methods of the
+  Dirichlet boundary conditions do not throw exceptions anymore: they take an
+  execution context and return whether the operation succeeded, as for the
+  other methods of the library. The errors raised by the loading evolutions
+  and by the user-provided functions are reported through the context
 
 ## [1.1.0] - 2026-12-XX
 

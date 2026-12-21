@@ -13,7 +13,7 @@
 #endif /* MFEM_USE_MPI */
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
-#include "MFEMMGIS/DirichletBoundaryConditionBase.hxx"
+#include "MFEMMGIS/BoundaryConditions/DirichletBoundaryConditionBase.hxx"
 
 namespace mfem_mgis {
 
@@ -63,6 +63,11 @@ namespace mfem_mgis {
   DirichletBoundaryConditionBase::getHandledDegreesOfFreedom() const {
     return this->dofs;
   }  // end of getHandledDegreesOfFreedom
+
+  const LoadingEvolutionManager*
+  DirichletBoundaryConditionBase::getLoadingEvolutionManager() const noexcept {
+    return nullptr;
+  }  // end of getLoadingEvolutionManager
 
   DirichletBoundaryConditionBase::~DirichletBoundaryConditionBase() = default;
 
