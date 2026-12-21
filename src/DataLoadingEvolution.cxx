@@ -1,0 +1,130 @@
+/*!
+ * \file   src/DataLoadingEvolution.cxx
+ * \brief  This file implements the `DataLoadingEvolution` class
+ * \author Thomas Helfer
+ * \date   21/12/2026
+ */
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <system_error>
+#include <utility>
+#include <vector>
+#include "TFEL/Math/CubicSpline.hxx"
+#include "TFEL/Math/LinearInterpolation.hxx"
+#include "MGIS/Raise.hxx"
+#include "MFEMMGIS/DataLoadingEvolution.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
+
+namespace mfem_mgis {
+
+  DataLoadingEvolution::DataLoadingEvolution(const Parameters& params) {
+    Context ctx;
+    auto or_raise = ctx.getThrowingFailureHandler();
+    const auto validator =
+        ParametersValidator{}
+            .add<Parameters>("Values",
+                             "dictionary associating times, written as "
+                             "strings, to the value "
+                             "of the loading at this time",
+                             {.required = true})
+            .add<std::string>(
+                "Interpolation",
+                "interpolation scheme used between two consecutive times: "
+                "'Linear' (default) or 'CubicSpline'")
+            .add<std::string>(
+                "Extrapolation",
+                "extrapolation scheme used outside the range of the provided "
+                "times: 'Bounded' (default), 'Constant' or 'Linear'");
+    validator.validate(ctx, params) | or_raise;
+    // parsing the time/value pairs
+    const auto& values_dict = get<Parameters>(may_throw, params, "Values");
+    std::vector<std::pair<real, real>> data;
+    data.reserve(values_dict.size());
+    for (const auto& [time_as_string, value] : values_dict) {
+      auto t = real{};
+      const auto* const first = time_as_string.data();
+      const auto* const last = first + time_as_string.size();
+      const auto [ptr, ec] = std::from_chars(first, last, t);
+      if ((ec != std::errc{}) || (ptr != last) || (!std::isfinite(t))) {
+        raise("DataLoadingEvolution::DataLoadingEvolution: invalid time '" +
+              time_as_string + "' in parameter 'Values'");
+      }
+      data.emplace_back(t, get<real>(may_throw, value));
+    }
+    if (data.empty()) {
+      raise(
+          "DataLoadingEvolution::DataLoadingEvolution: parameter 'Values' "
+          "must not be empty");
+    }
+    std::sort(data.begin(), data.end());
+    for (std::size_t i = 1u; i != data.size(); ++i) {
+      if (!(data[i].first > data[i - 1].first)) {
+        raise(
+            "DataLoadingEvolution::DataLoadingEvolution: times must be "
+            "strictly increasing in parameter 'Values'");
+      }
+    }
+    this->times.reserve(data.size());
+    this->values.reserve(data.size());
+    for (const auto& [t, v] : data) {
+      this->times.push_back(t);
+      this->values.push_back(v);
+    }
+    // interpolation scheme
+    this->use_cubic_spline = false;
+    if (contains(params, "Interpolation")) {
+      const auto& interpolation =
+          get<std::string>(may_throw, params, "Interpolation");
+      if (interpolation == "CubicSpline") {
+        this->use_cubic_spline = true;
+      } else if (interpolation != "Linear") {
+        raise(
+            "DataLoadingEvolution::DataLoadingEvolution: invalid "
+            "interpolation scheme '" +
+            interpolation + "' (expected 'Linear' or 'CubicSpline')");
+      }
+    }
+    // extrapolation scheme
+    this->linear_extrapolation = false;
+    if (contains(params, "Extrapolation")) {
+      const auto& extrapolation =
+          get<std::string>(may_throw, params, "Extrapolation");
+      if (extrapolation == "Linear") {
+        this->linear_extrapolation = true;
+      } else if ((extrapolation != "Bounded") &&
+                 (extrapolation != "Constant")) {
+        raise(
+            "DataLoadingEvolution::DataLoadingEvolution: invalid "
+            "extrapolation scheme '" +
+            extrapolation + "' (expected 'Bounded', 'Constant' or 'Linear')");
+      }
+    }
+    // building the cubic spline, if required
+    if (this->use_cubic_spline) {
+      this->cubic_spline = tfel::math::CubicSpline<real>{};
+      this->cubic_spline->setCollocationPoints(this->times, this->values);
+    }
+  }  // end of DataLoadingEvolution::DataLoadingEvolution
+
+  std::optional<real> DataLoadingEvolution::getValue(
+      Context&, const real t) const noexcept {
+    if (this->use_cubic_spline) {
+      const auto& points = this->cubic_spline->getCollocationPoints();
+      if (this->linear_extrapolation) {
+        return tfel::math::computeCubicSplineInterpolation<true>(points, t);
+      }
+      return tfel::math::computeCubicSplineInterpolation<false>(points, t);
+    }
+    if (this->linear_extrapolation) {
+      return tfel::math::computeLinearInterpolation<true>(this->times,
+                                                          this->values, t);
+    }
+    return tfel::math::computeLinearInterpolation<false>(this->times,
+                                                         this->values, t);
+  }  // end of getValue
+
+  DataLoadingEvolution::~DataLoadingEvolution() noexcept = default;
+
+}  // end of namespace mfem_mgis

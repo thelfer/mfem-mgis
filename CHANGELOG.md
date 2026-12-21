@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- the `AbstractLoadingEvolution` class, which provides the value of a loading
+  as a function of time, along with the `LoadingEvolutionFactory` and its two
+  implementations, `DataLoadingEvolution`, which interpolates a set of
+  time/value pairs, and `FormulaLoadingEvolution`, which evaluates a formula
+  (see Issue 566)
 - the `FractureSurface` multi-point constraint, the unilateral
   counterpart of the `ImposedNormalDisplacement` constraint: the normal
   displacement on the selected boundaries must not exceed an admissible

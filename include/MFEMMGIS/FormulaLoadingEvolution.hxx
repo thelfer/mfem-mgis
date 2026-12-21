@@ -1,0 +1,62 @@
+/*!
+ * \file   include/MFEMMGIS/FormulaLoadingEvolution.hxx
+ * \brief  This file declares the `FormulaLoadingEvolution` class
+ * \author Thomas Helfer
+ * \date   21/12/2026
+ */
+
+#ifndef LIB_MFEM_MGIS_FORMULALOADINGEVOLUTION_HXX
+#define LIB_MFEM_MGIS_FORMULALOADINGEVOLUTION_HXX
+
+#include <optional>
+#include "TFEL/Math/Evaluator.hxx"
+#include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/AbstractLoadingEvolution.hxx"
+
+namespace mfem_mgis {
+
+  // forward declarations
+  struct Parameters;
+
+  /*!
+   * \brief loading evolution derived from a mathematical formula
+   *
+   * The value of the loading is provided by a formula, given by the
+   * `Formula` parameter, which is interpreted using
+   * `tfel::math::Evaluator`. The time is available through the variable
+   * `t`, e.g. `t**2` or `sin(t)`. The formula is parsed when the loading
+   * evolution is built, so that an invalid formula is reported early.
+   * \see LoadingEvolutionFactory
+   */
+  struct MFEM_MGIS_EXPORT FormulaLoadingEvolution : AbstractLoadingEvolution {
+    /*!
+     * \brief constructor from parameters
+     * \param[in] params: parameters. The following parameters are accepted:
+     * - `Formula`: formula defining the evolution of the loading. The time
+     * is available through the variable `t` (required)
+     * \warning an exception is thrown if the parameters are invalid or if the
+     * formula cannot be parsed
+     * \see LoadingEvolutionFactory
+     */
+    FormulaLoadingEvolution(const Parameters& params);
+    //! \brief deleted copy constructor
+    FormulaLoadingEvolution(const FormulaLoadingEvolution&) = delete;
+    //! \brief deleted copy assignment operator
+    FormulaLoadingEvolution& operator=(const FormulaLoadingEvolution&) = delete;
+    //! \brief deleted move constructor
+    FormulaLoadingEvolution(FormulaLoadingEvolution&&) = delete;
+    //! \brief deleted move assignment operator
+    FormulaLoadingEvolution& operator=(FormulaLoadingEvolution&&) = delete;
+    [[nodiscard]] std::optional<real> getValue(
+        Context& ctx, const real t) const noexcept override;
+    //! \brief destructor
+    ~FormulaLoadingEvolution() noexcept override;
+
+   private:
+    //! \brief evaluator of the formula, the time being the variable `t`
+    mutable tfel::math::Evaluator evaluator;
+  };  // end of struct FormulaLoadingEvolution
+
+}  // end of namespace mfem_mgis
+
+#endif /* LIB_MFEM_MGIS_FORMULALOADINGEVOLUTION_HXX */
