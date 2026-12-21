@@ -65,12 +65,13 @@ namespace mfem_mgis {
                      std::optional<RigidBodyMotion3D> m);
     /*!
      * \brief constructor from parameters
+     * \param[in, out] ctx: execution context
      * \param[in] params: parameters of the body; the required keys are
      * `Origin` and `Normal`; the optional key `Motion` holds the parameters
      * of the rigid body motion
      * \warning an exception is thrown if a parameter is invalid
      */
-    PlaneRigidBody3D(const Parameters& params);
+    PlaneRigidBody3D(Context& ctx, const Parameters& params);
     //! \brief signed distance from `x` to the plane at time `t`
     real distance(const Point<3>& x, const real t) const noexcept override;
     //! \brief unit normal of the plane at time `t`

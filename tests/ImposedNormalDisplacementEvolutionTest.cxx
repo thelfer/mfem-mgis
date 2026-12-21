@@ -5,7 +5,7 @@
  * a unit square, while the normal displacement is constrained on the
  * bottom and left boundaries. The solution is compared with the
  * analytical solution of the associated linear elasticity problem,
- * obtained for lambda = mu = 1:
+ * obtained for lambda = mu:
  *
  *   u(x, y) = ( -(1/3) g(t) x, g(t) y )
  *
@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <utility>
 #include <vector>
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
@@ -40,7 +41,12 @@ int main(int argc, char** argv) {
         << "parallel computations are not supported for the moment\n";
     return EXIT_FAILURE;
   }
-  {
+  // the case is treated with unit elastic moduli and with elastic moduli
+  // given in Pa, for which the absolute tolerance, which is a force, is much
+  // larger than the imposed displacements
+  for (const auto& [modulus, abs_tol] :
+       {std::pair<mfem_mgis::real, mfem_mgis::real>{1.0, 1e-14},
+        std::pair<mfem_mgis::real, mfem_mgis::real>{1e11, 1.0}}) {
     // magnitude of the imposed normal displacement at the end of the ramp
     constexpr const auto g_final = mfem_mgis::real(1e-2);
     constexpr const auto nbsteps = mfem_mgis::size_type{10};
@@ -57,23 +63,26 @@ int main(int argc, char** argv) {
                 {"Hypothesis", "PlaneStrain"},
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
-                     {"ConstrainedNewton", mfem_mgis::Parameters{}}}},
+                     {parameters.nonlinear_solver,
+                      mfem_mgis::Parameters{}}}},
                 {"Parallel", false}}) |
         or_die;
-    // materials: linear elasticity with lambda = mu = 1
+    // materials: linear elasticity with lambda = mu
     problem.addBehaviourIntegrator(ctx, "Mechanics", 1, parameters.library,
                                    parameters.behaviour) |
         or_die;
     auto& m1 = problem.getMaterial(ctx, 1, 0) | or_die;
     mgis::behaviour::setMaterialProperty(ctx, m1.s0, "FirstLameCoefficient",
-                                         1.0) |
+                                         modulus) |
         or_die;
-    mgis::behaviour::setMaterialProperty(ctx, m1.s0, "ShearModulus", 1.0) |
+    mgis::behaviour::setMaterialProperty(ctx, m1.s0, "ShearModulus",
+                                         modulus) |
         or_die;
     mgis::behaviour::setMaterialProperty(ctx, m1.s1, "FirstLameCoefficient",
-                                         1.0) |
+                                         modulus) |
         or_die;
-    mgis::behaviour::setMaterialProperty(ctx, m1.s1, "ShearModulus", 1.0) |
+    mgis::behaviour::setMaterialProperty(ctx, m1.s1, "ShearModulus",
+                                         modulus) |
         or_die;
     mgis::behaviour::setExternalStateVariable(ctx, m1.s0, "Temperature",
                                               293.15) |
@@ -91,7 +100,8 @@ int main(int argc, char** argv) {
     //   share degrees of freedom
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}}}) |
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}},
+                              {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     // - an evolving normal displacement is imposed on the top boundary
     //   (attribute 3). The normal of the top boundary points upward, hence
@@ -99,6 +109,7 @@ int main(int argc, char** argv) {
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}},
+                              {"Strategy", parameters.constraint_strategy},
                               {"NormalDisplacement",
                                [g_final](const mfem_mgis::real t) noexcept {
                                  return g_final * t;
@@ -110,7 +121,7 @@ int main(int argc, char** argv) {
     // set the solver parameters
     problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
                                       {"RelativeTolerance", 1e-10},
-                                      {"AbsoluteTolerance", 1e-14},
+                                      {"AbsoluteTolerance", abs_tol},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
     // mesh, used to evaluate the analytical solution. The finite element
@@ -119,6 +130,8 @@ int main(int argc, char** argv) {
     auto fed = problem.getFiniteElementDiscretization();
     auto& mesh = fed.getMesh<false>();
     const auto nvs = mesh.GetNV();
+    // reference norm of the residual at the first time step
+    auto first_norm = mfem_mgis::real{};
     // time loop
     auto t = 0.0;
     const auto dt = 1.0 / nbsteps;
@@ -129,6 +142,19 @@ int main(int argc, char** argv) {
             << "Non convergence of the nonlinear algorithm\n"
             << ctx.getErrorMessage() << "\n";
         return EXIT_FAILURE;
+      }
+      // the increment of the loading is constant and the problem is linear,
+      // hence the reference norm must not change: it must not contain the
+      // reactions of the constraints
+      if (i == 0) {
+        first_norm = r.initial_residual_norm;
+      }
+      if (std::abs(r.initial_residual_norm - first_norm) > 1e-6 * first_norm) {
+        mfem_mgis::getErrorStream()
+            << "invalid reference norm at step " << i + 1 << ": "
+            << r.initial_residual_norm << " (first step: " << first_norm
+            << ")\n";
+        success = false;
       }
       problem.update(ctx) | or_die;
       t += dt;
@@ -146,7 +172,7 @@ int main(int argc, char** argv) {
         const auto* vertex = mesh.GetVertex(node);
         const auto x = vertex[0];
         const auto y = vertex[1];
-        // analytical solution for lambda = mu = 1: the vertical strain is
+        // analytical solution for lambda = mu: the vertical strain is
         // g and the horizontal stress vanishes, hence the horizontal strain
         // is -g/3
         const auto expected_x = -(g / 3.0) * x;

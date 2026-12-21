@@ -73,7 +73,8 @@ namespace mfem_mgis {
     }  // end of checkBoundaryAttributes
 
     template <bool parallel>
-    static void checkVectorDimension(const FiniteElementDiscretization& fed) {
+    static void checkVectorDimension(attributes::MayThrow,
+                                     const FiniteElementDiscretization& fed) {
       // the normal displacement constraints rely on buildNormalConstraints,
       // which computes the normals with mfem::CalcOrtho; the latter requires
       // the number of components of the unknowns, i.e. the vector dimension of
@@ -107,7 +108,7 @@ namespace mfem_mgis {
       if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
         checkBoundaryAttributes<true>(may_throw, fed, atts);
-        checkVectorDimension<true>(fed);
+        checkVectorDimension<true>(may_throw, fed);
         return buildNormalConstraints<true>(fed.getFiniteElementSpace<true>(),
                                             atts, row_starts);
 #else  /* MFEM_USE_MPI */
@@ -118,7 +119,7 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
       }
       checkBoundaryAttributes<false>(may_throw, fed, atts);
-      checkVectorDimension<false>(fed);
+      checkVectorDimension<false>(may_throw, fed);
       return buildNormalConstraints<false>(fed.getFiniteElementSpace<false>(),
                                            atts, row_starts);
     }  // end of buildNormalConstraintsDispatch
@@ -391,7 +392,8 @@ namespace mfem_mgis {
         const Parameters& params) {
       checkParameters(may_throw, params,
                       std::vector<std::string>{"Boundary", "Boundaries",
-                                               "NormalDisplacement"});
+                                               "NormalDisplacement",
+                                               "Strategy"});
       if (contains(params, "Boundary") && contains(params, "Boundaries")) {
         raise(
             "ImposedNormalDisplacementConstraint: both Boundary and "
@@ -453,6 +455,7 @@ namespace mfem_mgis {
       const FiniteElementDiscretization& fed, const Parameters& params)
       : ImposedNormalDisplacementConstraint(
             fed, getBoundaryIdentifiers(may_throw, fed, params)) {
+    this->setStrategy(extractStrategy(may_throw, params));
     if (contains(params, "NormalDisplacement")) {
       this->normal_displacement = get<std::function<real(const real)>>(
           may_throw, params, "NormalDisplacement");

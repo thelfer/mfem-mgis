@@ -12,8 +12,9 @@
 
 namespace mfem_mgis {
 
-  static LineRigidBody2D::Arguments line2D_arguments(const Parameters& params) {
-    Context ctx;
+  static LineRigidBody2D::Arguments line2D_arguments(attributes::MayThrow,
+                                                     Context& ctx,
+                                                     const Parameters& params) {
     auto or_raise = ctx.getThrowingFailureHandler();
     const auto validator =
         ParametersValidator{}
@@ -30,7 +31,7 @@ namespace mfem_mgis {
         makeVector<2>(ctx, get(may_throw, params, "Normal")) | or_raise;
     if (contains(params, "Motion")) {
       args.motion =
-          RigidBodyMotion2D(get<Parameters>(may_throw, params, "Motion"));
+          RigidBodyMotion2D(ctx, get<Parameters>(may_throw, params, "Motion"));
     }
     return args;
   }  // end of line2D_arguments
@@ -57,8 +58,8 @@ namespace mfem_mgis {
                                   .normal = std::move(n),
                                   .motion = std::move(m)}) {}
 
-  LineRigidBody2D::LineRigidBody2D(const Parameters& params)
-      : LineRigidBody2D(line2D_arguments(params)) {}
+  LineRigidBody2D::LineRigidBody2D(Context& ctx, const Parameters& params)
+      : LineRigidBody2D(line2D_arguments(may_throw, ctx, params)) {}
 
   real LineRigidBody2D::distance(const Point<2>& x,
                                  const real t) const noexcept {

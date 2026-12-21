@@ -14,8 +14,7 @@
 namespace mfem_mgis {
 
   static EllipsoidRigidBody3D::Arguments ellipsoid3D_arguments(
-      const Parameters& params) {
-    Context ctx;
+      attributes::MayThrow, Context& ctx, const Parameters& params) {
     auto or_raise = ctx.getThrowingFailureHandler();
     const auto validator =
         ParametersValidator{}
@@ -39,7 +38,7 @@ namespace mfem_mgis {
     args.axes = RigidBodyOrientation3D::Id();
     if (contains(params, "Motion")) {
       args.motion =
-          RigidBodyMotion3D(get<Parameters>(may_throw, params, "Motion"));
+          RigidBodyMotion3D(ctx, get<Parameters>(may_throw, params, "Motion"));
     }
     return args;
   }  // end of ellipsoid3D_arguments
@@ -67,8 +66,9 @@ namespace mfem_mgis {
                                        .axes = std::move(r),
                                        .motion = std::move(m)}) {}
 
-  EllipsoidRigidBody3D::EllipsoidRigidBody3D(const Parameters& params)
-      : EllipsoidRigidBody3D(ellipsoid3D_arguments(params)) {}
+  EllipsoidRigidBody3D::EllipsoidRigidBody3D(Context& ctx,
+                                             const Parameters& params)
+      : EllipsoidRigidBody3D(ellipsoid3D_arguments(may_throw, ctx, params)) {}
 
   real EllipsoidRigidBody3D::distance(const Point<3>& x,
                                       const real t) const noexcept {

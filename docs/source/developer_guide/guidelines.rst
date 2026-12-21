@@ -121,6 +121,18 @@ Non-throwing Mode
   - ``OptionalReference<T>``: For functions that may return a reference or nothing.
   - ``InvalidResult``: A special type representing an invalid result.
 
+- **Do not create a local ``Context``** inside a function. The context must be
+  supplied by the caller. A non-throwing function takes it as its first
+  argument. A constructor obtains it through ``make_unique`` or ``construct``,
+  which forward it automatically when the constructor takes ``Context&`` as its
+  first parameter:
+
+  .. code-block:: c++
+
+      // EllipseRigidBody2D has a Context& first constructor, so make_unique
+      // forwards the context to it
+      auto body = make_unique<EllipseRigidBody2D>(ctx, params);
+
 - When calling an ``MGIS`` function, always use the non-throwing overload,
   i.e. the one that takes a ``Context``, whenever it is available:
 
@@ -134,7 +146,8 @@ Non-throwing Mode
 Throwing Mode
 ~~~~~~~~~~~~~
 
-- Reserved for **constructors** or functions marked with ``attributes::Throwing``.
+- Reserved for **constructors** or functions marked with ``attributes::Throwing``
+  (or its synonym ``attributes::MayThrow``).
 - Use the ``raise`` function to throw exceptions:
 
   .. code-block:: c++
@@ -150,6 +163,14 @@ Throwing Mode
   .. code-block:: c++
 
      const auto value = get<int>(throwing, params, "ParameterName");
+
+- When a throwing helper also needs an execution context, the context is passed
+  **after** the attribute:
+
+  .. code-block:: c++
+
+      RigidBodyHandle getRigidBodyHandle(attributes::Throwing may_throw,
+                                         Context& ctx, ...);
 
 Error Propagation
 ~~~~~~~~~~~~~~~~~

@@ -14,8 +14,7 @@
 namespace mfem_mgis {
 
   static RigidBodyMotion3D::Arguments motion3D_arguments(
-      const Parameters& params) {
-    Context ctx;
+      attributes::MayThrow, Context& ctx, const Parameters& params) {
     auto or_raise = ctx.getThrowingFailureHandler();
     const auto validator =
         ParametersValidator{}
@@ -61,8 +60,8 @@ namespace mfem_mgis {
                                     .initial_orientation = std::move(r0),
                                     .angular_velocity = std::move(w)}) {}
 
-  RigidBodyMotion3D::RigidBodyMotion3D(const Parameters& params)
-      : RigidBodyMotion3D(motion3D_arguments(params)) {}
+  RigidBodyMotion3D::RigidBodyMotion3D(Context& ctx, const Parameters& params)
+      : RigidBodyMotion3D(motion3D_arguments(may_throw, ctx, params)) {}
 
   Point<3> RigidBodyMotion3D::position(const real t) const noexcept {
     return initial_origin + linear_velocity * t;

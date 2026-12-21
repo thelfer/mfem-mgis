@@ -6,6 +6,7 @@
  * \date   11/12/2020
  */
 
+#include <algorithm>
 #include <iostream>
 #include <optional>
 #include <set>
@@ -16,9 +17,11 @@
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/IntegrationType.hxx"
-#include "MFEMMGIS/AbstractBoundaryCondition.hxx"
-#include "MFEMMGIS/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/BoundaryConditionFactory.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
+#include "MFEMMGIS/Constraints/ConstraintFactory.hxx"
 #include "MFEMMGIS/NonLinearSolvers/ConstrainedNewtonSolver.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/MultiMaterialNonLinearIntegrator.hxx"
@@ -329,6 +332,30 @@ namespace mfem_mgis {
     return this->dirichlet_boundary_conditions;
   }  // end of getDirichletBoundaryConditions
 
+  /*!
+   * \return the degrees of freedom involved in a multi-point constraint. For
+   * unilateral constraints, the candidate rows are considered, since the
+   * exposed rows may grow up to the full candidate set. In parallel
+   * computations, a process may only be involved through the coarse row
+   * \param[in] c: constraint
+   */
+  static std::set<size_type> getInvolvedDegreesOfFreedom(
+      const AbstractConstraint& c) {
+    auto dofs = std::set<size_type>{};
+    const auto insert_columns = [&dofs](const mfem::SparseMatrix& m) {
+      for (int r = 0; r != m.Height(); ++r) {
+        dofs.insert(m.GetRowColumns(r), m.GetRowColumns(r) + m.RowSize(r));
+      }
+    };
+    const auto* const candidates = c.getCandidateConstraintMatrix();
+    insert_columns(candidates != nullptr ? *candidates
+                                         : c.getConstraintMatrix());
+    if (const auto* const row = c.getCoarseRow(); row != nullptr) {
+      insert_columns(*row);
+    }
+    return dofs;
+  }  // end of getInvolvedDegreesOfFreedom
+
   bool NonLinearEvolutionProblemImplementationBase::addBoundaryCondition(
       Context& ctx, std::unique_ptr<AbstractConstraint> c) noexcept {
     if (c.get() == nullptr) {
@@ -340,31 +367,69 @@ namespace mfem_mgis {
           "when "
           "PETSc is used");
     }
-    // a degree of freedom must be involved in at most one constraint, as
-    // required by the elimination strategy, see ConstrainedNewtonSolver. The
-    // result of the check must be the same on all the processes, else the
-    // computation would be desynchronized. For unilateral constraints, the
-    // candidate rows are checked, since the exposed rows may grow up to the
-    // full candidate set
+    // the degrees of freedom must not be handled by another multi-point
+    // constraint or by an essential boundary condition, see
+    // checkDofsAreNotShared
+    const auto involved_dofs = getInvolvedDegreesOfFreedom(*c);
+    const auto new_dofs =
+        std::vector<size_type>{involved_dofs.begin(), involved_dofs.end()};
+    if (!this->checkDofsAreNotShared(ctx, new_dofs, c.get())) {
+      return false;
+    }
+    this->constraints.push_back(std::move(c));
+    return true;
+  }  // end of addBoundaryCondition
+
+  bool NonLinearEvolutionProblemImplementationBase::addBoundaryCondition(
+      Context& ctx, std::string_view n, const Parameters& p) noexcept {
+    // checking whether the user is talking about a multi-point constraint or
+    // about a boundary condition: the names are looked up in the
+    // `ConstraintFactory` and in the `BoundaryConditionFactory`
+    if (ConstraintFactory::get().contains(n)) {
+      auto c =
+          ConstraintFactory::get().generate(ctx, n, this->fe_discretization, p);
+      if (isInvalid(c)) {
+        return false;
+      }
+      return this->addBoundaryCondition(ctx, std::move(c));
+    }
+    if (BoundaryConditionFactory::get().contains(n)) {
+      return BoundaryConditionFactory::get().generate(ctx, n, *this, p);
+    }
+    return ctx.registerErrorMessage(
+        "addBoundaryCondition: no boundary condition or multi-point "
+        "constraint named '" +
+        std::string{n} + "' declared");
+  }  // end of addBoundaryCondition
+
+  bool NonLinearEvolutionProblemImplementationBase::checkDofsAreNotShared(
+      Context& ctx,
+      const std::vector<size_type>& dofs,
+      const AbstractConstraint* const new_constraint) const noexcept {
+    // the elimination strategy used by ConstrainedNewtonSolver requires that
+    // the blocks of constraints do not share degrees of freedom, and a degree
+    // of freedom handled by an essential boundary condition cannot be slaved
+    // by a multi-point constraint. In parallel computations, the result of the
+    // check must be the same on all the processes, else the computation would
+    // be desynchronized
     const auto& fed = this->getFiniteElementDiscretization();
-    auto involved_dofs = [](const AbstractConstraint& con) {
-      auto dofs = std::set<size_type>{};
-      const mfem::SparseMatrix* B =
-          con.getCandidateConstraintMatrix() != nullptr
-              ? con.getCandidateConstraintMatrix()
-              : &con.getConstraintMatrix();
-      for (int r = 0; r != B->Height(); ++r) {
-        for (int j = 0; j != B->RowSize(r); ++j) {
-          dofs.insert(B->GetRowColumns(r)[j]);
+    const std::set<size_type> new_dofs{dofs.begin(), dofs.end()};
+    auto shared_dof = std::optional<size_type>{};
+    // essential boundary conditions
+    if ((new_constraint != nullptr) && (!new_constraint->isUnilateral())) {
+      for (const auto d : this->getEssentialDegreesOfFreedom()) {
+        if (new_dofs.contains(d)) {
+          shared_dof = d;
+          break;
         }
       }
-      return dofs;
-    };
-    auto new_dofs = involved_dofs(*c);
-    auto shared_dof = std::optional<size_type>{};
-    for (const auto& existing : this->constraints) {
-      const auto existing_dofs = involved_dofs(*existing);
-      for (const auto col : existing_dofs) {
+    }
+    // multi-point constraints
+    for (const auto& c : this->constraints) {
+      if ((new_constraint == nullptr) && (c->isUnilateral())) {
+        continue;
+      }
+      for (const auto col : getInvolvedDegreesOfFreedom(*c)) {
         if (new_dofs.contains(col)) {
           shared_dof = col;
           break;
@@ -377,9 +442,9 @@ namespace mfem_mgis {
     const auto ok = isTrueOnAllProcesses(fed, !shared_dof);
     if (!ok) {
       auto msg = std::string{
-          "addBoundaryCondition: multi-point constraints must not share "
-          "degrees of "
-          "freedom"};
+          "addBoundaryCondition: a degree of freedom involved in a "
+          "multi-point constraint must not be handled by another multi-point "
+          "constraint or by an essential boundary condition"};
       if (shared_dof) {
         msg += " (degree of freedom " + std::to_string(*shared_dof) + ")";
       } else {
@@ -387,9 +452,8 @@ namespace mfem_mgis {
       }
       return ctx.registerErrorMessage(msg);
     }
-    this->constraints.push_back(std::move(c));
     return true;
-  }  // end of addBoundaryCondition
+  }  // end of checkDofsAreNotShared
 
   bool NonLinearEvolutionProblemImplementationBase::getConstraintMultipliers(
       Context& ctx, mfem::Vector& lambda) noexcept {
@@ -413,6 +477,40 @@ namespace mfem_mgis {
     return this->constraints;
   }  // end of getConstraints
 
+  bool NonLinearEvolutionProblemImplementationBase::addLoadingEvolution(
+      Context& ctx, std::string_view n, const Parameters& p) noexcept {
+    return LoadingEvolutionManager::add(ctx, n, p);
+  }  // end of addLoadingEvolution
+
+  bool NonLinearEvolutionProblemImplementationBase::addLoadingEvolution(
+      Context& ctx,
+      std::string_view n,
+      std::shared_ptr<AbstractLoadingEvolution> loading) noexcept {
+    return LoadingEvolutionManager::add(ctx, n, std::move(loading));
+  }  // end of addLoadingEvolution
+
+  bool NonLinearEvolutionProblemImplementationBase::containsLoadingEvolution(
+      std::string_view n) const noexcept {
+    return LoadingEvolutionManager::contains(n);
+  }  // end of containsLoadingEvolution
+
+  std::shared_ptr<AbstractLoadingEvolution>
+  NonLinearEvolutionProblemImplementationBase::getLoadingEvolution(
+      Context& ctx, std::string_view n) const noexcept {
+    return LoadingEvolutionManager::get(ctx, n);
+  }  // end of getLoadingEvolution
+
+  LoadingEvolutionManager& NonLinearEvolutionProblemImplementationBase::
+      getLoadingEvolutionManager() noexcept {
+    return *this;
+  }  // end of getLoadingEvolutionManager
+
+  const LoadingEvolutionManager&
+  NonLinearEvolutionProblemImplementationBase::getLoadingEvolutionManager()
+      const noexcept {
+    return *this;
+  }  // end of getLoadingEvolutionManager
+
   const std::vector<std::unique_ptr<AbstractBoundaryCondition>>&
   NonLinearEvolutionProblemImplementationBase::getBoundaryConditions()
       const noexcept {
@@ -425,8 +523,7 @@ namespace mfem_mgis {
     this->setTimeIncrement(dt);
     const auto success = [this, &ctx, t, dt] {
       // multi-point constraints are enforced only by the
-      // ConstrainedNewtonSolver nonlinear solver, as the enforcement relies
-      // on the elimination strategy implemented in this solver
+      // ConstrainedNewtonSolver nonlinear solver
       if (!this->constraints.empty() && dynamic_cast<ConstrainedNewtonSolver*>(
                                             this->solver.get()) == nullptr) {
         std::ignore = ctx.registerErrorMessage(
@@ -439,7 +536,12 @@ namespace mfem_mgis {
           this->linear_solver != nullptr &&
           getNumberOfIterationsAtConvergence(*(this->linear_solver))
               .has_value();
-      if (!this->constraints.empty() && main_linear_solver_is_iterative &&
+      const auto is_elimination_used =
+          std::any_of(this->constraints.begin(), this->constraints.end(),
+                      [](const auto& c) noexcept {
+                        return c->getStrategy() == Strategy::Elimination;
+                      });
+      if (is_elimination_used && main_linear_solver_is_iterative &&
           this->elimination_linear_solver == nullptr) {
         std::ignore = ctx.registerErrorMessage(
             "setup: the linear solver used for the elimination of the "
@@ -454,8 +556,17 @@ namespace mfem_mgis {
         }
       }
       this->initialization_phase = false;
-      for (const auto& bc : this->dirichlet_boundary_conditions) {
-        bc->updateImposedValues(this->u1, t + dt);
+      // a boundary condition may fail on some processes only, e.g. if its
+      // degrees of freedom are handled by one process
+      const auto imposed_values_success = std::all_of(
+          this->dirichlet_boundary_conditions.begin(),
+          this->dirichlet_boundary_conditions.end(),
+          [this, &ctx, t, dt](const auto& bc) {
+            return bc->updateImposedValues(ctx, this->u1, t + dt);
+          });
+      if (!isTrueOnAllProcesses(this->fe_discretization,
+                                imposed_values_success)) {
+        return false;
       }
       for (const auto& c : this->constraints) {
         if (!c->updateConstraintValue(ctx, t + dt)) {

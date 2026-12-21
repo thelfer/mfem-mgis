@@ -3,7 +3,7 @@
  * \brief  Test of the rigid body unilateral contact constraint: a flat rigid
  * punch described by the implicit surface `f(x, y, t) = h(t) - y`, with
  * `h(t) = 1 + g0 - v t`, descends on the top boundary of a unit square in
- * the hypothesis of plane strain, with lambda = mu = 1. The normal
+ * the hypothesis of plane strain, with lambda = mu. The normal
  * displacement is constrained on the left and bottom boundaries, which
  * removes the rigid body modes and makes the problem well posed.
  *
@@ -31,6 +31,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <limits>
+#include <utility>
 #include <vector>
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
@@ -48,7 +49,12 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
   auto success = true;
-  {
+  // the case is treated with unit elastic moduli and with elastic moduli
+  // given in Pa, for which the absolute tolerance, which is a force, is much
+  // larger than the imposed displacements
+  for (const auto& [modulus, abs_tol] :
+       {std::pair<mfem_mgis::real, mfem_mgis::real>{1.0, 1e-14},
+        std::pair<mfem_mgis::real, mfem_mgis::real>{1e11, 1.0}}) {
     // initial gap between the punch and the top boundary
     constexpr const auto g0 = mfem_mgis::real(0.01);
     // downward speed of the punch
@@ -67,23 +73,26 @@ int main(int argc, char** argv) {
                 {"Hypothesis", "PlaneStrain"},
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
-                     {"ConstrainedNewton", mfem_mgis::Parameters{}}}},
+                     {parameters.nonlinear_solver,
+                      mfem_mgis::Parameters{}}}},
                 {"Parallel", bool(parameters.parallel)}}) |
         or_die;
-    // materials: linear elasticity with lambda = mu = 1
+    // materials: linear elasticity with lambda = mu
     problem.addBehaviourIntegrator(ctx, "Mechanics", 1, parameters.library,
                                    parameters.behaviour) |
         or_die;
     auto& m1 = problem.getMaterial(ctx, 1, 0) | or_die;
     mgis::behaviour::setMaterialProperty(ctx, m1.s0, "FirstLameCoefficient",
-                                         1.0) |
+                                         modulus) |
         or_die;
-    mgis::behaviour::setMaterialProperty(ctx, m1.s0, "ShearModulus", 1.0) |
+    mgis::behaviour::setMaterialProperty(ctx, m1.s0, "ShearModulus",
+                                         modulus) |
         or_die;
     mgis::behaviour::setMaterialProperty(ctx, m1.s1, "FirstLameCoefficient",
-                                         1.0) |
+                                         modulus) |
         or_die;
-    mgis::behaviour::setMaterialProperty(ctx, m1.s1, "ShearModulus", 1.0) |
+    mgis::behaviour::setMaterialProperty(ctx, m1.s1, "ShearModulus",
+                                         modulus) |
         or_die;
     mgis::behaviour::setExternalStateVariable(ctx, m1.s0, "Temperature",
                                               293.15) |
@@ -98,7 +107,8 @@ int main(int argc, char** argv) {
     //   body modes, which makes the problem well posed
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}},
+                              {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     // - the unilateral contact with the rigid punch is prescribed on the
     //   top boundary (attribute 4). The constraint is instantiated by hand
@@ -111,7 +121,9 @@ int main(int argc, char** argv) {
             ctx, problem.getFiniteElementDiscretization(),
             std::vector<mfem_mgis::size_type>{4}) |
         or_die;
+    contact->setStrategy(mfem_mgis::unit_tests::constraintStrategy(parameters));
     contact->defineRigidBodyOuterSurface(
+        ctx,
         [g0, v](const mfem_mgis::real, const mfem_mgis::real y,
                 const mfem_mgis::real t) noexcept {
           return 1.0 + g0 - v * t - y;
@@ -119,7 +131,8 @@ int main(int argc, char** argv) {
         [](const mfem_mgis::real, const mfem_mgis::real,
            const mfem_mgis::real) noexcept { return 0.0; },
         [](const mfem_mgis::real, const mfem_mgis::real,
-           const mfem_mgis::real) noexcept { return -1.0; });
+           const mfem_mgis::real) noexcept { return -1.0; }) |
+        or_die;
     auto* contact_ptr = contact.get();
     problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     // set the linear solver
@@ -128,7 +141,7 @@ int main(int argc, char** argv) {
     // set the solver parameters
     problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
                                       {"RelativeTolerance", 1e-10},
-                                      {"AbsoluteTolerance", 1e-14},
+                                      {"AbsoluteTolerance", abs_tol},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
     // mesh, used to evaluate the analytical solution in sequential
@@ -171,7 +184,7 @@ int main(int argc, char** argv) {
           const auto* vertex = mesh->GetVertex(node);
           const auto x = vertex[0];
           const auto y = vertex[1];
-          // analytical solution for lambda = mu = 1: before the contact the
+          // analytical solution for lambda = mu: before the contact the
           // solution vanishes; once the contact is active, the normal
           // displacement on the top boundary is equal to the gap h - 1, the
           // horizontal stress vanishes on the right boundary, hence the
@@ -228,13 +241,13 @@ int main(int argc, char** argv) {
         }
         mfem_mgis::getOutputStream() << ", nodal contact forces: [" << lam_min
                                      << ", " << lam_max << "]\n";
-        if (lam_min < -1e-10) {
+        if (lam_min < -1e-10 * modulus) {
           mfem_mgis::getErrorStream()
               << "the nodal contact force must be non negative (lambda = "
               << lam_min << ")\n";
           success = false;
         }
-        if (lam_max <= 1e-8) {
+        if (lam_max <= 1e-8 * modulus) {
           mfem_mgis::getErrorStream()
               << "the nodal contact force must be positive (lambda = "
               << lam_max << ")\n";
