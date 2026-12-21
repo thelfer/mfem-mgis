@@ -25,6 +25,9 @@ namespace mfem_mgis::python {
         "they are called from python. This class can thus only be useful to "
         "call the functions binding the context explicitly or to control the "
         "verbosity level and the profiling.";
+    // the methods inherited from `ErrorBacktrace` are bound through lambdas:
+    // most versions of pybind11 do not bind the `noexcept` methods of an
+    // unexposed base class properly
     kb.def(py::init<>())
         .def(
             "getVerbosityLevel",
@@ -47,16 +50,23 @@ namespace mfem_mgis::python {
              "returns the registered error messages.\n"
              "\n"
              "If `clear` is true, the error messages are cleared.")
-        .def("getRawErrorMessage", &Context::getRawErrorMessage,
-             py::arg("clear") = true,
-             "returns the registered error messages without the decoration "
-             "(file name, function name, line number).\n"
-             "\n"
-             "If `clear` is true, the error messages are cleared.")
-        .def("empty", &Context::empty,
-             "returns true if the list of registered error messages is empty")
-        .def("clearErrorMessages", &Context::clearErrorMessages,
-             "removes the registered error messages")
+        .def(
+            "getRawErrorMessage",
+            [](Context& self, const bool clear) {
+              return self.getRawErrorMessage(clear);
+            },
+            py::arg("clear") = true,
+            "returns the registered error messages without the decoration "
+            "(file name, function name, line number).\n"
+            "\n"
+            "If `clear` is true, the error messages are cleared.")
+        .def(
+            "empty", [](const Context& self) { return self.empty(); },
+            "returns true if the list of registered error messages is empty")
+        .def(
+            "clearErrorMessages",
+            [](Context& self) { self.clearErrorMessages(); },
+            "removes the registered error messages")
         .def("resetLogStream", &Context::resetLogStream,
              "resets the default log stream")
         .def("disableLogStream", &Context::disableLogStream,

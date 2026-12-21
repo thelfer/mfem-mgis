@@ -44,9 +44,13 @@ namespace mfem_mgis::python {
    */
   struct RecoverableError : public std::runtime_error {
     using std::runtime_error::runtime_error;
+    //! \brief copy constructor
     RecoverableError(const RecoverableError&) = default;
+    //! \brief standard assignment
     RecoverableError& operator=(const RecoverableError&) = default;
+    //! \brief move constructor
     RecoverableError(RecoverableError&&) = default;
+    //! \brief move assignment
     RecoverableError& operator=(RecoverableError&&) = default;
     ~RecoverableError() noexcept override;
   };
@@ -59,9 +63,13 @@ namespace mfem_mgis::python {
    */
   struct UnrecoverableError : public std::runtime_error {
     using std::runtime_error::runtime_error;
+    //! \brief copy constructor
     UnrecoverableError(const UnrecoverableError&) = default;
+    //! \brief standard assignment
     UnrecoverableError& operator=(const UnrecoverableError&) = default;
+    //! \brief move constructor
     UnrecoverableError(UnrecoverableError&&) = default;
+    //! \brief move assignment
     UnrecoverableError& operator=(UnrecoverableError&&) = default;
     ~UnrecoverableError() noexcept override;
   };

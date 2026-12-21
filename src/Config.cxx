@@ -51,6 +51,9 @@ namespace mfem_mgis {
      * \param[in] petscrc_file: PETSc configuration file
      */
     void setPETSc(const char* petscrc_file);
+    //! \brief state that MPI has been initialized by the library, which must
+    //! thus finalize it
+    void setMPIOwnership() noexcept;
     //! \brief finalize the execution of the mfem-mgis
     void finalize();
     /*!
@@ -62,6 +65,8 @@ namespace mfem_mgis {
    private:
     //! \brief boolean stating if PETSc shall be used
     bool use_petsc = false;
+    //! \brief boolean stating if MPI has been initialized by the library
+    bool owns_mpi = false;
     //! \brief boolean stating if MPI has been finalized or aborted
     bool pendingExit = false;
     /*!
@@ -129,16 +134,30 @@ namespace mfem_mgis {
     return this->use_petsc;
   }  // end of usePETSc
 
+  void Finalizer::setMPIOwnership() noexcept {
+    this->owns_mpi = true;
+  }  // end of setMPIOwnership
+
   void Finalizer::finalize() {
     if (!this->pendingExit) {
 #ifdef MFEM_USE_MPI
+      // MPI may already have been finalized by the component that initialized
+      // it
+      int mpi_finalized = 0;
+      MPI_Finalized(&mpi_finalized);
+      if (mpi_finalized != 0) {
+        this->pendingExit = true;
+        return;
+      }
 #ifdef MFEM_USE_PETSC
       if (this->use_petsc) {
         mfem::MFEMFinalizePetsc();
       }
 #endif /* MFEM_USE_PETSC */
       mfem::Hypre::Finalize();
-      MPI_Finalize();
+      if (this->owns_mpi) {
+        MPI_Finalize();
+      }
       this->pendingExit = true;
 #endif /* MFEM_USE_MPI */
     }
@@ -189,6 +208,7 @@ namespace mfem_mgis {
       MPI_Initialized(&mpi_initialized);
       if (mpi_initialized == 0) {
         MPI_Init(&argc, &argv);
+        Finalizer::get().setMPIOwnership();
       }
       // mfem::Hypre::Init is idempotent: it does nothing if hypre has
       // already been initialized

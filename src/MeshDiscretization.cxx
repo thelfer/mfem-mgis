@@ -82,6 +82,10 @@ namespace mfem_mgis {
       int refine = 1,
       bool /* fix_orientation */ = true) {
     CatchTimeSection(ctx, "Mesh::LoadMesh");
+    // MFEM aborts the process if the file does not exist
+    if (!std::ifstream(mesh_name).good()) {
+      raise("can't open mesh file '" + mesh_name + "'");
+    }
 #ifdef MFEM_USE_MED
     const auto extension = getFileExt(mesh_name);
     if (extension == "med") {

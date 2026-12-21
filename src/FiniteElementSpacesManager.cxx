@@ -153,6 +153,13 @@ namespace mfem_mgis {
           "unsupported finite element family '" +
           fe_family + "'");
     }
+    // MFEM aborts the process if the order is invalid
+    if (fe_order < 1) {
+      raise(
+          "FiniteElementSpacesManager::FiniteElementSpacesManager: "
+          "invalid finite element order '" +
+          std::to_string(fe_order) + "'");
+    }
     return std::make_shared<mfem::H1_FECollection>(fe_order,
                                                    getSpaceDimension(m));
   }  // end of buildFiniteElementCollectionAndSpace

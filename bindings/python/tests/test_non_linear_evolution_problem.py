@@ -41,6 +41,28 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             mfem_mgis.NonLinearEvolutionProblem(ctx, {})
 
+    def test_constructor_with_context_and_kwargs(self):
+        ctx = mfem_mgis.Context()
+        problem = mfem_mgis.NonLinearEvolutionProblem(
+            ctx, MeshFileName=MESH_FILE, Hypothesis="PlaneStrain",
+            UnknownsSize=2)
+        self.assertEqual(problem.getMaterialsIdentifiers(1), [1])
+
+    def test_missing_mesh_file(self):
+        # a missing mesh file must be reported instead of aborting the process
+        with self.assertRaises(RuntimeError) as cm:
+            mfem_mgis.NonLinearEvolutionProblem(
+                MeshFileName="no-such-file.msh", Hypothesis="PlaneStrain")
+        self.assertIn("no-such-file.msh", str(cm.exception))
+
+    def test_invalid_finite_element_order(self):
+        # an invalid order must be reported instead of aborting the process
+        with self.assertRaises(RuntimeError) as cm:
+            mfem_mgis.NonLinearEvolutionProblem(
+                MeshFileName=MESH_FILE, Hypothesis="PlaneStrain",
+                UnknownsSize=2, FiniteElementOrder=0)
+        self.assertIn("invalid finite element order", str(cm.exception))
+
     def test_parameter_taking_methods_are_exposed(self):
         cls = mfem_mgis.NonLinearEvolutionProblem
         for name in (
@@ -75,6 +97,14 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         ctx = mfem_mgis.Context()
         with self.assertRaises(RuntimeError):
             problem.solve(ctx, 0.0, 1.0)
+
+    def test_add_dirichlet_condition_with_invalid_component(self):
+        # the unknowns have two components: 0 and 1
+        problem = build_problem()
+        with self.assertRaises(RuntimeError) as cm:
+            problem.addUniformDirichletBoundaryCondition(
+                Boundary=2, Component=2)
+        self.assertIn("invalid component '2'", str(cm.exception))
 
     def test_set_linear_solver_with_invalid_name(self):
         problem = build_problem()

@@ -81,91 +81,123 @@ namespace mfem_mgis::python::internal {
    */
   template <typename Result>
   struct MonadicResultType {
+    //! \brief type returned to python
     using type = Result;
   };
 
+  //! \brief specialization of `MonadicResultType`
   template <>
   struct MonadicResultType<bool> {
+    //! \brief type returned to python
     using type = void;
   };
 
+  //! \brief specialization of `MonadicResultType`
   template <>
   struct MonadicResultType<mgis::InvalidResult> {
+    //! \brief type returned to python
     using type = void;
   };
 
+  //! \brief specialization of `MonadicResultType`
   template <>
   struct MonadicResultType<mfem_mgis::NonLinearResolutionOutput> {
+    //! \brief type returned to python
     using type = void;
   };
 
+  //! \brief specialization of `MonadicResultType`
   template <>
   struct MonadicResultType<mfem_mgis::LinearSolverHandler> {
+    //! \brief type returned to python
     using type = void;
   };
 
+  //! \brief specialization of `MonadicResultType`
   template <>
   struct MonadicResultType<mfem_mgis::ExitStatus> {
+    //! \brief type returned to python
     using type = mfem_mgis::ExitStatus;
   };
 
+  //! \brief specialization of `MonadicResultType`
   template <typename T>
   struct MonadicResultType<std::pair<mfem_mgis::ExitStatus, T>> {
+    //! \brief type returned to python
     using type = std::pair<mfem_mgis::ExitStatus, T>;
   };
 
+  //! \brief specialization of `MonadicResultType`
   template <typename T>
   struct MonadicResultType<std::optional<T>> {
+    //! \brief type returned to python
     using type = T;
   };
 
+  //! \brief specialization of `MonadicResultType`
   template <typename T>
   struct MonadicResultType<mgis::OptionalReference<T>> {
+    //! \brief type returned to python
     using type = T&;
   };
 
+  //! \brief specialization of `MonadicResultType`
   template <typename T>
   struct MonadicResultType<std::unique_ptr<T>> {
+    //! \brief type returned to python
     using type = std::unique_ptr<T>;
   };
 
+  //! \brief specialization of `MonadicResultType`
   template <typename T>
   struct MonadicResultType<std::shared_ptr<T>> {
+    //! \brief type returned to python
     using type = std::shared_ptr<T>;
   };
 
+  //! \brief trait stating if the result type of a function is monadic
   template <typename Result>
   struct IsMonadicResult : std::false_type {};
 
+  //! \brief specialization of `IsMonadicResult`
   template <>
   struct IsMonadicResult<bool> : std::true_type {};
 
+  //! \brief specialization of `IsMonadicResult`
   template <>
   struct IsMonadicResult<mgis::InvalidResult> : std::true_type {};
 
+  //! \brief specialization of `IsMonadicResult`
   template <>
   struct IsMonadicResult<mfem_mgis::NonLinearResolutionOutput>
       : std::true_type {};
 
+  //! \brief specialization of `IsMonadicResult`
   template <>
   struct IsMonadicResult<mfem_mgis::LinearSolverHandler> : std::true_type {};
 
+  //! \brief specialization of `IsMonadicResult`
   template <>
   struct IsMonadicResult<mfem_mgis::ExitStatus> : std::true_type {};
 
+  //! \brief specialization of `IsMonadicResult`
   template <typename T>
   struct IsMonadicResult<std::pair<mfem_mgis::ExitStatus, T>> : std::true_type {
   };
 
+  //! \brief specialization of `IsMonadicResult`
   template <typename T>
   struct IsMonadicResult<std::optional<T>> : std::true_type {};
 
+  //! \brief specialization of `IsMonadicResult`
   template <typename T>
   struct IsMonadicResult<mgis::OptionalReference<T>> : std::true_type {};
 
+  //! \brief specialization of `IsMonadicResult`
   template <typename T>
   struct IsMonadicResult<std::unique_ptr<T>> : std::true_type {};
 
+  //! \brief specialization of `IsMonadicResult`
   template <typename T>
   struct IsMonadicResult<std::shared_ptr<T>> : std::true_type {};
 
@@ -187,7 +219,7 @@ namespace mfem_mgis::python::internal {
    * into a python `RuntimeError`.
    * \param[in, out] ctx: execution context
    */
-  [[noreturn]] void raiseFromContext(mgis::Context&);
+  [[noreturn]] void raiseFromContext(mgis::Context& ctx);
 
   /*!
    * \brief raises the exception associated with the given exit status

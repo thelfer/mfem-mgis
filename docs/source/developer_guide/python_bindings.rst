@@ -31,9 +31,9 @@ The bindings are compiled when the ``enable-python-bindings`` option is set:
    make _core
 
 The resulting python package is ``mfem_mgis``. In the build tree it lives in
-``build/bindings/python/mfem_mgis`` and it can be imported by adding that
-directory to ``PYTHONPATH``. The extension module is named ``_core``; the
-package ``__init__.py`` re-exports its content.
+``build/bindings/python/mfem_mgis`` and it can be imported by adding
+``build/bindings/python`` to ``PYTHONPATH``. The extension module is named
+``_core``; the package ``__init__.py`` re-exports its content.
 
 The library is initialized when the module is imported:
 ``mfem_mgis::initialize`` is called with the arguments of the python
@@ -166,7 +166,7 @@ its name: a ``Parameter`` argument accepts an integer or a string:
 
    # the material is described by its name or by its index
    identifier = problem.getMaterialIdentifier("steel")
-   identifier = problem.getMaterialIdentifier(0)
+   identifier = problem.getMaterialIdentifier(1)
 
 In addition, a function or a constructor whose **last** argument is a
 ``Parameters`` gets a **keyword-argument overload**: instead of passing a
@@ -175,14 +175,14 @@ dictionary, the parameters can be passed as keyword arguments:
 .. code-block:: python
 
    # dictionary form
-   problem.setSolverParameters({"MaxIterations": 100})
+   problem.setSolverParameters({"MaximumNumberOfIterations": 100})
 
    # keyword-argument form
-   problem.setSolverParameters(MaxIterations=100)
+   problem.setSolverParameters(MaximumNumberOfIterations=100)
 
    # constructors are exposed the same way
    problem = mfem_mgis.NonLinearEvolutionProblem(
-       MeshFileName="mesh.sym", Hypothesis="PlaneStrain")
+       MeshFileName="mesh.msh", Hypothesis="PlaneStrain", UnknownsSize=2)
 
 The keyword-argument overload is generated automatically by the ``def``
 machinery, for the version without context as well as for the version with
@@ -209,6 +209,10 @@ Most functions of the MGIS and MFEM/MGIS libraries are marked ``noexcept``. The
 signatures used by the ``def`` machinery do not mention ``noexcept``; a
 non-``noexcept`` function pointer template parameter still matches a ``noexcept``
 function, so no extra overloads are needed.
+
+This does not hold for the ``def`` method of ``pybind11::class_``: many versions
+of ``pybind11`` do not handle ``noexcept`` methods inherited from a class which
+is not exposed. Those methods must be bound through a lambda function.
 
 Adding a New Binding
 --------------------

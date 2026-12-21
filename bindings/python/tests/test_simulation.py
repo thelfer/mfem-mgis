@@ -9,6 +9,7 @@ errors cleanly, e.g. the failure of an initialization task or the absence of
 a behaviour integrator.
 """
 
+import sys
 import unittest
 from pathlib import Path
 
@@ -57,6 +58,43 @@ class SimulationTest(unittest.TestCase):
         self.assertEqual(simulation.getTimes(), [0.0, 1.0])
         simulation = mfem_mgis.Simulation(ctx, problem, [0.0, 1.0])
         self.assertEqual(simulation.getTimes(), [0.0, 1.0])
+
+    def test_constructor_with_context_and_kwargs(self):
+        problem = build_problem()
+        ctx = mfem_mgis.Context()
+        simulation = mfem_mgis.Simulation(ctx, problem, Times=[0.0, 1.0])
+        self.assertEqual(simulation.getTimes(), [0.0, 1.0])
+
+    def test_constructor_with_named_arguments(self):
+        problem = build_problem()
+        ctx = mfem_mgis.Context()
+        for kwargs in (
+            {"problem": problem, "times": [0.0, 1.0]},
+            {"problem": problem, "params": {"Times": [0.0, 1.0]}},
+            {"ctx": ctx, "problem": problem, "times": [0.0, 1.0]},
+            {"ctx": ctx, "problem": problem, "params": {"Times": [0.0, 1.0]}},
+        ):
+            simulation = mfem_mgis.Simulation(**kwargs)
+            self.assertEqual(simulation.getTimes(), [0.0, 1.0])
+
+    def test_simulation_keeps_the_problem_alive(self):
+        # the simulation only stores a pointer to the problem: the problem must
+        # not be destroyed before the simulation
+        ctx = mfem_mgis.Context()
+        for build in (
+            lambda p: mfem_mgis.Simulation(p, [0.0, 1.0]),
+            lambda p: mfem_mgis.Simulation(p, {"Times": [0.0, 1.0]}),
+            lambda p: mfem_mgis.Simulation(p, Times=[0.0, 1.0]),
+            lambda p: mfem_mgis.Simulation(ctx, p, [0.0, 1.0]),
+            lambda p: mfem_mgis.Simulation(ctx, p, {"Times": [0.0, 1.0]}),
+            lambda p: mfem_mgis.Simulation(ctx, p, Times=[0.0, 1.0]),
+        ):
+            problem = build_problem()
+            reference_count = sys.getrefcount(problem)
+            simulation = build(problem)
+            self.assertEqual(sys.getrefcount(problem), reference_count + 1)
+            del simulation
+            self.assertEqual(sys.getrefcount(problem), reference_count)
 
     def test_invalid_times_are_rejected(self):
         problem = build_problem()

@@ -57,6 +57,8 @@ namespace pybind11::detail {
 
 namespace mfem_mgis::python {
 
+  // the simulation only stores a pointer to the problem: the constructors use
+  // the `keep_alive` policy so that the problem outlives the simulation
   void declareSimulation(py::module_& m) {
     py::class_<Simulation> cls{m, "Simulation"};
     cls.doc() =
@@ -85,21 +87,9 @@ namespace mfem_mgis::python {
               mgis::Context ctx;
               return new Simulation(ctx, problem, parameters);
             }),
-            py::arg("problem"), py::arg("params"),
+            py::arg("problem"), py::arg("params"), py::keep_alive<1, 2>(),
             "initializes the simulation from a non linear evolution problem "
             "and a dictionary of parameters");
-
-    // constructor without context: the parameters are passed as keyword
-    // arguments
-    cls.def(py::init([](NonLinearEvolutionProblem& problem,
-                        py::kwargs kwargs) -> Simulation* {
-              auto parameters = detail::convertKwargsToParameters(kwargs);
-              mgis::Context ctx;
-              return new Simulation(ctx, problem, parameters);
-            }),
-            py::arg("problem"),
-            "initializes the simulation from a non linear evolution problem "
-            "and keyword arguments");
 
     // constructor with context: the context is passed explicitly and the
     // parameters are passed as a dictionary
@@ -108,6 +98,7 @@ namespace mfem_mgis::python {
               return new Simulation(ctx, problem, parameters);
             }),
             py::arg("ctx"), py::arg("problem"), py::arg("params"),
+            py::keep_alive<1, 3>(),
             "initializes the simulation from a non linear evolution problem, "
             "a dictionary of parameters and an explicit context");
 
@@ -119,7 +110,7 @@ namespace mfem_mgis::python {
                   std::span<const real>{times.data(), times.size()}};
               return new Simulation(ctx, problem, times_description);
             }),
-            py::arg("problem"), py::arg("times"),
+            py::arg("problem"), py::arg("times"), py::keep_alive<1, 2>(),
             "initializes the simulation from a non linear evolution problem "
             "and a list of times defining the temporal sequences");
 
@@ -132,9 +123,37 @@ namespace mfem_mgis::python {
               return new Simulation(ctx, problem, times_description);
             }),
             py::arg("ctx"), py::arg("problem"), py::arg("times"),
+            py::keep_alive<1, 3>(),
             "initializes the simulation from a non linear evolution problem, "
             "a list of times defining the temporal sequences and an explicit "
             "context");
+
+    // the constructors taking keyword arguments accept any name: they are
+    // registered last, so that the names of the arguments of the other
+    // constructors are recognised
+
+    // constructor without context: the parameters are passed as keyword
+    // arguments
+    cls.def(py::init([](NonLinearEvolutionProblem& problem,
+                        py::kwargs kwargs) -> Simulation* {
+              auto parameters = detail::convertKwargsToParameters(kwargs);
+              mgis::Context ctx;
+              return new Simulation(ctx, problem, parameters);
+            }),
+            py::arg("problem"), py::keep_alive<1, 2>(),
+            "initializes the simulation from a non linear evolution problem "
+            "and keyword arguments");
+
+    // constructor with context: the context is passed explicitly and the
+    // parameters are passed as keyword arguments
+    cls.def(py::init([](mgis::Context& ctx, NonLinearEvolutionProblem& problem,
+                        py::kwargs kwargs) -> Simulation* {
+              auto parameters = detail::convertKwargsToParameters(kwargs);
+              return new Simulation(ctx, problem, parameters);
+            }),
+            py::arg("ctx"), py::arg("problem"), py::keep_alive<1, 3>(),
+            "initializes the simulation from a non linear evolution problem, "
+            "keyword arguments and an explicit context");
 
     // sets the maximum number of time steps performed by a call to the run
     // method

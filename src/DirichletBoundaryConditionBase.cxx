@@ -5,6 +5,7 @@
  * \date   18/03/2021
  */
 
+#include <string>
 #include "mfem/general/array.hpp"
 #include "mfem/mesh/mesh.hpp"
 #include "mfem/fem/fespace.hpp"
@@ -22,6 +23,15 @@ namespace mfem_mgis {
       const FiniteElementDiscretization& fed,
       const std::vector<size_type>& bids,
       const size_type c) {
+    // a negative value selects all the components, as in `MFEM`
+    const auto nc = fed.getFiniteElementSpace<parallel>().GetVDim();
+    if (c >= nc) {
+      raise(
+          "DirichletBoundaryConditionBase::DirichletBoundaryConditionBase: "
+          "invalid component '" +
+          std::to_string(c) + "', the unknowns have " + std::to_string(nc) +
+          " component(s)");
+    }
     auto& m = fed.getMesh<parallel>();
     auto boundaries_markers =
         mfem::Array<mfem_mgis::size_type>(m.bdr_attributes.Max());

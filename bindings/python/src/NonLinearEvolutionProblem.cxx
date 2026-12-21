@@ -51,6 +51,20 @@ namespace mfem_mgis::python {
             py::arg("params"),
             "initializes the problem from a dictionary of parameters");
 
+    // constructor with context: the context is passed explicitly and the
+    // parameters are passed as a dictionary
+    cls.def(py::init([](mgis::Context& ctx,
+                        const Parameters& p) -> NonLinearEvolutionProblem* {
+              return new NonLinearEvolutionProblem(ctx, p);
+            }),
+            py::arg("ctx"), py::arg("params"),
+            "initializes the problem from a dictionary of parameters and an "
+            "explicit context");
+
+    // the constructors taking keyword arguments accept any name: they are
+    // registered last, so that the names of the arguments of the other
+    // constructors are recognised
+
     // constructor without context: the parameters are passed as keyword
     // arguments
     cls.def(py::init([](py::kwargs kwargs) -> NonLinearEvolutionProblem* {
@@ -61,14 +75,15 @@ namespace mfem_mgis::python {
             "initializes the problem from keyword arguments");
 
     // constructor with context: the context is passed explicitly and the
-    // parameters are passed as a dictionary
+    // parameters are passed as keyword arguments
     cls.def(py::init([](mgis::Context& ctx,
-                        const Parameters& p) -> NonLinearEvolutionProblem* {
+                        py::kwargs kwargs) -> NonLinearEvolutionProblem* {
+              auto p = detail::convertKwargsToParameters(kwargs);
               return new NonLinearEvolutionProblem(ctx, p);
             }),
-            py::arg("ctx"), py::arg("params"),
-            "initializes the problem from a dictionary of parameters and an "
-            "explicit context");
+            py::arg("ctx"),
+            "initializes the problem from keyword arguments and an explicit "
+            "context");
 
     // sets the parameters of the non linear solver
     def(cls, "setSolverParameters",
