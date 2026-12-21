@@ -24,8 +24,11 @@ namespace mfem_mgis {
    * The value of the loading is provided by a formula, given by the
    * `Formula` parameter, which is interpreted using
    * `tfel::math::Evaluator`. The time is available through the variable
-   * `t`, e.g. `t**2` or `sin(t)`. The formula is parsed when the loading
-   * evolution is built, so that an invalid formula is reported early.
+   * `t`, e.g. `t**2` or `sin(t)`. Additional variables can be provided
+   * through the `Parameters` parameter, which is a dictionary associating
+   * the name of a variable to its value; the name `t` is reserved for the
+   * time. The formula is parsed when the loading evolution is built, so
+   * that an invalid formula or an unknown variable is reported early.
    * \see LoadingEvolutionFactory
    */
   struct MFEM_MGIS_EXPORT FormulaLoadingEvolution : AbstractLoadingEvolution {
@@ -34,8 +37,12 @@ namespace mfem_mgis {
      * \param[in] params: parameters. The following parameters are accepted:
      * - `Formula`: formula defining the evolution of the loading. The time
      * is available through the variable `t` (required)
-     * \warning an exception is thrown if the parameters are invalid or if the
-     * formula cannot be parsed
+     * - `Parameters`: dictionary associating the names of the additional
+     * variables used by the formula to their values. The name `t` is
+     * reserved for the time
+     * \warning an exception is thrown if the parameters are invalid, if the
+     * formula cannot be parsed or if the formula uses a variable which is
+     * neither `t` nor one of the additional variables
      * \see LoadingEvolutionFactory
      */
     FormulaLoadingEvolution(const Parameters& params);

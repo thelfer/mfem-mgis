@@ -296,6 +296,28 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
     TFEL_TESTS_ASSERT(isValid(loading4));
     this->checkValue(*loading4, 0.0, 0.0);
     this->checkValue(*loading4, std::numbers::pi_v<real> / 2, 1.0);
+    // additional variables
+    auto params5 = Parameters{{"Formula", "a * t"},
+                              {"Parameters", Parameters{{"a", 1e-2}}}};
+    auto loading5 =
+        LoadingEvolutionFactory::get().generate(ctx, "Formula", params5);
+    TFEL_TESTS_ASSERT(isValid(loading5));
+    this->checkValue(*loading5, 100.0, 1.0);
+    this->checkValue(*loading5, 0.0, 0.0);
+    // several additional variables
+    auto params6 =
+        Parameters{{"Formula", "a * b + t"},
+                   {"Parameters", Parameters{{"a", 2.0}, {"b", 3.0}}}};
+    auto loading6 =
+        LoadingEvolutionFactory::get().generate(ctx, "Formula", params6);
+    TFEL_TESTS_ASSERT(isValid(loading6));
+    this->checkValue(*loading6, 1.0, 7.0);
+    // an empty dictionary of additional variables
+    auto params7 = Parameters{{"Formula", "t"}, {"Parameters", Parameters{}}};
+    auto loading7 =
+        LoadingEvolutionFactory::get().generate(ctx, "Formula", params7);
+    TFEL_TESTS_ASSERT(isValid(loading7));
+    this->checkValue(*loading7, 2.5, 2.5);
   }  // end of testFormula
 
   void testFormulaErrors() {
@@ -309,6 +331,24 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
     // unknown variable
     this->checkInvalid("Formula", Parameters{{"Formula", "t + x"}},
                        "unknown variable 'x'");
+    // unknown variable: neither 't' nor an additional variable
+    this->checkInvalid("Formula", Parameters{{"Formula", "a * t"}},
+                       "unknown variable 'a'");
+    // 't' is reserved for the time
+    this->checkInvalid(
+        "Formula",
+        Parameters{{"Formula", "t"}, {"Parameters", Parameters{{"t", 1.0}}}},
+        "reserved for the time");
+    // additional variable value is not a number
+    this->checkInvalid("Formula",
+                       Parameters{{"Formula", "a * t"},
+                                  {"Parameters", Parameters{{"a", "x"}}}},
+                       "the type of parameter is not the expected one");
+    // Parameters is not a dictionary
+    this->checkInvalid("Formula",
+                       Parameters{{"Formula", "t"}, {"Parameters", 1}},
+                       "parameter 'Parameters' does not hold the expected "
+                       "type");
     // Formula is not a string
     this->checkInvalid("Formula", Parameters{{"Formula", 1}},
                        "parameter 'Formula' does not hold the expected type");
