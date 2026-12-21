@@ -19,7 +19,7 @@
 #include "TFEL/Tests/TestProxy.hxx"
 #include "TFEL/Tests/TestManager.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
-#include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolverConvergenceCriterion.hxx"
+#include "MFEMMGIS/NonLinearSolvers/NonLinearSolverConvergenceCriterionBase.hxx"
 #include "MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx"
 #include "UnitTestingUtilities.hxx"
 
@@ -33,7 +33,7 @@ namespace {
    * iterations is reached. It also counts the calls to the hooks.
    */
   struct ForcingCriterion final
-      : public mfem_mgis::AbstractNonLinearSolverConvergenceCriterion {
+      : public mfem_mgis::NonLinearSolverConvergenceCriterionBase {
     //! \brief minimum number of iterations
     const int min_iter;
     //! \brief number of calls to `prepareStep`
@@ -67,10 +67,10 @@ namespace {
    * \brief a criterion that always fails to evaluate itself
    */
   struct FailingCriterion final
-      : public mfem_mgis::AbstractNonLinearSolverConvergenceCriterion {
-    [[nodiscard]] bool isSatisfied(mfem_mgis::Context& ctx,
-                                   const CheckArguments&)
-        const noexcept override {
+      : public mfem_mgis::NonLinearSolverConvergenceCriterionBase {
+    [[nodiscard]] bool isSatisfied(
+        mfem_mgis::Context& ctx,
+        const CheckArguments&) const noexcept override {
       std::ignore = ctx.registerErrorMessage("failing criterion");
       // the criterion is not satisfied and the error explains why, so that
       // the non linear solver does not converge
@@ -86,21 +86,20 @@ namespace {
    * the convergence is prevented everywhere.
    */
   struct DivergingCriterion final
-      : public mfem_mgis::AbstractNonLinearSolverConvergenceCriterion {
+      : public mfem_mgis::NonLinearSolverConvergenceCriterionBase {
     [[nodiscard]] bool isSatisfied(
         mfem_mgis::Context&, const CheckArguments&) const noexcept override {
 #ifdef MFEM_USE_MPI
       return mfem_mgis::getMPIRankForDefaultCommunicator() == 0;
-#else   /* MFEM_USE_MPI */
+#else  /* MFEM_USE_MPI */
       return true;
-#endif  /* MFEM_USE_MPI */
+#endif /* MFEM_USE_MPI */
     }
   };  // end of struct DivergingCriterion
 
 }  // end of anonymous namespace
 
-struct AdditionalConvergenceCriterionTest final
-    : public tfel::tests::TestCase {
+struct AdditionalConvergenceCriterionTest final : public tfel::tests::TestCase {
   AdditionalConvergenceCriterionTest()
       : tfel::tests::TestCase("MFEMMGIS",
                               "AdditionalConvergenceCriterionTest") {
@@ -127,8 +126,8 @@ struct AdditionalConvergenceCriterionTest final
     // the mesh contains elements labelled with two different attributes, hence
     // two materials
     for (const size_type m : {1, 2}) {
-      problem.addBehaviourIntegrator(
-          ctx, "Mechanics", m, params.library, params.behaviour) |
+      problem.addBehaviourIntegrator(ctx, "Mechanics", m, params.library,
+                                     params.behaviour) |
           or_raise;
       auto& mat = problem.getMaterial(ctx, m, 0) | or_raise;
       for (auto* s : {&mat.s0, &mat.s1}) {
@@ -145,9 +144,8 @@ struct AdditionalConvergenceCriterionTest final
     const auto fed = problem.getFiniteElementDiscretization();
     for (size_type c = 0; c != 3; ++c) {
       problem.addBoundaryCondition(
-          ctx,
-          make_unique<UniformDirichletBoundaryCondition>(ctx, fed, 1, c) |
-              or_raise) |
+          ctx, make_unique<UniformDirichletBoundaryCondition>(ctx, fed, 1, c) |
+                   or_raise) |
           or_raise;
     }
     problem.addBoundaryCondition(
@@ -179,11 +177,10 @@ struct AdditionalConvergenceCriterionTest final
     TFEL_TESTS_ASSERT(isValid(oproblem));
     auto& problem = *oproblem;
     setup_problem(ctx, problem);
-    problem.setSolverParameters(
-        ctx, {{"VerbosityLevel", 0},
-              {"RelativeTolerance", 1e-12},
-              {"AbsoluteTolerance", 0.},
-              {"MaximumNumberOfIterations", 50}}) |
+    problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                      {"RelativeTolerance", 1e-12},
+                                      {"AbsoluteTolerance", 0.},
+                                      {"MaximumNumberOfIterations", 50}}) |
         or_raise;
     auto criterion = std::make_shared<ForcingCriterion>(3);
     TFEL_TESTS_CHECK(problem.addAdditionalConvergenceCriterion(ctx, criterion));
@@ -221,11 +218,11 @@ struct AdditionalConvergenceCriterionTest final
     auto& problem = *oproblem;
     setup_problem(ctx, problem);
     constexpr auto max_iter = 5;
-    problem.setSolverParameters(
-        ctx, {{"VerbosityLevel", 0},
-              {"RelativeTolerance", 1e-12},
-              {"AbsoluteTolerance", 0.},
-              {"MaximumNumberOfIterations", max_iter}}) |
+    problem.setSolverParameters(ctx,
+                                {{"VerbosityLevel", 0},
+                                 {"RelativeTolerance", 1e-12},
+                                 {"AbsoluteTolerance", 0.},
+                                 {"MaximumNumberOfIterations", max_iter}}) |
         or_raise;
     auto criterion = std::make_shared<FailingCriterion>();
     TFEL_TESTS_CHECK(problem.addAdditionalConvergenceCriterion(ctx, criterion));
@@ -259,15 +256,16 @@ struct AdditionalConvergenceCriterionTest final
                         {"FiniteElementOrder", 1},
                         {"UnknownsSize", 3},
                         {"Hypothesis", "Tridimensional"},
-                        {"Parallel", bool(params.parallel)}});
+                        { "Parallel",
+                          bool(params.parallel) }});
     TFEL_TESTS_ASSERT(isValid(oproblem));
     auto& problem = *oproblem;
     setup_problem(ctx, problem);
-    problem.setSolverParameters(
-        ctx, {{"VerbosityLevel", 0},
-              {"RelativeTolerance", 1e-12},
-              {"AbsoluteTolerance", 0.},
-              {"MaximumNumberOfIterations", max_iter}}) |
+    problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                      {"RelativeTolerance", 1e-12},
+                                      {"AbsoluteTolerance", 0.},
+                                      { "MaximumNumberOfIterations",
+                                        max_iter }}) |
         or_raise;
     auto criterion = std::make_shared<DivergingCriterion>();
     TFEL_TESTS_CHECK(problem.addAdditionalConvergenceCriterion(ctx, criterion));
@@ -279,7 +277,7 @@ struct AdditionalConvergenceCriterionTest final
     TFEL_TESTS_CHECK(!output.status);
     TFEL_TESTS_CHECK(output.iterations == max_iter);
 #endif /* MFEM_USE_MPI */
-  }  // end of testDivergingCriterion
+  }    // end of testDivergingCriterion
 };
 
 TFEL_TESTS_GENERATE_PROXY(AdditionalConvergenceCriterionTest,

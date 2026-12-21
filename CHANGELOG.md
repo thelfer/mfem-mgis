@@ -61,6 +61,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- the convergence criteria of the nonlinear solvers: all the methods of
+  the `AbstractNonLinearSolverConvergenceCriterion` class are now pure
+  virtual. Neutral default implementations are provided by the new
+  `NonLinearSolverConvergenceCriterionBase` class, from which user-defined
+  criteria shall derive: a criterion deriving from this base class only has
+  to implement `isSatisfied`
 - the `addBoundaryCondition` method of `AbstractNonLinearEvolutionProblem`
   gains an overload taking a multi-point constraint and an overload taking
   the name and the parameters of a multi-point constraint (see Issue 526)

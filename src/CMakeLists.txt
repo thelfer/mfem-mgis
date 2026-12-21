@@ -62,6 +62,7 @@ list(APPEND MFEMMGIS_SOURCES
   LinearSolverFactory.cxx
   AbstractNonLinearSolver.cxx
   AbstractNonLinearSolverConvergenceCriterion.cxx
+  NonLinearSolverConvergenceCriterionBase.cxx
   ElementaryResidualConvergenceCriterion.cxx
   L2ConvergenceCriterion.cxx
   NonLinearSolverBase.cxx
