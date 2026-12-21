@@ -1,12 +1,12 @@
 /*!
- * \file   MFEMMGIS/AbstractBoundaryCondition.hxx
+ * \file\1include/MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx
  * \brief  This file declares the `AbstractBoundaryCondition` class
  * \author Thomas Helfer
  * \date   27/09/2024
  */
 
-#ifndef LIB_MFEM_MGIS_ABSTRACTBOUNDARYCONDITION_HXX
-#define LIB_MFEM_MGIS_ABSTRACTBOUNDARYCONDITION_HXX
+#ifndef LIB_MFEM_MGIS_BOUNDARYCONDITIONS_ABSTRACTBOUNDARYCONDITION_HXX
+#define LIB_MFEM_MGIS_BOUNDARYCONDITIONS_ABSTRACTBOUNDARYCONDITION_HXX
 
 #include "MFEMMGIS/Config.hxx"
 
@@ -102,4 +102,4 @@ namespace mfem_mgis {
 
 }  // namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_ABSTRACTBOUNDARYCONDITION_HXX */
+#endif /* LIB_MFEM_MGIS_BOUNDARYCONDITIONS_ABSTRACTBOUNDARYCONDITION_HXX */

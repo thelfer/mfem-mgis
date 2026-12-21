@@ -5,7 +5,7 @@
  * \date   18/03/2021
  */
 
-#include "MFEMMGIS/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx"
 
 namespace mfem_mgis {
 

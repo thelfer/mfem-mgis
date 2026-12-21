@@ -1,0 +1,107 @@
+/*!
+ * \file   tests/BoundaryConditionFactoryTest.cxx
+ * \brief  Tests of the `BoundaryConditionFactory` class and of the
+ * `addBoundaryCondition` method taking the name and the parameters of a
+ * boundary condition
+ * \author Thomas Helfer
+ * \date   21/12/2026
+ */
+
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+
+#include <cstdlib>
+#include <functional>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <utility>
+#include "mfem/mesh/mesh.hpp"
+#include "TFEL/Tests/TestCase.hxx"
+#include "TFEL/Tests/TestProxy.hxx"
+#include "TFEL/Tests/TestManager.hxx"
+#include "MFEMMGIS/Parameters.hxx"
+#include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/BoundaryConditions/BoundaryConditionFactory.hxx"
+
+struct BoundaryConditionFactoryTest final : public tfel::tests::TestCase {
+  BoundaryConditionFactoryTest()
+      : tfel::tests::TestCase("MFEMMGIS", "BoundaryConditionFactoryTest") {
+  }  // end of BoundaryConditionFactoryTest
+
+  tfel::tests::TestResult execute() override {
+    this->testFactory();
+    this->testAddBoundaryCondition();
+    return this->result;
+  }
+
+ private:
+  void testFactory() {
+    using namespace mfem_mgis;
+    auto& factory = BoundaryConditionFactory::get();
+    TFEL_TESTS_CHECK(factory.contains("UniformDirichlet"));
+    TFEL_TESTS_CHECK(factory.contains("UniformImposedPressure"));
+    TFEL_TESTS_CHECK(factory.contains("UniformHeatSource"));
+    TFEL_TESTS_CHECK(!factory.contains("Unknown"));
+  }  // end of testFactory
+
+  void testAddBoundaryCondition() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto mesh = mfem::Mesh::MakeCartesian2D(2, 2, mfem::Element::QUADRILATERAL);
+    auto fed = construct<FiniteElementDiscretization>(
+        ctx, std::make_shared<Mesh<false>>(std::move(mesh)),
+        Parameters{{"FiniteElementFamily", "H1"},
+                   {"FiniteElementOrder", 1},
+                   {"UnknownsSize", 2}});
+    TFEL_TESTS_ASSERT(isValid(fed));
+    auto problem = construct<NonLinearEvolutionProblem>(
+        ctx, *fed, Parameters{{"Hypothesis", "PlaneStrain"}});
+    TFEL_TESTS_ASSERT(isValid(problem));
+    // adding a Dirichlet boundary condition from its name and parameters
+    TFEL_TESTS_CHECK(problem->addBoundaryCondition(
+        ctx, "UniformDirichlet",
+        Parameters{{"Boundary", 1}, {"Component", 0}}));
+    TFEL_TESTS_CHECK(problem->getDirichletBoundaryConditions().size() == 1);
+    // adding a pressure boundary condition from its name and parameters
+    const auto pressure = std::function<real(const real)>(
+        [](const real t) noexcept { return t; });
+    TFEL_TESTS_CHECK(problem->addBoundaryCondition(
+        ctx, "UniformImposedPressure",
+        Parameters{{"Boundary", 2}, {"LoadingEvolution", pressure}}));
+    TFEL_TESTS_CHECK(problem->getBoundaryConditions().size() == 1);
+    // unknown name
+    auto ctx2 = Context{};
+    TFEL_TESTS_CHECK(
+        !problem->addBoundaryCondition(ctx2, "Unknown", Parameters{}));
+    TFEL_TESTS_CHECK(ctx2.getRawErrorMessage().find(
+                         "no boundary condition or multi-point constraint "
+                         "named 'Unknown' declared") != std::string::npos);
+    // invalid parameters
+    auto ctx3 = Context{};
+    TFEL_TESTS_CHECK(!problem->addBoundaryCondition(
+        ctx3, "UniformDirichlet", Parameters{{"Boundary", 1}}));
+    TFEL_TESTS_CHECK(ctx3.getRawErrorMessage().find(
+                         "parameter 'Component' is not declared") !=
+                     std::string::npos);
+    // the factory can be used directly
+    auto ctx4 = Context{};
+    TFEL_TESTS_CHECK(BoundaryConditionFactory::get().generate(
+        ctx4, "UniformDirichlet", *problem,
+        Parameters{{"Boundary", 3}, {"Component", 1}}));
+    TFEL_TESTS_CHECK(problem->getDirichletBoundaryConditions().size() == 2);
+  }  // end of testAddBoundaryCondition
+};
+
+TFEL_TESTS_GENERATE_PROXY(BoundaryConditionFactoryTest,
+                          "BoundaryConditionFactoryTest");
+
+int main(int argc, char** argv) {
+  mfem_mgis::initialize(argc, argv);
+  auto& m = tfel::tests::TestManager::getTestManager();
+  m.addTestOutput(std::cout);
+  m.addXMLTestOutput("BoundaryConditionFactoryTest.xml");
+  return m.execute().success() ? EXIT_SUCCESS : EXIT_FAILURE;
+}  // end of main

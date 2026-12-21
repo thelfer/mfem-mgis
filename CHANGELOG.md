@@ -18,6 +18,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   and `UniformImposedPressureBoundaryCondition` classes make use of loading
   evolutions; the functions passed as parameters or to the constructors are
   wrapped into `FunctionLoadingEvolution` objects
+- the `BoundaryConditionFactory` class, which builds boundary conditions
+  from their name and parameters, like the `ConstraintFactory` class does
+  for multi-point constraints. The `addBoundaryCondition` method of the
+  nonlinear evolution problems taking the name and the parameters of a
+  boundary condition or of a multi-point constraint dispatches to the two
+  factories. The `AbstractNonLinearEvolutionProblem` class is now a pure
+  abstract class: the `addBoundaryCondition` and
+  `getConstraintMultipliers` methods are implemented by
+  `NonLinearEvolutionProblemImplementationBase` and forwarded by
+  `NonLinearEvolutionProblem`
 - the `FractureSurface` multi-point constraint, the unilateral
   counterpart of the `ImposedNormalDisplacement` constraint: the normal
   displacement on the selected boundaries must not exceed an admissible

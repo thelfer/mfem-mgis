@@ -5,7 +5,7 @@
  * \date   27/09/2024
  */
 
-#include "MFEMMGIS/AbstractBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx"
 
 namespace mfem_mgis {
 

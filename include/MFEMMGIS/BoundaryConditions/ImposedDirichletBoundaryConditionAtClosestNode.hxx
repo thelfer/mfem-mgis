@@ -1,19 +1,19 @@
 /*!
- * \file   include/MFEMMGIS/ImposedDirichletBoundaryConditionAtClosestNode.hxx
+ * \file\1include/MFEMMGIS/BoundaryConditions/ImposedDirichletBoundaryConditionAtClosestNode.hxx
  * \brief  This file declares the
  * `ImposedDirichletBoundaryConditionAtClosestNode` class
  * \author Thomas Helfer
  * \date   18/03/2021
  */
 
-#ifndef LIB_MFEM_MGIS_IMPOSEDDIRICHLETBOUNDARYCONDITIONATCLOSESTNODE_HXX
-#define LIB_MFEM_MGIS_IMPOSEDDIRICHLETBOUNDARYCONDITIONATCLOSESTNODE_HXX
+#ifndef LIB_MFEM_MGIS_BOUNDARYCONDITIONS_IMPOSEDDIRICHLETBOUNDARYCONDITIONATCLOSESTNODE_HXX
+#define LIB_MFEM_MGIS_BOUNDARYCONDITIONS_IMPOSEDDIRICHLETBOUNDARYCONDITIONATCLOSESTNODE_HXX
 
 #include <array>
 #include <optional>
 #include <functional>
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx"
 
 namespace mfem_mgis {
 
@@ -107,4 +107,5 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_IMPOSEDDIRICHLETBOUNDARYCONDITIONATCLOSESTNODE_HXX */
+#endif /* LIB_MFEM_MGIS_BOUNDARYCONDITIONS_IMPOSEDDIRICHLETBOUNDARYCONDITIONATCLOSESTNODE_HXX \
+        */

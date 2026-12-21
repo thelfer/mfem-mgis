@@ -1,20 +1,20 @@
 /*!
- * \file   include/MFEMMGIS/UniformImposedPressureBoundaryCondition.hxx
+ * \file\1include/MFEMMGIS/BoundaryConditions/UniformImposedPressureBoundaryCondition.hxx
  * \brief  This file declares the `UniformImposedPressureBoundaryCondition`
  * class
  * \author Thomas Helfer
  * \date   8/06/2020
  */
 
-#ifndef LIB_MFEM_MGIS_UNIFORMIMPOSEDPRESSUREBOUNDARYCONDITION_HXX
-#define LIB_MFEM_MGIS_UNIFORMIMPOSEDPRESSUREBOUNDARYCONDITION_HXX
+#ifndef LIB_MFEM_MGIS_BOUNDARYCONDITIONS_UNIFORMIMPOSEDPRESSUREBOUNDARYCONDITION_HXX
+#define LIB_MFEM_MGIS_BOUNDARYCONDITIONS_UNIFORMIMPOSEDPRESSUREBOUNDARYCONDITION_HXX
 
 #include <memory>
 #include <vector>
 #include <mfem/linalg/densemat.hpp>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
-#include "MFEMMGIS/AbstractBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx"
 
 namespace mfem_mgis {
 
@@ -204,4 +204,5 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_UNIFORMIMPOSEDPRESSUREBOUNDARYCONDITION_HXX */
+#endif /* LIB_MFEM_MGIS_BOUNDARYCONDITIONS_UNIFORMIMPOSEDPRESSUREBOUNDARYCONDITION_HXX \
+        */

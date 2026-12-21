@@ -20,7 +20,7 @@
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
-#include "MFEMMGIS/UniformHeatSourceBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/UniformHeatSourceBoundaryCondition.hxx"
 
 namespace mfem_mgis {
 

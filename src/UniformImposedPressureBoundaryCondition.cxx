@@ -23,7 +23,7 @@
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/Loading/FunctionLoadingEvolution.hxx"
-#include "MFEMMGIS/UniformImposedPressureBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/UniformImposedPressureBoundaryCondition.hxx"
 
 namespace mfem_mgis {
 

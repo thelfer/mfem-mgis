@@ -57,6 +57,7 @@ add_test(NAME SubSteppingMessageTest COMMAND ./SubSteppingMessageTest
 add_simple_tfel_test(QPEvaluatorTest)
 add_simple_tfel_test(LoadingEvolutionTest)
 add_simple_tfel_test(LoadingEvolutionBoundaryConditionsTest)
+add_simple_tfel_test(BoundaryConditionFactoryTest)
 
 
 if(MFEM_MGIS_HAVE_TFEL)

@@ -17,9 +17,11 @@
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/IntegrationType.hxx"
-#include "MFEMMGIS/AbstractBoundaryCondition.hxx"
-#include "MFEMMGIS/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/BoundaryConditionFactory.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
+#include "MFEMMGIS/Constraints/ConstraintFactory.hxx"
 #include "MFEMMGIS/NonLinearSolvers/ConstrainedNewtonSolver.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/MultiMaterialNonLinearIntegrator.hxx"
@@ -376,6 +378,28 @@ namespace mfem_mgis {
     }
     this->constraints.push_back(std::move(c));
     return true;
+  }  // end of addBoundaryCondition
+
+  bool NonLinearEvolutionProblemImplementationBase::addBoundaryCondition(
+      Context& ctx, std::string_view n, const Parameters& p) noexcept {
+    // checking whether the user is talking about a multi-point constraint or
+    // about a boundary condition: the names are looked up in the
+    // `ConstraintFactory` and in the `BoundaryConditionFactory`
+    if (ConstraintFactory::get().contains(n)) {
+      auto c =
+          ConstraintFactory::get().generate(ctx, n, this->fe_discretization, p);
+      if (isInvalid(c)) {
+        return false;
+      }
+      return this->addBoundaryCondition(ctx, std::move(c));
+    }
+    if (BoundaryConditionFactory::get().contains(n)) {
+      return BoundaryConditionFactory::get().generate(ctx, n, *this, p);
+    }
+    return ctx.registerErrorMessage(
+        "addBoundaryCondition: no boundary condition or multi-point "
+        "constraint named '" +
+        std::string{n} + "' declared");
   }  // end of addBoundaryCondition
 
   bool NonLinearEvolutionProblemImplementationBase::checkDofsAreNotShared(

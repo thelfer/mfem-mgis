@@ -237,6 +237,23 @@ namespace mfem_mgis {
     [[nodiscard]] bool addBoundaryCondition(
         Context& ctx, std::unique_ptr<AbstractConstraint> c) noexcept override;
     /*!
+     * \brief add a boundary condition or a multi-point constraint from its
+     * name and parameters
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the boundary condition or of the multi-point
+     * constraint
+     * \param[in] p: parameters of the boundary condition or of the
+     * multi-point constraint
+     * \return true on success
+     * \note the name is looked up in the `ConstraintFactory` and in the
+     * `BoundaryConditionFactory`
+     * \see AbstractNonLinearEvolutionProblem::addBoundaryCondition
+     */
+    [[nodiscard]] bool addBoundaryCondition(
+        Context& ctx,
+        std::string_view n,
+        const Parameters& p) noexcept override;
+    /*!
      * \brief get the Lagrange multipliers associated with the multi-point
      * constraints
      * \param[in, out] ctx: execution context

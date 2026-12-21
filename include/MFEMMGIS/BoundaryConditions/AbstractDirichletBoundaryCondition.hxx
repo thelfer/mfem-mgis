@@ -1,12 +1,12 @@
 /*!
- * \file   include/MFEMMGIS/AbstractDirichletBoundaryCondition.hxx
+ * \file\1include/MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx
  * \brief  This file declares the `AbstractDirichletBoundaryCondition` class
  * \author Thomas Helfer
  * \date   18/03/2021
  */
 
-#ifndef LIB_MFEM_MGIS_ABSTRACTDIRICHLETBOUNDARYCONDITION_HXX
-#define LIB_MFEM_MGIS_ABSTRACTDIRICHLETBOUNDARYCONDITION_HXX
+#ifndef LIB_MFEM_MGIS_BOUNDARYCONDITIONS_ABSTRACTDIRICHLETBOUNDARYCONDITION_HXX
+#define LIB_MFEM_MGIS_BOUNDARYCONDITIONS_ABSTRACTDIRICHLETBOUNDARYCONDITION_HXX
 
 #include <memory>
 #include <vector>
@@ -50,4 +50,5 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_ABSTRACTDIRICHLETBOUNDARYCONDITION_HXX */
+#endif /* LIB_MFEM_MGIS_BOUNDARYCONDITIONS_ABSTRACTDIRICHLETBOUNDARYCONDITION_HXX \
+        */

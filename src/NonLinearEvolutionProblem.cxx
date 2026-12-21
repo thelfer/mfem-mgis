@@ -10,10 +10,10 @@
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/BoundaryUtilities.hxx"
-#include "MFEMMGIS/AbstractBoundaryCondition.hxx"
-#include "MFEMMGIS/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
-#include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/QPEvaluator/QPEvaluators.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
@@ -299,6 +299,11 @@ namespace mfem_mgis {
   bool NonLinearEvolutionProblem::addBoundaryCondition(
       Context& ctx, std::unique_ptr<AbstractConstraint> c) noexcept {
     return this->pimpl->addBoundaryCondition(ctx, std::move(c));
+  }  // end of NonLinearEvolutionProblem::addBoundaryCondition
+
+  bool NonLinearEvolutionProblem::addBoundaryCondition(
+      Context& ctx, std::string_view n, const Parameters& p) noexcept {
+    return this->pimpl->addBoundaryCondition(ctx, n, p);
   }  // end of NonLinearEvolutionProblem::addBoundaryCondition
 
   bool NonLinearEvolutionProblem::getConstraintMultipliers(

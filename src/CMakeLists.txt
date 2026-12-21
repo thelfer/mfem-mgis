@@ -38,6 +38,7 @@ list(APPEND MFEMMGIS_SOURCES
   FractureSurfaceConstraint.cxx
   ConstraintFactory.cxx
   AbstractBoundaryCondition.cxx
+  BoundaryConditionFactory.cxx
   AbstractLoadingEvolution.cxx
   FunctionLoadingEvolution.cxx
   LoadingEvolutionFactory.cxx

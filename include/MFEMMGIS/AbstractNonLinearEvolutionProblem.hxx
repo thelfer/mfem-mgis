@@ -571,15 +571,15 @@ namespace mfem_mgis {
      * boundary conditions, although their internal treatment is totally
      * different: boundary conditions contribute to the weak form of the
      * problem, while multi-point constraints are enforced by elimination
-     * in the `ConstrainedNewtonSolver` nonlinear solver. The default
-     * implementation reports an error, as multi-point constraints are not
-     * supported by all the implementations of this interface. See
-     * `AbstractConstraint` for more details on multi-point constraints.
-     * Degrees of freedom must not be shared by distinct constraints, as
-     * required by the elimination strategy, see `ConstrainedNewtonSolver`.
+     * in the `ConstrainedNewtonSolver` nonlinear solver. Multi-point
+     * constraints are not supported by all the implementations of this
+     * interface. See `AbstractConstraint` for more details on multi-point
+     * constraints. Degrees of freedom must not be shared by distinct
+     * constraints, as required by the elimination strategy, see
+     * `ConstrainedNewtonSolver`.
      */
     [[nodiscard]] virtual bool addBoundaryCondition(
-        Context &ctx, std::unique_ptr<AbstractConstraint> c) noexcept;
+        Context &ctx, std::unique_ptr<AbstractConstraint> c) noexcept = 0;
     /*!
      * \brief add a boundary condition or a multi-point constraint from its
      * name and parameters
@@ -591,15 +591,12 @@ namespace mfem_mgis {
      * \return true on success
      * \note the method checks whether the name refers to a multi-point
      * constraint or to a boundary condition: the name is looked up in the
-     * `ConstraintFactory`; boundary conditions cannot yet be built from
-     * parameters, as there is no `BoundaryConditionFactory`, and a name
-     * which is neither a declared constraint nor a boundary condition yields
-     * an error. See `AbstractConstraint` for more details on multi-point
-     * constraints.
+     * `ConstraintFactory` and in the `BoundaryConditionFactory`. See
+     * `AbstractConstraint` for more details on multi-point constraints.
      * \see addBoundaryCondition(Context&, std::unique_ptr<AbstractConstraint>)
      */
     [[nodiscard]] virtual bool addBoundaryCondition(
-        Context &ctx, std::string_view n, const Parameters &p) noexcept;
+        Context &ctx, std::string_view n, const Parameters &p) noexcept = 0;
     /*!
      * \brief get the Lagrange multipliers associated with the multi-point
      * constraints
@@ -609,15 +606,14 @@ namespace mfem_mgis {
      * \return true on success
      * \note the multipliers are recovered from the solution of the last
      * resolution. They represent the forces required to enforce the
-     * constraints. The default implementation reports an error, as
-     * multipliers are only available when the constraints are enforced by
-     * the :cxx:`ConstrainedNewtonSolver` nonlinear solver.
+     * constraints. They are only available when the constraints are enforced
+     * by the :cxx:`ConstrainedNewtonSolver` nonlinear solver.
      * \note in parallel computations, this method must be called by all the
      * processes
      * \see AbstractConstraint
      */
     [[nodiscard]] virtual bool getConstraintMultipliers(
-        Context &ctx, mfem::Vector &lambda) noexcept;
+        Context &ctx, mfem::Vector &lambda) noexcept = 0;
     /*!
      * \brief add a new post-processing
      * \param[in, out] ctx: execution context

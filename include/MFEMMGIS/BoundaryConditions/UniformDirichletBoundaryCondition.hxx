@@ -1,17 +1,17 @@
 /*!
- * \file   include/MFEMMGIS/UniformDirichletBoundaryCondition.hxx
+ * \file\1include/MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx
  * \brief  This file declares the `UniformDirichletBoundaryCondition` class
  * \author Thomas Helfer
  * \date   18/03/2021
  */
 
-#ifndef LIB_MFEM_MGIS_UNIFORMDIRICHLETBOUNDARYCONDITION_HXX
-#define LIB_MFEM_MGIS_UNIFORMDIRICHLETBOUNDARYCONDITION_HXX
+#ifndef LIB_MFEM_MGIS_BOUNDARYCONDITIONS_UNIFORMDIRICHLETBOUNDARYCONDITION_HXX
+#define LIB_MFEM_MGIS_BOUNDARYCONDITIONS_UNIFORMDIRICHLETBOUNDARYCONDITION_HXX
 
 #include <functional>
 #include <memory>
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/DirichletBoundaryConditionBase.hxx"
+#include "MFEMMGIS/BoundaryConditions/DirichletBoundaryConditionBase.hxx"
 
 namespace mfem_mgis {
 
@@ -145,4 +145,5 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_UNIFORMDIRICHLETBOUNDARYCONDITION_HXX */
+#endif /* LIB_MFEM_MGIS_BOUNDARYCONDITIONS_UNIFORMDIRICHLETBOUNDARYCONDITION_HXX \
+        */

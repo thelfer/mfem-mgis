@@ -13,7 +13,7 @@
 #endif /* MFEM_USE_MPI */
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
-#include "MFEMMGIS/DirichletBoundaryConditionBase.hxx"
+#include "MFEMMGIS/BoundaryConditions/DirichletBoundaryConditionBase.hxx"
 
 namespace mfem_mgis {
 

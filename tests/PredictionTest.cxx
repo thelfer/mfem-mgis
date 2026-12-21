@@ -20,8 +20,8 @@
 #include "MFEMMGIS/IntegrationType.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
 #include "MFEMMGIS/LinearSolverHandler.hxx"
-#include "MFEMMGIS/AbstractDirichletBoundaryCondition.hxx"
-#include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 
 struct LocalNonLinearEvolutionProblem : mfem_mgis::NonLinearEvolutionProblem {

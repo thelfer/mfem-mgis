@@ -19,7 +19,7 @@
 #include <mfem/fem/pgridfunc.hpp>
 #endif /* MFEM_USE_MPI */
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
-#include "MFEMMGIS/ImposedDirichletBoundaryConditionAtClosestNode.hxx"
+#include "MFEMMGIS/BoundaryConditions/ImposedDirichletBoundaryConditionAtClosestNode.hxx"
 
 namespace mfem_mgis {
 
