@@ -41,7 +41,8 @@ namespace mfem_mgis {
     constexpr const auto gap_tolerance = real{1e-10};
 
     template <bool parallel>
-    void checkBoundaryAttributes(const FiniteElementDiscretization& fed,
+    void checkBoundaryAttributes(attributes::MayThrow,
+                                 const FiniteElementDiscretization& fed,
                                  const std::vector<size_type>& atts) {
       auto& mesh = fed.getMesh<parallel>();
       // local presence of each attribute
@@ -81,6 +82,8 @@ namespace mfem_mgis {
     /*!
      * \brief check that the vector dimension of the finite element space is
      * equal to the spatial dimension of the mesh
+     * \param[in] may_throw: dummy attribute to indicate that this function
+     * may throw an exception
      * \param[in] fed: finite element discretization
      * \throws std::runtime_error if the vector dimension differs from the
      * spatial dimension of the mesh
@@ -92,7 +95,7 @@ namespace mfem_mgis {
      */
     template <bool parallel>
     void checkNormalDisplacementDimensions(
-        const FiniteElementDiscretization& fed) {
+        attributes::MayThrow, const FiniteElementDiscretization& fed) {
       const auto vdim = fed.getFiniteElementSpace<parallel>().GetVDim();
       const auto dimension = fed.getMesh<parallel>().Dimension();
       if (vdim != dimension) {
@@ -108,6 +111,7 @@ namespace mfem_mgis {
     }  // end of checkNormalDisplacementDimensions
 
     std::unique_ptr<mfem::SparseMatrix> buildNormalConstraintsDispatch(
+        attributes::MayThrow may_throw,
         const FiniteElementDiscretization& fed,
         const std::vector<size_type>& atts,
         mfem::Array<int>& row_starts) {
@@ -119,8 +123,8 @@ namespace mfem_mgis {
       }
       if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
-        checkNormalDisplacementDimensions<true>(fed);
-        checkBoundaryAttributes<true>(fed, atts);
+        checkNormalDisplacementDimensions<true>(may_throw, fed);
+        checkBoundaryAttributes<true>(may_throw, fed, atts);
         return buildNormalConstraints<true>(fed.getFiniteElementSpace<true>(),
                                             atts, row_starts);
 #else  /* MFEM_USE_MPI */
@@ -130,8 +134,8 @@ namespace mfem_mgis {
             "parallel computations");
 #endif /* MFEM_USE_MPI */
       }
-      checkNormalDisplacementDimensions<false>(fed);
-      checkBoundaryAttributes<false>(fed, atts);
+      checkNormalDisplacementDimensions<false>(may_throw, fed);
+      checkBoundaryAttributes<false>(may_throw, fed, atts);
       return buildNormalConstraints<false>(fed.getFiniteElementSpace<false>(),
                                            atts, row_starts);
     }  // end of buildNormalConstraintsDispatch
@@ -389,6 +393,7 @@ namespace mfem_mgis {
     }  // end of checkTrueOutwardBoundaries
 
     void checkTrueOutwardBoundariesDispatch(
+        attributes::MayThrow,
         const FiniteElementDiscretization& fed,
         const std::vector<size_type>& atts) {
       if (fed.describesAParallelComputation()) {
@@ -472,7 +477,8 @@ namespace mfem_mgis {
       : boundary_attributes(std::move(atts)),
         candidate_row_starts{},
         candidate_matrix(buildNormalConstraintsDispatch(
-            fed, this->boundary_attributes, this->candidate_row_starts)),
+            may_throw, fed, this->boundary_attributes,
+            this->candidate_row_starts)),
         row_scales{},
         mesh_dimension{},
         row_coordinates{},
@@ -508,7 +514,8 @@ namespace mfem_mgis {
     // outward, which presupposes that the constrained boundary is a true
     // boundary, i.e. that each constrained boundary element belongs to a
     // unique volume element
-    checkTrueOutwardBoundariesDispatch(fed, this->boundary_attributes);
+    checkTrueOutwardBoundariesDispatch(may_throw, fed,
+                                       this->boundary_attributes);
     // coordinates of the boundary node associated with each candidate row,
     // used to evaluate the admissible maximal normal displacement
     this->mesh_dimension = getSpaceDimension(fed);

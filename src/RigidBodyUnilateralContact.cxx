@@ -45,7 +45,8 @@ namespace mfem_mgis {
     constexpr const auto gap_tolerance = real{1e-10};
 
     template <bool parallel>
-    void checkBoundaryAttributes(const FiniteElementDiscretization& fed,
+    void checkBoundaryAttributes(attributes::MayThrow,
+                                 const FiniteElementDiscretization& fed,
                                  const std::vector<size_type>& atts) {
       auto& mesh = fed.getMesh<parallel>();
       // local presence of each attribute
@@ -84,7 +85,7 @@ namespace mfem_mgis {
 
     template <bool parallel>
     void checkNormalDisplacementDimensions(
-        const FiniteElementDiscretization& fed) {
+        attributes::MayThrow, const FiniteElementDiscretization& fed) {
       const auto vdim = fed.getFiniteElementSpace<parallel>().GetVDim();
       const auto dimension = fed.getMesh<parallel>().Dimension();
       if (vdim != dimension) {
@@ -100,6 +101,7 @@ namespace mfem_mgis {
     }  // end of checkNormalDisplacementDimensions
 
     std::unique_ptr<mfem::SparseMatrix> buildNormalConstraintsDispatch(
+        attributes::MayThrow may_throw,
         const FiniteElementDiscretization& fed,
         const std::vector<size_type>& atts,
         mfem::Array<int>& row_starts) {
@@ -111,8 +113,8 @@ namespace mfem_mgis {
       }
       if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
-        checkNormalDisplacementDimensions<true>(fed);
-        checkBoundaryAttributes<true>(fed, atts);
+        checkNormalDisplacementDimensions<true>(may_throw, fed);
+        checkBoundaryAttributes<true>(may_throw, fed, atts);
         return buildNormalConstraints<true>(fed.getFiniteElementSpace<true>(),
                                             atts, row_starts);
 #else  /* MFEM_USE_MPI */
@@ -122,8 +124,8 @@ namespace mfem_mgis {
             "parallel computations");
 #endif /* MFEM_USE_MPI */
       }
-      checkNormalDisplacementDimensions<false>(fed);
-      checkBoundaryAttributes<false>(fed, atts);
+      checkNormalDisplacementDimensions<false>(may_throw, fed);
+      checkBoundaryAttributes<false>(may_throw, fed, atts);
       return buildNormalConstraints<false>(fed.getFiniteElementSpace<false>(),
                                            atts, row_starts);
     }  // end of buildNormalConstraintsDispatch
@@ -417,6 +419,7 @@ namespace mfem_mgis {
     }  // end of checkTrueOutwardBoundaries
 
     void checkTrueOutwardBoundariesDispatch(
+        attributes::MayThrow,
         const FiniteElementDiscretization& fed,
         const std::vector<size_type>& atts) {
       if (fed.describesAParallelComputation()) {
@@ -551,8 +554,8 @@ namespace mfem_mgis {
     // the rows built by buildNormalConstraints provide the scale factor
     // and the outward normal of each node
     auto blocks = mfem::Array<int>{};
-    const auto boundary_normals =
-        buildNormalConstraintsDispatch(fed, this->boundary_attributes, blocks);
+    const auto boundary_normals = buildNormalConstraintsDispatch(
+        may_throw, fed, this->boundary_attributes, blocks);
     this->mesh_dimension = getSpaceDimension(fed);
     this->true_vsize = boundary_normals->Width();
 #ifdef MFEM_USE_MPI
@@ -563,7 +566,8 @@ namespace mfem_mgis {
     // the orientation of the rigid body normal presumes that the boundary
     // normals are oriented outward, which presupposes that the contacted
     // boundary is a true boundary
-    checkTrueOutwardBoundariesDispatch(fed, this->boundary_attributes);
+    checkTrueOutwardBoundariesDispatch(may_throw, fed,
+                                       this->boundary_attributes);
     // each block of rows is associated with a node
     auto node_dofs = std::vector<int>{};
     for (int k = 0; k + 1 < blocks.Size(); ++k) {
