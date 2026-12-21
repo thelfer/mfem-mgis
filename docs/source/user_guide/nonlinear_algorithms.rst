@@ -486,8 +486,13 @@ Newton algorithm with multi-point constraints
 
 When multi-point constraints, see :ref:`mfem_mgis_multi_point_constraints`,
 are added to a nonlinear evolution problem, the constraints are enforced
-by the :cxx:`ConstrainedNewtonSolver` nonlinear solver, which is selected
-through the ``NonLinearSolver`` parameter of the problem:
+by the :cxx:`ConstrainedNewtonSolver` nonlinear solver, the unique
+constrained solver of the library, selected through the ``NonLinearSolver``
+parameter of the problem. Each constraint chooses its enforcement
+strategy, see :cxx:`AbstractConstraint::getStrategy`: the constraints
+whose strategy is ``Elimination`` (the default) are enforced by
+elimination and the constraints whose strategy is ``LagrangeMultipliers``
+are enforced by Lagrange multipliers, in a single Newton solve:
 
 .. code-block:: c++
 
@@ -508,10 +513,18 @@ Like any other nonlinear solver of the library, this solver accepts the
 parameters can be passed as sub-parameters of the ``NonLinearSolver``
 parameter or set with the :cxx:`setSolverParameters` method of the problem.
 The tolerances parameterize the default L2 convergence criterion, which is
-evaluated on the residual projected onto the null space of the constraints.
+evaluated on the residual projected onto the null space of the constraints
+enforced by elimination, augmented with the transposed residual of the
+constraints enforced by Lagrange multipliers, see below.
 
-The constraints :math:`\mathbb{C}\,\mathbb{u} = \mathbb{d}` are enforced
-by elimination. The degrees of freedom are split into primary (free)
+This solver additionally accepts the ``MaximumActiveSetIterations``
+parameter, which sets the maximum number of active-set iterations performed
+for unilateral constraints. This parameter is optional, defaults to 100 and
+must be a strictly positive integer.
+
+The constraints whose strategy is ``Elimination``, i.e. the constraints
+:math:`\mathbb{C}\,\mathbb{u} = \mathbb{d}`, are enforced by elimination.
+The degrees of freedom are split into primary (free)
 degrees of freedom and secondary (slaved) degrees of freedom, one per
 constraint row, such that each block of constraints can be solved
 independently:
@@ -549,8 +562,9 @@ by the constraints before running the Newton iterations.
    is reasonable when the main linear solver is direct, but an iterative
    solver relies on a preconditioner built for the whole system, which may
    not be suited to the reduced system. An error is therefore reported when
-   the main linear solver is iterative and no elimination linear solver is
-   provided, see :ref:`mfem_mgis_multi_point_constraints`.
+   the main linear solver is iterative, at least one constraint is enforced by
+   elimination and no elimination linear solver is provided, see
+   :ref:`mfem_mgis_multi_point_constraints`.
 
 In parallel computations, the same strategy is applied using the
 processor-local projection operator :math:`\mathbb{P}` associated with
@@ -560,6 +574,83 @@ jacobian is reduced, :math:`\mathbb{K}_{c}=\mathbb{P}^{T}\,\mathbb{K}\,
 \mathbb{P}`, the zero rows associated with the slaved degrees of freedom
 being replaced by identity rows, and the correction is lifted back to the
 full space, :math:`\mathbb{c}=\mathbb{P}\,\mathbb{c}_{c}`.
+
+Enforcing the constraints by Lagrange multipliers
+-------------------------------------------------
+
+The constraints whose strategy is ``LagrangeMultipliers``, i.e. the
+constraints :math:`\mathbb{M}\,\mathbb{u} = \mathbb{d}_M`, are enforced
+by Lagrange multipliers. Let :math:`\mathbb{B} = \mathbb{M}\,
+\mathbb{T}` and :math:`\mathbb{d} = \mathbb{d}_M − \mathbb{M}\,
+\mathbb{g}` be their expression in the primary unknowns of the
+elimination; when no constraint is enforced by elimination, the lifting
+map is the identity, :math:`\mathbb{g} = \mathbb{0}`, and
+:math:`\mathbb{B} = \mathbb{M}`. At each Newton iteration, the coupled
+KKT system
+
+.. math::
+
+   \begin{bmatrix} \mathbb{K}_{c} + \mathbb{B}^{T}\,\mathbb{W}\,\mathbb{B}
+   & \mathbb{B}^{T} \\ \mathbb{B} & \mathbb{0} \end{bmatrix}
+   \cdot
+   \begin{bmatrix} \delta\mathbb{u}_{p} \\ \delta\boldsymbol{\lambda}
+   \end{bmatrix}
+   =
+   \begin{bmatrix} -\mathbb{r}_{c} - \mathbb{B}^{T}\left(\boldsymbol{\lambda}
+   + \mathbb{W}\left(\mathbb{M}\,\mathbb{u} - \mathbb{d}_M\right)\right)
+   \\ \mathbb{d} - \mathbb{B}
+   \,\mathbb{u}_{p} \end{bmatrix}
+
+is solved with the linear solver set in the problem, where
+:math:`\mathbb{K}_{c}=\mathbb{T}^{T}\,\mathbb{K}\,\mathbb{T}` is the
+reduced jacobian, :math:`\mathbb{r}_{c}=\mathbb{T}^{T}\,\mathbb{r}` the
+projected residual of the problem, :math:`\mathbb{r}` the residual of
+the problem and :math:`\boldsymbol{\lambda}` the Lagrange multipliers,
+which are updated at each iteration. The constrained degrees of freedom
+of the multiplier constraints remain unknowns: the multipliers are
+first-class unknowns, returned by the :cxx:`getConstraintMultipliers`
+method of the problem, together with the multipliers of the constraints
+enforced by elimination.
+
+The residual monitored by the Newton iterations is augmented with the
+transposed multiplier constraint residual
+:math:`\mathbb{M}^{T}\,\mathbb{W}\left(\mathbb{M}\,\mathbb{u} -
+\mathbb{d}_M\right)`, so that it does not vanish
+at an estimate of the solution which satisfies the equilibrium equations
+without satisfying the multiplier constraints, which would prevent the
+Newton iterations from enforcing them. The :math:`(1, 1)` block of the
+coupled system is the associated jacobian
+:math:`\mathbb{K}_{c} + \mathbb{B}^{T}\,\mathbb{W}\,\mathbb{B}`.
+:math:`\mathbb{W}` is a diagonal matrix built from the diagonal terms of
+:math:`\mathbb{K}` associated with each row of :math:`\mathbb{M}` and from the
+norms of these rows: the residual of the constraints is then a force, which can
+be compared to the residual of the problem and to the absolute tolerance,
+whatever the units. The fixed points of the iterations are the solutions of the
+classical KKT system
+
+.. math::
+
+   \mathbb{A}\,\mathbb{u}+\mathbb{C}^{T}\,\boldsymbol{\lambda}
+   =\mathbb{f},\quad \mathbb{C}\,\mathbb{u}=\mathbb{d}
+
+where :math:`\mathbb{C}` and :math:`\mathbb{d}` gather the rows of all
+the constraints, whatever their strategy.
+
+The unilateral constraints are handled by the same active-set method for
+both strategies and the multipliers on the active rows are the nodal contact
+forces divided by the scale factors of the rows, see
+:ref:`mfem_mgis_multi_point_constraints`.
+
+.. warning::
+
+   The coupled KKT system is indefinite: when constraints are enforced by
+   Lagrange multipliers, the linear solver set in the problem must be able
+   to handle indefinite systems, e.g. :cxx:`UMFPackSolver` in sequential
+   computations. Constraints enforced by Lagrange multipliers are
+   sequential-only: an error is registered when they are present in a
+   parallel computation, the rows of the coupled system mixing the degrees
+   of freedom of the finite element space with the constraint rows not
+   fitting into the row and column structure of :cxx:`mfem::HypreParMatrix`.
 
 .. warning::
 

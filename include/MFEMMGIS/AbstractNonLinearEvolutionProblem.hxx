@@ -555,6 +555,9 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] bc: boundary condition
      * \return true on success
+     * \note the degrees of freedom handled by an essential boundary condition
+     * must not be involved in a multi-point constraint, else an error is
+     * registered
      */
     [[nodiscard]] virtual bool addBoundaryCondition(
         Context &ctx,
@@ -609,6 +612,8 @@ namespace mfem_mgis {
      * constraints. The default implementation reports an error, as
      * multipliers are only available when the constraints are enforced by
      * the :cxx:`ConstrainedNewtonSolver` nonlinear solver.
+     * \note in parallel computations, this method must be called by all the
+     * processes
      * \see AbstractConstraint
      */
     [[nodiscard]] virtual bool getConstraintMultipliers(

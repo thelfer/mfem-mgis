@@ -385,6 +385,13 @@ namespace mfem_mgis {
     if (bc.get() == nullptr) {
       return ctx.registerErrorMessage("invalid boundary condition");
     }
+    // the degrees of freedom must not be involved in a multi-point constraint.
+    // They may be handled by another essential boundary condition, e.g. at the
+    // corner of two adjacent boundaries
+    if (!this->checkDofsAreNotShared(ctx, bc->getHandledDegreesOfFreedom(),
+                                     nullptr)) {
+      return false;
+    }
     this->dirichlet_boundary_conditions.push_back(std::move(bc));
     return true;
   }  // end of addBoundaryCondition
@@ -646,6 +653,13 @@ namespace mfem_mgis {
       std::unique_ptr<AbstractDirichletBoundaryCondition> bc) noexcept {
     if (bc.get() == nullptr) {
       return ctx.registerErrorMessage("invalid boundary condition");
+    }
+    // the degrees of freedom must not be involved in a multi-point constraint.
+    // They may be handled by another essential boundary condition, e.g. at the
+    // corner of two adjacent boundaries
+    if (!this->checkDofsAreNotShared(ctx, bc->getHandledDegreesOfFreedom(),
+                                     nullptr)) {
+      return false;
     }
     this->dirichlet_boundary_conditions.push_back(std::move(bc));
     return true;
