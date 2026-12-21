@@ -1,5 +1,6 @@
 /*!
- * \file\1include/MFEMMGIS/BoundaryConditions/UniformHeatSourceBoundaryCondition.hxx
+ * \file
+ * include/MFEMMGIS/BoundaryConditions/UniformHeatSourceBoundaryCondition.hxx
  * \brief  This file declares the `UniformHeatSourceBoundaryCondition` class
  * \author Thomas Helfer
  * \date   8/06/2020
@@ -14,6 +15,7 @@
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx"
+#include "MFEMMGIS/Loading/LoadingEvolutionHandle.hxx"
 
 namespace mfem_mgis {
 
@@ -32,7 +34,11 @@ namespace mfem_mgis {
      * \brief constructor
      * \param[in] p: non linear evolution problem
      * \param[in] params: parameters defining the boundary condition:
-     * `Material` or `Materials`, and `LoadingEvolution`
+     * `Material` or `Materials` and `LoadingEvolution`, which is either a
+     * string naming a loading evolution registered in `p` or a function
+     * returning the imposed values (required)
+     * \warning an exception is thrown if `LoadingEvolution` is missing or
+     * invalid
      */
     UniformHeatSourceBoundaryCondition(AbstractNonLinearEvolutionProblem& p,
                                        const Parameters& params);
@@ -134,6 +140,14 @@ namespace mfem_mgis {
     [[nodiscard]] bool setup(Context& ctx,
                              const real t,
                              const real dt) noexcept override;
+    /*!
+     * \brief return the loading evolution manager the boundary condition is
+     * bound to
+     * \return the manager, null if the boundary condition has been built
+     * without a problem
+     */
+    [[nodiscard]] const LoadingEvolutionManager* getLoadingEvolutionManager()
+        const noexcept override;
     //! \brief destructor
     ~UniformHeatSourceBoundaryCondition() override;
 
@@ -150,8 +164,9 @@ namespace mfem_mgis {
     std::vector<size_type> mids;
     //! \brief markers of the materials
     mfem::Array<mfem_mgis::size_type> materials_markers;
-    //! \brief function returning the value of the heat source
-    std::function<real(const real)> qfct;
+    //! \brief handle to the loading evolution describing the evolution of the
+    //! heat source
+    LoadingEvolutionHandle loading_evolution;
     //! \brief underlying integrator
     UniformHeatSourceNonlinearFormIntegrator* const nfi = nullptr;
     //! \brief if the integrator must be freed by the destructor

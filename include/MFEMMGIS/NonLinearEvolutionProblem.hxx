@@ -9,6 +9,7 @@
 #define LIB_MFEMMGIS_NONLINEAREVOLUTIONPROBLEM_HXX
 
 #include <vector>
+#include <memory>
 #include <utility>
 
 #include "MFEMMGIS/Config.hxx"
@@ -20,6 +21,10 @@ namespace mfem_mgis {
 
   // forward declaration
   struct FiniteElementDiscretization;
+  // forward declaration
+  struct AbstractLoadingEvolution;
+  // forward declaration
+  struct LoadingEvolutionManager;
   // forward declaration
   template <bool parallel>
   struct NonLinearEvolutionProblemImplementation;
@@ -226,6 +231,21 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool getConstraintMultipliers(
         Context &ctx, mfem::Vector &lambda) noexcept override;
+    [[nodiscard]] bool addLoadingEvolution(
+        Context &ctx,
+        std::string_view n,
+        const Parameters &p) noexcept override;
+    [[nodiscard]] bool addLoadingEvolution(
+        Context &ctx,
+        std::string_view n,
+        std::shared_ptr<AbstractLoadingEvolution> loading) noexcept override;
+    [[nodiscard]] bool containsLoadingEvolution(
+        std::string_view n) const noexcept override;
+    [[nodiscard]] std::shared_ptr<AbstractLoadingEvolution> getLoadingEvolution(
+        Context &ctx, std::string_view n) const noexcept override;
+    LoadingEvolutionManager &getLoadingEvolutionManager() noexcept override;
+    const LoadingEvolutionManager &getLoadingEvolutionManager()
+        const noexcept override;
     /*!
      * \brief add a uniform Dirichlet boundary condition
      * \param[in, out] ctx: execution context

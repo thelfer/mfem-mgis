@@ -11,6 +11,7 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -25,11 +26,13 @@
 #include "TFEL/Tests/TestManager.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/BoundaryConditions/UniformImposedPressureBoundaryCondition.hxx"
 #include "MFEMMGIS/Loading/AbstractLoadingEvolution.hxx"
 #include "MFEMMGIS/Loading/FunctionLoadingEvolution.hxx"
 #include "MFEMMGIS/Loading/LoadingEvolutionFactory.hxx"
+#include "MFEMMGIS/Loading/LoadingEvolutionManager.hxx"
 
 struct LoadingEvolutionBoundaryConditionsTest final
     : public tfel::tests::TestCase {
@@ -41,6 +44,9 @@ struct LoadingEvolutionBoundaryConditionsTest final
   tfel::tests::TestResult execute() override {
     this->testUniformDirichlet();
     this->testUniformImposedPressure();
+    this->testProblemLoadingEvolutions();
+    this->testLazyLoadingEvolution();
+    this->testGuards();
     return this->result;
   }
 
@@ -59,6 +65,17 @@ struct LoadingEvolutionBoundaryConditionsTest final
                           {"UnknownsSize", 2}}) |
            or_die;
   }  // end of buildDiscretization
+
+  //! \brief build a non linear evolution problem based on a 2D Cartesian mesh
+  [[nodiscard]] mfem_mgis::NonLinearEvolutionProblem buildProblem(
+      mfem_mgis::Context& ctx) {
+    using namespace mfem_mgis;
+    auto or_die = ctx.getThrowingFailureHandler();
+    auto fed = this->buildDiscretization(ctx);
+    return construct<NonLinearEvolutionProblem>(
+               ctx, fed, Parameters{{"Hypothesis", "PlaneStrain"}}) |
+           or_die;
+  }  // end of buildProblem
 
   void testUniformDirichlet() {
     using namespace mfem_mgis;
@@ -138,6 +155,114 @@ struct LoadingEvolutionBoundaryConditionsTest final
         isInvalid(construct<UniformImposedPressureBoundaryCondition>(
             ctx, fed, 1, std::shared_ptr<AbstractLoadingEvolution>{})));
   }  // end of testUniformImposedPressure
+
+  void testProblemLoadingEvolutions() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto problem = this->buildProblem(ctx);
+    // a loading evolution is registered from parameters
+    TFEL_TESTS_CHECK(problem.addLoadingEvolution(
+        ctx, "Data",
+        Parameters{{"Values", Parameters{{"0.0", 0.0}, {"1.0", 1.0}}}}));
+    TFEL_TESTS_CHECK(problem.containsLoadingEvolution("Data"));
+    TFEL_TESTS_CHECK(!problem.containsLoadingEvolution("ramp"));
+    // a registered loading evolution can be retrieved
+    const auto evolution = problem.getLoadingEvolution(ctx, "Data");
+    TFEL_TESTS_ASSERT(isValid(evolution));
+    const auto value = evolution->getValue(ctx, 0.5);
+    TFEL_TESTS_ASSERT(isValid(value));
+    TFEL_TESTS_CHECK(std::abs(*value - 0.5) < 1e-14);
+    // a loading evolution is registered from a shared pointer
+    auto ramp = LoadingEvolutionFactory::get().generate(
+        ctx, "Data",
+        Parameters{{"Values", Parameters{{"0.0", 0.0}, {"2.0", 4.0}}}});
+    TFEL_TESTS_ASSERT(isValid(ramp));
+    TFEL_TESTS_CHECK(problem.addLoadingEvolution(
+        ctx, "ramp",
+        std::shared_ptr<AbstractLoadingEvolution>(std::move(ramp))));
+    TFEL_TESTS_CHECK(problem.containsLoadingEvolution("ramp"));
+    // registering a loading evolution with the same name fails
+    auto ramp2 = LoadingEvolutionFactory::get().generate(
+        ctx, "Data",
+        Parameters{{"Values", Parameters{{"0.0", 0.0}, {"1.0", 1.0}}}});
+    TFEL_TESTS_ASSERT(isValid(ramp2));
+    auto ctx2 = Context{};
+    TFEL_TESTS_CHECK(!problem.addLoadingEvolution(
+        ctx2, "ramp",
+        std::shared_ptr<AbstractLoadingEvolution>(std::move(ramp2))));
+    TFEL_TESTS_CHECK(ctx2.getRawErrorMessage().find(
+                         "has already been registered") != std::string::npos);
+    // the manager can be retrieved
+    TFEL_TESTS_CHECK(problem.getLoadingEvolutionManager().contains("Data"));
+    const auto& cproblem = problem;
+    TFEL_TESTS_CHECK(cproblem.getLoadingEvolutionManager().contains("ramp"));
+  }  // end of testProblemLoadingEvolutions
+
+  void testLazyLoadingEvolution() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto problem = this->buildProblem(ctx);
+    // the boundary condition is built before the loading evolution is
+    // declared
+    auto bc = construct<UniformImposedPressureBoundaryCondition>(
+        ctx, problem,
+        Parameters{{"Boundary", 1}, {"LoadingEvolution", std::string{"ramp"}}});
+    TFEL_TESTS_ASSERT(isValid(bc));
+    // the loading evolution is not yet registered: the setup fails
+    auto ctx2 = Context{};
+    TFEL_TESTS_CHECK(!bc->setup(ctx2, 0.0, 1.0));
+    TFEL_TESTS_CHECK(ctx2.getRawErrorMessage().find(
+                         "no loading evolution named 'ramp' registered") !=
+                     std::string::npos);
+    // the loading evolution is declared after the boundary condition...
+    TFEL_TESTS_CHECK(problem.addLoadingEvolution(
+        ctx, "ramp",
+        std::make_shared<FunctionLoadingEvolution>(
+            [](const real t) noexcept { return 2.0 * t; })));
+    // ...and is retrieved lazily by the boundary condition
+    TFEL_TESTS_CHECK(bc->setup(ctx, 0.0, 1.0));
+  }  // end of testLazyLoadingEvolution
+
+  void testGuards() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto problem1 = this->buildProblem(ctx);
+    auto problem2 = this->buildProblem(ctx);
+    const std::function<real(const real)> identity = [](const real t) noexcept {
+      return t;
+    };
+    // a pressure boundary condition built for problem1...
+    auto bc = make_unique<UniformImposedPressureBoundaryCondition>(
+        ctx, problem1,
+        Parameters{{"Boundary", 1}, {"LoadingEvolution", identity}});
+    TFEL_TESTS_ASSERT(isValid(bc));
+    // ...cannot be added to problem2
+    auto ctx2 = Context{};
+    TFEL_TESTS_CHECK(!problem2.addBoundaryCondition(ctx2, std::move(bc)));
+    TFEL_TESTS_CHECK(ctx2.getRawErrorMessage().find(
+                         "references another nonlinear evolution problem") !=
+                     std::string::npos);
+    // ...but can be added to problem1
+    auto bc1 = make_unique<UniformImposedPressureBoundaryCondition>(
+        ctx, problem1,
+        Parameters{{"Boundary", 1}, {"LoadingEvolution", identity}});
+    TFEL_TESTS_ASSERT(isValid(bc1));
+    TFEL_TESTS_CHECK(problem1.addBoundaryCondition(ctx, std::move(bc1)));
+    // a Dirichlet boundary condition built for problem1...
+    auto bc2 = make_unique<UniformDirichletBoundaryCondition>(
+        ctx, problem1,
+        Parameters{
+            {"Boundary", 2}, {"Component", 0}, {"LoadingEvolution", identity}});
+    TFEL_TESTS_ASSERT(isValid(bc2));
+    // ...cannot be added to problem2
+    auto ctx3 = Context{};
+    TFEL_TESTS_CHECK(!problem2.addBoundaryCondition(
+        ctx3,
+        std::unique_ptr<AbstractDirichletBoundaryCondition>(std::move(bc2))));
+    TFEL_TESTS_CHECK(ctx3.getRawErrorMessage().find(
+                         "references another nonlinear evolution problem") !=
+                     std::string::npos);
+  }  // end of testGuards
 };
 
 TFEL_TESTS_GENERATE_PROXY(LoadingEvolutionBoundaryConditionsTest,

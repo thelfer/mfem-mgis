@@ -1,5 +1,5 @@
 /*!
- * \file\1include/MFEMMGIS/BoundaryConditions/DirichletBoundaryConditionBase.hxx
+ * \file include/MFEMMGIS/BoundaryConditions/DirichletBoundaryConditionBase.hxx
  * \brief  This file declares the `DirichletBoundaryConditionBase` class
  * \author Thomas Helfer
  * \date   18/03/2021
@@ -32,6 +32,14 @@ namespace mfem_mgis {
                                    const size_type c);
     //
     std::vector<size_type> getHandledDegreesOfFreedom() const override;
+    /*!
+     * \brief return the loading evolution manager the boundary condition is
+     * bound to
+     * \return null, as boundary conditions deriving from this class are not
+     * bound to a problem by default
+     */
+    const LoadingEvolutionManager* getLoadingEvolutionManager()
+        const noexcept override;
     //! \brief destructor
     ~DirichletBoundaryConditionBase() override;
 

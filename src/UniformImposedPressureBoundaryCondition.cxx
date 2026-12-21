@@ -159,44 +159,23 @@ namespace mfem_mgis {
 
   };  // end of UniformImposedPressureNonlinearFormIntegrator
 
-  //! \brief build the loading evolution of the imposed pressure from the
-  //! given function
-  [[nodiscard]] static std::shared_ptr<AbstractLoadingEvolution>
-  pressureLoadingEvolution(std::function<real(const real)> prvalues) {
-    if (!prvalues) {
-      raise("invalid evolution of the imposed pressure");
-    }
-    return std::make_shared<FunctionLoadingEvolution>(std::move(prvalues));
-  }  // end of pressureLoadingEvolution
-
-  //! \brief build the loading evolution of the imposed pressure from the
-  //! given loading evolution
-  [[nodiscard]] static std::shared_ptr<AbstractLoadingEvolution>
-  pressureLoadingEvolution(std::shared_ptr<AbstractLoadingEvolution> loading) {
-    if (!loading) {
-      raise("invalid evolution of the imposed pressure");
-    }
-    return std::move(loading);
-  }  // end of pressureLoadingEvolution
-
   UniformImposedPressureBoundaryCondition::
       UniformImposedPressureBoundaryCondition(
           AbstractNonLinearEvolutionProblem &p, const Parameters &params)
       : finiteElementDiscretization(p.getFiniteElementDiscretization()),
         bids(getBoundariesIdentifiers(throwing, p, params, false)),
+        loading_evolution(p, params, "LoadingEvolution"),
+        nfi(new UniformImposedPressureNonlinearFormIntegrator) {}
+
+  UniformImposedPressureBoundaryCondition::
+      UniformImposedPressureBoundaryCondition(
+          const FiniteElementDiscretization &fed,
+          const size_type bid,
+          std::function<real(const real)> prvalues)
+      : finiteElementDiscretization(fed),
+        bids(1, bid),
         loading_evolution(
-            pressureLoadingEvolution(get<std::function<real(const real)>>(
-                throwing, params, "LoadingEvolution"))),
-        nfi(new UniformImposedPressureNonlinearFormIntegrator) {}
-
-  UniformImposedPressureBoundaryCondition::
-      UniformImposedPressureBoundaryCondition(
-          const FiniteElementDiscretization &fed,
-          const size_type bid,
-          std::function<real(const real)> prvalues)
-      : finiteElementDiscretization(fed),
-        bids(1, bid),
-        loading_evolution(pressureLoadingEvolution(std::move(prvalues))),
+            std::make_shared<FunctionLoadingEvolution>(std::move(prvalues))),
         nfi(new UniformImposedPressureNonlinearFormIntegrator) {}
 
   UniformImposedPressureBoundaryCondition::
@@ -206,7 +185,7 @@ namespace mfem_mgis {
           std::shared_ptr<AbstractLoadingEvolution> loading)
       : finiteElementDiscretization(fed),
         bids(1, bid),
-        loading_evolution(pressureLoadingEvolution(std::move(loading))),
+        loading_evolution(std::move(loading)),
         nfi(new UniformImposedPressureNonlinearFormIntegrator) {}
 
   UniformImposedPressureBoundaryCondition::
@@ -216,7 +195,8 @@ namespace mfem_mgis {
           std::function<real(const real)> prvalues)
       : finiteElementDiscretization(fed),
         bids(getBoundariesIdentifiers(throwing, fed, bid)),
-        loading_evolution(pressureLoadingEvolution(std::move(prvalues))),
+        loading_evolution(
+            std::make_shared<FunctionLoadingEvolution>(std::move(prvalues))),
         nfi(new UniformImposedPressureNonlinearFormIntegrator) {}
 
   UniformImposedPressureBoundaryCondition::
@@ -226,19 +206,31 @@ namespace mfem_mgis {
           std::shared_ptr<AbstractLoadingEvolution> loading)
       : finiteElementDiscretization(fed),
         bids(getBoundariesIdentifiers(throwing, fed, bid)),
-        loading_evolution(pressureLoadingEvolution(std::move(loading))),
+        loading_evolution(std::move(loading)),
         nfi(new UniformImposedPressureNonlinearFormIntegrator) {}
+
+  const LoadingEvolutionManager *
+  UniformImposedPressureBoundaryCondition::getLoadingEvolutionManager()
+      const noexcept {
+    return this->loading_evolution.getLoadingEvolutionManager();
+  }  // end of getLoadingEvolutionManager
 
   [[nodiscard]] bool UniformImposedPressureBoundaryCondition::setup(
       Context &ctx, const real t, const real dt) noexcept {
-    // The loading evolution may not be able to provide a value: the error is
-    // reported through the context by the loading evolution itself
+    // The loading evolution may not be able to provide a value: the errors
+    // are reported through the context by the handle and by the loading
+    // evolution itself
     auto success = true;
-    const auto pressure = this->loading_evolution->getValue(ctx, t + dt);
-    if (isInvalid(pressure)) {
+    const auto evolution = this->loading_evolution.get(ctx);
+    if (isInvalid(evolution)) {
       success = false;
     } else {
-      this->nfi->setPressure(*pressure);
+      const auto pressure = (*evolution)->getValue(ctx, t + dt);
+      if (isInvalid(pressure)) {
+        success = false;
+      } else {
+        this->nfi->setPressure(*pressure);
+      }
     }
     return isTrueOnAllProcesses(this->finiteElementDiscretization, success);
   }  // end of setup
@@ -281,7 +273,11 @@ namespace mfem_mgis {
       const mfem::Vector &,
       const real t,
       const real dt) noexcept {
-    const auto pressure = this->loading_evolution->getValue(ctx, t + dt);
+    const auto evolution = this->loading_evolution.get(ctx);
+    if (isInvalid(evolution)) {
+      return false;
+    }
+    const auto pressure = (*evolution)->getValue(ctx, t + dt);
     if (isInvalid(pressure)) {
       return false;
     }
@@ -306,7 +302,11 @@ namespace mfem_mgis {
       const mfem::Vector &,
       const real t,
       const real dt) noexcept {
-    const auto pressure = this->loading_evolution->getValue(ctx, t + dt);
+    const auto evolution = this->loading_evolution.get(ctx);
+    if (isInvalid(evolution)) {
+      return false;
+    }
+    const auto pressure = (*evolution)->getValue(ctx, t + dt);
     if (isInvalid(pressure)) {
       return false;
     }

@@ -20,6 +20,7 @@
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/Loading/FunctionLoadingEvolution.hxx"
 #include "MFEMMGIS/BoundaryConditions/UniformHeatSourceBoundaryCondition.hxx"
 
 namespace mfem_mgis {
@@ -148,13 +149,8 @@ namespace mfem_mgis {
       AbstractNonLinearEvolutionProblem &p, const Parameters &params)
       : finiteElementDiscretization(p.getFiniteElementDiscretization()),
         mids(getMaterialsIdentifiers(throwing, p, params, false)),
-        qfct(get<std::function<real(const real)>>(
-            throwing, params, "LoadingEvolution")),
-        nfi(new UniformHeatSourceNonlinearFormIntegrator) {
-    if (!qfct) {
-      raise("invalid evolution of the heat source");
-    }
-  }
+        loading_evolution(p, params, "LoadingEvolution"),
+        nfi(new UniformHeatSourceNonlinearFormIntegrator) {}
 
   UniformHeatSourceBoundaryCondition::UniformHeatSourceBoundaryCondition(
       const FiniteElementDiscretization &fed,
@@ -162,12 +158,9 @@ namespace mfem_mgis {
       std::function<real(const real)> prvalues)
       : finiteElementDiscretization(fed),
         mids(1, mid),
-        qfct(prvalues),
-        nfi(new UniformHeatSourceNonlinearFormIntegrator) {
-    if (!qfct) {
-      raise("invalid evolution of the heat source");
-    }
-  }
+        loading_evolution(
+            std::make_shared<FunctionLoadingEvolution>(std::move(prvalues))),
+        nfi(new UniformHeatSourceNonlinearFormIntegrator) {}
 
   UniformHeatSourceBoundaryCondition::UniformHeatSourceBoundaryCondition(
       const FiniteElementDiscretization &fed,
@@ -175,22 +168,33 @@ namespace mfem_mgis {
       std::function<real(const real)> prvalues)
       : finiteElementDiscretization(fed),
         mids(getMaterialsIdentifiers(throwing, fed, mid)),
-        qfct(prvalues),
-        nfi(new UniformHeatSourceNonlinearFormIntegrator) {
-    if (!qfct) {
-      raise("invalid evolution of the heat source");
-    }
-  }
+        loading_evolution(
+            std::make_shared<FunctionLoadingEvolution>(std::move(prvalues))),
+        nfi(new UniformHeatSourceNonlinearFormIntegrator) {}
+
+  const LoadingEvolutionManager *
+  UniformHeatSourceBoundaryCondition::getLoadingEvolutionManager()
+      const noexcept {
+    return this->loading_evolution.getLoadingEvolutionManager();
+  }  // end of getLoadingEvolutionManager
 
   bool UniformHeatSourceBoundaryCondition::setup(Context &ctx,
                                                  const real t,
                                                  const real dt) noexcept {
+    // The loading evolution may not be able to provide a value: the errors
+    // are reported through the context by the handle and by the loading
+    // evolution itself
     auto success = true;
-    try {
-      this->nfi->setHeatSource(this->qfct(t + dt));
-    } catch (...) {
-      std::ignore = registerExceptionInErrorBacktrace(ctx);
+    const auto evolution = this->loading_evolution.get(ctx);
+    if (isInvalid(evolution)) {
       success = false;
+    } else {
+      const auto heat_source = (*evolution)->getValue(ctx, t + dt);
+      if (isInvalid(heat_source)) {
+        success = false;
+      } else {
+        this->nfi->setHeatSource(*heat_source);
+      }
     }
     return isTrueOnAllProcesses(this->finiteElementDiscretization, success);
   }  // end of setup
@@ -227,12 +231,20 @@ namespace mfem_mgis {
 
 #ifdef MFEM_USE_MPI
   bool UniformHeatSourceBoundaryCondition::addLinearFormIntegrators(
-      Context &,
+      Context &ctx,
       BilinearForm<true> &,
       LinearForm<true> &b,
       const mfem::Vector &,
       const real t,
       const real dt) noexcept {
+    const auto evolution = this->loading_evolution.get(ctx);
+    if (isInvalid(evolution)) {
+      return false;
+    }
+    const auto heat_source = (*evolution)->getValue(ctx, t + dt);
+    if (isInvalid(heat_source)) {
+      return false;
+    }
     auto &m = this->finiteElementDiscretization.getMesh<true>();
     this->materials_markers =
         mfem::Array<mfem_mgis::size_type>(m.attributes.Max());
@@ -241,19 +253,27 @@ namespace mfem_mgis {
       this->materials_markers[mid - 1] = 1;
     }
     auto *form = new UniformHeatSourceLinearFormIntegrator();
-    form->setHeatSource(this->qfct(t + dt));
+    form->setHeatSource(*heat_source);
     b.AddDomainIntegrator(form, this->materials_markers);
     return true;
   }    // end of addLinearFormIntegrators
 #endif /* MFEM_USE_MPI */
 
   bool UniformHeatSourceBoundaryCondition::addLinearFormIntegrators(
-      Context &,
+      Context &ctx,
       BilinearForm<false> &,
       LinearForm<false> &b,
       const mfem::Vector &,
       const real t,
       const real dt) noexcept {
+    const auto evolution = this->loading_evolution.get(ctx);
+    if (isInvalid(evolution)) {
+      return false;
+    }
+    const auto heat_source = (*evolution)->getValue(ctx, t + dt);
+    if (isInvalid(heat_source)) {
+      return false;
+    }
     auto &m = this->finiteElementDiscretization.getMesh<false>();
     this->materials_markers =
         mfem::Array<mfem_mgis::size_type>(m.attributes.Max());
@@ -262,7 +282,7 @@ namespace mfem_mgis {
       this->materials_markers[mid - 1] = 1;
     }
     auto *form = new UniformHeatSourceLinearFormIntegrator();
-    form->setHeatSource(this->qfct(t + dt));
+    form->setHeatSource(*heat_source);
     b.AddDomainIntegrator(form, this->materials_markers);
     return true;
   }  // end of addLinearFormIntegrators

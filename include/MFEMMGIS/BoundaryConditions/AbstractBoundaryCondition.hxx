@@ -1,5 +1,5 @@
 /*!
- * \file\1include/MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx
+ * \file   include/MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx
  * \brief  This file declares the `AbstractBoundaryCondition` class
  * \author Thomas Helfer
  * \date   27/09/2024
@@ -11,6 +11,9 @@
 #include "MFEMMGIS/Config.hxx"
 
 namespace mfem_mgis {
+
+  // forward declarations
+  struct LoadingEvolutionManager;
 
   /*!
    * \brief base class for non essential boundary conditions
@@ -96,6 +99,17 @@ namespace mfem_mgis {
     [[nodiscard]] virtual bool setup(Context& ctx,
                                      const real t,
                                      const real dt) noexcept = 0;
+    /*!
+     * \brief return the loading evolution manager the boundary condition is
+     * bound to
+     * \return the manager, null if the boundary condition is not bound to a
+     * problem
+     * \note a boundary condition bound to a problem shall not be added to
+     * another problem, see
+     * `AbstractNonLinearEvolutionProblem::addBoundaryCondition`
+     */
+    [[nodiscard]] virtual const LoadingEvolutionManager*
+    getLoadingEvolutionManager() const noexcept = 0;
     //! \brief destructor
     virtual ~AbstractBoundaryCondition();
   };

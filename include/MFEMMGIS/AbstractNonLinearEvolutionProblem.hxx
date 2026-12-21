@@ -32,6 +32,8 @@ namespace mfem_mgis {
   struct Material;
   struct AbstractBoundaryCondition;
   struct AbstractNonLinearSolverConvergenceCriterion;
+  struct AbstractLoadingEvolution;
+  struct LoadingEvolutionManager;
   enum struct IntegrationType;
 
   /*!
@@ -614,6 +616,65 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual bool getConstraintMultipliers(
         Context &ctx, mfem::Vector &lambda) noexcept = 0;
+    /*!
+     * \brief register a loading evolution
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the loading evolution
+     * \param[in] p: parameters passed to the loading evolution, which is
+     * built with the `LoadingEvolutionFactory`
+     * \return true on success
+     * \see LoadingEvolutionManager::add
+     */
+    [[nodiscard]] virtual bool addLoadingEvolution(
+        Context &ctx, std::string_view n, const Parameters &p) noexcept = 0;
+    /*!
+     * \brief register a loading evolution
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the loading evolution
+     * \param[in] loading: loading evolution
+     * \return true on success
+     * \note the loading evolution is kept alive by the problem
+     * \see LoadingEvolutionManager::add
+     */
+    [[nodiscard]] virtual bool addLoadingEvolution(
+        Context &ctx,
+        std::string_view n,
+        std::shared_ptr<AbstractLoadingEvolution> loading) noexcept = 0;
+    /*!
+     * \brief check whether a loading evolution with the given name is
+     * registered
+     * \param[in] n: name of the loading evolution
+     * \return true if a loading evolution with this name is registered
+     * \see LoadingEvolutionManager::contains
+     */
+    [[nodiscard]] virtual bool containsLoadingEvolution(
+        std::string_view n) const noexcept = 0;
+    /*!
+     * \brief get a registered loading evolution
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the loading evolution
+     * \return a shared pointer to the registered loading evolution, null on
+     * failure
+     * \see LoadingEvolutionManager::get
+     */
+    [[nodiscard]] virtual std::shared_ptr<AbstractLoadingEvolution>
+    getLoadingEvolution(Context &ctx, std::string_view n) const noexcept = 0;
+    /*!
+     * \brief get the manager handling the loading evolutions registered in
+     * the problem
+     * \return the loading evolution manager
+     * \see LoadingEvolutionManager
+     */
+    [[nodiscard]] virtual LoadingEvolutionManager &
+    getLoadingEvolutionManager() noexcept = 0;
+    /*!
+     * \brief get the manager handling the loading evolutions registered in
+     * the problem
+     * \return the loading evolution manager
+     * \see LoadingEvolutionManager
+     */
+    [[nodiscard]] virtual const LoadingEvolutionManager &
+    getLoadingEvolutionManager() const noexcept = 0;
     /*!
      * \brief add a new post-processing
      * \param[in, out] ctx: execution context

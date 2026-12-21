@@ -1,5 +1,6 @@
 /*!
- * \file\1include/MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx
+ * \file
+ * include/MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx
  * \brief  This file declares the `AbstractDirichletBoundaryCondition` class
  * \author Thomas Helfer
  * \date   18/03/2021
@@ -14,8 +15,9 @@
 
 namespace mfem_mgis {
 
-  // forward declaration
+  // forward declarations
   struct FiniteElementDiscretization;
+  struct LoadingEvolutionManager;
 
   /*!
    * \brief abstract class for the definition of Dirichlet boundary conditions.
@@ -44,6 +46,17 @@ namespace mfem_mgis {
                                             const real ti,
                                             const real te,
                                             const real f) const = 0;
+    /*!
+     * \brief return the loading evolution manager the boundary condition is
+     * bound to
+     * \return the manager, null if the boundary condition is not bound to a
+     * problem
+     * \note a boundary condition bound to a problem shall not be added to
+     * another problem, see
+     * `AbstractNonLinearEvolutionProblem::addBoundaryCondition`
+     */
+    [[nodiscard]] virtual const LoadingEvolutionManager*
+    getLoadingEvolutionManager() const noexcept = 0;
     //! \brief destructor
     virtual ~AbstractDirichletBoundaryCondition();
   };  // end of struct AbstractDirichletBoundaryCondition

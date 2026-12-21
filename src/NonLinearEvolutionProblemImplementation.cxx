@@ -309,12 +309,12 @@ namespace mfem_mgis {
           "of the mesh");
     }
     auto set_solver = [&ctx, this, &p, &or_raise] {
-      if (contains(
+      if (mfem_mgis::contains(
               p,
               NonLinearEvolutionProblemImplementationBase::NonLinearSolver)) {
         const auto [n, params] = extractFactoryArgument(
             throwing,
-            get<Parameters>(
+            mfem_mgis::get<Parameters>(
                 throwing, p,
                 NonLinearEvolutionProblemImplementationBase::NonLinearSolver));
         auto& f = NonLinearSolverFactory::get();
@@ -385,6 +385,14 @@ namespace mfem_mgis {
     if (bc.get() == nullptr) {
       return ctx.registerErrorMessage("invalid boundary condition");
     }
+    // a boundary condition bound to a problem shall not be added to another
+    // problem
+    if (const auto* m = bc->getLoadingEvolutionManager();
+        (m != nullptr) && (m != &this->getLoadingEvolutionManager())) {
+      return ctx.registerErrorMessage(
+          "the boundary condition references another nonlinear evolution "
+          "problem");
+    }
     // the degrees of freedom must not be involved in a multi-point constraint.
     // They may be handled by another essential boundary condition, e.g. at the
     // corner of two adjacent boundaries
@@ -400,6 +408,14 @@ namespace mfem_mgis {
       Context& ctx, std::unique_ptr<AbstractBoundaryCondition> f) noexcept {
     if (f.get() == nullptr) {
       return ctx.registerErrorMessage("invalid boundary condition");
+    }
+    // a boundary condition bound to a problem shall not be added to another
+    // problem
+    if (const auto* m = f->getLoadingEvolutionManager();
+        (m != nullptr) && (m != &this->getLoadingEvolutionManager())) {
+      return ctx.registerErrorMessage(
+          "the boundary condition references another nonlinear evolution "
+          "problem");
     }
     if (!f->addNonlinearFormIntegrator(ctx, *this, this->u1)) {
       return false;
@@ -600,11 +616,11 @@ namespace mfem_mgis {
       this->AddDomainIntegrator(this->mgis_integrator);
     }
     //
-    if (contains(
+    if (mfem_mgis::contains(
             p, NonLinearEvolutionProblemImplementationBase::NonLinearSolver)) {
       const auto [n, params] = extractFactoryArgument(
           throwing,
-          get<Parameters>(
+          mfem_mgis::get<Parameters>(
               throwing, p,
               NonLinearEvolutionProblemImplementationBase::NonLinearSolver));
       auto& f = NonLinearSolverFactory::get();
@@ -654,6 +670,14 @@ namespace mfem_mgis {
     if (bc.get() == nullptr) {
       return ctx.registerErrorMessage("invalid boundary condition");
     }
+    // a boundary condition bound to a problem shall not be added to another
+    // problem
+    if (const auto* m = bc->getLoadingEvolutionManager();
+        (m != nullptr) && (m != &this->getLoadingEvolutionManager())) {
+      return ctx.registerErrorMessage(
+          "the boundary condition references another nonlinear evolution "
+          "problem");
+    }
     // the degrees of freedom must not be involved in a multi-point constraint.
     // They may be handled by another essential boundary condition, e.g. at the
     // corner of two adjacent boundaries
@@ -669,6 +693,14 @@ namespace mfem_mgis {
       Context& ctx, std::unique_ptr<AbstractBoundaryCondition> f) noexcept {
     if (f.get() == nullptr) {
       return ctx.registerErrorMessage("invalid boundary condition");
+    }
+    // a boundary condition bound to a problem shall not be added to another
+    // problem
+    if (const auto* m = f->getLoadingEvolutionManager();
+        (m != nullptr) && (m != &this->getLoadingEvolutionManager())) {
+      return ctx.registerErrorMessage(
+          "the boundary condition references another nonlinear evolution "
+          "problem");
     }
     if (!f->addNonlinearFormIntegrator(ctx, *this, this->u1)) {
       return false;

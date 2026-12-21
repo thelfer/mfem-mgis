@@ -1,5 +1,6 @@
 /*!
- * \file\1include/MFEMMGIS/BoundaryConditions/ImposedDirichletBoundaryConditionAtClosestNode.hxx
+ * \file
+ * include/MFEMMGIS/BoundaryConditions/ImposedDirichletBoundaryConditionAtClosestNode.hxx
  * \brief  This file declares the
  * `ImposedDirichletBoundaryConditionAtClosestNode` class
  * \author Thomas Helfer

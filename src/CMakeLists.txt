@@ -42,6 +42,7 @@ list(APPEND MFEMMGIS_SOURCES
   AbstractLoadingEvolution.cxx
   FunctionLoadingEvolution.cxx
   LoadingEvolutionFactory.cxx
+  LoadingEvolutionHandle.cxx
   LoadingEvolutionManager.cxx
   UniformHeatSourceBoundaryCondition.cxx
   UniformImposedPressureBoundaryCondition.cxx

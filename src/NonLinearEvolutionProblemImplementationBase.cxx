@@ -477,6 +477,40 @@ namespace mfem_mgis {
     return this->constraints;
   }  // end of getConstraints
 
+  bool NonLinearEvolutionProblemImplementationBase::addLoadingEvolution(
+      Context& ctx, std::string_view n, const Parameters& p) noexcept {
+    return LoadingEvolutionManager::add(ctx, n, p);
+  }  // end of addLoadingEvolution
+
+  bool NonLinearEvolutionProblemImplementationBase::addLoadingEvolution(
+      Context& ctx,
+      std::string_view n,
+      std::shared_ptr<AbstractLoadingEvolution> loading) noexcept {
+    return LoadingEvolutionManager::add(ctx, n, std::move(loading));
+  }  // end of addLoadingEvolution
+
+  bool NonLinearEvolutionProblemImplementationBase::containsLoadingEvolution(
+      std::string_view n) const noexcept {
+    return LoadingEvolutionManager::contains(n);
+  }  // end of containsLoadingEvolution
+
+  std::shared_ptr<AbstractLoadingEvolution>
+  NonLinearEvolutionProblemImplementationBase::getLoadingEvolution(
+      Context& ctx, std::string_view n) const noexcept {
+    return LoadingEvolutionManager::get(ctx, n);
+  }  // end of getLoadingEvolution
+
+  LoadingEvolutionManager& NonLinearEvolutionProblemImplementationBase::
+      getLoadingEvolutionManager() noexcept {
+    return *this;
+  }  // end of getLoadingEvolutionManager
+
+  const LoadingEvolutionManager&
+  NonLinearEvolutionProblemImplementationBase::getLoadingEvolutionManager()
+      const noexcept {
+    return *this;
+  }  // end of getLoadingEvolutionManager
+
   const std::vector<std::unique_ptr<AbstractBoundaryCondition>>&
   NonLinearEvolutionProblemImplementationBase::getBoundaryConditions()
       const noexcept {

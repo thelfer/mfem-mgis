@@ -1,5 +1,6 @@
 /*!
- * \file\1include/MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx
+ * \file
+ * include/MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx
  * \brief  This file declares the `UniformDirichletBoundaryCondition` class
  * \author Thomas Helfer
  * \date   18/03/2021
@@ -12,6 +13,7 @@
 #include <memory>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/BoundaryConditions/DirichletBoundaryConditionBase.hxx"
+#include "MFEMMGIS/Loading/LoadingEvolutionHandle.hxx"
 
 namespace mfem_mgis {
 
@@ -31,7 +33,8 @@ namespace mfem_mgis {
      * \param[in] p: non linear evolution problem
      * \param[in] params: parameters defining the boundary condition:
      * `Boundary` or `Boundaries`, `Component` and, optionally,
-     * `LoadingEvolution`, a function returning the imposed values. The
+     * `LoadingEvolution`, which is either a string naming a loading evolution
+     * registered in `p` or a function returning the imposed values. The
      * default value is zero
      */
     UniformDirichletBoundaryCondition(AbstractNonLinearEvolutionProblem& p,
@@ -134,13 +137,21 @@ namespace mfem_mgis {
                                     const real ti,
                                     const real te,
                                     const real f) const override;
+    /*!
+     * \brief return the loading evolution manager the boundary condition is
+     * bound to
+     * \return the manager, null if the boundary condition has been built
+     * without a problem
+     */
+    [[nodiscard]] const LoadingEvolutionManager* getLoadingEvolutionManager()
+        const noexcept override;
     //! \brief destructor
     ~UniformDirichletBoundaryCondition() override;
 
    protected:
-    //! \brief loading evolution describing the evolution of the imposed
-    //! values
-    std::shared_ptr<AbstractLoadingEvolution> loading_evolution;
+    //! \brief handle to the loading evolution describing the evolution of the
+    //! imposed values
+    LoadingEvolutionHandle loading_evolution;
   };  // end of struct UniformDirichletBoundaryCondition
 
 }  // end of namespace mfem_mgis

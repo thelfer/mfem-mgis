@@ -311,6 +311,39 @@ namespace mfem_mgis {
     return this->pimpl->getConstraintMultipliers(ctx, lambda);
   }  // end of NonLinearEvolutionProblem::getConstraintMultipliers
 
+  bool NonLinearEvolutionProblem::addLoadingEvolution(
+      Context& ctx, std::string_view n, const Parameters& p) noexcept {
+    return this->pimpl->addLoadingEvolution(ctx, n, p);
+  }  // end of NonLinearEvolutionProblem::addLoadingEvolution
+
+  bool NonLinearEvolutionProblem::addLoadingEvolution(
+      Context& ctx,
+      std::string_view n,
+      std::shared_ptr<AbstractLoadingEvolution> loading) noexcept {
+    return this->pimpl->addLoadingEvolution(ctx, n, std::move(loading));
+  }  // end of NonLinearEvolutionProblem::addLoadingEvolution
+
+  bool NonLinearEvolutionProblem::containsLoadingEvolution(
+      std::string_view n) const noexcept {
+    return this->pimpl->containsLoadingEvolution(n);
+  }  // end of NonLinearEvolutionProblem::containsLoadingEvolution
+
+  std::shared_ptr<AbstractLoadingEvolution>
+  NonLinearEvolutionProblem::getLoadingEvolution(
+      Context& ctx, std::string_view n) const noexcept {
+    return this->pimpl->getLoadingEvolution(ctx, n);
+  }  // end of NonLinearEvolutionProblem::getLoadingEvolution
+
+  LoadingEvolutionManager&
+  NonLinearEvolutionProblem::getLoadingEvolutionManager() noexcept {
+    return this->pimpl->getLoadingEvolutionManager();
+  }  // end of NonLinearEvolutionProblem::getLoadingEvolutionManager
+
+  const LoadingEvolutionManager&
+  NonLinearEvolutionProblem::getLoadingEvolutionManager() const noexcept {
+    return this->pimpl->getLoadingEvolutionManager();
+  }  // end of NonLinearEvolutionProblem::getLoadingEvolutionManager
+
   bool NonLinearEvolutionProblem::addUniformDirichletBoundaryCondition(
       Context& ctx, const Parameters& params) noexcept {
     auto ptr =

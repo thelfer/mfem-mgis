@@ -28,6 +28,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `getConstraintMultipliers` methods are implemented by
   `NonLinearEvolutionProblemImplementationBase` and forwarded by
   `NonLinearEvolutionProblem`
+- the loading evolutions registered in a nonlinear evolution problem are
+  accessible through the `addLoadingEvolution`,
+  `containsLoadingEvolution`, `getLoadingEvolution` and
+  `getLoadingEvolutionManager` methods of `AbstractNonLinearEvolutionProblem`.
+  The `LoadingEvolution` parameter of the uniform boundary conditions may
+  be a string naming a loading evolution registered in the problem; the
+  loading evolution is then retrieved lazily, the first time it is
+  required, so that it can be declared after the boundary condition. A
+  boundary condition built for a problem cannot be added to another
+  problem (see Issue 566)
 - the `FractureSurface` multi-point constraint, the unilateral
   counterpart of the `ImposedNormalDisplacement` constraint: the normal
   displacement on the selected boundaries must not exceed an admissible

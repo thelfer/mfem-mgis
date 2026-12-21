@@ -1,5 +1,6 @@
 /*!
- * \file\1include/MFEMMGIS/BoundaryConditions/UniformImposedPressureBoundaryCondition.hxx
+ * \file
+ * include/MFEMMGIS/BoundaryConditions/UniformImposedPressureBoundaryCondition.hxx
  * \brief  This file declares the `UniformImposedPressureBoundaryCondition`
  * class
  * \author Thomas Helfer
@@ -15,11 +16,11 @@
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx"
+#include "MFEMMGIS/Loading/LoadingEvolutionHandle.hxx"
 
 namespace mfem_mgis {
 
   // forward declarations
-  struct AbstractLoadingEvolution;
   struct Parameters;
   struct FiniteElementDiscretization;
   struct AbstractNonLinearEvolutionProblem;
@@ -34,8 +35,11 @@ namespace mfem_mgis {
      * \brief constructor
      * \param[in] p: non linear evolution problem
      * \param[in] params: parameters defining the boundary condition:
-     * `Boundary` or `Boundaries` and `LoadingEvolution`, a function returning
-     * the imposed pressure (required)
+     * `Boundary` or `Boundaries` and `LoadingEvolution`, which is either a
+     * string naming a loading evolution registered in `p` or a function
+     * returning the imposed pressure (required)
+     * \warning an exception is thrown if `LoadingEvolution` is missing or
+     * invalid
      */
     UniformImposedPressureBoundaryCondition(
         AbstractNonLinearEvolutionProblem& p, const Parameters& params);
@@ -165,6 +169,14 @@ namespace mfem_mgis {
     [[nodiscard]] bool setup(Context& ctx,
                              const real t,
                              const real dt) noexcept override;
+    /*!
+     * \brief return the loading evolution manager the boundary condition is
+     * bound to
+     * \return the manager, null if the boundary condition has been built
+     * without a problem
+     */
+    [[nodiscard]] const LoadingEvolutionManager* getLoadingEvolutionManager()
+        const noexcept override;
     //! \brief copy constructor (disabled)
     UniformImposedPressureBoundaryCondition(
         const UniformImposedPressureBoundaryCondition&) = delete;
@@ -193,9 +205,9 @@ namespace mfem_mgis {
     std::vector<size_type> bids;
     //! \brief markers of the boundaries
     mfem::Array<mfem_mgis::size_type> boundaries_markers;
-    //! \brief loading evolution describing the evolution of the imposed
-    //! pressure
-    std::shared_ptr<AbstractLoadingEvolution> loading_evolution;
+    //! \brief handle to the loading evolution describing the evolution of the
+    //! imposed pressure
+    LoadingEvolutionHandle loading_evolution;
     //! \brief underlying integrator
     UniformImposedPressureNonlinearFormIntegrator* const nfi = nullptr;
     //! \brief if the integrator must be freed by the destructor
