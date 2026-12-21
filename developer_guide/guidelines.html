@@ -71,6 +71,7 @@
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="parameter.html">Parameter Handling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="reviewing.html">Reviewing</a></li>
 <li class="toctree-l2"><a class="reference internal" href="main_classes/main_classes.html">Main classes</a></li>
 </ul>
 </li>
@@ -199,6 +200,17 @@ warning. Use <code class="docutils literal notranslate"><span class="pre">tfel::
 <li><p><code class="docutils literal notranslate"><span class="pre">InvalidResult</span></code>: A special type representing an invalid result.</p></li>
 </ul>
 </li>
+<li><p><strong>Do not create a local ``Context``</strong> inside a function. The context must be
+supplied by the caller. A non-throwing function takes it as its first
+argument. A constructor obtains it through <code class="docutils literal notranslate"><span class="pre">make_unique</span></code> or <code class="docutils literal notranslate"><span class="pre">construct</span></code>,
+which forward it automatically when the constructor takes <code class="docutils literal notranslate"><span class="pre">Context&amp;</span></code> as its
+first parameter:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="c1">// EllipseRigidBody2D has a Context&amp; first constructor, so make_unique</span>
+<span class="c1">// forwards the context to it</span>
+<span class="k">auto</span><span class="w"> </span><span class="n">body</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">make_unique</span><span class="o">&lt;</span><span class="n">EllipseRigidBody2D</span><span class="o">&gt;</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">params</span><span class="p">);</span>
+</pre></div>
+</div>
+</li>
 <li><p>When calling an <code class="docutils literal notranslate"><span class="pre">MGIS</span></code> function, always use the non-throwing overload,
 i.e. the one that takes a <code class="docutils literal notranslate"><span class="pre">Context</span></code>, whenever it is available:</p>
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="c1">// preferred</span>
@@ -213,7 +225,8 @@ i.e. the one that takes a <code class="docutils literal notranslate"><span class
 <section id="throwing-mode">
 <h3>Throwing Mode<a class="headerlink" href="#throwing-mode" title="Link to this heading"></a></h3>
 <ul>
-<li><p>Reserved for <strong>constructors</strong> or functions marked with <code class="docutils literal notranslate"><span class="pre">attributes::Throwing</span></code>.</p></li>
+<li><p>Reserved for <strong>constructors</strong> or functions marked with <code class="docutils literal notranslate"><span class="pre">attributes::Throwing</span></code>
+(or its synonym <code class="docutils literal notranslate"><span class="pre">attributes::MayThrow</span></code>).</p></li>
 <li><p>Use the <code class="docutils literal notranslate"><span class="pre">raise</span></code> function to throw exceptions:</p>
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">MyClass</span><span class="o">::</span><span class="n">MyClass</span><span class="p">(...)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">member</span><span class="p">(</span><span class="n">throwing</span><span class="p">,</span><span class="w"> </span><span class="p">...)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">error_condition</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
@@ -225,6 +238,13 @@ i.e. the one that takes a <code class="docutils literal notranslate"><span class
 </li>
 <li><p>Use the <code class="docutils literal notranslate"><span class="pre">throwing</span></code> attribute to call functions that may throw:</p>
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="n">value</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">get</span><span class="o">&lt;</span><span class="kt">int</span><span class="o">&gt;</span><span class="p">(</span><span class="n">throwing</span><span class="p">,</span><span class="w"> </span><span class="n">params</span><span class="p">,</span><span class="w"> </span><span class="s">"ParameterName"</span><span class="p">);</span>
+</pre></div>
+</div>
+</li>
+<li><p>When a throwing helper also needs an execution context, the context is passed
+<strong>after</strong> the attribute:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">RigidBodyHandle</span><span class="w"> </span><span class="nf">getRigidBodyHandle</span><span class="p">(</span><span class="n">attributes</span><span class="o">::</span><span class="n">Throwing</span><span class="w"> </span><span class="n">may_throw</span><span class="p">,</span>
+<span class="w">                                   </span><span class="n">Context</span><span class="o">&amp;</span><span class="w"> </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="p">...);</span>
 </pre></div>
 </div>
 </li>

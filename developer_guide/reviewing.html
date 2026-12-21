@@ -1,0 +1,177 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reviewing &mdash; The MFEM MGIS project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/custom.css" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Main classes" href="main_classes/main_classes.html" />
+    <link rel="prev" title="Parameter Handling" href="parameter.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            The MFEM MGIS project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../installation_guide/installation_guide.html">Installation guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/user_guide.html">User guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../commented_examples/index.html">Commented Examples</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="developer_guide.html">Developer guide</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="benchmark.html">Benchmarks</a></li>
+<li class="toctree-l2"><a class="reference internal" href="continuous_integration.html">Continuous integration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="contributing_guide.html">Contributing guide</a></li>
+<li class="toctree-l2"><a class="reference internal" href="contributors.html">Contributors</a></li>
+<li class="toctree-l2"><a class="reference internal" href="guidelines.html">Guidelines</a></li>
+<li class="toctree-l2"><a class="reference internal" href="parameter.html">Parameter Handling</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">Reviewing</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#error-handling">Error handling</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#automated-audit">Automated audit</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#other-checks">Other checks</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="main_classes/main_classes.html">Main classes</a></li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">The MFEM MGIS project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="developer_guide.html">Developer guide</a></li>
+      <li class="breadcrumb-item active">Reviewing</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/developer_guide/reviewing.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="reviewing">
+<span id="mfem-mgis-developer-guide-reviewing"></span><h1>Reviewing<a class="headerlink" href="#reviewing" title="Link to this heading"></a></h1>
+<p>Changes are reviewed before being merged into the project. A review checks that the code is correct, readable and consistent with the <a class="reference internal" href="guidelines.html#mfem-mgis-developer-guide-guidelines"><span class="std std-ref">coding guidelines</span></a>, and that new features are accompanied by tests and documentation. This page lists the points to check, with a focus on the error handling conventions.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The error handling rules recalled below are fully described in the <a class="reference internal" href="guidelines.html#mfem-mgis-developer-guide-guidelines"><span class="std std-ref">coding guidelines</span></a>. They must be applied without exception.</p>
+</div>
+<section id="error-handling">
+<h2>Error handling<a class="headerlink" href="#error-handling" title="Link to this heading"></a></h2>
+<p>The project uses a <strong>dual error handling model</strong>. A function either reports errors through an execution context (<code class="docutils literal notranslate"><span class="pre">Context</span></code>) and never throws, or it belongs to the throwing mode, which is reserved for constructors and functions explicitly marked as throwing. Reviewers must check that every function introduced or modified by the change follows the rule matching its mode.</p>
+<p><strong>Non-throwing functions</strong>, i.e. functions taking a <code class="docutils literal notranslate"><span class="pre">Context&amp;</span></code>, must:</p>
+<ul class="simple">
+<li><p>never throw an exception;</p></li>
+<li><p>report errors through the context with <code class="docutils literal notranslate"><span class="pre">ctx.registerErrorMessage</span></code>;</p></li>
+<li><p>return <code class="docutils literal notranslate"><span class="pre">bool</span></code>, <code class="docutils literal notranslate"><span class="pre">std::optional&lt;T&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">OptionalReference&lt;T&gt;</span></code> or <code class="docutils literal notranslate"><span class="pre">InvalidResult</span></code>;</p></li>
+<li><p><strong>not create a local ``Context``</strong>: the context is supplied by the caller, and a function must not build its own;</p></li>
+<li><p>call the non-throwing overload of the <code class="docutils literal notranslate"><span class="pre">MGIS</span></code> functions, i.e. the one taking a <code class="docutils literal notranslate"><span class="pre">Context</span></code>, whenever it exists.</p></li>
+</ul>
+<p>Throwing is reserved for constructors and for functions marked with <code class="docutils literal notranslate"><span class="pre">attributes::Throwing</span></code> or its synonym <code class="docutils literal notranslate"><span class="pre">attributes::MayThrow</span></code>. A throwing function must:</p>
+<ul class="simple">
+<li><p>be a constructor or be marked with <code class="docutils literal notranslate"><span class="pre">attributes::Throwing</span></code> / <code class="docutils literal notranslate"><span class="pre">attributes::MayThrow</span></code>;</p></li>
+<li><p>use <code class="docutils literal notranslate"><span class="pre">raise</span></code> to report errors;</p></li>
+<li><p>take the execution context <strong>after</strong> the attribute when it needs one, as in <code class="docutils literal notranslate"><span class="pre">foo(attributes::Throwing,</span> <span class="pre">Context&amp;</span> <span class="pre">ctx,</span> <span class="pre">...)</span></code>.</p></li>
+</ul>
+<p>When a constructor needs an execution context, it must take <code class="docutils literal notranslate"><span class="pre">Context&amp;</span></code> as its first parameter, so that <code class="docutils literal notranslate"><span class="pre">make_unique</span></code> and <code class="docutils literal notranslate"><span class="pre">construct</span></code> forward the context automatically instead of a local one being built:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="c1">// EllipseRigidBody2D takes Context&amp; first, so make_unique forwards it</span>
+<span class="k">auto</span><span class="w"> </span><span class="n">body</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">make_unique</span><span class="o">&lt;</span><span class="n">EllipseRigidBody2D</span><span class="o">&gt;</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">params</span><span class="p">);</span>
+</pre></div>
+</div>
+<p>When a throwing function calls a context-based function, the result is converted to an exception with a throwing failure handler:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">auto</span><span class="w"> </span><span class="n">or_raise</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ctx</span><span class="p">.</span><span class="n">getThrowingFailureHandler</span><span class="p">();</span>
+<span class="n">someFunction</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="p">...)</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">or_raise</span><span class="p">;</span>
+</pre></div>
+</div>
+</section>
+<section id="automated-audit">
+<h2>Automated audit<a class="headerlink" href="#automated-audit" title="Link to this heading"></a></h2>
+<p>Exception usage is audited by <code class="docutils literal notranslate"><span class="pre">tools/audit_exceptions.py</span></code>, which reports every <code class="docutils literal notranslate"><span class="pre">raise</span></code>, throwing failure handler and <code class="docutils literal notranslate"><span class="pre">throw</span></code> statement found outside a constructor and outside a function marked with <code class="docutils literal notranslate"><span class="pre">attributes::Throwing</span></code> / <code class="docutils literal notranslate"><span class="pre">attributes::MayThrow</span></code>. It is run as:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python3<span class="w"> </span>tools/audit_exceptions.py
+</pre></div>
+</div>
+<p>The script inspects <code class="docutils literal notranslate"><span class="pre">src/</span></code> and <code class="docutils literal notranslate"><span class="pre">include/</span></code> and prints a summary followed by the list of the reported sites. A change must not add new sites; the file <code class="docutils literal notranslate"><span class="pre">tools/exceptions-audit.txt</span></code> records the current state of the library and must be updated when the number of sites changes.</p>
+</section>
+<section id="other-checks">
+<h2>Other checks<a class="headerlink" href="#other-checks" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Non-regression tests must pass with <code class="docutils literal notranslate"><span class="pre">cd</span> <span class="pre">build</span> <span class="pre">&amp;&amp;</span> <span class="pre">make</span> <span class="pre">check</span></code>; new features require tests and documentation.</p></li>
+<li><p>The code must follow the <a class="reference internal" href="guidelines.html#mfem-mgis-developer-guide-guidelines"><span class="std std-ref">coding guidelines</span></a> and be formatted with <code class="docutils literal notranslate"><span class="pre">clang-format</span></code>.</p></li>
+<li><p>Every pull request is built and tested by the continuous integration, see <a class="reference internal" href="continuous_integration.html#mfem-mgis-developer-guide-continuous-integration"><span class="std std-ref">continuous integration</span></a>.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="parameter.html" class="btn btn-neutral float-left" title="Parameter Handling" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="main_classes/main_classes.html" class="btn btn-neutral float-right" title="Main classes" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021-2026, Thomas Helfer, Guillaume Latu, Raphaël Prat, Maxence Wangermez.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
