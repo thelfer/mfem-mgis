@@ -265,33 +265,16 @@ of MFEM, such as ``mfem::MakeCartesian1D``, ``mfem::MakeCartesian2D`` and
   3D).
 
 The material and the boundaries are named so that they can be referred to by
-their name, for instance to impose a boundary condition. In 2D, the material
-is named ``square`` and the four sides of the square are named ``left``,
-``right``, ``bottom`` and ``top``. In 3D, the material is named ``cube`` and
-the six faces of the cube are named ``left``, ``right``, ``bottom``, ``top``,
-``front`` and ``rear``:
-
-.. code-block:: text
-
-   2D                                       3D
-
-                top                                top
-         +--------------+                  +--------------+
-         |              |                 /              /|
-         |              |                /              / |
-  left   |    square    |     right     +--------------+  |
-         |              |                |              |  |
-         |              |                |     cube     |  |  right
-         |              |                |              |  /
-         +--------------+                +--------------+
-              bottom                            front
-
-In 3D, ``bottom``, ``rear`` and ``left`` are the three hidden faces, opposite
-to ``top``, ``front`` and ``right`` respectively. The default names can be
-modified with the ``Material`` and ``Boundaries`` parameters: the ``Material``
-parameter sets the name of the material filling the mesh, whereas the
-``Boundaries`` parameter maps the default names of the boundaries to their new
-names, for instance ``{"Boundaries", dict{{"left", "Oxz0"}}}`` renames the
+their name, for instance to impose a boundary condition. The default names
+only depend on the space dimension: the material is named ``line`` in 1D,
+``square`` in 2D and ``cube`` in 3D, and the boundaries are named ``left``,
+``right``, ``bottom``, ``top`` and, in 3D, ``front`` and ``rear``. The
+boundaries and their default names are sketched in the :ref:`MeshDiscretization
+<mfem_mgis_mesh_discretization>` page of the user guide. These default names
+can be modified with the ``Material`` and ``Boundaries`` parameters: the
+``Material`` parameter sets the name of the material filling the mesh, whereas
+the ``Boundaries`` parameter maps the default names of the boundaries to their
+new names, for instance ``{"Boundaries", dict{{"left", "Oxz0"}}}`` renames the
 ``left`` boundary to ``Oxz0``. The names shall be valid and unique.
 
 The generated mesh is then handled as any other mesh: it is refined with
