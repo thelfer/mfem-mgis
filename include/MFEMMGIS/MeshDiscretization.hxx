@@ -210,6 +210,12 @@ namespace mfem_mgis {
      *    - `NumberOfElements` (array): number of elements along each axis.
      *      This array shall have `SpaceDimension` values, each one being a
      *      strictly positive integer.
+     *    - `Material` (string): name of the material filling the mesh. The
+     *      default name is `line` in 1D, `square` in 2D and `cube` in 3D.
+     *    - `Boundaries` (map): mapping between the default names of the
+     *      boundaries and their new names. The default names are `left`,
+     *      `right`, `bottom`, `top`, `front` and `rear` (the latter two being
+     *      only available in 3D). The names shall be valid and unique.
      * - `MeshReadMode` (string): how to read the mesh. Supported values are
      *   "FromScratch" and "Restart". The default value is "FromScratch".
      *   This parameter requires `MeshFileName` to be defined.

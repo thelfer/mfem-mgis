@@ -9,7 +9,9 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <cstdlib>
 #include <iostream>
@@ -52,6 +54,7 @@ struct MeshDiscretizationTest final : public tfel::tests::TestCase {
       this->test2<true>();
       this->test3<true>();
       this->test4<true>();
+      this->test5<true>();
     }
 #endif /* MFEM_USE_MPI */
     if (parameters.parallel == 0) {
@@ -59,6 +62,7 @@ struct MeshDiscretizationTest final : public tfel::tests::TestCase {
       this->test2<false>();
       this->test3<false>();
       this->test4<false>();
+      this->test5<false>();
     }
     return this->result;
   }
@@ -439,6 +443,124 @@ struct MeshDiscretizationTest final : public tfel::tests::TestCase {
           "positive");
     }
   }  // end of test4
+  //! \brief tests of the naming of the material and the boundaries of a
+  //! Cartesian mesh
+  template <bool parallel>
+  void test5() {
+    using namespace mfem_mgis;
+    auto collectNames = [](const std::map<size_type, std::string>& names) {
+      auto r = std::set<std::string>{};
+      for (const auto& [id, n] : names) {
+        static_cast<void>(id);
+        r.insert(n);
+      }
+      return r;
+    };
+    // 1D mesh: the material is named "line" and the boundaries are named
+    // "left" and "right"
+    auto omesh1 = construct<MeshDiscretization>(
+        ctx, Parameters{
+                 {"MeshGenerator",
+                  dict{{"CartesianMesh", dict{{"SpaceDimension", 1},
+                                              {"Lengths", list{1.0}},
+                                              {"CenterPosition", list{0.0}},
+                                              {"NumberOfElements", list{4}}}}}},
+                 {"Parallel", bool(parallel)}});
+    TFEL_TESTS_ASSERT(isValid(omesh1));
+    TFEL_TESTS_CHECK(
+        collectNames(omesh1->getMaterialsNames()).contains("line"));
+    const auto boundaries1 = collectNames(omesh1->getBoundariesNames());
+    TFEL_TESTS_CHECK(boundaries1.contains("left"));
+    TFEL_TESTS_CHECK(boundaries1.contains("right"));
+    // 2D mesh: the material is named "square" and the boundaries are named
+    // "left", "right", "bottom" and "top"
+    auto omesh2 = construct<MeshDiscretization>(
+        ctx,
+        Parameters{
+            {"MeshGenerator",
+             dict{{"CartesianMesh", dict{{"SpaceDimension", 2},
+                                         {"Lengths", list{1.0, 2.0}},
+                                         {"CenterPosition", list{0.0, 0.0}},
+                                         {"NumberOfElements", list{2, 2}}}}}},
+            {"Parallel", bool(parallel)}});
+    TFEL_TESTS_ASSERT(isValid(omesh2));
+    TFEL_TESTS_CHECK(
+        collectNames(omesh2->getMaterialsNames()).contains("square"));
+    const auto boundaries2 = collectNames(omesh2->getBoundariesNames());
+    TFEL_TESTS_CHECK(boundaries2.contains("left"));
+    TFEL_TESTS_CHECK(boundaries2.contains("right"));
+    TFEL_TESTS_CHECK(boundaries2.contains("bottom"));
+    TFEL_TESTS_CHECK(boundaries2.contains("top"));
+    // 3D mesh: the material is named "cube" and the boundaries are named
+    // "left", "right", "bottom", "top", "front" and "rear"
+    auto omesh3 = construct<MeshDiscretization>(
+        ctx, Parameters{{"MeshGenerator",
+                         dict{{"CartesianMesh",
+                               dict{{"SpaceDimension", 3},
+                                    {"Lengths", list{1.0, 2.0, 3.0}},
+                                    {"CenterPosition", list{0.0, 0.0, 0.0}},
+                                    {"NumberOfElements", list{1, 2, 2}}}}}},
+                        {"Parallel", bool(parallel)}});
+    TFEL_TESTS_ASSERT(isValid(omesh3));
+    TFEL_TESTS_CHECK(
+        collectNames(omesh3->getMaterialsNames()).contains("cube"));
+    const auto boundaries3 = collectNames(omesh3->getBoundariesNames());
+    TFEL_TESTS_CHECK(boundaries3.contains("left"));
+    TFEL_TESTS_CHECK(boundaries3.contains("right"));
+    TFEL_TESTS_CHECK(boundaries3.contains("bottom"));
+    TFEL_TESTS_CHECK(boundaries3.contains("top"));
+    TFEL_TESTS_CHECK(boundaries3.contains("front"));
+    TFEL_TESTS_CHECK(boundaries3.contains("rear"));
+    // the Material and Boundaries parameters modify the default names
+    auto omesh4 = construct<MeshDiscretization>(
+        ctx, Parameters{{"MeshGenerator",
+                         dict{{"CartesianMesh",
+                               dict{{"SpaceDimension", 2},
+                                    {"Lengths", list{1.0, 2.0}},
+                                    {"CenterPosition", list{0.0, 0.0}},
+                                    {"NumberOfElements", list{2, 2}},
+                                    {"Material", "domain"},
+                                    {"Boundaries", dict{{"left", "Oxz0"},
+                                                        {"top", "Oxz1"}}}}}}},
+                        {"Parallel", bool(parallel)}});
+    TFEL_TESTS_ASSERT(isValid(omesh4));
+    const auto materials4 = collectNames(omesh4->getMaterialsNames());
+    TFEL_TESTS_CHECK(materials4.contains("domain"));
+    TFEL_TESTS_CHECK(!materials4.contains("square"));
+    const auto boundaries4 = collectNames(omesh4->getBoundariesNames());
+    TFEL_TESTS_CHECK(boundaries4.contains("Oxz0"));  // the left boundary
+    TFEL_TESTS_CHECK(boundaries4.contains("Oxz1"));  // the top boundary
+    TFEL_TESTS_CHECK(!boundaries4.contains("left"));
+    TFEL_TESTS_CHECK(!boundaries4.contains("top"));
+    TFEL_TESTS_CHECK(boundaries4.contains("right"));
+    TFEL_TESTS_CHECK(boundaries4.contains("bottom"));
+    if constexpr (!parallel) {
+      // the names shall be unique
+      auto bad_material = dict{{"SpaceDimension", 2},
+                               {"Lengths", list{1.0, 2.0}},
+                               {"CenterPosition", list{0.0, 0.0}},
+                               {"NumberOfElements", list{2, 2}},
+                               {"Material", "left"}};
+      auto oinvalid1 = construct<MeshDiscretization>(
+          ctx,
+          Parameters{{"MeshGenerator", dict{{"CartesianMesh", bad_material}}}});
+      TFEL_TESTS_CHECK(isInvalid(oinvalid1));
+      TFEL_TESTS_CHECK_EQUAL(ctx.getRawErrorMessage(),
+                             "the name 'left' is multiply defined");
+      // the Boundaries parameter shall not refer to an unknown boundary
+      auto bad_boundaries = dict{{"SpaceDimension", 2},
+                                 {"Lengths", list{1.0, 2.0}},
+                                 {"CenterPosition", list{0.0, 0.0}},
+                                 {"NumberOfElements", list{2, 2}},
+                                 {"Boundaries", dict{{"front", "Oxz0"}}}};
+      auto oinvalid2 = construct<MeshDiscretization>(
+          ctx, Parameters{
+                   {"MeshGenerator", dict{{"CartesianMesh", bad_boundaries}}}});
+      TFEL_TESTS_CHECK(isInvalid(oinvalid2));
+      TFEL_TESTS_CHECK_EQUAL(ctx.getRawErrorMessage(),
+                             "there is no boundary named 'front'");
+    }
+  }  // end of test5
 };
 
 TFEL_TESTS_GENERATE_PROXY(MeshDiscretizationTest, "MeshDiscretizationTest");
