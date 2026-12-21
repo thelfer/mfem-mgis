@@ -108,33 +108,52 @@ namespace mfem_mgis {
     return this->loading_evolution.getLoadingEvolutionManager();
   }  // end of getLoadingEvolutionManager
 
-  void UniformDirichletBoundaryCondition::updateImposedValues(
-      mfem::Vector& u, const real t) const {
-    // The loading evolution may not be able to provide a value. The errors
+  [[nodiscard]] bool UniformDirichletBoundaryCondition::updateImposedValues(
+      Context& ctx, mfem::Vector& u, const real t) const noexcept {
+    // The loading evolution may not be able to provide a value: the errors
     // are reported through the context by the handle and by the loading
-    // evolution itself and are converted into exceptions, as the previous
-    // implementations letting the exceptions thrown by the user-provided
-    // function propagate
-    auto ctx = Context{};
-    auto or_raise = ctx.getThrowingFailureHandler();
-    const auto evolution = this->loading_evolution.get(ctx) | or_raise;
-    const auto uv = evolution->getValue(ctx, t) | or_raise;
-    for (const auto& dof : this->dofs) {
-      u[dof] = uv;
+    // evolution itself
+    const auto evolution = this->loading_evolution.get(ctx);
+    if (isInvalid(evolution)) {
+      return false;
     }
+    const auto uv = (*evolution)->getValue(ctx, t);
+    if (isInvalid(uv)) {
+      return false;
+    }
+    for (const auto& dof : this->dofs) {
+      u[dof] = *uv;
+    }
+    return true;
   }  // end of updateImposedValues
 
-  void UniformDirichletBoundaryCondition::setImposedValuesIncrements(
-      mfem::Vector& du, const real ti, const real te, const real f) const {
-    auto ctx = Context{};
-    auto or_raise = ctx.getThrowingFailureHandler();
-    const auto evolution = this->loading_evolution.get(ctx) | or_raise;
-    const auto uv_ti = evolution->getValue(ctx, ti) | or_raise;
-    const auto uv_te = evolution->getValue(ctx, te) | or_raise;
-    const auto duv = f * (uv_te - uv_ti);
+  [[nodiscard]] bool
+  UniformDirichletBoundaryCondition::setImposedValuesIncrements(
+      Context& ctx,
+      mfem::Vector& du,
+      const real ti,
+      const real te,
+      const real f) const noexcept {
+    // The loading evolution may not be able to provide values: the errors
+    // are reported through the context by the handle and by the loading
+    // evolution itself
+    const auto evolution = this->loading_evolution.get(ctx);
+    if (isInvalid(evolution)) {
+      return false;
+    }
+    const auto uv_ti = (*evolution)->getValue(ctx, ti);
+    if (isInvalid(uv_ti)) {
+      return false;
+    }
+    const auto uv_te = (*evolution)->getValue(ctx, te);
+    if (isInvalid(uv_te)) {
+      return false;
+    }
+    const auto duv = f * (*uv_te - *uv_ti);
     for (const auto& dof : this->dofs) {
       du[dof] = duv;
     }
+    return true;
   }  // end of setImposedValuesIncrements
 
   UniformDirichletBoundaryCondition::~UniformDirichletBoundaryCondition() =

@@ -84,6 +84,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   multi-point constraint is also handled by an essential boundary condition,
   except for the unilateral constraints, for which the error is only reported
   if the node comes into contact (see Issue 532)
+- the `updateImposedValues` and `setImposedValuesIncrements` methods of the
+  Dirichlet boundary conditions do not throw exceptions anymore: they take an
+  execution context and return whether the operation succeeded, as for the
+  other methods of the library. The errors raised by the loading evolutions
+  and by the user-provided functions are reported through the context
 
 ## [1.1.0] - 2026-12-XX
 

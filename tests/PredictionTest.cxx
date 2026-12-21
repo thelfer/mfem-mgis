@@ -81,7 +81,10 @@ template <bool parallel>
     //
     for (const auto &bc : p.getDirichletBoundaryConditions()) {
       // we impose the opposite of the displacement increment
-      bc->setImposedValuesIncrements(mdu_values, 0, 1, -1);
+      if (!bc->setImposedValuesIncrements(ctx, mdu_values, 0, 1, -1)) {
+        mfem_mgis::getOutputStream() << ctx.getErrorMessage() << '\n';
+        std::exit(EXIT_FAILURE);
+      }
     }
     mdu.Distribute(mdu_values);
   } else {
@@ -89,7 +92,10 @@ template <bool parallel>
     mdu_values = 0.0;
     for (const auto &bc : p.getDirichletBoundaryConditions()) {
       // we impose the opposite of the displacement increment
-      bc->setImposedValuesIncrements(mdu_values, 0, 1, -1);
+      if (!bc->setImposedValuesIncrements(ctx, mdu_values, 0, 1, -1)) {
+        mfem_mgis::getOutputStream() << ctx.getErrorMessage() << '\n';
+        std::exit(EXIT_FAILURE);
+      }
     }
     mdu.SetFromTrueDofs(mdu_values);
   }

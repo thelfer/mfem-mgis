@@ -557,7 +557,9 @@ namespace mfem_mgis {
       }
       this->initialization_phase = false;
       for (const auto& bc : this->dirichlet_boundary_conditions) {
-        bc->updateImposedValues(this->u1, t + dt);
+        if (!bc->updateImposedValues(ctx, this->u1, t + dt)) {
+          return false;
+        }
       }
       for (const auto& c : this->constraints) {
         if (!c->updateConstraintValue(ctx, t + dt)) {

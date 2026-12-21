@@ -190,13 +190,17 @@ namespace mfem_mgis {
       //
       for (const auto& bc : p.getDirichletBoundaryConditions()) {
         // we impose the opposite of the displacement increment
-        bc->setImposedValuesIncrements(mdu_values, t, t + dt, -1);
+        if (!bc->setImposedValuesIncrements(ctx, mdu_values, t, t + dt, -1)) {
+          return {};
+        }
       }
       mdu->Distribute(mdu_values);
     } else {
       for (const auto& bc : p.getDirichletBoundaryConditions()) {
         // we impose the opposite of the displacement increment
-        bc->setImposedValuesIncrements(mdu_values, t, t + dt, -1);
+        if (!bc->setImposedValuesIncrements(ctx, mdu_values, t, t + dt, -1)) {
+          return {};
+        }
       }
       mdu->SetFromTrueDofs(mdu_values);
     }

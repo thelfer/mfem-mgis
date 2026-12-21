@@ -43,6 +43,7 @@ struct LoadingEvolutionBoundaryConditionsTest final
 
   tfel::tests::TestResult execute() override {
     this->testUniformDirichlet();
+    this->testFailingDirichletLoadingEvolution();
     this->testUniformImposedPressure();
     this->testProblemLoadingEvolutions();
     this->testLazyLoadingEvolution();
@@ -95,13 +96,13 @@ struct LoadingEvolutionBoundaryConditionsTest final
     TFEL_TESTS_CHECK(!dofs.empty());
     auto u = mfem::Vector(fed.getFiniteElementSpace<false>().GetTrueVSize());
     u = 0.0;
-    bc->updateImposedValues(u, 0.5);
+    TFEL_TESTS_CHECK(bc->updateImposedValues(ctx, u, 0.5));
     for (const auto dof : dofs) {
       TFEL_TESTS_CHECK(std::abs(u[dof] - 0.5) < 1e-14);
     }
     auto du = mfem::Vector(u.Size());
     du = 0.0;
-    bc->setImposedValuesIncrements(du, 0.0, 1.0, 1.0);
+    TFEL_TESTS_CHECK(bc->setImposedValuesIncrements(ctx, du, 0.0, 1.0, 1.0));
     for (const auto dof : dofs) {
       TFEL_TESTS_CHECK(std::abs(du[dof] - 1.0) < 1e-14);
     }
@@ -115,11 +116,45 @@ struct LoadingEvolutionBoundaryConditionsTest final
     const auto dofs2 = bc2->getHandledDegreesOfFreedom();
     auto u2 = mfem::Vector(u.Size());
     u2 = 0.0;
-    bc2->updateImposedValues(u2, 1.5);
+    TFEL_TESTS_CHECK(bc2->updateImposedValues(ctx, u2, 1.5));
     for (const auto dof : dofs2) {
       TFEL_TESTS_CHECK(std::abs(u2[dof] - 3.0) < 1e-14);
     }
   }  // end of testUniformDirichlet
+
+  void testFailingDirichletLoadingEvolution() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto fed = this->buildDiscretization(ctx);
+    auto u = mfem::Vector(fed.getFiniteElementSpace<false>().GetTrueVSize());
+    // the loading evolution throws exceptions: they are caught and reported
+    // through the context and no exception propagates
+    auto failing = std::make_shared<FunctionLoadingEvolution>(
+        [](const real) -> real { throw std::runtime_error("test"); });
+    auto bc = construct<UniformDirichletBoundaryCondition>(
+        ctx, fed, 1, 0,
+        std::shared_ptr<AbstractLoadingEvolution>(std::move(failing)));
+    TFEL_TESTS_ASSERT(isValid(bc));
+    auto ctx2 = Context{};
+    TFEL_TESTS_CHECK(!bc->updateImposedValues(ctx2, u, 0.5));
+    TFEL_TESTS_CHECK(ctx2.getRawErrorMessage().find("test") !=
+                     std::string::npos);
+    TFEL_TESTS_CHECK(!bc->setImposedValuesIncrements(ctx2, u, 0.0, 1.0, 1.0));
+    // an unknown loading evolution is reported through the context
+    auto problem = this->buildProblem(ctx);
+    auto bc2 = construct<UniformDirichletBoundaryCondition>(
+        ctx, problem,
+        Parameters{{"Boundary", 1},
+                   {"Component", 0},
+                   {"LoadingEvolution", std::string{"ramp"}}});
+    TFEL_TESTS_ASSERT(isValid(bc2));
+    auto ctx3 = Context{};
+    TFEL_TESTS_CHECK(!bc2->updateImposedValues(ctx3, u, 0.5));
+    TFEL_TESTS_CHECK(ctx3.getRawErrorMessage().find(
+                         "no loading evolution named 'ramp' registered") !=
+                     std::string::npos);
+    TFEL_TESTS_CHECK(!bc2->setImposedValuesIncrements(ctx3, u, 0.0, 1.0, 1.0));
+  }  // end of testFailingDirichletLoadingEvolution
 
   void testUniformImposedPressure() {
     using namespace mfem_mgis;
