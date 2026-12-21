@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Loading/LoadingEvolutionManager.hxx"
 #include "MFEMMGIS/Loading/LoadingEvolutionFactory.hxx"
 
@@ -18,7 +19,12 @@ namespace mfem_mgis {
   bool LoadingEvolutionManager::add(Context& ctx,
                                     std::string_view n,
                                     const Parameters& params) noexcept {
-    auto loading = LoadingEvolutionFactory::get().generate(ctx, n, params);
+    const auto oargs = extractFactoryArgument(ctx, params);
+    if (isInvalid(oargs)) {
+      return false;
+    }
+    auto loading = LoadingEvolutionFactory::get().generate(ctx, oargs->first,
+                                                           oargs->second);
     if (isInvalid(loading)) {
       return false;
     }

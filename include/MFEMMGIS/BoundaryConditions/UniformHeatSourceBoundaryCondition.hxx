@@ -148,6 +148,18 @@ namespace mfem_mgis {
      */
     [[nodiscard]] const LoadingEvolutionManager* getLoadingEvolutionManager()
         const noexcept override;
+    //! \brief copy constructor (disabled)
+    UniformHeatSourceBoundaryCondition(
+        const UniformHeatSourceBoundaryCondition&) = delete;
+    //! \brief move constructor (disabled)
+    UniformHeatSourceBoundaryCondition(UniformHeatSourceBoundaryCondition&&) =
+        delete;
+    //! \brief standard assignment (disabled)
+    UniformHeatSourceBoundaryCondition& operator=(
+        const UniformHeatSourceBoundaryCondition&) = delete;
+    //! \brief move assignment (disabled)
+    UniformHeatSourceBoundaryCondition& operator=(
+        UniformHeatSourceBoundaryCondition&&) = delete;
     //! \brief destructor
     ~UniformHeatSourceBoundaryCondition() override;
 

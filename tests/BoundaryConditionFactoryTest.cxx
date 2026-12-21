@@ -11,10 +11,12 @@
 #undef NDEBUG
 #endif
 
+#include <array>
 #include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include "mfem/mesh/mesh.hpp"
@@ -24,7 +26,9 @@
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/PeriodicNonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/BoundaryConditions/BoundaryConditionFactory.hxx"
+#include "MFEMMGIS/BoundaryConditions/ImposedDirichletBoundaryConditionAtClosestNode.hxx"
 
 struct BoundaryConditionFactoryTest final : public tfel::tests::TestCase {
   BoundaryConditionFactoryTest()
@@ -34,6 +38,8 @@ struct BoundaryConditionFactoryTest final : public tfel::tests::TestCase {
   tfel::tests::TestResult execute() override {
     this->testFactory();
     this->testAddBoundaryCondition();
+    this->testClosestNode();
+    this->testPeriodicProblem();
     return this->result;
   }
 
@@ -93,6 +99,53 @@ struct BoundaryConditionFactoryTest final : public tfel::tests::TestCase {
         Parameters{{"Boundary", 3}, {"Component", 1}}));
     TFEL_TESTS_CHECK(problem->getDirichletBoundaryConditions().size() == 2);
   }  // end of testAddBoundaryCondition
+
+  //! \brief build a finite element discretization based on a 3D Cartesian mesh
+  [[nodiscard]] static std::optional<mfem_mgis::FiniteElementDiscretization>
+  buildDiscretization3D(mfem_mgis::Context& ctx) {
+    using namespace mfem_mgis;
+    auto mesh = mfem::Mesh::MakeCartesian3D(2, 2, 2, mfem::Element::HEXAHEDRON);
+    return construct<FiniteElementDiscretization>(
+        ctx, std::make_shared<Mesh<false>>(std::move(mesh)),
+        Parameters{{"FiniteElementFamily", "H1"},
+                   {"FiniteElementOrder", 1},
+                   {"UnknownsSize", 3}});
+  }  // end of buildDiscretization3D
+
+  void testClosestNode() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto fed = buildDiscretization3D(ctx);
+    TFEL_TESTS_ASSERT(isValid(fed));
+    // this class derives directly from `AbstractDirichletBoundaryCondition`
+    auto bc = construct<ImposedDirichletBoundaryConditionAtClosestNode>(
+        ctx, *fed, std::array<real, 3u>{0, 0, 0}, 0);
+    TFEL_TESTS_ASSERT(isValid(bc));
+    TFEL_TESTS_CHECK(bc->getHandledDegreesOfFreedom().size() == 1);
+    TFEL_TESTS_CHECK(bc->getLoadingEvolutionManager() == nullptr);
+  }  // end of testClosestNode
+
+  void testPeriodicProblem() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto fed = buildDiscretization3D(ctx);
+    TFEL_TESTS_ASSERT(isValid(fed));
+    auto problem = PeriodicNonLinearEvolutionProblem(ctx, *fed);
+    // Dirichlet boundary conditions are not allowed in periodic problems
+    auto ctx2 = Context{};
+    TFEL_TESTS_CHECK(!problem.addBoundaryCondition(
+        ctx2, "UniformDirichlet",
+        Parameters{{"Boundary", 1}, {"Component", 0}}));
+    TFEL_TESTS_CHECK(ctx2.getRawErrorMessage().find("invalid call") !=
+                     std::string::npos);
+    TFEL_TESTS_CHECK(problem.getDirichletBoundaryConditions().empty());
+    // the other boundary conditions are
+    const auto pressure = std::function<real(const real)>(
+        [](const real t) noexcept { return t; });
+    TFEL_TESTS_CHECK(problem.addBoundaryCondition(
+        ctx, "UniformImposedPressure",
+        Parameters{{"Boundary", 2}, {"LoadingEvolution", pressure}}));
+  }  // end of testPeriodicProblem
 };
 
 TFEL_TESTS_GENERATE_PROXY(BoundaryConditionFactoryTest,

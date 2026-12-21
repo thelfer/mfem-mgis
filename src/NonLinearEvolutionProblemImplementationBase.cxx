@@ -556,10 +556,17 @@ namespace mfem_mgis {
         }
       }
       this->initialization_phase = false;
-      for (const auto& bc : this->dirichlet_boundary_conditions) {
-        if (!bc->updateImposedValues(ctx, this->u1, t + dt)) {
-          return false;
-        }
+      // a boundary condition may fail on some processes only, e.g. if its
+      // degrees of freedom are handled by one process
+      const auto imposed_values_success = std::all_of(
+          this->dirichlet_boundary_conditions.begin(),
+          this->dirichlet_boundary_conditions.end(),
+          [this, &ctx, t, dt](const auto& bc) {
+            return bc->updateImposedValues(ctx, this->u1, t + dt);
+          });
+      if (!isTrueOnAllProcesses(this->fe_discretization,
+                                imposed_values_success)) {
+        return false;
       }
       for (const auto& c : this->constraints) {
         if (!c->updateConstraintValue(ctx, t + dt)) {

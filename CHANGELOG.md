@@ -84,6 +84,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   multi-point constraint is also handled by an essential boundary condition,
   except for the unilateral constraints, for which the error is only reported
   if the node comes into contact (see Issue 532)
+- the headers of the boundary conditions have been moved to the
+  `MFEMMGIS/BoundaryConditions` directory. The headers at the previous
+  locations are kept for backward compatibility and include the new ones
 - the `updateImposedValues` and `setImposedValuesIncrements` methods of the
   Dirichlet boundary conditions do not throw exceptions anymore: they take an
   execution context and return whether the operation succeeded, as for the

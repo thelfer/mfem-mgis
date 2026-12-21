@@ -77,26 +77,38 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
     auto manager = LoadingEvolutionManager{};
     auto ctx = Context{};
     // no loading evolution is registered
-    TFEL_TESTS_CHECK(!manager.contains("Data"));
-    // registering a loading evolution from parameters: the name of the
+    TFEL_TESTS_CHECK(!manager.contains("ramp"));
+    // registering a loading evolution from parameters: the type of the
     // loading evolution is the name declared in the `LoadingEvolutionFactory`
-    const auto params =
-        Parameters{{"Values", Parameters{{"0.0", 0.0}, {"1.0", 1.0}}}};
-    TFEL_TESTS_CHECK(manager.add(ctx, "Data", params));
-    TFEL_TESTS_CHECK(manager.contains("Data"));
+    const auto params = Parameters{
+        {"Data",
+         Parameters{{"Values", Parameters{{"0.0", 0.0}, {"1.0", 1.0}}}}}};
+    TFEL_TESTS_CHECK(manager.add(ctx, "ramp", params));
+    TFEL_TESTS_CHECK(manager.contains("ramp"));
+    // registering another loading evolution of the same type
+    TFEL_TESTS_CHECK(manager.add(
+        ctx, "ramp2",
+        Parameters{
+            {"Data",
+             Parameters{{"Values", Parameters{{"0.0", 0.0}, {"1.0", 4.0}}}}}}));
+    const auto oloading2 = manager.get(ctx, "ramp2");
+    TFEL_TESTS_ASSERT(isValid(oloading2));
+    this->checkValue(*oloading2, 0.5, 2.0);
     // registering a loading evolution with the same name fails
     auto ctx2 = Context{};
-    TFEL_TESTS_CHECK(!manager.add(ctx2, "Data", params));
+    TFEL_TESTS_CHECK(!manager.add(ctx2, "ramp", params));
     TFEL_TESTS_CHECK(ctx2.getRawErrorMessage().find(
-                         "a loading evolution named 'Data' has already been "
+                         "a loading evolution named 'ramp' has already been "
                          "registered") != std::string::npos);
     // registering a loading evolution with invalid parameters fails
     auto ctx3 = Context{};
     TFEL_TESTS_CHECK(!manager.add(
-        ctx3, "Formula", Parameters{{"Values", Parameters{{"toto", 1.0}}}}));
-    TFEL_TESTS_CHECK(!manager.contains("Formula"));
+        ctx3, "invalid",
+        Parameters{
+            {"Formula", Parameters{{"Values", Parameters{{"toto", 1.0}}}}}}));
+    TFEL_TESTS_CHECK(!manager.contains("invalid"));
     // getting a registered loading evolution
-    const auto oloading = manager.get(ctx, "Data");
+    const auto oloading = manager.get(ctx, "ramp");
     TFEL_TESTS_ASSERT(isValid(oloading));
     this->checkValue(*oloading, 0.5, 0.5);
     // getting an unregistered loading evolution fails

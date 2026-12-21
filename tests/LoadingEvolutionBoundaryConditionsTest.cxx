@@ -197,12 +197,14 @@ struct LoadingEvolutionBoundaryConditionsTest final
     auto problem = this->buildProblem(ctx);
     // a loading evolution is registered from parameters
     TFEL_TESTS_CHECK(problem.addLoadingEvolution(
-        ctx, "Data",
-        Parameters{{"Values", Parameters{{"0.0", 0.0}, {"1.0", 1.0}}}}));
-    TFEL_TESTS_CHECK(problem.containsLoadingEvolution("Data"));
+        ctx, "pull",
+        Parameters{
+            {"Data",
+             Parameters{{"Values", Parameters{{"0.0", 0.0}, {"1.0", 1.0}}}}}}));
+    TFEL_TESTS_CHECK(problem.containsLoadingEvolution("pull"));
     TFEL_TESTS_CHECK(!problem.containsLoadingEvolution("ramp"));
     // a registered loading evolution can be retrieved
-    const auto evolution = problem.getLoadingEvolution(ctx, "Data");
+    const auto evolution = problem.getLoadingEvolution(ctx, "pull");
     TFEL_TESTS_ASSERT(isValid(evolution));
     const auto value = evolution->getValue(ctx, 0.5);
     TFEL_TESTS_ASSERT(isValid(value));
@@ -228,7 +230,7 @@ struct LoadingEvolutionBoundaryConditionsTest final
     TFEL_TESTS_CHECK(ctx2.getRawErrorMessage().find(
                          "has already been registered") != std::string::npos);
     // the manager can be retrieved
-    TFEL_TESTS_CHECK(problem.getLoadingEvolutionManager().contains("Data"));
+    TFEL_TESTS_CHECK(problem.getLoadingEvolutionManager().contains("pull"));
     const auto& cproblem = problem;
     TFEL_TESTS_CHECK(cproblem.getLoadingEvolutionManager().contains("ramp"));
   }  // end of testProblemLoadingEvolutions

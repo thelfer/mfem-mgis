@@ -9,6 +9,11 @@
 
 namespace mfem_mgis {
 
+  const LoadingEvolutionManager*
+  AbstractBoundaryCondition::getLoadingEvolutionManager() const noexcept {
+    return nullptr;
+  }  // end of getLoadingEvolutionManager
+
   AbstractBoundaryCondition::~AbstractBoundaryCondition() = default;
 
 }  // end of namespace mfem_mgis

@@ -38,7 +38,9 @@ namespace mfem_mgis {
      * `LoadingEvolutionFactory`
      * \param[in, out] ctx: execution context
      * \param[in] n: name of the loading evolution
-     * \param[in] params: parameters passed to the loading evolution
+     * \param[in] params: dictionary with a unique entry, associating the type
+     * of the loading evolution, as declared in the `LoadingEvolutionFactory`,
+     * to its parameters
      * \return true on success
      */
     [[nodiscard]] bool add(Context& ctx,

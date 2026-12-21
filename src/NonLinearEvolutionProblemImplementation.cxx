@@ -6,6 +6,7 @@
  * \date   11/12/2020
  */
 
+#include <algorithm>
 #include "mfem/fem/datacollection.hpp"
 
 #ifdef MFEM_USE_PETSC
@@ -186,22 +187,21 @@ namespace mfem_mgis {
                                                         essential_dofs.size());
     auto mdu_values = mfem::Vector(fespace.GetTrueVSize());
     mdu_values = 0.0;
+    // a boundary condition may fail on some processes only, e.g. if its
+    // degrees of freedom are handled by one process
+    const auto& dirichlet_bcs = p.getDirichletBoundaryConditions();
+    const auto increments_success = std::all_of(
+        dirichlet_bcs.begin(), dirichlet_bcs.end(),
+        [&ctx, &mdu_values, t, dt](const auto& bc) {
+          // we impose the opposite of the displacement increment
+          return bc->setImposedValuesIncrements(ctx, mdu_values, t, t + dt, -1);
+        });
+    if (!isTrueOnAllProcesses(fed, increments_success)) {
+      return {};
+    }
     if constexpr (parallel) {
-      //
-      for (const auto& bc : p.getDirichletBoundaryConditions()) {
-        // we impose the opposite of the displacement increment
-        if (!bc->setImposedValuesIncrements(ctx, mdu_values, t, t + dt, -1)) {
-          return {};
-        }
-      }
       mdu->Distribute(mdu_values);
     } else {
-      for (const auto& bc : p.getDirichletBoundaryConditions()) {
-        // we impose the opposite of the displacement increment
-        if (!bc->setImposedValuesIncrements(ctx, mdu_values, t, t + dt, -1)) {
-          return {};
-        }
-      }
       mdu->SetFromTrueDofs(mdu_values);
     }
     //

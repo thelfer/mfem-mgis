@@ -12,6 +12,7 @@
 #include "MFEMMGIS/BoundaryUtilities.hxx"
 #include "MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx"
 #include "MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/BoundaryConditionFactory.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 #include "MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/QPEvaluator/QPEvaluators.hxx"
@@ -303,6 +304,12 @@ namespace mfem_mgis {
 
   bool NonLinearEvolutionProblem::addBoundaryCondition(
       Context& ctx, std::string_view n, const Parameters& p) noexcept {
+    // the boundary conditions are added through this object, and not through
+    // the implementation, so that the restrictions of the derived classes
+    // apply, see `PeriodicNonLinearEvolutionProblem`
+    if (BoundaryConditionFactory::get().contains(n)) {
+      return BoundaryConditionFactory::get().generate(ctx, n, *this, p);
+    }
     return this->pimpl->addBoundaryCondition(ctx, n, p);
   }  // end of NonLinearEvolutionProblem::addBoundaryCondition
 
