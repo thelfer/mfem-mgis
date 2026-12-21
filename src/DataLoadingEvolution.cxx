@@ -9,10 +9,12 @@
 #include <charconv>
 #include <cmath>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 #include "TFEL/Math/CubicSpline.hxx"
 #include "TFEL/Math/LinearInterpolation.hxx"
+#include "MGIS/ErrorBacktrace.hxx"
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/DataLoadingEvolution.hxx"
 #include "MFEMMGIS/Utilities/ParametersValidator.hxx"
@@ -109,20 +111,40 @@ namespace mfem_mgis {
   }  // end of DataLoadingEvolution::DataLoadingEvolution
 
   std::optional<real> DataLoadingEvolution::getValue(
-      Context&, const real t) const noexcept {
-    if (this->use_cubic_spline) {
-      const auto& points = this->cubic_spline->getCollocationPoints();
-      if (this->linear_extrapolation) {
-        return tfel::math::computeCubicSplineInterpolation<true>(points, t);
+      Context& ctx, const real t) const noexcept {
+    // The functions of TFEL/Math used to interpolate the values report the
+    // violation of their contracts by aborting the process, unless a
+    // contract violation handler has been set, and they may throw
+    // exceptions. Both behaviours are incompatible with the MGIS error
+    // handling, which requires to report the errors through the context:
+    // the contracts required by these functions are therefore checked
+    // before calling them and any exception is caught.
+    if (this->times.empty() || (this->times.size() != this->values.size())) {
+      return ctx.registerErrorMessage(
+          "the time/value pairs of the loading evolution are not valid");
+    }
+    if (this->use_cubic_spline && isInvalid(this->cubic_spline)) {
+      return ctx.registerErrorMessage(
+          "the cubic spline of the loading evolution is not initialized");
+    }
+    try {
+      if (this->use_cubic_spline) {
+        const auto& points = this->cubic_spline->getCollocationPoints();
+        if (this->linear_extrapolation) {
+          return tfel::math::computeCubicSplineInterpolation<true>(points, t);
+        }
+        return tfel::math::computeCubicSplineInterpolation<false>(points, t);
       }
-      return tfel::math::computeCubicSplineInterpolation<false>(points, t);
+      if (this->linear_extrapolation) {
+        return tfel::math::computeLinearInterpolation<true>(this->times,
+                                                            this->values, t);
+      }
+      return tfel::math::computeLinearInterpolation<false>(this->times,
+                                                           this->values, t);
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return {};
     }
-    if (this->linear_extrapolation) {
-      return tfel::math::computeLinearInterpolation<true>(this->times,
-                                                          this->values, t);
-    }
-    return tfel::math::computeLinearInterpolation<false>(this->times,
-                                                         this->values, t);
   }  // end of getValue
 
   DataLoadingEvolution::~DataLoadingEvolution() noexcept = default;

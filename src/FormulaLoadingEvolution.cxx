@@ -29,6 +29,10 @@ namespace mfem_mgis {
 
   std::optional<real> FormulaLoadingEvolution::getValue(
       Context& ctx, const real t) const noexcept {
+    // The evaluation of the formula may throw exceptions, which are
+    // incompatible with the noexcept contract of this method and with the
+    // MGIS error handling: they are caught and reported through the
+    // context.
     try {
       this->evaluator.setVariableValue("t", t);
       return this->evaluator.getValue();
