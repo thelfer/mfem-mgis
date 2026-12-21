@@ -36,6 +36,7 @@ namespace mfem_mgis {
   struct MFEM_MGIS_EXPORT DataLoadingEvolution : AbstractLoadingEvolution {
     /*!
      * \brief constructor from parameters
+     * \param[in, out] ctx: execution context
      * \param[in] params: parameters. The following parameters are accepted:
      * - `Values`: dictionary associating the time, written as a string, with
      * the value of the loading at this time (required)
@@ -48,7 +49,7 @@ namespace mfem_mgis {
      * \warning an exception is thrown if the parameters are invalid
      * \see LoadingEvolutionFactory
      */
-    DataLoadingEvolution(const Parameters& params);
+    DataLoadingEvolution(Context& ctx, const Parameters& params);
     //! \brief deleted copy constructor
     DataLoadingEvolution(const DataLoadingEvolution&) = delete;
     //! \brief deleted copy assignment operator
