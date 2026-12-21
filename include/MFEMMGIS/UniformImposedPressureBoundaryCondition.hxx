@@ -165,6 +165,18 @@ namespace mfem_mgis {
     [[nodiscard]] bool setup(Context& ctx,
                              const real t,
                              const real dt) noexcept override;
+    //! \brief copy constructor (disabled)
+    UniformImposedPressureBoundaryCondition(
+        const UniformImposedPressureBoundaryCondition&) = delete;
+    //! \brief move constructor (disabled)
+    UniformImposedPressureBoundaryCondition(
+        UniformImposedPressureBoundaryCondition&&) = delete;
+    //! \brief standard assignment (disabled)
+    UniformImposedPressureBoundaryCondition& operator=(
+        const UniformImposedPressureBoundaryCondition&) = delete;
+    //! \brief move assignment (disabled)
+    UniformImposedPressureBoundaryCondition& operator=(
+        UniformImposedPressureBoundaryCondition&&) = delete;
     //! \brief destructor
     ~UniformImposedPressureBoundaryCondition() override;
 
