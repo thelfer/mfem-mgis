@@ -291,16 +291,19 @@ int main(int argc, char** argv) {
         auto contact = std::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
             problem.getFiniteElementDiscretization(),
             std::vector<mfem_mgis::size_type>{1});
-        contact->defineRigidBodyOuterSurface(
-            [](const auto x, const auto y, const auto) noexcept {
-              return std::hypot(x - 0.3, y - yc) - 1;
-            },
-            [](const auto x, const auto y, const auto) noexcept {
-              return (x - 0.3) / std::hypot(x - 0.3, y - yc);
-            },
-            [](const auto x, const auto y, const auto) noexcept {
-              return (y - yc) / std::hypot(x - 0.3, y - yc);
-            });
+        if (!contact->defineRigidBodyOuterSurface(
+                ctx,
+                [](const auto x, const auto y, const auto) noexcept {
+                  return std::hypot(x - 0.3, y - yc) - 1;
+                },
+                [](const auto x, const auto y, const auto) noexcept {
+                  return (x - 0.3) / std::hypot(x - 0.3, y - yc);
+                },
+                [](const auto x, const auto y, const auto) noexcept {
+                  return (y - yc) / std::hypot(x - 0.3, y - yc);
+                })) {
+          return false;
+        }
         return problem.addBoundaryCondition(ctx, std::move(contact));
       };
       auto add_essential_boundary_conditions = [&] {

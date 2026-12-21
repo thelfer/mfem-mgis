@@ -13,8 +13,7 @@
 namespace mfem_mgis {
 
   static CircleRigidBody2D::Arguments circle2D_arguments(
-      const Parameters& params) {
-    Context ctx;
+      attributes::MayThrow, Context& ctx, const Parameters& params) {
     auto or_raise = ctx.getThrowingFailureHandler();
     const auto validator =
         ParametersValidator{}
@@ -29,7 +28,7 @@ namespace mfem_mgis {
     args.radius = get<real>(may_throw, params, "Radius");
     if (contains(params, "Motion")) {
       args.motion =
-          RigidBodyMotion2D(get<Parameters>(may_throw, params, "Motion"));
+          RigidBodyMotion2D(ctx, get<Parameters>(may_throw, params, "Motion"));
     }
     return args;
   }  // end of circle2D_arguments
@@ -51,8 +50,8 @@ namespace mfem_mgis {
       : CircleRigidBody2D(Arguments{
             .center = std::move(c), .radius = r, .motion = std::move(m)}) {}
 
-  CircleRigidBody2D::CircleRigidBody2D(const Parameters& params)
-      : CircleRigidBody2D(circle2D_arguments(params)) {}
+  CircleRigidBody2D::CircleRigidBody2D(Context& ctx, const Parameters& params)
+      : CircleRigidBody2D(circle2D_arguments(may_throw, ctx, params)) {}
 
   real CircleRigidBody2D::distance(const Point<2>& x,
                                    const real t) const noexcept {

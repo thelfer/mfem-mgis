@@ -17,4 +17,5 @@ The `doxygen` documentation is available on `this page <https://thelfer.github.i
    contributors.rst
    guidelines.rst
    parameter.rst
+   reviewing.rst
    main_classes/main_classes.rst

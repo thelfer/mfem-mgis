@@ -62,12 +62,13 @@ namespace mfem_mgis {
     LineRigidBody2D(Point<2> p, Point<2> n, std::optional<RigidBodyMotion2D> m);
     /*!
      * \brief constructor from parameters
+     * \param[in, out] ctx: execution context
      * \param[in] params: parameters of the body; the required keys are
      * `Origin` and `Normal`; the optional key `Motion` holds the parameters
      * of the rigid body motion
      * \warning an exception is thrown if a parameter is invalid
      */
-    LineRigidBody2D(const Parameters& params);
+    LineRigidBody2D(Context& ctx, const Parameters& params);
     //! \brief signed distance from `x` to the line at time `t`
     real distance(const Point<2>& x, const real t) const noexcept override;
     //! \brief unit normal of the line at time `t`
