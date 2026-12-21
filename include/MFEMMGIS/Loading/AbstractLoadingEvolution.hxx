@@ -1,5 +1,5 @@
 /*!
- * \file   include/MFEMMGIS/AbstractLoadingEvolution.hxx
+ * \file   include/MFEMMGIS/Loading/AbstractLoadingEvolution.hxx
  * \brief  This file declares the `AbstractLoadingEvolution` class
  * \author Thomas Helfer
  * \date   21/12/2026

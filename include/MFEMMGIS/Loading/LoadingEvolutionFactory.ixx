@@ -1,5 +1,5 @@
 /*!
- * \file   include/MFEMMGIS/LoadingEvolutionFactory.ixx
+ * \file   include/MFEMMGIS/Loading/LoadingEvolutionFactory.ixx
  * \brief  This file implements the methods of the
  * `StandardLoadingEvolutionGenerator` class
  * \author Thomas Helfer
