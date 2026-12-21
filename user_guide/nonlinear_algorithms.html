@@ -487,8 +487,11 @@ parameters of the problem until a target is achieved during the
 resolution. This is the purpose of the additional convergence criteria,
 which are registered on the non linear solver and checked in addition
 to the configured criterion. They are implemented by deriving from
-<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractNonLinearSolverConvergenceCriterion</span></code>, the same base class
-as the criteria registered in the factory.</p>
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">NonLinearSolverConvergenceCriterionBase</span></code>, which provides neutral
+default implementations of the methods of
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractNonLinearSolverConvergenceCriterion</span></code>, the base class of
+the criteria registered in the factory, so that a criterion only has to
+implement <code class="code highlight c++ docutils literal highlight-c++"><span class="n">isSatisfied</span></code>.</p>
 <p>A criterion implements <code class="code highlight c++ docutils literal highlight-c++"><span class="n">isSatisfied</span></code>, which is called at each
 iteration of the non linear solver, see <code class="code highlight c++ docutils literal highlight-c++"><span class="n">NewtonSolver</span><span class="o">::</span><span class="n">Mult</span></code>, and
 may optionally override two hooks whose default implementations do
@@ -532,7 +535,7 @@ context and return <cite>false</cite>, so that the non linear solver does not
 converge and the failure is made visible.</p>
 <p>For instance, the following criterion refuses the convergence until the
 third iteration is reached:</p>
-<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">struct</span><span class="w"> </span><span class="nc">MyCriterion</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="k">public</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">AbstractNonLinearSolverConvergenceCriterion</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">struct</span><span class="w"> </span><span class="nc">MyCriterion</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="k">public</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">NonLinearSolverConvergenceCriterionBase</span><span class="w"> </span><span class="p">{</span>
 <span class="w">  </span><span class="p">[[</span><span class="na">nodiscard</span><span class="p">]]</span><span class="w"> </span><span class="kt">bool</span><span class="w"> </span><span class="n">isSatisfied</span><span class="p">(</span>
 <span class="w">      </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Context</span><span class="o">&amp;</span><span class="w"> </span><span class="n">ctx</span><span class="p">,</span>
 <span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">AbstractNonLinearSolverConvergenceCriterion</span><span class="o">::</span><span class="n">CheckArguments</span><span class="o">&amp;</span><span class="w"> </span><span class="n">s</span><span class="p">)</span>

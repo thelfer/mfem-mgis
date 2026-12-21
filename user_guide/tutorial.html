@@ -528,7 +528,10 @@ displacement is not specified (using the <code class="docutils literal notransla
 parameter), the selected component is set to zero. The
 <code class="docutils literal notranslate"><span class="pre">LoadingEvolution</span></code> parameter allows specifying the evolution of the
 imposed displacement using a function of time (defined here using a
-<code class="docutils literal notranslate"><span class="pre">C++</span></code> lambda expression).</p>
+<code class="docutils literal notranslate"><span class="pre">C++</span></code> lambda expression). It also accepts the name of a loading
+evolution registered in the problem with the <code class="docutils literal notranslate"><span class="pre">addLoadingEvolution</span></code>
+method, in which case the loading evolution is looked up the first time
+it is required.</p>
 </section>
 <section id="non-linear-solver-parameters">
 <h3>Non linear solver parameters.<a class="headerlink" href="#non-linear-solver-parameters" title="Link to this heading"></a></h3>
