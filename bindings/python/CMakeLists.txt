@@ -2,17 +2,24 @@
 
 find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
 
-# pybind11 is looked for in the python installation. Pip installed pybind11
-# packages provide a cmake directory that can be obtained by querying the
-# python interpreter.
+# pybind11 must be the one used to build the python bindings of the MGIS
+# library: python types are only interoperable across modules built with the
+# same pybind11 major version. The MGIS package records the pybind11 directory
+# it used, which is preferred by default. Otherwise, pybind11 is looked for in
+# the python installation: pip installed pybind11 packages provide a cmake
+# directory that can be obtained by querying the python interpreter.
 if(NOT pybind11_DIR)
-  execute_process(
-    COMMAND "${Python_EXECUTABLE}" -m pybind11 --cmakedir
-    OUTPUT_VARIABLE pybind11_CMakedir
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    ERROR_QUIET)
-  if(pybind11_CMakedir)
-    set(pybind11_DIR "${pybind11_CMakedir}")
+  if(MGIS_PYTHON_BINDINGS AND MGIS_PYBIND11_DIR)
+    set(pybind11_DIR "${MGIS_PYBIND11_DIR}")
+  else()
+    execute_process(
+      COMMAND "${Python_EXECUTABLE}" -m pybind11 --cmakedir
+      OUTPUT_VARIABLE pybind11_CMakedir
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+      ERROR_QUIET)
+    if(pybind11_CMakedir)
+      set(pybind11_DIR "${pybind11_CMakedir}")
+    endif()
   endif()
 endif()
 find_package(pybind11 CONFIG REQUIRED)
