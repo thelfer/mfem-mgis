@@ -22,8 +22,6 @@
 namespace mfem_mgis {
 
   DataLoadingEvolution::DataLoadingEvolution(const Parameters& params) {
-    Context ctx;
-    auto or_raise = ctx.getThrowingFailureHandler();
     const auto validator =
         ParametersValidator{}
             .add<Parameters>("Values",
@@ -39,7 +37,7 @@ namespace mfem_mgis {
                 "Extrapolation",
                 "extrapolation scheme used outside the range of the provided "
                 "times: 'Bounded' (default), 'Constant' or 'Linear'");
-    validator.validate(ctx, params) | or_raise;
+    validator.validate(may_throw, params);
     // parsing the time/value pairs
     const auto& values_dict = get<Parameters>(may_throw, params, "Values");
     std::vector<std::pair<real, real>> data;
