@@ -115,6 +115,27 @@ namespace mfem_mgis::python {
         "`UniformDirichlet`, `UniformImposedPressure` and `UniformHeatSource`."
         );
 
+    // registers a loading evolution, i.e. a time-dependent load, from its name
+    // and parameters: the parameters are a dictionary with a unique entry
+    // mapping the type of the loading evolution, as declared in the
+    // `LoadingEvolutionFactory`, to its parameters. The addLoadingEvolution
+    // overload taking a loading evolution object is not exposed
+    def(cls, "addLoadingEvolution",
+        static_cast<bool (NonLinearEvolutionProblem::*)(
+            mgis::Context&, std::string_view, const Parameters&)>(
+            &NonLinearEvolutionProblem::addLoadingEvolution),
+        py::arg("name"), py::arg("params"),
+        "registers a loading evolution, a time-dependent load, from its name "
+        "and parameters.\n"
+        "\n"
+        "The parameters are a dictionary with a unique entry mapping the type "
+        "of the loading evolution, as declared in the `LoadingEvolutionFactory` "
+        "(`Data` or `Formula`), to its parameters, for instance "
+        "{'Data': {'Values': {'0.0': 0.0, '1.0': 1.0}}} or "
+        "{'Formula': {'Formula': '2*t'}}. The registered loading evolution can "
+        "be referenced by name through the `LoadingEvolution` parameter of the "
+        "boundary conditions.");
+
     // adds a behaviour integrator. The material is described by the given
     // parameter, i.e. by its index or by its name, and the behaviour is loaded
     // from the given library. The method returns the dictionary mapping each

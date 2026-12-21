@@ -69,6 +69,7 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
             "setSolverParameters",
             "addUniformDirichletBoundaryCondition",
             "addBoundaryCondition",
+            "addLoadingEvolution",
             "addBehaviourIntegrator",
             "setLinearSolver",
             "setEliminationLinearSolver",
@@ -133,6 +134,44 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
             "Boundary": 2,
             "Component": 0,
         })
+
+    def test_add_loading_evolution_data(self):
+        # a loading evolution of the "Data" type can be registered from a
+        # dictionary mapping times to values
+        problem = build_problem()
+        problem.addLoadingEvolution("ramp", {
+            "Data": {"Values": {"0.0": 0.0, "1.0": 1.0}}})
+        # registering it a second time fails, which confirms that the first
+        # registration succeeded
+        with self.assertRaises(RuntimeError) as cm:
+            problem.addLoadingEvolution("ramp", {
+                "Data": {"Values": {"0.0": 0.0, "1.0": 1.0}}})
+        self.assertIn("has already been registered", str(cm.exception))
+
+    def test_add_loading_evolution_formula(self):
+        # a loading evolution of the "Formula" type can be registered: the
+        # unique entry maps the type to its parameters
+        problem = build_problem()
+        problem.addLoadingEvolution("pull", {"Formula": {"Formula": "2*t"}})
+
+    def test_add_loading_evolution_with_unknown_type(self):
+        # an unknown loading evolution type must be reported cleanly instead of
+        # aborting the process
+        problem = build_problem()
+        with self.assertRaises(RuntimeError) as cm:
+            problem.addLoadingEvolution("pull", {"Unknown": {}})
+        self.assertIn("no loading evolution named 'Unknown'", str(cm.exception))
+        # the version with context is exposed as well
+        ctx = mfem_mgis.Context()
+        with self.assertRaises(RuntimeError):
+            problem.addLoadingEvolution(ctx, "pull", {"Unknown": {}})
+
+    def test_add_loading_evolution_with_invalid_parameters(self):
+        # the "Data" type requires the "Values" parameter
+        problem = build_problem()
+        with self.assertRaises(RuntimeError) as cm:
+            problem.addLoadingEvolution("pull", {"Data": {}})
+        self.assertIn("Values", str(cm.exception))
 
     def test_set_linear_solver_with_invalid_name(self):
         problem = build_problem()
