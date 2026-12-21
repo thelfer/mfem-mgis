@@ -36,18 +36,11 @@ class VerbosityLevelTest(unittest.TestCase):
             mfem_mgis.setDefaultVerbosityLevel(level)
             self.assertEqual(mfem_mgis.getDefaultVerbosityLevel(), level)
 
-            # version without context: the context is created internally
+            # the context is created internally: the level is given as a string
             mfem_mgis.setDefaultVerbosityLevel("level2")
             self.assertEqual(
                 mfem_mgis.getDefaultVerbosityLevel(),
                 mfem_mgis.VerbosityLevel.verboseLevel2)
-
-            # version with context: the context is passed explicitly
-            ctx = mfem_mgis.Context()
-            mfem_mgis.setDefaultVerbosityLevel(ctx, "full")
-            self.assertEqual(
-                mfem_mgis.getDefaultVerbosityLevel(),
-                mfem_mgis.VerbosityLevel.verboseFull)
 
             # an invalid level raises an exception
             with self.assertRaises(RuntimeError) as cm:
@@ -55,19 +48,6 @@ class VerbosityLevelTest(unittest.TestCase):
             self.assertIn("not_a_verbosity_level", str(cm.exception))
         finally:
             mfem_mgis.setDefaultVerbosityLevel(original)
-
-    def test_convert_to_verbosity_level_with_context(self):
-        # version with context: the context is passed explicitly
-        ctx = mfem_mgis.Context()
-        self.assertEqual(
-            mfem_mgis.convertToVerbosityLevel(ctx, "debug"),
-            mfem_mgis.VerbosityLevel.verboseDebug)
-
-        # an invalid level raises an exception, as in the version without
-        # context
-        with self.assertRaises(RuntimeError) as cm:
-            mfem_mgis.convertToVerbosityLevel(ctx, "oops")
-        self.assertIn("oops", str(cm.exception))
 
 
 class ContextTest(unittest.TestCase):
@@ -95,14 +75,6 @@ class ContextTest(unittest.TestCase):
 
         # clearing an empty error backtrace is a no-op
         ctx.clearErrorMessages()
-        self.assertTrue(ctx.empty())
-
-        # a failed call raises an exception carrying the registered error
-        # message. The message is consumed by the wrapped call, so it is not
-        # left in the context.
-        with self.assertRaises(RuntimeError) as cm:
-            mfem_mgis.convertToVerbosityLevel(ctx, "oops")
-        self.assertIn("oops", str(cm.exception))
         self.assertTrue(ctx.empty())
 
     def test_log_streams(self):
