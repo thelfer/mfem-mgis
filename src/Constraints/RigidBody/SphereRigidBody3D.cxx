@@ -13,7 +13,7 @@
 namespace mfem_mgis {
 
   static SphereRigidBody3D::Arguments sphere3D_arguments(
-      const Parameters& params) {
+      attributes::MayThrow, const Parameters& params) {
     Context ctx;
     auto or_raise = ctx.getThrowingFailureHandler();
     const auto validator =
@@ -52,7 +52,7 @@ namespace mfem_mgis {
             .center = std::move(c), .radius = r, .motion = std::move(m)}) {}
 
   SphereRigidBody3D::SphereRigidBody3D(const Parameters& params)
-      : SphereRigidBody3D(sphere3D_arguments(params)) {}
+      : SphereRigidBody3D(sphere3D_arguments(may_throw, params)) {}
 
   real SphereRigidBody3D::distance(const Point<3>& x,
                                    const real t) const noexcept {

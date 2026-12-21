@@ -12,7 +12,8 @@
 
 namespace mfem_mgis {
 
-  static LineRigidBody2D::Arguments line2D_arguments(const Parameters& params) {
+  static LineRigidBody2D::Arguments line2D_arguments(attributes::MayThrow,
+                                                     const Parameters& params) {
     Context ctx;
     auto or_raise = ctx.getThrowingFailureHandler();
     const auto validator =
@@ -58,7 +59,7 @@ namespace mfem_mgis {
                                   .motion = std::move(m)}) {}
 
   LineRigidBody2D::LineRigidBody2D(const Parameters& params)
-      : LineRigidBody2D(line2D_arguments(params)) {}
+      : LineRigidBody2D(line2D_arguments(may_throw, params)) {}
 
   real LineRigidBody2D::distance(const Point<2>& x,
                                  const real t) const noexcept {

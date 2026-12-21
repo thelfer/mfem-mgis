@@ -13,7 +13,7 @@
 namespace mfem_mgis {
 
   static RigidBodyMotion2D::Arguments motion2D_arguments(
-      const Parameters& params) {
+      attributes::MayThrow, const Parameters& params) {
     Context ctx;
     auto or_raise = ctx.getThrowingFailureHandler();
     const auto validator =
@@ -62,7 +62,7 @@ namespace mfem_mgis {
                                     .angular_velocity = w}) {}
 
   RigidBodyMotion2D::RigidBodyMotion2D(const Parameters& params)
-      : RigidBodyMotion2D(motion2D_arguments(params)) {}
+      : RigidBodyMotion2D(motion2D_arguments(may_throw, params)) {}
 
   Point<2> RigidBodyMotion2D::position(const real t) const noexcept {
     return initial_origin + linear_velocity * t;

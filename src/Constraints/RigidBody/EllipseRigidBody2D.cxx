@@ -14,7 +14,7 @@
 namespace mfem_mgis {
 
   static EllipseRigidBody2D::Arguments ellipse2D_arguments(
-      const Parameters& params) {
+      attributes::MayThrow, const Parameters& params) {
     Context ctx;
     auto or_raise = ctx.getThrowingFailureHandler();
     const auto validator =
@@ -67,7 +67,7 @@ namespace mfem_mgis {
                                      .motion = std::move(m)}) {}
 
   EllipseRigidBody2D::EllipseRigidBody2D(const Parameters& params)
-      : EllipseRigidBody2D(ellipse2D_arguments(params)) {}
+      : EllipseRigidBody2D(ellipse2D_arguments(may_throw, params)) {}
 
   real EllipseRigidBody2D::distance(const Point<2>& x,
                                     const real t) const noexcept {

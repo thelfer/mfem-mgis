@@ -13,7 +13,7 @@
 namespace mfem_mgis {
 
   static PlaneRigidBody3D::Arguments plane3D_arguments(
-      const Parameters& params) {
+      attributes::MayThrow, const Parameters& params) {
     Context ctx;
     auto or_raise = ctx.getThrowingFailureHandler();
     const auto validator =
@@ -59,7 +59,7 @@ namespace mfem_mgis {
                                    .motion = std::move(m)}) {}
 
   PlaneRigidBody3D::PlaneRigidBody3D(const Parameters& params)
-      : PlaneRigidBody3D(plane3D_arguments(params)) {}
+      : PlaneRigidBody3D(plane3D_arguments(may_throw, params)) {}
 
   real PlaneRigidBody3D::distance(const Point<3>& x,
                                   const real t) const noexcept {

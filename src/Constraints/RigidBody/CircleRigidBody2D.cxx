@@ -13,7 +13,7 @@
 namespace mfem_mgis {
 
   static CircleRigidBody2D::Arguments circle2D_arguments(
-      const Parameters& params) {
+      attributes::MayThrow, const Parameters& params) {
     Context ctx;
     auto or_raise = ctx.getThrowingFailureHandler();
     const auto validator =
@@ -52,7 +52,7 @@ namespace mfem_mgis {
             .center = std::move(c), .radius = r, .motion = std::move(m)}) {}
 
   CircleRigidBody2D::CircleRigidBody2D(const Parameters& params)
-      : CircleRigidBody2D(circle2D_arguments(params)) {}
+      : CircleRigidBody2D(circle2D_arguments(may_throw, params)) {}
 
   real CircleRigidBody2D::distance(const Point<2>& x,
                                    const real t) const noexcept {
