@@ -622,38 +622,52 @@ namespace mfem_mgis {
     }
   }  // end of updateConstraintValue
 
-  void FractureSurfaceConstraint::addGap(
-      std::function<real(real, real, real)> gap) {
+  bool FractureSurfaceConstraint::addGap(
+      Context& ctx, std::function<real(real, real, real)> gap) noexcept {
     if (this->mesh_dimension != 2) {
-      raise(
+      std::ignore = ctx.registerErrorMessage(
           "FractureSurfaceConstraint::addGap: the gap function taking three "
           "arguments (x, y, t) is meant for two dimensional meshes, whereas "
           "the spatial dimension of the mesh is " +
           std::to_string(this->mesh_dimension));
+      return false;
     }
     this->gap_function = [gap = std::move(gap)](const mfem::Vector& x,
                                                 const real t) {
       return gap(x[0], x[1], t);
     };
-    this->computeRowGaps(0.0);
+    try {
+      this->computeRowGaps(0.0);
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
     this->fillExposedRHS();
+    return true;
   }  // end of addGap
 
-  void FractureSurfaceConstraint::addGap(
-      std::function<real(real, real, real, real)> gap) {
+  bool FractureSurfaceConstraint::addGap(
+      Context& ctx, std::function<real(real, real, real, real)> gap) noexcept {
     if (this->mesh_dimension != 3) {
-      raise(
+      std::ignore = ctx.registerErrorMessage(
           "FractureSurfaceConstraint::addGap: the gap function taking four "
           "arguments (x, y, z, t) is meant for three dimensional meshes, "
           "whereas the spatial dimension of the mesh is " +
           std::to_string(this->mesh_dimension));
+      return false;
     }
     this->gap_function = [gap = std::move(gap)](const mfem::Vector& x,
                                                 const real t) {
       return gap(x[0], x[1], x[2], t);
     };
-    this->computeRowGaps(0.0);
+    try {
+      this->computeRowGaps(0.0);
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
     this->fillExposedRHS();
+    return true;
   }  // end of addGap
 
   std::optional<bool> FractureSurfaceConstraint::updateActiveSet(

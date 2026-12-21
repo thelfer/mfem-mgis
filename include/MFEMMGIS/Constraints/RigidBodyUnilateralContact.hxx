@@ -159,28 +159,38 @@ namespace mfem_mgis {
                                const Parameters& params);
     /*!
      * \brief define the rigid body on which the contact is prescribed, in 2D
+     * \param[in, out] ctx: execution context
      * \param[in] b: the rigid body
-     * \warning an exception is thrown if the mesh is not two dimensional
-     * \throws std::runtime_error if the normal of the rigid body vanishes or
-     * is orthogonal to the boundary normal at one of the constrained nodes
+     * \return true on success, false on failure
+     * \warning it fails and a message is registered in the context if the mesh
+     * is not two dimensional, if the normal of the rigid body vanishes or if
+     * it is orthogonal to the boundary normal at one of the constrained nodes
      */
-    void defineRigidBody(std::unique_ptr<AbstractRigidBody2D> b);
+    bool defineRigidBody(Context& ctx,
+                         std::unique_ptr<AbstractRigidBody2D> b) noexcept;
     /*!
      * \brief define the rigid body on which the contact is prescribed, in 3D
+     * \param[in, out] ctx: execution context
      * \param[in] b: the rigid body
-     * \warning an exception is thrown if the mesh is not three dimensional
-     * \throws std::runtime_error if the normal of the rigid body vanishes or
-     * is orthogonal to the boundary normal at one of the constrained nodes
+     * \return true on success, false on failure
+     * \warning it fails and a message is registered in the context if the mesh
+     * is not three dimensional, if the normal of the rigid body vanishes or
+     * if it is orthogonal to the boundary normal at one of the constrained
+     * nodes
      */
-    void defineRigidBody(std::unique_ptr<AbstractRigidBody3D> b);
+    bool defineRigidBody(Context& ctx,
+                         std::unique_ptr<AbstractRigidBody3D> b) noexcept;
     /*!
      * \brief define the rigid body on which the contact is prescribed, from a
      * handle built by the `RigidBodyFactory`
+     * \param[in, out] ctx: execution context
      * \param[in] b: the rigid body
-     * \warning an exception is thrown if the dimension of the rigid body
-     * differs from the spatial dimension of the mesh
+     * \return true on success, false on failure
+     * \warning it fails and a message is registered in the context if the
+     * dimension of the rigid body differs from the spatial dimension of the
+     * mesh
      */
-    void defineRigidBody(RigidBodyHandle b);
+    bool defineRigidBody(Context& ctx, RigidBodyHandle b) noexcept;
     /*!
      * \brief set the small strain hypothesis
      * \param[in] b: if true, the gap is measured at the reference position of
@@ -192,6 +202,7 @@ namespace mfem_mgis {
     void setSmallStrainHypothesis(const bool b);
     /*!
      * \brief define the outer surface of the rigid body in 2D
+     * \param[in, out] ctx: execution context
      * \param[in] f: function defining the outer surface of the rigid body:
      * the surface reads `f(x, y, t) = 0`
      * \param[in] df_dx: function defining the derivative of `f` with respect
@@ -201,18 +212,20 @@ namespace mfem_mgis {
      * \note this method is a convenience wrapper building a
      * GeneralRigidBody2D from the implicit surface; the rigid body may be
      * defined with `defineRigidBody` instead
-     * \warning an exception is thrown if the mesh is not two dimensional, if
-     * the gradient of `f` vanishes at one of the constrained nodes or if it
-     * is orthogonal to the boundary normal at one of the constrained nodes
-     * \throws std::runtime_error if the evaluation of the surface or of its
-     * derivatives fails
+     * \return true on success, false on failure
+     * \warning it fails and a message is registered in the context if the mesh
+     * is not two dimensional, if the gradient of `f` vanishes at one of the
+     * constrained nodes or if it is orthogonal to the boundary normal at one
+     * of the constrained nodes
      */
-    void defineRigidBodyOuterSurface(
+    bool defineRigidBodyOuterSurface(
+        Context& ctx,
         std::function<real(real, real, real)> f,
         std::function<real(real, real, real)> df_dx,
-        std::function<real(real, real, real)> df_dy);
+        std::function<real(real, real, real)> df_dy) noexcept;
     /*!
      * \brief define the outer surface of the rigid body in 3D
+     * \param[in, out] ctx: execution context
      * \param[in] f: function defining the outer surface of the rigid body:
      * the surface reads `f(x, y, z, t) = 0`
      * \param[in] df_dx: function defining the derivative of `f` with respect
@@ -224,17 +237,18 @@ namespace mfem_mgis {
      * \note this method is a convenience wrapper building a
      * GeneralRigidBody3D from the implicit surface; the rigid body may be
      * defined with `defineRigidBody` instead
-     * \warning an exception is thrown if the mesh is not three dimensional, if
-     * the gradient of `f` vanishes at one of the constrained nodes or if it
-     * is orthogonal to the boundary normal at one of the constrained nodes
-     * \throws std::runtime_error if the evaluation of the surface or of its
-     * derivatives fails
+     * \return true on success, false on failure
+     * \warning it fails and a message is registered in the context if the mesh
+     * is not three dimensional, if the gradient of `f` vanishes at one of the
+     * constrained nodes or if it is orthogonal to the boundary normal at one
+     * of the constrained nodes
      */
-    void defineRigidBodyOuterSurface(
+    bool defineRigidBodyOuterSurface(
+        Context& ctx,
         std::function<real(real, real, real, real)> f,
         std::function<real(real, real, real, real)> df_dx,
         std::function<real(real, real, real, real)> df_dy,
-        std::function<real(real, real, real, real)> df_dz);
+        std::function<real(real, real, real, real)> df_dz) noexcept;
     //! \brief deleted copy constructor
     RigidBodyUnilateralContact(const RigidBodyUnilateralContact&) = delete;
     //! \brief deleted copy assignment operator
@@ -263,31 +277,40 @@ namespace mfem_mgis {
    private:
     /*!
      * \brief set the rigid body and build the candidate rows
+     * \param[in, out] ctx: execution context
      * \param[in] b: the rigid body
      * \param[in] orient_normals: see `buildCandidateRows`
+     * \return true on success, false on failure
      */
-    void setRigidBody(RigidBodyHandle b, const bool orient_normals);
+    bool setRigidBody(Context& ctx,
+                      RigidBodyHandle b,
+                      const bool orient_normals) noexcept;
     /*!
      * \brief build the candidate rows from the rigid body: the normal of each
      * row is the normal of the rigid body outer surface at the associated
      * node, at the initial time, oriented as documented and scaled by the
      * boundary element scale of the node
+     * \param[in, out] ctx: execution context
      * \param[in] orient_normals: if true, the normal of the rigid body is
      * oriented with the normal of the elastic boundary. If false, the normal
      * of the rigid body is known to be outward
-     * \throws std::runtime_error if the normal of the rigid body vanishes or
-     * if it is orthogonal to the boundary normal at one of the constrained
-     * nodes while being oriented
+     * \return true on success, false on failure
+     * \warning it fails and a message is registered in the context if the
+     * normal of the rigid body vanishes or if it is orthogonal to the boundary
+     * normal at one of the constrained nodes while being oriented
      */
-    void buildCandidateRows(const bool orient_normals);
+    bool buildCandidateRows(Context& ctx, const bool orient_normals) noexcept;
     /*!
      * \brief compute the scaled gap `-h_i sigma_i d(x_i, t)` of each candidate
      * row, at the reference position of the boundary nodes
+     * \param[in, out] ctx: execution context
      * \param[in] t: time at the end of the time step
-     * \throws std::runtime_error if the signed distance to the rigid body
-     * outer surface is not finite at one of the contacted boundary nodes
+     * \return true on success, false on failure
+     * \warning it fails and a message is registered in the context if the
+     * signed distance to the rigid body outer surface is not finite at one of
+     * the contacted boundary nodes
      */
-    void computeRowGaps(const real t);
+    bool computeRowGaps(Context& ctx, const real t) noexcept;
     /*!
      * \brief rebuild the exposed constraint data (matrix, row starts and
      * right-hand side) from the active set

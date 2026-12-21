@@ -268,10 +268,13 @@ int main(int argc, char** argv) {
     // frame, the line passes through the origin and its outward normal,
     // pointing away from the body, is (0, -1); the motion places the line at
     // y = 1 + g0 - v t in the global frame
-    contact->defineRigidBody(std::make_unique<mfem_mgis::LineRigidBody2D>(
-        makeTVector2D(0.0, 0.0), makeTVector2D(0.0, -1.0),
-        mfem_mgis::RigidBodyMotion2D(makeTVector2D(0.0, 1.0 + g0),
-                                     makeTVector2D(0.0, -v), 0.0, 0.0)));
+    contact->defineRigidBody(
+        ctx, std::make_unique<mfem_mgis::LineRigidBody2D>(
+                makeTVector2D(0.0, 0.0), makeTVector2D(0.0, -1.0),
+                mfem_mgis::RigidBodyMotion2D(makeTVector2D(0.0, 1.0 + g0),
+                                             makeTVector2D(0.0, -v), 0.0,
+                                             0.0))) |
+        or_die;
     auto* contact_ptr = contact.get();
     problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     // set the linear solver
@@ -421,10 +424,13 @@ int main(int argc, char** argv) {
             ctx, problem_fs.getFiniteElementDiscretization(),
             std::vector<mfem_mgis::size_type>{4}) |
         or_die;
-    contact_fs->defineRigidBody(std::make_unique<mfem_mgis::CircleRigidBody2D>(
-        makeTVector2D(0.5, 3.1), radius,
-        mfem_mgis::RigidBodyMotion2D(makeTVector2D(0.0, 0.0),
-                                     makeTVector2D(0.0, -speed), 0.0, 0.0)));
+    contact_fs->defineRigidBody(
+        ctx, std::make_unique<mfem_mgis::CircleRigidBody2D>(
+                 makeTVector2D(0.5, 3.1), radius,
+                 mfem_mgis::RigidBodyMotion2D(makeTVector2D(0.0, 0.0),
+                                              makeTVector2D(0.0, -speed), 0.0,
+                                              0.0))) |
+        or_die;
     auto* contact_fs_ptr = contact_fs.get();
     problem_fs.addBoundaryCondition(ctx, std::move(contact_fs)) | or_die;
     auto problem_ss = buildProblem(ctx, parameters);
@@ -438,10 +444,13 @@ int main(int argc, char** argv) {
             ctx, problem_ss.getFiniteElementDiscretization(),
             std::vector<mfem_mgis::size_type>{4}) |
         or_die;
-    contact_ss->defineRigidBody(std::make_unique<mfem_mgis::CircleRigidBody2D>(
-        makeTVector2D(0.5, 3.1), radius,
-        mfem_mgis::RigidBodyMotion2D(makeTVector2D(0.0, 0.0),
-                                     makeTVector2D(0.0, -speed), 0.0, 0.0)));
+    contact_ss->defineRigidBody(
+        ctx, std::make_unique<mfem_mgis::CircleRigidBody2D>(
+                 makeTVector2D(0.5, 3.1), radius,
+                 mfem_mgis::RigidBodyMotion2D(makeTVector2D(0.0, 0.0),
+                                              makeTVector2D(0.0, -speed), 0.0,
+                                              0.0))) |
+        or_die;
     contact_ss->setSmallStrainHypothesis(true);
     auto* contact_ss_ptr = contact_ss.get();
     problem_ss.addBoundaryCondition(ctx, std::move(contact_ss)) | or_die;
@@ -621,7 +630,7 @@ int main(int argc, char** argv) {
             ctx, problem.getFiniteElementDiscretization(),
             std::vector<mfem_mgis::size_type>{4}) |
         or_die;
-    contact->defineRigidBody(punch);
+    contact->defineRigidBody(ctx, punch) | or_die;
     auto* contact_ptr = contact.get();
     problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     // the motion is added after the constraint has been added: the outer
