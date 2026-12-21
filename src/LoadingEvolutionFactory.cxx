@@ -8,10 +8,10 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include "MFEMMGIS/LoadingEvolutionFactory.hxx"
+#include "MFEMMGIS/Loading/LoadingEvolutionFactory.hxx"
 #ifdef MGIS_HAVE_TFEL
-#include "MFEMMGIS/DataLoadingEvolution.hxx"
-#include "MFEMMGIS/FormulaLoadingEvolution.hxx"
+#include "MFEMMGIS/Loading/DataLoadingEvolution.hxx"
+#include "MFEMMGIS/Loading/FormulaLoadingEvolution.hxx"
 #endif /* MGIS_HAVE_TFEL */
 
 namespace mfem_mgis {

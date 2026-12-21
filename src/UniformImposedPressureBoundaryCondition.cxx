@@ -22,6 +22,7 @@
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/Loading/FunctionLoadingEvolution.hxx"
 #include "MFEMMGIS/UniformImposedPressureBoundaryCondition.hxx"
 
 namespace mfem_mgis {
@@ -158,18 +159,35 @@ namespace mfem_mgis {
 
   };  // end of UniformImposedPressureNonlinearFormIntegrator
 
+  //! \brief build the loading evolution of the imposed pressure from the
+  //! given function
+  [[nodiscard]] static std::shared_ptr<AbstractLoadingEvolution>
+  pressureLoadingEvolution(std::function<real(const real)> prvalues) {
+    if (!prvalues) {
+      raise("invalid evolution of the imposed pressure");
+    }
+    return std::make_shared<FunctionLoadingEvolution>(std::move(prvalues));
+  }  // end of pressureLoadingEvolution
+
+  //! \brief build the loading evolution of the imposed pressure from the
+  //! given loading evolution
+  [[nodiscard]] static std::shared_ptr<AbstractLoadingEvolution>
+  pressureLoadingEvolution(std::shared_ptr<AbstractLoadingEvolution> loading) {
+    if (!loading) {
+      raise("invalid evolution of the imposed pressure");
+    }
+    return std::move(loading);
+  }  // end of pressureLoadingEvolution
+
   UniformImposedPressureBoundaryCondition::
       UniformImposedPressureBoundaryCondition(
           AbstractNonLinearEvolutionProblem &p, const Parameters &params)
       : finiteElementDiscretization(p.getFiniteElementDiscretization()),
         bids(getBoundariesIdentifiers(throwing, p, params, false)),
-        prfct(get<std::function<real(const real)>>(
-            throwing, params, "LoadingEvolution")),
-        nfi(new UniformImposedPressureNonlinearFormIntegrator) {
-    if (!prfct) {
-      raise("invalid evolution of the imposed pressure");
-    }
-  }
+        loading_evolution(
+            pressureLoadingEvolution(get<std::function<real(const real)>>(
+                throwing, params, "LoadingEvolution"))),
+        nfi(new UniformImposedPressureNonlinearFormIntegrator) {}
 
   UniformImposedPressureBoundaryCondition::
       UniformImposedPressureBoundaryCondition(
@@ -178,12 +196,18 @@ namespace mfem_mgis {
           std::function<real(const real)> prvalues)
       : finiteElementDiscretization(fed),
         bids(1, bid),
-        prfct(prvalues),
-        nfi(new UniformImposedPressureNonlinearFormIntegrator) {
-    if (!prfct) {
-      raise("invalid evolution of the imposed pressure");
-    }
-  }
+        loading_evolution(pressureLoadingEvolution(std::move(prvalues))),
+        nfi(new UniformImposedPressureNonlinearFormIntegrator) {}
+
+  UniformImposedPressureBoundaryCondition::
+      UniformImposedPressureBoundaryCondition(
+          const FiniteElementDiscretization &fed,
+          const size_type bid,
+          std::shared_ptr<AbstractLoadingEvolution> loading)
+      : finiteElementDiscretization(fed),
+        bids(1, bid),
+        loading_evolution(pressureLoadingEvolution(std::move(loading))),
+        nfi(new UniformImposedPressureNonlinearFormIntegrator) {}
 
   UniformImposedPressureBoundaryCondition::
       UniformImposedPressureBoundaryCondition(
@@ -192,21 +216,29 @@ namespace mfem_mgis {
           std::function<real(const real)> prvalues)
       : finiteElementDiscretization(fed),
         bids(getBoundariesIdentifiers(throwing, fed, bid)),
-        prfct(prvalues),
-        nfi(new UniformImposedPressureNonlinearFormIntegrator) {
-    if (!prfct) {
-      raise("invalid evolution of the imposed pressure");
-    }
-  }
+        loading_evolution(pressureLoadingEvolution(std::move(prvalues))),
+        nfi(new UniformImposedPressureNonlinearFormIntegrator) {}
+
+  UniformImposedPressureBoundaryCondition::
+      UniformImposedPressureBoundaryCondition(
+          const FiniteElementDiscretization &fed,
+          const std::string_view bid,
+          std::shared_ptr<AbstractLoadingEvolution> loading)
+      : finiteElementDiscretization(fed),
+        bids(getBoundariesIdentifiers(throwing, fed, bid)),
+        loading_evolution(pressureLoadingEvolution(std::move(loading))),
+        nfi(new UniformImposedPressureNonlinearFormIntegrator) {}
 
   [[nodiscard]] bool UniformImposedPressureBoundaryCondition::setup(
       Context &ctx, const real t, const real dt) noexcept {
+    // The loading evolution may not be able to provide a value: the error is
+    // reported through the context by the loading evolution itself
     auto success = true;
-    try {
-      this->nfi->setPressure(this->prfct(t + dt));
-    } catch (...) {
-      std::ignore = registerExceptionInErrorBacktrace(ctx);
+    const auto pressure = this->loading_evolution->getValue(ctx, t + dt);
+    if (isInvalid(pressure)) {
       success = false;
+    } else {
+      this->nfi->setPressure(*pressure);
     }
     return isTrueOnAllProcesses(this->finiteElementDiscretization, success);
   }  // end of setup
@@ -243,12 +275,16 @@ namespace mfem_mgis {
 
 #ifdef MFEM_USE_MPI
   bool UniformImposedPressureBoundaryCondition::addLinearFormIntegrators(
-      Context &,
+      Context &ctx,
       BilinearForm<true> &,
       LinearForm<true> &b,
       const mfem::Vector &,
       const real t,
       const real dt) noexcept {
+    const auto pressure = this->loading_evolution->getValue(ctx, t + dt);
+    if (isInvalid(pressure)) {
+      return false;
+    }
     auto &m = this->finiteElementDiscretization.getMesh<true>();
     this->boundaries_markers =
         mfem::Array<mfem_mgis::size_type>(m.bdr_attributes.Max());
@@ -257,19 +293,23 @@ namespace mfem_mgis {
       this->boundaries_markers[bid - 1] = 1;
     }
     auto *form = new UniformImposedPressureLinearFormIntegrator();
-    form->setPressure(this->prfct(t + dt));
+    form->setPressure(*pressure);
     b.AddBoundaryIntegrator(form, this->boundaries_markers);
     return true;
   }    // end of addLinearFormIntegrators
 #endif /* MFEM_USE_MPI */
 
   bool UniformImposedPressureBoundaryCondition::addLinearFormIntegrators(
-      Context &,
+      Context &ctx,
       BilinearForm<false> &,
       LinearForm<false> &b,
       const mfem::Vector &,
       const real t,
       const real dt) noexcept {
+    const auto pressure = this->loading_evolution->getValue(ctx, t + dt);
+    if (isInvalid(pressure)) {
+      return false;
+    }
     auto &m = this->finiteElementDiscretization.getMesh<false>();
     this->boundaries_markers =
         mfem::Array<mfem_mgis::size_type>(m.bdr_attributes.Max());
@@ -278,7 +318,7 @@ namespace mfem_mgis {
       this->boundaries_markers[bid - 1] = 1;
     }
     auto *form = new UniformImposedPressureLinearFormIntegrator();
-    form->setPressure(this->prfct(t + dt));
+    form->setPressure(*pressure);
     b.AddBoundaryIntegrator(form, this->boundaries_markers);
     return true;
   }  // end of addLinearFormIntegrators

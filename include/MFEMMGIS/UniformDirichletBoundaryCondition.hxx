@@ -9,12 +9,14 @@
 #define LIB_MFEM_MGIS_UNIFORMDIRICHLETBOUNDARYCONDITION_HXX
 
 #include <functional>
+#include <memory>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/DirichletBoundaryConditionBase.hxx"
 
 namespace mfem_mgis {
 
   // forwar declaration
+  struct AbstractLoadingEvolution;
   struct AbstractNonLinearEvolutionProblem;
   struct Parameters;
 
@@ -29,7 +31,8 @@ namespace mfem_mgis {
      * \param[in] p: non linear evolution problem
      * \param[in] params: parameters defining the boundary condition:
      * `Boundary` or `Boundaries`, `Component` and, optionally,
-     * `LoadingEvolution`
+     * `LoadingEvolution`, a function returning the imposed values. The
+     * default value is zero
      */
     UniformDirichletBoundaryCondition(AbstractNonLinearEvolutionProblem& p,
                                       const Parameters& params);
@@ -52,11 +55,27 @@ namespace mfem_mgis {
      * \param[in] c: component of the unknowns treated by this boundary
      * condition.
      * \param[in] uvalues: function returning the imposed values
+     * \warning an exception is thrown if `uvalues` is empty
      */
     UniformDirichletBoundaryCondition(const FiniteElementDiscretization& fed,
                                       const size_type bid,
                                       const size_type c,
                                       std::function<real(const real)> uvalues);
+    /*!
+     * \brief constructor
+     * \param[in] fed: finite element discretization
+     * \param[in] bid: id of the boundary
+     * \param[in] c: component of the unknowns treated by this boundary
+     * condition.
+     * \param[in] loading: loading evolution describing the evolution of the
+     * imposed values
+     * \warning an exception is thrown if `loading` is invalid
+     */
+    UniformDirichletBoundaryCondition(
+        const FiniteElementDiscretization& fed,
+        const size_type bid,
+        const size_type c,
+        std::shared_ptr<AbstractLoadingEvolution> loading);
     /*!
      * \brief constructor
      * \param[in] fed: finite element discretization
@@ -76,11 +95,27 @@ namespace mfem_mgis {
      * \param[in] c: component of the unknowns treated by this boundary
      * condition.
      * \param[in] uvalues: function returning the imposed values
+     * \warning an exception is thrown if `uvalues` is empty
      */
     UniformDirichletBoundaryCondition(const FiniteElementDiscretization& fed,
                                       const std::string_view bid,
                                       const size_type c,
                                       std::function<real(const real)> uvalues);
+    /*!
+     * \brief constructor
+     * \param[in] fed: finite element discretization
+     * \param[in] bid: regular expression selecting the boundaries by name
+     * \param[in] c: component of the unknowns treated by this boundary
+     * condition.
+     * \param[in] loading: loading evolution describing the evolution of the
+     * imposed values
+     * \warning an exception is thrown if `loading` is invalid
+     */
+    UniformDirichletBoundaryCondition(
+        const FiniteElementDiscretization& fed,
+        const std::string_view bid,
+        const size_type c,
+        std::shared_ptr<AbstractLoadingEvolution> loading);
     /*!
      * \brief update the values of the imposed degrees of freedom
      * \param[in, out] u: unknown vector
@@ -103,8 +138,9 @@ namespace mfem_mgis {
     ~UniformDirichletBoundaryCondition() override;
 
    protected:
-    //! \brief function returning the value of the imposed displacement
-    std::function<real(const real)> ufct;
+    //! \brief loading evolution describing the evolution of the imposed
+    //! values
+    std::shared_ptr<AbstractLoadingEvolution> loading_evolution;
   };  // end of struct UniformDirichletBoundaryCondition
 
 }  // end of namespace mfem_mgis

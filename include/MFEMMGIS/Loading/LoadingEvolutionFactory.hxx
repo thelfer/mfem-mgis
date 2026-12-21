@@ -5,15 +5,15 @@
  * \date   21/12/2026
  */
 
-#ifndef LIB_MFEM_MGIS_LOADINGEVOLUTIONFACTORY_HXX
-#define LIB_MFEM_MGIS_LOADINGEVOLUTIONFACTORY_HXX
+#ifndef LIB_MFEM_MGIS_LOADING_LOADINGEVOLUTIONFACTORY_HXX
+#define LIB_MFEM_MGIS_LOADING_LOADINGEVOLUTIONFACTORY_HXX
 
 #include <map>
 #include <memory>
 #include <concepts>
 #include <string_view>
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/AbstractLoadingEvolution.hxx"
+#include "MFEMMGIS/Loading/AbstractLoadingEvolution.hxx"
 
 namespace mfem_mgis {
 
@@ -107,6 +107,6 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#include "MFEMMGIS/LoadingEvolutionFactory.ixx"
+#include "MFEMMGIS/Loading/LoadingEvolutionFactory.ixx"
 
-#endif /* LIB_MFEM_MGIS_LOADINGEVOLUTIONFACTORY_HXX */
+#endif /* LIB_MFEM_MGIS_LOADING_LOADINGEVOLUTIONFACTORY_HXX */

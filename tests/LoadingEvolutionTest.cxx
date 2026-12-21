@@ -8,16 +8,19 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <numbers>
+#include <stdexcept>
 #include <string>
 #include "TFEL/Tests/TestCase.hxx"
 #include "TFEL/Tests/TestProxy.hxx"
 #include "TFEL/Tests/TestManager.hxx"
 #include "MFEMMGIS/Parameters.hxx"
-#include "MFEMMGIS/LoadingEvolutionFactory.hxx"
-#include "MFEMMGIS/LoadingEvolutionManager.hxx"
+#include "MFEMMGIS/Loading/LoadingEvolutionFactory.hxx"
+#include "MFEMMGIS/Loading/LoadingEvolutionManager.hxx"
+#include "MFEMMGIS/Loading/FunctionLoadingEvolution.hxx"
 
 struct LoadingEvolutionTest final : public tfel::tests::TestCase {
   LoadingEvolutionTest()
@@ -27,6 +30,7 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
   tfel::tests::TestResult execute() override {
     this->testFactory();
     this->testManager();
+    this->testFunction();
     this->testLinearInterpolation();
     this->testLinearExtrapolation();
     this->testCubicSpline();
@@ -121,6 +125,27 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
         ctx5.getRawErrorMessage().find("invalid loading evolution 'null'") !=
         std::string::npos);
   }  // end of testManager
+
+  void testFunction() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    // a simple function
+    auto evolution = std::make_shared<FunctionLoadingEvolution>(
+        [](const real t) noexcept { return 2.0 * t; });
+    this->checkValue(*evolution, 1.5, 3.0);
+    this->checkValue(*evolution, 0.0, 0.0);
+    // an empty function is rejected
+    TFEL_TESTS_CHECK(isInvalid(construct<FunctionLoadingEvolution>(
+        ctx, std::function<real(const real)>(nullptr))));
+    // a function which throws is reported through the context
+    auto ctx2 = Context{};
+    auto throwing = std::make_shared<FunctionLoadingEvolution>(
+        [](const real) -> real { throw std::runtime_error("test"); });
+    const auto value = throwing->getValue(ctx2, 0.0);
+    TFEL_TESTS_CHECK(isInvalid(value));
+    TFEL_TESTS_CHECK(ctx2.getRawErrorMessage().find("test") !=
+                     std::string::npos);
+  }  // end of testFunction
 
   void testLinearInterpolation() {
     using namespace mfem_mgis;

@@ -5,13 +5,13 @@
  * \date   21/12/2026
  */
 
-#ifndef LIB_MFEM_MGIS_FORMULALOADINGEVOLUTION_HXX
-#define LIB_MFEM_MGIS_FORMULALOADINGEVOLUTION_HXX
+#ifndef LIB_MFEM_MGIS_LOADING_FORMULALOADINGEVOLUTION_HXX
+#define LIB_MFEM_MGIS_LOADING_FORMULALOADINGEVOLUTION_HXX
 
 #include <optional>
 #include "TFEL/Math/Evaluator.hxx"
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/AbstractLoadingEvolution.hxx"
+#include "MFEMMGIS/Loading/AbstractLoadingEvolution.hxx"
 
 namespace mfem_mgis {
 
@@ -66,4 +66,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_FORMULALOADINGEVOLUTION_HXX */
+#endif /* LIB_MFEM_MGIS_LOADING_FORMULALOADINGEVOLUTION_HXX */

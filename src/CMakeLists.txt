@@ -39,6 +39,7 @@ list(APPEND MFEMMGIS_SOURCES
   ConstraintFactory.cxx
   AbstractBoundaryCondition.cxx
   AbstractLoadingEvolution.cxx
+  FunctionLoadingEvolution.cxx
   LoadingEvolutionFactory.cxx
   LoadingEvolutionManager.cxx
   UniformHeatSourceBoundaryCondition.cxx

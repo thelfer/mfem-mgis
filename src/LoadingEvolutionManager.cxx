@@ -8,8 +8,8 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include "MFEMMGIS/LoadingEvolutionManager.hxx"
-#include "MFEMMGIS/LoadingEvolutionFactory.hxx"
+#include "MFEMMGIS/Loading/LoadingEvolutionManager.hxx"
+#include "MFEMMGIS/Loading/LoadingEvolutionFactory.hxx"
 
 namespace mfem_mgis {
 

@@ -11,7 +11,7 @@
 #include <vector>
 #include "TFEL/Math/Evaluator.hxx"
 #include "MGIS/ErrorBacktrace.hxx"
-#include "MFEMMGIS/FormulaLoadingEvolution.hxx"
+#include "MFEMMGIS/Loading/FormulaLoadingEvolution.hxx"
 #include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {

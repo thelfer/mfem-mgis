@@ -5,14 +5,14 @@
  * \date   21/12/2026
  */
 
-#ifndef LIB_MFEM_MGIS_DATALOADINGEVOLUTION_HXX
-#define LIB_MFEM_MGIS_DATALOADINGEVOLUTION_HXX
+#ifndef LIB_MFEM_MGIS_LOADING_DATALOADINGEVOLUTION_HXX
+#define LIB_MFEM_MGIS_LOADING_DATALOADINGEVOLUTION_HXX
 
 #include <optional>
 #include <vector>
 #include "TFEL/Math/CubicSpline.hxx"
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/AbstractLoadingEvolution.hxx"
+#include "MFEMMGIS/Loading/AbstractLoadingEvolution.hxx"
 
 namespace mfem_mgis {
 
@@ -78,4 +78,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_DATALOADINGEVOLUTION_HXX */
+#endif /* LIB_MFEM_MGIS_LOADING_DATALOADINGEVOLUTION_HXX */

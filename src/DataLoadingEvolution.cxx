@@ -16,7 +16,7 @@
 #include "TFEL/Math/LinearInterpolation.hxx"
 #include "MGIS/ErrorBacktrace.hxx"
 #include "MGIS/Raise.hxx"
-#include "MFEMMGIS/DataLoadingEvolution.hxx"
+#include "MFEMMGIS/Loading/DataLoadingEvolution.hxx"
 #include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {

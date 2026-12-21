@@ -19,6 +19,7 @@
 namespace mfem_mgis {
 
   // forward declarations
+  struct AbstractLoadingEvolution;
   struct Parameters;
   struct FiniteElementDiscretization;
   struct AbstractNonLinearEvolutionProblem;
@@ -33,7 +34,8 @@ namespace mfem_mgis {
      * \brief constructor
      * \param[in] p: non linear evolution problem
      * \param[in] params: parameters defining the boundary condition:
-     * `Boundary` or `Boundaries`, and `LoadingEvolution`
+     * `Boundary` or `Boundaries` and `LoadingEvolution`, a function returning
+     * the imposed pressure (required)
      */
     UniformImposedPressureBoundaryCondition(
         AbstractNonLinearEvolutionProblem& p, const Parameters& params);
@@ -42,6 +44,7 @@ namespace mfem_mgis {
      * \param[in] fed: finite element discretization
      * \param[in] bid: id of the boundary
      * \param[in] prvalues: function returning the imposed values
+     * \warning an exception is thrown if `prvalues` is empty
      */
     UniformImposedPressureBoundaryCondition(
         const FiniteElementDiscretization& fed,
@@ -50,13 +53,38 @@ namespace mfem_mgis {
     /*!
      * \brief constructor
      * \param[in] fed: finite element discretization
+     * \param[in] bid: id of the boundary
+     * \param[in] loading: loading evolution describing the evolution of the
+     * imposed pressure
+     * \warning an exception is thrown if `loading` is invalid
+     */
+    UniformImposedPressureBoundaryCondition(
+        const FiniteElementDiscretization& fed,
+        const size_type bid,
+        std::shared_ptr<AbstractLoadingEvolution> loading);
+    /*!
+     * \brief constructor
+     * \param[in] fed: finite element discretization
      * \param[in] bid: regular expression selecting the boundaries by name
      * \param[in] prvalues: function returning the imposed values
+     * \warning an exception is thrown if `prvalues` is empty
      */
     UniformImposedPressureBoundaryCondition(
         const FiniteElementDiscretization& fed,
         const std::string_view bid,
         std::function<real(const real)> prvalues);
+    /*!
+     * \brief constructor
+     * \param[in] fed: finite element discretization
+     * \param[in] bid: regular expression selecting the boundaries by name
+     * \param[in] loading: loading evolution describing the evolution of the
+     * imposed pressure
+     * \warning an exception is thrown if `loading` is invalid
+     */
+    UniformImposedPressureBoundaryCondition(
+        const FiniteElementDiscretization& fed,
+        const std::string_view bid,
+        std::shared_ptr<AbstractLoadingEvolution> loading);
 #ifdef MFEM_USE_MPI
     /*!
      * \brief add the nonlinear form integrator describing the imposed
@@ -153,8 +181,9 @@ namespace mfem_mgis {
     std::vector<size_type> bids;
     //! \brief markers of the boundaries
     mfem::Array<mfem_mgis::size_type> boundaries_markers;
-    //! \brief function returning the value of the imposed pressure
-    std::function<real(const real)> prfct;
+    //! \brief loading evolution describing the evolution of the imposed
+    //! pressure
+    std::shared_ptr<AbstractLoadingEvolution> loading_evolution;
     //! \brief underlying integrator
     UniformImposedPressureNonlinearFormIntegrator* const nfi = nullptr;
     //! \brief if the integrator must be freed by the destructor
