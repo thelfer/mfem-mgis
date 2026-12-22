@@ -35,6 +35,7 @@ set_target_properties(MFEMMGIS PROPERTIES POSITION_INDEPENDENT_CODE ON)
 pybind11_add_module(_mfem_mgis
   src/PythonBindings.cxx
   src/ParameterCasters.cxx
+  src/AbstractBehaviourIntegrator.cxx
   src/Context.cxx
   src/ExitStatus.cxx
   src/NonLinearEvolutionProblem.cxx
