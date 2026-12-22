@@ -184,14 +184,19 @@ class UniaxialTensileTest(unittest.TestCase):
         # directory named after the output file
         with tempfile.TemporaryDirectory() as tmp_dir:
             unnamed = mfem_mgis.computeFirstEigenStress(material, ets)
+            # the FileName parameter is required
+            with self.assertRaises(RuntimeError):
+                mfem_mgis.exportToVTK([stress])
+            # a function without a name cannot be exported
             with self.assertRaises(RuntimeError):
                 mfem_mgis.exportToVTK([unnamed],
-                                      os.path.join(tmp_dir, "Unnamed"))
+                                      FileName=os.path.join(tmp_dir,
+                                                            "Unnamed"))
             # the default strategy is the L2 projection: the linear solver
             # can be selected and its parameters driven
             output = os.path.join(tmp_dir, "CauchyStressOutput")
             mfem_mgis.exportToVTK(
-                [stress, von_mises], output,
+                [stress, von_mises], FileName=output,
                 LinearSolver="CGSolver",
                 LinearSolverParameters={
                     "RelativeTolerance": 1e-12,
@@ -201,11 +206,12 @@ class UniaxialTensileTest(unittest.TestCase):
             # the AtNodes strategy interpolates the functions at the nodes of
             # each element, like ParaviewExportIntegrationPointResultsAtNodes
             output = os.path.join(tmp_dir, "GradientOutput")
-            mfem_mgis.exportToVTK([gradient], output, Method="AtNodes")
+            mfem_mgis.exportToVTK([gradient], FileName=output,
+                                  Method="AtNodes")
             # an unknown strategy is rejected
             with self.assertRaises(RuntimeError):
                 mfem_mgis.exportToVTK(
-                    [stress], os.path.join(tmp_dir, "Unknown"),
+                    [stress], FileName=os.path.join(tmp_dir, "Unknown"),
                     Method="NoSuchMethod")
             pvd_files = [
                 os.path.join(root, name)

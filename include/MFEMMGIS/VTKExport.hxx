@@ -37,10 +37,12 @@ namespace mfem_mgis {
    *   `ParaviewExportIntegrationPointResultsAtNodes`.
    *
    * The fields are registered in a `mfem::ParaViewDataCollection` named after
-   * \p filename and saved.
+   * the `FileName` parameter and saved.
    *
    * The following parameters are supported:
    *
+   * - `FileName` (string): name of the output file, without extension. This
+   *   parameter is required;
    * - `Method` (string): the export strategy: `L2Projection` (default) or
    *   `AtNodes`;
    * - `LinearSolver` (string): name of the linear solver factory used by the
@@ -54,13 +56,11 @@ namespace mfem_mgis {
    * \return true on success
    * \param[in, out] ctx: execution context
    * \param[in] fcts: functions to be exported
-   * \param[in] filename: name of the output file, without extension
    * \param[in] params: parameters driving the export
    */
   MFEM_MGIS_EXPORT [[nodiscard]] bool exportToVTK(
       Context& ctx,
       const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
-      std::string_view filename,
       const Parameters& params) noexcept;
 
 }  // end of namespace mfem_mgis

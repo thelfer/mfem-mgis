@@ -26,6 +26,7 @@ namespace mfem_mgis {
 
   namespace {
     // names of the supported parameters
+    constexpr std::string_view filename_parameter_name = "FileName";
     constexpr std::string_view method_parameter_name = "Method";
     constexpr std::string_view linear_solver_parameter_name = "LinearSolver";
     constexpr std::string_view linear_solver_parameters_parameter_name =
@@ -129,10 +130,15 @@ namespace mfem_mgis {
   bool exportToVTK(
       Context& ctx,
       const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
-      std::string_view filename,
       const Parameters& params) noexcept {
     if (fcts.empty()) {
       return ctx.registerErrorMessage("exportToVTK: no function to export");
+    }
+    // the name of the output file is required
+    const auto ofilename =
+        get<std::string>(ctx, params, filename_parameter_name);
+    if (isInvalid(ofilename)) {
+      return false;  // the error has been registered
     }
     const auto omethod =
         get_if<std::string>(ctx, params, method_parameter_name,
@@ -155,14 +161,14 @@ namespace mfem_mgis {
                             .getFiniteElementDiscretization();
       if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
-        return exportToVTK_impl<true>(ctx, fcts, filename, *omethod,
+        return exportToVTK_impl<true>(ctx, fcts, *ofilename, *omethod,
                                       *osolver_name, *osolver_params, *ot,
                                       *ocycle);
 #else  /* MFEM_USE_MPI */
         reportUnsupportedParallelComputations();
 #endif /* MFEM_USE_MPI */
       }
-      return exportToVTK_impl<false>(ctx, fcts, filename, *omethod,
+      return exportToVTK_impl<false>(ctx, fcts, *ofilename, *omethod,
                                      *osolver_name, *osolver_params, *ot,
                                      *ocycle);
     } catch (...) {

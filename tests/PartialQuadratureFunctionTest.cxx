@@ -205,7 +205,8 @@ struct PartialQuadratureFunctionTest final : public tfel::tests::TestCase {
     const std::vector<ImmutablePartialQuadratureFunctionView> fcts{
         strain.view()};
     const auto ok = exportToVTK(
-        ctx, fcts, "PartialQuadratureFunctionTest-VTK-Output", Parameters{});
+        ctx, fcts,
+        Parameters{{"FileName", "PartialQuadratureFunctionTest-VTK-Output"}});
     TFEL_TESTS_ASSERT(ok);
   }  // end of test4
   //

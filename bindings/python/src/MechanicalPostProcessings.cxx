@@ -43,17 +43,17 @@ namespace mfem_mgis::python {
     // functions are passed as a python list of partial quadrature
     // functions. The functions are move-only: they are borrowed by
     // reference, never copied. The names of the exported fields are held
-    // by the functions.
+    // by the functions and the name of the output file is given by the
+    // FileName parameter.
     bool exportToVTK_wrapper(mgis::Context& ctx,
                              const py::list& fcts,
-                             const std::string& filename,
                              const Parameters& params) {
       std::vector<ImmutablePartialQuadratureFunctionView> views;
       views.reserve(static_cast<size_type>(py::len(fcts)));
       for (const auto& f : fcts) {
         views.push_back(f.cast<PartialQuadratureFunction&>());
       }
-      return mfem_mgis::exportToVTK(ctx, views, filename, params);
+      return mfem_mgis::exportToVTK(ctx, views, params);
     }
   }  // namespace
 
@@ -295,26 +295,27 @@ namespace mfem_mgis::python {
 #endif /* MGIS_FUNCTION_SUPPORT */
 
     // exports partial quadrature functions to VTK: the names of the exported
-    // fields are held by the functions and the export strategy is driven by
-    // the parameters
+    // fields are held by the functions and the export options are passed
+    // through the parameters
     def(m, "exportToVTK", &exportToVTK_wrapper, py::arg("functions"),
-        py::arg("filename"), py::arg("params"),
+        py::arg("params"),
         "exports the given partial quadrature functions to VTK.\n"
         "\n"
         "Each function is exported as a field whose name is the name held by "
         "the function: an exception is raised if a function has no name. The "
-        "functions are mapped onto the nodes of the mesh using the strategy "
-        "given by the `Method` parameter: `L2Projection` (default), where the "
-        "functions are projected on the nodes of the mesh by a continuous L2 "
-        "projection, or `AtNodes`, where the functions are interpolated at "
-        "the nodes of each element without solving any linear system, using "
-        "the same strategy as `ParaviewExportIntegrationPointResultsAtNodes`. "
-        "The linear solver used by the L2 projection is selected by the "
-        "`LinearSolver` parameter and driven by the `LinearSolverParameters` "
-        "parameter. The time and the index of the exported cycle are given by "
-        "the `Time` and `Cycle` parameters. The output file is named after "
-        "`filename`. All the functions shall be defined on the same mesh or "
-        "submesh.");
+        "name of the output file is given by the required `FileName` "
+        "parameter. The functions are mapped onto the nodes of the mesh using "
+        "the strategy given by the `Method` parameter: `L2Projection` "
+        "(default), where the functions are projected on the nodes of the "
+        "mesh by a continuous L2 projection, or `AtNodes`, where the "
+        "functions are interpolated at the nodes of each element without "
+        "solving any linear system, using the same strategy as "
+        "`ParaviewExportIntegrationPointResultsAtNodes`. The linear solver "
+        "used by the L2 projection is selected by the `LinearSolver` "
+        "parameter and driven by the `LinearSolverParameters` parameter. The "
+        "time and the index of the exported cycle are given by the `Time` and "
+        "`Cycle` parameters. All the functions shall be defined on the same "
+        "mesh or submesh.");
   }  // end of declareMechanicalPostProcessings
 
 }  // end of namespace mfem_mgis::python
