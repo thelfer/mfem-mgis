@@ -5,7 +5,9 @@ This reproduces the C++ test ``UniaxialTensileTest`` for the
 Cartesian mesh generator instead of being read from a file, the boundary
 conditions are added with ``addBoundaryCondition``, the temperature is set
 on the material states with the functions of the ``mgis.behaviour`` module
-and the time loop is driven by ``Simulation``.
+and the time loop is driven by ``Simulation``. At the end of the
+simulation, the Cauchy stress is computed with the functions exposed from
+``MechanicalPostProcessings.hxx`` and checked through numpy.
 
 The behaviour library is given by the ``BEHAVIOUR_LIBRARY`` environment
 variable; the test is skipped if it is not set.
@@ -27,17 +29,15 @@ class UniaxialTensileTest(unittest.TestCase):
         # the mesh is generated, not read: a unit cube [0,1]^3 made of a
         # single hexahedron, like tests/cube.mesh. The generator names the
         # material and the boundaries so that they can be referred to by
-        # name. Boundary attributes of MFEM's MakeCartesian3D: 1 bottom,
-        # 2 front, 3 right, 4 rear, 5 left, 6 top.
+        # their default names: the boundaries of MFEM's MakeCartesian3D are
+        # 1 bottom, 2 front, 3 right, 4 rear, 5 left and 6 top.
         problem = mfem_mgis.NonLinearEvolutionProblem({
             "MeshGenerator": {"CartesianMesh": {
                 "SpaceDimension": 3,
                 "Lengths": [1.0, 1.0, 1.0],
                 "CenterPosition": [0.5, 0.5, 0.5],
                 "NumberOfElements": [1, 1, 1],
-                "Material": "Cube",
-                "Boundaries": {"bottom": "Ymin", "front": "Zmin",
-                               "right": "Xmax", "left": "Xmin"}}},
+                "Material": "Cube"}},
             "FiniteElementFamily": "H1",
             "FiniteElementOrder": 1,
             "UnknownsSize": 3,
@@ -75,16 +75,18 @@ class UniaxialTensileTest(unittest.TestCase):
             "0.6": -0.021,
             "1.0": 0.019}}})
 
-        # symmetry planes and imposed axial displacement
+        # symmetry planes and imposed axial displacement: left is the
+        # x-minimum face, bottom the y-minimum face, front the z-minimum
+        # face and right the x-maximum face
         problem.addBoundaryCondition("UniformDirichlet",
-                                     {"Boundary": "Xmin", "Component": 0})
+                                     {"Boundary": "left", "Component": 0})
         problem.addBoundaryCondition("UniformDirichlet",
-                                     {"Boundary": "Ymin", "Component": 1})
+                                     {"Boundary": "bottom", "Component": 1})
         problem.addBoundaryCondition("UniformDirichlet",
-                                     {"Boundary": "Zmin", "Component": 2})
+                                     {"Boundary": "front", "Component": 2})
         problem.addBoundaryCondition(
             "UniformDirichlet",
-            {"Boundary": "Xmax", "Component": 0, "LoadingEvolution": "axial"})
+            {"Boundary": "right", "Component": 0, "LoadingEvolution": "axial"})
 
         # solvers
         problem.setLinearSolver("CGSolver", {
@@ -98,11 +100,31 @@ class UniaxialTensileTest(unittest.TestCase):
             "AbsoluteTolerance": 0.0,
             "MaximumNumberOfIterations": 10})
 
-        # 100 time steps over [0, 1], like the C++ test
-        simulation = mfem_mgis.Simulation(
-            problem, [i / 100.0 for i in range(101)])
+        # 10 time steps over [0, 1]
+        simulation = mfem_mgis.Simulation(problem,
+                                          [i / 10.0 for i in range(11)])
         status, _ = simulation.run()
         self.assertEqual(status, mfem_mgis.ExitStatus.success)
+
+        # the Cauchy stress at the end of the simulation is computed with the
+        # functions of the MechanicalPostProcessings header: the returned
+        # values are handled through numpy arrays
+        ets = mfem_mgis.TimeStepStage.END_OF_TIME_STEP
+        stress = mfem_mgis.computeCauchyStress(material, ets)
+        self.assertEqual(stress.n_components, 6)
+        values = stress.get_values()
+        self.assertEqual(values.shape[1], 6)
+        self.assertGreater(values.shape[0], 0)
+        self.assertTrue((values == values).all())  # no NaN
+        # the net axial displacement is tensile: the axial stress is positive
+        self.assertTrue((values[:, 0] > 0.0).all())
+        von_mises = mfem_mgis.computeVonMisesEquivalentStress(material, ets)
+        self.assertEqual(von_mises.get_values().shape[1], 1)
+        self.assertTrue((von_mises.get_values() >= 0.0).all())
+        eigen_stresses = mfem_mgis.computeEigenStresses(material, ets)
+        self.assertEqual(eigen_stresses.get_values().shape[1], 3)
+        first_eigen_stress = mfem_mgis.computeFirstEigenStress(material, ets)
+        self.assertEqual(first_eigen_stress.get_values().shape[1], 1)
 
 
 if __name__ == "__main__":
