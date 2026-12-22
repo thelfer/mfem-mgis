@@ -132,6 +132,27 @@ namespace mfem_mgis::python {
         "be referenced by name through the `LoadingEvolution` parameter of the "
         "boundary conditions.");
 
+    // adds a post-processing from its name and parameters: the name is looked
+    // up in the `PostProcessingFactory`. The addPostProcessing overload taking
+    // a post-processing callback is not exposed: the Simulation class provides
+    // addPostProcessingTask for this purpose
+    def(cls, "addPostProcessing",
+        static_cast<bool (NonLinearEvolutionProblem::*)(
+            mgis::Context&, std::string_view, const Parameters&)>(
+            &NonLinearEvolutionProblem::addPostProcessing),
+        py::arg("name"), py::arg("params"),
+        "adds a post-processing from its name and parameters.\n"
+        "\n"
+        "The name is looked up in the post-processing factory: the available "
+        "post-processings export the results to VTK or compute quantities "
+        "integrated over the domain, e.g. the resultant forces on a boundary, "
+        "the mean thermodynamic forces or the stored and dissipated energies. "
+        "The post-processings registered on the problem are executed by the "
+        "simulation at each time step and write their results to the files "
+        "given by their parameters, e.g. `OutputFileName`. An exception is "
+        "raised if the name is not registered or if the parameters are not "
+        "suitable.");
+
     // the identifier of a behaviour integrator, as returned by the
     // addBehaviourIntegrator method
     py::class_<BehaviourIntegratorIdentifier> obi{

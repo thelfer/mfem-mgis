@@ -11,13 +11,15 @@ simulation, the Cauchy stress is computed with the functions exposed from
 integrator, the gradients, thermodynamic forces and internal state
 variables of the material, exposed from ``Material.hxx``, are checked
 through numpy, the names held by the partial quadrature functions are
-checked and the Cauchy stress is exported to VTK.
+checked, the post-processings registered with ``addPostProcessing`` are
+executed by the simulation and the Cauchy stress is exported to VTK.
 
 The behaviour library is given by the ``BEHAVIOUR_LIBRARY`` environment
 variable; the test is skipped if it is not set.
 """
 
 import os
+import shutil
 import tempfile
 import unittest
 
@@ -105,6 +107,24 @@ class UniaxialTensileTest(unittest.TestCase):
             "AbsoluteTolerance": 0.0,
             "MaximumNumberOfIterations": 10})
 
+        # post-processings: the mean thermodynamic forces and the resultant
+        # force on the right face are written at each time step by the
+        # simulation. The keyword-argument form is used for the second one
+        tmp_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp_dir)
+        mean_stress_file = os.path.join(tmp_dir, "mean_stress")
+        force_file = os.path.join(tmp_dir, "force")
+        problem.addPostProcessing(
+            "MeanThermodynamicForces", {"OutputFileName": mean_stress_file})
+        problem.addPostProcessing("ComputeResultantForceOnBoundary",
+                                  Boundary="right",
+                                  OutputFileName=force_file)
+        # an unregistered name and a missing parameter are reported cleanly
+        with self.assertRaises(RuntimeError):
+            problem.addPostProcessing("NoSuchPostProcessing", {})
+        with self.assertRaises(RuntimeError):
+            problem.addPostProcessing("MeanThermodynamicForces", {})
+
         # 10 time steps over [0, 1]
         simulation = mfem_mgis.Simulation(problem,
                                           [i / 10.0 for i in range(11)])
@@ -141,6 +161,21 @@ class UniaxialTensileTest(unittest.TestCase):
         self.assertEqual(eigen_stresses.get_values().shape[1], 3)
         first_eigen_stress = mfem_mgis.computeFirstEigenStress(material, ets)
         self.assertEqual(first_eigen_stress.get_values().shape[1], 1)
+
+        # the post-processings wrote their time series: the mean
+        # thermodynamic force is the first Piola-Kirchhoff stress, whose axial
+        # component is P = stretch*E*E_gl, and the resultant force on the
+        # right face, whose area is one, is equal to it. The files hold six
+        # significant digits
+        expected_pk1 = stretch * young * egl
+        for path in (mean_stress_file, force_file):
+            with open(path) as f:
+                rows = [r.split() for r in f if not r.startswith("#")]
+            self.assertEqual(len(rows), 10)
+            self.assertEqual(float(rows[0][0]), 0.1)
+            self.assertEqual(float(rows[-1][0]), 1.0)
+            self.assertTrue(abs(float(rows[-1][1]) - expected_pk1) <
+                            1e-5 * expected_pk1)
 
         # gradients, thermodynamic forces and internal state variables are
         # exposed as partial quadrature functions: the state defaults to the
