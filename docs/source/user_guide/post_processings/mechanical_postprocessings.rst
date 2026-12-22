@@ -1,3 +1,5 @@
+.. _mfem_mgis_mechanical_postprocessings:
+
 ===========================
 Mechanical post-processings
 ===========================
@@ -20,3 +22,36 @@ functions:
 - :cxx:`computeCauchyStressInGlobalFrame`: compute the Cauchy stress in
   the global frame. This function is only valid for orthotropic finite
   strain behaviours.
+- :cxx:`computeCauchyStress`: compute the Cauchy stress. This function
+  is only valid for finite strain behaviours.
+
+Taking a behaviour integrator
+=============================
+
+Each of the functions listed above, as well as the :cxx:`getGradient`,
+:cxx:`getThermodynamicForce` and :cxx:`getInternalStateVariable`
+functions declared in :cxx:`Material.hxx`, has an overload taking an
+:cxx:`AbstractBehaviourIntegrator`: the material is resolved from the
+behaviour integrator and an error is reported if the behaviour integrator
+is not associated with a material.
+
+Example
+-------
+
+.. code-block:: c++
+
+   auto& behaviour_integrator =
+       problem.getBehaviourIntegrator(ctx, identifier) | or_die;
+   const auto stress =
+       computeCauchyStress(ctx, behaviour_integrator,
+                           Material::END_OF_TIME_STEP) |
+       or_die;
+
+Exporting the results
+=====================
+
+The partial quadrature functions returned by these functions can be
+exported to VTK with the :cxx:`exportToVTK` function declared in
+:cxx:`VTKExport.hxx`. The exported fields are named after the names held
+by the partial quadrature functions. See
+:ref:`mfem_mgis_partial_quadrature_functions` for details.

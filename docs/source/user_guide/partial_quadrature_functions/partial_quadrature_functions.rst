@@ -8,6 +8,43 @@ Partial quadrature functions map quadrature points to values. A partial
 quadrature function is defined on the quadrature points associated with
 a unique material or a unique boundary.
 
+.. _mfem_mgis_pqf_names:
+
+Names
+=====
+
+A partial quadrature function can hold a name, which is used for
+instance when the function is exported to VTK, see the
+:ref:`Exporting to VTK <mfem_mgis_pqf_vtk_export>` section below.
+
+- :cxx:`isValidPartialQuadratureFunctionName` states whether a string can
+  be used as a name. This function is constexpr: the name shall not be
+  empty and shall be a valid C++ identifier, i.e. its first character
+  shall be a letter or an underscore and the following characters shall
+  be letters, decimal digits or underscores, in the C locale.
+- :cxx:`setName` sets the name of the function. It fails if the function
+  already has a name or if the given name is not valid.
+- :cxx:`getName` returns an optional const reference to the name of the
+  function: the reference is invalid if the function has no name. The
+  returned reference shall not be modifiable.
+
+The name is preserved by the copies and the moves of a function. The
+:cxx:`getGradient`, :cxx:`getThermodynamicForce` and
+:cxx:`getInternalStateVariable` functions set the name of the function
+they return to the name of the variable it holds.
+
+Example of usage
+----------------
+
+.. code-block:: c++
+
+   auto gradient = getGradient(ctx, material, "Strain") | or_die;
+   // the getter names the returned function after the variable it holds
+   const auto oname = gradient.getName(ctx);
+   // renaming a named function is rejected: the error is registered in
+   // the context
+   const auto renamed = gradient.setName(ctx, "OtherName");
+
 Projection of a grid function to a partial quadrature function
 ==============================================================
 
@@ -138,6 +175,68 @@ Example of usage
    const auto oresult =
        computeImplicitGradientRegularization<parallel>(ctx, *os, {*fct}, l0);
 
+
+.. _mfem_mgis_pqf_vtk_export:
+
+Exporting to VTK
+================
+
+The :cxx:`exportToVTK` function declared in :cxx:`VTKExport.hxx` exports a
+set of partial quadrature functions to VTK. Each function is exported as
+a field whose name is the name held by the function: the export fails if
+a function has no name, see the :ref:`Names <mfem_mgis_pqf_names>`
+section above. All the functions shall be defined on the same mesh or
+submesh.
+
+The functions are mapped onto the nodes of the mesh using the strategy
+given by the ``Method`` parameter:
+
+- ``AveragingAtNodes`` (default): the functions are interpolated at the
+  nodes of each element without solving any linear system, using the
+  same strategy as the :cxx:`ParaviewExportIntegrationPointResultsAtNodes`
+  post-processing;
+- ``L2Projection``: the functions are projected on the nodes of the mesh
+  by a continuous :math:`L_{2}` projection, using the linear solver
+  given by the ``LinearSolver`` parameter and the parameters given by
+  the ``LinearSolverParameters`` parameter.
+
+The supported parameters are:
+
+- ``FileName``: name of the output file, without extension. This
+  parameter is required;
+- ``Method``: the export strategy: ``AveragingAtNodes`` (default) or
+  ``L2Projection``;
+- ``LinearSolver``: name of the linear solver factory used by the
+  :math:`L_{2}` projection (default: ``CGSolver``);
+- ``LinearSolverParameters``: parameters passed to the linear solver;
+- ``Time``: time associated with the exported cycle (default: 0);
+- ``Cycle``: index of the exported cycle (default: 0);
+- ``Append``: if false (default), the output directory is erased before
+  being written, so that it contains the data of the current call only.
+  If true, the exported cycle is appended to the existing collection:
+  :cxx:`MFEM` requires that the cycle to be saved is larger than the
+  cycles of the existing data whose time is smaller than the time to be
+  saved and this condition is verified beforehand, so that a violation
+  is reported as a clean error.
+
+Example of usage
+----------------
+
+.. code-block:: c++
+
+   auto stress = computeCauchyStress(ctx, material,
+                                     Material::END_OF_TIME_STEP) |
+                 or_die;
+   // the export requires named functions
+   if (!stress.setName(ctx, "CauchyStress")) {
+     // the error is registered in the context
+     return;
+   }
+   const std::vector<ImmutablePartialQuadratureFunctionView> fcts{
+       stress.view()};
+   const auto exported = exportToVTK(
+       ctx, fcts, Parameters{{"FileName", "CauchyStressOutput"},
+                             {"Time", 1.0}});
 
 Miscellaneous functions
 =======================

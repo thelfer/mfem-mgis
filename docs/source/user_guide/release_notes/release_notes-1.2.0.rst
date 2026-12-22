@@ -312,6 +312,64 @@ the MPI processes when the ``Parallel`` parameter is set to true. The
 ``MeshReadMode`` parameter now requires the ``MeshFileName`` parameter to
 be defined.
 
+Post-processings taking a behaviour integrator
+----------------------------------------------
+
+The six functions computing stress based quantities declared in
+:cxx:`MechanicalPostProcessings.hxx` and the :cxx:`getGradient`,
+:cxx:`getThermodynamicForce` and :cxx:`getInternalStateVariable`
+functions declared in :cxx:`Material.hxx` have an overload taking an
+:cxx:`AbstractBehaviourIntegrator`: the material is resolved from the
+behaviour integrator, which is typically retrieved from a
+:cxx:`BehaviourIntegratorIdentifier` returned by
+:cxx:`addBehaviourIntegrator`. An error is reported if the behaviour
+integrator is not associated with a material.
+
+Names for partial quadrature functions
+--------------------------------------
+
+A partial quadrature function can hold a name, set with
+:cxx:`setName` and retrieved with :cxx:`getName`. The name shall be a
+valid C++ identifier, as checked by the constexpr function
+:cxx:`isValidPartialQuadratureFunctionName`, and shall not be set twice.
+The names of the functions returned by :cxx:`getGradient`,
+:cxx:`getThermodynamicForce` and :cxx:`getInternalStateVariable` are the
+names of the variables they hold. See :ref:`Names <mfem_mgis_pqf_names>`
+for details.
+
+VTK export of partial quadrature functions
+------------------------------------------
+
+The :cxx:`exportToVTK` function declared in :cxx:`VTKExport.hxx` exports
+a set of partial quadrature functions to VTK: each function is exported
+as a field named after the name it holds, the export failing if a
+function has no name. Two strategies are available through the
+``Method`` parameter: ``AveragingAtNodes``, which interpolates the
+functions at the nodes of each element, as
+:cxx:`ParaviewExportIntegrationPointResultsAtNodes` does, and
+``L2Projection``, which projects the functions on the nodes of the mesh
+through a continuous :math:`L_{2}` projection solved with a linear
+solver selected by the user. The output directory is erased before being
+written unless the ``Append`` parameter is set to true, in which case
+the exported cycle is appended to the existing collection, :cxx:`MFEM`'s
+condition on the cycles being verified beforehand so that a violation is
+reported as a clean error. See :ref:`Exporting to VTK
+<mfem_mgis_pqf_vtk_export>` for details.
+
+Missing linear solver
+---------------------
+
+The solve step of a non linear evolution problem requires a linear
+solver: this is checked at the beginning of the solve step, before the
+prediction step and the non linear resolution. The check is performed
+through the MGIS error handling: the error is registered in the context
+and the resolution is reported as a failure that does not stem from a
+convergence issue, through the new :cxx:`convergenceFailure` field of
+:cxx:`NonLinearResolutionOutput`. The simulation does not retry such a
+time step with sub-stepping: it returns an unrecoverable error. The
+:cxx:`NewtonSolver` nonlinear solver also checks that its linear solver
+is set, as a defense in depth.
+
 Issues fixed
 ============
 
