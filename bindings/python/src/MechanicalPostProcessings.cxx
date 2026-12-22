@@ -23,6 +23,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "MFEMMGIS/PythonBindings.hxx"
@@ -56,6 +57,29 @@ namespace mfem_mgis::python {
       return mfem_mgis::exportToVTK(ctx, views, params);
     }
   }  // namespace
+
+  /*!
+   * \brief bind a function returning a partial quadrature function
+   *
+   * The returned function refers to the quadrature space of the object from
+   * which it is built (a material or a behaviour integrator) and, for the
+   * getters, to its values. This object, which is thus kept alive, is the first
+   * argument of the overload without context and the second argument of the
+   * overload with context.
+   * \param[in, out] m: python module
+   * \param[in] n: name of the function in python
+   * \param[in] f: function to bind
+   * \param[in] annotations: annotations passed to pybind11's `def` method
+   */
+  template <typename... Args, typename... Annotations>
+  static void defPartialQuadratureFunction(
+      py::module_& m,
+      const char* const n,
+      std::optional<PartialQuadratureFunction> (*f)(mgis::Context&, Args...),
+      Annotations&&... annotations) {
+    def(m, n, f, py::keep_alive<0, 1>(), py::keep_alive<0, 2>(),
+        std::forward<Annotations>(annotations)...);
+  }  // end of defPartialQuadratureFunction
 
   void declareMechanicalPostProcessings(py::module_& m) {
     py::enum_<TimeStepStage>(m, "TimeStepStage")
@@ -94,9 +118,10 @@ namespace mfem_mgis::python {
                   static_cast<py::ssize_t>(stride) *
                       static_cast<py::ssize_t>(sizeof(real)),
                   static_cast<py::ssize_t>(sizeof(real))},
-              values.data() + offset);
+              values.data() + offset,
+              // without a base object, the values would be copied
+              py::cast(&self));
         },
-        py::keep_alive<0, 1>(),
         "returns the values of the function as a two-dimensional numpy array "
         "whose rows are the integration points and whose columns are the "
         "components of the function. The returned array shares its memory "
@@ -126,7 +151,8 @@ namespace mfem_mgis::python {
     // versions returning a partial quadrature function are exposed. The view
     // versions, which borrow the values of the material state, are not
     // exposed. The state defaults to the end of the time step.
-    def(m, "getGradient",
+    defPartialQuadratureFunction(
+        m, "getGradient",
         static_cast<std::optional<PartialQuadratureFunction> (*)(
             mgis::Context&, Material&, std::string_view,
             Material::StateSelection)>(&getGradient),
@@ -137,7 +163,8 @@ namespace mfem_mgis::python {
         "\n"
         "The state considered defaults to the end of the time step. An "
         "exception is raised if the behaviour declares no such gradient.");
-    def(m, "getGradient",
+    defPartialQuadratureFunction(
+        m, "getGradient",
         static_cast<std::optional<PartialQuadratureFunction> (*)(
             mgis::Context&, AbstractBehaviourIntegrator&, std::string_view,
             TimeStepStage)>(&getGradient),
@@ -146,7 +173,8 @@ namespace mfem_mgis::python {
         "same as the overload above: the material is resolved from the "
         "behaviour integrator. An exception is raised if the behaviour "
         "integrator is not associated with a material.");
-    def(m, "getThermodynamicForce",
+    defPartialQuadratureFunction(
+        m, "getThermodynamicForce",
         static_cast<std::optional<PartialQuadratureFunction> (*)(
             mgis::Context&, Material&, std::string_view,
             Material::StateSelection)>(&getThermodynamicForce),
@@ -158,7 +186,8 @@ namespace mfem_mgis::python {
         "The state considered defaults to the end of the time step. An "
         "exception is raised if the behaviour declares no such thermodynamic "
         "force.");
-    def(m, "getThermodynamicForce",
+    defPartialQuadratureFunction(
+        m, "getThermodynamicForce",
         static_cast<std::optional<PartialQuadratureFunction> (*)(
             mgis::Context&, AbstractBehaviourIntegrator&, std::string_view,
             TimeStepStage)>(&getThermodynamicForce),
@@ -167,7 +196,8 @@ namespace mfem_mgis::python {
         "same as the overload above: the material is resolved from the "
         "behaviour integrator. An exception is raised if the behaviour "
         "integrator is not associated with a material.");
-    def(m, "getInternalStateVariable",
+    defPartialQuadratureFunction(
+        m, "getInternalStateVariable",
         static_cast<std::optional<PartialQuadratureFunction> (*)(
             mgis::Context&, Material&, std::string_view,
             Material::StateSelection)>(&getInternalStateVariable),
@@ -179,7 +209,8 @@ namespace mfem_mgis::python {
         "The state considered defaults to the end of the time step. An "
         "exception is raised if the behaviour declares no such internal "
         "state variable.");
-    def(m, "getInternalStateVariable",
+    defPartialQuadratureFunction(
+        m, "getInternalStateVariable",
         static_cast<std::optional<PartialQuadratureFunction> (*)(
             mgis::Context&, AbstractBehaviourIntegrator&, std::string_view,
             TimeStepStage)>(&getInternalStateVariable),
@@ -194,7 +225,8 @@ namespace mfem_mgis::python {
     // raised if the computation fails. The out parameter versions are not
     // exposed, as a partial quadrature function cannot be created from
     // python.
-    def(m, "computeVonMisesEquivalentStress",
+    defPartialQuadratureFunction(
+        m, "computeVonMisesEquivalentStress",
         static_cast<std::optional<PartialQuadratureFunction> (*)(
             mgis::Context&, const Material&, TimeStepStage)>(
             &computeVonMisesEquivalentStress),
@@ -203,7 +235,8 @@ namespace mfem_mgis::python {
         "behaviours, the von Mises equivalent stress of the Cauchy stress is "
         "returned. This function currently does not work in plane stress for "
         "finite strain behaviours.");
-    def(m, "computeVonMisesEquivalentStress",
+    defPartialQuadratureFunction(
+        m, "computeVonMisesEquivalentStress",
         static_cast<std::optional<PartialQuadratureFunction> (*)(
             mgis::Context&, const AbstractBehaviourIntegrator&, TimeStepStage)>(
             &computeVonMisesEquivalentStress),
@@ -211,7 +244,8 @@ namespace mfem_mgis::python {
         "same as the overload above: the material is resolved from the "
         "behaviour integrator. An exception is raised if the behaviour "
         "integrator is not associated with a material.");
-    def(m, "computeEigenStresses",
+    defPartialQuadratureFunction(
+        m, "computeEigenStresses",
         static_cast<std::optional<PartialQuadratureFunction> (*)(
             mgis::Context&, const Material&, TimeStepStage)>(
             &computeEigenStresses),
@@ -220,7 +254,8 @@ namespace mfem_mgis::python {
         "behaviours, the eigenvalues of the Cauchy stress are returned. This "
         "function currently does not work in plane stress for finite strain "
         "behaviours.");
-    def(m, "computeEigenStresses",
+    defPartialQuadratureFunction(
+        m, "computeEigenStresses",
         static_cast<std::optional<PartialQuadratureFunction> (*)(
             mgis::Context&, const AbstractBehaviourIntegrator&, TimeStepStage)>(
             &computeEigenStresses),
@@ -228,7 +263,8 @@ namespace mfem_mgis::python {
         "same as the overload above: the material is resolved from the "
         "behaviour integrator. An exception is raised if the behaviour "
         "integrator is not associated with a material.");
-    def(m, "computeFirstEigenStress",
+    defPartialQuadratureFunction(
+        m, "computeFirstEigenStress",
         static_cast<std::optional<PartialQuadratureFunction> (*)(
             mgis::Context&, const Material&, TimeStepStage)>(
             &computeFirstEigenStress),
@@ -237,7 +273,8 @@ namespace mfem_mgis::python {
         "strain behaviours, the first eigenvalue of the Cauchy stress is "
         "returned. This function currently does not work in plane stress for "
         "finite strain behaviours.");
-    def(m, "computeFirstEigenStress",
+    defPartialQuadratureFunction(
+        m, "computeFirstEigenStress",
         static_cast<std::optional<PartialQuadratureFunction> (*)(
             mgis::Context&, const AbstractBehaviourIntegrator&, TimeStepStage)>(
             &computeFirstEigenStress),
@@ -245,7 +282,8 @@ namespace mfem_mgis::python {
         "same as the overload above: the material is resolved from the "
         "behaviour integrator. An exception is raised if the behaviour "
         "integrator is not associated with a material.");
-    def(m, "computeStressInGlobalFrame",
+    defPartialQuadratureFunction(
+        m, "computeStressInGlobalFrame",
         static_cast<std::optional<PartialQuadratureFunction> (*)(
             mgis::Context&, const Material&, TimeStepStage)>(
             &computeStressInGlobalFrame),
@@ -253,7 +291,8 @@ namespace mfem_mgis::python {
         "computes the stress in the global frame. For finite strain "
         "behaviours, the first Piola-Kirchhoff stress is returned. This "
         "function is only valid for orthotropic behaviours.");
-    def(m, "computeStressInGlobalFrame",
+    defPartialQuadratureFunction(
+        m, "computeStressInGlobalFrame",
         static_cast<std::optional<PartialQuadratureFunction> (*)(
             mgis::Context&, const AbstractBehaviourIntegrator&, TimeStepStage)>(
             &computeStressInGlobalFrame),
@@ -261,7 +300,8 @@ namespace mfem_mgis::python {
         "same as the overload above: the material is resolved from the "
         "behaviour integrator. An exception is raised if the behaviour "
         "integrator is not associated with a material.");
-    def(m, "computeCauchyStressInGlobalFrame",
+    defPartialQuadratureFunction(
+        m, "computeCauchyStressInGlobalFrame",
         static_cast<std::optional<PartialQuadratureFunction> (*)(
             mgis::Context&, const Material&, TimeStepStage)>(
             &computeCauchyStressInGlobalFrame),
@@ -269,7 +309,8 @@ namespace mfem_mgis::python {
         "computes the Cauchy stress in the global frame. This function is "
         "only valid for orthotropic finite strain behaviours and currently "
         "does not work in plane stress.");
-    def(m, "computeCauchyStressInGlobalFrame",
+    defPartialQuadratureFunction(
+        m, "computeCauchyStressInGlobalFrame",
         static_cast<std::optional<PartialQuadratureFunction> (*)(
             mgis::Context&, const AbstractBehaviourIntegrator&, TimeStepStage)>(
             &computeCauchyStressInGlobalFrame),
@@ -277,14 +318,16 @@ namespace mfem_mgis::python {
         "same as the overload above: the material is resolved from the "
         "behaviour integrator. An exception is raised if the behaviour "
         "integrator is not associated with a material.");
-    def(m, "computeCauchyStress",
+    defPartialQuadratureFunction(
+        m, "computeCauchyStress",
         static_cast<std::optional<PartialQuadratureFunction> (*)(
             mgis::Context&, const Material&, TimeStepStage)>(
             &computeCauchyStress),
         py::arg("material"), py::arg("state"),
         "computes the Cauchy stress. This function is only valid for finite "
         "strain behaviours and currently does not work in plane stress.");
-    def(m, "computeCauchyStress",
+    defPartialQuadratureFunction(
+        m, "computeCauchyStress",
         static_cast<std::optional<PartialQuadratureFunction> (*)(
             mgis::Context&, const AbstractBehaviourIntegrator&, TimeStepStage)>(
             &computeCauchyStress),

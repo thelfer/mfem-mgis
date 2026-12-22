@@ -128,14 +128,17 @@ add_test(NAME python_simulation
 set_tests_properties(python_simulation PROPERTIES
   ENVIRONMENT "PYTHONPATH=${_tests_pythonpath};PYTHONDONTWRITEBYTECODE=1")
 
-# the uniaxial tensile test requires a real behaviour library, built by the
-# BehaviourTest target of the C++ test suite
-add_test(NAME python_uniaxial_tensile
-  COMMAND "${Python_EXECUTABLE}"
-          "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_uniaxial_tensile.py")
-set_tests_properties(python_uniaxial_tensile PROPERTIES
-  ENVIRONMENT "PYTHONPATH=${_tests_pythonpath};PYTHONDONTWRITEBYTECODE=1;BEHAVIOUR_LIBRARY=$<TARGET_FILE:BehaviourTest>"
-  DEPENDS BehaviourTest)
+# those tests require a real behaviour library, built by the BehaviourTest target
+# of the C++ test suite, which is only defined if TFEL is available
+if(TARGET BehaviourTest)
+  foreach(_test uniaxial_tensile partial_quadrature_functions)
+    add_test(NAME python_${_test}
+      COMMAND "${Python_EXECUTABLE}"
+              "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_${_test}.py")
+    set_tests_properties(python_${_test} PROPERTIES
+      ENVIRONMENT "PYTHONPATH=${_tests_pythonpath};PYTHONDONTWRITEBYTECODE=1;BEHAVIOUR_LIBRARY=$<TARGET_FILE:BehaviourTest>;MESHES_DIRECTORY=${PROJECT_SOURCE_DIR}/tests")
+  endforeach()
+endif()
 
 # the python modules must be built before running the test suite
 add_dependencies(build-tests _mfem_mgis)
