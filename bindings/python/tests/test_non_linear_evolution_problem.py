@@ -207,6 +207,33 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
             problem.addBehaviourIntegrator(
                 "bi", 1, "NoSuchLibrary", "NoSuchBehaviour")
 
+    def test_add_behaviour_integrator_with_parameters_dictionary(self):
+        problem = build_problem()
+        # the Material, Library and Behaviour parameters are required
+        with self.assertRaises(RuntimeError) as cm:
+            problem.addBehaviourIntegrator(
+                "bi", {"Library": "lib", "Behaviour": "behaviour"})
+        self.assertIn("Material", str(cm.exception))
+        # unknown parameters are rejected
+        with self.assertRaises(RuntimeError):
+            problem.addBehaviourIntegrator(
+                "bi",
+                {"Material": 1,
+                 "Library": "lib",
+                 "Behaviour": "behaviour",
+                 "NoSuchParameter": 1})
+        # the parameters can be passed as keyword arguments
+        with self.assertRaises(RuntimeError) as cm:
+            problem.addBehaviourIntegrator(
+                "bi", Library="lib", Behaviour="behaviour")
+        self.assertIn("Material", str(cm.exception))
+        # the context can be passed explicitly
+        ctx = mfem_mgis.Context()
+        with self.assertRaises(RuntimeError):
+            problem.addBehaviourIntegrator(
+                ctx, "bi",
+                {"Material": 999, "Library": "lib", "Behaviour": "behaviour"})
+
     def test_behaviour_integrator_and_material_getters(self):
         problem = build_problem()
         # the material is unknown: both getters raise

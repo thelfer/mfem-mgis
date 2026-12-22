@@ -193,6 +193,28 @@ namespace mfem_mgis::python {
         "the behaviour integrator. The method returns the list of identifiers "
         "of the associated behaviour integrators, one per material.");
 
+    // same method, with a dictionary of parameters: the `Material`, `Library`
+    // and `Behaviour` parameters are required. The dictionary can be passed
+    // as a python dictionary or as keyword arguments.
+    def(cls, "addBehaviourIntegrator",
+        static_cast<std::optional<std::vector<BehaviourIntegratorIdentifier>> (
+            NonLinearEvolutionProblem::*)(mgis::Context&, const std::string&,
+                                          const Parameters&)>(
+            &NonLinearEvolutionProblem::addBehaviourIntegrator),
+        py::arg("name"), py::arg("params"),
+        "adds a behaviour integrator described by a dictionary of "
+        "parameters.\n"
+        "\n"
+        "Three parameters are required: `Material` describes the materials "
+        "the behaviour integrator is assigned to, i.e. by their index or by "
+        "their name; `Library` is the name of the library holding the "
+        "behaviour and `Behaviour` is the name of the behaviour. The method "
+        "returns the list of identifiers of the associated behaviour "
+        "integrators, one per material.\n"
+        "\n"
+        "The parameters can be passed as a dictionary or as keyword "
+        "arguments.");
+
     // sets the linear solver, given by its name and parameters. The overload
     // taking a linear solver object is not exposed.
     def(cls, "setLinearSolver",
