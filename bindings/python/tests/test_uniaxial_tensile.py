@@ -81,14 +81,14 @@ class UniaxialTensileTest(unittest.TestCase):
             "1.0": 0.019}}})
 
         # symmetry planes and imposed axial displacement: left is the
-        # x-minimum face, bottom the y-minimum face, front the z-minimum
+        # x-minimum face, front the y-minimum face, bottom the z-minimum
         # face and right the x-maximum face
         problem.addBoundaryCondition("UniformDirichlet",
                                      {"Boundary": "left", "Component": 0})
         problem.addBoundaryCondition("UniformDirichlet",
-                                     {"Boundary": "bottom", "Component": 1})
+                                     {"Boundary": "front", "Component": 1})
         problem.addBoundaryCondition("UniformDirichlet",
-                                     {"Boundary": "front", "Component": 2})
+                                     {"Boundary": "bottom", "Component": 2})
         problem.addBoundaryCondition(
             "UniformDirichlet",
             {"Boundary": "right", "Component": 0, "LoadingEvolution": "axial"})
@@ -126,8 +126,14 @@ class UniaxialTensileTest(unittest.TestCase):
         self.assertEqual(values.shape[1], 6)
         self.assertGreater(values.shape[0], 0)
         self.assertTrue((values == values).all())  # no NaN
-        # the net axial displacement is tensile: the axial stress is positive
-        self.assertTrue((values[:, 0] > 0.0).all())
+        # the stress state is uniform and uniaxial. The axial component of the
+        # second Piola-Kirchhoff stress is given by the Hooke law and the
+        # Green-Lagrange strain
+        young, nu, stretch = 70e9, 0.34, 1.019
+        egl = (stretch * stretch - 1) / 2
+        expected = stretch * young * egl / (1 - 2 * nu * egl)
+        self.assertTrue((abs(values[:, 0] - expected) < 1e-6 * expected).all())
+        self.assertTrue((abs(values[:, 1:]) < 1e-6 * expected).all())
         von_mises = mfem_mgis.computeVonMisesEquivalentStress(material, ets)
         self.assertEqual(von_mises.get_values().shape[1], 1)
         self.assertTrue((von_mises.get_values() >= 0.0).all())
