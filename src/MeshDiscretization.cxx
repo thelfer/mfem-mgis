@@ -187,6 +187,8 @@ namespace mfem_mgis {
 
   /*!
    * \brief build a Cartesian mesh
+   * \param[in] throwing: dummy attribute to indicate that this function may
+   * throw
    * \param[in] params: parameters describing the Cartesian mesh
    * \return the generated mesh
    *
@@ -212,7 +214,7 @@ namespace mfem_mgis {
    * by their name. The names shall be valid and unique.
    */
   [[nodiscard]] static std::shared_ptr<Mesh<false>> makeCartesianMesh(
-      const Parameters& params) {
+      attributes::Throwing, const Parameters& params) {
     auto validator =
         ParametersValidator{}
             .add(
@@ -386,16 +388,18 @@ namespace mfem_mgis {
 
   /*!
    * \brief build a mesh from the parameters describing the mesh generator
+   * \param[in] throwing: dummy attribute to indicate that this function may
+   * throw
    * \param[in] params: parameters
    * \return the generated mesh
    */
   [[nodiscard]] static std::shared_ptr<Mesh<false>> makeMesh(
-      const Parameters& params) {
+      attributes::Throwing, const Parameters& params) {
     const auto [n, gen_params] = extractFactoryArgument(
         throwing,
         get<Parameters>(throwing, params, MeshDiscretization::MeshGenerator));
     if (n == "CartesianMesh") {
-      return makeCartesianMesh(gen_params);
+      return makeCartesianMesh(throwing, gen_params);
     }
     raise("unsupported mesh generator '" + n + "'");
   }  // end of makeMesh
@@ -403,14 +407,16 @@ namespace mfem_mgis {
   /*!
    * \brief build the sequential mesh either from a mesh file or from the mesh
    * generator
+   * \param[in] throwing: dummy attribute to indicate that this function may
+   * throw
    * \param[in, out] ctx: execution context
    * \param[in] params: parameters
    * \return the sequential mesh
    */
   [[nodiscard]] static std::shared_ptr<Mesh<false>> makeSequentialMesh(
-      mgis::Context& ctx, const Parameters& params) {
+      attributes::Throwing, mgis::Context& ctx, const Parameters& params) {
     if (contains(params, MeshDiscretization::MeshGenerator)) {
-      return makeMesh(params);
+      return makeMesh(throwing, params);
     }
     const auto& mesh_file =
         get<std::string>(throwing, params, MeshDiscretization::MeshFileName);
@@ -929,7 +935,7 @@ namespace mfem_mgis {
         } else if ((!use_generator) && (mesh_mode != "FromScratch")) {
           raise("Wrong MeshReadMode value");
         } else {
-          auto smesh = makeSequentialMesh(ctx, params);
+          auto smesh = makeSequentialMesh(throwing, ctx, params);
           // Perform a uniform refinement on the sequential mesh if it doesn't
           // have enough elements. Assume that each subdomain should have at
           // leat 8 elements Not superior to nrefinement
@@ -957,7 +963,7 @@ namespace mfem_mgis {
               "Aborting. The option 'Restart' is not handled while running a "
               "sequential program");
         }
-        this->sequential_mesh = makeSequentialMesh(ctx, params);
+        this->sequential_mesh = makeSequentialMesh(throwing, ctx, params);
         for (size_type i = 0; i < nrefinement; ++i) {
           CatchTimeSection(ctx, "Mesh::Run_SeqUniformRefinement");
           this->sequential_mesh->UniformRefinement();

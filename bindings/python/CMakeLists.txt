@@ -36,7 +36,6 @@ pybind11_add_module(_mfem_mgis
   src/PythonBindings.cxx
   src/ParameterCasters.cxx
   src/AbstractBehaviourIntegrator.cxx
-  src/Context.cxx
   src/ExitStatus.cxx
   src/MechanicalPostProcessings.cxx
   src/NonLinearEvolutionProblem.cxx
