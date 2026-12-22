@@ -16,6 +16,7 @@
 #include <mfem/fem/pfespace.hpp>
 #include <mpi.h>
 #endif /* MFEM_USE_MPI */
+#include <TFEL/Math/General/IEEE754.hxx>
 #include "MGIS/Raise.hxx"
 #include "MGIS/ErrorBacktrace.hxx"
 #include "MFEMMGIS/Parameter.hxx"
@@ -31,11 +32,14 @@ namespace mfem_mgis {
     /*!
      * \brief check that each boundary attribute matches at least one boundary
      * element of the mesh
+     * \param[in] may_throw: dummy attribute to indicate that this function
+     * may throw an exception
      * \param[in] fed: finite element discretization
      * \param[in] atts: identifiers of the constrained boundaries
      */
     template <bool parallel>
-    void checkBoundaryAttributes(const FiniteElementDiscretization& fed,
+    void checkBoundaryAttributes(attributes::MayThrow,
+                                 const FiniteElementDiscretization& fed,
                                  const std::vector<size_type>& atts) {
       auto& mesh = fed.getMesh<parallel>();
       // local presence of each attribute
@@ -75,6 +79,8 @@ namespace mfem_mgis {
     /*!
      * \brief check that the vector dimension of the finite element space is
      * equal to the spatial dimension of the mesh
+     * \param[in] may_throw: dummy attribute to indicate that this function
+     * may throw an exception
      * \param[in] fed: finite element discretization
      * \throws std::runtime_error if the vector dimension differs from the
      * spatial dimension of the mesh
@@ -86,7 +92,7 @@ namespace mfem_mgis {
      */
     template <bool parallel>
     void checkNormalDisplacementDimensions(
-        const FiniteElementDiscretization& fed) {
+        attributes::MayThrow, const FiniteElementDiscretization& fed) {
       const auto vdim = fed.getFiniteElementSpace<parallel>().GetVDim();
       const auto dimension = fed.getMesh<parallel>().Dimension();
       if (vdim != dimension) {
@@ -138,9 +144,8 @@ namespace mfem_mgis {
   }  // end of anonymous namespace
 
   UniformNormalDisplacementConstraint::UniformNormalDisplacementConstraint(
-      const FiniteElementDiscretization& fed,
-      std::vector<size_type> boundary_attributes)
-      : boundary_attributes(std::move(boundary_attributes)),
+      const FiniteElementDiscretization& fed, std::vector<size_type> atts)
+      : boundary_attributes(std::move(atts)),
         row_starts{},
         constraint_matrix{},
         constraint_rhs{} {
@@ -160,9 +165,9 @@ namespace mfem_mgis {
     std::unique_ptr<mfem::SparseMatrix> normal_constraints;
     if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
-      checkNormalDisplacementDimensions<true>(fed);
+      checkNormalDisplacementDimensions<true>(may_throw, fed);
       this->comm = fed.getFiniteElementSpace<true>().GetComm();
-      checkBoundaryAttributes<true>(fed, this->boundary_attributes);
+      checkBoundaryAttributes<true>(may_throw, fed, this->boundary_attributes);
       normal_constraints = buildNormalConstraints<true>(
           fed.getFiniteElementSpace<true>(), this->boundary_attributes,
           normal_row_starts);
@@ -173,8 +178,8 @@ namespace mfem_mgis {
           "parallel computations");
 #endif /* MFEM_USE_MPI */
     } else {
-      checkNormalDisplacementDimensions<false>(fed);
-      checkBoundaryAttributes<false>(fed, this->boundary_attributes);
+      checkNormalDisplacementDimensions<false>(may_throw, fed);
+      checkBoundaryAttributes<false>(may_throw, fed, this->boundary_attributes);
       normal_constraints = buildNormalConstraints<false>(
           fed.getFiniteElementSpace<false>(), this->boundary_attributes,
           normal_row_starts);
@@ -189,7 +194,7 @@ namespace mfem_mgis {
         const auto v = normal_constraints->GetRowEntries(r)[j];
         norm += v * v;
       }
-      if (norm == 0.0) {
+      if (tfel::math::ieee754::fpclassify(norm) == FP_ZERO) {
         raise(
             "UniformNormalDisplacementConstraint::"
             "UniformNormalDisplacementConstraint: degenerate boundary "
@@ -239,7 +244,7 @@ namespace mfem_mgis {
         add_row(difference, r, 1);
         add_row(difference, reference, -1);
         for (const auto& [col, v] : difference) {
-          if (v != 0.0) {
+          if (tfel::math::ieee754::fpclassify(v) != FP_ZERO) {
             this->constraint_matrix->Add(row, col, v);
           }
         }
@@ -262,7 +267,7 @@ namespace mfem_mgis {
       std::map<int, real> entries;
       add_row(entries, reference, 1);
       for (const auto& [col, v] : entries) {
-        if (v != 0.0) {
+        if (tfel::math::ieee754::fpclassify(v) != FP_ZERO) {
           this->reference_row.Add(0, col, v);
         }
       }

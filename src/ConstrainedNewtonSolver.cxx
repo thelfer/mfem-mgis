@@ -10,7 +10,6 @@
 #include <limits>
 #include <map>
 #include <set>
-#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -19,27 +18,19 @@
 #ifdef MFEM_USE_MPI
 #include <mfem/linalg/hypre.hpp>
 #endif /* MFEM_USE_MPI */
+#include <TFEL/Math/General/IEEE754.hxx>
 #include "MGIS/Raise.hxx"
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementationBase.hxx"
 #include "MFEMMGIS/NonLinearSolvers/ConstrainedNewtonSolver.hxx"
 
 namespace mfem_mgis {
-
-  namespace {
-
-    /*!
-     * \brief maximum number of active-set iterations performed by
-     * `ConstrainedNewtonSolver::Mult` for unilateral constraints
-     */
-    constexpr const auto max_active_set_iterations = 100;
-
-  }  // end of anonymous namespace
 
 #ifdef MFEM_USE_MPI
 
@@ -56,6 +47,34 @@ namespace mfem_mgis {
       : NewtonSolverBase(p),
         problem_ptr(&p),
         is_parallel_computation(false) {}  // end of ConstrainedNewtonSolver
+
+  bool ConstrainedNewtonSolver::setSolverParameters(
+      Context& ctx, const Parameters& params) noexcept {
+    if (!contains(params, "MaximumActiveSetIterations")) {
+      return NonLinearSolverBase::setSolverParameters(ctx, params);
+    }
+    // the parameter specific to this solver must be a strictly positive
+    // integer; the other parameters are validated and consumed by the base
+    // solver
+    auto validator = ParametersValidator{}.addStrictlyPositiveIntegerCheck(
+        "MaximumActiveSetIterations",
+        "maximum number of active-set iterations performed for unilateral "
+        "constraints");
+    auto osubparams = extract(ctx, params, {"MaximumActiveSetIterations"});
+    if (isInvalid(osubparams)) {
+      return false;
+    }
+    if (!validator.validate(ctx, *osubparams)) {
+      return false;
+    }
+    const auto o = get<int>(ctx, *osubparams, "MaximumActiveSetIterations");
+    if (isInvalid(o)) {
+      return false;
+    }
+    this->max_active_set_iterations = *o;
+    return NonLinearSolverBase::setSolverParameters(
+        ctx, remove(params, {"MaximumActiveSetIterations"}));
+  }  // end of ConstrainedNewtonSolver::setSolverParameters
 
   /*!
    * \brief select the slaved degrees of freedom of a block of constraints
@@ -156,6 +175,7 @@ namespace mfem_mgis {
     this->coupled_rhs.SetSize(0);
     this->coupled_solution.SetSize(0);
     this->work_multiplier_rows.SetSize(0);
+    this->multiplier_row_stiffnesses.SetSize(0);
     //
     // checking the constraint matrices and right-hand sides
     for (const auto& c : constraints) {
@@ -246,8 +266,8 @@ namespace mfem_mgis {
     this->constraint_records.reserve(constraints.size());
     for (const auto& c : constraints) {
       const auto& B = c->getConstraintMatrix();
-      this->constraint_records.push_back(
-          ConstraintRecord{c.get(), c->getStrategy(), row_offset, -1});
+      this->constraint_records.push_back(ConstraintRecord{
+          c.get(), c->getStrategy(), row_offset, -1, B.Height()});
       if (B.Height() == 0) {
         // the process owns no constrained degree of freedom or the active set
         // of a unilateral constraint is empty
@@ -257,6 +277,8 @@ namespace mfem_mgis {
         // the exposed rows of a constraint enforced by Lagrange multipliers
         // form the rows of `multiplier_constraint_matrix`
         this->constraint_records.back().multiplier_offset = multiplier_offset;
+        // the entries of the rows may be proportional to the area of the faces
+        const auto minimal_entry = 1.0e-12 * B.MaxNorm();
         for (int r = 0; r != B.Height(); ++r) {
           auto has_nonzero = false;
           for (int j = 0; j != B.RowSize(r); ++j) {
@@ -267,7 +289,7 @@ namespace mfem_mgis {
                   "constrained degrees of freedom cannot be handled by "
                   "Dirichlet boundary conditions");
             }
-            has_nonzero |= std::abs(B.GetRowEntries(r)[j]) > 1.0e-12;
+            has_nonzero |= std::abs(B.GetRowEntries(r)[j]) > minimal_entry;
           }
           if (!has_nonzero) {
             return error(
@@ -445,6 +467,23 @@ namespace mfem_mgis {
         this->lifted_multiplier_matrix.reset(
             mfem::Mult(this->multiplier_constraint_matrix,
                        *this->lifting_map));
+        // the coupled system is singular if a constraint only acts on the
+        // degrees of freedom slaved by the constraints enforced by elimination
+        for (int row = 0; row != R; ++row) {
+          auto n = real{};
+          for (int j = 0; j != this->lifted_multiplier_matrix->RowSize(row);
+               ++j) {
+            n = std::max(
+                n, std::abs(
+                       this->lifted_multiplier_matrix->GetRowEntries(row)[j]));
+          }
+          if (n < 1.0e-10 * this->multiplier_row_norms[row]) {
+            return error(
+                "ConstrainedNewtonSolver::buildConstraintData: a constraint "
+                "enforced by Lagrange multipliers is not independent of the "
+                "constraints enforced by elimination");
+          }
+        }
       }
       //
       // checking that `C T = 0` for the constraints enforced by elimination
@@ -475,40 +514,54 @@ namespace mfem_mgis {
 
   bool ConstrainedNewtonSolver::isConstraintDataUpToDate() const noexcept {
     const auto& constraints = this->problem_ptr->getConstraints();
-    if (!this->constraint_data_is_built ||
-        this->constraint_records.size() != constraints.size()) {
-      return false;
+    const auto up_to_date =
+        this->constraint_data_is_built &&
+        std::equal(this->constraint_records.begin(),
+                   this->constraint_records.end(), constraints.begin(),
+                   constraints.end(), [](const auto& record, const auto& c) {
+                     return (record.constraint_ptr == c.get()) &&
+                            (record.strategy == c->getStrategy()) &&
+                            (record.number_of_rows ==
+                             c->getConstraintMatrix().Height());
+                   });
+#ifdef MFEM_USE_MPI
+    if (this->is_parallel_computation) {
+      // the rows of a constraint may only change on some processes
+      return !isTrueOnAnyProcess(this->comm, !up_to_date);
     }
-    for (std::size_t i = 0; i != constraints.size(); ++i) {
-      const auto& record = this->constraint_records[i];
-      if (record.constraint_ptr != constraints[i].get() ||
-          record.strategy != constraints[i]->getStrategy()) {
-        return false;
-      }
-    }
-    return true;
+#endif /* MFEM_USE_MPI */
+    return up_to_date;
   }  // end of isConstraintDataUpToDate
 
-  void ConstrainedNewtonSolver::computeStiffnessScale(
+  void ConstrainedNewtonSolver::computeMultiplierRowStiffnesses(
       const mfem::Vector& u) const {
-    if (this->stiffness_scale > 0) {
+    const auto& M = this->multiplier_constraint_matrix;
+    if (this->multiplier_row_stiffnesses.Size() == M.Height()) {
       return;
     }
-    const auto* const J =
-        dynamic_cast<const mfem::SparseMatrix*>(&(this->oper->GetGradient(u)));
-    MFEM_VERIFY(J != nullptr,
-                "ConstrainedNewtonSolver::computeStiffnessScale: the jacobian "
-                "of the problem must be a sparse matrix");
-    auto diagonal = mfem::Vector{};
-    J->GetDiag(diagonal);
-    const auto k = diagonal.Normlinf();
-    this->stiffness_scale = k > 0 ? k : real{1};
-  }  // end of computeStiffnessScale
+    if (this->jacobian_diagonal.Size() == 0) {
+      const auto* const J = dynamic_cast<const mfem::SparseMatrix*>(
+          &(this->oper->GetGradient(u)));
+      MFEM_VERIFY(J != nullptr,
+                  "ConstrainedNewtonSolver::computeMultiplierRowStiffnesses: "
+                  "the jacobian of the problem must be a sparse matrix");
+      J->GetDiag(this->jacobian_diagonal);
+    }
+    this->multiplier_row_stiffnesses.SetSize(M.Height());
+    for (int row = 0; row != M.Height(); ++row) {
+      auto k = real{};
+      for (int j = 0; j != M.RowSize(row); ++j) {
+        k = std::max(
+            k, std::abs(this->jacobian_diagonal[M.GetRowColumns(row)[j]]));
+      }
+      this->multiplier_row_stiffnesses[row] = k > 0 ? k : real{1};
+    }
+  }  // end of computeMultiplierRowStiffnesses
 
   real ConstrainedNewtonSolver::getMultiplierRowWeight(
       const int row) const noexcept {
     const auto n = this->multiplier_row_norms[row];
-    return this->stiffness_scale / (n * n);
+    return this->multiplier_row_stiffnesses[row] / (n * n);
   }  // end of getMultiplierRowWeight
 
 #ifdef MFEM_USE_MPI
@@ -549,7 +602,8 @@ namespace mfem_mgis {
       }
       this->projector->MultTranspose(b, a);
       for (int i = 0; i != N; ++i) {
-        if ((a[i] != 0.) && (!coupled.insert(i).second)) {
+        if ((tfel::math::ieee754::fpclassify(a[i]) != FP_ZERO) &&
+            (!coupled.insert(i).second)) {
           success = false;
         }
       }
@@ -558,7 +612,7 @@ namespace mfem_mgis {
       auto values = std::vector<real>{};
       if (rank == root) {
         for (int i = 0; i != N; ++i) {
-          if (a[i] != 0.) {
+          if (tfel::math::ieee754::fpclassify(a[i]) != FP_ZERO) {
             dofs.push_back(offset + i);
             values.push_back(a[i]);
           }
@@ -582,7 +636,7 @@ namespace mfem_mgis {
         }
         auto& expression = slaved[s];
         for (int i = 0; i != N; ++i) {
-          if ((i != s) && (a[i] != 0.)) {
+          if ((i != s) && (tfel::math::ieee754::fpclassify(a[i]) != FP_ZERO)) {
             expression[offset + i] -= a[i] / a[s];
           }
         }
@@ -709,6 +763,53 @@ namespace mfem_mgis {
     }
   }  // end of project
 
+  ConstrainedNewtonSolver::MultiplierMap
+  ConstrainedNewtonSolver::getMultipliersOfRows() const {
+    const auto& M = this->multiplier_constraint_matrix;
+    auto values = MultiplierMap{};
+    for (const auto& record : this->constraint_records) {
+      if (record.strategy != Strategy::LagrangeMultipliers) {
+        continue;
+      }
+      for (int r = 0; r != record.number_of_rows; ++r) {
+        const auto row = record.multiplier_offset + r;
+        const auto* const columns = M.GetRowColumns(row);
+        values.emplace(
+            std::pair{record.constraint_ptr,
+                      std::vector<int>(columns, columns + M.RowSize(row))},
+            this->multipliers[row]);
+      }
+    }
+    return values;
+  }  // end of getMultipliersOfRows
+
+  void ConstrainedNewtonSolver::setMultipliersOfRows(
+      MultiplierMap values) const {
+    const auto& M = this->multiplier_constraint_matrix;
+    this->multipliers = 0.0;
+    for (const auto& record : this->constraint_records) {
+      if (record.strategy != Strategy::LagrangeMultipliers) {
+        continue;
+      }
+      for (int r = 0; r != record.number_of_rows; ++r) {
+        const auto row = record.multiplier_offset + r;
+        const auto* const columns = M.GetRowColumns(row);
+        // the rows which act on the same degrees of freedom are stored in the
+        // order of their insertion
+        const auto p = values.lower_bound(
+            std::pair{record.constraint_ptr,
+                      std::vector<int>(columns, columns + M.RowSize(row))});
+        if ((p == values.end()) || (p->first.first != record.constraint_ptr) ||
+            (!std::equal(p->first.second.begin(), p->first.second.end(),
+                         columns, columns + M.RowSize(row)))) {
+          continue;
+        }
+        this->multipliers[row] = p->second;
+        values.erase(p);
+      }
+    }
+  }  // end of setMultipliersOfRows
+
   bool ConstrainedNewtonSolver::updateConstraintData() const noexcept {
     auto built = this->buildConstraintData();
 #ifdef MFEM_USE_MPI
@@ -741,50 +842,75 @@ namespace mfem_mgis {
     }
     // starting from the multipliers of the last converged resolution, as the
     // last resolution may have failed
-    if (this->last_multipliers.Size() == this->multipliers.Size()) {
-      this->multipliers = this->last_multipliers;
-    } else {
-      this->multipliers = 0.0;
-    }
+    this->setMultipliersOfRows(this->last_multipliers);
+    // the stiffness may have changed since the last resolution
+    this->jacobian_diagonal.SetSize(0);
+    this->multiplier_row_stiffnesses.SetSize(0);
     // the error messages require an execution context; `Mult` may be called
     // without one, so a fallback context is created when needed
     auto fallback_ctx = std::unique_ptr<Context>{};
     auto& ctx = this->ctx_ptr != nullptr
                     ? *(this->ctx_ptr)
                     : *(fallback_ctx = std::make_unique<Context>());
-    // guarding against a premature convergence: the residual of the
-    // constraints enforced by Lagrange multipliers must be small enough. It is
-    // converted to a force, so that it can be compared to the tolerances of the
-    // solver
-    auto check_multiplier_residual = [&](Context&) noexcept -> bool {
+    // the residual of the constraints enforced by Lagrange multipliers must be
+    // small enough. It is converted to a force, so that it can be compared to
+    // the tolerances of the solver
+    auto are_multiplier_constraints_satisfied = [&]() noexcept -> bool {
       if (this->multiplier_constraint_matrix.Height() == 0) {
         return true;
       }
       // relative precision on the displacements below which a violation is
       // considered as a round-off error
       constexpr auto eps = real{1e-10};
-      const auto k = this->stiffness_scale;
       const auto tolerance =
           std::max(this->abs_tol, this->rel_tol * this->GetInitialNorm());
       const auto u_max = x.Normlinf();
       this->multiplier_constraint_matrix.Mult(x, this->work_multiplier_rows);
       for (int row = 0; row != this->work_multiplier_rows.Size(); ++row) {
+        const auto k = this->multiplier_row_stiffnesses[row];
         const auto n = this->multiplier_row_norms[row];
         const auto d = this->multiplier_rhs[row];
         const auto violation =
             std::abs(this->work_multiplier_rows[row] - d) / n;
         const auto round_off = eps * (u_max + std::abs(d) / n);
         if (k * violation > std::max(tolerance, k * round_off)) {
-          auto msg = std::ostringstream{};
-          msg << "ConstrainedNewtonSolver::Mult: the residual of the "
-                 "constraints enforced by Lagrange multipliers did not "
-                 "converge (violation = "
-              << violation << ")";
-          std::ignore = ctx.registerErrorMessage(msg.str());
           return false;
         }
       }
       return true;
+    };
+    // the convergence criteria only check the augmented residual. The solution
+    // is corrected again as long as the constraints enforced by Lagrange
+    // multipliers are not satisfied, e.g. because of an iterative linear
+    // solver. If `x` is accepted at once after a change of the constraint data,
+    // it must also be corrected, as `project` does for the constraints enforced
+    // by elimination, else the gap of a contact would never settle
+    auto solve = [&](const bool has_constraint_data_changed) -> bool {
+      NewtonSolverBase::Mult(b, x);
+      auto correct = has_constraint_data_changed && (this->final_iter == 0) &&
+                     (this->multiplier_constraint_matrix.Height() != 0);
+      for (auto i = size_type{};
+           this->converged &&
+           (correct || !are_multiplier_constraints_satisfied());
+           ++i) {
+        auto r = mfem::Vector(this->Height());
+        auto c = mfem::Vector(this->Height());
+        this->computeResidual(r, x);
+        if ((i == this->max_iter) || !this->computeNewtonCorrection(c, r, x)) {
+          std::ignore = ctx.registerErrorMessage(
+              "ConstrainedNewtonSolver::Mult: the residual of the constraints "
+              "enforced by Lagrange multipliers did not converge");
+          this->converged = false;
+          this->final_iter = 0;
+          this->final_norm = std::numeric_limits<real>::max();
+          break;
+        }
+        x -= c;
+        NewtonSolverBase::Mult(b, x);
+        correct = false;
+      }
+      this->last_solution = x;
+      return this->converged;
     };
     const auto& constraints = this->problem_ptr->getConstraints();
     // unilateral constraints are handled by an active-set method: the non
@@ -800,21 +926,15 @@ namespace mfem_mgis {
       // the last time step
       this->computeParticularSolution();
       this->project(x);
-      NewtonSolverBase::Mult(b, x);
-      this->last_solution = x;
-      if (this->converged && !check_multiplier_residual(ctx)) {
-        this->converged = false;
-        this->final_iter = 0;
-        this->final_norm = std::numeric_limits<real>::max();
-      }
-      if (this->converged) {
-        this->last_multipliers = this->multipliers;
+      if (solve(false)) {
+        this->last_multipliers = this->getMultipliersOfRows();
       }
       return;
     }
     auto is_active_set_stable = false;
     for (auto outer_iteration = 0;
-         !is_active_set_stable && outer_iteration < max_active_set_iterations;
+         !is_active_set_stable &&
+         outer_iteration < this->max_active_set_iterations;
          ++outer_iteration) {
       // the right-hand side of the constraints may have been updated since
       // the last time step
@@ -846,16 +966,8 @@ namespace mfem_mgis {
           this->global_residual_reference_norm = norm;
         }
       }
-      NewtonSolverBase::Mult(b, x);
-      this->last_solution = x;
-      if (!this->converged) {
+      if (!solve(outer_iteration != 0)) {
         // the non linear solve failed; the failure is propagated
-        return;
-      }
-      if (!check_multiplier_residual(ctx)) {
-        this->converged = false;
-        this->final_iter = 0;
-        this->final_norm = std::numeric_limits<real>::max();
         return;
       }
       // updating the active sets of the unilateral constraints. The traction
@@ -869,6 +981,7 @@ namespace mfem_mgis {
           this->rel_tol * this->global_residual_reference_norm.value_or(0),
           this->abs_tol);
       auto changed = false;
+      auto failed = false;
       auto row_offset = 0;
       for (const auto& c : constraints) {
         const auto n_rows = c->getConstraintMatrix().Height();
@@ -876,7 +989,9 @@ namespace mfem_mgis {
           const auto row_multipliers =
               mfem::Vector(lambda.GetData() + row_offset, n_rows);
           changed |= c->releaseTensileRows(ctx, row_multipliers, tolerance);
-          changed |= c->updateActiveSet(ctx, x);
+          const auto updated = c->updateActiveSet(ctx, x);
+          failed |= isInvalid(updated);
+          changed |= updated.value_or(false);
         }
         row_offset += n_rows;
       }
@@ -885,17 +1000,25 @@ namespace mfem_mgis {
         // the stability of the active-set iteration must be the same on all
         // the processes, else the non linear solves would not be synchronized
         changed = isTrueOnAnyProcess(this->comm, changed);
+        failed = isTrueOnAnyProcess(this->comm, failed);
       }
 #endif /* MFEM_USE_MPI */
-      if (!changed) {
+      if (!(changed || failed)) {
         is_active_set_stable = true;
-        this->last_multipliers = this->multipliers;
+        this->last_multipliers = this->getMultipliersOfRows();
         break;
       }
-      // the constraint data are rebuilt even on the last iteration, so that a
-      // retry of the resolution starts from data consistent with the last
-      // active sets
-      if (!this->updateConstraintData()) {
+      // the constraint data are rebuilt even on the last iteration or if an
+      // update failed, so that a retry of the resolution starts from data
+      // consistent with the last active sets. The multipliers of the rows which
+      // are still active are kept: else, their forces would raise the reference
+      // norm, and the precision of an iterative linear solver would be limited
+      auto values = this->getMultipliersOfRows();
+      const auto updated = this->updateConstraintData();
+      if (updated) {
+        this->setMultipliersOfRows(std::move(values));
+      }
+      if ((!updated) || failed) {
         this->converged = false;
         this->final_iter = 0;
         this->final_norm = std::numeric_limits<real>::max();
@@ -919,10 +1042,11 @@ namespace mfem_mgis {
                               "CNS::getLagrangeMultipliers",
                               this->ctx_ptr->isProfilingEnabled())
                         : mgis::ProfilingSection{};
-    if (!this->constraint_data_is_built) {
+    if (!this->isConstraintDataUpToDate()) {
       return ctx.registerErrorMessage(
           "ConstrainedNewtonSolver::getLagrangeMultipliers: the constraint "
-          "data has not been built yet, please call `Mult` first");
+          "data has not been built yet or the constraints have been changed "
+          "since the last resolution, please call `Mult` first");
     }
     // NOTE: in parallel computations, a process may own no degree of freedom
     if (this->last_solution.Size() != this->Height()) {
@@ -943,6 +1067,12 @@ namespace mfem_mgis {
     // residual associated with the slaved degrees of freedom of the block
     auto residual = mfem::Vector(this->Height());
     this->oper->Mult(this->last_solution, residual);
+    // adding the forces of the constraints enforced by Lagrange multipliers,
+    // which may act on the slaved degrees of freedom of the blocks
+    if (this->multiplier_constraint_matrix.Height() != 0) {
+      this->multiplier_constraint_matrix.AddMultTranspose(this->multipliers,
+                                                          residual);
+    }
 #ifdef MFEM_USE_MPI
     if (!this->coarse_couplings.empty()) {
       // removing the forces associated with the coarse couplings, so that the
@@ -1006,7 +1136,7 @@ namespace mfem_mgis {
     // satisfies the equilibrium equations without satisfying the multiplier
     // constraints, see the documentation of the class
     if (this->multiplier_constraint_matrix.Height() != 0) {
-      this->computeStiffnessScale(u);
+      this->computeMultiplierRowStiffnesses(u);
       this->multiplier_constraint_matrix.Mult(u, this->work_multiplier_rows);
       for (int row = 0; row != this->multiplier_constraint_matrix.Height();
            ++row) {
@@ -1114,7 +1244,13 @@ namespace mfem_mgis {
         // [[T^T J T + B^T W B, B^T], [B, 0]] [du_p; dlambda]
         // = [-r_p; d - B u_p], where r_p is the primary part of the
         // augmented residual and B = M T, d = d_M − M g, see the
-        // documentation of the class
+        // documentation of the class. The rows `B` are scaled to have the same
+        // magnitude as the jacobian
+        auto row_scales = mfem::Vector(R);
+        for (int row = 0; row != R; ++row) {
+          row_scales[row] = this->multiplier_row_stiffnesses[row] /
+                            this->multiplier_row_norms[row];
+        }
         auto& J_ref = this->getJacobian(u);
         auto* J_red = dynamic_cast<mfem::SparseMatrix*>(&J_ref);
         MFEM_VERIFY(J_red != nullptr,
@@ -1140,8 +1276,8 @@ namespace mfem_mgis {
                 this->lifted_multiplier_matrix->GetRowColumns(row)[j];
             const auto v =
                 this->lifted_multiplier_matrix->GetRowEntries(row)[j];
-            this->coupled_operator->Add(Np + row, col, v);
-            this->coupled_operator->Add(col, Np + row, v);
+            this->coupled_operator->Add(Np + row, col, row_scales[row] * v);
+            this->coupled_operator->Add(col, Np + row, row_scales[row] * v);
             for (int k = 0; k != row_size; ++k) {
               this->coupled_operator->Add(
                   col,
@@ -1166,8 +1302,8 @@ namespace mfem_mgis {
                                              this->work_multiplier_rows);
         for (int row = 0; row != R; ++row) {
           this->coupled_rhs[Np + row] =
-              this->lifted_multiplier_rhs[row] -
-              this->work_multiplier_rows[row];
+              row_scales[row] * (this->lifted_multiplier_rhs[row] -
+                                 this->work_multiplier_rows[row]);
         }
         this->prec->SetOperator(*this->coupled_operator);
         this->coupled_solution.SetSize(Np + R);
@@ -1175,7 +1311,8 @@ namespace mfem_mgis {
         // updating the Lagrange multipliers and extracting the correction:
         // the caller computes x <- x − c, hence c = −T du_p
         for (int row = 0; row != R; ++row) {
-          this->multipliers[row] += this->coupled_solution[Np + row];
+          this->multipliers[row] +=
+              row_scales[row] * this->coupled_solution[Np + row];
         }
         for (int i = 0; i != Np; ++i) {
           this->work_correction[i] = -this->coupled_solution[i];

@@ -10,6 +10,9 @@
 #include <iostream>
 #endif /* MFEM_MGIS_DEBUG */
 
+#include <optional>
+#include <utility>
+#include "MGIS/ErrorBacktrace.hxx"
 #include "mfem/mesh/mesh.hpp"
 #include "mfem/fem/fespace.hpp"
 #include "mfem/fem/gridfunc.hpp"
@@ -19,7 +22,7 @@
 #include <mfem/fem/pgridfunc.hpp>
 #endif /* MFEM_USE_MPI */
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
-#include "MFEMMGIS/ImposedDirichletBoundaryConditionAtClosestNode.hxx"
+#include "MFEMMGIS/BoundaryConditions/ImposedDirichletBoundaryConditionAtClosestNode.hxx"
 
 namespace mfem_mgis {
 
@@ -224,23 +227,42 @@ namespace mfem_mgis {
     return {*(this->dof)};
   }  // end of getHandledDegreesOfFreedom
 
-  void ImposedDirichletBoundaryConditionAtClosestNode::updateImposedValues(
-      mfem::Vector& u, const real t) const {
+  [[nodiscard]] bool
+  ImposedDirichletBoundaryConditionAtClosestNode::updateImposedValues(
+      Context& ctx, mfem::Vector& u, const real t) const noexcept {
     if (!this->dof.has_value()) {
-      return;
+      return true;
     }
-    const auto uv = this->ufct(t);
-    u[*(this->dof)] = uv;
+    // The user-provided function may throw exceptions: they are caught and
+    // reported through the context
+    try {
+      u[*(this->dof)] = this->ufct(t);
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+    return true;
   }  // end of updateImposedValues
 
-  void
+  [[nodiscard]] bool
   ImposedDirichletBoundaryConditionAtClosestNode::setImposedValuesIncrements(
-      mfem::Vector& du, const real ti, const real te, const real f) const {
+      Context& ctx,
+      mfem::Vector& du,
+      const real ti,
+      const real te,
+      const real f) const noexcept {
     if (!this->dof.has_value()) {
-      return;
+      return true;
     }
-    const auto duv = f * (this->ufct(te) - this->ufct(ti));
-    du[*(this->dof)] = duv;
+    // The user-provided function may throw exceptions: they are caught and
+    // reported through the context
+    try {
+      du[*(this->dof)] = f * (this->ufct(te) - this->ufct(ti));
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+    return true;
   }  // end of setImposedValuesIncrements
 
   ImposedDirichletBoundaryConditionAtClosestNode::

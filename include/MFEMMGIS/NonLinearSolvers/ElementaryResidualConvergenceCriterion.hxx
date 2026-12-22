@@ -11,7 +11,7 @@
 #include <optional>
 #include <vector>
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolverConvergenceCriterion.hxx"
+#include "MFEMMGIS/NonLinearSolvers/NonLinearSolverConvergenceCriterionBase.hxx"
 
 namespace mfem_mgis {
 
@@ -71,7 +71,7 @@ namespace mfem_mgis {
    *   defaults to zero
    */
   struct MFEM_MGIS_EXPORT ElementaryResidualConvergenceCriterion
-      : AbstractNonLinearSolverConvergenceCriterion {
+      : NonLinearSolverConvergenceCriterionBase {
 #ifdef MFEM_USE_MPI
     /*!
      * \brief constructor
@@ -122,16 +122,16 @@ namespace mfem_mgis {
      * \param[in] v: relative tolerance
      * \return true
      */
-    [[nodiscard]] bool setRelativeTolerance(
-        Context& ctx, const real v) noexcept override;
+    [[nodiscard]] bool setRelativeTolerance(Context& ctx,
+                                            const real v) noexcept override;
     /*!
      * \brief set the absolute tolerance
      * \param[in] ctx: execution context, unused
      * \param[in] v: absolute tolerance
      * \return true
      */
-    [[nodiscard]] bool setAbsoluteTolerance(
-        Context& ctx, const real v) noexcept override;
+    [[nodiscard]] bool setAbsoluteTolerance(Context& ctx,
+                                            const real v) noexcept override;
     /*!
      * \brief check that the norm of the restriction of the residual to each
      * element does not exceed the greater between the product of the relative

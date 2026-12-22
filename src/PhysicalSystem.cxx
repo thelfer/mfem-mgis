@@ -346,8 +346,7 @@ namespace mfem_mgis {
   }  // end of revert
 
   bool PhysicalSystem::addPostProcessing(
-      Context &, std::string_view n, const Parameters &parameters) noexcept {
-#pragma message("HERE")
+      Context &, std::string_view, const Parameters &) noexcept {
     //     const auto &f = PostProcessingFactory::get();
     //     return this->addPostProcessing(
     //         ctx, f.create(ctx, std::string{n}, *this, parameters));

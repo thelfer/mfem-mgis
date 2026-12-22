@@ -32,6 +32,11 @@ namespace mfem_mgis {
    * criteria registered on the solver are checked in addition to the
    * configured criteria: the non linear solver converges when all of them
    * are satisfied.
+   *
+   * \note all the methods of this class are pure virtual. Neutral default
+   * implementations are provided by `NonLinearSolverConvergenceCriterionBase`,
+   * so that a criterion only has to implement `isSatisfied`.
+   * \see NonLinearSolverConvergenceCriterionBase
    */
   struct MFEM_MGIS_EXPORT AbstractNonLinearSolverConvergenceCriterion {
     /*!
@@ -73,25 +78,28 @@ namespace mfem_mgis {
      * \return true on success
      *
      * \note some criteria do not rely on such a global value and ignore it.
-     * The default implementation does nothing and returns true.
+     * Neutral default implementations are provided by
+     * `NonLinearSolverConvergenceCriterionBase`.
      */
     [[nodiscard]] virtual bool setGlobalResidualReferenceNorm(
-        Context& ctx, const real v) noexcept;
+        Context& ctx, const real v) noexcept = 0;
     //! \brief unset the global reference residual norm
     /*!
-     * \note the default implementation does nothing
+     * \note a neutral default implementation is provided by
+     * `NonLinearSolverConvergenceCriterionBase`
      */
-    virtual void unsetGlobalResidualReferenceNorm() noexcept;
+    virtual void unsetGlobalResidualReferenceNorm() noexcept = 0;
     /*!
      * \brief return the global reference value for the norm of the residual
      * \return the reference value if it is set, an empty optional otherwise
      *
      * \note some criteria do not rely on such a global value and always
-     * return an empty optional, which is what the default implementation
+     * return an empty optional, which is what the neutral default
+     * implementation provided by `NonLinearSolverConvergenceCriterionBase`
      * does.
      */
     [[nodiscard]] virtual std::optional<real> getGlobalResidualReferenceNorm()
-        const noexcept;
+        const noexcept = 0;
     /*!
      * \brief set the relative tolerance used by the criterion
      *
@@ -101,12 +109,13 @@ namespace mfem_mgis {
      *
      * \note this method is called by the non linear solvers to forward the
      * `RelativeTolerance` parameter of `setSolverParameters` to the criteria
-     * that support it, without generating a new criterion. The default
-     * implementation registers an error message and returns false, since not
-     * all criteria rely on tolerances.
+     * that support it, without generating a new criterion. Not all criteria
+     * rely on tolerances: the neutral default implementation provided by
+     * `NonLinearSolverConvergenceCriterionBase` registers an error message
+     * and returns false.
      */
-    [[nodiscard]] virtual bool setRelativeTolerance(
-        Context& ctx, const real v) noexcept;
+    [[nodiscard]] virtual bool setRelativeTolerance(Context& ctx,
+                                                    const real v) noexcept = 0;
     /*!
      * \brief set the absolute tolerance used by the criterion
      *
@@ -116,12 +125,13 @@ namespace mfem_mgis {
      *
      * \note this method is called by the non linear solvers to forward the
      * `AbsoluteTolerance` parameter of `setSolverParameters` to the criteria
-     * that support it, without generating a new criterion. The default
-     * implementation registers an error message and returns false, since not
-     * all criteria rely on tolerances.
+     * that support it, without generating a new criterion. Not all criteria
+     * rely on tolerances: the neutral default implementation provided by
+     * `NonLinearSolverConvergenceCriterionBase` registers an error message
+     * and returns false.
      */
-    [[nodiscard]] virtual bool setAbsoluteTolerance(
-        Context& ctx, const real v) noexcept;
+    [[nodiscard]] virtual bool setAbsoluteTolerance(Context& ctx,
+                                                    const real v) noexcept = 0;
     /*!
      * \brief prepare a time step
      *
@@ -132,9 +142,10 @@ namespace mfem_mgis {
      *
      * \param[in, out] ctx: execution context
      *
-     * \note the default implementation does nothing
+     * \note a neutral default implementation, which does nothing, is provided
+     * by `NonLinearSolverConvergenceCriterionBase`
      */
-    virtual void prepareStep(Context& ctx) noexcept;
+    virtual void prepareStep(Context& ctx) noexcept = 0;
     /*!
      * \brief called once the prediction has been computed
      *
@@ -145,9 +156,10 @@ namespace mfem_mgis {
      *
      * \param[in, out] ctx: execution context
      *
-     * \note the default implementation does nothing
+     * \note a neutral default implementation, which does nothing, is provided
+     * by `NonLinearSolverConvergenceCriterionBase`
      */
-    virtual void afterPrediction(Context& ctx) noexcept;
+    virtual void afterPrediction(Context& ctx) noexcept = 0;
     /*!
      * \brief return if the criterion is satisfied
      * \param[in, out] ctx: execution context
