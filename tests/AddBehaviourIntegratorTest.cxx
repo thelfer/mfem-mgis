@@ -191,6 +191,24 @@ struct AddBehaviourIntegratorTest final : public tfel::tests::TestCase {
     // the behaviour integrator can be fetched through its identifier
     const auto& bi = problem.getBehaviourIntegrator(ctx, obis->at(0));
     TFEL_TESTS_ASSERT(isValid(bi));
+    // the `Regularization` parameter is passed to the behaviour integrator:
+    // the FBar regularization requires a finite strain behaviour
+    {
+      auto ctx = Context{};
+      auto oproblem =
+          construct<NonLinearEvolutionProblem>(ctx, getProblemParameters());
+      TFEL_TESTS_ASSERT(isValid(oproblem));
+      const auto obis = oproblem->addBehaviourIntegrator(
+          ctx, "Mechanics",
+          dict{{"Material", 1},
+               {"Library", parameters.library},
+               {"Behaviour", "SaintVenantKirchhoffElasticity"},
+               {"Regularization", dict{{"FBar", dict{}}}}});
+      TFEL_TESTS_ASSERT(isValid(obis));
+      TFEL_TESTS_CHECK(obis->size() == 1);
+      TFEL_TESTS_CHECK(obis->at(0).material == 1);
+      TFEL_TESTS_CHECK(obis->at(0).id == 0);
+    }
   }
 };
 

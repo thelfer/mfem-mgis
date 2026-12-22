@@ -428,7 +428,8 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] n: name of the behaviour integrator
      * \param[in] params: parameters describing the behaviour integrator. The
-     * `Material`, `Library` and `Behaviour` parameters are required.
+     * `Material`, `Library` and `Behaviour` parameters are required; any
+     * other parameter is passed to the behaviour integrator.
      */
     virtual std::optional<std::vector<BehaviourIntegratorIdentifier>>
     addBehaviourIntegrator(Context &ctx,

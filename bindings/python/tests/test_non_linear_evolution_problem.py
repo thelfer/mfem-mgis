@@ -214,14 +214,11 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
             problem.addBehaviourIntegrator(
                 "bi", {"Library": "lib", "Behaviour": "behaviour"})
         self.assertIn("Material", str(cm.exception))
-        # unknown parameters are rejected
+        # the type of each parameter is checked
         with self.assertRaises(RuntimeError):
             problem.addBehaviourIntegrator(
                 "bi",
-                {"Material": 1,
-                 "Library": "lib",
-                 "Behaviour": "behaviour",
-                 "NoSuchParameter": 1})
+                {"Material": 1, "Library": 1, "Behaviour": "behaviour"})
         # the parameters can be passed as keyword arguments
         with self.assertRaises(RuntimeError) as cm:
             problem.addBehaviourIntegrator(

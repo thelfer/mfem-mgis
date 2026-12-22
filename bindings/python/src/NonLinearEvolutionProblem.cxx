@@ -208,9 +208,10 @@ namespace mfem_mgis::python {
         "Three parameters are required: `Material` describes the materials "
         "the behaviour integrator is assigned to, i.e. by their index or by "
         "their name; `Library` is the name of the library holding the "
-        "behaviour and `Behaviour` is the name of the behaviour. The method "
-        "returns the list of identifiers of the associated behaviour "
-        "integrators, one per material.\n"
+        "behaviour and `Behaviour` is the name of the behaviour. Any other "
+        "parameter is passed to the behaviour integrator. The method returns "
+        "the list of identifiers of the associated behaviour integrators, "
+        "one per material.\n"
         "\n"
         "The parameters can be passed as a dictionary or as keyword "
         "arguments.");

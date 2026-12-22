@@ -223,6 +223,14 @@ namespace mfem_mgis {
   std::optional<std::vector<BehaviourIntegratorIdentifier>>
   NonLinearEvolutionProblemImplementationBase::addBehaviourIntegrator(
       Context& ctx, const std::string& n, const Parameters& params) noexcept {
+    // the `Material`, `Library` and `Behaviour` parameters are consumed by
+    // this method; any other parameter is passed to the behaviour integrator,
+    // where the integrator factory checks it
+    const auto osubparams =
+        extract(ctx, params, {"Material", "Library", "Behaviour"});
+    if (isInvalid(osubparams)) {
+      return {};
+    }
     const auto validator =
         ParametersValidator{}
             .add<int, std::string, std::vector<Parameter>>(
@@ -235,16 +243,18 @@ namespace mfem_mgis {
                               {.required = true})
             .add<std::string>("Behaviour", "name of the behaviour",
                               {.required = true});
-    if (!validator.validate(ctx, params)) {
+    if (!validator.validate(ctx, *osubparams)) {
       return {};
     }
-    const auto om = mfem_mgis::get(ctx, params, "Material");
-    const auto ol = mfem_mgis::get<std::string>(ctx, params, "Library");
-    const auto ob = mfem_mgis::get<std::string>(ctx, params, "Behaviour");
+    const auto om = mfem_mgis::get(ctx, *osubparams, "Material");
+    const auto ol = mfem_mgis::get<std::string>(ctx, *osubparams, "Library");
+    const auto ob = mfem_mgis::get<std::string>(ctx, *osubparams, "Behaviour");
     if (isInvalid(om) || isInvalid(ol) || isInvalid(ob)) {
       return {};
     }
-    return this->addBehaviourIntegrator(ctx, n, *om, *ol, *ob);
+    return this->addBehaviourIntegrator(
+        ctx, n, *om, *ol, *ob,
+        remove(params, {"Material", "Library", "Behaviour"}));
   }  // end of addBehaviourIntegrator
 
   OptionalReference<const Material>
