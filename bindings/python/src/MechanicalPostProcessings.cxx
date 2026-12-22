@@ -30,7 +30,6 @@
 #include "MFEMMGIS/AbstractBehaviourIntegrator.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/MechanicalPostProcessings.hxx"
-#include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/PartialQuadratureFunction.hxx"
 #include "MFEMMGIS/PartialQuadratureSpace.hxx"
 #include "MFEMMGIS/VTKExport.hxx"
@@ -42,21 +41,19 @@ namespace mfem_mgis::python {
   namespace {
     // wrapper adapting the python-side arguments of exportToVTK: the
     // functions are passed as a python list of partial quadrature
-    // functions and the problem as a non linear evolution problem. The
-    // functions are move-only: they are borrowed by reference, never copied.
+    // functions. The functions are move-only: they are borrowed by
+    // reference, never copied. The names of the exported fields are held
+    // by the functions.
     bool exportToVTK_wrapper(mgis::Context& ctx,
-                             NonLinearEvolutionProblem& p,
                              const py::list& fcts,
-                             const std::vector<std::string>& names,
                              const std::string& filename,
-                             const real t,
-                             const size_type cycle) {
+                             const Parameters& params) {
       std::vector<ImmutablePartialQuadratureFunctionView> views;
       views.reserve(static_cast<size_type>(py::len(fcts)));
       for (const auto& f : fcts) {
         views.push_back(f.cast<PartialQuadratureFunction&>());
       }
-      return mfem_mgis::exportToVTK(ctx, p, views, names, filename, t, cycle);
+      return mfem_mgis::exportToVTK(ctx, views, filename, params);
     }
   }  // namespace
 
@@ -104,6 +101,26 @@ namespace mfem_mgis::python {
         "whose rows are the integration points and whose columns are the "
         "components of the function. The returned array shares its memory "
         "with the function.");
+    // the name of the function is held by the function itself: it is set by
+    // the getters of Material.hxx and can be set or read through these methods
+    def(pqf, "set_name",
+        static_cast<bool (PartialQuadratureFunction::*)(mgis::Context&,
+                                                        std::string_view)>(
+            &PartialQuadratureFunction::setName),
+        py::arg("name"),
+        "sets the name of the function.\n"
+        "\n"
+        "The name shall be a valid identifier: a non-empty string whose "
+        "characters are letters, decimal digits or underscores, the first "
+        "character being a letter or an underscore. An exception is raised if "
+        "the function already has a name or if the given name is not valid.");
+    def(pqf, "get_name",
+        static_cast<OptionalReference<const std::string> (
+            PartialQuadratureFunction::*)(mgis::Context&) const>(
+            &PartialQuadratureFunction::getName),
+        "returns the name of the function.\n"
+        "\n"
+        "An exception is raised if the function has no name.");
 
     // getGradient, getThermodynamicForce and getInternalStateVariable: the
     // versions returning a partial quadrature function are exposed. The view
@@ -277,19 +294,27 @@ namespace mfem_mgis::python {
         "integrator is not associated with a material.");
 #endif /* MGIS_FUNCTION_SUPPORT */
 
-    // exports partial quadrature functions to VTK: each function is
-    // projected on the nodes of the mesh by an L2 projection
-    def(m, "exportToVTK", &exportToVTK_wrapper, py::arg("problem"),
-        py::arg("functions"), py::arg("names"), py::arg("filename"),
-        py::arg("t") = real{}, py::arg("cycle") = 0,
-        "projects the given partial quadrature functions on the nodes of the "
-        "mesh and exports them to VTK.\n"
+    // exports partial quadrature functions to VTK: the names of the exported
+    // fields are held by the functions and the export strategy is driven by
+    // the parameters
+    def(m, "exportToVTK", &exportToVTK_wrapper, py::arg("functions"),
+        py::arg("filename"), py::arg("params"),
+        "exports the given partial quadrature functions to VTK.\n"
         "\n"
-        "Each function is registered as a field whose name is the "
-        "corresponding "
-        "entry of `names`, and the output file is named after `filename`. All "
-        "the functions shall be defined on the same mesh or submesh. An "
-        "exception is raised if the projection or the export fails.");
+        "Each function is exported as a field whose name is the name held by "
+        "the function: an exception is raised if a function has no name. The "
+        "functions are mapped onto the nodes of the mesh using the strategy "
+        "given by the `Method` parameter: `L2Projection` (default), where the "
+        "functions are projected on the nodes of the mesh by a continuous L2 "
+        "projection, or `AtNodes`, where the functions are interpolated at "
+        "the nodes of each element without solving any linear system, using "
+        "the same strategy as `ParaviewExportIntegrationPointResultsAtNodes`. "
+        "The linear solver used by the L2 projection is selected by the "
+        "`LinearSolver` parameter and driven by the `LinearSolverParameters` "
+        "parameter. The time and the index of the exported cycle are given by "
+        "the `Time` and `Cycle` parameters. The output file is named after "
+        "`filename`. All the functions shall be defined on the same mesh or "
+        "submesh.");
   }  // end of declareMechanicalPostProcessings
 
 }  // end of namespace mfem_mgis::python

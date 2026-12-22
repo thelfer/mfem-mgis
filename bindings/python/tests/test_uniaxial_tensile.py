@@ -10,7 +10,8 @@ simulation, the Cauchy stress is computed with the functions exposed from
 ``MechanicalPostProcessings.hxx``, which also accept a behaviour
 integrator, the gradients, thermodynamic forces and internal state
 variables of the material, exposed from ``Material.hxx``, are checked
-through numpy and the Cauchy stress is exported to VTK.
+through numpy, the names held by the partial quadrature functions are
+checked and the Cauchy stress is exported to VTK.
 
 The behaviour library is given by the ``BEHAVIOUR_LIBRARY`` environment
 variable; the test is skipped if it is not set.
@@ -137,21 +138,28 @@ class UniaxialTensileTest(unittest.TestCase):
 
         # gradients, thermodynamic forces and internal state variables are
         # exposed as partial quadrature functions: the state defaults to the
-        # end of the time step
+        # end of the time step. The name held by the returned function is the
+        # name of the variable it holds
         gradient = mfem_mgis.getGradient(material, "DeformationGradient")
         self.assertGreater(gradient.n_components, 0)
         self.assertEqual(gradient.get_values().shape[1],
                          gradient.n_components)
+        self.assertEqual(gradient.get_name(), "DeformationGradient")
         force = mfem_mgis.getThermodynamicForce(
             material, "FirstPiolaKirchhoffStress")
         self.assertGreater(force.n_components, 0)
         self.assertEqual(force.get_values().shape[1], force.n_components)
+        self.assertEqual(force.get_name(), "FirstPiolaKirchhoffStress")
         isv = mfem_mgis.getInternalStateVariable(material, "EquivalentStrain")
         self.assertEqual(isv.n_components, 1)
         self.assertTrue((isv.get_values() >= 0.0).all())
+        self.assertEqual(isv.get_name(), "EquivalentStrain")
         # an unknown name is reported cleanly
         with self.assertRaises(RuntimeError):
             mfem_mgis.getGradient(material, "NoSuchGradient")
+        # a function whose name is not a valid identifier cannot be named
+        with self.assertRaises(RuntimeError):
+            von_mises.set_name("invalid name")
 
         # the functions also accept a behaviour integrator: the material is
         # resolved from it
@@ -161,21 +169,51 @@ class UniaxialTensileTest(unittest.TestCase):
         bi_gradient = mfem_mgis.getGradient(bi, "DeformationGradient")
         self.assertEqual(bi_gradient.get_values().shape[1],
                          bi_gradient.n_components)
+        self.assertEqual(bi_gradient.get_name(), "DeformationGradient")
 
-        # the Cauchy stress is exported to VTK at the end of the simulation:
-        # each function is projected on the nodes of the mesh. MFEM writes
-        # the collection in a directory named after the output file
+        # the name of a computed quantity is not set by default: it can be
+        # set with set_name, but not twice
+        stress.set_name("CauchyStress")
+        self.assertEqual(stress.get_name(), "CauchyStress")
+        with self.assertRaises(RuntimeError):
+            stress.set_name("OtherName")
+        von_mises.set_name("VonMisesEquivalentStress")
+
+        # the export to VTK is driven by the names held by the functions: it
+        # fails if a function has no name. MFEM writes the collection in a
+        # directory named after the output file
         with tempfile.TemporaryDirectory() as tmp_dir:
+            unnamed = mfem_mgis.computeFirstEigenStress(material, ets)
+            with self.assertRaises(RuntimeError):
+                mfem_mgis.exportToVTK([unnamed],
+                                      os.path.join(tmp_dir, "Unnamed"))
+            # the default strategy is the L2 projection: the linear solver
+            # can be selected and its parameters driven
             output = os.path.join(tmp_dir, "CauchyStressOutput")
-            mfem_mgis.exportToVTK(problem, [stress], ["CauchyStress"], output,
-                                  t=1.0)
+            mfem_mgis.exportToVTK(
+                [stress, von_mises], output,
+                LinearSolver="CGSolver",
+                LinearSolverParameters={
+                    "RelativeTolerance": 1e-12,
+                    "AbsoluteTolerance": 0.0,
+                    "MaximumNumberOfIterations": 1000},
+                Time=1.0)
+            # the AtNodes strategy interpolates the functions at the nodes of
+            # each element, like ParaviewExportIntegrationPointResultsAtNodes
+            output = os.path.join(tmp_dir, "GradientOutput")
+            mfem_mgis.exportToVTK([gradient], output, Method="AtNodes")
+            # an unknown strategy is rejected
+            with self.assertRaises(RuntimeError):
+                mfem_mgis.exportToVTK(
+                    [stress], os.path.join(tmp_dir, "Unknown"),
+                    Method="NoSuchMethod")
             pvd_files = [
                 os.path.join(root, name)
                 for root, _, names in os.walk(tmp_dir)
                 for name in names
                 if name.endswith(".pvd")
             ]
-            self.assertTrue(pvd_files)
+            self.assertEqual(len(pvd_files), 2)
 
 
 if __name__ == "__main__":
