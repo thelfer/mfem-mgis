@@ -36,7 +36,8 @@ namespace mfem_mgis {
 
     // supported export strategies
     constexpr std::string_view l2_projection_method_name = "L2Projection";
-    constexpr std::string_view at_nodes_method_name = "AtNodes";
+    constexpr std::string_view averaging_at_nodes_method_name =
+        "AveragingAtNodes";
 
     // default values
     constexpr std::string_view default_linear_solver_name = "CGSolver";
@@ -97,7 +98,7 @@ namespace mfem_mgis {
           exporter.RegisterField(names[i].c_str(), projection->result.get());
           projections.push_back(std::move(*projection));
         }
-      } else if (method == at_nodes_method_name) {
+      } else if (method == averaging_at_nodes_method_name) {
         grid_functions.reserve(fcts.size());
         for (std::size_t i = 0; i != fcts.size(); ++i) {
           const std::vector<ImmutablePartialQuadratureFunctionView> f{fcts[i]};
@@ -142,7 +143,7 @@ namespace mfem_mgis {
     }
     const auto omethod =
         get_if<std::string>(ctx, params, method_parameter_name,
-                            std::string{l2_projection_method_name});
+                            std::string{averaging_at_nodes_method_name});
     const auto osolver_name =
         get_if<std::string>(ctx, params, linear_solver_parameter_name,
                             std::string{default_linear_solver_name});

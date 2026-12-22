@@ -192,22 +192,24 @@ class UniaxialTensileTest(unittest.TestCase):
                 mfem_mgis.exportToVTK([unnamed],
                                       FileName=os.path.join(tmp_dir,
                                                             "Unnamed"))
-            # the default strategy is the L2 projection: the linear solver
-            # can be selected and its parameters driven
+            # the L2 projection strategy: the linear solver can be selected
+            # and its parameters driven
             output = os.path.join(tmp_dir, "CauchyStressOutput")
             mfem_mgis.exportToVTK(
                 [stress, von_mises], FileName=output,
+                Method="L2Projection",
                 LinearSolver="CGSolver",
                 LinearSolverParameters={
                     "RelativeTolerance": 1e-12,
                     "AbsoluteTolerance": 0.0,
                     "MaximumNumberOfIterations": 1000},
                 Time=1.0)
-            # the AtNodes strategy interpolates the functions at the nodes of
-            # each element, like ParaviewExportIntegrationPointResultsAtNodes
+            # the AveragingAtNodes strategy interpolates the functions at the
+            # nodes of each element, like
+            # ParaviewExportIntegrationPointResultsAtNodes
             output = os.path.join(tmp_dir, "GradientOutput")
             mfem_mgis.exportToVTK([gradient], FileName=output,
-                                  Method="AtNodes")
+                                  Method="AveragingAtNodes")
             # an unknown strategy is rejected
             with self.assertRaises(RuntimeError):
                 mfem_mgis.exportToVTK(

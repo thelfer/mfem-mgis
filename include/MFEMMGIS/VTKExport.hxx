@@ -27,14 +27,14 @@ namespace mfem_mgis {
    * mapped onto the nodes of the mesh using the strategy given by the
    * `Method` parameter:
    *
+   * - `AveragingAtNodes`: the functions are interpolated at the nodes of
+   *   each element without solving any linear system, using the same
+   *   strategy as `ParaviewExportIntegrationPointResultsAtNodes`;
+   *
    * - `L2Projection`: the functions are projected on the nodes of the mesh by
    *   a continuous L2 projection, using the linear solver given by the
    *   `LinearSolver` parameter (defaults to `CGSolver`) and the parameters
-   *   given by the `LinearSolverParameters` parameter;
-   *
-   * - `AtNodes`: the functions are interpolated at the nodes of each element
-   *   without solving any linear system, using the same strategy as
-   *   `ParaviewExportIntegrationPointResultsAtNodes`.
+   *   given by the `LinearSolverParameters` parameter.
    *
    * The fields are registered in a `mfem::ParaViewDataCollection` named after
    * the `FileName` parameter and saved.
@@ -43,8 +43,8 @@ namespace mfem_mgis {
    *
    * - `FileName` (string): name of the output file, without extension. This
    *   parameter is required;
-   * - `Method` (string): the export strategy: `L2Projection` (default) or
-   *   `AtNodes`;
+   * - `Method` (string): the export strategy: `AveragingAtNodes` (default)
+   *   or `L2Projection`;
    * - `LinearSolver` (string): name of the linear solver factory used by the
    *   L2 projection (default: `CGSolver`);
    * - `LinearSolverParameters` (parameters): parameters passed to the linear

@@ -305,17 +305,17 @@ namespace mfem_mgis::python {
         "the function: an exception is raised if a function has no name. The "
         "name of the output file is given by the required `FileName` "
         "parameter. The functions are mapped onto the nodes of the mesh using "
-        "the strategy given by the `Method` parameter: `L2Projection` "
-        "(default), where the functions are projected on the nodes of the "
-        "mesh by a continuous L2 projection, or `AtNodes`, where the "
-        "functions are interpolated at the nodes of each element without "
-        "solving any linear system, using the same strategy as "
-        "`ParaviewExportIntegrationPointResultsAtNodes`. The linear solver "
-        "used by the L2 projection is selected by the `LinearSolver` "
-        "parameter and driven by the `LinearSolverParameters` parameter. The "
-        "time and the index of the exported cycle are given by the `Time` and "
-        "`Cycle` parameters. All the functions shall be defined on the same "
-        "mesh or submesh.");
+        "the strategy given by the `Method` parameter: `AveragingAtNodes` "
+        "(default), where the functions are interpolated at the nodes of each "
+        "element without solving any linear system, using the same strategy "
+        "as `ParaviewExportIntegrationPointResultsAtNodes`, or "
+        "`L2Projection`, where the functions are projected on the nodes of "
+        "the mesh by a continuous L2 projection. The linear solver used by "
+        "the L2 projection is selected by the `LinearSolver` parameter and "
+        "driven by the `LinearSolverParameters` parameter. The time and the "
+        "index of the exported cycle are given by the `Time` and `Cycle` "
+        "parameters. All the functions shall be defined on the same mesh or "
+        "submesh.");
   }  // end of declareMechanicalPostProcessings
 
 }  // end of namespace mfem_mgis::python
