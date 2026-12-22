@@ -22,12 +22,38 @@ namespace py = pybind11;
 namespace mfem_mgis::python {
 
   void declareAbstractBehaviourIntegrator(py::module_& m) {
-    // the material returned by the getMaterial method must be exposed, even
-    // if no method is bound to it
+    // the material returned by the getMaterial method: the states of the
+    // material are exposed as MGIS `MaterialStateManager` objects, so that
+    // the functions of the `mgis.behaviour` module, such as
+    // `setExternalStateVariable` or `setMaterialProperty`, can be used to set
+    // the external state variables and the material properties. Nothing is
+    // duplicated here: the state types and the functions manipulating them
+    // are already exposed by the `mgis` module.
     py::class_<Material> material{m, "Material"};
     material.doc() =
         "a simple structure describing a material and the "
-        "associated data";
+        "associated data.\n"
+        "\n"
+        "The attributes `s0` and `s1` give access to the states of the "
+        "material at the beginning and at the end of the time step. They are "
+        "`mgis.behaviour.MaterialStateManager` objects, which can be passed "
+        "to the functions of the `mgis.behaviour` module, e.g. "
+        "`setExternalStateVariable` or `setMaterialProperty`.";
+    material
+        .def_property_readonly(
+            "s0",
+            [](Material& self) -> mgis::behaviour::MaterialStateManager& {
+              return self.s0;
+            },
+            py::return_value_policy::reference_internal,
+            "state of the material at the beginning of the time step")
+        .def_property_readonly(
+            "s1",
+            [](Material& self) -> mgis::behaviour::MaterialStateManager& {
+              return self.s1;
+            },
+            py::return_value_policy::reference_internal,
+            "state of the material at the end of the time step");
 
     py::class_<AbstractBehaviourIntegrator> cls{m,
                                                 "AbstractBehaviourIntegrator"};
