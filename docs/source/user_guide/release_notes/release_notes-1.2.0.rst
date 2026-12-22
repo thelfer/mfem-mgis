@@ -350,9 +350,10 @@ functions at the nodes of each element, as
 :cxx:`ParaviewExportIntegrationPointResultsAtNodes` does, and
 ``L2Projection``, which projects the functions on the nodes of the mesh
 through a continuous :math:`L_{2}` projection solved with a linear
-solver selected by the user. The output directory is erased before being
-written unless the ``Append`` parameter is set to true, in which case
-the exported cycle is appended to the existing collection, :cxx:`MFEM`'s
+solver selected by the user. The functions sharing the same name define a
+unique field, which allows exporting fields defined on several materials. A new
+collection is written unless the ``Append`` parameter is set to true, in which
+case the exported cycle is appended to the existing collection, :cxx:`MFEM`'s
 condition on the cycles being verified beforehand so that a violation is
 reported as a clean error. See :ref:`Exporting to VTK
 <mfem_mgis_pqf_vtk_export>` for details.

@@ -185,11 +185,12 @@ Exporting to VTK
 ================
 
 The :cxx:`exportToVTK` function declared in :cxx:`VTKExport.hxx` exports a
-set of partial quadrature functions to VTK. Each function is exported as
-a field whose name is the name held by the function: the export fails if
-a function has no name, see the :ref:`Names <mfem_mgis_pqf_names>`
-section above. All the functions shall be defined on the same mesh or
-submesh.
+set of partial quadrature functions to VTK. Each field is named after the
+functions defining it: the export fails if a function has no name, see the
+:ref:`Names <mfem_mgis_pqf_names>` section above. The functions sharing the
+same name, which shall be defined on distinct materials (or boundaries),
+define a unique field. All the fields shall be defined on the same materials:
+they are exported on a submesh if those materials do not cover the whole mesh.
 
 The functions are mapped onto the nodes of the mesh using the strategy
 given by the ``Method`` parameter:
@@ -214,9 +215,12 @@ The supported parameters are:
 - ``LinearSolverParameters``: parameters passed to the linear solver;
 - ``Time``: time associated with the exported cycle (default: 0);
 - ``Cycle``: index of the exported cycle (default: 0);
-- ``Append``: if false (default), the output directory is erased before
-  being written, so that it contains the data of the current call only.
-  If true, the exported cycle is appended to the existing collection:
+- ``Append``: if false (default), a new collection is written, which refers
+  to the data of the current call only. The other files of the output
+  directory are left unchanged. If true, the exported cycle is appended to
+  the existing collection and the ``Time`` and ``Cycle`` parameters are
+  required. The cycles of the existing data whose time is greater than or
+  equal to the time to be saved are removed from the collection.
   :cxx:`MFEM` requires that the cycle to be saved is larger than the
   cycles of the existing data whose time is smaller than the time to be
   saved and this condition is verified beforehand, so that a violation

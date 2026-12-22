@@ -41,18 +41,21 @@ namespace mfem_mgis::python {
 
   namespace {
     // wrapper adapting the python-side arguments of exportToVTK: the
-    // functions are passed as a python list of partial quadrature
-    // functions. The functions are move-only: they are borrowed by
-    // reference, never copied. The names of the exported fields are held
-    // by the functions and the name of the output file is given by the
-    // FileName parameter.
-    bool exportToVTK_wrapper(mgis::Context& ctx,
-                             const py::list& fcts,
-                             const Parameters& params) {
-      std::vector<ImmutablePartialQuadratureFunctionView> views;
-      views.reserve(static_cast<size_type>(py::len(fcts)));
-      for (const auto& f : fcts) {
-        views.push_back(f.cast<PartialQuadratureFunction&>());
+    // functions are move-only: they are borrowed by reference, never
+    // copied. The names of the exported fields are held by the functions
+    // and the name of the output file is given by the FileName parameter.
+    bool exportToVTK_wrapper(
+        mgis::Context& ctx,
+        const std::vector<PartialQuadratureFunction*>& fcts,
+        const Parameters& params) {
+      auto views = std::vector<ImmutablePartialQuadratureFunctionView>{};
+      views.reserve(fcts.size());
+      for (const auto* const f : fcts) {
+        if (f == nullptr) {
+          return ctx.registerErrorMessage(
+              "exportToVTK: invalid function (None)");
+        }
+        views.push_back(*f);
       }
       return mfem_mgis::exportToVTK(ctx, views, params);
     }
@@ -343,8 +346,10 @@ namespace mfem_mgis::python {
         py::arg("params"),
         "exports the given partial quadrature functions to VTK.\n"
         "\n"
-        "Each function is exported as a field whose name is the name held by "
-        "the function: an exception is raised if a function has no name. The "
+        "Each field is named after the functions defining it: an exception "
+        "is raised if a function has no name. The functions sharing the same "
+        "name, which shall be defined on distinct materials, define a unique "
+        "field. The "
         "name of the output file is given by the required `FileName` "
         "parameter. The functions are mapped onto the nodes of the mesh using "
         "the strategy given by the `Method` parameter: `AveragingAtNodes` "
@@ -356,12 +361,12 @@ namespace mfem_mgis::python {
         "the L2 projection is selected by the `LinearSolver` parameter and "
         "driven by the `LinearSolverParameters` parameter. The time and the "
         "index of the exported cycle are given by the `Time` and `Cycle` "
-        "parameters. By default, the output directory is erased before being "
-        "written, so that it contains the data of the current call only; set "
-        "the `Append` parameter to true to append the exported cycle to the "
-        "existing collection: an exception is raised if MFEM's condition on "
-        "the cycles is not satisfied. All the functions shall be defined on "
-        "the same mesh or submesh.");
+        "parameters. By default, a new collection is written, which refers to "
+        "the data of the current call only; set the `Append` parameter to "
+        "true to append the exported cycle to the existing collection: the "
+        "`Time` and `Cycle` parameters are then required and an exception is "
+        "raised if MFEM's condition on the cycles is not satisfied. All the "
+        "fields shall be defined on the same materials.");
   }  // end of declareMechanicalPostProcessings
 
 }  // end of namespace mfem_mgis::python

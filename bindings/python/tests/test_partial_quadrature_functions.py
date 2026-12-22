@@ -7,6 +7,8 @@ one. The tests are skipped if one of them is not set.
 
 import gc
 import os
+import re
+import tempfile
 import unittest
 import weakref
 
@@ -32,6 +34,24 @@ def build_problem():
 def get_gradients(problem, material):
     m = problem.getMaterial(material, 0)
     return mfem_mgis.getGradient(m, "DeformationGradient")
+
+
+def read_fields(directory):
+    """Return the names of the fields and the number of cells of a cycle."""
+    fields, cells = set(), 0
+    for root, _, names in os.walk(directory):
+        for name in names:
+            with open(os.path.join(root, name), "rb") as f:
+                content = f.read()
+            if name.endswith(".pvtu"):
+                point_data = content.split(b"<PPointData")[1]
+                point_data = point_data.split(b"</PPointData>")[0]
+                fields |= {n.decode() for n in
+                           re.findall(rb'Name="([^"]+)"', point_data)}
+            elif name.endswith(".vtu"):
+                cells += int(re.search(rb'NumberOfCells="(\d+)"',
+                                       content).group(1))
+    return fields, cells
 
 
 @unittest.skipUnless(LIBRARY and MESHES,
@@ -74,6 +94,76 @@ class PartialQuadratureFunctionsTest(unittest.TestCase):
         self.assertIsNotNone(material_ref())
         gradients.get_values()[:] = 1.0
         self.assertEqual(gradients.n_components, 9)
+
+    def test_export_on_materials(self):
+        problem = build_problem()
+        f1, f2 = (get_gradients(problem, i) for i in (1, 2))
+        for method in ("AveragingAtNodes", "L2Projection"):
+            with self.subTest(method=method), \
+                 tempfile.TemporaryDirectory() as tmp_dir:
+                n = {}
+                for key, functions in (("1", [f1]), ("2", [f2]),
+                                       ("both", (f1, f2))):
+                    output = os.path.join(tmp_dir, key)
+                    mfem_mgis.exportToVTK(functions, FileName=output,
+                                          Method=method)
+                    fields, n[key] = read_fields(output)
+                    self.assertEqual(fields, {"DeformationGradient"})
+                self.assertGreater(n["1"], 0)
+                self.assertGreater(n["2"], 0)
+                self.assertEqual(n["both"], n["1"] + n["2"])
+
+    def test_export_of_incompatible_functions(self):
+        problem = build_problem()
+        f1 = get_gradients(problem, 1)
+        f2 = mfem_mgis.getThermodynamicForce(problem.getMaterial(2, 0),
+                                             "FirstPiolaKirchhoffStress")
+        for method in ("AveragingAtNodes", "L2Projection"):
+            with self.subTest(method=method), \
+                 tempfile.TemporaryDirectory() as tmp_dir:
+                output = os.path.join(tmp_dir, "output")
+                # same name on the same material
+                with self.assertRaisesRegex(RuntimeError, "several functions"):
+                    mfem_mgis.exportToVTK(
+                        [f1, get_gradients(problem, 1)],
+                        FileName=output, Method=method)
+                # fields defined on distinct materials
+                with self.assertRaisesRegex(RuntimeError, "not defined on"):
+                    mfem_mgis.exportToVTK([f1, f2], FileName=output,
+                                          Method=method)
+
+    def test_export_parameters(self):
+        f = get_gradients(build_problem(), 1)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            output = os.path.join(tmp_dir, "output")
+            with self.assertRaisesRegex(RuntimeError, "Tme"):
+                mfem_mgis.exportToVTK([f], FileName=output, Tme=1.0)
+            with self.assertRaisesRegex(RuntimeError, "'Time' and 'Cycle'"):
+                mfem_mgis.exportToVTK([f], FileName=output, Append=True)
+
+    def test_export_does_not_remove_files(self):
+        f = get_gradients(build_problem(), 1)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = os.path.join(tmp_dir, "results.txt")
+            with open(path, "w") as results:
+                results.write("results")
+            for cycle in (0, 1):
+                mfem_mgis.exportToVTK([f], FileName=tmp_dir, Cycle=cycle)
+            self.assertTrue(os.path.exists(path))
+            # the collection only refers to the last call
+            pvd = os.path.join(tmp_dir, os.path.basename(tmp_dir) + ".pvd")
+            with open(pvd) as collection:
+                self.assertEqual(collection.read().count("<DataSet"), 1)
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0,
+                     "the permissions are not checked for the root user")
+    def test_export_failure(self):
+        f = get_gradients(build_problem(), 1)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            os.chmod(tmp_dir, 0o500)
+            with self.assertRaisesRegex(RuntimeError, "unable to write"):
+                mfem_mgis.exportToVTK(
+                    [f], FileName=os.path.join(tmp_dir, "output"))
 
 
 if __name__ == "__main__":
