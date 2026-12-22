@@ -261,6 +261,20 @@ namespace mfem_mgis {
                                           m.b.gradients, n, m.b.hypothesis);
   }  // end of getGradient
 
+  std::optional<PartialQuadratureFunction> getGradient(
+      Context& ctx,
+      AbstractBehaviourIntegrator& bi,
+      const std::string_view n,
+      const Material::StateSelection s) noexcept {
+    const auto om = bi.getMaterial(ctx);
+    if (isInvalid(om)) {
+      return ctx.registerErrorMessage(
+          "getGradient: the behaviour integrator is not "
+          "associated with a material");
+    }
+    return getGradient(ctx, *om, n, s);
+  }  // end of getGradient
+
   std::optional<ImmutablePartialQuadratureFunctionView> getGradient(
       Context &ctx,
       const Material &m,
@@ -280,6 +294,20 @@ namespace mfem_mgis {
         ctx, m.getPartialQuadratureSpace(),
         getStateManager(m, s).thermodynamic_forces, m.b.thermodynamic_forces, n,
         m.b.hypothesis);
+  }  // end of getThermodynamicForce
+
+  std::optional<PartialQuadratureFunction> getThermodynamicForce(
+      Context& ctx,
+      AbstractBehaviourIntegrator& bi,
+      const std::string_view n,
+      const Material::StateSelection s) noexcept {
+    const auto om = bi.getMaterial(ctx);
+    if (isInvalid(om)) {
+      return ctx.registerErrorMessage(
+          "getThermodynamicForce: the behaviour integrator is not "
+          "associated with a material");
+    }
+    return getThermodynamicForce(ctx, *om, n, s);
   }  // end of getThermodynamicForce
 
   std::optional<ImmutablePartialQuadratureFunctionView> getThermodynamicForce(
@@ -302,6 +330,20 @@ namespace mfem_mgis {
         ctx, m.getPartialQuadratureSpace(),
         getStateManager(m, s).internal_state_variables, m.b.isvs, n,
         m.b.hypothesis);
+  }  // end of getInternalStateVariable
+
+  std::optional<PartialQuadratureFunction> getInternalStateVariable(
+      Context& ctx,
+      AbstractBehaviourIntegrator& bi,
+      const std::string_view n,
+      const Material::StateSelection s) noexcept {
+    const auto om = bi.getMaterial(ctx);
+    if (isInvalid(om)) {
+      return ctx.registerErrorMessage(
+          "getInternalStateVariable: the behaviour integrator is not "
+          "associated with a material");
+    }
+    return getInternalStateVariable(ctx, *om, n, s);
   }  // end of getInternalStateVariable
 
   std::optional<ImmutablePartialQuadratureFunctionView>

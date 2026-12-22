@@ -7,6 +7,7 @@
  */
 
 #include "MGIS/Function/TFEL/Mechanics.hxx"
+#include "MFEMMGIS/AbstractBehaviourIntegrator.hxx"
 #include "MFEMMGIS/MechanicalPostProcessings.hxx"
 
 namespace mfem_mgis {
@@ -94,6 +95,19 @@ namespace mfem_mgis {
       return {};
     }
     return seq;
+  }  // end of computeVonMisesEquivalentStress
+
+  std::optional<PartialQuadratureFunction> computeVonMisesEquivalentStress(
+      Context& ctx,
+      const AbstractBehaviourIntegrator& bi,
+      const Material::StateSelection s) {
+    const auto om = bi.getMaterial(ctx);
+    if (isInvalid(om)) {
+      return ctx.registerErrorMessage(
+          "computeVonMisesEquivalentStress: the behaviour integrator is not "
+          "associated with a material");
+    }
+    return computeVonMisesEquivalentStress(ctx, *om, s);
   }  // end of computeVonMisesEquivalentStress
 
   bool computeVonMisesEquivalentStress(Context& ctx,
@@ -231,6 +245,19 @@ namespace mfem_mgis {
     return svp;
   }  // end of computeEigenStresses
 
+  std::optional<PartialQuadratureFunction> computeEigenStresses(
+      Context& ctx,
+      const AbstractBehaviourIntegrator& bi,
+      const Material::StateSelection s) {
+    const auto om = bi.getMaterial(ctx);
+    if (isInvalid(om)) {
+      return ctx.registerErrorMessage(
+          "computeEigenStresses: the behaviour integrator is not "
+          "associated with a material");
+    }
+    return computeEigenStresses(ctx, *om, s);
+  }  // end of computeEigenStresses
+
   template <unsigned short N>
   static bool computeFirstEigenStressForSmallStrainBehaviours_impl(
       Context& ctx,
@@ -340,6 +367,19 @@ namespace mfem_mgis {
     }
     return s1;
   }
+
+  std::optional<PartialQuadratureFunction> computeFirstEigenStress(
+      Context& ctx,
+      const AbstractBehaviourIntegrator& bi,
+      const Material::StateSelection s) {
+    const auto om = bi.getMaterial(ctx);
+    if (isInvalid(om)) {
+      return ctx.registerErrorMessage(
+          "computeFirstEigenStress: the behaviour integrator is not "
+          "associated with a material");
+    }
+    return computeFirstEigenStress(ctx, *om, s);
+  }  // end of computeFirstEigenStress
 
   template <unsigned short N>
   static bool computeSmallStrainStressInGlobalFrame_impl(
@@ -476,6 +516,19 @@ namespace mfem_mgis {
     return rpk1;
   }
 
+  std::optional<PartialQuadratureFunction> computeStressInGlobalFrame(
+      Context& ctx,
+      const AbstractBehaviourIntegrator& bi,
+      const Material::StateSelection s) {
+    const auto om = bi.getMaterial(ctx);
+    if (isInvalid(om)) {
+      return ctx.registerErrorMessage(
+          "computeStressInGlobalFrame: the behaviour integrator is not "
+          "associated with a material");
+    }
+    return computeStressInGlobalFrame(ctx, *om, s);
+  }  // end of computeStressInGlobalFrame
+
   template <unsigned short N>
   static bool computeCauchyStressInGlobalFrame_impl(
       Context& ctx,
@@ -559,6 +612,19 @@ namespace mfem_mgis {
     return sig;
   }  // end of computeCauchyStressInGlobalFrame
 
+  std::optional<PartialQuadratureFunction> computeCauchyStressInGlobalFrame(
+      Context& ctx,
+      const AbstractBehaviourIntegrator& bi,
+      const Material::StateSelection s) {
+    const auto om = bi.getMaterial(ctx);
+    if (isInvalid(om)) {
+      return ctx.registerErrorMessage(
+          "computeCauchyStressInGlobalFrame: the behaviour integrator is not "
+          "associated with a material");
+    }
+    return computeCauchyStressInGlobalFrame(ctx, *om, s);
+  }  // end of computeCauchyStressInGlobalFrame
+
   template <unsigned short N>
   static bool computeCauchyStress_impl(Context& ctx,
                                        PartialQuadratureFunction& sig,
@@ -634,5 +700,18 @@ namespace mfem_mgis {
     }
     return sig;
   }  // end of computeCauchyStressInGlobalFrame
+
+  std::optional<PartialQuadratureFunction> computeCauchyStress(
+      Context& ctx,
+      const AbstractBehaviourIntegrator& bi,
+      const Material::StateSelection s) {
+    const auto om = bi.getMaterial(ctx);
+    if (isInvalid(om)) {
+      return ctx.registerErrorMessage(
+          "computeCauchyStress: the behaviour integrator is not "
+          "associated with a material");
+    }
+    return computeCauchyStress(ctx, *om, s);
+  }  // end of computeCauchyStress
 
 }  // end of namespace mfem_mgis
