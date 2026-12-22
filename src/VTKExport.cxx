@@ -6,16 +6,18 @@
  */
 
 #include <cstddef>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
 #include "mfem/fem/datacollection.hpp"
-#include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/GridFunctionUtilities.hxx"
 #include "MFEMMGIS/L2Projection.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
+#include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/PartialQuadratureFunction.hxx"
 #include "MFEMMGIS/VTKExport.hxx"
@@ -23,44 +25,99 @@
 namespace mfem_mgis {
 
   namespace {
+    // names of the supported parameters
+    constexpr std::string_view method_parameter_name = "Method";
+    constexpr std::string_view linear_solver_parameter_name = "LinearSolver";
+    constexpr std::string_view linear_solver_parameters_parameter_name =
+        "LinearSolverParameters";
+    constexpr std::string_view time_parameter_name = "Time";
+    constexpr std::string_view cycle_parameter_name = "Cycle";
+
+    // supported export strategies
+    constexpr std::string_view l2_projection_method_name = "L2Projection";
+    constexpr std::string_view at_nodes_method_name = "AtNodes";
+
+    // default values
+    constexpr std::string_view default_linear_solver_name = "CGSolver";
+
     template <bool parallel>
     [[nodiscard]] bool exportToVTK_impl(
         Context& ctx,
-        AbstractNonLinearEvolutionProblem& p,
         const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
-        const std::vector<std::string>& names,
         std::string_view filename,
+        std::string_view method,
+        std::string_view solver_name,
+        const Parameters& solver_params,
         const real t,
         const size_type cycle) {
-      auto fed = p.getFiniteElementDiscretization();
-      auto& fespace = fed.getFiniteElementSpace<parallel>();
-      auto& lsf = LinearSolverFactory<parallel>::getFactory();
-      auto solver =
-          lsf.generate(ctx, "CGSolver", fespace,
-                       Parameters{{"RelativeTolerance", 1e-12},
-                                  {"AbsoluteTolerance", 0.},
-                                  {"MaximumNumberOfIterations", 1000}});
-      if (isInvalid(solver)) {
-        return false;  // the error has been registered by the factory
+      /* the names of the exported fields are held by the functions: the
+       * export fails if a function has no name */
+      std::vector<std::string> names;
+      names.reserve(fcts.size());
+      for (const auto& f : fcts) {
+        const auto oname = f.getName(ctx);
+        if (isInvalid(oname)) {
+          return false;  // the error has been registered by getName
+        }
+        names.push_back(*oname);
       }
+      auto fed = fcts.at(0)
+                     .getPartialQuadratureSpace()
+                     .getFiniteElementDiscretization();
       mfem::ParaViewDataCollection exporter{std::string{filename}};
       exporter.SetDataFormat(mfem::VTKFormat::BINARY);
-      /* the projected functions are kept alive here: the fields are
-       * registered by pointer in the data collection */
+      /* the functions mapped onto the nodes of the mesh are kept alive until
+       * the end of the function: the fields are registered by pointer in the
+       * data collection */
       std::vector<L2ProjectionResult<parallel>> projections;
-      projections.reserve(fcts.size());
-      for (std::size_t i = 0; i != fcts.size(); ++i) {
-        const std::vector<ImmutablePartialQuadratureFunctionView> f{fcts[i]};
-        auto projection = computeL2Projection<parallel>(ctx, solver, f);
-        if (isInvalid(projection)) {
-          return false;  // the error has been registered
+      std::vector<std::unique_ptr<GridFunction<parallel>>> grid_functions;
+      if (method == l2_projection_method_name) {
+        projections.reserve(fcts.size());
+        auto& lsf = LinearSolverFactory<parallel>::getFactory();
+        for (std::size_t i = 0; i != fcts.size(); ++i) {
+          const std::vector<ImmutablePartialQuadratureFunctionView> f{fcts[i]};
+          auto projection = createL2ProjectionResult<parallel>(ctx, f);
+          if (isInvalid(projection)) {
+            return false;  // the error has been registered
+          }
+          auto solver = lsf.generate(ctx, solver_name,
+                                     getFiniteElementSpace(*projection->result),
+                                     solver_params);
+          if (isInvalid(solver)) {
+            return false;  // the error has been registered by the factory
+          }
+          if (!updateL2Projection<parallel>(ctx, *projection, solver, f)) {
+            return false;  // the error has been registered
+          }
+          if (projections.empty()) {
+            exporter.SetMesh(projection->submesh ? projection->submesh.get()
+                                                 : &fed.getMesh<parallel>());
+          }
+          exporter.RegisterField(names[i].c_str(), projection->result.get());
+          projections.push_back(std::move(*projection));
         }
-        if (projections.empty()) {
-          exporter.SetMesh(projection->submesh ? projection->submesh.get()
-                                               : &fed.getMesh<parallel>());
+      } else if (method == at_nodes_method_name) {
+        grid_functions.reserve(fcts.size());
+        for (std::size_t i = 0; i != fcts.size(); ++i) {
+          const std::vector<ImmutablePartialQuadratureFunctionView> f{fcts[i]};
+          auto grid_function = makeGridFunction<parallel>(ctx, f);
+          if (isInvalid(grid_function)) {
+            return false;  // the error has been registered
+          }
+          if (!updateGridFunction<parallel>(ctx, *grid_function, f)) {
+            return false;  // the error has been registered
+          }
+          if (grid_functions.empty()) {
+            exporter.SetMesh(&fed.getMesh<parallel>());
+          }
+          exporter.RegisterField(names[i].c_str(), grid_function.get());
+          grid_functions.push_back(std::move(grid_function));
         }
-        exporter.RegisterField(names[i].c_str(), projection->result.get());
-        projections.push_back(std::move(*projection));
+      } else {
+        return ctx.registerErrorMessage(
+            "exportToVTK: unsupported export "
+            "method '" +
+            std::string{method} + "'");
       }
       exporter.SetCycle(cycle);
       exporter.SetTime(t);
@@ -71,25 +128,43 @@ namespace mfem_mgis {
 
   bool exportToVTK(
       Context& ctx,
-      AbstractNonLinearEvolutionProblem& p,
       const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
-      const std::vector<std::string>& names,
       std::string_view filename,
-      const real t,
-      const size_type cycle) noexcept {
+      const Parameters& params) noexcept {
     if (fcts.empty()) {
       return ctx.registerErrorMessage("exportToVTK: no function to export");
     }
-    if (fcts.size() != names.size()) {
-      return ctx.registerErrorMessage(
-          "exportToVTK: the number of functions and the number of field "
-          "names differ");
+    const auto omethod =
+        get_if<std::string>(ctx, params, method_parameter_name,
+                            std::string{l2_projection_method_name});
+    const auto osolver_name =
+        get_if<std::string>(ctx, params, linear_solver_parameter_name,
+                            std::string{default_linear_solver_name});
+    const auto osolver_params = get_if<Parameters>(
+        ctx, params, linear_solver_parameters_parameter_name, Parameters{});
+    const auto ot = get_if<real>(ctx, params, time_parameter_name, real{});
+    const auto ocycle =
+        get_if<size_type>(ctx, params, cycle_parameter_name, size_type{0});
+    if (isInvalid(omethod) || isInvalid(osolver_name) ||
+        isInvalid(osolver_params) || isInvalid(ot) || isInvalid(ocycle)) {
+      return false;  // the error has been registered
     }
     try {
-      if (p.getFiniteElementDiscretization().describesAParallelComputation()) {
-        return exportToVTK_impl<true>(ctx, p, fcts, names, filename, t, cycle);
+      const auto& fed = fcts.at(0)
+                            .getPartialQuadratureSpace()
+                            .getFiniteElementDiscretization();
+      if (fed.describesAParallelComputation()) {
+#ifdef MFEM_USE_MPI
+        return exportToVTK_impl<true>(ctx, fcts, filename, *omethod,
+                                      *osolver_name, *osolver_params, *ot,
+                                      *ocycle);
+#else  /* MFEM_USE_MPI */
+        reportUnsupportedParallelComputations();
+#endif /* MFEM_USE_MPI */
       }
-      return exportToVTK_impl<false>(ctx, p, fcts, names, filename, t, cycle);
+      return exportToVTK_impl<false>(ctx, fcts, filename, *omethod,
+                                     *osolver_name, *osolver_params, *ot,
+                                     *ocycle);
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
       return false;

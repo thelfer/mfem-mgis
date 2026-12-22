@@ -16,36 +16,52 @@
 namespace mfem_mgis {
 
   // forward declarations
-  struct AbstractNonLinearEvolutionProblem;
   struct ImmutablePartialQuadratureFunctionView;
+  struct Parameters;
 
   /*!
    * \brief export partial quadrature functions to VTK
    *
-   * Each function is projected on the nodes of the mesh by an L2 projection,
-   * using a linear solver generated from the finite element space of the
-   * problem. The projected fields are registered in a
-   * `mfem::ParaViewDataCollection` named after \p filename and saved.
+   * Each function is exported as a field whose name is the name held by the
+   * function: the export fails if a function has no name. The functions are
+   * mapped onto the nodes of the mesh using the strategy given by the
+   * `Method` parameter:
+   *
+   * - `L2Projection`: the functions are projected on the nodes of the mesh by
+   *   a continuous L2 projection, using the linear solver given by the
+   *   `LinearSolver` parameter (defaults to `CGSolver`) and the parameters
+   *   given by the `LinearSolverParameters` parameter;
+   *
+   * - `AtNodes`: the functions are interpolated at the nodes of each element
+   *   without solving any linear system, using the same strategy as
+   *   `ParaviewExportIntegrationPointResultsAtNodes`.
+   *
+   * The fields are registered in a `mfem::ParaViewDataCollection` named after
+   * \p filename and saved.
+   *
+   * The following parameters are supported:
+   *
+   * - `Method` (string): the export strategy: `L2Projection` (default) or
+   *   `AtNodes`;
+   * - `LinearSolver` (string): name of the linear solver factory used by the
+   *   L2 projection (default: `CGSolver`);
+   * - `LinearSolverParameters` (parameters): parameters passed to the linear
+   *   solver;
+   * - `Time` (real): time associated with the exported cycle (default: 0);
+   * - `Cycle` (integer): index of the exported cycle (default: 0).
    *
    * \note all the functions shall be defined on the same mesh or submesh.
    * \return true on success
    * \param[in, out] ctx: execution context
-   * \param[in] p: non linear evolution problem
    * \param[in] fcts: functions to be exported
-   * \param[in] names: names of the exported fields: the size of this vector
-   * shall be the same as the size of \p fcts
    * \param[in] filename: name of the output file, without extension
-   * \param[in] t: time associated with the exported cycle
-   * \param[in] cycle: index of the exported cycle
+   * \param[in] params: parameters driving the export
    */
   MFEM_MGIS_EXPORT [[nodiscard]] bool exportToVTK(
       Context& ctx,
-      AbstractNonLinearEvolutionProblem& p,
       const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
-      const std::vector<std::string>& names,
       std::string_view filename,
-      const real t = real{},
-      const size_type cycle = 0) noexcept;
+      const Parameters& params) noexcept;
 
 }  // end of namespace mfem_mgis
 
