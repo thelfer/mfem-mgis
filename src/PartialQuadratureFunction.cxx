@@ -246,6 +246,30 @@ namespace mfem_mgis {
     return this->data_size == v.getNumberOfComponents();
   }  // end of checkCompatibility
 
+  bool ImmutablePartialQuadratureFunctionView::setName(
+      Context& ctx, std::string_view n) noexcept {
+    if (this->name.has_value()) {
+      return ctx.registerErrorMessage(
+          "the name of the partial quadrature function is already set");
+    }
+    if (!isValidPartialQuadratureFunctionName(n)) {
+      return ctx.registerErrorMessage("'" + std::string{n} +
+                                      "' is not a valid name for a partial "
+                                      "quadrature function");
+    }
+    this->name = std::string{n};
+    return true;
+  }  // end of setName
+
+  OptionalReference<const std::string>
+  ImmutablePartialQuadratureFunctionView::getName(Context& ctx) const noexcept {
+    if (!this->name.has_value()) {
+      return ctx.registerErrorMessage(
+          "the partial quadrature function has no name");
+    }
+    return OptionalReference<const std::string>{&(*this->name)};
+  }  // end of getName
+
   ImmutablePartialQuadratureFunctionView::
       ~ImmutablePartialQuadratureFunctionView() = default;
 
@@ -278,6 +302,7 @@ namespace mfem_mgis {
             {.data_begin = f.getDataOffset(),
              .data_size = f.getNumberOfComponents(),
              .data_stride = f.getDataStride()}) {
+    this->name = std::move(f.name);
   }  // end of PartialQuadratureFunction
 
   [[nodiscard]] std::optional<PartialQuadratureFunction>
@@ -337,6 +362,7 @@ namespace mfem_mgis {
       const ImmutablePartialQuadratureFunctionView& v)
       : PartialQuadratureFunction(v.getPartialQuadratureSpace(),
                                   v.getNumberOfComponents()) {
+    this->name = v.name;
     auto ctx = Context{};
     auto or_raise = ctx.getThrowingFailureHandler();
     assign_values(ctx, *this, v) | or_raise;

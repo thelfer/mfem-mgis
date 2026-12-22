@@ -12,6 +12,8 @@
 #include <span>
 #include <limits>
 #include <memory>
+#include <string>
+#include <string_view>
 #include <vector>
 #include <optional>
 #include <functional>
@@ -93,6 +95,41 @@ namespace mfem_mgis {
      */
     size_type getDataOffset(const size_type o) const noexcept;
   };  // end of struct PartialQuadratureFunctionDataLayout
+
+  // forward declaration
+  struct PartialQuadratureFunction;
+
+  /*!
+   * \brief return true if the given string can be used as the name of a
+   * partial quadrature function
+   *
+   * The name shall be a non-empty string whose characters belong to the C
+   * locale: the first character shall be a letter or an underscore and the
+   * following ones shall be letters, decimal digits or underscores. This
+   * restriction mirrors the set of valid C++ identifiers, see
+   * `tfel::utilities::CxxTokenizer::isValidIdentifier`.
+   *
+   * \param[in] s: candidate name
+   */
+  [[nodiscard]] constexpr bool isValidPartialQuadratureFunctionName(
+      std::string_view s) noexcept {
+    if (s.empty()) {
+      return false;
+    }
+    const auto c = s[0];
+    if (!((c >= 'a') && (c <= 'z')) && !((c >= 'A') && (c <= 'Z')) &&
+        (c != '_')) {
+      return false;
+    }
+    for (size_type i = 1; i != s.size(); ++i) {
+      const auto d = s[i];
+      if (!((d >= 'a') && (d <= 'z')) && !((d >= 'A') && (d <= 'Z')) &&
+          !((d >= '0') && (d <= '9')) && (d != '_')) {
+        return false;
+      }
+    }
+    return true;
+  }  // end of isValidPartialQuadratureFunctionName
 
   /*!
    * \brief immutable view of a partial quadrature function
@@ -229,6 +266,24 @@ namespace mfem_mgis {
      */
     bool checkCompatibility(
         const ImmutablePartialQuadratureFunctionView& v) const;
+    /*!
+     * \brief sets the name of the function
+     * \return true on success
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the function
+     * \note the name shall be a valid partial quadrature function name, see
+     * `isValidPartialQuadratureFunctionName`, and shall not have been set
+     * yet
+     */
+    bool setName(Context& ctx, std::string_view n) noexcept;
+    /*!
+     * \brief returns the name of the function
+     * \return an optional reference to the name of the function
+     * \param[in, out] ctx: execution context
+     * \note an invalid reference is returned if the function has no name
+     */
+    [[nodiscard]] OptionalReference<const std::string> getName(
+        Context& ctx) const noexcept;
     //! \brief destructor
     ~ImmutablePartialQuadratureFunctionView();
 
@@ -244,6 +299,10 @@ namespace mfem_mgis {
     const PartialQuadratureSpace qspace;
     //! \brief underlying values
     std::span<const real> immutable_values;
+    //! \brief name of the function
+    std::optional<std::string> name;
+    //
+    friend struct PartialQuadratureFunction;
   };  // end of ImmutablePartialQuadratureFunctionView
 
   //! \brief mutable view of a partial quadrature function

@@ -204,11 +204,19 @@ namespace mfem_mgis {
     if (isInvalid(os)) {
       return {};
     }
-    return PartialQuadratureFunction::borrow(
+    auto of = PartialQuadratureFunction::borrow(
         ctx, qs, values,
         {.data_begin = static_cast<size_type>(*oo),
          .data_size = static_cast<size_type>(*os),
          .data_stride = static_cast<size_type>(*ostride)});
+    if (isInvalid(of)) {
+      return {};
+    }
+    // the name of the function is the name of the variable it holds
+    if (!of->setName(ctx, n)) {
+      return {};
+    }
+    return of;
   }  // end of buildPartialQuadratureFunction
 
   //   static PartialQuadratureFunction buildPartialQuadratureFunction(
