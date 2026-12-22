@@ -6,9 +6,13 @@
  */
 
 #include <cstddef>
+#include <filesystem>
+#include <fstream>
 #include <memory>
+#include <regex>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -33,6 +37,7 @@ namespace mfem_mgis {
         "LinearSolverParameters";
     constexpr std::string_view time_parameter_name = "Time";
     constexpr std::string_view cycle_parameter_name = "Cycle";
+    constexpr std::string_view append_parameter_name = "Append";
 
     // supported export strategies
     constexpr std::string_view l2_projection_method_name = "L2Projection";
@@ -51,7 +56,8 @@ namespace mfem_mgis {
         std::string_view solver_name,
         const Parameters& solver_params,
         const real t,
-        const size_type cycle) {
+        const size_type cycle,
+        const bool append) {
       /* the names of the exported fields are held by the functions: the
        * export fails if a function has no name */
       std::vector<std::string> names;
@@ -123,6 +129,59 @@ namespace mfem_mgis {
       }
       exporter.SetCycle(cycle);
       exporter.SetTime(t);
+      if (append) {
+        exporter.UseRestartMode(true);
+        /* MFEM verifies, when appending to an existing collection, that the
+         * cycles of the existing data are smaller than the cycle to be
+         * saved. This verification aborts the process, so it is performed
+         * here beforehand and the failure is reported as a clean error */
+        const std::filesystem::path collection_path{std::string{filename}};
+        const auto pvd_path =
+            collection_path / (collection_path.filename().string() + ".pvd");
+        std::ifstream pvd_in{pvd_path};
+        if (pvd_in.good()) {
+          const std::regex entry_regex(
+              "timestep=\"([^[:space:]]+)\".*file=\"Cycle(\\d+)");
+          std::smatch match;
+          std::string line;
+          while (std::getline(pvd_in, line)) {
+            if (std::regex_search(line, match, entry_regex)) {
+              const auto tvalue = std::stod(match[1]);
+              const auto cvalue = std::stoi(match[2]);
+              if (tvalue >= t) {
+                break;
+              }
+              if (cvalue >= static_cast<int>(cycle)) {
+                return ctx.registerErrorMessage(
+                    "exportToVTK: the cycle " + std::to_string(cycle) +
+                    " is too small for append mode: the existing data at "
+                    "cycle " +
+                    std::to_string(cvalue) + " would be overwritten");
+              }
+            }
+          }
+        }
+      } else {
+        /* the output directory is erased: it contains the data of the
+         * current call only. In parallel computations, the erase is
+         * performed by the main process only: the other processes are
+         * synchronized by the broadcast achieved when the collection
+         * directory is created by the data collection */
+        std::error_code ec{};
+        bool do_erase = true;
+        if constexpr (parallel) {
+          do_erase = fed.getMesh<parallel>().GetMyRank() == 0;
+        }
+        if (do_erase) {
+          std::filesystem::remove_all(
+              std::filesystem::path{std::string{filename}}, ec);
+          if (ec) {
+            return ctx.registerErrorMessage(
+                "exportToVTK: unable to erase the output directory '" +
+                std::string{filename} + "': " + ec.message());
+          }
+        }
+      }
       exporter.Save();
       return true;
     }  // end of exportToVTK_impl
@@ -158,8 +217,11 @@ namespace mfem_mgis {
     const auto ot = get_if<real>(ctx, params, time_parameter_name, real{});
     const auto ocycle =
         get_if<size_type>(ctx, params, cycle_parameter_name, size_type{0});
+    const auto oappend =
+        get_if<bool>(ctx, params, append_parameter_name, false);
     if (isInvalid(omethod) || isInvalid(osolver_name) ||
-        isInvalid(osolver_params) || isInvalid(ot) || isInvalid(ocycle)) {
+        isInvalid(osolver_params) || isInvalid(ot) || isInvalid(ocycle) ||
+        isInvalid(oappend)) {
       return false;  // the error has been registered
     }
     try {
@@ -170,14 +232,14 @@ namespace mfem_mgis {
 #ifdef MFEM_USE_MPI
         return exportToVTK_impl<true>(ctx, fcts, *ofilename, *omethod,
                                       *osolver_name, *osolver_params, *ot,
-                                      *ocycle);
+                                      *ocycle, *oappend);
 #else  /* MFEM_USE_MPI */
         reportUnsupportedParallelComputations();
 #endif /* MFEM_USE_MPI */
       }
       return exportToVTK_impl<false>(ctx, fcts, *ofilename, *omethod,
                                      *osolver_name, *osolver_params, *ot,
-                                     *ocycle);
+                                     *ocycle, *oappend);
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
       return false;

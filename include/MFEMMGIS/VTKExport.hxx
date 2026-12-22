@@ -51,7 +51,14 @@ namespace mfem_mgis {
    *   solver (defaults to a relative tolerance of 1e-12, a null absolute
    *   tolerance and 1000 maximum iterations);
    * - `Time` (real): time associated with the exported cycle (default: 0);
-   * - `Cycle` (integer): index of the exported cycle (default: 0).
+   * - `Cycle` (integer): index of the exported cycle (default: 0);
+   * - `Append` (boolean): if false (default), the output directory is erased
+   *   before being written: it contains the data of the current call only.
+   *   If true, the existing collection is appended to: MFEM requires that
+   *   the cycle to be saved is larger than the cycles of the existing data
+   *   whose time is smaller than the time to be saved, and this condition
+   *   is verified beforehand so that a violation is reported as a clean
+   *   error instead of aborting the process.
    *
    * \note all the functions shall be defined on the same mesh or submesh.
    * \return true on success

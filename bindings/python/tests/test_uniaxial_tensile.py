@@ -210,6 +210,22 @@ class UniaxialTensileTest(unittest.TestCase):
             output = os.path.join(tmp_dir, "GradientOutput")
             mfem_mgis.exportToVTK([gradient], FileName=output,
                                   Method="AveragingAtNodes")
+            # with Append, the exported cycle is appended to the existing
+            # collection and MFEM's condition on the cycles is verified
+            # cleanly: the cycle to be saved shall be larger than the
+            # existing ones
+            output = os.path.join(tmp_dir, "AppendOutput")
+            mfem_mgis.exportToVTK([gradient], FileName=output,
+                                  Cycle=0, Time=0.0)
+            mfem_mgis.exportToVTK([gradient], FileName=output,
+                                  Cycle=1, Time=0.5, Append=True)
+            with open(os.path.join(output, "AppendOutput.pvd")) as pvd_file:
+                n_data_sets = sum(1 for line in pvd_file
+                                  if "DataSet" in line)
+            self.assertEqual(n_data_sets, 2)
+            with self.assertRaises(RuntimeError):
+                mfem_mgis.exportToVTK([gradient], FileName=output,
+                                      Cycle=0, Time=1.0, Append=True)
             # an unknown strategy is rejected
             with self.assertRaises(RuntimeError):
                 mfem_mgis.exportToVTK(
@@ -221,7 +237,7 @@ class UniaxialTensileTest(unittest.TestCase):
                 for name in names
                 if name.endswith(".pvd")
             ]
-            self.assertEqual(len(pvd_files), 2)
+            self.assertEqual(len(pvd_files), 3)
 
 
 if __name__ == "__main__":

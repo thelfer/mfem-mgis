@@ -314,8 +314,12 @@ namespace mfem_mgis::python {
         "the L2 projection is selected by the `LinearSolver` parameter and "
         "driven by the `LinearSolverParameters` parameter. The time and the "
         "index of the exported cycle are given by the `Time` and `Cycle` "
-        "parameters. All the functions shall be defined on the same mesh or "
-        "submesh.");
+        "parameters. By default, the output directory is erased before being "
+        "written, so that it contains the data of the current call only; set "
+        "the `Append` parameter to true to append the exported cycle to the "
+        "existing collection: an exception is raised if MFEM's condition on "
+        "the cycles is not satisfied. All the functions shall be defined on "
+        "the same mesh or submesh.");
   }  // end of declareMechanicalPostProcessings
 
 }  // end of namespace mfem_mgis::python
