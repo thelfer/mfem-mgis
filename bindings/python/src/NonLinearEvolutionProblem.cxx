@@ -94,14 +94,6 @@ namespace mfem_mgis::python {
         &NonLinearEvolutionProblem::setSolverParameters, py::arg("params"),
         "sets the parameters of the non linear solver");
 
-    // adds a uniform Dirichlet boundary condition defined by parameters. This
-    // is the parameter-based alternative to the addBoundaryCondition methods,
-    // which take a boundary condition object and are not exposed.
-    def(cls, "addUniformDirichletBoundaryCondition",
-        &NonLinearEvolutionProblem::addUniformDirichletBoundaryCondition,
-        py::arg("params"),
-        "adds a uniform Dirichlet boundary condition defined by parameters");
-
     // adds a boundary condition or a multi-point constraint from its name and
     // parameters: the name is looked up in the `BoundaryConditionFactory` and
     // in the `ConstraintFactory`. The addBoundaryCondition overloads taking a

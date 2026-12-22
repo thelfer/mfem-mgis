@@ -67,7 +67,6 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         cls = mfem_mgis.NonLinearEvolutionProblem
         for name in (
             "setSolverParameters",
-            "addUniformDirichletBoundaryCondition",
             "addBoundaryCondition",
             "addLoadingEvolution",
             "addBehaviourIntegrator",
@@ -83,6 +82,9 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
             "getMaterial",
         ):
             self.assertTrue(hasattr(cls, name), f"missing method: {name}")
+        # uniform Dirichlet boundary conditions are added through
+        # addBoundaryCondition: the dedicated method has been removed
+        self.assertFalse(hasattr(cls, "addUniformDirichletBoundaryCondition"))
 
     def test_solve_reports_missing_behaviour_integrators(self):
         # the problem has no behaviour integrator: solving it must report a
@@ -100,8 +102,8 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         # the unknowns have two components: 0 and 1
         problem = build_problem()
         with self.assertRaises(RuntimeError) as cm:
-            problem.addUniformDirichletBoundaryCondition(
-                Boundary=2, Component=2)
+            problem.addBoundaryCondition("UniformDirichlet",
+                                         {"Boundary": 2, "Component": 2})
         self.assertIn("invalid component '2'", str(cm.exception))
 
     def test_add_boundary_condition_with_unknown_name(self):
