@@ -404,6 +404,28 @@ if(MFEM_MGIS_HAVE_TFEL)
 
   add_behaviour_integrators_selection_test()
 
+  # MissingLinearSolverTest executable
+  add_test_executable(MissingLinearSolverTest)
+
+  # Helper function for MissingLinearSolverTest
+  function(add_missing_linear_solver_test)
+    set(test "MissingLinearSolverTest")
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube.mesh"
+               "--library" "$<TARGET_FILE:BehaviourTest>"
+               "--behaviour" "OrthotropicElasticity")
+    add_test(NAME ${test} COMMAND ./MissingLinearSolverTest ${params}
+                       "--parallel" "0")
+    set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
+    if(MFEM_USE_MPI)
+      add_test(NAME ${test}P
+               COMMAND mpirun -n 2 ./MissingLinearSolverTest ${params}
+                       "--parallel" "1")
+      set_property(TEST ${test}P PROPERTY DEPENDS BehaviourTest)
+    endif(MFEM_USE_MPI)
+  endfunction()
+
+  add_missing_linear_solver_test()
+
   # ElementaryResidualConvergenceCriterionTest executable
   add_tfel_test_executable(ElementaryResidualConvergenceCriterionTest)
 

@@ -1109,7 +1109,12 @@ namespace mfem_mgis {
         const auto routput =
             this->nonlinearEvolutionProblem->solve(ctx, ts.begin, ts.dt);
         if (isInvalid(routput)) {
-          return {ExitStatus::recoverableError, {}};
+          /* a failure that does not stem from a convergence issue cannot be
+           * recovered by reducing the time increment */
+          const auto failure = routput.convergenceFailure
+                                   ? ExitStatus::recoverableError
+                                   : ExitStatus::unrecoverableError;
+          return {failure, {}};
         }
         return {ExitStatus::success, convertToComputeNextStateOutput(routput)};
       }

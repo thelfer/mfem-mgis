@@ -812,6 +812,7 @@ namespace mfem_mgis {
       std::ignore = ctx.registerErrorMessage(
           "solve: the linear solver is not set (use setLinearSolver)");
       output.status = false;
+      output.convergenceFailure = false;
       return output;
     }
 
