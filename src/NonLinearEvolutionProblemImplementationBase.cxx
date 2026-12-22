@@ -804,6 +804,17 @@ namespace mfem_mgis {
     CatchTimeSection(ctx, "NLEPIB::solve");
     NonLinearResolutionOutput output;
 
+    // the linear solver is required by the prediction step and by the non
+    // linear solver: it is checked at the beginning of the solve step. The
+    // resulting failure is not a convergence failure: the solve step is
+    // abandoned and reported as such
+    if (!usePETSc() && this->linear_solver.get() == nullptr) {
+      std::ignore = ctx.registerErrorMessage(
+          "solve: the linear solver is not set (use setLinearSolver)");
+      output.status = false;
+      return output;
+    }
+
     if (this->prediction_policy.strategy !=
         PredictionStrategy::DEFAULT_PREDICTION) {
       const auto onorm = this->computePrediction(ctx, t, dt);
