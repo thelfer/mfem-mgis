@@ -330,7 +330,8 @@ Names for partial quadrature functions
 
 A partial quadrature function can hold a name, set with
 :cxx:`setName` and retrieved with :cxx:`getName`. The name shall be a
-valid C++ identifier, as checked by the constexpr function
+valid C++ identifier, optionally followed by an index between square
+brackets, as checked by the constexpr function
 :cxx:`isValidPartialQuadratureFunctionName`, and shall not be set twice.
 The names of the functions returned by :cxx:`getGradient`,
 :cxx:`getThermodynamicForce` and :cxx:`getInternalStateVariable` are the

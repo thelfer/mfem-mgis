@@ -135,9 +135,8 @@ namespace mfem_mgis::python {
         py::arg("name"),
         "sets the name of the function.\n"
         "\n"
-        "The name shall be a valid identifier: a non-empty string whose "
-        "characters are letters, decimal digits or underscores, the first "
-        "character being a letter or an underscore. An exception is raised if "
+        "The name shall be a valid identifier, optionally followed by an "
+        "index between square brackets. An exception is raised if "
         "the function already has a name or if the given name is not valid.");
     def(pqf, "get_name",
         static_cast<OptionalReference<const std::string> (

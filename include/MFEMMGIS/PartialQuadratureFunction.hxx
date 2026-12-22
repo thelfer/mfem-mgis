@@ -103,11 +103,9 @@ namespace mfem_mgis {
    * \brief return true if the given string can be used as the name of a
    * partial quadrature function
    *
-   * The name shall be a non-empty string whose characters belong to the C
-   * locale: the first character shall be a letter or an underscore and the
-   * following ones shall be letters, decimal digits or underscores. This
-   * restriction mirrors the set of valid C++ identifiers, see
-   * `tfel::utilities::CxxTokenizer::isValidIdentifier`.
+   * The name shall be a valid C++ identifier, optionally followed by an index
+   * between square brackets, such as `ViscoplasticSlip[0]`. The latter is the
+   * name given by `MFront` to the items of an array of variables.
    *
    * \param[in] s: candidate name
    */
@@ -116,15 +114,29 @@ namespace mfem_mgis {
     if (s.empty()) {
       return false;
     }
-    const auto c = s[0];
-    if (!((c >= 'a') && (c <= 'z')) && !((c >= 'A') && (c <= 'Z')) &&
-        (c != '_')) {
+    const auto isDigit = [](const char c) { return (c >= '0') && (c <= '9'); };
+    const auto isLetter = [](const char c) {
+      return ((c >= 'a') && (c <= 'z')) || ((c >= 'A') && (c <= 'Z')) ||
+             (c == '_');
+    };
+    // index of an item of an array of variables
+    if (s.back() == ']') {
+      const auto b = s.find('[');
+      if ((b == std::string_view::npos) || (b + 2 >= s.size())) {
+        return false;
+      }
+      for (const auto c : s.substr(b + 1, s.size() - b - 2)) {
+        if (!isDigit(c)) {
+          return false;
+        }
+      }
+      s = s.substr(0, b);
+    }
+    if (s.empty() || !isLetter(s.front())) {
       return false;
     }
-    for (size_type i = 1; i != s.size(); ++i) {
-      const auto d = s[i];
-      if (!((d >= 'a') && (d <= 'z')) && !((d >= 'A') && (d <= 'Z')) &&
-          !((d >= '0') && (d <= '9')) && (d != '_')) {
+    for (const auto c : s) {
+      if (!isLetter(c) && !isDigit(c)) {
         return false;
       }
     }

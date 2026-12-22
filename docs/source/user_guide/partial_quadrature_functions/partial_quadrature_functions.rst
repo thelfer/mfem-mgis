@@ -21,7 +21,10 @@ instance when the function is exported to VTK, see the
   be used as a name. This function is constexpr: the name shall not be
   empty and shall be a valid C++ identifier, i.e. its first character
   shall be a letter or an underscore and the following characters shall
-  be letters, decimal digits or underscores, in the C locale.
+  be letters, decimal digits or underscores, in the C locale. This
+  identifier may be followed by an index between square brackets, such as
+  ``ViscoplasticSlip[0]``, which is the name given by ``MFront`` to the
+  items of an array of variables.
 - :cxx:`setName` sets the name of the function. It fails if the function
   already has a name or if the given name is not valid.
 - :cxx:`getName` returns an optional const reference to the name of the

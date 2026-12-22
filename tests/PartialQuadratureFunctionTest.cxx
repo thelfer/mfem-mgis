@@ -187,6 +187,13 @@ struct PartialQuadratureFunctionTest final : public tfel::tests::TestCase {
     // the validation of the names is constexpr
     static_assert(isValidPartialQuadratureFunctionName("CauchyStress"));
     static_assert(isValidPartialQuadratureFunctionName("_valid_1"));
+    static_assert(isValidPartialQuadratureFunctionName("ViscoplasticSlip[10]"));
+    static_assert(!isValidPartialQuadratureFunctionName("ViscoplasticSlip[]"));
+    static_assert(!isValidPartialQuadratureFunctionName("ViscoplasticSlip[i]"));
+    static_assert(!isValidPartialQuadratureFunctionName("ViscoplasticSlip[0"));
+    static_assert(!isValidPartialQuadratureFunctionName("ViscoplasticSlip0]"));
+    static_assert(!isValidPartialQuadratureFunctionName("[0]"));
+    static_assert(!isValidPartialQuadratureFunctionName("]"));
     static_assert(!isValidPartialQuadratureFunctionName(""));
     static_assert(!isValidPartialQuadratureFunctionName("1st"));
     static_assert(!isValidPartialQuadratureFunctionName("invalid name"));
