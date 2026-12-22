@@ -36,6 +36,7 @@ struct AddBehaviourIntegratorTest final : public tfel::tests::TestCase {
     this->test1();
     this->test2();
     this->test3();
+    this->test4();
     return this->result;
   }
 
@@ -122,6 +123,74 @@ struct AddBehaviourIntegratorTest final : public tfel::tests::TestCase {
     const auto bad2 = BehaviourIntegratorIdentifier{.material = 1, .id = 42};
     TFEL_TESTS_CHECK(isInvalid(problem.getBehaviourIntegrator(ctx3, bad2)));
     TFEL_TESTS_CHECK(!ctx3.getErrorMessage().empty());
+  }
+  //! \brief the overload taking a dictionary of parameters
+  void test4() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto oproblem =
+        construct<NonLinearEvolutionProblem>(ctx, getProblemParameters());
+    TFEL_TESTS_ASSERT(isValid(oproblem));
+    auto& problem = *oproblem;
+    // the `Material` parameter is required
+    {
+      auto ctx = Context{};
+      TFEL_TESTS_CHECK(isInvalid(problem.addBehaviourIntegrator(
+          ctx, "Mechanics",
+          dict{{"Library", parameters.library},
+               {"Behaviour", parameters.behaviour}})));
+      TFEL_TESTS_CHECK(!ctx.getErrorMessage().empty());
+    }
+    // the `Library` parameter is required
+    {
+      auto ctx = Context{};
+      TFEL_TESTS_CHECK(isInvalid(problem.addBehaviourIntegrator(
+          ctx, "Mechanics",
+          dict{{"Material", 1}, {"Behaviour", parameters.behaviour}})));
+      TFEL_TESTS_CHECK(!ctx.getErrorMessage().empty());
+    }
+    // the `Behaviour` parameter is required
+    {
+      auto ctx = Context{};
+      TFEL_TESTS_CHECK(isInvalid(problem.addBehaviourIntegrator(
+          ctx, "Mechanics",
+          dict{{"Material", 1}, {"Library", parameters.library}})));
+      TFEL_TESTS_CHECK(!ctx.getErrorMessage().empty());
+    }
+    // unknown parameters are rejected
+    {
+      auto ctx = Context{};
+      TFEL_TESTS_CHECK(isInvalid(problem.addBehaviourIntegrator(
+          ctx, "Mechanics",
+          dict{{"Material", 1},
+               {"Library", parameters.library},
+               {"Behaviour", parameters.behaviour},
+               {"NoSuchParameter", 1}})));
+      TFEL_TESTS_CHECK(!ctx.getErrorMessage().empty());
+    }
+    // the type of the `Library` parameter is checked
+    {
+      auto ctx = Context{};
+      TFEL_TESTS_CHECK(isInvalid(problem.addBehaviourIntegrator(
+          ctx, "Mechanics",
+          dict{{"Material", 1},
+               {"Library", 1},
+               {"Behaviour", parameters.behaviour}})));
+      TFEL_TESTS_CHECK(!ctx.getErrorMessage().empty());
+    }
+    // the behaviour integrator is added and its identifier is returned
+    const auto obis = problem.addBehaviourIntegrator(
+        ctx, "Mechanics",
+        dict{{"Material", 1},
+             {"Library", parameters.library},
+             {"Behaviour", parameters.behaviour}});
+    TFEL_TESTS_ASSERT(isValid(obis));
+    TFEL_TESTS_CHECK(obis->size() == 1);
+    TFEL_TESTS_CHECK(obis->at(0).material == 1);
+    TFEL_TESTS_CHECK(obis->at(0).id == 0);
+    // the behaviour integrator can be fetched through its identifier
+    const auto& bi = problem.getBehaviourIntegrator(ctx, obis->at(0));
+    TFEL_TESTS_ASSERT(isValid(bi));
   }
 };
 

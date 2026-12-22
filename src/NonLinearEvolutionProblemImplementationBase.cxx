@@ -26,6 +26,7 @@
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/MultiMaterialNonLinearIntegrator.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolver.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementationBase.hxx"
@@ -217,6 +218,33 @@ namespace mfem_mgis {
       obis.push_back({mid, *obid});
     }
     return obis;
+  }  // end of addBehaviourIntegrator
+
+  std::optional<std::vector<BehaviourIntegratorIdentifier>>
+  NonLinearEvolutionProblemImplementationBase::addBehaviourIntegrator(
+      Context& ctx, const std::string& n, const Parameters& params) noexcept {
+    const auto validator =
+        ParametersValidator{}
+            .add<int, std::string, std::vector<Parameter>>(
+                "Material",
+                "material the behaviour integrator is assigned to, described "
+                "by its identifier or by its name",
+                {.required = true})
+            .add<std::string>("Library",
+                              "name of the library holding the behaviour",
+                              {.required = true})
+            .add<std::string>("Behaviour", "name of the behaviour",
+                              {.required = true});
+    if (!validator.validate(ctx, params)) {
+      return {};
+    }
+    const auto om = mfem_mgis::get(ctx, params, "Material");
+    const auto ol = mfem_mgis::get<std::string>(ctx, params, "Library");
+    const auto ob = mfem_mgis::get<std::string>(ctx, params, "Behaviour");
+    if (isInvalid(om) || isInvalid(ol) || isInvalid(ob)) {
+      return {};
+    }
+    return this->addBehaviourIntegrator(ctx, n, *om, *ol, *ob);
   }  // end of addBehaviourIntegrator
 
   OptionalReference<const Material>

@@ -403,6 +403,12 @@ namespace mfem_mgis {
     return this->pimpl->addBehaviourIntegrator(ctx, n, m, l, b, params);
   }  // end of addBehaviourIntegrator
 
+  std::optional<std::vector<BehaviourIntegratorIdentifier>>
+  NonLinearEvolutionProblem::addBehaviourIntegrator(
+      Context& ctx, const std::string& n, const Parameters& params) noexcept {
+    return this->pimpl->addBehaviourIntegrator(ctx, n, params);
+  }  // end of addBehaviourIntegrator
+
   OptionalReference<const Material> NonLinearEvolutionProblem::getMaterial(
       Context& ctx, const Parameter& m, size_type b) const noexcept {
     return this->pimpl->getMaterial(ctx, m, b);

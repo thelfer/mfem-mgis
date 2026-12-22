@@ -422,6 +422,19 @@ namespace mfem_mgis {
                            const std::string &b,
                            const Parameters &params) noexcept = 0;
     /*!
+     * \brief add a new behaviour integrator
+     * \return the identifiers of the behaviour integrators added for each
+     * material described by the `Material` parameter
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the behaviour integrator
+     * \param[in] params: parameters describing the behaviour integrator. The
+     * `Material`, `Library` and `Behaviour` parameters are required.
+     */
+    virtual std::optional<std::vector<BehaviourIntegratorIdentifier>>
+    addBehaviourIntegrator(Context &ctx,
+                           const std::string &n,
+                           const Parameters &params) noexcept = 0;
+    /*!
      * \return the list of material identifiers for which a behaviour
      * integrator has been defined.
      */

@@ -278,6 +278,10 @@ namespace mfem_mgis {
                            const std::string &l,
                            const std::string &b,
                            const Parameters &params) noexcept override;
+    std::optional<std::vector<BehaviourIntegratorIdentifier>>
+    addBehaviourIntegrator(Context &ctx,
+                           const std::string &n,
+                           const Parameters &params) noexcept override;
     [[nodiscard]] std::vector<size_type> getAssignedMaterialsIdentifiers()
         const noexcept override;
     [[nodiscard]] std::optional<size_type> getMaterialIdentifier(
