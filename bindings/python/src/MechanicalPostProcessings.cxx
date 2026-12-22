@@ -1,27 +1,25 @@
 /*!
  * \file   MechanicalPostProcessings.cxx
- * \brief  this file declares the python bindings of the partial quadrature
- * functions: the functions declared in
+ * \brief  this file declares the python bindings of the functions computing
+ * partial quadrature functions: the functions declared in
  * `MFEMMGIS/MechanicalPostProcessings.hxx`, the `getGradient`,
  * `getThermodynamicForce` and `getInternalStateVariable` functions declared in
- * `MFEMMGIS/Material.hxx`, the `PartialQuadratureFunction` class returned by
- * these functions, the `TimeStepStage` enumeration, the `bts` and `ets`
- * constants and the `exportToVTK` function declared in
+ * `MFEMMGIS/Material.hxx` and the `exportToVTK` function declared in
  * `MFEMMGIS/VTKExport.hxx`
  *
- * The values of a partial quadrature function are handled through numpy
- * arrays. The functions manipulating material states are not duplicated:
- * they belong to the `mgis.behaviour` module.
+ * The `PartialQuadratureFunction` class returned by these functions is
+ * declared in `PartialQuadratureFunction.cxx`, the `TimeStepStage` enumeration
+ * and the `bts` and `ets` constants in `TimeStepStage.cxx`. The functions
+ * manipulating material states are not duplicated: they belong to the
+ * `mgis.behaviour` module.
  * \author Thomas Helfer
  * \date   22/12/2026
  */
 
-#include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
 #include <optional>
-#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -32,7 +30,7 @@
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/MechanicalPostProcessings.hxx"
 #include "MFEMMGIS/PartialQuadratureFunction.hxx"
-#include "MFEMMGIS/PartialQuadratureSpace.hxx"
+#include "MFEMMGIS/TimeStepStage.hxx"
 #include "MFEMMGIS/VTKExport.hxx"
 
 namespace py = pybind11;
@@ -85,70 +83,6 @@ namespace mfem_mgis::python {
   }  // end of defPartialQuadratureFunction
 
   void declareMechanicalPostProcessings(py::module_& m) {
-    py::enum_<TimeStepStage>(m, "TimeStepStage")
-        .value("BEGINNING_OF_TIME_STEP", TimeStepStage::BEGINNING_OF_TIME_STEP)
-        .value("END_OF_TIME_STEP", TimeStepStage::END_OF_TIME_STEP);
-
-    // bts and ets are aliases for the beginning and the end of the time step
-    m.attr("bts") = py::cast(TimeStepStage::BEGINNING_OF_TIME_STEP);
-    m.attr("ets") = py::cast(TimeStepStage::END_OF_TIME_STEP);
-
-    py::class_<PartialQuadratureFunction> pqf{m, "PartialQuadratureFunction"};
-    pqf.doc() =
-        "a function defined on the integration points of a partial "
-        "quadrature space.\n"
-        "\n"
-        "Instances of this class are returned by the functions declared in "
-        "`MFEMMGIS/MechanicalPostProcessings.hxx`. The values of the "
-        "function are handled through numpy arrays.";
-    pqf.def_property_readonly(
-        "n_components",
-        [](const PartialQuadratureFunction& self) {
-          return self.getNumberOfComponents();
-        },
-        "returns the number of components of the function");
-    pqf.def(
-        "get_values",
-        [](PartialQuadratureFunction& self) {
-          const auto nc = self.getNumberOfComponents();
-          const auto stride = self.getDataStride();
-          const auto offset = self.getDataOffset();
-          const auto npts = getSpaceSize(self.getPartialQuadratureSpace());
-          const auto values = self.getValues();
-          return py::array_t<real>(
-              std::vector<py::ssize_t>{npts, nc},
-              std::vector<py::ssize_t>{
-                  static_cast<py::ssize_t>(stride) *
-                      static_cast<py::ssize_t>(sizeof(real)),
-                  static_cast<py::ssize_t>(sizeof(real))},
-              values.data() + offset,
-              // without a base object, the values would be copied
-              py::cast(&self));
-        },
-        "returns the values of the function as a two-dimensional numpy array "
-        "whose rows are the integration points and whose columns are the "
-        "components of the function. The returned array shares its memory "
-        "with the function.");
-    // the name of the function is held by the function itself: it is set by
-    // the getters of Material.hxx and can be set or read through these methods
-    def(pqf, "set_name",
-        static_cast<bool (PartialQuadratureFunction::*)(mgis::Context&,
-                                                        std::string_view)>(
-            &PartialQuadratureFunction::setName),
-        py::arg("name"),
-        "sets the name of the function.\n"
-        "\n"
-        "The name shall be a valid identifier, optionally followed by an "
-        "index between square brackets. An exception is raised if "
-        "the function already has a name or if the given name is not valid.");
-    def(pqf, "get_name",
-        static_cast<OptionalReference<const std::string> (
-            PartialQuadratureFunction::*)(mgis::Context&) const>(
-            &PartialQuadratureFunction::getName),
-        "returns the name of the function.\n"
-        "\n"
-        "An exception is raised if the function has no name.");
-
     // getGradient, getThermodynamicForce and getInternalStateVariable: the
     // versions returning a partial quadrature function are exposed. The view
     // versions, which borrow the values of the material state, are not

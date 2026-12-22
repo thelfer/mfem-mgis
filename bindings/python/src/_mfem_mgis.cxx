@@ -18,8 +18,10 @@ namespace mfem_mgis::python {
 
   void declareAbstractBehaviourIntegrator(py::module_&);
   void declareExitStatus(py::module_&);
+  void declareTimeStepStage(py::module_&);
   void declareMechanicalPostProcessings(py::module_&);
   void declareNonLinearEvolutionProblem(py::module_&);
+  void declarePartialQuadratureFunction(py::module_&);
   void declareSimulation(py::module_&);
 
   /*!
@@ -63,7 +65,12 @@ PYBIND11_MODULE(_mfem_mgis, m) {
       m, "UnrecoverableError", PyExc_RuntimeError);
   mfem_mgis::python::declareAbstractBehaviourIntegrator(m);
   mfem_mgis::python::declareExitStatus(m);
+  /* the time step stage is declared before the mechanical post-processings:
+   * the state arguments of the getters default to the values of the
+   * enumeration, which are cast to python when the functions are bound */
+  mfem_mgis::python::declareTimeStepStage(m);
   mfem_mgis::python::declareMechanicalPostProcessings(m);
   mfem_mgis::python::declareNonLinearEvolutionProblem(m);
+  mfem_mgis::python::declarePartialQuadratureFunction(m);
   mfem_mgis::python::declareSimulation(m);
 }
