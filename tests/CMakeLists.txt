@@ -75,6 +75,9 @@ if(MFEM_MGIS_HAVE_TFEL)
     MicromorphicDamageII
     StationaryNonLinearHeatTransfer
     UO2Shrinkage_RAPHAEL2008)
+  # the behaviour library is consumed by the C++ tests and by the python
+  # tests: it must be built with the test executables
+  add_dependencies(build-tests BehaviourTest)
 
   # TwoLayerCube executable
   add_test_executable(TwoLayerCube)
