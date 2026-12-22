@@ -128,9 +128,11 @@ namespace mfem_mgis::python {
         "of the loading evolution, as declared in the `LoadingEvolutionFactory` "
         "(`Data` or `Formula`), to its parameters, for instance "
         "{'Data': {'Values': {'0.0': 0.0, '1.0': 1.0}}} or "
-        "{'Formula': {'Formula': '2*t'}}. The registered loading evolution can "
-        "be referenced by name through the `LoadingEvolution` parameter of the "
-        "boundary conditions.");
+        "{'Formula': {'Formula': '2*t'}}. The `Data` type also accepts the "
+        "'Times' and 'Values' lists, which are easier to build from numpy "
+        "arrays: {'Data': {'Times': [0.0, 1.0], 'Values': [0.0, 1.0]}}. The "
+        "registered loading evolution can be referenced by name through the "
+        "`LoadingEvolution` parameter of the boundary conditions.");
 
     // adds a post-processing from its name and parameters: the name is looked
     // up in the `PostProcessingFactory`. The addPostProcessing overload taking
@@ -339,6 +341,19 @@ namespace mfem_mgis::python {
         "returns the material of the behaviour integrator assigned to the "
         "material described by the given parameter, i.e. by its index or by "
         "its name, with the given identifier.\n"
+        "\n"
+        "An exception is raised if no such behaviour integrator exists.");
+
+    // same as the overload above, the material being retrieved from the
+    // behaviour integrator identifier returned by the addBehaviourIntegrator
+    // method
+    def(cls, "getMaterial",
+        static_cast<OptionalReference<Material> (NonLinearEvolutionProblem::*)(
+            mgis::Context&, const BehaviourIntegratorIdentifier&)>(
+            &NonLinearEvolutionProblem::getMaterial),
+        py::arg("identifier"),
+        "returns the material of the behaviour integrator with the given "
+        "identifier, as returned by the addBehaviourIntegrator method.\n"
         "\n"
         "An exception is raised if no such behaviour integrator exists.");
 

@@ -41,7 +41,7 @@ namespace mfem_mgis::python {
         },
         "returns the number of components of the function");
     pqf.def(
-        "get_values",
+        "getValues",
         [](PartialQuadratureFunction& self) {
           const auto nc = self.getNumberOfComponents();
           const auto stride = self.getDataStride();
@@ -64,7 +64,7 @@ namespace mfem_mgis::python {
         "with the function.");
     // the name of the function is held by the function itself: it is set by
     // the getters of Material.hxx and can be set or read through these methods
-    def(pqf, "set_name",
+    def(pqf, "setName",
         static_cast<bool (PartialQuadratureFunction::*)(mgis::Context&,
                                                         std::string_view)>(
             &PartialQuadratureFunction::setName),
@@ -73,8 +73,9 @@ namespace mfem_mgis::python {
         "\n"
         "The name shall be a valid identifier, optionally followed by an "
         "index between square brackets. An exception is raised if "
-        "the function already has a name or if the given name is not valid.");
-    def(pqf, "get_name",
+        "the given name is not valid. A function which already has a name "
+        "can be renamed.");
+    def(pqf, "getName",
         static_cast<OptionalReference<const std::string> (
             PartialQuadratureFunction::*)(mgis::Context&) const>(
             &PartialQuadratureFunction::getName),

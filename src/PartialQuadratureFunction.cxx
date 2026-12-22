@@ -248,10 +248,6 @@ namespace mfem_mgis {
 
   bool ImmutablePartialQuadratureFunctionView::setName(
       Context& ctx, std::string_view n) noexcept {
-    if (this->name.has_value()) {
-      return ctx.registerErrorMessage(
-          "the name of the partial quadrature function is already set");
-    }
     if (!isValidPartialQuadratureFunctionName(n)) {
       return ctx.registerErrorMessage("'" + std::string{n} +
                                       "' is not a valid name for a partial "

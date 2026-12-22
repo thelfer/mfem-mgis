@@ -332,10 +332,12 @@ A partial quadrature function can hold a name, set with
 :cxx:`setName` and retrieved with :cxx:`getName`. The name shall be a
 valid C++ identifier, optionally followed by an index between square
 brackets, as checked by the constexpr function
-:cxx:`isValidPartialQuadratureFunctionName`, and shall not be set twice.
-The names of the functions returned by :cxx:`getGradient`,
-:cxx:`getThermodynamicForce` and :cxx:`getInternalStateVariable` are the
-names of the variables they hold. See :ref:`Names <mfem_mgis_pqf_names>`
+:cxx:`isValidPartialQuadratureFunctionName`. A function which already has
+a name can be renamed. The names of the functions returned by
+:cxx:`getGradient`, :cxx:`getThermodynamicForce` and
+:cxx:`getInternalStateVariable` are the names of the variables they hold;
+the functions declared in :cxx:`MechanicalPostProcessings.hxx` are named
+after the quantity they compute. See :ref:`Names <mfem_mgis_pqf_names>`
 for details.
 
 VTK export of partial quadrature functions

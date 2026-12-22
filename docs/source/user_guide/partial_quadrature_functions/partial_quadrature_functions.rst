@@ -25,8 +25,8 @@ instance when the function is exported to VTK, see the
   identifier may be followed by an index between square brackets, such as
   ``ViscoplasticSlip[0]``, which is the name given by ``MFront`` to the
   items of an array of variables.
-- :cxx:`setName` sets the name of the function. It fails if the function
-  already has a name or if the given name is not valid.
+- :cxx:`setName` sets the name of the function. It fails if the given
+  name is not valid. A function which already has a name can be renamed.
 - :cxx:`getName` returns an optional const reference to the name of the
   function: the reference is invalid if the function has no name. The
   returned reference shall not be modifiable.
@@ -34,7 +34,10 @@ instance when the function is exported to VTK, see the
 The name is preserved by the copies and the moves of a function. The
 :cxx:`getGradient`, :cxx:`getThermodynamicForce` and
 :cxx:`getInternalStateVariable` functions set the name of the function
-they return to the name of the variable it holds.
+they return to the name of the variable it holds. The functions computing
+a mechanical quantity declared in
+:cxx:`MechanicalPostProcessings.hxx` set the name of the function they
+return after the quantity they compute.
 
 Example of usage
 ----------------
@@ -44,8 +47,7 @@ Example of usage
    auto gradient = getGradient(ctx, material, "Strain") | or_die;
    // the getter names the returned function after the variable it holds
    const auto oname = gradient.getName(ctx);
-   // renaming a named function is rejected: the error is registered in
-   // the context
+   // a named function can be renamed
    const auto renamed = gradient.setName(ctx, "OtherName");
 
 Projection of a grid function to a partial quadrature function

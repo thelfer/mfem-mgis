@@ -12,6 +12,7 @@
 #include <utility>
 #include <variant>
 
+#include <pybind11/numpy.h>
 #include <pybind11/stl.h>
 
 namespace mfem_mgis::python::detail {
@@ -50,19 +51,36 @@ namespace mfem_mgis::python::detail {
     if (pybind11::isinstance<pybind11::str>(src)) {
       return make_parameter(src.cast<std::string>());
     }
-    if (pybind11::isinstance<pybind11::list>(src)) {
-      const pybind11::list lst =
-          pybind11::reinterpret_borrow<pybind11::list>(src);
+    // lists and tuples are converted to a vector of parameters: the index of
+    // the invalid value is reported when the conversion fails
+    if (pybind11::isinstance<pybind11::list>(src) ||
+        pybind11::isinstance<pybind11::tuple>(src)) {
+      const pybind11::sequence seq =
+          pybind11::reinterpret_borrow<pybind11::sequence>(src);
       std::vector<Parameter> values;
-      values.reserve(lst.size());
-      for (const auto& item : lst) {
-        auto p = parameter_from_python(item, convert);
+      values.reserve(seq.size());
+      for (std::size_t i = 0; i != seq.size(); ++i) {
+        auto p = parameter_from_python(seq[i], convert);
         if (!p) {
+          if (convert) {
+            throw pybind11::type_error("cannot convert the value at index " +
+                                       std::to_string(i) +
+                                       " of the list to a parameter");
+          }
           return std::nullopt;
         }
         values.push_back(std::move(*p));
       }
       return make_parameter(std::move(values));
+    }
+    // numpy arrays are converted through their python representation, which
+    // preserves the data types as python bools, ints and floats
+    if (pybind11::isinstance<pybind11::array>(src)) {
+      return parameter_from_python(src.attr("tolist")(), convert);
+    }
+    // numpy integers and other objects implementing the index protocol
+    if (pybind11::hasattr(src, "__index__")) {
+      return make_parameter(src.attr("__index__")().cast<size_type>());
     }
     if (pybind11::isinstance<pybind11::dict>(src)) {
       auto params = parameters_from_python(src, convert);
@@ -83,10 +101,20 @@ namespace mfem_mgis::python::detail {
     const pybind11::dict d = pybind11::reinterpret_borrow<pybind11::dict>(src);
     for (const auto& [key, value] : d) {
       if (!pybind11::isinstance<pybind11::str>(key)) {
+        if (convert) {
+          throw pybind11::type_error(
+              "the keys of a dictionary of parameters shall be strings: '" +
+              pybind11::str(key).cast<std::string>() + "' is not a string");
+        }
         return std::nullopt;
       }
       auto p = parameter_from_python(value, convert);
       if (!p) {
+        if (convert) {
+          throw pybind11::type_error(
+              "cannot convert the value associated with the key '" +
+              key.cast<std::string>() + "' to a parameter");
+        }
         return std::nullopt;
       }
       params.replaceOrInsert(key.cast<std::string>(), std::move(*p));

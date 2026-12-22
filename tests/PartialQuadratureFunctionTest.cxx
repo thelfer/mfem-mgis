@@ -176,14 +176,17 @@ struct PartialQuadratureFunctionTest final : public tfel::tests::TestCase {
     auto f = PartialQuadratureFunction(qspace, 1);
     auto ctx2 = Context{};
     TFEL_TESTS_CHECK(isInvalid(f.getName(ctx2)));
-    // the name cannot be set twice
+    // a named function can be renamed
     TFEL_TESTS_CHECK(f.setName(ctx, "ValidName"));
     auto ctx3 = Context{};
-    TFEL_TESTS_CHECK(isInvalid(f.setName(ctx3, "OtherName")));
+    TFEL_TESTS_CHECK(f.setName(ctx3, "OtherName"));
+    TFEL_TESTS_CHECK((*f.getName(ctx3)) == "OtherName");
     // an invalid name is rejected
     auto ctx4 = Context{};
     TFEL_TESTS_CHECK(isInvalid(f.setName(ctx4, "invalid name")));
     TFEL_TESTS_CHECK(isInvalid(f.setName(ctx4, "1invalid")));
+    // the rejected names do not modify the name of the function
+    TFEL_TESTS_CHECK((*f.getName(ctx3)) == "OtherName");
     // the validation of the names is constexpr
     static_assert(isValidPartialQuadratureFunctionName("CauchyStress"));
     static_assert(isValidPartialQuadratureFunctionName("_valid_1"));
@@ -215,6 +218,17 @@ struct PartialQuadratureFunctionTest final : public tfel::tests::TestCase {
         ctx, fcts,
         Parameters{{"FileName", "PartialQuadratureFunctionTest-VTK-Output"}});
     TFEL_TESTS_ASSERT(ok);
+    // a function without a name cannot be exported
+    const auto& qspace = b.getPartialQuadratureSpace();
+    const auto unnamed = PartialQuadratureFunction(qspace, 1);
+    const std::vector<ImmutablePartialQuadratureFunctionView> bad_fcts{
+        unnamed.view()};
+    auto ctx2 = Context{};
+    TFEL_TESTS_CHECK(!exportToVTK(
+        ctx2, bad_fcts,
+        Parameters{{"FileName", "PartialQuadratureFunctionTest-VTK-Bad"}}));
+    TFEL_TESTS_CHECK(ctx2.getRawErrorMessage().find("has no name") !=
+                     std::string::npos);
   }  // end of test4
   //
   std::unique_ptr<mfem_mgis::NonLinearEvolutionProblem> problem;

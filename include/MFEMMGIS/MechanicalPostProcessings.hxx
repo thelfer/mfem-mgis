@@ -35,9 +35,10 @@ namespace mfem_mgis {
    * end of time step)
    */
   [[nodiscard]] MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
-  computeVonMisesEquivalentStress(Context& ctx,
-                                  const Material& m,
-                                  const Material::StateSelection s);
+  computeVonMisesEquivalentStress(
+      Context& ctx,
+      const Material& m,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
    * \brief compute the von Mises equivalent stress.
    *
@@ -56,9 +57,10 @@ namespace mfem_mgis {
    * end of time step)
    */
   [[nodiscard]] MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
-  computeVonMisesEquivalentStress(Context& ctx,
-                                  const AbstractBehaviourIntegrator& bi,
-                                  const Material::StateSelection s);
+  computeVonMisesEquivalentStress(
+      Context& ctx,
+      const AbstractBehaviourIntegrator& bi,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
    * \brief compute the von Mises equivalent stress.
    *
@@ -95,9 +97,10 @@ namespace mfem_mgis {
    * end of time step)
    */
   MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
-  computeEigenStresses(Context& ctx,
-                       const Material& m,
-                       const Material::StateSelection s);
+  computeEigenStresses(
+      Context& ctx,
+      const Material& m,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
    * \brief compute the eigen values of the stress.
    *
@@ -116,9 +119,10 @@ namespace mfem_mgis {
    * end of time step)
    */
   MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
-  computeEigenStresses(Context& ctx,
-                       const AbstractBehaviourIntegrator& bi,
-                       const Material::StateSelection s);
+  computeEigenStresses(
+      Context& ctx,
+      const AbstractBehaviourIntegrator& bi,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
    * \brief compute the eigen values of the stress.
    *
@@ -154,9 +158,10 @@ namespace mfem_mgis {
    * end of time step)
    */
   MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
-  computeFirstEigenStress(Context& ctx,
-                          const Material& m,
-                          const Material::StateSelection s);
+  computeFirstEigenStress(
+      Context& ctx,
+      const Material& m,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
    * \brief compute the first (maximum) eigen value of the stress.
    *
@@ -175,9 +180,10 @@ namespace mfem_mgis {
    * end of time step)
    */
   MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
-  computeFirstEigenStress(Context& ctx,
-                          const AbstractBehaviourIntegrator& bi,
-                          const Material::StateSelection s);
+  computeFirstEigenStress(
+      Context& ctx,
+      const AbstractBehaviourIntegrator& bi,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
    * \brief compute the first (maximum) eigen value of the stress.
    *
@@ -212,9 +218,10 @@ namespace mfem_mgis {
    * end of time step)
    */
   MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
-  computeStressInGlobalFrame(Context& ctx,
-                             const Material& m,
-                             const Material::StateSelection s);
+  computeStressInGlobalFrame(
+      Context& ctx,
+      const Material& m,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
    * \brief compute the stress in the global frame.
    *
@@ -232,9 +239,10 @@ namespace mfem_mgis {
    * end of time step)
    */
   MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
-  computeStressInGlobalFrame(Context& ctx,
-                             const AbstractBehaviourIntegrator& bi,
-                             const Material::StateSelection s);
+  computeStressInGlobalFrame(
+      Context& ctx,
+      const AbstractBehaviourIntegrator& bi,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
    * \brief compute the stress in the global frame.
    *
@@ -269,9 +277,10 @@ namespace mfem_mgis {
    * end of time step)
    */
   MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
-  computeCauchyStressInGlobalFrame(Context& ctx,
-                                   const Material& m,
-                                   const Material::StateSelection s);
+  computeCauchyStressInGlobalFrame(
+      Context& ctx,
+      const Material& m,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
    * \brief compute the Cauchy stress in the global frame.
    *
@@ -289,9 +298,10 @@ namespace mfem_mgis {
    * end of time step)
    */
   MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
-  computeCauchyStressInGlobalFrame(Context& ctx,
-                                   const AbstractBehaviourIntegrator& bi,
-                                   const Material::StateSelection s);
+  computeCauchyStressInGlobalFrame(
+      Context& ctx,
+      const AbstractBehaviourIntegrator& bi,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
    * \brief compute the Cauchy stress in the global frame.
    *
@@ -325,7 +335,9 @@ namespace mfem_mgis {
    * end of time step)
    */
   MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction> computeCauchyStress(
-      Context& ctx, const Material& m, const Material::StateSelection s);
+      Context& ctx,
+      const Material& m,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
    * \brief compute the Cauchy stress.
    *
@@ -344,7 +356,7 @@ namespace mfem_mgis {
   MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction> computeCauchyStress(
       Context& ctx,
       const AbstractBehaviourIntegrator& bi,
-      const Material::StateSelection s);
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
    * \brief compute the Cauchy stress.
    *

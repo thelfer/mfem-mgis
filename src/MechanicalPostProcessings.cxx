@@ -94,6 +94,10 @@ namespace mfem_mgis {
     if (!computeVonMisesEquivalentStress(ctx, seq, m, s)) {
       return {};
     }
+    // the returned function is named after the computed quantity
+    if (!seq.setName(ctx, "VonMisesEquivalentStress")) {
+      return {};
+    }
     return seq;
   }  // end of computeVonMisesEquivalentStress
 
@@ -242,6 +246,10 @@ namespace mfem_mgis {
     if (!computeEigenStresses(ctx, svp, m, s)) {
       return {};
     }
+    // the returned function is named after the computed quantity
+    if (!svp.setName(ctx, "EigenStresses")) {
+      return {};
+    }
     return svp;
   }  // end of computeEigenStresses
 
@@ -363,6 +371,10 @@ namespace mfem_mgis {
       Context& ctx, const Material& m, const Material::StateSelection s) {
     PartialQuadratureFunction s1(m.getPartialQuadratureSpace());
     if (!computeFirstEigenStress(ctx, s1, m, s)) {
+      return {};
+    }
+    // the returned function is named after the computed quantity
+    if (!s1.setName(ctx, "FirstEigenStress")) {
       return {};
     }
     return s1;
@@ -513,6 +525,10 @@ namespace mfem_mgis {
     if (!computeStressInGlobalFrame(ctx, rpk1, m, s)) {
       return {};
     }
+    // the returned function is named after the computed quantity
+    if (!rpk1.setName(ctx, "StressInGlobalFrame")) {
+      return {};
+    }
     return rpk1;
   }
 
@@ -609,6 +625,10 @@ namespace mfem_mgis {
     if (!computeCauchyStressInGlobalFrame(ctx, sig, m, s)) {
       return {};
     }
+    // the returned function is named after the computed quantity
+    if (!sig.setName(ctx, "CauchyStressInGlobalFrame")) {
+      return {};
+    }
     return sig;
   }  // end of computeCauchyStressInGlobalFrame
 
@@ -696,6 +716,10 @@ namespace mfem_mgis {
     }
     PartialQuadratureFunction sig(m.getPartialQuadratureSpace(), stress_size);
     if (!computeCauchyStress(ctx, sig, m, s)) {
+      return {};
+    }
+    // the returned function is named after the computed quantity
+    if (!sig.setName(ctx, "CauchyStress")) {
       return {};
     }
     return sig;

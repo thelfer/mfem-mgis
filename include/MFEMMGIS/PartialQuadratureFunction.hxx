@@ -284,8 +284,8 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] n: name of the function
      * \note the name shall be a valid partial quadrature function name, see
-     * `isValidPartialQuadratureFunctionName`, and shall not have been set
-     * yet
+     * `isValidPartialQuadratureFunctionName`. A function which already has a
+     * name can be renamed
      */
     bool setName(Context& ctx, std::string_view n) noexcept;
     /*!

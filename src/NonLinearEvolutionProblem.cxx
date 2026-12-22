@@ -419,6 +419,16 @@ namespace mfem_mgis {
     return this->pimpl->getMaterial(ctx, m, b);
   }  // end of getMaterial
 
+  OptionalReference<const Material> NonLinearEvolutionProblem::getMaterial(
+      Context& ctx, const BehaviourIntegratorIdentifier& obi) const noexcept {
+    return this->getMaterial(ctx, obi.material, obi.id);
+  }  // end of getMaterial
+
+  OptionalReference<Material> NonLinearEvolutionProblem::getMaterial(
+      Context& ctx, const BehaviourIntegratorIdentifier& obi) noexcept {
+    return this->getMaterial(ctx, obi.material, obi.id);
+  }  // end of getMaterial
+
   std::optional<size_type>
   NonLinearEvolutionProblem::getNumberOfBehaviourIntegrators(
       Context& ctx, const Parameter& m) const noexcept {

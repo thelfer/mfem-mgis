@@ -142,7 +142,7 @@ class UniaxialTensileTest(unittest.TestCase):
         ets = mfem_mgis.ets
         stress = mfem_mgis.computeCauchyStress(material, ets)
         self.assertEqual(stress.n_components, 6)
-        values = stress.get_values()
+        values = stress.getValues()
         self.assertEqual(values.shape[1], 6)
         self.assertGreater(values.shape[0], 0)
         self.assertTrue((values == values).all())  # no NaN
@@ -155,12 +155,12 @@ class UniaxialTensileTest(unittest.TestCase):
         self.assertTrue((abs(values[:, 0] - expected) < 1e-6 * expected).all())
         self.assertTrue((abs(values[:, 1:]) < 1e-6 * expected).all())
         von_mises = mfem_mgis.computeVonMisesEquivalentStress(material, ets)
-        self.assertEqual(von_mises.get_values().shape[1], 1)
-        self.assertTrue((von_mises.get_values() >= 0.0).all())
+        self.assertEqual(von_mises.getValues().shape[1], 1)
+        self.assertTrue((von_mises.getValues() >= 0.0).all())
         eigen_stresses = mfem_mgis.computeEigenStresses(material, ets)
-        self.assertEqual(eigen_stresses.get_values().shape[1], 3)
+        self.assertEqual(eigen_stresses.getValues().shape[1], 3)
         first_eigen_stress = mfem_mgis.computeFirstEigenStress(material, ets)
-        self.assertEqual(first_eigen_stress.get_values().shape[1], 1)
+        self.assertEqual(first_eigen_stress.getValues().shape[1], 1)
 
         # the post-processings wrote their time series: the mean
         # thermodynamic force is the first Piola-Kirchhoff stress, whose axial
@@ -183,56 +183,58 @@ class UniaxialTensileTest(unittest.TestCase):
         # name of the variable it holds
         gradient = mfem_mgis.getGradient(material, "DeformationGradient")
         self.assertGreater(gradient.n_components, 0)
-        self.assertEqual(gradient.get_values().shape[1],
+        self.assertEqual(gradient.getValues().shape[1],
                          gradient.n_components)
-        self.assertEqual(gradient.get_name(), "DeformationGradient")
+        self.assertEqual(gradient.getName(), "DeformationGradient")
         force = mfem_mgis.getThermodynamicForce(
             material, "FirstPiolaKirchhoffStress")
         self.assertGreater(force.n_components, 0)
-        self.assertEqual(force.get_values().shape[1], force.n_components)
-        self.assertEqual(force.get_name(), "FirstPiolaKirchhoffStress")
+        self.assertEqual(force.getValues().shape[1], force.n_components)
+        self.assertEqual(force.getName(), "FirstPiolaKirchhoffStress")
         isv = mfem_mgis.getInternalStateVariable(material, "EquivalentStrain")
         self.assertEqual(isv.n_components, 1)
-        self.assertTrue((isv.get_values() >= 0.0).all())
-        self.assertEqual(isv.get_name(), "EquivalentStrain")
+        self.assertTrue((isv.getValues() >= 0.0).all())
+        self.assertEqual(isv.getName(), "EquivalentStrain")
         # an unknown name is reported cleanly
         with self.assertRaises(RuntimeError):
             mfem_mgis.getGradient(material, "NoSuchGradient")
         # a function whose name is not a valid identifier cannot be named
         with self.assertRaises(RuntimeError):
-            von_mises.set_name("invalid name")
+            von_mises.setName("invalid name")
+        # the material can be retrieved from the behaviour integrator
+        # identifier returned by addBehaviourIntegrator: both routes give
+        # the same material
+        material_by_id = problem.getMaterial(identifiers[0])
+        gradient_by_id = mfem_mgis.getGradient(material_by_id,
+                                               "DeformationGradient")
+        self.assertTrue(
+            (gradient_by_id.getValues() == gradient.getValues()).all())
 
         # the functions also accept a behaviour integrator: the material is
         # resolved from it
         bi = problem.getBehaviourIntegrator(identifiers[0])
-        bi_stress = mfem_mgis.computeCauchyStress(bi, ets)
-        self.assertTrue((bi_stress.get_values() == values).all())
+        # the state defaults to the end of the time step
+        bi_stress = mfem_mgis.computeCauchyStress(bi)
+        self.assertTrue((bi_stress.getValues() == values).all())
         bi_gradient = mfem_mgis.getGradient(bi, "DeformationGradient")
-        self.assertEqual(bi_gradient.get_values().shape[1],
+        self.assertEqual(bi_gradient.getValues().shape[1],
                          bi_gradient.n_components)
-        self.assertEqual(bi_gradient.get_name(), "DeformationGradient")
+        self.assertEqual(bi_gradient.getName(), "DeformationGradient")
 
-        # the name of a computed quantity is not set by default: it can be
-        # set with set_name, but not twice
-        stress.set_name("CauchyStress")
-        self.assertEqual(stress.get_name(), "CauchyStress")
-        with self.assertRaises(RuntimeError):
-            stress.set_name("OtherName")
-        von_mises.set_name("VonMisesEquivalentStress")
+        # the computed quantities are named after the function computing them
+        # and a named function can be renamed
+        self.assertEqual(stress.getName(), "CauchyStress")
+        self.assertEqual(von_mises.getName(), "VonMisesEquivalentStress")
+        stress.setName("OtherName")
+        self.assertEqual(stress.getName(), "OtherName")
 
-        # the export to VTK is driven by the names held by the functions: it
-        # fails if a function has no name. MFEM writes the collection in a
-        # directory named after the output file
+        # the export to VTK is driven by the names held by the functions.
+        # MFEM writes the collection in a directory named after the output
+        # file
         with tempfile.TemporaryDirectory() as tmp_dir:
-            unnamed = mfem_mgis.computeFirstEigenStress(material, ets)
             # the FileName parameter is required
             with self.assertRaises(RuntimeError):
                 mfem_mgis.exportToVTK([stress])
-            # a function without a name cannot be exported
-            with self.assertRaises(RuntimeError):
-                mfem_mgis.exportToVTK([unnamed],
-                                      FileName=os.path.join(tmp_dir,
-                                                            "Unnamed"))
             # the L2 projection strategy: the linear solver can be selected
             # and its parameters driven
             output = os.path.join(tmp_dir, "CauchyStressOutput")

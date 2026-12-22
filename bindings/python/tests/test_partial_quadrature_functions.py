@@ -59,11 +59,11 @@ def read_fields(directory):
 class PartialQuadratureFunctionsTest(unittest.TestCase):
     def test_values_are_shared(self):
         problem = build_problem()
-        values = get_gradients(problem, 1).get_values()
+        values = get_gradients(problem, 1).getValues()
         values[:, 0] = 1.25
         # another function built on the same state
         self.assertTrue(
-            (get_gradients(problem, 1).get_values()[:, 0] == 1.25).all())
+            (get_gradients(problem, 1).getValues()[:, 0] == 1.25).all())
 
     def test_lifetime(self):
         # the problem and the material are not referenced by the caller: the
@@ -79,9 +79,9 @@ class PartialQuadratureFunctionsTest(unittest.TestCase):
         gc.collect()
         self.assertIsNotNone(material_ref())
         # the values borrowed by the function are still valid
-        values = gradients.get_values()
+        values = gradients.getValues()
         values[:] = 1.0
-        self.assertTrue((gradients.get_values() == 1.0).all())
+        self.assertTrue((gradients.getValues() == 1.0).all())
         # overload taking a context: the material is the second argument
         def build_with_context():
             problem = build_problem()
@@ -92,7 +92,7 @@ class PartialQuadratureFunctionsTest(unittest.TestCase):
         material_ref, gradients = build_with_context()
         gc.collect()
         self.assertIsNotNone(material_ref())
-        gradients.get_values()[:] = 1.0
+        gradients.getValues()[:] = 1.0
         self.assertEqual(gradients.n_components, 9)
 
     def test_export_on_materials(self):

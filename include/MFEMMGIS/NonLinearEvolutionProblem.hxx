@@ -299,6 +299,17 @@ namespace mfem_mgis {
         const size_type b) const noexcept override;
     OptionalReference<Material> getMaterial(
         Context &ctx, const Parameter &m, const size_type b) noexcept override;
+    /*!
+     * \brief returns the material of the behaviour integrator with the given
+     * identifier
+     * \param[in, out] ctx: execution context
+     * \param[in] obi: behaviour integrator identifier, as returned by
+     * addBehaviourIntegrator
+     */
+    OptionalReference<const Material> getMaterial(
+        Context &ctx, const BehaviourIntegratorIdentifier &obi) const noexcept;
+    OptionalReference<Material> getMaterial(
+        Context &ctx, const BehaviourIntegratorIdentifier &obi) noexcept;
     [[nodiscard]] std::optional<size_type> getNumberOfBehaviourIntegrators(
         Context &ctx, const Parameter &m) const noexcept override;
     OptionalReference<const AbstractBehaviourIntegrator> getBehaviourIntegrator(

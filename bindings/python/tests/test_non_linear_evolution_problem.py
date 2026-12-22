@@ -10,6 +10,8 @@ expected.
 import unittest
 from pathlib import Path
 
+import numpy as np
+
 import mfem_mgis
 
 MESH_FILE = str(Path(__file__).resolve().parents[3] / "tests" / "cube2d.msh")
@@ -80,6 +82,7 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
             "getNumberOfBehaviourIntegrators",
             "getBehaviourIntegrator",
             "getMaterial",
+            "addPostProcessing",
         ):
             self.assertTrue(hasattr(cls, name), f"missing method: {name}")
         # uniform Dirichlet boundary conditions are added through
@@ -151,6 +154,38 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
             problem.addLoadingEvolution("ramp", {
                 "Data": {"Values": {"0.0": 0.0, "1.0": 1.0}}})
         self.assertIn("has already been registered", str(cm.exception))
+
+    def test_add_loading_evolution_data_with_time_value_lists(self):
+        # the times and the values can also be provided as two lists, which
+        # is easier to build from numpy arrays: tuples and numpy arrays are
+        # accepted
+        problem = build_problem()
+        problem.addLoadingEvolution("ramp", {
+            "Data": {"Times": (0.0, 1.0), "Values": (0.0, 1.0)}})
+        problem.addLoadingEvolution("pull", {
+            "Data": {"Times": np.linspace(0.0, 1.0, 3),
+                     "Values": np.zeros(3)}})
+        # the times and the values shall have the same size
+        with self.assertRaises(RuntimeError) as cm:
+            problem.addLoadingEvolution("pull2", {
+                "Data": {"Times": [0.0, 1.0], "Values": [0.0]}})
+        self.assertIn("same size", str(cm.exception))
+
+    def test_parameter_conversion_error_messages(self):
+        # the conversion of a parameter reports the value or the key which
+        # cannot be converted
+        problem = build_problem()
+        with self.assertRaises(TypeError) as cm:
+            problem.addLoadingEvolution("ramp", {
+                "Data": {"Values": {"0.0": {1, 2}}}})
+        self.assertIn("key '0.0'", str(cm.exception))
+        with self.assertRaises(TypeError) as cm:
+            problem.addLoadingEvolution("ramp", {
+                "Data": {"Times": [0.0, {1, 2}], "Values": [0.0, 1.0]}})
+        self.assertIn("index 1", str(cm.exception))
+        with self.assertRaises(TypeError) as cm:
+            problem.addLoadingEvolution("ramp", {0.0: 1.0})
+        self.assertIn("shall be strings", str(cm.exception))
 
     def test_add_loading_evolution_formula(self):
         # a loading evolution of the "Formula" type can be registered: the
@@ -251,6 +286,12 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
                 mfem_mgis.BehaviourIntegratorIdentifier(999, 0))
         with self.assertRaises(RuntimeError):
             problem.getBehaviourIntegrator(
+                mfem_mgis.BehaviourIntegratorIdentifier(1, 42))
+        with self.assertRaises(RuntimeError):
+            problem.getMaterial(
+                mfem_mgis.BehaviourIntegratorIdentifier(999, 0))
+        with self.assertRaises(RuntimeError):
+            problem.getMaterial(
                 mfem_mgis.BehaviourIntegratorIdentifier(1, 42))
 
 

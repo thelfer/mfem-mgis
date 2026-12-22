@@ -407,3 +407,8 @@ Miscellaneous
    of ``tfel::math::makeTVector2D``/``tfel::math::makeTVector3D``); to build from
    ``Parameters`` use the ``makePoint``/``makeVector`` overload taking a ``Parameter``,
    which returns a ``std::optional`` to be validated.
+
+9. **Python Naming**: the camelCase convention also applies to the python bindings:
+   methods are written in camelCase, as they are in C++ and in the ``mgis`` module,
+   e.g. ``getValues``, while attributes are written in snake_case, e.g.
+   ``n_components``.

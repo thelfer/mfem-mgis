@@ -25,6 +25,10 @@ functions:
 - :cxx:`computeCauchyStress`: compute the Cauchy stress. This function
   is only valid for finite strain behaviours.
 
+The functions returning a partial quadrature function set its name after
+the computed quantity and consider the end of the time step by default:
+see :ref:`Names <mfem_mgis_pqf_names>` for details.
+
 Taking a behaviour integrator
 =============================
 

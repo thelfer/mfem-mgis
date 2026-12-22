@@ -23,9 +23,11 @@ namespace mfem_mgis {
    * \brief loading evolution derived from a set of time/value pairs
    *
    * The values of the loading are provided at a discrete set of times,
-   * given by the `Values` parameter, which is a dictionary associating a
-   * time, written as a string, to the value of the loading at this time.
-   * Between two consecutive times, the value of the loading is either
+   * given either by the `Values` parameter, which is a dictionary
+   * associating a time, written as a string, to the value of the loading
+   * at this time, or by the `Times` and `Values` parameters, which are
+   * lists of times and of values associated with these times. Between
+   * two consecutive times, the value of the loading is either
    * interpolated linearly or by a cubic spline, depending on the
    * `Interpolation` parameter. Outside the range of the provided times, the
    * value of the loading is either kept constant, i.e. equal to the value
@@ -39,7 +41,11 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] params: parameters. The following parameters are accepted:
      * - `Values`: dictionary associating the time, written as a string, with
-     * the value of the loading at this time (required)
+     * the value of the loading at this time, or list of values associated
+     * with the times given by the `Times` parameter (required)
+     * - `Times`: times at which the value of the loading is given. When this
+     * parameter is set, `Values` shall be a list of values associated with
+     * these times
      * - `Interpolation`: interpolation scheme used between two consecutive
      * times. Allowed values are `Linear` and `CubicSpline`. The default value
      * is `Linear`
