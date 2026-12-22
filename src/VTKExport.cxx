@@ -146,8 +146,14 @@ namespace mfem_mgis {
     const auto osolver_name =
         get_if<std::string>(ctx, params, linear_solver_parameter_name,
                             std::string{default_linear_solver_name});
-    const auto osolver_params = get_if<Parameters>(
-        ctx, params, linear_solver_parameters_parameter_name, Parameters{});
+    // default parameters of the linear solver used by the L2 projection:
+    // MFEM's solvers do not converge when their tolerances are left to the
+    // MFEM defaults, which are zero
+    const auto osolver_params =
+        get_if<Parameters>(ctx, params, linear_solver_parameters_parameter_name,
+                           Parameters{{"RelativeTolerance", 1e-12},
+                                      {"AbsoluteTolerance", 0.},
+                                      {"MaximumNumberOfIterations", 1000}});
     const auto ot = get_if<real>(ctx, params, time_parameter_name, real{});
     const auto ocycle =
         get_if<size_type>(ctx, params, cycle_parameter_name, size_type{0});

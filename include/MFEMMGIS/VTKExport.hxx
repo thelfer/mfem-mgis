@@ -48,7 +48,8 @@ namespace mfem_mgis {
    * - `LinearSolver` (string): name of the linear solver factory used by the
    *   L2 projection (default: `CGSolver`);
    * - `LinearSolverParameters` (parameters): parameters passed to the linear
-   *   solver;
+   *   solver (defaults to a relative tolerance of 1e-12, a null absolute
+   *   tolerance and 1000 maximum iterations);
    * - `Time` (real): time associated with the exported cycle (default: 0);
    * - `Cycle` (integer): index of the exported cycle (default: 0).
    *
