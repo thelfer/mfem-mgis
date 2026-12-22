@@ -51,6 +51,13 @@ Highlights
   active-set method implemented in the ``ConstrainedNewtonSolver``
   nonlinear solver and the Lagrange multipliers associated with the
   active rows give the nodal contact forces.
+- The mesh can now be built by a mesh generator rather than being read
+  from a file (see Issue 208). The generator is declared with the
+  ``MeshGenerator`` parameter of ``MeshDiscretization``, a factory
+  argument which is incompatible with the ``MeshFileName`` parameter. The
+  first supported generator, ``CartesianMesh``, exposes the Cartesian mesh
+  construction helpers of MFEM, such as ``mfem::MakeCartesian3D``, in one,
+  two and three space dimensions.
 - The degrees of freedom involved in a multi-point constraint must not be
   handled by another multi-point constraint or by an essential boundary
   condition (see Issue 532). This is checked when a boundary condition or a
@@ -245,9 +252,70 @@ spherical indenter descends onto an elastic block and the total contact force
 and the vertical displacement of the contacted nodes are compared with the
 analytical relations of the Hertz theory, with a 5% relative tolerance.
 
+Mesh generation
+---------------
+
+The mesh can be built by a mesh generator rather than being read from a
+file (see Issue 208). The generator is declared with the
+``MeshGenerator`` parameter of :cxx:`MeshDiscretization`, which is a
+factory argument:
+
+.. code-block:: c++
+
+   auto omesh = construct<MeshDiscretization>(
+       ctx,
+       Parameters{{"MeshGenerator",
+                   dict{{"CartesianMesh",
+                        dict{{"SpaceDimension", 3},
+                             {"Lengths", list{1.0, 2.0, 3.0}},
+                             {"CenterPosition", list{0.0, 0.0, 0.0}},
+                             {"NumberOfElements", list{4, 8, 12}}}}}}});
+
+The ``MeshGenerator`` parameter is incompatible with the ``MeshFileName``
+parameter: one of them must be defined. The only supported generator is
+``CartesianMesh``, which exposes the Cartesian mesh construction helpers
+of MFEM, such as ``mfem::MakeCartesian1D``, ``mfem::MakeCartesian2D`` and
+``mfem::MakeCartesian3D``. It accepts the following parameters:
+
+- ``SpaceDimension``: the space dimension of the mesh. The allowed values
+  are 1, 2 and 3.
+- ``Lengths``: the lengths of the mesh along each axis. This array shall
+  have ``SpaceDimension`` values, each one being strictly positive.
+- ``CenterPosition``: the position of the center of the mesh. This array
+  shall have ``SpaceDimension`` values.
+- ``NumberOfElements``: the number of elements along each axis. This array
+  shall have ``SpaceDimension`` values, each one being a strictly positive
+  integer.
+- ``Material``: the name of the material filling the mesh. The default name
+  is ``line`` in 1D, ``square`` in 2D and ``cube`` in 3D.
+- ``Boundaries``: the mapping between the default names of the boundaries
+  and their new names. The default names are ``left``, ``right``, ``bottom``,
+  ``top``, ``front`` and ``rear`` (the latter two being only available in
+  3D).
+
+The material and the boundaries are named so that they can be referred to by
+their name, for instance to impose a boundary condition. The default names
+only depend on the space dimension: the material is named ``line`` in 1D,
+``square`` in 2D and ``cube`` in 3D, and the boundaries are named ``left``,
+``right``, ``bottom``, ``top`` and, in 3D, ``front`` and ``rear``. The
+boundaries and their default names are sketched in the :ref:`MeshDiscretization
+<mfem_mgis_mesh_discretization>` page of the user guide. These default names
+can be modified with the ``Material`` and ``Boundaries`` parameters: the
+``Material`` parameter sets the name of the material filling the mesh, whereas
+the ``Boundaries`` parameter maps the default names of the boundaries to their
+new names, for instance ``{"Boundaries", dict{{"left", "Oxz0"}}}`` renames the
+``left`` boundary to ``Oxz0``. The names shall be valid and unique.
+
+The generated mesh is then handled as any other mesh: it is refined with
+the ``NumberOfUniformRefinements`` parameter and it is distributed over
+the MPI processes when the ``Parallel`` parameter is set to true. The
+``MeshReadMode`` parameter now requires the ``MeshFileName`` parameter to
+be defined.
+
 Issues fixed
 ============
 
+- Issue 208: Expose mesh construction helpers, such as mfem::MakeCartesianMesh3D
 - Issue 524: Add the RigidBodyUnilateralContact constraint
 - Issue 522: Add the FractureSurface constraint
 
