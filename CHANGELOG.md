@@ -71,6 +71,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- the hierarchy of the nonlinear solvers (see Issues 534 and 535). The
+  `NewtonSolver` class, which is the default solver, is now a facade which
+  uses `ConstrainedNewtonSolver` if the problem has multi-point constraints
+  and `UnconstrainedNewtonSolver` otherwise. The Newton loop and the
+  `computeNewtonCorrection` method are moved to the `NewtonSolverBase`
+  class, from which the user defined Newton solvers must now derive
 - the convergence criteria of the nonlinear solvers: all the methods of
   the `AbstractNonLinearSolverConvergenceCriterion` class are now pure
   virtual. Neutral default implementations are provided by the new

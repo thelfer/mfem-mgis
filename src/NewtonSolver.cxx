@@ -18,7 +18,10 @@ namespace mfem_mgis {
       : AbstractNonLinearSolver(p),
         problem_ptr(&p),
         constrained_solver(std::make_unique<ConstrainedNewtonSolver>(p)),
-        unconstrained_solver(std::make_unique<UnconstrainedNewtonSolver>(p)) {}
+        unconstrained_solver(std::make_unique<UnconstrainedNewtonSolver>(p)) {
+    this->height = p.Height();
+    this->width = p.Width();
+  }  // end of NewtonSolver
 
 #endif /* MFEM_USE_MPI */
 
@@ -26,7 +29,10 @@ namespace mfem_mgis {
       : AbstractNonLinearSolver(p),
         problem_ptr(&p),
         constrained_solver(std::make_unique<ConstrainedNewtonSolver>(p)),
-        unconstrained_solver(std::make_unique<UnconstrainedNewtonSolver>(p)) {}
+        unconstrained_solver(std::make_unique<UnconstrainedNewtonSolver>(p)) {
+    this->height = p.Height();
+    this->width = p.Width();
+  }  // end of NewtonSolver
 
   AbstractNonLinearSolver& NewtonSolver::activeSolver() const noexcept {
     if (this->problem_ptr->getConstraints().empty()) {
@@ -47,11 +53,13 @@ namespace mfem_mgis {
 
   bool NewtonSolver::setSolverParameters(
       Context& ctx, const Parameters& params) noexcept {
-    const auto c1 =
-        this->constrained_solver->setSolverParameters(ctx, params);
-    const auto c2 =
-        this->unconstrained_solver->setSolverParameters(ctx, params);
-    return c1 && c2;
+    // the constrained solver supports all the parameters of the unconstrained
+    // one: it reports the invalid parameters, once
+    return this->constrained_solver->setSolverParameters(ctx, params) &&
+           this->unconstrained_solver->setSolverParameters(
+               ctx,
+               remove(params,
+                      ConstrainedNewtonSolver::getSpecificParametersList()));
   }  // end of setSolverParameters
 
   bool NewtonSolver::isLinearSolverFailureDiscarded() const noexcept {

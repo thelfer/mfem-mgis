@@ -66,7 +66,9 @@ Highlights
   from ``NewtonSolverBase`` and not from ``UnconstrainedNewtonSolver``.
   Direct calls to the nonlinear solver returned by ``getSolver``, e.g.
   ``SetMaxIter``, modify the facade only: the parameters of the active
-  inner solver are set through ``setSolverParameters``.
+  inner solver are set through ``setSolverParameters``. The classes which
+  derived from ``NewtonSolver`` to override ``computeNewtonCorrection`` must
+  now derive from ``NewtonSolverBase``.
 - The degrees of freedom involved in a multi-point constraint must not be
   handled by another multi-point constraint or by an essential boundary
   condition (see Issue 532). This is checked when a boundary condition or a
@@ -132,8 +134,9 @@ the sliding boundary conditions demonstrated by MFEM Example 28:
        or_die;
 
 The constraints are enforced by the :cxx:`ConstrainedNewtonSolver`
-nonlinear solver, selected through the ``NonLinearSolver`` parameter of
-the problem:
+nonlinear solver, which is used by the default solver as soon as the
+problem has constraints. It can also be selected explicitly through the
+``NonLinearSolver`` parameter of the problem:
 
 .. code:: c++
 

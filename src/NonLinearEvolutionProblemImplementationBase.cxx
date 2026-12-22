@@ -471,7 +471,8 @@ namespace mfem_mgis {
       return ctx.registerErrorMessage(
           "getConstraintMultipliers: the Lagrange multipliers of the "
           "multi-point constraints are only available when the constraints "
-          "are enforced by the ConstrainedNewtonSolver nonlinear solver");
+          "are enforced by the 'Newton' (default) or 'ConstrainedNewton' "
+          "nonlinear solvers");
     }
     return cns->getLagrangeMultipliers(ctx, lambda);
   }  // end of getConstraintMultipliers
@@ -532,8 +533,8 @@ namespace mfem_mgis {
           dynamic_cast<ConstrainedNewtonSolver*>(this->solver.get()) == nullptr &&
           dynamic_cast<NewtonSolver*>(this->solver.get()) == nullptr) {
         std::ignore = ctx.registerErrorMessage(
-            "setup: multi-point constraints are enforced only by the "
-            "ConstrainedNewtonSolver nonlinear solver");
+            "setup: multi-point constraints are enforced only by the 'Newton' "
+            "(default) and 'ConstrainedNewton' nonlinear solvers");
         return false;
       }
       // the solvers of hypre do not inherit from `mfem::IterativeSolver`

@@ -79,6 +79,14 @@ namespace mfem_mgis {
     //! \brief destructor
     ~NewtonSolver() override;
 
+    /*!
+     * \brief set the parameters of both inner solvers
+     * \param[in, out] ctx: execution context
+     * \param[in] params: parameters
+     * \return true on success
+     * \note the parameters which are specific to `ConstrainedNewtonSolver` are
+     * supported, even if the problem has no multi-point constraint yet
+     */
     [[nodiscard]] bool setSolverParameters(
         Context& ctx, const Parameters& params) noexcept override;
     [[nodiscard]] bool isLinearSolverFailureDiscarded()

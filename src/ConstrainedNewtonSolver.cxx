@@ -48,6 +48,11 @@ namespace mfem_mgis {
         problem_ptr(&p),
         is_parallel_computation(false) {}  // end of ConstrainedNewtonSolver
 
+  std::vector<std::string>
+  ConstrainedNewtonSolver::getSpecificParametersList() noexcept {
+    return {"MaximumActiveSetIterations"};
+  }  // end of getSpecificParametersList
+
   bool ConstrainedNewtonSolver::setSolverParameters(
       Context& ctx, const Parameters& params) noexcept {
     if (!contains(params, "MaximumActiveSetIterations")) {
@@ -60,7 +65,7 @@ namespace mfem_mgis {
         "MaximumActiveSetIterations",
         "maximum number of active-set iterations performed for unilateral "
         "constraints");
-    auto osubparams = extract(ctx, params, {"MaximumActiveSetIterations"});
+    auto osubparams = extract(ctx, params, getSpecificParametersList());
     if (isInvalid(osubparams)) {
       return false;
     }
@@ -73,7 +78,7 @@ namespace mfem_mgis {
     }
     this->max_active_set_iterations = *o;
     return NonLinearSolverBase::setSolverParameters(
-        ctx, remove(params, {"MaximumActiveSetIterations"}));
+        ctx, remove(params, getSpecificParametersList()));
   }  // end of ConstrainedNewtonSolver::setSolverParameters
 
   /*!

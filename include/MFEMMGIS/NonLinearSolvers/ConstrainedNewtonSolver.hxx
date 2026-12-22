@@ -10,6 +10,7 @@
 
 #include <map>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 #include <mfem/linalg/sparsemat.hpp>
@@ -170,6 +171,13 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool setSolverParameters(
         Context& ctx, const Parameters& params) noexcept override;
+    /*!
+     * \return the names of the parameters which are specific to this solver,
+     * i.e. which are not supported by the solvers of the problems without
+     * multi-point constraints
+     */
+    [[nodiscard]] static std::vector<std::string>
+    getSpecificParametersList() noexcept;
     //! \brief destructor
     ~ConstrainedNewtonSolver() override;
 

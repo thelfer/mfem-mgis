@@ -540,7 +540,8 @@ constraints enforced by Lagrange multipliers, see below.
 This solver additionally accepts the ``MaximumActiveSetIterations``
 parameter, which sets the maximum number of active-set iterations performed
 for unilateral constraints. This parameter is optional, defaults to 100 and
-must be a strictly positive integer.
+must be a strictly positive integer. It is also accepted by the
+:cxx:`NewtonSolver` facade.
 
 The constraints whose strategy is ``Elimination``, i.e. the constraints
 :math:`\mathbb{C}\,\mathbb{u} = \mathbb{d}`, are enforced by elimination.
