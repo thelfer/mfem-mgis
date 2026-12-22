@@ -7,7 +7,9 @@ conditions are added with ``addBoundaryCondition``, the temperature is set
 on the material states with the functions of the ``mgis.behaviour`` module
 and the time loop is driven by ``Simulation``. At the end of the
 simulation, the Cauchy stress is computed with the functions exposed from
-``MechanicalPostProcessings.hxx`` and checked through numpy.
+``MechanicalPostProcessings.hxx`` and the gradients, thermodynamic forces
+and internal state variables of the material, exposed from
+``Material.hxx``, are checked through numpy.
 
 The behaviour library is given by the ``BEHAVIOUR_LIBRARY`` environment
 variable; the test is skipped if it is not set.
@@ -125,6 +127,24 @@ class UniaxialTensileTest(unittest.TestCase):
         self.assertEqual(eigen_stresses.get_values().shape[1], 3)
         first_eigen_stress = mfem_mgis.computeFirstEigenStress(material, ets)
         self.assertEqual(first_eigen_stress.get_values().shape[1], 1)
+
+        # gradients, thermodynamic forces and internal state variables are
+        # exposed as partial quadrature functions: the state defaults to the
+        # end of the time step
+        gradient = mfem_mgis.getGradient(material, "DeformationGradient")
+        self.assertGreater(gradient.n_components, 0)
+        self.assertEqual(gradient.get_values().shape[1],
+                         gradient.n_components)
+        force = mfem_mgis.getThermodynamicForce(
+            material, "FirstPiolaKirchhoffStress")
+        self.assertGreater(force.n_components, 0)
+        self.assertEqual(force.get_values().shape[1], force.n_components)
+        isv = mfem_mgis.getInternalStateVariable(material, "EquivalentStrain")
+        self.assertEqual(isv.n_components, 1)
+        self.assertTrue((isv.get_values() >= 0.0).all())
+        # an unknown name is reported cleanly
+        with self.assertRaises(RuntimeError):
+            mfem_mgis.getGradient(material, "NoSuchGradient")
 
 
 if __name__ == "__main__":

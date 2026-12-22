@@ -1,8 +1,11 @@
 /*!
  * \file   MechanicalPostProcessings.cxx
- * \brief  this file declares the python bindings of the functions declared in
- * `MFEMMGIS/MechanicalPostProcessings.hxx`, of the `PartialQuadratureFunction`
- * class returned by these functions and of the `TimeStepStage` enumeration
+ * \brief  this file declares the python bindings of the partial quadrature
+ * functions: the functions declared in
+ * `MFEMMGIS/MechanicalPostProcessings.hxx`, the `getGradient`,
+ * `getThermodynamicForce` and `getInternalStateVariable` functions declared in
+ * `MFEMMGIS/Material.hxx`, the `PartialQuadratureFunction` class returned by
+ * these functions and the `TimeStepStage` enumeration
  *
  * The values of a partial quadrature function are handled through numpy
  * arrays. The functions manipulating material states are not duplicated:
@@ -15,6 +18,7 @@
 #include <pybind11/pybind11.h>
 
 #include <optional>
+#include <string_view>
 #include <vector>
 
 #include "MFEMMGIS/PythonBindings.hxx"
@@ -68,6 +72,46 @@ namespace mfem_mgis::python {
         "whose rows are the integration points and whose columns are the "
         "components of the function. The returned array shares its memory "
         "with the function.");
+
+    // getGradient, getThermodynamicForce and getInternalStateVariable: the
+    // versions returning a partial quadrature function are exposed. The view
+    // versions, which borrow the values of the material state, are not
+    // exposed. The state defaults to the end of the time step.
+    def(m, "getGradient",
+        static_cast<std::optional<PartialQuadratureFunction> (*)(
+            mgis::Context&, Material&, std::string_view,
+            Material::StateSelection)>(&getGradient),
+        py::arg("material"), py::arg("name"),
+        py::arg("state") = TimeStepStage::END_OF_TIME_STEP,
+        "returns a partial quadrature function for the gradient of the "
+        "material whose name is `name`.\n"
+        "\n"
+        "The state considered defaults to the end of the time step. An "
+        "exception is raised if the behaviour declares no such gradient.");
+    def(m, "getThermodynamicForce",
+        static_cast<std::optional<PartialQuadratureFunction> (*)(
+            mgis::Context&, Material&, std::string_view,
+            Material::StateSelection)>(&getThermodynamicForce),
+        py::arg("material"), py::arg("name"),
+        py::arg("state") = TimeStepStage::END_OF_TIME_STEP,
+        "returns a partial quadrature function for the thermodynamic force "
+        "of the material whose name is `name`.\n"
+        "\n"
+        "The state considered defaults to the end of the time step. An "
+        "exception is raised if the behaviour declares no such thermodynamic "
+        "force.");
+    def(m, "getInternalStateVariable",
+        static_cast<std::optional<PartialQuadratureFunction> (*)(
+            mgis::Context&, Material&, std::string_view,
+            Material::StateSelection)>(&getInternalStateVariable),
+        py::arg("material"), py::arg("name"),
+        py::arg("state") = TimeStepStage::END_OF_TIME_STEP,
+        "returns a partial quadrature function for the internal state "
+        "variable of the material whose name is `name`.\n"
+        "\n"
+        "The state considered defaults to the end of the time step. An "
+        "exception is raised if the behaviour declares no such internal "
+        "state variable.");
 
 #ifdef MGIS_FUNCTION_SUPPORT
     // the optional versions of the functions are exposed: an exception is
