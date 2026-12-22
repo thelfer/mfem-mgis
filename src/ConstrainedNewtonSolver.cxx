@@ -1132,6 +1132,11 @@ namespace mfem_mgis {
     return true;
   }  // end of getLagrangeMultipliers
 
+  bool ConstrainedNewtonSolver::areMultiPointConstraintsEnforced()
+      const noexcept {
+    return true;
+  }  // end of areMultiPointConstraintsEnforced
+
   void ConstrainedNewtonSolver::computeResidual(mfem::Vector& r,
                                                 const mfem::Vector& u) const {
     NonLinearSolverBase::computeResidual(r, u);

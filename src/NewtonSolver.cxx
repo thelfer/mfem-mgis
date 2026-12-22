@@ -147,6 +147,10 @@ namespace mfem_mgis {
     return this->constrained_solver->getLagrangeMultipliers(ctx, lambda);
   }  // end of getLagrangeMultipliers
 
+  bool NewtonSolver::areMultiPointConstraintsEnforced() const noexcept {
+    return true;
+  }  // end of areMultiPointConstraintsEnforced
+
   NewtonSolver::~NewtonSolver() = default;
 
 }  // end of namespace mfem_mgis

@@ -77,6 +77,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   and `UnconstrainedNewtonSolver` otherwise. The Newton loop and the
   `computeNewtonCorrection` method are moved to the `NewtonSolverBase`
   class, from which the user defined Newton solvers must now derive
+- the `AbstractNonLinearSolver` class gains the virtual methods
+  `areMultiPointConstraintsEnforced` and `getLagrangeMultipliers`, which
+  the nonlinear evolution problems use instead of `dynamic_cast` on the
+  concrete solver type to check whether the multi-point constraints are
+  enforced and to retrieve their Lagrange multipliers: the solvers which
+  enforce the constraints, such as `ConstrainedNewtonSolver`, override
+  them
 - the convergence criteria of the nonlinear solvers: all the methods of
   the `AbstractNonLinearSolverConvergenceCriterion` class are now pure
   virtual. Neutral default implementations are provided by the new

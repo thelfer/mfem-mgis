@@ -156,7 +156,10 @@ namespace mfem_mgis {
      * owning the associated constraint rows.
      */
     [[nodiscard]] bool getLagrangeMultipliers(
-        Context& ctx, mfem::Vector& lambda) const noexcept;
+        Context& ctx, mfem::Vector& lambda) const noexcept override;
+    //! \return true as the multi-point constraints are enforced by this solver
+    [[nodiscard]] bool areMultiPointConstraintsEnforced()
+        const noexcept override;
     /*!
      * \brief set the solver parameters
      * \param[in, out] ctx: execution context
