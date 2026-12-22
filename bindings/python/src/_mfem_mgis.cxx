@@ -18,6 +18,7 @@ namespace mfem_mgis::python {
 
   void declareAbstractBehaviourIntegrator(py::module_&);
   void declareExitStatus(py::module_&);
+  void declareMechanicalPostProcessings(py::module_&);
   void declareNonLinearEvolutionProblem(py::module_&);
   void declareSimulation(py::module_&);
 
@@ -62,6 +63,7 @@ PYBIND11_MODULE(_mfem_mgis, m) {
       m, "UnrecoverableError", PyExc_RuntimeError);
   mfem_mgis::python::declareAbstractBehaviourIntegrator(m);
   mfem_mgis::python::declareExitStatus(m);
+  mfem_mgis::python::declareMechanicalPostProcessings(m);
   mfem_mgis::python::declareNonLinearEvolutionProblem(m);
   mfem_mgis::python::declareSimulation(m);
 }
