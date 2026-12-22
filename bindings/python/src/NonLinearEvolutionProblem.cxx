@@ -13,14 +13,16 @@
 
 #include "MFEMMGIS/PythonBindings.hxx"
 
+#include <pybind11/operators.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
-#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "MFEMMGIS/BehaviourIntegratorIdentifier.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 
 namespace py = pybind11;
@@ -136,13 +138,25 @@ namespace mfem_mgis::python {
         "be referenced by name through the `LoadingEvolution` parameter of the "
         "boundary conditions.");
 
+    // the identifier of a behaviour integrator, as returned by the
+    // addBehaviourIntegrator method
+    py::class_<BehaviourIntegratorIdentifier> obi{
+        m, "BehaviourIntegratorIdentifier"};
+    obi.doc() =
+        "identifier of a behaviour integrator, made of the identifier "
+        "of the material the behaviour integrator belongs to and the "
+        "identifier of the behaviour integrator";
+    obi.def_readwrite("material", &BehaviourIntegratorIdentifier::material)
+        .def_readwrite("id", &BehaviourIntegratorIdentifier::id)
+        .def(py::self == py::self)
+        .def(py::self != py::self);
+
     // adds a behaviour integrator. The material is described by the given
     // parameter, i.e. by its index or by its name, and the behaviour is loaded
-    // from the given library. The method returns the dictionary mapping each
-    // material identifier to the identifier of the associated behaviour
-    // integrator.
+    // from the given library. The method returns the list of identifiers of
+    // the associated behaviour integrators, one per material.
     def(cls, "addBehaviourIntegrator",
-        static_cast<std::optional<std::map<size_type, size_type>> (
+        static_cast<std::optional<std::vector<BehaviourIntegratorIdentifier>> (
             NonLinearEvolutionProblem::*)(mgis::Context&, const std::string&,
                                           const Parameter&, const std::string&,
                                           const std::string&)>(
@@ -153,14 +167,14 @@ namespace mfem_mgis::python {
         "parameter, i.e. by its index or by its name.\n"
         "\n"
         "The behaviour is loaded from the library named `library` and the "
-        "behaviour named `behaviour`. The method returns the dictionary "
-        "mapping each material identifier to the identifier of the associated "
-        "behaviour integrator.");
+        "behaviour named `behaviour`. The method returns the list of "
+        "identifiers of the associated behaviour integrators, one per "
+        "material.");
 
     // same as the overload above, with additional parameters passed to the
     // behaviour integrator
     def(cls, "addBehaviourIntegrator",
-        static_cast<std::optional<std::map<size_type, size_type>> (
+        static_cast<std::optional<std::vector<BehaviourIntegratorIdentifier>> (
             NonLinearEvolutionProblem::*)(
             mgis::Context&, const std::string&, const Parameter&,
             const std::string&, const std::string&, const Parameters&)>(
@@ -172,9 +186,8 @@ namespace mfem_mgis::python {
         "\n"
         "The behaviour is loaded from the library named `library` and the "
         "behaviour named `behaviour`. The additional parameters are passed to "
-        "the behaviour integrator. The method returns the dictionary mapping "
-        "each material identifier to the identifier of the associated "
-        "behaviour integrator.");
+        "the behaviour integrator. The method returns the list of identifiers "
+        "of the associated behaviour integrators, one per material.");
 
     // sets the linear solver, given by its name and parameters. The overload
     // taking a linear solver object is not exposed.

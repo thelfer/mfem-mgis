@@ -180,7 +180,7 @@ namespace mfem_mgis {
     return this->mgis_integrator->getAssignedMaterialsIdentifiers();
   }  // end of getAssignedMaterialsIdentifiers
 
-  std::optional<std::map<size_type, size_type>>
+  std::optional<std::vector<BehaviourIntegratorIdentifier>>
   NonLinearEvolutionProblemImplementationBase::addBehaviourIntegrator(
       Context& ctx,
       const std::string& n,
@@ -190,7 +190,7 @@ namespace mfem_mgis {
     return this->addBehaviourIntegrator(ctx, n, m, l, b, {});
   }  // end of addBehaviourIntegrator
 
-  std::optional<std::map<size_type, size_type>>
+  std::optional<std::vector<BehaviourIntegratorIdentifier>>
   NonLinearEvolutionProblemImplementationBase::addBehaviourIntegrator(
       Context& ctx,
       const std::string& n,
@@ -206,16 +206,17 @@ namespace mfem_mgis {
     if (isInvalid(omids)) {
       return {};
     }
-    auto bids = std::map<size_type, size_type>{};
+    auto obis = std::vector<BehaviourIntegratorIdentifier>{};
+    obis.reserve(omids->size());
     for (const auto& mid : *omids) {
       const auto obid = this->mgis_integrator->addBehaviourIntegrator(
           ctx, n, mid, l, b, params);
       if (isInvalid(obid)) {
         return {};
       }
-      bids.insert({mid, *obid});
+      obis.push_back({mid, *obid});
     }
-    return bids;
+    return obis;
   }  // end of addBehaviourIntegrator
 
   OptionalReference<const Material>
@@ -286,6 +287,28 @@ namespace mfem_mgis {
       return {};
     }
     return this->mgis_integrator->getBehaviourIntegrator(ctx, *om, b);
+  }  // end of getBehaviourIntegrator
+
+  OptionalReference<const AbstractBehaviourIntegrator>
+  NonLinearEvolutionProblemImplementationBase::getBehaviourIntegrator(
+      Context& ctx, const BehaviourIntegratorIdentifier& obi) const noexcept {
+    if (this->mgis_integrator == nullptr) {
+      return ctx.registerErrorMessage(
+          "support for mgis integrator has been disabled");
+    }
+    return this->mgis_integrator->getBehaviourIntegrator(ctx, obi.material,
+                                                         obi.id);
+  }  // end of getBehaviourIntegrator
+
+  OptionalReference<AbstractBehaviourIntegrator>
+  NonLinearEvolutionProblemImplementationBase::getBehaviourIntegrator(
+      Context& ctx, const BehaviourIntegratorIdentifier& obi) noexcept {
+    if (this->mgis_integrator == nullptr) {
+      return ctx.registerErrorMessage(
+          "support for mgis integrator has been disabled");
+    }
+    return this->mgis_integrator->getBehaviourIntegrator(ctx, obi.material,
+                                                         obi.id);
   }  // end of getBehaviourIntegrator
 
   void NonLinearEvolutionProblemImplementationBase::setTimeIncrement(

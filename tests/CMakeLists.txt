@@ -324,12 +324,16 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Helper function for AddBehaviourIntegratorTest cases
   function(add_add_behaviour_integrator_test)
     set(test "AddBehaviourIntegratorTest")
-    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube.mesh")
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube.mesh"
+             "--library" "$<TARGET_FILE:BehaviourTest>"
+             "--behaviour" "IsotropicLinearElasticity")
     add_test(NAME ${test}
              COMMAND ./AddBehaviourIntegratorTest ${params} "--parallel" 0)
+    set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
     if(MFEM_USE_MPI)
       add_test(NAME Parallel${test}
                COMMAND mpirun -n 2 ./AddBehaviourIntegratorTest ${params} "--parallel" 1)
+      set_property(TEST Parallel${test} PROPERTY DEPENDS BehaviourTest)
     endif(MFEM_USE_MPI)
   endfunction()
 

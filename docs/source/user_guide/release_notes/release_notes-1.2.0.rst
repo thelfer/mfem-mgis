@@ -86,6 +86,13 @@ Known incompatibilities
   from the mesh being taken into account. An input which was valid with
   Version 1.1.0 may thus be rejected, for instance if a point has the
   same name as a boundary.
+- The :cxx:`addBehaviourIntegrator` method of a nonlinear evolution problem
+  returns the identifiers of the added behaviour integrators as a vector of
+  :cxx:`BehaviourIntegratorIdentifier`, instead of a map spanning from the
+  material identifiers to the identifiers of the behaviour integrators. A
+  behaviour integrator can be retrieved from its identifier with the new
+  :cxx:`getBehaviourIntegrator` overload taking a
+  :cxx:`BehaviourIntegratorIdentifier` (see Issue 410).
 
 New features
 ============
@@ -245,3 +252,4 @@ Issues fixed
 - Issue 522: Add the FractureSurface constraint
 
 - Issue 518: Add support for multi-point constraints
+- Issue 410: Add a BehaviourIntegratorIdentifier class for an expressive API
