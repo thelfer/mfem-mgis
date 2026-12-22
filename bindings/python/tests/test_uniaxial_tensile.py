@@ -7,15 +7,17 @@ conditions are added with ``addBoundaryCondition``, the temperature is set
 on the material states with the functions of the ``mgis.behaviour`` module
 and the time loop is driven by ``Simulation``. At the end of the
 simulation, the Cauchy stress is computed with the functions exposed from
-``MechanicalPostProcessings.hxx`` and the gradients, thermodynamic forces
-and internal state variables of the material, exposed from
-``Material.hxx``, are checked through numpy.
+``MechanicalPostProcessings.hxx``, which also accept a behaviour
+integrator, the gradients, thermodynamic forces and internal state
+variables of the material, exposed from ``Material.hxx``, are checked
+through numpy and the Cauchy stress is exported to VTK.
 
 The behaviour library is given by the ``BEHAVIOUR_LIBRARY`` environment
 variable; the test is skipped if it is not set.
 """
 
 import os
+import tempfile
 import unittest
 
 import mgis.behaviour
@@ -110,8 +112,13 @@ class UniaxialTensileTest(unittest.TestCase):
 
         # the Cauchy stress at the end of the simulation is computed with the
         # functions of the MechanicalPostProcessings header: the returned
-        # values are handled through numpy arrays
-        ets = mfem_mgis.TimeStepStage.END_OF_TIME_STEP
+        # values are handled through numpy arrays. bts and ets are aliases
+        # for the time step stages
+        self.assertEqual(mfem_mgis.bts,
+                         mfem_mgis.TimeStepStage.BEGINNING_OF_TIME_STEP)
+        self.assertEqual(mfem_mgis.ets,
+                         mfem_mgis.TimeStepStage.END_OF_TIME_STEP)
+        ets = mfem_mgis.ets
         stress = mfem_mgis.computeCauchyStress(material, ets)
         self.assertEqual(stress.n_components, 6)
         values = stress.get_values()
@@ -145,6 +152,30 @@ class UniaxialTensileTest(unittest.TestCase):
         # an unknown name is reported cleanly
         with self.assertRaises(RuntimeError):
             mfem_mgis.getGradient(material, "NoSuchGradient")
+
+        # the functions also accept a behaviour integrator: the material is
+        # resolved from it
+        bi = problem.getBehaviourIntegrator(identifiers[0])
+        bi_stress = mfem_mgis.computeCauchyStress(bi, ets)
+        self.assertTrue((bi_stress.get_values() == values).all())
+        bi_gradient = mfem_mgis.getGradient(bi, "DeformationGradient")
+        self.assertEqual(bi_gradient.get_values().shape[1],
+                         bi_gradient.n_components)
+
+        # the Cauchy stress is exported to VTK at the end of the simulation:
+        # each function is projected on the nodes of the mesh. MFEM writes
+        # the collection in a directory named after the output file
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            output = os.path.join(tmp_dir, "CauchyStressOutput")
+            mfem_mgis.exportToVTK(problem, [stress], ["CauchyStress"], output,
+                                  t=1.0)
+            pvd_files = [
+                os.path.join(root, name)
+                for root, _, names in os.walk(tmp_dir)
+                for name in names
+                if name.endswith(".pvd")
+            ]
+            self.assertTrue(pvd_files)
 
 
 if __name__ == "__main__":
