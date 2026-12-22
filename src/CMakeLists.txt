@@ -96,6 +96,7 @@ list(APPEND MFEMMGIS_SOURCES
   TransientHeatTransferBehaviourIntegrator.cxx
   Faltus2026RegularizedBehaviourIntegrators.cxx
   L2Projection.cxx
+  VTKExport.cxx
   AbstractTimeStepValidator.cxx
   TimeStepValidatorBase.cxx
   DefaultTimeStepValidator.cxx
