@@ -22,7 +22,9 @@
 #include <string_view>
 #include <vector>
 
+#include "MFEMMGIS/AbstractBehaviourIntegrator.hxx"
 #include "MFEMMGIS/BehaviourIntegratorIdentifier.hxx"
+#include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 
 namespace py = pybind11;
@@ -146,7 +148,9 @@ namespace mfem_mgis::python {
         "identifier of a behaviour integrator, made of the identifier "
         "of the material the behaviour integrator belongs to and the "
         "identifier of the behaviour integrator";
-    obi.def_readwrite("material", &BehaviourIntegratorIdentifier::material)
+    obi.def(py::init<size_type, size_type>(), py::arg("material"),
+            py::arg("id"))
+        .def_readwrite("material", &BehaviourIntegratorIdentifier::material)
         .def_readwrite("id", &BehaviourIntegratorIdentifier::id)
         .def(py::self == py::self)
         .def(py::self != py::self);
@@ -261,6 +265,46 @@ namespace mfem_mgis::python {
         py::arg("material"),
         "returns the number of behaviour integrators assigned to the material "
         "described by the given parameter, i.e. by its index or by its name");
+
+    // returns the behaviour integrator assigned to the material described by
+    // the given parameter with the given identifier
+    def(cls, "getBehaviourIntegrator",
+        static_cast<OptionalReference<AbstractBehaviourIntegrator> (
+            NonLinearEvolutionProblem::*)(mgis::Context&, const Parameter&,
+                                          size_type)>(
+            &NonLinearEvolutionProblem::getBehaviourIntegrator),
+        py::arg("material"), py::arg("id"),
+        "returns the behaviour integrator assigned to the material described "
+        "by the given parameter, i.e. by its index or by its name, with the "
+        "given identifier.\n"
+        "\n"
+        "An exception is raised if no such behaviour integrator exists.");
+
+    // same as the overload above, the behaviour integrator being described by
+    // the identifier returned by the addBehaviourIntegrator method
+    def(cls, "getBehaviourIntegrator",
+        static_cast<OptionalReference<AbstractBehaviourIntegrator> (
+            NonLinearEvolutionProblem::*)(
+            mgis::Context&, const BehaviourIntegratorIdentifier&)>(
+            &NonLinearEvolutionProblem::getBehaviourIntegrator),
+        py::arg("identifier"),
+        "returns the behaviour integrator with the given identifier, as "
+        "returned by the addBehaviourIntegrator method.\n"
+        "\n"
+        "An exception is raised if no such behaviour integrator exists.");
+
+    // returns the material of the behaviour integrator assigned to the
+    // material described by the given parameter with the given identifier
+    def(cls, "getMaterial",
+        static_cast<OptionalReference<Material> (NonLinearEvolutionProblem::*)(
+            mgis::Context&, const Parameter&, size_type)>(
+            &NonLinearEvolutionProblem::getMaterial),
+        py::arg("material"), py::arg("id"),
+        "returns the material of the behaviour integrator assigned to the "
+        "material described by the given parameter, i.e. by its index or by "
+        "its name, with the given identifier.\n"
+        "\n"
+        "An exception is raised if no such behaviour integrator exists.");
 
   }  // end of declareNonLinearEvolutionProblem
 

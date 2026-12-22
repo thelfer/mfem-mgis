@@ -79,6 +79,8 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
             "getMaterialsIdentifiers",
             "getBoundariesIdentifiers",
             "getNumberOfBehaviourIntegrators",
+            "getBehaviourIntegrator",
+            "getMaterial",
         ):
             self.assertTrue(hasattr(cls, name), f"missing method: {name}")
 
@@ -204,6 +206,26 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             problem.addBehaviourIntegrator(
                 "bi", 1, "NoSuchLibrary", "NoSuchBehaviour")
+
+    def test_behaviour_integrator_and_material_getters(self):
+        problem = build_problem()
+        # the material is unknown: both getters raise
+        with self.assertRaises(RuntimeError):
+            problem.getBehaviourIntegrator(999, 0)
+        with self.assertRaises(RuntimeError):
+            problem.getMaterial(999, 0)
+        # the material exists but no behaviour integrator is assigned to it
+        with self.assertRaises(RuntimeError):
+            problem.getBehaviourIntegrator(1, 0)
+        with self.assertRaises(RuntimeError):
+            problem.getMaterial(1, 0)
+        # identifiers that refer to nothing raise as well
+        with self.assertRaises(RuntimeError):
+            problem.getBehaviourIntegrator(
+                mfem_mgis.BehaviourIntegratorIdentifier(999, 0))
+        with self.assertRaises(RuntimeError):
+            problem.getBehaviourIntegrator(
+                mfem_mgis.BehaviourIntegratorIdentifier(1, 42))
 
 
 if __name__ == "__main__":
