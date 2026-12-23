@@ -118,13 +118,15 @@ namespace mfem_mgis::python {
     // overload taking a loading evolution object is not exposed
     def(cls, "addLoadingEvolution",
         static_cast<bool (NonLinearEvolutionProblem::*)(
-            mgis::Context&, std::string_view, const Parameters&)>(
+            mgis::Context&, std::string_view, const Parameter&)>(
             &NonLinearEvolutionProblem::addLoadingEvolution),
         py::arg("name"), py::arg("params"),
         "registers a loading evolution, a time-dependent load, from its name "
         "and parameters.\n"
         "\n"
-        "The parameters are a dictionary with a unique entry mapping the type "
+        "The parameters are either a raw number, which is converted to a "
+        "constant loading evolution, or a dictionary with a unique entry "
+        "mapping the type "
         "of the loading evolution, as declared in the "
         "`LoadingEvolutionFactory` "
         "(`Data` or `Formula`), to its parameters, for instance "
@@ -134,7 +136,8 @@ namespace mfem_mgis::python {
         "arrays: {'Data': {'Times': [0.0, 1.0], 'Values': [0.0, 1.0]}}. For "
         "the `Formula` type, a plain string is accepted as a shorthand: "
         "{'Formula': '2*t'} is equivalent to "
-        "{'Formula': {'Formula': '2*t'}}. The "
+        "{'Formula': {'Formula': '2*t'}}. A constant "
+        "evolution can also be written {'Constant': 0.0}. The "
         "registered loading evolution can be referenced by name through the "
         "`LoadingEvolution` parameter of the boundary conditions.");
 

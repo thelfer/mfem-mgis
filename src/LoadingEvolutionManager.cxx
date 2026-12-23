@@ -18,7 +18,7 @@ namespace mfem_mgis {
 
   bool LoadingEvolutionManager::add(Context& ctx,
                                     std::string_view n,
-                                    const Parameters& params) noexcept {
+                                    const Parameter& params) noexcept {
     auto loading = makeLoadingEvolution(ctx, params);
     if (isInvalid(loading)) {
       return false;

@@ -9,7 +9,9 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/Parameters.hxx"
+#include "MFEMMGIS/Loading/ConstantLoadingEvolution.hxx"
 #include "MFEMMGIS/Loading/LoadingEvolutionFactory.hxx"
 #ifdef MGIS_HAVE_TFEL
 #include "MFEMMGIS/Loading/DataLoadingEvolution.hxx"
@@ -81,30 +83,59 @@ namespace mfem_mgis {
   }  // end of generate
 
   std::shared_ptr<AbstractLoadingEvolution> makeLoadingEvolution(
-      Context& ctx, const Parameters& spec) noexcept {
-    // the FormulaLoadingEvolution accepts a single string: the specification
-    // {"Formula": "t"} is a shorthand for {"Formula": {"Formula": "t"}}
-    if ((spec.size() == 1u) && spec.contains("Formula") &&
-        is<std::string>(spec.begin()->second)) {
-      auto params = Parameters{};
-      params.replaceOrInsert("Formula", spec.begin()->second);
-      auto loading =
-          LoadingEvolutionFactory::get().generate(ctx, "Formula", params);
+      Context& ctx, const Parameter& spec) noexcept {
+    // a raw number is converted to a ConstantLoadingEvolution
+    if (is<double>(spec)) {
+      const auto ovalue = get<double>(ctx, spec);
+      if (isInvalid(ovalue)) {
+        return {};
+      }
+      return std::make_shared<ConstantLoadingEvolution>(*ovalue);
+    }
+    if (is<Parameters>(spec)) {
+      const auto ops = get<Parameters>(ctx, spec);
+      if (isInvalid(ops)) {
+        return {};
+      }
+      const auto& params = *ops;
+      // the FormulaLoadingEvolution accepts a single string: the
+      // specification {"Formula": "t"} is a shorthand for
+      // {"Formula": {"Formula": "t"}}
+      if ((params.size() == 1u) && params.contains("Formula") &&
+          is<std::string>(params.begin()->second)) {
+        auto formula = Parameters{};
+        formula.replaceOrInsert("Formula", params.begin()->second);
+        auto loading =
+            LoadingEvolutionFactory::get().generate(ctx, "Formula", formula);
+        if (isInvalid(loading)) {
+          return {};
+        }
+        return std::shared_ptr<AbstractLoadingEvolution>(std::move(loading));
+      }
+      // the ConstantLoadingEvolution is also built from the specification
+      // {"Constant": value}, where "value" is a number
+      if ((params.size() == 1u) && params.contains("Constant") &&
+          is<double>(params.begin()->second)) {
+        const auto ovalue = get<double>(ctx, params.begin()->second);
+        if (isInvalid(ovalue)) {
+          return {};
+        }
+        return std::make_shared<ConstantLoadingEvolution>(*ovalue);
+      }
+      const auto oargs = extractFactoryArgument(ctx, params);
+      if (isInvalid(oargs)) {
+        return {};
+      }
+      auto loading = LoadingEvolutionFactory::get().generate(ctx, oargs->first,
+                                                             oargs->second);
       if (isInvalid(loading)) {
         return {};
       }
       return std::shared_ptr<AbstractLoadingEvolution>(std::move(loading));
     }
-    const auto oargs = extractFactoryArgument(ctx, spec);
-    if (isInvalid(oargs)) {
-      return {};
-    }
-    auto loading = LoadingEvolutionFactory::get().generate(ctx, oargs->first,
-                                                           oargs->second);
-    if (isInvalid(loading)) {
-      return {};
-    }
-    return std::shared_ptr<AbstractLoadingEvolution>(std::move(loading));
+    return ctx.registerErrorMessage(
+        "makeLoadingEvolution: the specification of a loading evolution "
+        "shall be a number or a dictionary");
   }  // end of makeLoadingEvolution
 
   LoadingEvolutionFactory::~LoadingEvolutionFactory() = default;

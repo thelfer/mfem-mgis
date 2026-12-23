@@ -360,7 +360,7 @@ namespace mfem_mgis {
   }  // end of setMacroscopicGradientsEvolution
 
   bool PeriodicNonLinearEvolutionProblem::setMacroscopicGradientsEvolution(
-      Context& ctx, const std::vector<Parameters>& evolutions) noexcept {
+      Context& ctx, const std::vector<Parameter>& evolutions) noexcept {
     if (evolutions.empty()) {
       return ctx.registerErrorMessage(
           "PeriodicNonLinearEvolutionProblem::"

@@ -250,6 +250,21 @@ class PeriodicNonLinearEvolutionProblemTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             problem.setMacroscopicGradientsEvolution([{"Formula": "t +"}])
 
+    def test_constant_evolutions(self):
+        # a raw number is converted to a ConstantLoadingEvolution
+        problem = build_problem(TESTS_DIRECTORY / "cube.mesh")
+        problem.setMacroscopicGradientsEvolution([0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+        self.assertTrue(np.allclose(
+            problem.getMacroscopicGradients(0.0, 1.0),
+            [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]))
+        # {"Constant": value} is equivalent to a raw number
+        problem.setMacroscopicGradientsEvolution([{"Constant": 5.0}])
+        self.assertTrue(np.allclose(
+            problem.getMacroscopicGradients(0.0, 1.0), [5.0]))
+        # a string is not a valid specification
+        with self.assertRaises(RuntimeError):
+            problem.setMacroscopicGradientsEvolution(["t"])
+
     def test_update_and_revert_are_exposed(self):
         problem = build_problem(TESTS_DIRECTORY / "cube.mesh")
         # the methods are exposed on the periodic problem and on the base

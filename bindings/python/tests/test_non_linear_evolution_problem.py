@@ -217,6 +217,17 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         # {"Formula": {"Formula": "2*t"}}
         problem.addLoadingEvolution("pull2", {"Formula": "2*t"})
 
+    def test_add_loading_evolution_constant(self):
+        # a raw number is converted to a ConstantLoadingEvolution
+        problem = build_problem()
+        problem.addLoadingEvolution("pull", 5.0)
+        problem.addLoadingEvolution("pull2", {"Constant": 5.0})
+        # registering it a second time fails, which confirms that the first
+        # registrations succeeded
+        with self.assertRaises(RuntimeError) as cm:
+            problem.addLoadingEvolution("pull", 5.0)
+        self.assertIn("has already been registered", str(cm.exception))
+
     def test_add_loading_evolution_with_unknown_type(self):
         # an unknown loading evolution type must be reported cleanly instead of
         # aborting the process

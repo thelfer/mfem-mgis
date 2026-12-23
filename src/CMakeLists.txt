@@ -40,6 +40,7 @@ list(APPEND MFEMMGIS_SOURCES
   AbstractBoundaryCondition.cxx
   BoundaryConditionFactory.cxx
   AbstractLoadingEvolution.cxx
+  ConstantLoadingEvolution.cxx
   FunctionLoadingEvolution.cxx
   LoadingEvolutionFactory.cxx
   LoadingEvolutionHandle.cxx

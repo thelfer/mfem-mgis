@@ -655,14 +655,16 @@ namespace mfem_mgis {
      * \brief register a loading evolution
      * \param[in, out] ctx: execution context
      * \param[in] n: name of the loading evolution
-     * \param[in] p: dictionary with a unique entry, associating the type of
-     * the loading evolution, as declared in the `LoadingEvolutionFactory`, to
-     * its parameters, e.g. `{{"Formula", Parameters{{"Formula", "2 * t"}}}}`
+     * \param[in] p: specification of the loading evolution: a raw number,
+     * which is converted to a `ConstantLoadingEvolution`, or a dictionary
+     * with a unique entry, associating the type of the loading evolution, as
+     * declared in the `LoadingEvolutionFactory`, to its parameters, e.g.
+     * `{{"Formula", Parameters{{"Formula", "2 * t"}}}}`
      * \return true on success
      * \see LoadingEvolutionManager::add
      */
     [[nodiscard]] virtual bool addLoadingEvolution(
-        Context &ctx, std::string_view n, const Parameters &p) noexcept = 0;
+        Context &ctx, std::string_view n, const Parameter &p) noexcept = 0;
     /*!
      * \brief register a loading evolution
      * \param[in, out] ctx: execution context

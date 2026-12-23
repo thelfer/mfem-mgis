@@ -25,6 +25,7 @@
 namespace mfem_mgis {
 
   // forward declarations
+  struct Parameter;
   struct Parameters;
   struct DirichletBoundaryCondition;
   struct AbstractConstraint;
@@ -288,9 +289,7 @@ namespace mfem_mgis {
     [[nodiscard]] const std::vector<std::unique_ptr<AbstractConstraint>>&
     getConstraints() const noexcept;
     [[nodiscard]] bool addLoadingEvolution(
-        Context& ctx,
-        std::string_view n,
-        const Parameters& p) noexcept override;
+        Context& ctx, std::string_view n, const Parameter& p) noexcept override;
     [[nodiscard]] bool addLoadingEvolution(
         Context& ctx,
         std::string_view n,

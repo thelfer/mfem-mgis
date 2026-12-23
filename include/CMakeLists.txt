@@ -58,6 +58,7 @@ mfem_mgis_header(MFEMMGIS/BoundaryConditions UniformDirichletBoundaryCondition.h
 mfem_mgis_header(MFEMMGIS/BoundaryConditions UniformHeatSourceBoundaryCondition.hxx)
 mfem_mgis_header(MFEMMGIS/BoundaryConditions UniformImposedPressureBoundaryCondition.hxx)
 mfem_mgis_header(MFEMMGIS/Loading AbstractLoadingEvolution.hxx)
+mfem_mgis_header(MFEMMGIS/Loading ConstantLoadingEvolution.hxx)
 mfem_mgis_header(MFEMMGIS/Loading FunctionLoadingEvolution.hxx)
 mfem_mgis_header(MFEMMGIS/Loading LoadingEvolutionFactory.hxx)
 mfem_mgis_header(MFEMMGIS/Loading LoadingEvolutionFactory.ixx)

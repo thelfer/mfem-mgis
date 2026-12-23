@@ -47,12 +47,13 @@ namespace mfem_mgis {
      * \param[in] params: parameters
      * \param[in] n: name of the parameter holding the loading evolution
      * \warning an exception is thrown if the parameter is missing, if it is
-     * neither a string nor a `std::function<real(const real)>`, or if the
-     * function is empty
+     * neither a string, a number nor a `std::function<real(const real)>`, or
+     * if the function is empty
      * \note if the parameter is a string, the handle is bound to the loading
      * evolution registered in the loading evolution manager of `p` under this
      * name and the loading evolution is retrieved lazily. If the parameter is
-     * a function, a `FunctionLoadingEvolution` is built. In both cases the
+     * a number, a `ConstantLoadingEvolution` is built. If the parameter is a
+     * function, a `FunctionLoadingEvolution` is built. In all cases the
      * handle is bound to the loading evolution manager of `p`, see
      * `getLoadingEvolutionManager`.
      */

@@ -169,18 +169,20 @@ namespace mfem_mgis {
     /*!
      * \brief set the evolution of the macroscopic gradients
      * \param[in, out] ctx: execution context
-     * \param[in] evolutions: parameters describing the evolution of each
+     * \param[in] evolutions: specifications describing the evolution of each
      * component of the macroscopic gradients. Each entry is parsed as a
-     * loading evolution: it must be a dictionary with a unique entry,
+     * loading evolution: it is either a raw number, which is converted to a
+     * `ConstantLoadingEvolution`, or a dictionary with a unique entry,
      * associating the type of the loading evolution, as declared in the
      * `LoadingEvolutionFactory`, to its parameters
      * \return true on success
      * \note this method replaces the evolution set with the previous one, if
      * any, including an evolution set with the overload taking a function
      * \see LoadingEvolutionFactory
+     * \see makeLoadingEvolution
      */
     [[nodiscard]] bool setMacroscopicGradientsEvolution(
-        Context& ctx, const std::vector<Parameters>& evolutions) noexcept;
+        Context& ctx, const std::vector<Parameter>& evolutions) noexcept;
     /*!
      * \brief return the value of the macroscopic gradients
      * \param[in, out] ctx: execution context

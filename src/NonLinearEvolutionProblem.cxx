@@ -319,7 +319,7 @@ namespace mfem_mgis {
   }  // end of NonLinearEvolutionProblem::getConstraintMultipliers
 
   bool NonLinearEvolutionProblem::addLoadingEvolution(
-      Context& ctx, std::string_view n, const Parameters& p) noexcept {
+      Context& ctx, std::string_view n, const Parameter& p) noexcept {
     return this->pimpl->addLoadingEvolution(ctx, n, p);
   }  // end of NonLinearEvolutionProblem::addLoadingEvolution
 

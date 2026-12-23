@@ -18,7 +18,9 @@
 #include "TFEL/Tests/TestCase.hxx"
 #include "TFEL/Tests/TestProxy.hxx"
 #include "TFEL/Tests/TestManager.hxx"
+#include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/Parameters.hxx"
+#include "MFEMMGIS/Loading/ConstantLoadingEvolution.hxx"
 #include "MFEMMGIS/Loading/LoadingEvolutionFactory.hxx"
 #include "MFEMMGIS/Loading/LoadingEvolutionManager.hxx"
 #include "MFEMMGIS/Loading/FunctionLoadingEvolution.hxx"
@@ -31,6 +33,7 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
   tfel::tests::TestResult execute() override {
     this->testFactory();
     this->testManager();
+    this->testConstant();
     this->testFunction();
     this->testLinearInterpolation();
     this->testLinearExtrapolation();
@@ -140,6 +143,40 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
         ctx5.getRawErrorMessage().find("invalid loading evolution 'null'") !=
         std::string::npos);
   }  // end of testManager
+
+  void testConstant() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    // a raw number is converted to a ConstantLoadingEvolution
+    auto loading = makeLoadingEvolution(ctx, Parameter(5.0));
+    TFEL_TESTS_ASSERT(isValid(loading));
+    TFEL_TESTS_CHECK(dynamic_cast<ConstantLoadingEvolution*>(loading.get()) !=
+                     nullptr);
+    this->checkValue(*loading, -10.0, 5.0);
+    this->checkValue(*loading, 10.0, 5.0);
+    // integers are accepted as well
+    auto loading2 = makeLoadingEvolution(ctx, Parameter(2));
+    TFEL_TESTS_ASSERT(isValid(loading2));
+    this->checkValue(*loading2, 3.0, 2.0);
+    // {"Constant": value} is equivalent to a raw number
+    auto loading3 = makeLoadingEvolution(ctx, Parameters{{"Constant", 5.0}});
+    TFEL_TESTS_ASSERT(isValid(loading3));
+    TFEL_TESTS_CHECK(dynamic_cast<ConstantLoadingEvolution*>(loading3.get()) !=
+                     nullptr);
+    this->checkValue(*loading3, 0.0, 5.0);
+    // a boolean is not a number
+    auto ctx2 = Context{};
+    TFEL_TESTS_CHECK(isInvalid(makeLoadingEvolution(ctx2, Parameter(true))));
+    // a string is not a specification: names are resolved by the manager
+    auto ctx3 = Context{};
+    TFEL_TESTS_CHECK(isInvalid(makeLoadingEvolution(ctx3, Parameter("ramp"))));
+    // the manager registers a loading evolution built from a raw number
+    auto manager = LoadingEvolutionManager{};
+    TFEL_TESTS_CHECK(manager.add(ctx, "constant", 5.0));
+    const auto oloading = manager.get(ctx, "constant");
+    TFEL_TESTS_ASSERT(isValid(oloading));
+    this->checkValue(*oloading, 7.0, 5.0);
+  }  // end of testConstant
 
   void testFunction() {
     using namespace mfem_mgis;

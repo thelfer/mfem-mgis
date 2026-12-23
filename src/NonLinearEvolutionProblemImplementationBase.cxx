@@ -535,7 +535,7 @@ namespace mfem_mgis {
   }  // end of getConstraints
 
   bool NonLinearEvolutionProblemImplementationBase::addLoadingEvolution(
-      Context& ctx, std::string_view n, const Parameters& p) noexcept {
+      Context& ctx, std::string_view n, const Parameter& p) noexcept {
     return LoadingEvolutionManager::add(ctx, n, p);
   }  // end of addLoadingEvolution
 

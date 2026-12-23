@@ -172,7 +172,7 @@ namespace mfem_mgis::python {
     // taking a function is not exposed
     def(cls, "setMacroscopicGradientsEvolution",
         static_cast<bool (PeriodicNonLinearEvolutionProblem::*)(
-            mgis::Context&, const std::vector<Parameters>&)>(
+            mgis::Context&, const std::vector<Parameter>&)>(
             &PeriodicNonLinearEvolutionProblem::
                 setMacroscopicGradientsEvolution),
         py::arg("evolutions"),
@@ -180,12 +180,15 @@ namespace mfem_mgis::python {
         "\n"
         "The evolution is described by a list with one entry per component "
         "of the macroscopic gradients: each entry is parsed as a loading "
-        "evolution and must be a dictionary with a unique entry, associating "
+        "evolution. It is either a raw number, which is converted to a "
+        "constant loading evolution, or a dictionary with a unique entry, "
+        "associating "
         "the type of the loading evolution, as declared in the "
         "`LoadingEvolutionFactory` (`Data` or `Formula`), to its parameters, "
-        "for instance [{'Formula': 't'}, {'Formula': '0'}]. For the `Formula` "
+        "for instance [{'Formula': 't'}, 0.0, 0.0]. For the `Formula` "
         "type, a plain string is accepted as a shorthand: {'Formula': 't'} "
-        "is equivalent to {'Formula': {'Formula': 't'}}. The evolutions are "
+        "is equivalent to {'Formula': {'Formula': 't'}}. A constant "
+        "evolution can also be written {'Constant': 0.0}. The evolutions are "
         "evaluated by the solver with the time at the beginning of the time "
         "step plus the time increment.");
 
