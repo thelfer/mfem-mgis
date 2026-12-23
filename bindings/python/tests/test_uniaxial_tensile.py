@@ -164,12 +164,14 @@ class UniaxialTensileTest(unittest.TestCase):
         self.assertTrue((abs(values[:, 0] - expected) < 1e-6 * expected).all())
         self.assertTrue((abs(values[:, 1:]) < 1e-6 * expected).all())
         von_mises = mfem_mgis.computeVonMisesEquivalentStress(material, ets)
-        self.assertEqual(von_mises.getValues().shape[1], 1)
+        # the values of a function with a single component are stored in a
+        # one-dimensional array
+        self.assertEqual(von_mises.getValues().ndim, 1)
         self.assertTrue((von_mises.getValues() >= 0.0).all())
         eigen_stresses = mfem_mgis.computeEigenStresses(material, ets)
         self.assertEqual(eigen_stresses.getValues().shape[1], 3)
         first_eigen_stress = mfem_mgis.computeFirstEigenStress(material, ets)
-        self.assertEqual(first_eigen_stress.getValues().shape[1], 1)
+        self.assertEqual(first_eigen_stress.getValues().ndim, 1)
 
         # the post-processings wrote their time series: the mean
         # thermodynamic force is the first Piola-Kirchhoff stress, whose axial

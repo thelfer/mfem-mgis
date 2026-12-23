@@ -48,6 +48,18 @@ namespace mfem_mgis::python {
           const auto offset = self.getDataOffset();
           const auto npts = getSpaceSize(self.getPartialQuadratureSpace());
           const auto values = self.getValues();
+          // a function with a single component is returned as a
+          // one-dimensional array
+          if (nc == 1) {
+            return py::array_t<real>(
+                std::vector<py::ssize_t>{npts},
+                std::vector<py::ssize_t>{
+                    static_cast<py::ssize_t>(stride) *
+                    static_cast<py::ssize_t>(sizeof(real))},
+                values.data() + offset,
+                // without a base object, the values would be copied
+                py::cast(&self));
+          }
           return py::array_t<real>(
               std::vector<py::ssize_t>{npts, nc},
               std::vector<py::ssize_t>{
@@ -58,10 +70,10 @@ namespace mfem_mgis::python {
               // without a base object, the values would be copied
               py::cast(&self));
         },
-        "returns the values of the function as a two-dimensional numpy array "
-        "whose rows are the integration points and whose columns are the "
-        "components of the function. The returned array shares its memory "
-        "with the function.");
+        "returns the values of the function as a numpy array whose rows are "
+        "the integration points and whose columns are the components of the "
+        "function. The array is one-dimensional for a function with a single "
+        "component. The returned array shares its memory with the function.");
     // the name of the function is held by the function itself: it is set by
     // the getters of Material.hxx and can be set or read through these methods
     def(pqf, "setName",
