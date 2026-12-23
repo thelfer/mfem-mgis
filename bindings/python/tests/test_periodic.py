@@ -233,6 +233,23 @@ class PeriodicNonLinearEvolutionProblemTest(unittest.TestCase):
             problem.setMacroscopicGradientsEvolution(
                 [{"Formula": {"Formula": "t +"}}])
 
+    def test_formula_shorthand(self):
+        # the FormulaLoadingEvolution accepts a single string: the
+        # specification {"Formula": "t"} is a shorthand for
+        # {"Formula": {"Formula": "t"}}
+        problem = build_problem(TESTS_DIRECTORY / "cube.mesh")
+        problem.setMacroscopicGradientsEvolution([{"Formula": "t"}])
+        gradients = problem.getMacroscopicGradients(0.0, 1.0)
+        self.assertTrue(np.allclose(gradients, [1.0]))
+        # the two forms are equivalent
+        problem.setMacroscopicGradientsEvolution(
+            [{"Formula": {"Formula": "t"}}])
+        self.assertTrue(np.allclose(
+            problem.getMacroscopicGradients(0.0, 1.0), gradients))
+        # an invalid formula written in the shorthand form is reported
+        with self.assertRaises(RuntimeError):
+            problem.setMacroscopicGradientsEvolution([{"Formula": "t +"}])
+
     def test_update_and_revert_are_exposed(self):
         problem = build_problem(TESTS_DIRECTORY / "cube.mesh")
         # the methods are exposed on the periodic problem and on the base

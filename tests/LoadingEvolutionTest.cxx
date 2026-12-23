@@ -39,6 +39,7 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
     this->testCubicSplineExtrapolation();
     this->testDataErrors();
     this->testFormula();
+    this->testFormulaShorthand();
     this->testFormulaErrors();
     return this->result;
   }
@@ -408,6 +409,49 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
     TFEL_TESTS_ASSERT(isValid(loading7));
     this->checkValue(*loading7, 2.5, 2.5);
   }  // end of testFormula
+
+  void testFormulaShorthand() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    // the FormulaLoadingEvolution accepts a single string: the specification
+    // {"Formula": "t"} is a shorthand for {"Formula": {"Formula": "t"}}
+    auto loading = makeLoadingEvolution(ctx, Parameters{{"Formula", "t"}});
+    TFEL_TESTS_ASSERT(isValid(loading));
+    this->checkValue(*loading, 3.0, 3.0);
+    // the two forms are equivalent
+    auto ctx2 = Context{};
+    auto loading2 = makeLoadingEvolution(
+        ctx2, Parameters{{"Formula", Parameters{{"Formula", "t"}}}});
+    TFEL_TESTS_ASSERT(isValid(loading2));
+    this->checkValue(*loading2, 3.0, 3.0);
+    // the shorthand is accepted by the manager
+    auto manager = LoadingEvolutionManager{};
+    TFEL_TESTS_CHECK(manager.add(ctx, "ramp", Parameters{{"Formula", "2*t"}}));
+    const auto oloading = manager.get(ctx, "ramp");
+    TFEL_TESTS_ASSERT(isValid(oloading));
+    this->checkValue(*oloading, 2.0, 4.0);
+    // an invalid formula written in the shorthand form is reported
+    auto ctx3 = Context{};
+    TFEL_TESTS_CHECK(
+        isInvalid(makeLoadingEvolution(ctx3, Parameters{{"Formula", "t +"}})));
+    TFEL_TESTS_CHECK(
+        ctx3.getRawErrorMessage().find("analysis of formula 't +' failed") !=
+        std::string::npos);
+    // the shorthand is specific to the Formula type
+    auto ctx4 = Context{};
+    TFEL_TESTS_CHECK(
+        isInvalid(makeLoadingEvolution(ctx4, Parameters{{"Data", "t"}})));
+    TFEL_TESTS_CHECK(ctx4.getRawErrorMessage().find(
+                         "expected a dictionary to define the parameter of "
+                         "the 'Data' object") != std::string::npos);
+    // a value which is not a string is parsed as usual
+    auto ctx5 = Context{};
+    TFEL_TESTS_CHECK(
+        isInvalid(makeLoadingEvolution(ctx5, Parameters{{"Formula", 1}})));
+    TFEL_TESTS_CHECK(ctx5.getRawErrorMessage().find(
+                         "expected a dictionary to define the parameter of "
+                         "the 'Formula' object") != std::string::npos);
+  }  // end of testFormulaShorthand
 
   void testFormulaErrors() {
     using namespace mfem_mgis;

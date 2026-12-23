@@ -105,6 +105,21 @@ namespace mfem_mgis {
         generators;
   };  // end of struct LoadingEvolutionFactory
 
+  /*!
+   * \brief builds a loading evolution from its specification
+   * \param[in, out] ctx: execution context
+   * \param[in] spec: a dictionary with a unique entry, associating the type
+   * of the loading evolution, as declared in the `LoadingEvolutionFactory`,
+   * to its parameters
+   * \return the loading evolution, null on failure
+   * \note the `FormulaLoadingEvolution` accepts a single string: the
+   * specification {"Formula": "t"} is a shorthand for {"Formula":
+   * {"Formula": "t"}}
+   * \see LoadingEvolutionFactory
+   */
+  MFEM_MGIS_EXPORT std::shared_ptr<AbstractLoadingEvolution>
+  makeLoadingEvolution(Context& ctx, const Parameters& spec) noexcept;
+
 }  // end of namespace mfem_mgis
 
 #include "MFEMMGIS/Loading/LoadingEvolutionFactory.ixx"

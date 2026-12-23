@@ -108,8 +108,8 @@ namespace mfem_mgis::python {
         "\n"
         "The name is looked up in the `BoundaryConditionFactory` and in the "
         "`ConstraintFactory`. The declared boundary conditions are "
-        "`UniformDirichlet`, `UniformImposedPressure` and `UniformHeatSource`."
-        );
+        "`UniformDirichlet`, `UniformImposedPressure` and "
+        "`UniformHeatSource`.");
 
     // registers a loading evolution, i.e. a time-dependent load, from its name
     // and parameters: the parameters are a dictionary with a unique entry
@@ -125,12 +125,16 @@ namespace mfem_mgis::python {
         "and parameters.\n"
         "\n"
         "The parameters are a dictionary with a unique entry mapping the type "
-        "of the loading evolution, as declared in the `LoadingEvolutionFactory` "
+        "of the loading evolution, as declared in the "
+        "`LoadingEvolutionFactory` "
         "(`Data` or `Formula`), to its parameters, for instance "
         "{'Data': {'Values': {'0.0': 0.0, '1.0': 1.0}}} or "
         "{'Formula': {'Formula': '2*t'}}. The `Data` type also accepts the "
         "'Times' and 'Values' lists, which are easier to build from numpy "
-        "arrays: {'Data': {'Times': [0.0, 1.0], 'Values': [0.0, 1.0]}}. The "
+        "arrays: {'Data': {'Times': [0.0, 1.0], 'Values': [0.0, 1.0]}}. For "
+        "the `Formula` type, a plain string is accepted as a shorthand: "
+        "{'Formula': '2*t'} is equivalent to "
+        "{'Formula': {'Formula': '2*t'}}. The "
         "registered loading evolution can be referenced by name through the "
         "`LoadingEvolution` parameter of the boundary conditions.");
 

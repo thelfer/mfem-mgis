@@ -370,20 +370,12 @@ namespace mfem_mgis {
     auto parsed = std::vector<std::shared_ptr<AbstractLoadingEvolution>>{};
     parsed.reserve(evolutions.size());
     for (const auto& p : evolutions) {
-      // each entry is parsed as a loading evolution: it must be a dictionary
-      // with a unique entry, associating the type of the loading evolution to
-      // its parameters
-      const auto oargs = extractFactoryArgument(ctx, p);
-      if (isInvalid(oargs)) {
-        return false;
-      }
-      auto loading = LoadingEvolutionFactory::get().generate(ctx, oargs->first,
-                                                             oargs->second);
+      // each entry is parsed as a loading evolution
+      auto loading = makeLoadingEvolution(ctx, p);
       if (isInvalid(loading)) {
         return false;
       }
-      parsed.push_back(
-          std::shared_ptr<AbstractLoadingEvolution>(std::move(loading)));
+      parsed.push_back(std::move(loading));
     }
     this->macroscopic_gradients_evolutions = std::move(parsed);
     this->macroscopic_gradients_evolution = {};

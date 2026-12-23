@@ -212,6 +212,10 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         # unique entry maps the type to its parameters
         problem = build_problem()
         problem.addLoadingEvolution("pull", {"Formula": {"Formula": "2*t"}})
+        # the FormulaLoadingEvolution accepts a single string: the
+        # specification {"Formula": "2*t"} is a shorthand for
+        # {"Formula": {"Formula": "2*t"}}
+        problem.addLoadingEvolution("pull2", {"Formula": "2*t"})
 
     def test_add_loading_evolution_with_unknown_type(self):
         # an unknown loading evolution type must be reported cleanly instead of

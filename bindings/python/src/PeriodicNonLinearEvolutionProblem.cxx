@@ -183,10 +183,11 @@ namespace mfem_mgis::python {
         "evolution and must be a dictionary with a unique entry, associating "
         "the type of the loading evolution, as declared in the "
         "`LoadingEvolutionFactory` (`Data` or `Formula`), to its parameters, "
-        "for instance [{'Formula': {'Formula': 't'}}, "
-        "{'Formula': {'Formula': '0'}}]. The evolutions are evaluated by "
-        "the solver with the time at the beginning of the time step plus "
-        "the time increment.");
+        "for instance [{'Formula': 't'}, {'Formula': '0'}]. For the `Formula` "
+        "type, a plain string is accepted as a shorthand: {'Formula': 't'} "
+        "is equivalent to {'Formula': {'Formula': 't'}}. The evolutions are "
+        "evaluated by the solver with the time at the beginning of the time "
+        "step plus the time increment.");
 
     // returns the value of the macroscopic gradients at the end of the time
     // step: the result is monadic, so an exception is raised if the evolution
