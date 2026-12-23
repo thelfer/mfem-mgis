@@ -304,6 +304,26 @@ namespace mfem_mgis {
       w += Ag;
     }
     const auto R = enforcement.multiplier_matrix.Height();
+    if constexpr (!parallel) {
+      if ((R != 0) && (enforcement.multiplier_row_stiffnesses.Size() == 0)) {
+        // same characteristic stiffness as
+        // `ConstrainedNewtonSolver::computeMultiplierRowStiffnesses`: the
+        // reference norm must weigh the multiplier constraints with the
+        // stiffness of their own degrees of freedom
+        auto diagonal = mfem::Vector{};
+        A.GetDiag(diagonal);
+        enforcement.multiplier_row_stiffnesses.SetSize(R);
+        for (int row = 0; row != R; ++row) {
+          auto k = real{};
+          for (int j = 0; j != enforcement.multiplier_matrix.RowSize(row);
+               ++j) {
+            k = std::max(k, std::abs(diagonal[enforcement.multiplier_matrix
+                                                  .GetRowColumns(row)[j]]));
+          }
+          enforcement.multiplier_row_stiffnesses[row] = k > 0 ? k : real{1};
+        }
+      }
+    }
 #ifdef MFEM_USE_MPI
     if constexpr (parallel) {
       enforcement.prepareProjector(A);
@@ -320,17 +340,22 @@ namespace mfem_mgis {
     // the reference norm is the one of the residual of the constrained Newton
     // solver at u_0 + g, i.e. the projection of B + A g, which excludes the
     // reactions of the constraints enforced by elimination, completed by the
-    // contribution M^T (lambda - d~) of the constraints enforced by Lagrange
-    // multipliers, where lambda are the multipliers before the prediction
+    // contribution M^T (lambda - W d~) of the constraints enforced by
+    // Lagrange multipliers, where lambda are the multipliers before the
+    // prediction and W the weights of the multiplier rows used by the non
+    // linear solver, see `ConstrainedNewtonSolver::computeResidual`
     const auto norm = [&w, &fespace, &essential_dofs, &enforcement, R] {
       auto r = w;
       if (R != 0) {
         auto v = enforcement.multipliers;
-        v -= enforcement.lifted_multiplier_rhs;
+        for (int row = 0; row != R; ++row) {
+          v[row] -= enforcement.getMultiplierRowWeight(row) *
+                    enforcement.lifted_multiplier_rhs[row];
+        }
         enforcement.multiplier_matrix.AddMultTranspose(v, r);
       }
-      auto r_p = mfem::Vector(parallel ? r.Size()
-                                       : enforcement.primaryDofs().Size());
+      auto r_p =
+          mfem::Vector(parallel ? r.Size() : enforcement.primaryDofs().Size());
       enforcement.projectTranspose(r, r_p);
       if constexpr (parallel) {
         for (const auto i : essential_dofs) {

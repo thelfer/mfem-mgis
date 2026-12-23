@@ -84,20 +84,6 @@ namespace mfem_mgis {
         const mfem::Vector& row_multipliers,
         const real tolerance) noexcept override;
     /*!
-     * \brief release the active rows of a unilateral constraint which are in
-     * traction
-     * \param[in, out] ctx: execution context
-     * \param[in] row_multipliers: Lagrange multipliers of the exposed rows
-     * \param[in] tolerance: tolerance on the traction forces
-     * \return false, the exposed constraint data being left unchanged
-     */
-    [[nodiscard]] bool releaseTensileRows(
-        Context& ctx,
-        const mfem::Vector& row_multipliers,
-        const real tolerance) noexcept override {
-      return false;
-    }
-    /*!
      * \brief get the strategy used to enforce the constraint
      * \return the strategy
      */
