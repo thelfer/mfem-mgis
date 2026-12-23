@@ -48,11 +48,15 @@ namespace mfem_mgis {
    * \param[in] B: constraint matrix
    * \param[in] rows: rows of the block
    * \param[in] columns: degrees of freedom involved in the block
+   * \param[in] tolerance: relative threshold below which a pivot of the
+   * elimination is considered to vanish, see the `Tolerance` method parameter
+   * of the `Elimination` strategy
    */
   static mfem::Array<int> selectSecondaryDegreesOfFreedom(
       const mfem::SparseMatrix& B,
       const mfem::Array<int>& rows,
-      const mfem::Array<int>& columns) {
+      const mfem::Array<int>& columns,
+      const real tolerance) {
     const auto n = rows.Size();
     const auto m = columns.Size();
     if (n > m) {
@@ -77,7 +81,7 @@ namespace mfem_mgis {
     }
     for (int r = 0; r != n; ++r) {
       const auto c = get_largest_entry(r);
-      if (!(std::abs(A(r, c)) > 1e-10 * scales[r])) {
+      if (!(std::abs(A(r, c)) > tolerance * scales[r])) {
         return {};
       }
       secondary.Append(columns[c]);
@@ -119,17 +123,33 @@ namespace mfem_mgis {
       }
     }
     // the common method parameters apply to the whole resolution and are read
-    // from the first constraint
-    for (std::size_t k = 1; k < constraints.size(); ++k) {
-      for (const auto* const n : {"MaximumActiveSetIterations", "LinearSolver",
-                                  "MultiplierResidualTolerance"}) {
-        if (contains(constraints[k]->getStrategyMethodParameters(), n)) {
+    // from the first constraint. The MultiplierResidualTolerance method
+    // parameter is read from the first constraint enforced by Lagrange
+    // multipliers
+    auto first_multiplier_constraint = true;
+    for (std::size_t k = 0; k < constraints.size(); ++k) {
+      const auto& mp = constraints[k]->getStrategyMethodParameters();
+      for (const auto* const n :
+           {"MaximumActiveSetIterations", "LinearSolver"}) {
+        if ((k != 0) && contains(mp, n)) {
           return error("ConstraintEnforcement::build: the method parameter '" +
                        std::string{n} +
                        "' applies to the whole resolution and must be given by "
                        "the first multi-point constraint of the problem");
         }
       }
+      if (constraints[k]->getStrategy() != Strategy::LagrangeMultipliers) {
+        continue;
+      }
+      if ((!first_multiplier_constraint) &&
+          contains(mp, "MultiplierResidualTolerance")) {
+        return error(
+            "ConstraintEnforcement::build: the method parameter "
+            "'MultiplierResidualTolerance' applies to all the constraints "
+            "enforced by Lagrange multipliers and must be given by the first "
+            "of them");
+      }
+      first_multiplier_constraint = false;
     }
     // linear solver selected by the LinearSolver method parameter
     this->method_linear_solver.reset();
@@ -417,7 +437,8 @@ namespace mfem_mgis {
             block_dofs.Append(col);
           }
         }
-        auto secondary = selectSecondaryDegreesOfFreedom(B, rows, block_dofs);
+        auto secondary = selectSecondaryDegreesOfFreedom(
+            B, rows, block_dofs, getMethodTolerance(ctx, *c));
         if (secondary.Size() != rows.Size()) {
           return error(
               "ConstraintEnforcement::build: the "

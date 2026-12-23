@@ -307,12 +307,16 @@ namespace mfem_mgis {
       // relative precision on the displacements below which a violation is
       // considered as a round-off error
       constexpr auto eps = real{1e-10};
-      // the MultiplierResidualTolerance method parameter of the constraints,
-      // when present, overrides the absolute tolerance of the solver
+      // the MultiplierResidualTolerance method parameter of the first
+      // constraint enforced by Lagrange multipliers, when present, overrides
+      // the absolute tolerance of the solver
       const auto& cs = this->problem_ptr->getConstraints();
-      const auto mrt =
-          cs.empty() ? -1.0
-                     : getMethodMultiplierResidualTolerance(ctx, *cs.front());
+      const auto first = std::find_if(cs.begin(), cs.end(), [](const auto& c) {
+        return c->getStrategy() == Strategy::LagrangeMultipliers;
+      });
+      const auto mrt = first == cs.end()
+                           ? -1.0
+                           : getMethodMultiplierResidualTolerance(ctx, **first);
       const auto tolerance =
           mrt >= 0.0
               ? mrt

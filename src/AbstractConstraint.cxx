@@ -197,10 +197,10 @@ namespace mfem_mgis {
   real getMethodTolerance(Context& ctx, const AbstractConstraint& c) noexcept {
     const auto& mp = c.getStrategyMethodParameters();
     if (!contains(mp, "Tolerance")) {
-      return 1e-12;
+      return 1e-10;
     }
     auto o = get<real>(ctx, mp, "Tolerance");
-    return isInvalid(o) ? 1e-12 : *o;
+    return isInvalid(o) ? 1e-10 : *o;
   }  // end of getMethodTolerance
 
   bool getMethodCoarseCoupling(Context& ctx,

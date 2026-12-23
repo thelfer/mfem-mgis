@@ -92,9 +92,10 @@ meaningful error message, see issue #543.
 Each method exposes the parameters which parametrize its resolution:
 
 - ``Elimination`` with ``LiftingMap`` or ``SchurComplement``: ``Method``,
-  ``Tolerance`` (real greater than zero, 1e-12 by default, the threshold
-  below which a component of the constraint matrix is considered to be
-  zero when the slaved degrees of freedom are selected), ``CoarseCoupling``
+  ``Tolerance`` (real greater than zero, 1e-10 by default, the relative
+  threshold below which a pivot is considered to vanish when the slaved
+  degrees of freedom are selected, the rows of a block being then
+  dependent), ``CoarseCoupling``
   (boolean, true by default, enforcement of the coarse couplings in
   parallel computations) and the common parameters;
 - ``LagrangeMultipliers`` with ``KarushKuhnTucker`` (the single method of
@@ -112,11 +113,12 @@ Each method exposes the parameters which parametrize its resolution:
   the linear solver of the problem for the constrained resolution and for
   the prediction).
 
-The common parameters and ``MultiplierResidualTolerance`` apply to the
-whole resolution: they must be given by the first constraint of the
-problem, an error is reported otherwise. The options of an iterative
-linear solver (tolerance, maximum number of iterations) should always be
-given.
+The common parameters apply to the whole resolution: they must be given
+by the first constraint of the problem, an error is reported otherwise.
+``MultiplierResidualTolerance`` applies to all the constraints enforced by
+Lagrange multipliers: it must be given by the first of them. The options
+of an iterative linear solver (tolerance, maximum number of iterations)
+should always be given.
 Unknown strategy names, unknown methods and unknown method parameters are
 rejected. The strategies and the methods are described in the theory
 manual, see :ref:`mfem_mgis_theory_constraint_enforcement`.

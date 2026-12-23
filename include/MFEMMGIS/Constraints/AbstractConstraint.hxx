@@ -327,11 +327,12 @@ namespace mfem_mgis {
       const Parameters& params,
       StrategySpecifications& spec) noexcept;
   /*!
-   * \brief get the tolerance used by the elimination strategy to decide
-   * whether a component of a constraint matrix is nonzero
+   * \brief get the relative tolerance used by the elimination strategy to
+   * decide whether a pivot vanishes when the slaved degrees of freedom are
+   * selected, i.e. whether the rows of a block are dependent
    * \param[in] ctx: execution context
    * \param[in] c: constraint
-   * \return the tolerance, 1e-12 when the Tolerance method parameter is
+   * \return the tolerance, 1e-10 when the Tolerance method parameter is
    * absent
    */
   MFEM_MGIS_EXPORT real
@@ -353,9 +354,10 @@ namespace mfem_mgis {
    * \param[in] c: constraint
    * \return 100 by default, the value of the MaximumActiveSetIterations method
    * parameter otherwise
-   * \note the common method parameters, i.e. MaximumActiveSetIterations,
-   * LinearSolver and MultiplierResidualTolerance, are read from the first
-   * constraint of the problem
+   * \note the common method parameters, i.e. MaximumActiveSetIterations and
+   * LinearSolver, are read from the first constraint of the problem, and
+   * MultiplierResidualTolerance from the first constraint enforced by
+   * Lagrange multipliers
    */
   MFEM_MGIS_EXPORT size_type getMethodMaximumActiveSetIterations(
       Context& ctx, const AbstractConstraint& c) noexcept;
