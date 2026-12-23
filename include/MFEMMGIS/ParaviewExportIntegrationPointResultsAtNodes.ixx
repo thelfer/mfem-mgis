@@ -119,20 +119,25 @@ namespace mfem_mgis {
       : ParaviewExportIntegrationPointResultsAtNodesBase(
             n, p.getFiniteElementDiscretization()),
         shallExecuteInitialPostProcessing(true) {
-    this->extractMaterialIdentifiers(ds);
-    for (const auto& d : ds) {
-      auto fcts = std::make_unique<ExportedFunctions>();
-      fcts->name = d.name;
-      fcts->functions = std::vector<ImmutablePartialQuadratureFunctionView>(
-          d.functions.begin(), d.functions.end());
+    if (ds.empty()) {
+      raise("no functions given");
+    }
+    // the given descriptions are checked: the functions of a field are defined
+    // on distinct materials (or boundaries) and all the fields are defined on
+    // the same materials (or boundaries)
+    auto ofields = checkExportedFields(ctx, ds);
+    if (isInvalid(ofields)) {
+      raise(ctx.getErrorMessage());
+    }
+    for (auto& field : *ofields) {
       /* the first field decides whether the fields are defined on the whole
        * mesh or on a submesh: the same submesh is shared by all the fields,
        * since the collection holds a unique mesh */
       const auto is_first = this->exported_functions.empty();
       auto oresult =
           is_first
-              ? createL2ProjectionResult<parallel>(ctx, fcts->functions)
-              : createL2ProjectionResult<parallel>(ctx, fcts->functions,
+              ? createL2ProjectionResult<parallel>(ctx, field.functions)
+              : createL2ProjectionResult<parallel>(ctx, field.functions,
                                                    this->submesh);
       if (isInvalid(oresult)) {
         raise(ctx.getErrorMessage());
@@ -145,10 +150,13 @@ namespace mfem_mgis {
           this->exporter.SetMesh(p.getMesh());
         }
       }
-      fcts->grid_function = std::move(oresult->result);
+      auto exported = std::make_unique<ExportedFunctions>();
+      exported->name = field.name;
+      exported->functions = std::move(field.functions);
+      exported->grid_function = std::move(oresult->result);
       // registring
-      this->exporter.RegisterField(fcts->name, *(fcts->grid_function));
-      this->exported_functions.push_back(std::move(fcts));
+      this->exporter.RegisterField(exported->name, *(exported->grid_function));
+      this->exported_functions.push_back(std::move(exported));
     }
   }  // end of ParaviewExportIntegrationPointResultsAtNodesImplementation
 

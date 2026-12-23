@@ -16,6 +16,7 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+#include "MFEMMGIS/ExportedFields.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/GridFunctionUtilities.hxx"
 #include "MFEMMGIS/L2Projection.hxx"
@@ -48,64 +49,6 @@ namespace mfem_mgis {
 
   // default values
   static constexpr std::string_view default_linear_solver_name = "CGSolver";
-
-  /*!
-   * \brief field to be exported, made of all the functions sharing the same
-   * name, which are defined on distinct materials (or boundaries)
-   */
-  struct ExportedField {
-    //! \brief name of the field
-    std::string name;
-    //! \brief functions defining the field
-    std::vector<ImmutablePartialQuadratureFunctionView> functions;
-    //! \brief names of the materials (or boundaries) on which the field is
-    //! defined
-    std::set<std::string> locations;
-  };
-
-  /*!
-   * \brief gather the given functions by name
-   * \param[in, out] ctx: execution context
-   * \param[in] fcts: functions to be exported
-   * \return the fields to be exported, in the order in which their names appear
-   * \note a data collection holds a unique mesh: all the fields shall be
-   * defined on the same materials (or boundaries).
-   */
-  [[nodiscard]] static std::optional<std::vector<ExportedField>>
-  getExportedFields(Context& ctx,
-                    const std::vector<ImmutablePartialQuadratureFunctionView>&
-                        fcts) noexcept {
-    auto fields = std::vector<ExportedField>{};
-    for (const auto& f : fcts) {
-      const auto oname = f.getName(ctx);
-      if (isInvalid(oname)) {
-        return {};
-      }
-      auto p = std::find_if(
-          fields.begin(), fields.end(),
-          [&oname](const ExportedField& e) { return e.name == *oname; });
-      if (p == fields.end()) {
-        p = fields.insert(
-            fields.end(),
-            ExportedField{.name = *oname, .functions = {}, .locations = {}});
-      }
-      const auto location = f.getPartialQuadratureSpace().getLocationName();
-      if (!p->locations.insert(location).second) {
-        return ctx.registerErrorMessage(
-            "exportToVTK: several functions named '" + p->name +
-            "' are defined on " + location);
-      }
-      p->functions.push_back(f);
-    }
-    for (const auto& f : fields) {
-      if (f.locations != fields.front().locations) {
-        return ctx.registerErrorMessage(
-            "exportToVTK: the fields '" + fields.front().name + "' and '" +
-            f.name + "' are not defined on the same materials or boundaries");
-      }
-    }
-    return fields;
-  }  // end of getExportedFields
 
   /*!
    * \brief check that the given cycle can be appended to an existing collection

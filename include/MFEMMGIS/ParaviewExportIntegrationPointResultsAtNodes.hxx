@@ -17,6 +17,7 @@
 #include <string_view>
 #include "mfem/fem/datacollection.hpp"
 #include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/ExportedFields.hxx"
 #include "MFEMMGIS/ParaviewCollection.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/PostProcessing/NonLinearEvolutionProblemPostProcessingBase.hxx"
@@ -41,13 +42,10 @@ namespace mfem_mgis {
    * versions
    */
   struct MFEM_MGIS_EXPORT ParaviewExportIntegrationPointResultsAtNodesBase {
-    //! \brief a simple structure to describe the functions to be exported.
-    struct ExportedFunctionsDescription {
-      //! \brief name of the exported function in the Paraview's file
-      const std::string name;
-      //! \brief exported functions, one per material
-      const std::vector<ImmutablePartialQuadratureFunctionView> functions;
-    };
+    //! \brief a simple alias for the description of the functions to be
+    //! exported: the name of the field and the functions defining it, one
+    //! per material
+    using ExportedFunctionsDescription = ExportedField;
     /*!
      * \brief constructor
      * \param[in] d: output directory name
@@ -84,13 +82,6 @@ namespace mfem_mgis {
        */
       std::vector<const AbstractBehaviourIntegrator *> behaviour_integrators;
     };
-    /*!
-     * \brief extract the material identifiers from the description of
-     * the exported functions
-     * \param[in] ds: functions to be exported
-     */
-    void extractMaterialIdentifiers(
-        const std::vector<ExportedFunctionsDescription> &ds);
     /*!
      * \brief get information about the given result (number of components,
      * category and behaviour integrators providing the result)

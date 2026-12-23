@@ -27,55 +27,6 @@ namespace mfem_mgis {
       : exporter(d, fed), cycle(0) {
   }
 
-  void
-  ParaviewExportIntegrationPointResultsAtNodesBase::extractMaterialIdentifiers(
-      const std::vector<ExportedFunctionsDescription>& ds) {
-    auto get_materials_identifiers_and_check =
-        [](const std::vector<ImmutablePartialQuadratureFunctionView>& fcts) {
-          auto mids = std::vector<size_type>{};
-          if (fcts.empty()) {
-            raise("no function given");
-          }
-          const auto nc = fcts.at(0).getNumberOfComponents();
-          for (const auto& f : fcts) {
-            if (f.getNumberOfComponents() != nc) {
-              raise("inconsistent number of components");
-            }
-            const auto& qspace = f.getPartialQuadratureSpace();
-            if (qspace.isDefinedOnABoundary()) {
-              raise("functions defined on boundaries are not supported");
-            }
-            const auto l = qspace.getLocation();
-            if (isInvalid(l.material_identifier)) {
-              mfem_mgis::abort("internal error");
-            }
-            const auto mid = l.material_identifier->id;
-            if (std::find(mids.begin(), mids.end(), mid) != mids.end()) {
-              raise("multiple function defined on material '" +
-                    std::to_string(mid) + "'");
-            }
-            mids.push_back(mid);
-          }
-          return mids;
-        };
-    //
-    if (ds.empty()) {
-      raise("no functions given");
-    }
-    this->materials_identifiers =
-        get_materials_identifiers_and_check(ds.at(0).functions);
-    for (const auto& d : ds) {
-      const auto mids = get_materials_identifiers_and_check(d.functions);
-      if (mids.size() != this->materials_identifiers.size()) {
-        raise("inconsistent material definitions");
-      }
-      if (!std::equal(this->materials_identifiers.begin(),
-                      this->materials_identifiers.end(), mids.begin())) {
-        raise("inconsistent material definitions");
-      }
-    }
-  }
-
   void ParaviewExportIntegrationPointResultsAtNodesBase::getResultDescription(
       attributes::Throwing,
       MaterialIntegrationPointResultBase& r,
@@ -341,7 +292,9 @@ namespace mfem_mgis {
     for (const auto& fptr : fcts) {
       efcts.push_back(*fptr);
     }
-    return {.name = std::string{n}, .functions = std::move(efcts)};
+    return {.name = std::string{n},
+            .functions = std::move(efcts),
+            .locations = {}};
   }
 
   std::vector<ParaviewExportIntegrationPointResultsAtNodesBase::
