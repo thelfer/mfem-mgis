@@ -91,9 +91,15 @@ class TwoLayerCubeTest(unittest.TestCase):
 
         # the macroscopic strain grows linearly with time: at the end of the
         # time step [0, 1], it is equal to [1, 0, 0, 0, 0, 0], like in the
-        # C++ test case 0
-        problem.setMacroscopicGradientsEvolution(
-            lambda t: [t, 0.0, 0.0, 0.0, 0.0, 0.0])
+        # C++ test case 0. Each component is described by the parameters of
+        # a loading evolution
+        problem.setMacroscopicGradientsEvolution([
+            {"Formula": {"Formula": "t"}},
+            {"Formula": {"Formula": "0"}},
+            {"Formula": {"Formula": "0"}},
+            {"Formula": {"Formula": "0"}},
+            {"Formula": {"Formula": "0"}},
+            {"Formula": {"Formula": "0"}}])
 
         # solvers
         problem.setLinearSolver("CGSolver", {
@@ -208,6 +214,24 @@ class PeriodicNonLinearEvolutionProblemTest(unittest.TestCase):
         with self.assertRaises(RuntimeError) as cm:
             problem.getMacroscopicGradients(0.0, 1.0)
         self.assertIn("macroscopic gradients", str(cm.exception))
+
+    def test_macroscopic_gradients_evolutions_errors(self):
+        problem = build_problem(TESTS_DIRECTORY / "cube.mesh")
+        # the list shall not be empty
+        with self.assertRaises(RuntimeError) as cm:
+            problem.setMacroscopicGradientsEvolution([])
+        self.assertIn("empty", str(cm.exception))
+        # each entry must be a factory argument: a unique entry associating
+        # the type of the loading evolution to its parameters
+        with self.assertRaises(RuntimeError):
+            problem.setMacroscopicGradientsEvolution([{}])
+        with self.assertRaises(RuntimeError):
+            problem.setMacroscopicGradientsEvolution(
+                [{"Formula": {"Formula": "t"}}, {"NoSuch": {}}])
+        # an invalid formula is reported cleanly
+        with self.assertRaises(RuntimeError):
+            problem.setMacroscopicGradientsEvolution(
+                [{"Formula": {"Formula": "t +"}}])
 
     def test_update_and_revert_are_exposed(self):
         problem = build_problem(TESTS_DIRECTORY / "cube.mesh")

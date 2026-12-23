@@ -9,14 +9,15 @@
  * is done for the `NonLinearEvolutionProblem` class. The periodic boundary
  * conditions are set from the two opposite corners of the computation domain
  * or from the type of the boundary condition to be set. The hypothesis is
- * fixed to `Tridimensional`.
+ * fixed to `Tridimensional`. The evolution of the macroscopic gradients is
+ * set from the parameters of loading evolutions: the overload taking a
+ * function is not exposed.
  * \author Thomas Helfer
  * \date   23/12/2026
  */
 
 #include "MFEMMGIS/PythonBindings.hxx"
 
-#include <pybind11/functional.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
@@ -165,33 +166,40 @@ namespace mfem_mgis::python {
             "type of the boundary condition to be set and an explicit "
             "context");
 
-    // sets the evolution of the macroscopic gradients: the evolution is a
-    // python callable taking the time and returning the components of the
-    // macroscopic gradients. The callable is called by the solver at the
-    // beginning of each time step
-    cls.def(
-        "setMacroscopicGradientsEvolution",
-        &PeriodicNonLinearEvolutionProblem::setMacroscopicGradientsEvolution,
-        py::arg("evolution"),
+    // sets the evolution of the macroscopic gradients: each component of the
+    // macroscopic gradients is described by the parameters of a loading
+    // evolution, as declared in the `LoadingEvolutionFactory`. The overload
+    // taking a function is not exposed
+    def(cls, "setMacroscopicGradientsEvolution",
+        static_cast<bool (PeriodicNonLinearEvolutionProblem::*)(
+            mgis::Context&, const std::vector<Parameters>&)>(
+            &PeriodicNonLinearEvolutionProblem::
+                setMacroscopicGradientsEvolution),
+        py::arg("evolutions"),
         "sets the evolution of the macroscopic gradients.\n"
         "\n"
-        "The evolution is a callable taking the time and returning the "
-        "components of the macroscopic gradients, e.g. "
-        "`lambda t: [t, 0.0, 0.0, 0.0, 0.0, 0.0]` for a tridimensional "
-        "problem. The evolution is called by the solver at the beginning "
-        "of each time step, with the time at the beginning of the time "
-        "step plus the time increment.");
+        "The evolution is described by a list with one entry per component "
+        "of the macroscopic gradients: each entry is parsed as a loading "
+        "evolution and must be a dictionary with a unique entry, associating "
+        "the type of the loading evolution, as declared in the "
+        "`LoadingEvolutionFactory` (`Data` or `Formula`), to its parameters, "
+        "for instance [{'Formula': {'Formula': 't'}}, "
+        "{'Formula': {'Formula': '0'}}]. The evolutions are evaluated by "
+        "the solver with the time at the beginning of the time step plus "
+        "the time increment.");
 
     // returns the value of the macroscopic gradients at the end of the time
-    // step. An exception is raised if the evolution has not been set
-    cls.def("getMacroscopicGradients",
-            &PeriodicNonLinearEvolutionProblem::getMacroscopicGradients,
-            py::arg("t"), py::arg("dt"),
-            "returns the value of the macroscopic gradients at the end of the "
-            "time step.\n"
-            "\n"
-            "The time step spans from `t` to `t + dt`. An exception is raised "
-            "if the evolution of the macroscopic gradients has not been set.");
+    // step: the result is monadic, so an exception is raised if the evolution
+    // has not been set or if a loading evolution cannot be evaluated
+    def(cls, "getMacroscopicGradients",
+        &PeriodicNonLinearEvolutionProblem::getMacroscopicGradients,
+        py::arg("t"), py::arg("dt"),
+        "returns the value of the macroscopic gradients at the end of the "
+        "time step.\n"
+        "\n"
+        "The time step spans from `t` to `t + dt`. An exception is raised "
+        "if the evolution of the macroscopic gradients has not been set or "
+        "if one of the loading evolutions cannot be evaluated.");
 
   }  // end of declarePeriodicNonLinearEvolutionProblem
 

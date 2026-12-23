@@ -10,6 +10,9 @@
 
 #include <span>
 #include <functional>
+#include <memory>
+#include <optional>
+#include <vector>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 
@@ -18,6 +21,9 @@ namespace mfem_mgis {
   // forward declaration
   template <bool parallel>
   struct NonLinearEvolutionProblemImplementation;
+
+  // forward declaration
+  struct AbstractLoadingEvolution;
 
   //! \brief coordinate minimized to select the node whose displacement is fixed
   enum BoundaryConditionType {
@@ -155,18 +161,38 @@ namespace mfem_mgis {
     /*!
      * \brief set the evolution of the macroscopic gradients
      * \param[in] ev: function
+     * \note this method replaces the evolution set with the previous one, if
+     * any, including an evolution set with the overload taking parameters
      */
     virtual void setMacroscopicGradientsEvolution(
         const std::function<std::vector<real>(const real)>& ev);
     /*!
+     * \brief set the evolution of the macroscopic gradients
+     * \param[in, out] ctx: execution context
+     * \param[in] evolutions: parameters describing the evolution of each
+     * component of the macroscopic gradients. Each entry is parsed as a
+     * loading evolution: it must be a dictionary with a unique entry,
+     * associating the type of the loading evolution, as declared in the
+     * `LoadingEvolutionFactory`, to its parameters
+     * \return true on success
+     * \note this method replaces the evolution set with the previous one, if
+     * any, including an evolution set with the overload taking a function
+     * \see LoadingEvolutionFactory
+     */
+    [[nodiscard]] bool setMacroscopicGradientsEvolution(
+        Context& ctx, const std::vector<Parameters>& evolutions) noexcept;
+    /*!
      * \brief return the value of the macroscopic gradients
-     * \return the value of the macroscopic gradients at the end of the time
-     * step.
+     * \param[in, out] ctx: execution context
      * \param[in] t: time at the beginning of the time step
      * \param[in] dt: time increment
+     * \return the value of the macroscopic gradients at the end of the time
+     * step, empty on failure
+     * \note the evolution set with the function overload may throw: the
+     * exception is registered in the context
      */
-    virtual std::vector<real> getMacroscopicGradients(const real t,
-                                                      const real dt) const;
+    virtual std::optional<std::vector<real>> getMacroscopicGradients(
+        Context& ctx, const real t, const real dt) const noexcept;
     //! \brief destructor
     ~PeriodicNonLinearEvolutionProblem() override;
 
@@ -178,6 +204,10 @@ namespace mfem_mgis {
     //! \brief a function describing the evolution of the macroscopic gradients
     std::function<std::vector<real>(const real)>
         macroscopic_gradients_evolution;
+    //! \brief loading evolutions describing the evolution of the macroscopic
+    //! gradients, one per component
+    std::vector<std::shared_ptr<AbstractLoadingEvolution>>
+        macroscopic_gradients_evolutions;
   };  // end of PeriodicNonLinearEvolutionProblem
 
 }  // end of namespace mfem_mgis
