@@ -159,7 +159,6 @@ int main(int argc, char** argv) {
           mfem_mgis::dict{
               {"Elimination", mfem_mgis::dict{{"Method", "LiftingMap"},
                                               {"Tolerance", 1e-10},
-                                              {"CoarseCoupling", false},
                                               {"MaximumActiveSetIterations", 5},
                                               {"LinearSolver", "CGSolver"}}}}}},
         true, mfem_mgis::Strategy::Elimination,
@@ -211,10 +210,6 @@ int main(int argc, char** argv) {
   check({{"Strategy", mfem_mgis::dict{{"Elimination",
                                        mfem_mgis::dict{{"Tolerance", 0.0}}}}}},
         false, mfem_mgis::Strategy::Elimination, std::string{});
-  check(
-      {{"Strategy", mfem_mgis::dict{{"Elimination",
-                                     mfem_mgis::dict{{"CoarseCoupling", 1}}}}}},
-      false, mfem_mgis::Strategy::Elimination, std::string{});
   check(
       {{"Strategy",
         mfem_mgis::dict{{"Elimination",

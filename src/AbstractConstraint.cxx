@@ -175,18 +175,12 @@ namespace mfem_mgis {
             raise("the Tolerance parameter of the strategy '" +
                   strategyNameOf(s) + "' must be greater than zero");
           }
-        } else if (name == "CoarseCoupling") {
-          if (!is<bool>(value)) {
-            raise("the CoarseCoupling parameter of the strategy '" +
-                  strategyNameOf(s) + "' must be a boolean");
-          }
         } else if (name == "MaximumActiveSetIterations" ||
                    name == "LinearSolver") {
           // common parameters, validated above
         } else {
           raise("unknown method parameter '" + name + "' of the strategy '" +
-                strategyNameOf(s) +
-                "': expected 'Method', 'Tolerance', 'CoarseCoupling', "
+                strategyNameOf(s) + "': expected 'Method', 'Tolerance', "
                 "'MaximumActiveSetIterations' or 'LinearSolver'");
         }
       }
@@ -202,16 +196,6 @@ namespace mfem_mgis {
     auto o = get<real>(ctx, mp, "Tolerance");
     return isInvalid(o) ? 1e-10 : *o;
   }  // end of getMethodTolerance
-
-  bool getMethodCoarseCoupling(Context& ctx,
-                               const AbstractConstraint& c) noexcept {
-    const auto& mp = c.getStrategyMethodParameters();
-    if (!contains(mp, "CoarseCoupling")) {
-      return true;
-    }
-    auto o = get<bool>(ctx, mp, "CoarseCoupling");
-    return isInvalid(o) ? true : *o;
-  }  // end of getMethodCoarseCoupling
 
   size_type getMethodMaximumActiveSetIterations(
       Context& ctx, const AbstractConstraint& c) noexcept {

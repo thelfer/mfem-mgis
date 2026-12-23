@@ -118,7 +118,7 @@ Highlights
   (see Issue 543). The plain string form is kept and selects the default
   method of the strategy. Each method exposes the parameters which
   parametrize its resolution: the elimination strategies expose
-  ``Tolerance`` and ``CoarseCoupling``, the KarushKuhnTucker method of
+  ``Tolerance``, the KarushKuhnTucker method of
   the Lagrange multipliers strategy exposes
   ``MultiplierResidualTolerance``, and all the methods expose
   ``MaximumActiveSetIterations`` and ``LinearSolver``. The methods which are

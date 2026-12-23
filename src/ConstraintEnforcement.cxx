@@ -376,13 +376,10 @@ namespace mfem_mgis {
       }
       const auto& B = c->getConstraintMatrix();
       if (B.Height() == 0) {
-        // the process may still be tied to the other ones by the coarse row,
-        // when the coarse couplings of the constraint are enforced
-        const auto* const coarse_row =
-            getMethodCoarseCoupling(ctx, *c) ? c->getCoarseRow() : nullptr;
-        if (coarse_row != nullptr) {
-          for (int j = 0; j != coarse_row->RowSize(0); ++j) {
-            const auto col = coarse_row->GetRowColumns(0)[j];
+        // the process may still be tied to the other ones by the coarse row
+        if (const auto* const row = c->getCoarseRow(); row != nullptr) {
+          for (int j = 0; j != row->RowSize(0); ++j) {
+            const auto col = row->GetRowColumns(0)[j];
             if (essential_set.find(col) != essential_set.end()) {
               return error(
                   "ConstraintEnforcement::build: constrained degrees of "
@@ -747,11 +744,7 @@ namespace mfem_mgis {
     auto success = true;
     this->coarse_couplings.clear();
     for (const auto* const constraint : this->constraints_order) {
-      // the coarse couplings are enforced when the CoarseCoupling method
-      // parameter of the constraint is not set to false
-      const auto* const row = getMethodCoarseCoupling(ctx, *constraint)
-                                  ? constraint->getCoarseRow()
-                                  : nullptr;
+      const auto* const row = constraint->getCoarseRow();
       if (row == nullptr) {
         continue;
       }

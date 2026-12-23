@@ -287,8 +287,8 @@ namespace mfem_mgis {
    * dictionary with a single entry whose value is a dictionary of the
    * method parameters; the strategy name is unknown; the method dictionary
    * of the elimination strategy contains an unknown key, an unknown method
-   * or an invalid value (`Tolerance` must be a real greater than zero,
-   * `CoarseCoupling` must be a boolean); the method dictionary of the
+   * or an invalid value (`Tolerance` must be a real greater than zero); the
+   * method dictionary of the
    * Lagrange multipliers strategy contains the `Method` key or an unknown
    * key; a common parameter has an invalid value (`MaximumActiveSetIterations`
    * must be an integer greater than or equal to one, `LinearSolver` must be
@@ -298,7 +298,7 @@ namespace mfem_mgis {
    * zero)
    * \note the method dictionaries are:
    * - elimination strategies: `Method` (LiftingMap, the default, or
-   *   SchurComplement), `Tolerance`, `CoarseCoupling`;
+   *   SchurComplement), `Tolerance`;
    * - Lagrange multipliers strategy (KarushKuhnTucker, the single method):
    *   no `Method` key;
    * - all methods: `MaximumActiveSetIterations`, `LinearSolver`
@@ -337,16 +337,6 @@ namespace mfem_mgis {
    */
   MFEM_MGIS_EXPORT real
   getMethodTolerance(Context& ctx, const AbstractConstraint& c) noexcept;
-  /*!
-   * \brief get whether the coarse couplings of a constraint are enforced by
-   * the elimination strategy in parallel computations
-   * \param[in] ctx: execution context
-   * \param[in] c: constraint
-   * \return true by default, false when the CoarseCoupling method parameter
-   * is set to false
-   */
-  MFEM_MGIS_EXPORT bool getMethodCoarseCoupling(
-      Context& ctx, const AbstractConstraint& c) noexcept;
   /*!
    * \brief get the maximum number of active-set iterations of the unilateral
    * constraints

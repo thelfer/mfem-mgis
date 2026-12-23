@@ -66,8 +66,8 @@ taking the name of the constraint and its parameters:
 
 The ``Strategy`` parameter also accepts a dictionary whose single key is
 the name of the strategy and whose value is a dictionary of the method
-parameters of the strategy, for instance to select the Schur complement
-method of the elimination strategy:
+parameters of the strategy, for instance to select the linear solver used
+for the constrained resolution:
 
 .. code-block:: c++
 
@@ -78,7 +78,7 @@ method of the elimination strategy:
            {"Strategy", mfem_mgis::Parameters{
                             {"Elimination",
                              mfem_mgis::Parameters{
-                                 {"Method", "SchurComplement"}}}}}) |
+                                 {"LinearSolver", "UMFPackSolver"}}}}}) |
        or_die;
 
 The method of the elimination strategy is selected by the ``Method``
@@ -95,9 +95,7 @@ Each method exposes the parameters which parametrize its resolution:
   ``Tolerance`` (real greater than zero, 1e-10 by default, the relative
   threshold below which a pivot is considered to vanish when the slaved
   degrees of freedom are selected, the rows of a block being then
-  dependent), ``CoarseCoupling``
-  (boolean, true by default, enforcement of the coarse couplings in
-  parallel computations) and the common parameters;
+  dependent) and the common parameters;
 - ``LagrangeMultipliers`` with ``KarushKuhnTucker`` (the single method of
   this strategy, which has no ``Method`` parameter):
   ``MultiplierResidualTolerance`` (real greater than or equal to zero,
