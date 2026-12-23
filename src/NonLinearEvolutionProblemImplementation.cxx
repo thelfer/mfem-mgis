@@ -9,6 +9,12 @@
 #include <algorithm>
 #include "mfem/fem/datacollection.hpp"
 
+#include <map>
+#include <memory>
+#include <set>
+#include <vector>
+#include <mfem/linalg/constraints.hpp>
+
 #ifdef MFEM_USE_PETSC
 #include "mfem/linalg/petsc.hpp"
 #endif /* MFEM_USE_PETSC */
@@ -30,6 +36,7 @@
 #include "MFEMMGIS/PostProcessingFactory.hxx"
 #include "MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx"
 #include "MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/MultiMaterialNonLinearIntegrator.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
@@ -206,28 +213,291 @@ namespace mfem_mgis {
     }
     //
     a.FormLinearSystem(edofs_list, *mdu, b, A, X, B);
-    // the essential degrees of freedom are excluded from the norm: the
-    // residual of the non linear solver is null for them, and their values in
-    // B depend on the diagonal policy (the diagonal of the stiffness in
-    // sequential, one in parallel)
-    const auto norm = [&B, &fespace, &essential_dofs] {
-      auto r = B;
+    const auto& constraints = p.getConstraints();
+    if (constraints.empty()) {
+      // the essential degrees of freedom are excluded from the norm: the
+      // residual of the non linear solver is null for them, and their values
+      // in B depend on the diagonal policy (the diagonal of the stiffness in
+      // sequential, one in parallel)
+      const auto norm = [&B, &fespace, &essential_dofs] {
+        auto r = B;
+        for (const auto i : essential_dofs) {
+          r[i] = real{0};
+        }
+        if constexpr (parallel) {
+          return std::sqrt(mfem::InnerProduct(fespace.GetComm(), r, r));
+        } else {
+          return std::sqrt(mfem::InnerProduct(r, r));
+        }
+      }();
+      ls.SetOperator(A);
+      ls.Mult(B, X);
+      clearHypreErrors();
+      // check for convergence
+      if ((!discardLinearSolverFailure) && (!hasConverged(ls))) {
+        return ctx.registerErrorMessage("linear solver did not converge");
+      }
+      // an iterative linear solver only approximates the imposed increments,
+      // which are known exactly
       for (const auto i : essential_dofs) {
-        r[i] = real{0};
+        X[i] = mdu_values[i];
       }
-      if constexpr (parallel) {
-        return std::sqrt(mfem::InnerProduct(fespace.GetComm(), r, r));
-      } else {
-        return std::sqrt(mfem::InnerProduct(r, r));
-      }
-    }();
-    ls.SetOperator(A);
-    ls.Mult(B, X);
-    clearHypreErrors();
-    // check for convergence
-    if ((!discardLinearSolverFailure) && (!hasConverged(ls))) {
-      return ctx.registerErrorMessage("linear solver did not converge");
+      a.RecoverFEMSolution(X, b, *mdu);
+      //
+      return PredictionResult<parallel>{.mdu = std::move(mdu),
+                                        .initial_residual_norm = norm};
     }
+    //
+    // === the multi-point constraints are enforced by elimination ===
+    // the prediction solves the linearized system on the states satisfying
+    // the constraints at the end of the time step: u = g + T du_p, where g
+    // is a particular solution of C g = d(t + dt) - C u_0 and T is a lifting
+    // map such that C T = 0. As B is the residual at u_0 for the loads at the
+    // end of the time step, the reduced system T^T A T du_p = -T^T (B + A g)
+    // is solved with the linear solver. The exposed rows of the unilateral
+    // constraints (active set of the previous resolution) are used and the
+    // enforcement strategies are ignored: elimination is a valid enforcement
+    // of any constraint set, as guaranteed by the guards of
+    // addBoundaryCondition, and it works in sequential and in parallel
+    // computations. The coarse couplings of the parallel projection are
+    // skipped: the prediction is an approximate initial guess, the
+    // constrained Newton solver enforcing the constraints exactly.
+    //
+    // a block of constraints: the slaved degrees of freedom, one per row,
+    // and the elimination map expressing them through the primary degrees of
+    // freedom of the block
+    struct PredictionBlock {
+      //! \brief the constraint owning the block
+      const AbstractConstraint* constraint;
+      //! \brief index of the first row of the block in the constraint matrix
+      int first_row;
+      //! \brief index of the last row of the block, excluded
+      int last_row;
+      //! \brief slaved degrees of freedom
+      mfem::Array<int> secondary;
+      //! \brief primary degrees of freedom involved in the block
+      mfem::Array<int> primary;
+      //! \brief elimination map `-B_s^{-1} B_p`
+      mfem::DenseMatrix elimination_map;
+    };
+    std::vector<std::unique_ptr<mfem::Eliminator>> eliminators;
+    std::vector<PredictionBlock> blocks;
+    for (const auto& c : constraints) {
+      const auto& Bc = c->getConstraintMatrix();
+      if (Bc.Height() == 0) {
+        // no exposed row: the active set of a unilateral constraint may be
+        // empty and, in parallel computations, a process may own no
+        // constrained degree of freedom
+        continue;
+      }
+      const auto& rs = c->getRowStarts();
+      if (rs.Size() < 2 || rs[0] != 0 || rs[rs.Size() - 1] != Bc.Height()) {
+        return ctx.registerErrorMessage(
+            "prediction: invalid constraint row starts");
+      }
+      for (int k = 0; k + 1 != rs.Size(); ++k) {
+        const int first_row = rs[k];
+        const int last_row = rs[k + 1];
+        if (last_row <= first_row) {
+          continue;
+        }
+        // slaved degrees of freedom: the first nonzero of each row that has
+        // not been slaved by a previous row of the same block, as done by
+        // MFEM's EliminationSolver and ConstrainedNewtonSolver
+        auto secondary = mfem::Array<int>{};
+        std::set<size_type> secondary_block;
+        for (int r = first_row; r != last_row; ++r) {
+          int found = -1;
+          for (int j = 0; j != Bc.RowSize(r); ++j) {
+            const int col = Bc.GetRowColumns(r)[j];
+            if (std::abs(Bc.GetRowEntries(r)[j]) > 1.0e-12 &&
+                secondary_block.find(col) == secondary_block.end()) {
+              found = col;
+              break;
+            }
+          }
+          if (found < 0) {
+            return ctx.registerErrorMessage(
+                "prediction: degenerate constraint row");
+          }
+          secondary_block.insert(found);
+          secondary.Append(found);
+        }
+        auto rows = mfem::Array<int>{};
+        for (int r = first_row; r != last_row; ++r) {
+          rows.Append(r);
+        }
+        // columns involved in the block; the primary ones are the columns
+        // which do not belong to the slaved degrees of freedom
+        auto columns = std::set<size_type>{};
+        for (int r = first_row; r != last_row; ++r) {
+          for (int j = 0; j != Bc.RowSize(r); ++j) {
+            columns.insert(Bc.GetRowColumns(r)[j]);
+          }
+        }
+        auto primary = mfem::Array<int>{};
+        for (const auto col : columns) {
+          if (secondary_block.find(col) == secondary_block.end()) {
+            primary.Append(col);
+          }
+        }
+        eliminators.push_back(
+            std::make_unique<mfem::Eliminator>(Bc, rows, primary, secondary));
+        mfem::DenseMatrix elimination_map;
+        eliminators.back()->ExplicitAssembly(elimination_map);
+        blocks.push_back(PredictionBlock{c.get(),   first_row, last_row,
+                                         std::move(secondary), std::move(primary),
+                                         std::move(elimination_map)});
+      }
+    }
+    //
+    // particular solution `g` of `C g = d(t + dt) - C u_0`, block per block
+    const mfem::Vector& u0_true = u0_local.GetTrueVector();
+    const auto N = fespace.GetTrueVSize();
+    mfem::Vector g(N);
+    g = 0.0;
+    for (std::size_t k = 0; k != blocks.size(); ++k) {
+      const auto& blk = blocks[k];
+      const auto& Bc = blk.constraint->getConstraintMatrix();
+      const auto& d1 = blk.constraint->getConstraintRHS();
+      const auto n_rows = blk.last_row - blk.first_row;
+      auto Bu0 = mfem::Vector(Bc.Height());
+      Bc.Mult(u0_true, Bu0);
+      auto dd = mfem::Vector(n_rows);
+      auto subg = mfem::Vector(n_rows);
+      for (int r = 0; r != n_rows; ++r) {
+        dd[r] = d1[blk.first_row + r] - Bu0[blk.first_row + r];
+      }
+      eliminators[k]->LagrangeSecondary(dd, subg);
+      for (int r = 0; r != n_rows; ++r) {
+        g[blk.secondary[r]] = subg[r];
+      }
+    }
+    //
+    // right-hand side w = -(B + A g), and its projection on the states
+    // satisfying the constraints
+    mfem::Vector w(B.Size());
+    A.Mult(g, w);
+    w += B;
+    w *= real{-1};
+    mfem::Vector w_red;
+    // the linear solver used for the reduced system arising from the
+    // elimination of the multi-point constraints: the elimination linear
+    // solver of the problem when present, the main one otherwise, as in
+    // `ConstrainedNewtonSolver`; reusing the main linear solver is sound when
+    // it is a direct solver, see the validation performed by the problem setup
+    auto* const elimination_solver = p.getEliminationLinearSolver();
+    auto& reduced_solver =
+        (elimination_solver != nullptr) ? *elimination_solver : ls;
+    //
+    // primary degrees of freedom: all the degrees of freedom which are
+    // neither slaved by a constraint nor handled by a Dirichlet boundary
+    // condition
+    const std::set<size_type> essential_set{essential_dofs.begin(),
+                                            essential_dofs.end()};
+    auto secondary_set = std::set<size_type>{};
+    for (const auto& blk : blocks) {
+      for (const auto s : blk.secondary) {
+        secondary_set.insert(s);
+      }
+    }
+    auto primary = mfem::Array<int>{};
+    for (int i = 0; i != N; ++i) {
+      if (secondary_set.find(i) == secondary_set.end() &&
+          essential_set.find(i) == essential_set.end()) {
+        primary.Append(i);
+      }
+    }
+#ifdef MFEM_USE_MPI
+    if constexpr (parallel) {
+      // the reduction is performed with the processor-local projection
+      // operator associated with the elimination
+      mfem::Array<mfem::Eliminator*> eliminator_ptrs;
+      for (const auto& e : eliminators) {
+        eliminator_ptrs.Append(e.get());
+      }
+      auto projector = std::make_unique<mfem::EliminationProjection>(
+          A, eliminator_ptrs);
+      w_red.SetSize(N);
+      projector->MultTranspose(w, w_red);
+      auto* P_sparse = projector->AssembleExact();
+      mfem::HypreParMatrix P_hypre(A.GetComm(), A.GetGlobalNumRows(),
+                                   A.GetRowStarts(), P_sparse);
+      P_hypre.CopyRowStarts();
+      P_hypre.CopyColStarts();
+      auto* Jred = mfem::RAP(&A, &P_hypre);
+      // the rows associated with the slaved degrees of freedom are zero rows,
+      // replaced by identity rows so that the system remains square and
+      // nonsingular
+      Jred->EliminateZeroRows();
+      Jred->CopyRowStarts();
+      Jred->CopyColStarts();
+      delete P_sparse;
+      reduced_solver.SetOperator(*Jred);
+      auto du_p = mfem::Vector(N);
+      reduced_solver.Mult(w_red, du_p);
+      clearHypreErrors();
+      // check for convergence
+      if ((!discardLinearSolverFailure) && (!hasConverged(reduced_solver))) {
+        return ctx.registerErrorMessage("linear solver did not converge");
+      }
+      delete Jred;
+      // lifting the solution back to the full space: the increment of the
+      // unknowns is g + P du_p, and `mdu` is its opposite, as the solution
+      // at the end of the time step is u_0 - mdu
+      projector->Mult(du_p, X);
+      X += g;
+      X *= real{-1};
+    } else
+#endif /* MFEM_USE_MPI */
+    {
+      // sequential computations: the lifting map T
+      mfem::SparseMatrix T(N, primary.Size());
+      std::map<size_type, size_type> primary_index;
+      for (int i = 0; i != primary.Size(); ++i) {
+        const auto p_i = primary[i];
+        T.Add(p_i, i, 1.0);
+        primary_index[p_i] = i;
+      }
+      for (const auto& blk : blocks) {
+        for (int r = 0; r != blk.secondary.Size(); ++r) {
+          const auto s = blk.secondary[r];
+          for (int j = 0; j != blk.primary.Size(); ++j) {
+            const auto pcol = blk.primary[j];
+            const auto ip = primary_index.find(pcol);
+            if (ip == primary_index.end()) {
+              return ctx.registerErrorMessage(
+                  "prediction: internal error while building the lifting map");
+            }
+            T.Add(s, ip->second, blk.elimination_map(r, j));
+          }
+        }
+      }
+      T.Finalize();
+      auto* Tt = mfem::Transpose(T);
+      w_red.SetSize(primary.Size());
+      Tt->Mult(w, w_red);
+      delete Tt;
+      auto* TtJ = mfem::TransposeMult(T, A);
+      auto* Jred = mfem::Mult(*TtJ, T);
+      delete TtJ;
+      reduced_solver.SetOperator(*Jred);
+      auto du_p = mfem::Vector(primary.Size());
+      reduced_solver.Mult(w_red, du_p);
+      clearHypreErrors();
+      // check for convergence
+      if ((!discardLinearSolverFailure) && (!hasConverged(reduced_solver))) {
+        return ctx.registerErrorMessage("linear solver did not converge");
+      }
+      // lifting the solution back to the full space: the increment of the
+      // unknowns is g + T du_p, and `mdu` is its opposite, as the solution
+      // at the end of the time step is u_0 - mdu
+      T.Mult(du_p, X);
+      X += g;
+      X *= real{-1};
+      delete Jred;
+    }
+    //
     // an iterative linear solver only approximates the imposed increments,
     // which are known exactly
     for (const auto i : essential_dofs) {
@@ -235,6 +505,21 @@ namespace mfem_mgis {
     }
     a.RecoverFEMSolution(X, b, *mdu);
     //
+    // the norm is the one of the projected residual, as in the non linear
+    // solver: the reactions of the constraints are excluded. The essential
+    // degrees of freedom are excluded too (they are not part of the projected
+    // residual in sequential computations)
+    const auto norm = [&w_red, &fespace, &essential_dofs] {
+      if constexpr (parallel) {
+        for (const auto i : essential_dofs) {
+          w_red[i] = real{0};
+        }
+        return std::sqrt(
+            mfem::InnerProduct(fespace.GetComm(), w_red, w_red));
+      } else {
+        return std::sqrt(mfem::InnerProduct(w_red, w_red));
+      }
+    }();
     return PredictionResult<parallel>{.mdu = std::move(mdu),
                                       .initial_residual_norm = norm};
   }  // end of computePrediction
