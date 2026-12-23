@@ -55,6 +55,9 @@ add_tfel_test_executable(SubSteppingMessageTest)
 add_test(NAME SubSteppingMessageTest COMMAND ./SubSteppingMessageTest
          "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")
 add_simple_tfel_test(QPEvaluatorTest)
+add_simple_tfel_test(LoadingEvolutionTest)
+add_simple_tfel_test(LoadingEvolutionBoundaryConditionsTest)
+add_simple_tfel_test(BoundaryConditionFactoryTest)
 
 
 if(MFEM_MGIS_HAVE_TFEL)
@@ -94,10 +97,22 @@ if(MFEM_MGIS_HAVE_TFEL)
       set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
     endif()
     if(MFEM_USE_MPI)
-      add_test(NAME ${test}P COMMAND mpirun -n 2 ./TwoLayerCube
-                                     ${TwoLayerCubeParameters} "--parallel"
-                                     "--refinement" "1")
-      set_property(TEST ${test}P PROPERTY DEPENDS BehaviourTest)
+      # In parallel, the GMRESSolver option is exercised through HypreGMRES:
+      # MFEM's native GMRESSolver is not robust on this ill-conditioned
+      # periodic problem (it grinds up to the iteration cap, and preconditioning
+      # it makes it converge prematurely), whereas the Hypre-native GMRES handles
+      # preconditioners correctly. The test name reflects the solver that is
+      # actually run. Note this is distinct from the HypreGMRES solver case,
+      # which runs HypreGMRES without a preconditioner.
+      if(solver STREQUAL "GMRESSolver")
+        set(ptest "TwoLayerCube-${ncase}-HypreGMRES-ILU-P")
+      else()
+        set(ptest "${test}P")
+      endif()
+      add_test(NAME ${ptest}
+               COMMAND mpirun -n 2 ./TwoLayerCube ${TwoLayerCubeParameters}
+                       "--parallel" "--refinement" "1")
+      set_property(TEST ${ptest} PROPERTY DEPENDS BehaviourTest)
     endif(MFEM_USE_MPI)
   endfunction()
 
@@ -1123,8 +1138,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                PROPERTY DEPENDS BehaviourTest)
   # FractureSurfaceTestLM: same test as FractureSurfaceTest, with the
   # multi-point constraints enforced by Lagrange multipliers. The unilateral
-  # constraints are handled by the same active-set method, the multipliers
-  # on the active rows being the contact pressures.
+  # constraints are handled by the same active-set method.
   add_test(NAME FractureSurfaceTestLM
            COMMAND ./FractureSurfaceTest ${FractureSurfaceTestParameters}
                    "--parallel" "0" "--linearsolver" "2" "--nonlinear-solver" "ConstrainedNewton" "--constraint-strategy"
@@ -1151,6 +1165,15 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "--parallel" "0" "--linearsolver" "2")
   set_property(TEST RigidBodyUnilateralContactActiveSetTest
                PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactActiveSetTestLM: same test, with the contact
+  # enforced by Lagrange multipliers.
+  add_test(NAME RigidBodyUnilateralContactActiveSetTestLM
+           COMMAND ./RigidBodyUnilateralContactActiveSetTest
+                   ${RigidBodyUnilateralContactActiveSetTestParameters}
+                   "--parallel" "0" "--linearsolver" "2"
+                   "--constraint-strategy" "LagrangeMultipliers")
+  set_property(TEST RigidBodyUnilateralContactActiveSetTestLM
+               PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME RigidBodyUnilateralContactActiveSetTestP
              COMMAND mpirun --oversubscribe -n 3 ./RigidBodyUnilateralContactActiveSetTest
@@ -1171,6 +1194,15 @@ if(MFEM_MGIS_HAVE_TFEL)
                    ${FractureSurfaceActiveSetTestParameters} "--parallel" "0"
                    "--linearsolver" "2")
   set_property(TEST FractureSurfaceActiveSetTest
+               PROPERTY DEPENDS BehaviourTest)
+  # FractureSurfaceActiveSetTestLM: same test, with the multi-point
+  # constraints enforced by Lagrange multipliers.
+  add_test(NAME FractureSurfaceActiveSetTestLM
+           COMMAND ./FractureSurfaceActiveSetTest
+                   ${FractureSurfaceActiveSetTestParameters} "--parallel" "0"
+                   "--linearsolver" "2" "--constraint-strategy"
+                   "LagrangeMultipliers")
+  set_property(TEST FractureSurfaceActiveSetTestLM
                PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME FractureSurfaceActiveSetTestP
@@ -1306,8 +1338,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   endif(MFEM_USE_MPI)
 
   # BoundaryConditionDisjointnessTest executable: checks the guard ensuring
-  # that a degree of freedom is handled by at most one essential boundary
-  # condition or by one multi-point constraint
+  # that a degree of freedom involved in a multi-point constraint is not handled
+  # by another multi-point constraint or by an essential boundary condition
   add_test_executable(BoundaryConditionDisjointnessTest)
   set(BoundaryConditionDisjointnessTestParameters
       "--mesh"
@@ -1357,6 +1389,220 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST NewtonSolverFacadeTestP PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # LagrangeMultipliersStrategyTest executable: checks the constraints
+  # enforced by Lagrange multipliers with an iterative linear solver, with a
+  # loose tolerance for a contact which moves slightly at each time step, and
+  # with stiffnesses which are very different or which change between two time
+  # steps.
+  add_test_executable(LagrangeMultipliersStrategyTest)
+  add_test(NAME LagrangeMultipliersStrategyTest
+           COMMAND ./LagrangeMultipliersStrategyTest "--library"
+                   "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+                   IsotropicLinearElasticity "--parallel" "0")
+  set_property(TEST LagrangeMultipliersStrategyTest
+               PROPERTY DEPENDS BehaviourTest)
+
+  # RigidBodyUnilateralContactMotionTest executable: checks the unilateral
+  # contact with a rigid body carrying a prescribed motion. The kinematics of
+  # the moving bodies is checked against hand-made values; a flat punch
+  # modelled by a LineRigidBody2D descending on the top boundary of the
+  # square is checked against the analytical solution, and a circle modelled
+  # by a CircleRigidBody2D checks that the nodes do not penetrate the body at
+  # their deformed position, which is guaranteed by default, where the gap is
+  # measured at the deformed position of the nodes, and that the small strain
+  # hypothesis changes the solution when the body is curved.
+  add_test_executable(RigidBodyUnilateralContactMotionTest)
+  set(RigidBodyUnilateralContactMotionTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactMotionTest
+           COMMAND ./RigidBodyUnilateralContactMotionTest
+                   ${RigidBodyUnilateralContactMotionTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactMotionTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME RigidBodyUnilateralContactMotionTestP
+             COMMAND mpirun -n 2 ./RigidBodyUnilateralContactMotionTest
+                     ${RigidBodyUnilateralContactMotionTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST RigidBodyUnilateralContactMotionTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
+  # RigidBodyFactoryTest executable: checks the rigid body factory and the
+  # Parameters constructors of the bodies, the motion of the rigid bodies
+  # built by an implicit surface, the definition of the rigid bodies at the
+  # mesh discretization level (MeshDiscretization::addRigidBody and
+  # MeshDiscretization::getRigidBody) and the definition of the rigid body
+  # unilateral contact constraint through parameters. The flat punch problem
+  # is checked against the analytical solution, as in
+  # RigidBodyUnilateralContactMotionTest. In parallel computations, the
+  # per-node comparison is skipped.
+  add_test_executable(RigidBodyFactoryTest)
+  set(RigidBodyFactoryTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyFactoryTest
+           COMMAND ./RigidBodyFactoryTest
+                   ${RigidBodyFactoryTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST RigidBodyFactoryTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME RigidBodyFactoryTestP
+             COMMAND mpirun -n 2 ./RigidBodyFactoryTest
+                     ${RigidBodyFactoryTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST RigidBodyFactoryTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
+  # Timeout of the Hertz tests, the slowest tests of the suite: the
+  # elimination of the contact constraints ill-conditions the linear systems,
+  # hence the iterative linear solvers need hundreds of iterations. The
+  # coverage instrumentation divides the speed by about 15 with respect to
+  # the Release build, and the continuous integration runners can be several
+  # times slower than the reference runner: the timeout is thus relaxed in
+  # the Coverage build.
+  if(CMAKE_BUILD_TYPE STREQUAL "Coverage")
+    set(HertzTestTimeout 3600)
+  else()
+    set(HertzTestTimeout 600)
+  endif()
+
+  # RigidBodyUnilateralContactHertzTest executable: checks the unilateral
+  # contact of a rigid circular indenter against the top boundary of an
+  # elastic block in the hypothesis of plane strain, against the analytical
+  # Hertz solutions. Exploiting the mirror symmetry about the indenter axis,
+  # only the half-domain is modelled. The indentation is prescribed through
+  # the motion of the indenter; the contact half-width is fitted from the
+  # squared nodal contact forces and the total contact force (doubled to
+  # account for the symmetry) and the vertical displacement of the contacted
+  # nodes are compared with the analytical relations, with a 5% tolerance. In
+  # parallel computations, the displacement check is skipped and the force
+  # based checks are run on the sums reduced over the processes.
+  add_test_executable(RigidBodyUnilateralContactHertzTest)
+  set(RigidBodyUnilateralContactHertzTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/hertz2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactHertzTest
+           COMMAND ./RigidBodyUnilateralContactHertzTest
+                   ${RigidBodyUnilateralContactHertzTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_tests_properties(RigidBodyUnilateralContactHertzTest
+                       PROPERTIES DEPENDS BehaviourTest
+                                  TIMEOUT ${HertzTestTimeout})
+  if(MFEM_USE_MPI)
+    add_test(NAME RigidBodyUnilateralContactHertzTestP
+             COMMAND mpirun -n 2 ./RigidBodyUnilateralContactHertzTest
+                     ${RigidBodyUnilateralContactHertzTestParameters}
+                     "--parallel" "1" "--linearsolver" "3")
+    set_tests_properties(RigidBodyUnilateralContactHertzTestP
+                         PROPERTIES DEPENDS BehaviourTest
+                                    TIMEOUT ${HertzTestTimeout})
+  endif(MFEM_USE_MPI)
+  # RigidBodyUnilateralContactHertzTestLM: same test as
+  # RigidBodyUnilateralContactHertzTest, with the multi-point constraints
+  # enforced by Lagrange multipliers. The coupled KKT system is indefinite,
+  # hence the direct UMFPack solver is used.
+  add_test(NAME RigidBodyUnilateralContactHertzTestLM
+           COMMAND ./RigidBodyUnilateralContactHertzTest
+                   ${RigidBodyUnilateralContactHertzTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--constraint-strategy"
+                   "LagrangeMultipliers")
+  set_tests_properties(RigidBodyUnilateralContactHertzTestLM
+                       PROPERTIES DEPENDS BehaviourTest
+                                  TIMEOUT ${HertzTestTimeout})
+
+  # RigidBodyUnilateralContactHertzTest3D executable: three dimensional check
+  # of the unilateral contact with a rigid spherical indenter, against the
+  # analytical Hertz solutions. Exploiting the mirror symmetries about the
+  # indenter axis, only the quarter-domain is modelled. As for the two
+  # dimensional test, the indentation is prescribed through the motion of the
+  # indenter; the total contact force, obtained by multiplying the force
+  # summed over the modeled quarter-domain by four to account for the
+  # symmetry, is compared with the analytical Hertz force of the prescribed
+  # indentation depth, and the vertical displacement of the contacted nodes
+  # with the closure profile, with a 5% tolerance. The main
+  # linear solver is the iterative MFEM GMRES solver in both sequential and
+  # parallel computations, because the direct solvers need too much memory
+  # and time for this 3D mesh; the elimination linear solver is therefore set
+  # and the nonlinear tolerance is relaxed. In parallel computations, the
+  # displacement check is skipped and the force-based checks are run on the
+  # sums reduced over the processes.
+  add_test_executable(RigidBodyUnilateralContactHertzTest3D)
+  set(RigidBodyUnilateralContactHertzTest3DParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/hertz3d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactHertzTest3D
+           COMMAND ./RigidBodyUnilateralContactHertzTest3D
+                   ${RigidBodyUnilateralContactHertzTest3DParameters}
+                   "--parallel" "0" "--linearsolver" "1")
+  set_tests_properties(RigidBodyUnilateralContactHertzTest3D
+                       PROPERTIES DEPENDS BehaviourTest
+                                  TIMEOUT ${HertzTestTimeout})
+  if(MFEM_USE_MPI)
+    add_test(NAME RigidBodyUnilateralContactHertzTest3DP
+             COMMAND mpirun -n 2 ./RigidBodyUnilateralContactHertzTest3D
+                     ${RigidBodyUnilateralContactHertzTest3DParameters}
+                     "--parallel" "1" "--linearsolver" "1")
+    set_tests_properties(RigidBodyUnilateralContactHertzTest3DP
+                         PROPERTIES DEPENDS BehaviourTest
+                                    TIMEOUT ${HertzTestTimeout})
+  endif(MFEM_USE_MPI)
+  # RigidBodyUnilateralContactHertzTest3DLM: same test as
+  # RigidBodyUnilateralContactHertzTest3D, with the multi-point constraints
+  # enforced by Lagrange multipliers. No elimination is performed, hence the
+  # elimination linear solver is not required: the coupled KKT system, which
+  # is indefinite, is solved with the direct UMFPack solver instead of the
+  # iterative GMRES solver of the elimination-based test.
+  add_test(NAME RigidBodyUnilateralContactHertzTest3DLM
+           COMMAND ./RigidBodyUnilateralContactHertzTest3D
+                   ${RigidBodyUnilateralContactHertzTest3DParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--constraint-strategy"
+                   "LagrangeMultipliers")
+  set_tests_properties(RigidBodyUnilateralContactHertzTest3DLM
+                       PROPERTIES DEPENDS BehaviourTest
+                                  TIMEOUT ${HertzTestTimeout})
+
+  # UniformNormalDisplacementConstraintTest executable: checks the uniform
+  # normal displacement constraint when it carries non uniform forces. With
+  # three processes, some processes have no node on the constrained boundaries.
+  add_test_executable(UniformNormalDisplacementConstraintTest)
+  set(UniformNormalDisplacementConstraintTestParameters "--library"
+      "$<TARGET_FILE:BehaviourTest>" "--behaviour" IsotropicLinearElasticity)
+  add_test(NAME UniformNormalDisplacementConstraintTest
+           COMMAND ./UniformNormalDisplacementConstraintTest
+                   ${UniformNormalDisplacementConstraintTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST UniformNormalDisplacementConstraintTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME UniformNormalDisplacementConstraintTestP
+             COMMAND mpirun --oversubscribe -n 3 ./UniformNormalDisplacementConstraintTest
+                     ${UniformNormalDisplacementConstraintTestParameters}
+                     "--parallel" "1" "--linearsolver" "3")
+    set_tests_properties(UniformNormalDisplacementConstraintTestP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+  endif(MFEM_USE_MPI)
+
   # PredictionWithConstraintsTest executable: checks that the prediction
   # takes the multi-point constraints into account, with the strategies of
   # the constraints: the predicted state satisfies the constraints and the
@@ -1386,27 +1632,6 @@ if(MFEM_MGIS_HAVE_TFEL)
                      "1" "--linearsolver" "3")
     set_property(TEST PredictionWithConstraintsTestP
                  PROPERTY DEPENDS BehaviourTest)
-  endif(MFEM_USE_MPI)
-
-  # UniformNormalDisplacementConstraintTest executable: checks the uniform
-  # normal displacement constraint when it carries non uniform forces. With
-  # three processes, some processes have no node on the constrained boundaries.
-  add_test_executable(UniformNormalDisplacementConstraintTest)
-  set(UniformNormalDisplacementConstraintTestParameters "--library"
-      "$<TARGET_FILE:BehaviourTest>" "--behaviour" IsotropicLinearElasticity)
-  add_test(NAME UniformNormalDisplacementConstraintTest
-           COMMAND ./UniformNormalDisplacementConstraintTest
-                   ${UniformNormalDisplacementConstraintTestParameters}
-                   "--parallel" "0" "--linearsolver" "2")
-  set_property(TEST UniformNormalDisplacementConstraintTest
-               PROPERTY DEPENDS BehaviourTest)
-  if(MFEM_USE_MPI)
-    add_test(NAME UniformNormalDisplacementConstraintTestP
-             COMMAND mpirun --oversubscribe -n 3 ./UniformNormalDisplacementConstraintTest
-                     ${UniformNormalDisplacementConstraintTestParameters}
-                     "--parallel" "1" "--linearsolver" "3")
-    set_tests_properties(UniformNormalDisplacementConstraintTestP
-                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
   endif(MFEM_USE_MPI)
 
 endif(MFEM_MGIS_HAVE_TFEL)

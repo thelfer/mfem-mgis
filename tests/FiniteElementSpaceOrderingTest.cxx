@@ -24,7 +24,7 @@
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Material.hxx"
-#include "MFEMMGIS/UniformImposedPressureBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/UniformImposedPressureBoundaryCondition.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 
 struct TestParameters {

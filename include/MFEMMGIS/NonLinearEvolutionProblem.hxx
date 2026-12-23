@@ -9,6 +9,7 @@
 #define LIB_MFEMMGIS_NONLINEAREVOLUTIONPROBLEM_HXX
 
 #include <vector>
+#include <memory>
 #include <utility>
 
 #include "MFEMMGIS/Config.hxx"
@@ -20,6 +21,10 @@ namespace mfem_mgis {
 
   // forward declaration
   struct FiniteElementDiscretization;
+  // forward declaration
+  struct AbstractLoadingEvolution;
+  // forward declaration
+  struct LoadingEvolutionManager;
   // forward declaration
   template <bool parallel>
   struct NonLinearEvolutionProblemImplementation;
@@ -199,6 +204,23 @@ namespace mfem_mgis {
     [[nodiscard]] bool addBoundaryCondition(
         Context &ctx, std::unique_ptr<AbstractConstraint> c) noexcept override;
     /*!
+     * \brief add a boundary condition or a multi-point constraint from its
+     * name and parameters
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the boundary condition or of the multi-point
+     * constraint
+     * \param[in] p: parameters of the boundary condition or of the
+     * multi-point constraint
+     * \return true on success
+     * \note the name is looked up in the `ConstraintFactory` and in the
+     * `BoundaryConditionFactory`
+     * \see AbstractNonLinearEvolutionProblem::addBoundaryCondition
+     */
+    [[nodiscard]] bool addBoundaryCondition(
+        Context &ctx,
+        std::string_view n,
+        const Parameters &p) noexcept override;
+    /*!
      * \brief get the Lagrange multipliers associated with the multi-point
      * constraints
      * \param[in, out] ctx: execution context
@@ -209,6 +231,21 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool getConstraintMultipliers(
         Context &ctx, mfem::Vector &lambda) noexcept override;
+    [[nodiscard]] bool addLoadingEvolution(
+        Context &ctx,
+        std::string_view n,
+        const Parameters &p) noexcept override;
+    [[nodiscard]] bool addLoadingEvolution(
+        Context &ctx,
+        std::string_view n,
+        std::shared_ptr<AbstractLoadingEvolution> loading) noexcept override;
+    [[nodiscard]] bool containsLoadingEvolution(
+        std::string_view n) const noexcept override;
+    [[nodiscard]] std::shared_ptr<AbstractLoadingEvolution> getLoadingEvolution(
+        Context &ctx, std::string_view n) const noexcept override;
+    LoadingEvolutionManager &getLoadingEvolutionManager() noexcept override;
+    const LoadingEvolutionManager &getLoadingEvolutionManager()
+        const noexcept override;
     /*!
      * \brief add a uniform Dirichlet boundary condition
      * \param[in, out] ctx: execution context
@@ -331,8 +368,6 @@ namespace mfem_mgis {
       NonLinearEvolutionProblem &p,
       const NonLinearEvolutionProblem &provider) noexcept;
 
-#ifdef MFEM_USE_MPI
-
   //! \brief parallel specialisation
   template <>
   NonLinearEvolutionProblemImplementation<true>
@@ -342,20 +377,6 @@ namespace mfem_mgis {
   template <>
   const NonLinearEvolutionProblemImplementation<true>
       &NonLinearEvolutionProblem::getImplementation() const noexcept;
-
-#else /* MFEM_USE_MPI */
-
-  //! \brief parallel specialisation
-  template <>
-  [[noreturn]] NonLinearEvolutionProblemImplementation<true>
-      &NonLinearEvolutionProblem::getImplementation() noexcept;
-
-  //! \brief parallel specialisation
-  template <>
-  [[noreturn]] const NonLinearEvolutionProblemImplementation<true>
-      &NonLinearEvolutionProblem::getImplementation() const noexcept;
-
-#endif /* MFEM_USE_MPI */
 
   //! \brief sequential specialisation
   template <>
