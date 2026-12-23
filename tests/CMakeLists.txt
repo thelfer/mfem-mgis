@@ -1179,12 +1179,33 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "0" "--linearsolver" "2")
   set_property(TEST UniformNormalDisplacement3DTest
                PROPERTY DEPENDS BehaviourTest)
+  # UniformNormalDisplacement3DTestLM: same test as
+  # UniformNormalDisplacement3DTest, with the multi-point constraints enforced
+  # by Lagrange multipliers.
+  add_test(NAME UniformNormalDisplacement3DTestLM
+           COMMAND ./UniformNormalDisplacement3DTest
+                   ${UniformNormalDisplacement3DTestParameters} "--parallel" "0"
+                   "--linearsolver" "2" "--nonlinear-solver" "ConstrainedNewton" "--constraint-strategy"
+                   "LagrangeMultipliers")
+  set_property(TEST UniformNormalDisplacement3DTestLM
+               PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME UniformNormalDisplacement3DTestP
              COMMAND mpirun -n 2 ./UniformNormalDisplacement3DTest
                      ${UniformNormalDisplacement3DTestParameters} "--parallel"
                      "1" "--linearsolver" "3")
     set_property(TEST UniformNormalDisplacement3DTestP
+                 PROPERTY DEPENDS BehaviourTest)
+    # UniformNormalDisplacement3DTestLMP: the uniform normal displacement ties
+    # degrees of freedom of both processes: the tie is enforced by a tie row
+    # with global columns, assembled as an off-diagonal entry of the coupled
+    # KKT system, see issue #572
+    add_test(NAME UniformNormalDisplacement3DTestLMP
+             COMMAND mpirun -n 2 ./UniformNormalDisplacement3DTest
+                     ${UniformNormalDisplacement3DTestParameters} "--parallel"
+                     "1" "--linearsolver" "3" "--nonlinear-solver" "ConstrainedNewton" "--constraint-strategy"
+                     "LagrangeMultipliers")
+    set_property(TEST UniformNormalDisplacement3DTestLMP
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
