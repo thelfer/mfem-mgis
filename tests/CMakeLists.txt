@@ -1128,6 +1128,40 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # GlobalRowsTest executable: checks the global rows of the constraints
+  # enforced by Lagrange multipliers, see issue #572. The test constraint ties
+  # the horizontal displacement of two nodes through a single global row whose
+  # columns span the two processes: the row is split into its local and remote
+  # parts, the remote part being assembled as an off-diagonal entry of the
+  # coupled KKT system. In the first load case the right-hand side of the
+  # global row is the value taken by the tied quantity by the analytical
+  # solution, hence the constraint is passive and the solution is compared
+  # with the analytical one; in the second load case the constraint changes
+  # the solution and its enforcement is checked directly.
+  add_test_executable(GlobalRowsTest)
+  set(GlobalRowsTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/uniform2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME GlobalRowsTest
+           COMMAND ./GlobalRowsTest ${GlobalRowsTestParameters} "--parallel"
+                   "0" "--linearsolver" "2" "--nonlinear-solver"
+                   "ConstrainedNewton")
+  set_property(TEST GlobalRowsTest PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    # GlobalRowsTestP: same test as GlobalRowsTest on two processes: the
+    # global row spans the two processes and its remote part is carried by
+    # the parallel multiplier matrix
+    add_test(NAME GlobalRowsTestP
+             COMMAND mpirun -n 2 ./GlobalRowsTest ${GlobalRowsTestParameters}
+                     "--parallel" "1" "--linearsolver" "3" "--nonlinear-solver"
+                     "ConstrainedNewton")
+    set_property(TEST GlobalRowsTestP PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
   # UniformNormalDisplacement3DTest executable: three dimensional check of
   # the uniform normal displacement constraint. In parallel computations, the
   # per-node comparison is skipped, as for UniformNormalDisplacementTest.

@@ -411,7 +411,13 @@ Multi-point constraints
    is the opposite of the coarse row of the reference process, numbered in
    the global true dof numbering. The tie rows are equilibrated with their
    local part and assembled as the off-diagonal entries of the coupled KKT
-   system, see issue #572 and the theory manual.
+   system, see issue #572 and the theory manual. A custom constraint may
+   go beyond the coarse-row mechanism and supply rows with global columns
+   through ``AbstractConstraint::getGlobalRows`` and their right-hand
+   sides through ``AbstractConstraint::getGlobalRowsRHS``: each row is
+   emitted on the process owning it and is split by the enforcement into
+   its local and remote parts, so that it may act on degrees of freedom
+   owned by several processes, see issue #572 and the theory manual.
 
 Miscellaneous
 -------------

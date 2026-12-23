@@ -468,6 +468,30 @@ assembly takes the local code path, there being no gather/scatter of
 rows, right-hand sides or solution, only because the multiplier rows of a
 process couple exclusively to the degrees of freedom of that process.
 
+A custom constraint may go beyond the coarse-row mechanism, which is
+restricted to a single scalar quantity tied across the processes, and
+supply rows with global columns through
+:cxx:`AbstractConstraint::getGlobalRows`, see issue #572: a global row is
+a constraint row whose columns are numbered in the global true degrees of
+freedom, emitted on the process owning it, and whose right-hand side is
+provided by :cxx:`AbstractConstraint::getGlobalRowsRHS`. The enforcement
+splits each global row into its local part, whose columns belong to the
+owning process and are appended to the multiplier matrix, and its remote
+part, which feeds the off-diagonal block of the parallel multiplier
+matrix, so that a global row may act on degrees of freedom owned by
+several processes. The extra rows — the tie rows and the global rows —
+are equilibrated with their two parts, their right-hand sides are carried
+through the lifted right-hand side, and, in the prediction, through the
+increment of the imposed values, and their multipliers are preserved and
+warm started, but not exposed by
+:cxx:`NonLinearEvolutionProblem::getConstraintMultipliers`, like the
+multipliers of the tie rows. In sequential computations a global row has
+no remote column: its columns are numbered in the true degrees of
+freedom of the unique process. ``GlobalRowsTest`` checks the enforcement
+of a global row whose columns span two processes, against the analytical
+solution of the associated linear elasticity problem and, in the active
+case, directly.
+
 The branches of the solver which depend on the presence of multiplier
 rows are decided by a global reduction, since a process may own no
 multiplier row while another process does, e.g. when the rows of a
@@ -637,8 +661,9 @@ Guards and limitations
   processor-local in parallel computations: a constraint tying degrees of
   freedom of several processes is enforced by tie rows with global
   columns, assembled as the off-diagonal entries of the coupled system,
-  see the parallel computations subsection of the section devoted to
-  these constraints;
+  and a custom constraint may supply rows with global columns through
+  :cxx:`AbstractConstraint::getGlobalRows`, see the parallel computations
+  subsection of the section devoted to these constraints;
 - the coarse couplings of the elimination strategy are part of the
   elimination operator built by
   :cxx:`ConstraintEnforcement::buildProlongation`, which is used by the

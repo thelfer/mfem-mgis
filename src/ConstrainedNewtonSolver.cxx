@@ -281,12 +281,17 @@ namespace mfem_mgis {
     // last time step
     const auto& constraints = this->problem_ptr->getConstraints();
     std::vector<const mfem::Vector*> rhs;
+    std::vector<const mfem::Vector*> global_rhs;
     rhs.reserve(constraints.size());
+    global_rhs.reserve(constraints.size());
     for (const auto& c : constraints) {
       rhs.push_back(&c->getConstraintRHS());
+      // the right-hand side of the global rows is the absolute right-hand
+      // side in the nonlinear solver, see ConstraintEnforcement::particularSolution
+      global_rhs.push_back(&c->getGlobalRowsRHS());
     }
     auto g = mfem::Vector(this->Height());
-    this->enforcement.particularSolution(rhs, g);
+    this->enforcement.particularSolution(rhs, global_rhs, g);
   }  // end of computeParticularSolution
 
   void ConstrainedNewtonSolver::project(mfem::Vector& u) const noexcept {
@@ -885,17 +890,15 @@ namespace mfem_mgis {
               this->enforcement.multiplier_row_scales[moff + r];
         }
         moff += h;
-#ifdef MFEM_USE_MPI
-        // the tie row of this constraint, owned by this process: its
-        // multiplier is not exposed, but it shifts the rows of the following
-        // constraints, see issue #572
-        for (const auto& tie : this->enforcement.tie_constraints) {
-          if ((tie.constraint == constraints[ci].get()) && (tie.row != -1)) {
+        // the extra rows of this constraint, owned by this process: the tie
+        // row and the global rows, see issue #572. Their multipliers are not
+        // exposed, but they shift the rows of the following constraints
+        for (const auto& extra : this->enforcement.extra_rows) {
+          if ((extra.constraint == constraints[ci].get()) &&
+              (extra.row != -1)) {
             ++moff;
-            break;
           }
         }
-#endif /* MFEM_USE_MPI */
       }
     }
     return true;

@@ -688,8 +688,9 @@ enforcement machinery are described in depth in the theory manual, see
    the local true degrees of freedom of the process owning the row, and
    an error is registered otherwise. A constraint tying degrees of
    freedom of several processes is enforced by tie rows with global
-   columns, assembled as the off-diagonal entries of the coupled system.
-   See the theory manual.
+   columns, assembled as the off-diagonal entries of the coupled system,
+   and a custom constraint may supply rows with global columns through
+   :cxx:`AbstractConstraint::getGlobalRows`. See the theory manual.
 
 .. warning::
 
