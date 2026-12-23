@@ -14,10 +14,35 @@
 #include "mfem/mesh/submesh/psubmesh.hpp"
 #endif /* MFEM_USE_MPI */
 
+#include "MFEMMGIS/GridFunctionUtilities.hxx"
 #include "MFEMMGIS/L2Projection.hxx"
+#include "MFEMMGIS/LinearSolverFactory.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 
 namespace mfem_mgis {
+
+  /*!
+   * \brief parse the `Method` parameter of the post-processing
+   * \param[in] throwing: dummy attribute to indicate that this function may
+   * throw an exception
+   * \param[in] params: parameters passed to the post-processing
+   * \return true if the L2 projection method is required
+   * \throws std::runtime_error if the given method is not supported
+   */
+  static bool parse_export_method(attributes::Throwing throwing,
+                                  const Parameters& params) {
+    const auto method = get_if<std::string>(
+        throwing, params, "Method", std::string{"AveragingAtNodes"});
+    if (method == "L2Projection") {
+      return true;
+    }
+    if (method != "AveragingAtNodes") {
+      raise("ParaviewExportIntegrationPointResultsAtNodesImplementation::"
+            "parse_export_method: unsupported export method '" +
+            method + "'");
+    }
+    return false;
+  }  // end of parse_export_method
 
   template <bool parallel>
   ParaviewExportIntegrationPointResultsAtNodesImplementation<parallel>::
@@ -29,15 +54,32 @@ namespace mfem_mgis {
             get<std::string>(throwing, params, "OutputFileName"),
             p.getFiniteElementDiscretization()),
         shallExecuteInitialPostProcessing(get_if<bool>(
-            throwing, params, "ExecuteInitialPostProcessing", true)) {
+            throwing, params, "ExecuteInitialPostProcessing", true)),
+        use_l2_projection(parse_export_method(throwing, params)) {
     auto or_raise = ctx.getThrowingFailureHandler();
     checkParameters(throwing, params,
-                    {"OutputFileName", "Materials", "Results",
-                     "ExecuteInitialPostProcessing", "HighOrderOutput"});
+                    {"OutputFileName",
+                     "Materials",
+                     "Results",
+                     "ExecuteInitialPostProcessing",
+                     "HighOrderOutput",
+                     "Method",
+                     "LinearSolver",
+                     "LinearSolverParameters"});
     if (contains(params, "HighOrderOutput")) {
       this->exporter.SetHighOrderOutput(
           get<bool>(throwing, params, "HighOrderOutput"));
     }
+    // the linear solver used by the L2 projection: MFEM's solvers do not
+    // converge when their tolerances are left to the MFEM defaults, which are
+    // zero
+    const auto solver_name = get_if<std::string>(
+        throwing, params, "LinearSolver", std::string{"CGSolver"});
+    const auto solver_params =
+        get_if<Parameters>(throwing, params, "LinearSolverParameters",
+                           Parameters{{"RelativeTolerance", 1e-12},
+                                      {"AbsoluteTolerance", 0.},
+                                      {"MaximumNumberOfIterations", 1000}});
     // if Materials exists, use it, otherwise, take all materials
     this->materials_identifiers = getMaterialsIdentifiers(throwing, p, params);
     //
@@ -48,7 +90,8 @@ namespace mfem_mgis {
           "no results to export declared");
     }
     //
-    auto add_result = [this, &p, &ctx, or_raise](const std::string& rn) {
+    auto add_result = [this, &p, &ctx, or_raise, &solver_name,
+                       &solver_params](const std::string& rn) {
       auto r = MaterialIntegrationPointResult{};
       r.name = rn;
       this->getResultDescription(throwing, r, p);
@@ -74,9 +117,20 @@ namespace mfem_mgis {
           this->exporter.SetMesh(p.getMesh());
         }
       }
-      r.f = std::move(oresult->result);
+      r.projection = std::move(*oresult);
+      if (this->use_l2_projection) {
+        /* the linear solver is generated once: it acts on the finite element
+         * space of the grid function exporting the result */
+        auto solver = LinearSolverFactory<parallel>::getFactory().generate(
+            ctx, solver_name, getFiniteElementSpace(*(r.projection.result)),
+            solver_params);
+        if (isInvalid(solver)) {
+          raise(ctx.getErrorMessage());
+        }
+        r.solver = std::move(solver);
+      }
       // registring
-      this->exporter.RegisterField(r.name, *(r.f));
+      this->exporter.RegisterField(r.name, *(r.projection.result));
       // saving
       this->results.push_back(std::move(r));
     };
@@ -118,7 +172,7 @@ namespace mfem_mgis {
           const std::string& n)
       : ParaviewExportIntegrationPointResultsAtNodesBase(
             n, p.getFiniteElementDiscretization()),
-        shallExecuteInitialPostProcessing(true) {
+        shallExecuteInitialPostProcessing(true), use_l2_projection(false) {
     if (ds.empty()) {
       raise("no functions given");
     }
@@ -195,12 +249,18 @@ namespace mfem_mgis {
                                const TimeStepStage s) noexcept {
     // updating grid functions
     if (!this->results.empty()) {
-      for (const auto& r : this->results) {
+      for (auto& r : this->results) {
         const auto ofcts = this->getPartialQuadratureFunctionViews(ctx, r, s);
         if (isInvalid(ofcts)) {
           return false;
         }
-        if (!updateGridFunction<parallel>(ctx, *(r.f), *(ofcts))) {
+        if (this->use_l2_projection) {
+          if (!updateL2Projection<parallel>(ctx, r.projection, r.solver,
+                                            *(ofcts))) {
+            return false;
+          }
+        } else if (!updateGridFunction<parallel>(ctx, *(r.projection.result),
+                                                 *(ofcts))) {
           return false;
         }
       }

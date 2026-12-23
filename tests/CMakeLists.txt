@@ -383,6 +383,27 @@ if(MFEM_MGIS_HAVE_TFEL)
 
   add_paraview_export_submesh_test()
 
+  # ParaviewExportL2ProjectionTest executable
+  add_tfel_test_executable(ParaviewExportL2ProjectionTest)
+
+  # Helper function for ParaviewExportL2ProjectionTest cases
+  function(add_paraview_export_l2_projection_test)
+    set(test "ParaviewExportL2ProjectionTest")
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube.mesh"
+               "--library" "$<TARGET_FILE:BehaviourTest>")
+    add_test(NAME ${test}
+             COMMAND ./ParaviewExportL2ProjectionTest ${params} "--parallel" 0)
+    set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
+    if(MFEM_USE_MPI)
+      add_test(NAME Parallel${test}
+               COMMAND mpirun -n 2 ./ParaviewExportL2ProjectionTest ${params}
+                       "--parallel" 1)
+      set_property(TEST Parallel${test} PROPERTY DEPENDS BehaviourTest)
+    endif(MFEM_USE_MPI)
+  endfunction()
+
+  add_paraview_export_l2_projection_test()
+
   # BehaviourIntegratorBaseTest executable
   add_tfel_test_executable(BehaviourIntegratorBaseTest)
 

@@ -119,6 +119,14 @@ class UniaxialTensileTest(unittest.TestCase):
         problem.addPostProcessing("ComputeResultantForceOnBoundary",
                                   Boundary="right",
                                   OutputFileName=force_file)
+        # the integration points results are mapped onto the nodes of the
+        # mesh through a continuous L2 projection at each time step
+        projected_strain = os.path.join(tmp_dir, "projected_strain")
+        problem.addPostProcessing(
+            "ParaviewExportIntegrationPointResultsAtNodes",
+            {"OutputFileName": projected_strain,
+             "Method": "L2Projection",
+             "Results": "DeformationGradient"})
         # an unregistered name and a missing parameter are reported cleanly
         with self.assertRaises(RuntimeError):
             problem.addPostProcessing("NoSuchPostProcessing", {})
@@ -130,6 +138,7 @@ class UniaxialTensileTest(unittest.TestCase):
                                           [i / 10.0 for i in range(11)])
         status, _ = simulation.run()
         self.assertEqual(status, mfem_mgis.ExitStatus.success)
+        self.assertTrue(os.path.isdir(projected_strain))
 
         # the Cauchy stress at the end of the simulation is computed with the
         # functions of the MechanicalPostProcessings header: the returned
