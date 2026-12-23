@@ -234,37 +234,6 @@ namespace mfem_mgis {
         const std::vector<std::unique_ptr<AbstractConstraint>>& constraints)
         noexcept;
     /*!
-     * \brief compute the tied quantities \f$ b_r u_r \f$ of the tie
-     * constraints, where \f$ b_r \f$ is the coarse row of the reference
-     * process of the constraint
-     * \param[in] u: current estimate of the unknowns
-     * \param[out] s: tied quantities, in tie constraint order, sized as
-     * `tie_constraints`; filled on the reference process and broadcast to
-     * the other ones
-     * \note the remote part of \f$ (Mu)_t \f$ for the tie row \f$ t \f$ of a
-     * process is \f$ -s \f$, the tied quantity of the reference process: the
-     * matrix-vector product of `multiplier_matrix` gives the local part, this
-     * method the remote one. This is a collective method.
-     */
-    void tiedRowScalars(const mfem::Vector& u, mfem::Vector& s) const noexcept;
-    /*!
-     * \brief add to \f$ r \f$ the contribution \f$ -\sum_t v_t b_r \f$ of the
-     * remote columns of the tie rows, where \f$ v_t \f$ are the values of the
-     * tie rows and \f$ b_r \f$ the coarse row of the reference process
-     * \param[in] v: values of the multiplier rows, sized as
-     * `multiplier_matrix.Height()`; the values of the rows which this process
-     * does not own are ignored
-     * \param[in, out] r: local residual, sized as the local true size
-     * \note the tie row \f$ t \f$ of a process acts on the degrees of freedom
-     * of the reference process with the opposite of its coarse row, hence the
-     * contribution \f$ -v_t b_r \f$ to the residual of the reference process.
-     * The values \f$ v_t \f$ are summed across the processes with a reduction
-     * and the reference process scatters the result. This is a collective
-     * method.
-     */
-    void scatterTiedRowTransposes(const mfem::Vector& v,
-                                  mfem::Vector& r) const noexcept;
-    /*!
      * \brief build the cached parallel matrices of the tie path, see
      * `assembleCoupledSystemParallel`
      * \param[in] comm: communicator
@@ -300,10 +269,41 @@ namespace mfem_mgis {
     //! \brief true if the cached parallel matrices of the tie path have been
     //! built
     mutable bool coupled_matrices_built = false;
-    //! \brief work vector of the tie path, sized as the number of tie
-    //! constraints
-    mutable mfem::Vector tied_work;
 #endif /* MFEM_USE_MPI */
+    /*!
+     * \brief compute the multiplier action of the rows owned by this process
+     * \param[in] u: current estimate of the unknowns, sized as the local true
+     * size
+     * \param[out] out: the product of the multiplier matrix by u, for the
+     * rows owned by this process, sized as `multiplier_matrix.Height()`
+     * \note When at least one process owns a row with remote columns, the
+     * product is carried by the parallel multiplier matrix
+     * `multiplier_matrix_parallel`, whose columns are the global true degrees
+     * of freedom: hypre gathers the remote columns, so the rows acting on
+     * degrees of freedom owned by other processes are accounted for, whatever
+     * the distribution of those columns. Otherwise the product is the local
+     * product with `multiplier_matrix`. This is a collective method in the
+     * first case, see issue #572.
+     */
+    void multiplierAction(const mfem::Vector& u,
+                          mfem::Vector& out) const noexcept;
+    /*!
+     * \brief add the transpose multiplier action of the rows owned by this
+     * process to a residual
+     * \param[in] v: values of the multiplier rows, sized as
+     * `multiplier_matrix.Height()`
+     * \param[in, out] r: local residual, sized as the local true size
+     * \note When at least one process owns a row with remote columns, the
+     * product is carried by the parallel multiplier matrix
+     * `multiplier_matrix_parallel`: hypre routes the contributions of the
+     * rows owned by the other processes to the degrees of freedom they act
+     * on, so a row acting on degrees of freedom owned by other processes is
+     * accounted for, whatever the distribution of its columns. Otherwise the
+     * product is the local transpose product with `multiplier_matrix`. This
+     * is a collective method in the first case, see issue #572.
+     */
+    void multiplierTransposeAction(const mfem::Vector& v,
+                                   mfem::Vector& r) const noexcept;
     //! \brief right-hand side of the constraints enforced by Lagrange
     //! multipliers, set by `particularSolution`, ordered as
     //! `multiplier_matrix`

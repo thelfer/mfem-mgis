@@ -382,20 +382,13 @@ namespace mfem_mgis {
           v[row] -= enforcement.getMultiplierRowWeight(row) *
                     enforcement.lifted_multiplier_rhs[row];
         }
-        enforcement.multiplier_matrix.AddMultTranspose(v, r);
       }
-#ifdef MFEM_USE_MPI
-      if constexpr (parallel) {
-        // the tie rows act on the degrees of freedom of the reference
-        // process: their contribution to the residual is scattered there,
-        // see issue #572. The scatter is gated by has_tie_rows, which is
-        // the same on all the processes, and not by R, which may be zero on
-        // a process owning no tie row
-        if (enforcement.has_tie_rows) {
-          enforcement.scatterTiedRowTransposes(v, r);
-        }
-      }
-#endif /* MFEM_USE_MPI */
+      // the product is carried by the parallel multiplier matrix when some
+      // row has remote columns, see multiplierTransposeAction and issue
+      // #572. It is called unconditionally in parallel computations, as it
+      // is collective in that case, even on a process owning no multiplier
+      // row
+      enforcement.multiplierTransposeAction(v, r);
       auto r_p =
           mfem::Vector(parallel ? r.Size() : enforcement.primaryDofs().Size());
       enforcement.projectTranspose(r, r_p);

@@ -785,20 +785,8 @@ namespace mfem_mgis {
         }
 #endif /* MFEM_USE_MPI */
       }
-      this->multiplier_matrix.Mult(g, this->work_rows);
     }
-#ifdef MFEM_USE_MPI
-    if (this->has_tie_rows) {
-      this->tiedRowScalars(g, this->tied_work);
-      std::size_t k = 0;
-      for (const auto& tie : this->tie_constraints) {
-        if (tie.row != -1) {
-          this->work_rows[tie.row] -= this->tied_work[k];
-        }
-        ++k;
-      }
-    }
-#endif /* MFEM_USE_MPI */
+    this->multiplierAction(g, this->work_rows);
     if (this->multiplier_matrix.Height() != 0) {
       for (int r = 0; r != this->multiplier_matrix.Height(); ++r) {
         this->lifted_multiplier_rhs[r] =
@@ -881,6 +869,40 @@ namespace mfem_mgis {
     this->reduced_jacobian.reset(Jt);
     return this->reduced_jacobian.get();
   }  // end of reducedJacobian
+
+  void ConstraintEnforcement::multiplierAction(const mfem::Vector& u,
+                                               mfem::Vector& out) const
+      noexcept {
+#ifdef MFEM_USE_MPI
+    if (this->has_tie_rows) {
+      // at least one process owns a row with remote columns: the product is
+      // carried by the parallel multiplier matrix, whose columns are the
+      // global true degrees of freedom, so hypre gathers the remote columns
+      // and the rows acting on degrees of freedom owned by other processes
+      // are accounted for, whatever the distribution of those columns, see
+      // issue #572. The matrix is built by buildTieMatrices at the end of
+      // buildProlongation, which precedes every call site
+      this->multiplier_matrix_parallel->Mult(u, out);
+      return;
+    }
+#endif /* MFEM_USE_MPI */
+    this->multiplier_matrix.Mult(u, out);
+  }  // end of multiplierAction
+
+  void ConstraintEnforcement::multiplierTransposeAction(const mfem::Vector& v,
+                                                        mfem::Vector& r) const
+      noexcept {
+#ifdef MFEM_USE_MPI
+    if (this->has_tie_rows) {
+      // see multiplierAction: hypre routes the contributions of the rows
+      // owned by the other processes to the degrees of freedom they act on:
+      // r <- r + M^T v
+      this->multiplier_matrix_parallel->MultTranspose(1.0, v, 1.0, r);
+      return;
+    }
+#endif /* MFEM_USE_MPI */
+    this->multiplier_matrix.AddMultTranspose(v, r);
+  }  // end of multiplierTransposeAction
 
 #ifdef MFEM_USE_MPI
 
@@ -1043,6 +1065,14 @@ namespace mfem_mgis {
         comm, N, fespace.GlobalTrueVSize(), fespace.GlobalTrueVSize(),
         row_offsets.data(), columns.data(), entries.data(),
         fespace.GetTrueDofOffsets(), fespace.GetTrueDofOffsets());
+    // the parallel multiplier matrix and the lifted rows are built now: they
+    // depend on the prolongation built above and on the multiplier matrix,
+    // and they are needed by the multiplier action and by the coupled KKT
+    // assembly, which both follow, see issue #572. The build is collective,
+    // as this method is
+    if (this->has_tie_rows && !this->buildTieMatrices(comm)) {
+      return false;
+    }
     return true;
   }  // end of buildProlongation
   bool ConstraintEnforcement::synthesiseTieRows(
@@ -1151,66 +1181,6 @@ namespace mfem_mgis {
     }
     return true;
   }  // end of synthesiseTieRows
-  void ConstraintEnforcement::tiedRowScalars(const mfem::Vector& u,
-                                             mfem::Vector& s) const noexcept {
-    const auto comm = this->tie_comm;
-    auto rank = 0;
-    MPI_Comm_rank(comm, &rank);
-    s.SetSize(static_cast<int>(this->tie_constraints.size()));
-    for (std::size_t k = 0; k != this->tie_constraints.size(); ++k) {
-      const auto& tie = this->tie_constraints[k];
-      if (rank == tie.root) {
-        // tied quantity on the reference process: b_r u_r, the columns of
-        // the coarse row of the reference process being local
-        const auto* const b = tie.constraint->getCoarseRow();
-        auto value = real{};
-        for (int j = 0; j != b->RowSize(0); ++j) {
-          value += b->GetRowEntries(0)[j] * u[b->GetRowColumns(0)[j]];
-        }
-        s[k] = value;
-      }
-      MPI_Bcast(s.GetData() + k, 1, mfem::MPITypeMap<real>::mpi_type,
-                tie.root, comm);
-      // the remote part of the tie row is equilibrated with the local part:
-      // the tied quantity is divided by the norm of the row, which is the
-      // scale of the tie row owned by this process, see the equilibration in
-      // `build` and issue #572. The reference process does not own a tie row
-      // and does not use the result
-      if (tie.row != -1) {
-        s[k] /= this->multiplier_row_scales[tie.row];
-      }
-    }
-  }  // end of tiedRowScalars
-  void ConstraintEnforcement::scatterTiedRowTransposes(const mfem::Vector& v,
-                                                       mfem::Vector& r)
-      const noexcept {
-    const auto comm = this->tie_comm;
-    auto rank = 0;
-    MPI_Comm_rank(comm, &rank);
-    for (const auto& tie : this->tie_constraints) {
-      // value of the tie row: the row is owned by the concerned processes
-      // other than the reference one; the processes which do not own it and
-      // the processes whose vector does not contain it contribute zero. The
-      // row being equilibrated, its value is divided by the scale of the row:
-      // the contribution to the reference process is -v_t b_r / scale_t, see
-      // the equilibration in `build` and issue #572
-      auto value = real{};
-      if ((tie.row != -1) && (v.Size() > tie.row)) {
-        value = v[tie.row] / this->multiplier_row_scales[tie.row];
-      }
-      auto sum = real{};
-      MPI_Allreduce(&value, &sum, 1, mfem::MPITypeMap<real>::mpi_type,
-                    MPI_SUM, comm);
-      if (rank == tie.root) {
-        // the tie row acts on the degrees of freedom of the reference
-        // process with the opposite of its coarse row: r <- r - sum b_r
-        const auto* const b = tie.constraint->getCoarseRow();
-        for (int j = 0; j != b->RowSize(0); ++j) {
-          r[b->GetRowColumns(0)[j]] -= sum * b->GetRowEntries(0)[j];
-        }
-      }
-    }
-  }  // end of scatterTiedRowTransposes
   bool ConstraintEnforcement::buildTieMatrices(MPI_Comm comm) const noexcept {
     if (this->coupled_matrices_built) {
       return true;
@@ -1589,24 +1559,14 @@ namespace mfem_mgis {
     reduced.HypreRead();
 
     // right-hand side [-r_p; d_M - M u]: the multiplier rows are violated by
-    // the current estimate of the unknowns. Tie path, see issue #572: the
-    // remote part of (M u) for the tie rows is the tied quantity on the
-    // reference process, see tiedRowScalars
+    // the current estimate of the unknowns. The product M u is carried by the
+    // parallel multiplier matrix when some row has remote columns, see
+    // multiplierAction and issue #572
     b.SetSize(N + R);
     for (int i = 0; i != N; ++i) {
       b[i] = -r_p[i];
     }
-    this->multiplier_matrix.Mult(u, this->work_rows);
-    if (this->has_tie_rows) {
-      this->tiedRowScalars(u, this->tied_work);
-      std::size_t k = 0;
-      for (const auto& tie : this->tie_constraints) {
-        if (tie.row != -1) {
-          this->work_rows[tie.row] -= this->tied_work[k];
-        }
-        ++k;
-      }
-    }
+    this->multiplierAction(u, this->work_rows);
     for (int row = 0; row != R; ++row) {
       b[N + row] = this->multiplier_rhs[row] - this->work_rows[row];
     }
