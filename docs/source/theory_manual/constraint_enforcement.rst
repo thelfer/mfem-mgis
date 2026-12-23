@@ -145,6 +145,46 @@ parameterization of the ``LiftingMap`` method: the strategy names the
 treatment of the constraint with respect to the nonlinear unknowns, and
 the method names the linear algebra route used within the strategy.
 
+Both strategies are the two routes of :cite:`ainsworth_essential_2001`:
+the paper characterizes the solution of the constrained problem by the
+Karush Kuhn Tucker conditions, which the ``LagrangeMultipliers``
+strategy solves, and reduces them to the elimination of the constrained
+degrees of freedom, which the ``LiftingMap`` method performs. The
+decomposition :math:`\mathbb{u} = \mathbb{g} + \mathbb{T}\,\mathbb{u}_p`
+is the lifting of the paper, the columns of the lifting map spanning the
+null space of the constraint matrix onto which the projector of the
+paper projects; the blocks of the constraint matrix reflect the
+conditions under which the paper applies the constraints sequentially;
+and the multipliers recovered from the residual for the eliminated
+constraints play the role of the reactions of the paper. The paper
+bounds the condition number of the reduced system by those of the
+stiffness matrix and of the constraint matrix, which underlines the
+sensitivity of the constrained system to the scaling of the rows of the
+constraints.
+
+Building the prolongation matrix of the constraints outside of the
+enforcement — a rectangular map of the independent degrees of freedom to
+the true ones, composed with the prolongation matrix of the finite
+element space — and reducing the assembled system by a triple product
+was considered as an alternative and was not followed. The prolongation
+matrix of an MFEM finite element space carries the constraints which are
+inherent to the space — the shared degrees of freedom, the hanging nodes
+of the adaptive refinements and the periodicities — and the space has no
+interface for user-defined constraints: the constraints of MFEM are
+handled at the solver level, by the framework cited above. The algebra
+of the triple product route is the one of the ``LiftingMap`` method,
+which the library assembles at the enforcement level; composing the
+operators there rather than at the space level keeps the Newton
+iteration, the active set which changes during the resolution, the
+time-dependent right-hand side of the constraints, the warm started
+multipliers and the per-constraint strategies under the control of the
+solver, none of which a one-shot reduction of an assembled system can
+accommodate. For a linear problem with a fixed constraint set the
+reduction is exact and both routes give the same solution; the cost of
+the choice is a linear algebra which the library maintains itself,
+checked against the analytical solutions of the associated linear
+problems.
+
 The constraints enforced by elimination
 =======================================
 
