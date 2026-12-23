@@ -362,6 +362,24 @@ namespace mfem_mgis {
               : std::max(this->abs_tol, this->rel_tol * this->GetInitialNorm());
       const auto u_max = x.Normlinf();
       M.Mult(x, this->work_multiplier_rows);
+#ifdef MFEM_USE_MPI
+      if (this->enforcement.has_tie_rows) {
+        // tie path: the remote part of (M x) for the tie rows is the tied
+        // quantity on the reference process, see tiedRowScalars and issue
+        // #572. The early return above is synchronized across the
+        // processes: the existence of a tie row implies that at least one
+        // process owns a multiplier row
+        this->enforcement.tiedRowScalars(x, this->enforcement.tied_work);
+        std::size_t k = 0;
+        for (const auto& tie : this->enforcement.tie_constraints) {
+          if (tie.row != -1) {
+            this->work_multiplier_rows[tie.row] -=
+                this->enforcement.tied_work[k];
+          }
+          ++k;
+        }
+      }
+#endif /* MFEM_USE_MPI */
       // the excess of the violation of each row, converted to a force, over
       // the largest threshold it can be compared to: the check fails as soon
       // as one row exceeds its threshold
@@ -582,20 +600,57 @@ namespace mfem_mgis {
     if (has_multiplier_rows) {
       this->computeMultiplierRowStiffnesses(u);
     }
-    if (M.Height() != 0) {
-      M.Mult(u, this->work_multiplier_rows);
-      for (int row = 0; row != M.Height(); ++row) {
-        const auto v = this->enforcement.multipliers[row] +
-                       this->enforcement.getMultiplierRowWeight(row) *
-                           (this->work_multiplier_rows[row] -
-                            this->enforcement.multiplier_rhs[row]);
-        if (v == 0.0) {
-          continue;
-        }
-        for (int j = 0; j != M.RowSize(row); ++j) {
-          r[M.GetRowColumns(row)[j]] += v * M.GetRowEntries(row)[j];
+    // tie rows exist only in parallel computations and the flag is the same
+    // on all the processes: the collectives below are gated by it, not by
+    // the local height of the multiplier matrix, which may be zero on a
+    // process owning no multiplier row, see issue #572
+    auto has_tie_rows = false;
+#ifdef MFEM_USE_MPI
+    has_tie_rows = this->enforcement.has_tie_rows;
+#endif /* MFEM_USE_MPI */
+    if ((M.Height() != 0) || has_tie_rows) {
+      if (M.Height() != 0) {
+        M.Mult(u, this->work_multiplier_rows);
+      }
+#ifdef MFEM_USE_MPI
+      if (has_tie_rows) {
+        // the remote part of (M u) for the tie rows is the tied quantity on
+        // the reference process, see tiedRowScalars
+        this->enforcement.tiedRowScalars(u, this->enforcement.tied_work);
+        std::size_t k = 0;
+        for (const auto& tie : this->enforcement.tie_constraints) {
+          if (tie.row != -1) {
+            this->work_multiplier_rows[tie.row] -=
+                this->enforcement.tied_work[k];
+          }
+          ++k;
         }
       }
+#endif /* MFEM_USE_MPI */
+      if (M.Height() != 0) {
+        for (int row = 0; row != M.Height(); ++row) {
+          const auto v = this->enforcement.multipliers[row] +
+                         this->enforcement.getMultiplierRowWeight(row) *
+                             (this->work_multiplier_rows[row] -
+                              this->enforcement.multiplier_rhs[row]);
+          // the value is stored back for the remote scatter of the tie rows:
+          // a tie row acts on the degrees of freedom of the reference
+          // process with the opposite of its coarse row
+          this->work_multiplier_rows[row] = v;
+          if (v == 0.0) {
+            continue;
+          }
+          for (int j = 0; j != M.RowSize(row); ++j) {
+            r[M.GetRowColumns(row)[j]] += v * M.GetRowEntries(row)[j];
+          }
+        }
+      }
+#ifdef MFEM_USE_MPI
+      if (has_tie_rows) {
+        this->enforcement.scatterTiedRowTransposes(
+            this->work_multiplier_rows, r);
+      }
+#endif /* MFEM_USE_MPI */
     }
     // projecting the residual onto the null space of the constraints enforced
     // by elimination
@@ -815,6 +870,15 @@ namespace mfem_mgis {
           this->enforcement.multipliers, residual);
     }
 #ifdef MFEM_USE_MPI
+    if (this->enforcement.has_tie_rows) {
+      // the tie rows act on the degrees of freedom of the reference
+      // process: their contribution to the residual is scattered there, see
+      // issue #572
+      this->enforcement.scatterTiedRowTransposes(
+          this->enforcement.multipliers, residual);
+    }
+#endif /* MFEM_USE_MPI */
+#ifdef MFEM_USE_MPI
     if (!this->enforcement.coarse_couplings.empty()) {
       // removing the forces associated with the coarse couplings, so that the
       // residual only contains the forces of the local constraints
@@ -877,6 +941,17 @@ namespace mfem_mgis {
               this->enforcement.multiplier_row_scales[moff + r];
         }
         moff += h;
+#ifdef MFEM_USE_MPI
+        // the tie row of this constraint, owned by this process: its
+        // multiplier is not exposed, but it shifts the rows of the following
+        // constraints, see issue #572
+        for (const auto& tie : this->enforcement.tie_constraints) {
+          if ((tie.constraint == constraints[ci].get()) && (tie.row != -1)) {
+            ++moff;
+            break;
+          }
+        }
+#endif /* MFEM_USE_MPI */
       }
     }
     return true;

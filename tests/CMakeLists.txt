@@ -1116,8 +1116,9 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST UniformNormalDisplacementTestP
                  PROPERTY DEPENDS BehaviourTest)
     # UniformNormalDisplacementTestLMP: the uniform normal displacement ties
-    # degrees of freedom of both processes, which is not supported with
-    # Lagrange multipliers: the test checks that an error is reported
+    # degrees of freedom of both processes: the tie is enforced by a tie row
+    # with global columns, assembled as an off-diagonal entry of the coupled
+    # KKT system, see issue #572
     add_test(NAME UniformNormalDisplacementTestLMP
              COMMAND mpirun -n 2 ./UniformNormalDisplacementTest
                      ${UniformNormalDisplacementTestParameters} "--parallel"
@@ -1125,9 +1126,6 @@ if(MFEM_MGIS_HAVE_TFEL)
                      "LagrangeMultipliers")
     set_property(TEST UniformNormalDisplacementTestLMP
                  PROPERTY DEPENDS BehaviourTest)
-    set_property(TEST UniformNormalDisplacementTestLMP
-                 PROPERTY PASS_REGULAR_EXPRESSION
-                 "which ties degrees of freedom of several processes")
   endif(MFEM_USE_MPI)
 
   # UniformNormalDisplacement3DTest executable: three dimensional check of

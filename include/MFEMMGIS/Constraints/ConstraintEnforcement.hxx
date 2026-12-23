@@ -188,6 +188,122 @@ namespace mfem_mgis {
     //! including the coarse couplings; it is built by `buildProlongation`
     std::unique_ptr<mfem::HypreParMatrix> prolongation;
 #endif /* MFEM_USE_MPI */
+#ifdef MFEM_USE_MPI
+    /*!
+     * \brief a constraint enforced by Lagrange multipliers which ties degrees
+     * of freedom of several processes, see issue #572
+     *
+     * The tie is enforced by one multiplier row per concerned non-reference
+     * process, owned by that process: the local part of the row is the coarse
+     * row of the process, stored in `multiplier_matrix`, and the remote part
+     * is the opposite of the coarse row of the reference process, stored here
+     * with global true dof numbers, the columns being numbered in the global
+     * true dof numbering. The tie rows are assembled as the off-diagonal
+     * entries of the coupled system, see `assembleCoupledSystemParallel`.
+     */
+    struct TieConstraint {
+      //! \brief the constraint
+      const AbstractConstraint* constraint;
+      //! \brief reference process: the first one with constrained degrees of
+      //! freedom, `mpi_size` if no process is concerned
+      int root;
+      //! \brief row of the tie in `multiplier_matrix`, -1 if this process does
+      //! not own one: the reference process and the unconcerned processes do
+      //! not own a tie row
+      int row = -1;
+      //! \brief global true dof numbers of the remote columns
+      mfem::Array<HYPRE_BigInt> remote_columns;
+      //! \brief entries of the remote columns: the opposite of the coarse row
+      //! of the reference process
+      mfem::Array<real> remote_entries;
+    };
+    /*!
+     * \brief synthesise the tie rows of the constraints enforced by Lagrange
+     * multipliers which tie degrees of freedom of several processes
+     * \param[in, out] ctx: execution context
+     * \param[in] constraints: multi-point constraints
+     * \return true on success
+     * \note this method is called by `build` before the checking of the
+     * constraint matrices: all the collective calls are performed even when a
+     * local check fails, so that the processes which fail do not skip the
+     * collectives of the other ones. The rows owned by this process are
+     * appended to `multiplier_matrix` by `build`, see `TieConstraint`.
+     */
+    [[nodiscard]] bool synthesiseTieRows(
+        Context& ctx,
+        const std::vector<std::unique_ptr<AbstractConstraint>>& constraints)
+        noexcept;
+    /*!
+     * \brief compute the tied quantities \f$ b_r u_r \f$ of the tie
+     * constraints, where \f$ b_r \f$ is the coarse row of the reference
+     * process of the constraint
+     * \param[in] u: current estimate of the unknowns
+     * \param[out] s: tied quantities, in tie constraint order, sized as
+     * `tie_constraints`; filled on the reference process and broadcast to
+     * the other ones
+     * \note the remote part of \f$ (Mu)_t \f$ for the tie row \f$ t \f$ of a
+     * process is \f$ -s \f$, the tied quantity of the reference process: the
+     * matrix-vector product of `multiplier_matrix` gives the local part, this
+     * method the remote one. This is a collective method.
+     */
+    void tiedRowScalars(const mfem::Vector& u, mfem::Vector& s) const noexcept;
+    /*!
+     * \brief add to \f$ r \f$ the contribution \f$ -\sum_t v_t b_r \f$ of the
+     * remote columns of the tie rows, where \f$ v_t \f$ are the values of the
+     * tie rows and \f$ b_r \f$ the coarse row of the reference process
+     * \param[in] v: values of the multiplier rows, sized as
+     * `multiplier_matrix.Height()`; the values of the rows which this process
+     * does not own are ignored
+     * \param[in, out] r: local residual, sized as the local true size
+     * \note the tie row \f$ t \f$ of a process acts on the degrees of freedom
+     * of the reference process with the opposite of its coarse row, hence the
+     * contribution \f$ -v_t b_r \f$ to the residual of the reference process.
+     * The values \f$ v_t \f$ are summed across the processes with a reduction
+     * and the reference process scatters the result. This is a collective
+     * method.
+     */
+    void scatterTiedRowTransposes(const mfem::Vector& v,
+                                  mfem::Vector& r) const noexcept;
+    /*!
+     * \brief build the cached parallel matrices of the tie path, see
+     * `assembleCoupledSystemParallel`
+     * \param[in] comm: communicator
+     * \return true on success
+     * \note the matrices do not depend on the current estimate of the
+     * unknowns: they are built once per enforcement, the flag
+     * `coupled_matrices_built` is reset by `build` and `buildProlongation`
+     */
+    [[nodiscard]] bool buildTieMatrices(MPI_Comm comm) const noexcept;
+    //! \brief true if at least one process owns a tie row
+    bool has_tie_rows = false;
+    //! \brief constraints enforced by Lagrange multipliers which tie degrees
+    //! of freedom of several processes, in constraint order
+    std::vector<TieConstraint> tie_constraints;
+    //! \brief communicator used by the tie rows, set by `build`
+    MPI_Comm tie_comm = MPI_COMM_NULL;
+    //! \brief column map of the parallel multiplier matrix: the remote
+    //! columns are borrowed by it and must outlive it
+    mutable std::vector<HYPRE_BigInt> tie_col_map;
+    //! \brief multiplier matrix as a parallel matrix, tie path: its rows are
+    //! the multiplier rows of the global multiplier row numbering and its
+    //! columns the global true degrees of freedom. It is built by
+    //! `buildTieMatrices` and does not depend on the current estimate of the
+    //! unknowns
+    mutable std::unique_ptr<mfem::HypreParMatrix> multiplier_matrix_parallel;
+    //! \brief lifted rows \f$ B = M P \f$, tie path, built by
+    //! `buildTieMatrices` with the global prolongation
+    mutable std::unique_ptr<mfem::HypreParMatrix> lifted_rows;
+    //! \brief transpose of the lifted rows, tie path
+    mutable std::unique_ptr<mfem::HypreParMatrix> lifted_rows_transpose;
+    //! \brief \f$ B^T B \f$, tie path
+    mutable std::unique_ptr<mfem::HypreParMatrix> lifted_square;
+    //! \brief true if the cached parallel matrices of the tie path have been
+    //! built
+    mutable bool coupled_matrices_built = false;
+    //! \brief work vector of the tie path, sized as the number of tie
+    //! constraints
+    mutable mfem::Vector tied_work;
+#endif /* MFEM_USE_MPI */
     //! \brief right-hand side of the constraints enforced by Lagrange
     //! multipliers, set by `particularSolution`, ordered as
     //! `multiplier_matrix`

@@ -375,14 +375,27 @@ namespace mfem_mgis {
     // linear solver, see `ConstrainedNewtonSolver::computeResidual`
     const auto norm = [&w, &fespace, &essential_dofs, &enforcement, R] {
       auto r = w;
+      mfem::Vector v;
       if (R != 0) {
-        auto v = enforcement.multipliers;
+        v = enforcement.multipliers;
         for (int row = 0; row != R; ++row) {
           v[row] -= enforcement.getMultiplierRowWeight(row) *
                     enforcement.lifted_multiplier_rhs[row];
         }
         enforcement.multiplier_matrix.AddMultTranspose(v, r);
       }
+#ifdef MFEM_USE_MPI
+      if constexpr (parallel) {
+        // the tie rows act on the degrees of freedom of the reference
+        // process: their contribution to the residual is scattered there,
+        // see issue #572. The scatter is gated by has_tie_rows, which is
+        // the same on all the processes, and not by R, which may be zero on
+        // a process owning no tie row
+        if (enforcement.has_tie_rows) {
+          enforcement.scatterTiedRowTransposes(v, r);
+        }
+      }
+#endif /* MFEM_USE_MPI */
       auto r_p =
           mfem::Vector(parallel ? r.Size() : enforcement.primaryDofs().Size());
       enforcement.projectTranspose(r, r_p);
