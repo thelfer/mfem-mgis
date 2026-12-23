@@ -74,8 +74,7 @@ int main(int argc, char** argv) {
                 {"Hypothesis", "Tridimensional"},
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
-                     {parameters.nonlinear_solver,
-                      mfem_mgis::Parameters{}}}},
+                     {parameters.nonlinear_solver, mfem_mgis::Parameters{}}}},
                 {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     // materials: linear elasticity with lambda = mu = 1
@@ -131,13 +130,13 @@ int main(int argc, char** argv) {
     //   problem: it is equal to -2 p / 5 for lambda = mu = 1. The constraint
     //   is built explicitly so that the common normal displacement can be
     //   recovered afterwards
-    auto uniform_c =
-        mfem_mgis::ConstraintFactory::get().generate(
-            ctx, "UniformNormalDisplacement",
-            problem.getFiniteElementDiscretization(),
-            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4}},
-                                  {"Strategy", parameters.constraint_strategy}}) |
-        or_die;
+    auto uniform_c = mfem_mgis::ConstraintFactory::get().generate(
+                         ctx, "UniformNormalDisplacement",
+                         problem.getFiniteElementDiscretization(),
+                         mfem_mgis::Parameters{
+                             {"Boundaries", mfem_mgis::list{4}},
+                             {"Strategy", parameters.constraint_strategy}}) |
+                     or_die;
     auto* uniform_ptr =
         dynamic_cast<mfem_mgis::UniformNormalDisplacementConstraint*>(
             uniform_c.get());
