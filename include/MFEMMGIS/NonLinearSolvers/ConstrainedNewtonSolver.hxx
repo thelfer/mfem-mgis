@@ -10,6 +10,7 @@
 
 #include <map>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 #include <mfem/linalg/sparsemat.hpp>
@@ -18,7 +19,7 @@
 #include <mfem/general/array.hpp>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
-#include "MFEMMGIS/NonLinearSolvers/NewtonSolver.hxx"
+#include "MFEMMGIS/NonLinearSolvers/NewtonSolverBase.hxx"
 
 namespace mfem {
   // forward declarations
@@ -116,7 +117,7 @@ namespace mfem_mgis {
    * Dirichlet boundary conditions
    * \see AbstractConstraint
    */
-  struct MFEM_MGIS_EXPORT ConstrainedNewtonSolver : public NewtonSolver {
+  struct MFEM_MGIS_EXPORT ConstrainedNewtonSolver : public NewtonSolverBase {
 #ifdef MFEM_USE_MPI
     /*!
      * \brief constructor
@@ -155,7 +156,10 @@ namespace mfem_mgis {
      * owning the associated constraint rows.
      */
     [[nodiscard]] bool getLagrangeMultipliers(
-        Context& ctx, mfem::Vector& lambda) const noexcept;
+        Context& ctx, mfem::Vector& lambda) const noexcept override;
+    //! \return true as the multi-point constraints are enforced by this solver
+    [[nodiscard]] bool areMultiPointConstraintsEnforced()
+        const noexcept override;
     /*!
      * \brief set the solver parameters
      * \param[in, out] ctx: execution context
@@ -170,6 +174,13 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool setSolverParameters(
         Context& ctx, const Parameters& params) noexcept override;
+    /*!
+     * \return the names of the parameters which are specific to this solver,
+     * i.e. which are not supported by the solvers of the problems without
+     * multi-point constraints
+     */
+    [[nodiscard]] static std::vector<std::string>
+    getSpecificParametersList() noexcept;
     //! \brief destructor
     ~ConstrainedNewtonSolver() override;
 
