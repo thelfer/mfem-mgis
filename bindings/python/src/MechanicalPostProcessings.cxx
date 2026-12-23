@@ -40,7 +40,8 @@ namespace mfem_mgis::python {
   // wrapper adapting the python-side arguments of exportToVTK: the
   // functions are move-only: they are borrowed by reference, never
   // copied. The names of the exported fields are held by the functions
-  // and the name of the output file is given by the FileName parameter.
+  // and the name of the output directory is given by the OutputDirectory
+  // parameter.
   static bool exportToVTK_wrapper(
       mgis::Context& ctx,
       const std::vector<PartialQuadratureFunction*>& fcts,
@@ -288,8 +289,9 @@ namespace mfem_mgis::python {
         "is raised if a function has no name. The functions sharing the same "
         "name, which shall be defined on distinct materials, define a unique "
         "field. The "
-        "name of the output file is given by the required `FileName` "
-        "parameter. The functions are mapped onto the nodes of the mesh using "
+        "name of the output directory is given by the required "
+        "`OutputDirectory` parameter. The functions are mapped onto the nodes "
+        "of the mesh using "
         "the strategy given by the `Method` parameter: `AveragingAtNodes` "
         "(default), where the functions are interpolated at the nodes of each "
         "element without solving any linear system, using the same strategy "

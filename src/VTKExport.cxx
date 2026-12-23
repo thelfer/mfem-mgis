@@ -32,7 +32,8 @@
 namespace mfem_mgis {
 
   // names of the supported parameters
-  static constexpr std::string_view filename_parameter_name = "FileName";
+  static constexpr std::string_view output_directory_parameter_name =
+      "OutputDirectory";
   static constexpr std::string_view method_parameter_name = "Method";
   static constexpr std::string_view linear_solver_parameter_name =
       "LinearSolver";
@@ -53,7 +54,7 @@ namespace mfem_mgis {
   /*!
    * \brief check that the given cycle can be appended to an existing collection
    * \param[in, out] ctx: execution context
-   * \param[in] filename: name of the output file
+   * \param[in] directory: name of the output directory
    * \param[in] t: time of the exported cycle
    * \param[in] cycle: index of the exported cycle
    * \return true on success
@@ -62,10 +63,10 @@ namespace mfem_mgis {
    * verification aborts the process, so it is performed here beforehand.
    */
   [[nodiscard]] static bool checkAppendedCycle(Context& ctx,
-                                               const std::string& filename,
+                                               const std::string& directory,
                                                const real t,
                                                const size_type cycle) {
-    const auto collection_path = std::filesystem::path{filename};
+    const auto collection_path = std::filesystem::path{directory};
     const auto pvd_path =
         collection_path / (collection_path.filename().string() + ".pvd");
     std::ifstream pvd_in{pvd_path};
@@ -95,7 +96,7 @@ namespace mfem_mgis {
   [[nodiscard]] static bool exportToVTK_impl(
       Context& ctx,
       const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
-      const std::string& filename,
+      const std::string& directory,
       std::string_view method,
       std::string_view solver_name,
       const Parameters& solver_params,
@@ -118,7 +119,7 @@ namespace mfem_mgis {
       // the collection is described by a file which is only written by the main
       // process
       const auto success = (!isMPIMainProcess(fed)) ||
-                           checkAppendedCycle(ctx, filename, t, cycle);
+                           checkAppendedCycle(ctx, directory, t, cycle);
       if (!isTrueOnAllProcesses(fed, success)) {
         return success ? ctx.registerErrorMessage(
                              "exportToVTK: the main process can not append the "
@@ -126,7 +127,7 @@ namespace mfem_mgis {
                        : false;
       }
     }
-    ParaviewCollection exporter{filename, fed};
+    ParaviewCollection exporter{directory, fed};
     /* the fields are registered by pointer in the data collection: they are
      * kept alive until the end of the function */
     auto results = std::vector<L2ProjectionResult<parallel>>{};
@@ -138,8 +139,8 @@ namespace mfem_mgis {
       auto oresult =
           results.empty()
               ? createL2ProjectionResult<parallel>(ctx, field.functions)
-              : createL2ProjectionResult<parallel>(
-                    ctx, field.functions, results.front().submesh);
+              : createL2ProjectionResult<parallel>(ctx, field.functions,
+                                                   results.front().submesh);
       if (isInvalid(oresult)) {
         return false;
       }
@@ -180,8 +181,8 @@ namespace mfem_mgis {
     }
     const auto validator =
         ParametersValidator{}
-            .add<std::string>(std::string{filename_parameter_name},
-                              "name of the output file, without extension",
+            .add<std::string>(std::string{output_directory_parameter_name},
+                              "name of the output directory",
                               {.required = true})
             .add<std::string>(std::string{method_parameter_name},
                               "export strategy")
@@ -199,9 +200,9 @@ namespace mfem_mgis {
     if (!validator.validate(ctx, params)) {
       return false;
     }
-    const auto ofilename =
-        get<std::string>(ctx, params, filename_parameter_name);
-    if (isInvalid(ofilename)) {
+    const auto odirectory =
+        get<std::string>(ctx, params, output_directory_parameter_name);
+    if (isInvalid(odirectory)) {
       return false;  // the error has been registered
     }
     const auto omethod =
@@ -240,14 +241,14 @@ namespace mfem_mgis {
                             .getFiniteElementDiscretization();
       if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
-        return exportToVTK_impl<true>(ctx, fcts, *ofilename, *omethod,
+        return exportToVTK_impl<true>(ctx, fcts, *odirectory, *omethod,
                                       *osolver_name, *osolver_params, *ot,
                                       *ocycle, *oappend);
 #else  /* MFEM_USE_MPI */
         reportUnsupportedParallelComputations();
 #endif /* MFEM_USE_MPI */
       }
-      return exportToVTK_impl<false>(ctx, fcts, *ofilename, *omethod,
+      return exportToVTK_impl<false>(ctx, fcts, *odirectory, *omethod,
                                      *osolver_name, *osolver_params, *ot,
                                      *ocycle, *oappend);
     } catch (...) {

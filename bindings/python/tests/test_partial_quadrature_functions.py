@@ -105,7 +105,7 @@ class PartialQuadratureFunctionsTest(unittest.TestCase):
                 for key, functions in (("1", [f1]), ("2", [f2]),
                                        ("both", (f1, f2))):
                     output = os.path.join(tmp_dir, key)
-                    mfem_mgis.exportToVTK(functions, FileName=output,
+                    mfem_mgis.exportToVTK(functions, OutputDirectory=output,
                                           Method=method)
                     fields, n[key] = read_fields(output)
                     self.assertEqual(fields, {"DeformationGradient"})
@@ -126,10 +126,10 @@ class PartialQuadratureFunctionsTest(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "several functions"):
                     mfem_mgis.exportToVTK(
                         [f1, get_gradients(problem, 1)],
-                        FileName=output, Method=method)
+                        OutputDirectory=output, Method=method)
                 # fields defined on distinct materials
                 with self.assertRaisesRegex(RuntimeError, "not defined on"):
-                    mfem_mgis.exportToVTK([f1, f2], FileName=output,
+                    mfem_mgis.exportToVTK([f1, f2], OutputDirectory=output,
                                           Method=method)
 
     def test_export_parameters(self):
@@ -137,9 +137,9 @@ class PartialQuadratureFunctionsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             output = os.path.join(tmp_dir, "output")
             with self.assertRaisesRegex(RuntimeError, "Tme"):
-                mfem_mgis.exportToVTK([f], FileName=output, Tme=1.0)
+                mfem_mgis.exportToVTK([f], OutputDirectory=output, Tme=1.0)
             with self.assertRaisesRegex(RuntimeError, "'Time' and 'Cycle'"):
-                mfem_mgis.exportToVTK([f], FileName=output, Append=True)
+                mfem_mgis.exportToVTK([f], OutputDirectory=output, Append=True)
 
     def test_export_does_not_remove_files(self):
         f = get_gradients(build_problem(), 1)
@@ -148,7 +148,7 @@ class PartialQuadratureFunctionsTest(unittest.TestCase):
             with open(path, "w") as results:
                 results.write("results")
             for cycle in (0, 1):
-                mfem_mgis.exportToVTK([f], FileName=tmp_dir, Cycle=cycle)
+                mfem_mgis.exportToVTK([f], OutputDirectory=tmp_dir, Cycle=cycle)
             self.assertTrue(os.path.exists(path))
             # the collection only refers to the last call
             pvd = os.path.join(tmp_dir, os.path.basename(tmp_dir) + ".pvd")
@@ -163,7 +163,7 @@ class PartialQuadratureFunctionsTest(unittest.TestCase):
             os.chmod(tmp_dir, 0o500)
             with self.assertRaisesRegex(RuntimeError, "unable to write"):
                 mfem_mgis.exportToVTK(
-                    [f], FileName=os.path.join(tmp_dir, "output"))
+                    [f], OutputDirectory=os.path.join(tmp_dir, "output"))
 
 
 if __name__ == "__main__":

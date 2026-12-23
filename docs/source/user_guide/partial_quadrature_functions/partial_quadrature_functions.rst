@@ -208,8 +208,8 @@ given by the ``Method`` parameter:
 
 The supported parameters are:
 
-- ``FileName``: name of the output file, without extension. This
-  parameter is required;
+- ``OutputDirectory``: name of the output directory holding the
+  collection and its root file. This parameter is required;
 - ``Method``: the export strategy: ``AveragingAtNodes`` (default) or
   ``L2Projection``;
 - ``LinearSolver``: name of the linear solver factory used by the
@@ -244,7 +244,7 @@ Example of usage
    const std::vector<ImmutablePartialQuadratureFunctionView> fcts{
        stress.view()};
    const auto exported = exportToVTK(
-       ctx, fcts, Parameters{{"FileName", "CauchyStressOutput"},
+       ctx, fcts, Parameters{{"OutputDirectory", "CauchyStressOutput"},
                              {"Time", 1.0}});
 
 Miscellaneous functions

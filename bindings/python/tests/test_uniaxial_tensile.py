@@ -238,17 +238,17 @@ class UniaxialTensileTest(unittest.TestCase):
         self.assertEqual(stress.getName(), "OtherName")
 
         # the export to VTK is driven by the names held by the functions.
-        # MFEM writes the collection in a directory named after the output
-        # file
+        # MFEM writes the collection in the directory given by the
+        # OutputDirectory parameter
         with tempfile.TemporaryDirectory() as tmp_dir:
-            # the FileName parameter is required
+            # the OutputDirectory parameter is required
             with self.assertRaises(RuntimeError):
                 mfem_mgis.exportToVTK([stress])
             # the L2 projection strategy: the linear solver can be selected
             # and its parameters driven
             output = os.path.join(tmp_dir, "CauchyStressOutput")
             mfem_mgis.exportToVTK(
-                [stress, von_mises], FileName=output,
+                [stress, von_mises], OutputDirectory=output,
                 Method="L2Projection",
                 LinearSolver="CGSolver",
                 LinearSolverParameters={
@@ -260,28 +260,28 @@ class UniaxialTensileTest(unittest.TestCase):
             # nodes of each element, like
             # ParaviewExportIntegrationPointResultsAtNodes
             output = os.path.join(tmp_dir, "GradientOutput")
-            mfem_mgis.exportToVTK([gradient], FileName=output,
+            mfem_mgis.exportToVTK([gradient], OutputDirectory=output,
                                   Method="AveragingAtNodes")
             # with Append, the exported cycle is appended to the existing
             # collection and MFEM's condition on the cycles is verified
             # cleanly: the cycle to be saved shall be larger than the
             # existing ones
             output = os.path.join(tmp_dir, "AppendOutput")
-            mfem_mgis.exportToVTK([gradient], FileName=output,
+            mfem_mgis.exportToVTK([gradient], OutputDirectory=output,
                                   Cycle=0, Time=0.0)
-            mfem_mgis.exportToVTK([gradient], FileName=output,
+            mfem_mgis.exportToVTK([gradient], OutputDirectory=output,
                                   Cycle=1, Time=0.5, Append=True)
             with open(os.path.join(output, "AppendOutput.pvd")) as pvd_file:
                 n_data_sets = sum(1 for line in pvd_file
                                   if "DataSet" in line)
             self.assertEqual(n_data_sets, 2)
             with self.assertRaises(RuntimeError):
-                mfem_mgis.exportToVTK([gradient], FileName=output,
+                mfem_mgis.exportToVTK([gradient], OutputDirectory=output,
                                       Cycle=0, Time=1.0, Append=True)
             # an unknown strategy is rejected
             with self.assertRaises(RuntimeError):
                 mfem_mgis.exportToVTK(
-                    [stress], FileName=os.path.join(tmp_dir, "Unknown"),
+                    [stress], OutputDirectory=os.path.join(tmp_dir, "Unknown"),
                     Method="NoSuchMethod")
             pvd_files = [
                 os.path.join(root, name)

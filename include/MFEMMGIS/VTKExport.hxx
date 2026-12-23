@@ -37,13 +37,13 @@ namespace mfem_mgis {
    *   `LinearSolver` parameter (defaults to `CGSolver`) and the parameters
    *   given by the `LinearSolverParameters` parameter.
    *
-   * The fields are registered in a `mfem::ParaViewDataCollection` named after
-   * the `FileName` parameter and saved.
+   * The fields are registered in a `mfem::ParaViewDataCollection` and saved
+   * in the directory given by the `OutputDirectory` parameter.
    *
    * The following parameters are supported:
    *
-   * - `FileName` (string): name of the output file, without extension. This
-   *   parameter is required;
+   * - `OutputDirectory` (string): name of the output directory holding the
+   *   collection and its root file. This parameter is required;
    * - `Method` (string): the export strategy: `AveragingAtNodes` (default)
    *   or `L2Projection`;
    * - `LinearSolver` (string): name of the linear solver factory used by the

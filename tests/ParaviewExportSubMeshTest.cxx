@@ -98,16 +98,15 @@ struct ParaviewExportSubMeshTest final : public tfel::tests::TestCase {
     using namespace mfem_mgis;
     auto oproblem = buildProblem();
     auto& p = *oproblem;
-    const auto prefix =
-        std::string{"ParaviewExportSubMeshTest-Materials-"} +
-        (parameters.parallel ? "parallel" : "sequential");
+    const auto prefix = std::string{"ParaviewExportSubMeshTest-Materials-"} +
+                        (parameters.parallel ? "parallel" : "sequential");
     // the material 1 is selected explicitly
     auto ctx = Context{};
-    TFEL_TESTS_CHECK(p.addPostProcessing(
-        ctx, "ParaviewExportIntegrationPointResultsAtNodes",
-        {{"OutputFileName", prefix + "-1"},
-         {"Materials", std::vector<Parameter>{1}},
-         {"Results", "Strain"}}));
+    TFEL_TESTS_CHECK(
+        p.addPostProcessing(ctx, "ParaviewExportIntegrationPointResultsAtNodes",
+                            {{"OutputFileName", prefix + "-1"},
+                             {"Materials", std::vector<Parameter>{1}},
+                             {"Results", "Strain"}}));
     TFEL_TESTS_CHECK(p.executeInitialPostProcessings(ctx, 0));
     // the material 2 has no behaviour integrator: it cannot be exported
     auto ctx2 = Context{};
@@ -117,9 +116,9 @@ struct ParaviewExportSubMeshTest final : public tfel::tests::TestCase {
          {"Materials", std::vector<Parameter>{1, 2}},
          {"Results", "Strain"}}));
     const auto message = ctx2.getErrorMessage();
-    TFEL_TESTS_CHECK(message.find(
-                         "no behaviour integrator provides the result 'Strain' "
-                         "on material '2'") != std::string::npos);
+    TFEL_TESTS_CHECK(
+        message.find("no behaviour integrator provides the result 'Strain' "
+                     "on material '2'") != std::string::npos);
   }
   /*!
    * \brief exportToVTK exports fields defined on a subset of the materials of
@@ -137,9 +136,10 @@ struct ParaviewExportSubMeshTest final : public tfel::tests::TestCase {
     auto stress = getThermodynamicForce(ctx, m, "Stress") | or_raise;
     const std::vector<ImmutablePartialQuadratureFunctionView> fcts{
         strain.view(), stress.view()};
-    TFEL_TESTS_CHECK(exportToVTK(
-        ctx, fcts,
-        Parameters{{"FileName", "ParaviewExportSubMeshTest-VTK-Output"}}));
+    TFEL_TESTS_CHECK(
+        exportToVTK(ctx, fcts,
+                    Parameters{{"OutputDirectory",
+                                "ParaviewExportSubMeshTest-VTK-Output"}}));
   }
 };
 

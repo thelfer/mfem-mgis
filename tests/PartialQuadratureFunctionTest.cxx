@@ -214,9 +214,10 @@ struct PartialQuadratureFunctionTest final : public tfel::tests::TestCase {
     auto strain = getGradient(ctx, m1, "Strain") | or_raise;
     const std::vector<ImmutablePartialQuadratureFunctionView> fcts{
         strain.view()};
-    const auto ok = exportToVTK(
-        ctx, fcts,
-        Parameters{{"FileName", "PartialQuadratureFunctionTest-VTK-Output"}});
+    const auto ok =
+        exportToVTK(ctx, fcts,
+                    Parameters{{"OutputDirectory",
+                                "PartialQuadratureFunctionTest-VTK-Output"}});
     TFEL_TESTS_ASSERT(ok);
     // a function without a name cannot be exported
     const auto& qspace = b.getPartialQuadratureSpace();
@@ -224,9 +225,10 @@ struct PartialQuadratureFunctionTest final : public tfel::tests::TestCase {
     const std::vector<ImmutablePartialQuadratureFunctionView> bad_fcts{
         unnamed.view()};
     auto ctx2 = Context{};
-    TFEL_TESTS_CHECK(!exportToVTK(
-        ctx2, bad_fcts,
-        Parameters{{"FileName", "PartialQuadratureFunctionTest-VTK-Bad"}}));
+    TFEL_TESTS_CHECK(
+        !exportToVTK(ctx2, bad_fcts,
+                     Parameters{{"OutputDirectory",
+                                 "PartialQuadratureFunctionTest-VTK-Bad"}}));
     TFEL_TESTS_CHECK(ctx2.getRawErrorMessage().find("has no name") !=
                      std::string::npos);
   }  // end of test4
