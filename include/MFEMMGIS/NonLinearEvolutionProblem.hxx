@@ -255,6 +255,23 @@ namespace mfem_mgis {
         Context &ctx,
         std::string_view n,
         std::shared_ptr<AbstractLoadingEvolution> loading) noexcept override;
+    /*!
+     * \brief register a loading evolution defined by a function
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the loading evolution
+     * \param[in] f: function returning the value of the loading as a
+     * function of time. An error is registered in the context if the
+     * function is empty
+     * \return true on success
+     * \note a `FunctionLoadingEvolution` holding a copy of the function is
+     * built internally and registered under the name `n`: this implementation
+     * is not declared in the `LoadingEvolutionFactory`, because it cannot be
+     * built from parameters
+     * \see FunctionLoadingEvolution
+     */
+    [[nodiscard]] bool addLoadingEvolution(
+        Context &ctx, std::string_view n,
+        const std::function<real(const real)> &f) noexcept;
     [[nodiscard]] bool containsLoadingEvolution(
         std::string_view n) const noexcept override;
     [[nodiscard]] std::shared_ptr<AbstractLoadingEvolution> getLoadingEvolution(

@@ -13,10 +13,12 @@
 
 #include "MFEMMGIS/PythonBindings.hxx"
 
+#include <pybind11/functional.h>
 #include <pybind11/operators.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -140,6 +142,28 @@ namespace mfem_mgis::python {
         "evolution can also be written {'Constant': 0.0}. The "
         "registered loading evolution can be referenced by name through the "
         "`LoadingEvolution` parameter of the boundary conditions.");
+
+    // same method, with a python callable: a FunctionLoadingEvolution is
+    // built internally from the callable. This implementation is not declared
+    // in the `LoadingEvolutionFactory`, because it cannot be built from
+    // parameters
+    def(cls, "addLoadingEvolution",
+        static_cast<bool (NonLinearEvolutionProblem::*)(
+            mgis::Context&, std::string_view,
+            const std::function<real(const real)>&)>(
+            &NonLinearEvolutionProblem::addLoadingEvolution),
+        py::arg("name"), py::arg("loading"),
+        "registers a loading evolution, a time-dependent load, defined by a "
+        "python callable.\n"
+        "\n"
+        "The callable takes the time and returns the value of the loading, "
+        "e.g. `lambda t: 2*t`. A `FunctionLoadingEvolution` holding a copy "
+        "of the callable is built internally and registered under the given "
+        "name: this implementation is not declared in the "
+        "`LoadingEvolutionFactory`, because it cannot be built from "
+        "parameters. An exception is raised if the argument is not "
+        "callable. If the callable raises, the error is reported when the "
+        "loading evolution is evaluated.");
 
     // adds a post-processing from its name and parameters: the name is looked
     // up in the `PostProcessingFactory`. The addPostProcessing overload taking

@@ -273,6 +273,28 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
             problem.addLoadingEvolution("pull", 5.0)
         self.assertIn("has already been registered", str(cm.exception))
 
+    def test_add_loading_evolution_function(self):
+        # a loading evolution can be defined by a python callable: a
+        # FunctionLoadingEvolution is built internally
+        problem = build_problem()
+        problem.addLoadingEvolution("ramp", lambda t: 2.0 * t)
+        # registering it a second time fails, which confirms that the first
+        # registration succeeded
+        with self.assertRaises(RuntimeError) as cm:
+            problem.addLoadingEvolution("ramp", lambda t: 2.0 * t)
+        self.assertIn("has already been registered", str(cm.exception))
+        # None is turned into an empty function by pybind11, which py::arg
+        # accepts by default: the empty function is rejected by the MGIS
+        # error handling scheme
+        with self.assertRaises(RuntimeError) as cm:
+            problem.addLoadingEvolution("ramp2", None)
+        self.assertIn("empty", str(cm.exception))
+        # an argument which is neither a valid specification nor callable is
+        # rejected: note that a raw number is a valid specification, since it
+        # is converted to a ConstantLoadingEvolution
+        with self.assertRaises(TypeError):
+            problem.addLoadingEvolution("ramp3", {1, 2})
+
     def test_add_loading_evolution_with_unknown_type(self):
         # an unknown loading evolution type must be reported cleanly instead of
         # aborting the process

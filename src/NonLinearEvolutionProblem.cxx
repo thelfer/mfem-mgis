@@ -5,6 +5,8 @@
  * \date   23/03/2021
  */
 
+#include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -18,6 +20,7 @@
 #include "MFEMMGIS/BoundaryConditions/BoundaryConditionFactory.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 #include "MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/Loading/FunctionLoadingEvolution.hxx"
 #include "MFEMMGIS/QPEvaluator/QPEvaluators.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
@@ -429,6 +432,22 @@ namespace mfem_mgis {
       std::shared_ptr<AbstractLoadingEvolution> loading) noexcept {
     return this->pimpl->addLoadingEvolution(ctx, n, std::move(loading));
   }  // end of NonLinearEvolutionProblem::addLoadingEvolution
+
+  bool NonLinearEvolutionProblem::addLoadingEvolution(
+      Context& ctx,
+      std::string_view n,
+      const std::function<real(const real)>& f) noexcept {
+    // the FunctionLoadingEvolution constructor throws an exception if the
+    // function is empty: the check is performed here so that the error is
+    // registered in the context, following the MGIS error handling scheme
+    if (!f) {
+      return ctx.registerErrorMessage(
+          "NonLinearEvolutionProblem::addLoadingEvolution: the function "
+          "describing the loading evolution is empty");
+    }
+    auto loading = std::make_shared<FunctionLoadingEvolution>(f);
+    return this->addLoadingEvolution(ctx, n, loading);
+  }  // end of addLoadingEvolution
 
   bool NonLinearEvolutionProblem::containsLoadingEvolution(
       std::string_view n) const noexcept {
