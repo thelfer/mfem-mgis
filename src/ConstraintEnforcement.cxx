@@ -198,19 +198,37 @@ namespace mfem_mgis {
       auto& pfes = fed.getFiniteElementSpace<true>();
       const auto nranks = pfes.GetNRanks();
       // the coupled KKT system has no row tying degrees of freedom of several
-      // processes: the coarse couplings would be ignored
-      auto has_multipliers = false;
-      auto has_coarse_couplings = false;
-      for (const auto& c : constraints) {
-        has_multipliers |= c->getStrategy() == Strategy::LagrangeMultipliers;
-        has_coarse_couplings |= c->getCoarseRow() != nullptr;
+      // processes: the coarse couplings would be silently ignored, because
+      // the multiplier rows are lifted by the processor-local projection
+      // operator while the coarse ties live in the global prolongation. See
+      // issue #572: the coarse ties are then enforced by tie rows with global
+      // columns, assembled as the off-diagonal entries of the coupled system
+      const AbstractConstraint* coarse_constraint = nullptr;
+      std::size_t coarse_index = 0;
+      const AbstractConstraint* multiplier_constraint = nullptr;
+      std::size_t multiplier_index = 0;
+      for (std::size_t k = 0; k != constraints.size(); ++k) {
+        if ((coarse_constraint == nullptr) &&
+            (constraints[k]->getCoarseRow() != nullptr)) {
+          coarse_constraint = constraints[k].get();
+          coarse_index = k;
+        }
+        if ((multiplier_constraint == nullptr) &&
+            (constraints[k]->getStrategy() == Strategy::LagrangeMultipliers)) {
+          multiplier_constraint = constraints[k].get();
+          multiplier_index = k;
+        }
       }
-      if (nranks > 1 && has_multipliers && has_coarse_couplings) {
-        return error(
-            "ConstraintEnforcement::build: in parallel computations, a "
-            "constraint tying degrees of freedom of several processes, such "
-            "as UniformNormalDisplacement, cannot be used with constraints "
-            "enforced by Lagrange multipliers");
+      if ((nranks > 1) && (coarse_constraint != nullptr) &&
+          (multiplier_constraint != nullptr)) {
+        return error("ConstraintEnforcement::build: in parallel computations, "
+                     "the constraint at index " +
+                     std::to_string(coarse_index) +
+                     ", which ties degrees of freedom of several processes, "
+                     "such as UniformNormalDisplacement, cannot be used with "
+                     "the constraint at index " +
+                     std::to_string(multiplier_index) +
+                     ", enforced by Lagrange multipliers");
       }
       // storing the true dof partitioning: the coupled KKT system of parallel
       // computations interleaves the multiplier rows with the degrees of
@@ -281,7 +299,8 @@ namespace mfem_mgis {
     // checking the constraint matrices and right-hand sides and counting the
     // multiplier rows
     auto multiplier_rows = 0;
-    for (const auto& c : constraints) {
+    for (std::size_t ci = 0; ci != constraints.size(); ++ci) {
+      const auto& c = constraints[ci];
       const auto& B = c->getConstraintMatrix();
       const auto& d = c->getConstraintRHS();
       if (B.Height() == 0) {
@@ -307,27 +326,38 @@ namespace mfem_mgis {
             const auto col = B.GetRowColumns(r)[j];
             if (std::find(essential_dofs.begin(), essential_dofs.end(), col) !=
                 essential_dofs.end()) {
-              return error(
-                  "ConstraintEnforcement::build: constrained degrees of "
-                  "freedom cannot be handled by Dirichlet boundary "
-                  "conditions");
+              return error("ConstraintEnforcement::build: constrained "
+                           "degrees of freedom cannot be handled by "
+                           "Dirichlet boundary conditions: the constraint at "
+                           "index " +
+                           std::to_string(ci) + ", row " +
+                           std::to_string(r) +
+                           ", acts on the degree of freedom " +
+                           std::to_string(col));
             }
             if (par && (col < 0 || col >= this->N)) {
               // the multiplier rows are interleaved with the degrees of
               // freedom of the process owning them, hence the columns of a
               // row must be processor-local: they are numbered in the true
-              // degrees of freedom of the process owning the row
-              return error(
-                  "ConstraintEnforcement::build: the rows of the constraints "
-                  "enforced by Lagrange multipliers must be processor-local in "
-                  "parallel computations");
+              // degrees of freedom of the process owning the row. The remote
+              // columns of the tie rows, see issue #572, are stored apart
+              // from the constraint matrices and are not checked here
+              return error("ConstraintEnforcement::build: the rows of the "
+                           "constraints enforced by Lagrange multipliers must "
+                           "be processor-local in parallel computations: the "
+                           "constraint at index " +
+                           std::to_string(ci) + ", row " + std::to_string(r) +
+                           ", has the column " + std::to_string(col) +
+                           ", which is outside the local true dof range [0, " +
+                           std::to_string(this->N) + ")");
             }
             has_nonzero |= std::abs(B.GetRowEntries(r)[j]) > minimal_entry;
           }
           if (!has_nonzero) {
-            return error(
-                "ConstraintEnforcement::build: degenerate "
-                "constraint row");
+            return error("ConstraintEnforcement::build: degenerate "
+                         "constraint row: the constraint at index " +
+                         std::to_string(ci) + ", row " + std::to_string(r) +
+                         " is zero");
           }
         }
         multiplier_rows += B.Height();

@@ -1127,7 +1127,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
     set_property(TEST UniformNormalDisplacementTestLMP
                  PROPERTY PASS_REGULAR_EXPRESSION
-                 "cannot be used with constraints enforced by Lagrange multipliers")
+                 "which ties degrees of freedom of several processes")
   endif(MFEM_USE_MPI)
 
   # UniformNormalDisplacement3DTest executable: three dimensional check of
