@@ -478,7 +478,10 @@ displacement is not specified (using the ``LoadingEvolution``
 parameter), the selected component is set to zero. The
 ``LoadingEvolution`` parameter allows specifying the evolution of the
 imposed displacement using a function of time (defined here using a
-``C++`` lambda expression).
+``C++`` lambda expression). It also accepts the name of a loading
+evolution registered in the problem with the ``addLoadingEvolution``
+method, in which case the loading evolution is looked up the first time
+it is required.
 
 Non linear solver parameters.
 -----------------------------

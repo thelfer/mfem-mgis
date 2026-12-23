@@ -53,7 +53,8 @@ namespace mfem_mgis {
    * interpenetrate (`n_i . u_i > gap_i`) are added to the active set and the
    * nodes in traction are removed from it, until it stabilises. The Lagrange multipliers returned by
    * `NonLinearEvolutionProblemImplementationBase::getConstraintMultipliers`
-   * are the contact pressures on the active rows.
+   * are the nodal contact forces divided by the scale factors `h_i` of the
+   * active rows.
    *
    * \warning the constrained boundary shall be a true boundary whose normals
    * point outward, as the direction of the inequality presumes that the normals
@@ -104,29 +105,35 @@ namespace mfem_mgis {
                               const Parameters& params);
     /*!
      * \brief set the admissible maximal normal displacement in 2D
+     * \param[in, out] ctx: execution context
      * \param[in] gap: function returning the admissible maximal normal
      * displacement `gap(x, y, t)` at the time `t`, where `(x, y)` are the
      * coordinates of the boundary node associated with each constrained row
      * \note a gap which does not depend on the time is obtained by ignoring
      * the time argument
-     * \warning an exception is thrown if the mesh is not two dimensional
-     * \throws std::runtime_error if the evaluation of the gap at the time zero
+     * \return true on success, false on failure
+     * \warning it fails and a message is registered in the context if the mesh
+     * is not two dimensional or if the evaluation of the gap at the time zero
      * fails
      */
-    void addGap(std::function<real(real, real, real)> gap);
+    bool addGap(Context& ctx,
+                std::function<real(real, real, real)> gap) noexcept;
     /*!
      * \brief set the admissible maximal normal displacement in 3D
+     * \param[in, out] ctx: execution context
      * \param[in] gap: function returning the admissible maximal normal
      * displacement `gap(x, y, z, t)` at the time `t`, where `(x, y, z)` are
      * the coordinates of the boundary node associated with each constrained
      * row
      * \note a gap which does not depend on the time is obtained by ignoring
      * the time argument
-     * \warning an exception is thrown if the mesh is not three dimensional
-     * \throws std::runtime_error if the evaluation of the gap at the time zero
-     * fails
+     * \return true on success, false on failure
+     * \warning it fails and a message is registered in the context if the mesh
+     * is not three dimensional or if the evaluation of the gap at the time
+     * zero fails
      */
-    void addGap(std::function<real(real, real, real, real)> gap);
+    bool addGap(Context& ctx,
+                std::function<real(real, real, real, real)> gap) noexcept;
     //! \brief deleted copy constructor
     FractureSurfaceConstraint(const FractureSurfaceConstraint&) = delete;
     //! \brief deleted copy assignment operator
@@ -143,7 +150,8 @@ namespace mfem_mgis {
     const mfem::SparseMatrix* getCandidateConstraintMatrix()
         const noexcept override;
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
-    bool updateActiveSet(Context& ctx, const mfem::Vector& u) noexcept override;
+    std::optional<bool> updateActiveSet(
+        Context& ctx, const mfem::Vector& u) noexcept override;
     bool releaseTensileRows(Context& ctx,
                             const mfem::Vector& row_multipliers,
                             const real tolerance) noexcept override;

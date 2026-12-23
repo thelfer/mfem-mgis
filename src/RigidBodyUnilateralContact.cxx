@@ -19,14 +19,19 @@
 #include <mfem/fem/pfespace.hpp>
 #include <mpi.h>
 #endif /* MFEM_USE_MPI */
+#include <TFEL/Math/General/IEEE754.hxx>
+#include <TFEL/Math/tvector.hxx>
 #include "MGIS/Raise.hxx"
 #include "MGIS/ErrorBacktrace.hxx"
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/MPI.hxx"
-#include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/Parameters.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/Constraints/NormalConstraints.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/GeneralRigidBody2D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/GeneralRigidBody3D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/RigidBodyFactory.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 
 namespace mfem_mgis {
@@ -39,42 +44,9 @@ namespace mfem_mgis {
      */
     constexpr const auto gap_tolerance = real{1e-10};
 
-    /*!
-     * \brief extract the identifiers of the constrained boundaries from the
-     * parameters of the constraint
-     * \param[in] may_throw: dummy attribute to indicate that this function
-     * may throw an exception
-     * \param[in] fed: finite element discretization
-     * \param[in] params: parameters of the constraint
-     * \return the identifiers of the constrained boundaries
-     * \throws std::runtime_error if no boundary is selected or if the
-     * parameters are invalid
-     */
-    std::vector<size_type> getBoundaryIdentifiers(
-        attributes::Throwing may_throw,
-        const FiniteElementDiscretization& fed,
-        const Parameters& params) {
-      checkParameters(may_throw, params,
-                      std::vector<std::string>{"Boundary", "Boundaries",
-                                               "Strategy"});
-      if (contains(params, "Boundary") && contains(params, "Boundaries")) {
-        raise(
-            "RigidBodyUnilateralContact: both Boundary and "
-            "Boundaries parameters specified");
-      }
-      if (!contains(params, "Boundary") && !contains(params, "Boundaries")) {
-        raise(
-            "RigidBodyUnilateralContact: no parameter named "
-            "Boundary nor Boundaries given");
-      }
-      const auto& p = contains(params, "Boundary")
-                          ? get(may_throw, params, "Boundary")
-                          : get(may_throw, params, "Boundaries");
-      return getBoundariesIdentifiers(may_throw, fed, p);
-    }  // end of getBoundaryIdentifiers
-
     template <bool parallel>
-    void checkBoundaryAttributes(const FiniteElementDiscretization& fed,
+    void checkBoundaryAttributes(attributes::MayThrow,
+                                 const FiniteElementDiscretization& fed,
                                  const std::vector<size_type>& atts) {
       auto& mesh = fed.getMesh<parallel>();
       // local presence of each attribute
@@ -113,7 +85,7 @@ namespace mfem_mgis {
 
     template <bool parallel>
     void checkNormalDisplacementDimensions(
-        const FiniteElementDiscretization& fed) {
+        attributes::MayThrow, const FiniteElementDiscretization& fed) {
       const auto vdim = fed.getFiniteElementSpace<parallel>().GetVDim();
       const auto dimension = fed.getMesh<parallel>().Dimension();
       if (vdim != dimension) {
@@ -129,6 +101,7 @@ namespace mfem_mgis {
     }  // end of checkNormalDisplacementDimensions
 
     std::unique_ptr<mfem::SparseMatrix> buildNormalConstraintsDispatch(
+        attributes::MayThrow may_throw,
         const FiniteElementDiscretization& fed,
         const std::vector<size_type>& atts,
         mfem::Array<int>& row_starts) {
@@ -140,8 +113,8 @@ namespace mfem_mgis {
       }
       if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
-        checkNormalDisplacementDimensions<true>(fed);
-        checkBoundaryAttributes<true>(fed, atts);
+        checkNormalDisplacementDimensions<true>(may_throw, fed);
+        checkBoundaryAttributes<true>(may_throw, fed, atts);
         return buildNormalConstraints<true>(fed.getFiniteElementSpace<true>(),
                                             atts, row_starts);
 #else  /* MFEM_USE_MPI */
@@ -151,8 +124,8 @@ namespace mfem_mgis {
             "parallel computations");
 #endif /* MFEM_USE_MPI */
       }
-      checkNormalDisplacementDimensions<false>(fed);
-      checkBoundaryAttributes<false>(fed, atts);
+      checkNormalDisplacementDimensions<false>(may_throw, fed);
+      checkBoundaryAttributes<false>(may_throw, fed, atts);
       return buildNormalConstraints<false>(fed.getFiniteElementSpace<false>(),
                                            atts, row_starts);
     }  // end of buildNormalConstraintsDispatch
@@ -446,6 +419,7 @@ namespace mfem_mgis {
     }  // end of checkTrueOutwardBoundaries
 
     void checkTrueOutwardBoundariesDispatch(
+        attributes::MayThrow,
         const FiniteElementDiscretization& fed,
         const std::vector<size_type>& atts) {
       if (fed.describesAParallelComputation()) {
@@ -477,12 +451,84 @@ namespace mfem_mgis {
       }
     }  // end of checkTrueOutwardBoundariesDispatch
 
+    /*!
+     * \brief extract the identifiers of the constrained boundaries from the
+     * parameters of the constraint
+     * \param[in] may_throw: dummy attribute to indicate that this function
+     * may throw an exception
+     * \param[in] fed: finite element discretization
+     * \param[in] params: parameters of the constraint
+     * \return the identifiers of the constrained boundaries
+     * \throws std::runtime_error if no boundary is selected or if the
+     * parameters are invalid
+     */
+    std::vector<size_type> getBoundaryIdentifiers(
+        attributes::Throwing may_throw,
+        const FiniteElementDiscretization& fed,
+        const Parameters& params) {
+      if (contains(params, "Boundary") && contains(params, "Boundaries")) {
+        raise(
+            "RigidBodyUnilateralContact: both Boundary and Boundaries "
+            "parameters specified");
+      }
+      if (!contains(params, "Boundary") && !contains(params, "Boundaries")) {
+        raise(
+            "RigidBodyUnilateralContact: no parameter named Boundary nor "
+            "Boundaries given");
+      }
+      const auto& p = contains(params, "Boundary")
+                          ? get(may_throw, params, "Boundary")
+                          : get(may_throw, params, "Boundaries");
+      return getBoundariesIdentifiers(may_throw, fed, p);
+    }  // end of getBoundaryIdentifiers
+
+    /*!
+     * \brief build the rigid body described by the Body parameter of the
+     * constraint
+     * \param[in] may_throw: dummy attribute to indicate that this function
+     * may throw an exception
+     * \param[in] fed: finite element discretization
+     * \param[in] params: parameters of the constraint
+     * \return the rigid body
+     * \throws std::runtime_error if the Body parameter is missing, if it is
+     * neither a dictionary nor a string, if the rigid body cannot be built
+     * by the RigidBodyFactory or if it cannot be found in the mesh
+     * discretization
+     */
+    RigidBodyHandle getRigidBodyHandle(attributes::Throwing may_throw,
+                                       Context& ctx,
+                                       const FiniteElementDiscretization& fed,
+                                       const Parameters& params) {
+      auto or_raise = ctx.getThrowingFailureHandler();
+      if (!contains(params, "Body")) {
+        raise("RigidBodyUnilateralContact: no parameter named Body given");
+      }
+      const auto& p = get(may_throw, params, "Body");
+      if (is<Parameters>(p)) {
+        // the body is described by a factory argument: the unique key is the
+        // name of a rigid body registered in the RigidBodyFactory and the
+        // value is the dictionary of the parameters of this rigid body
+        const auto ofa =
+            extractFactoryArgument(may_throw, get<Parameters>(may_throw, p));
+        return RigidBodyFactory::get().generate(ctx, ofa.first, ofa.second) |
+               or_raise;
+      }
+      if (is<std::string>(p)) {
+        // the body is the name of a rigid body registered in the mesh
+        // discretization with MeshDiscretization::addRigidBody
+        const auto& n = get<std::string>(may_throw, p);
+        return fed.getRigidBody(ctx, n) | or_raise;
+      }
+      raise(
+          "RigidBodyUnilateralContact: the Body parameter must be a "
+          "dictionary or a string");
+    }  // end of getRigidBodyHandle
+
   }  // end of anonymous namespace
 
   RigidBodyUnilateralContact::RigidBodyUnilateralContact(
-      const FiniteElementDiscretization& fed,
-      std::vector<size_type> boundary_attributes)
-      : boundary_attributes(std::move(boundary_attributes)),
+      const FiniteElementDiscretization& fed, std::vector<size_type> atts)
+      : boundary_attributes(std::move(atts)),
         mesh_dimension{},
         true_vsize{},
         row_scales{},
@@ -493,8 +539,11 @@ namespace mfem_mgis {
         row_gaps{},
         row_sigmas{},
         active_rows{},
-        surface_function{},
-        surface_gradient{},
+        rigid_body{},
+        motion_version{},
+        orient_normals{},
+        small_strain{},
+        current_time{},
         constraint_matrix{},
         row_starts{},
         constraint_rhs{},
@@ -503,8 +552,8 @@ namespace mfem_mgis {
     // the rows built by buildNormalConstraints provide the scale factor
     // and the outward normal of each node
     auto blocks = mfem::Array<int>{};
-    const auto boundary_normals =
-        buildNormalConstraintsDispatch(fed, this->boundary_attributes, blocks);
+    const auto boundary_normals = buildNormalConstraintsDispatch(
+        may_throw, fed, this->boundary_attributes, blocks);
     this->mesh_dimension = getSpaceDimension(fed);
     this->true_vsize = boundary_normals->Width();
 #ifdef MFEM_USE_MPI
@@ -515,7 +564,8 @@ namespace mfem_mgis {
     // the orientation of the rigid body normal presumes that the boundary
     // normals are oriented outward, which presupposes that the contacted
     // boundary is a true boundary
-    checkTrueOutwardBoundariesDispatch(fed, this->boundary_attributes);
+    checkTrueOutwardBoundariesDispatch(may_throw, fed,
+                                       this->boundary_attributes);
     // each block of rows is associated with a node
     auto node_dofs = std::vector<int>{};
     for (int k = 0; k + 1 < blocks.Size(); ++k) {
@@ -539,11 +589,12 @@ namespace mfem_mgis {
         for (int j = 0; j != boundary_normals->RowSize(r); ++j) {
           const auto p = std::find(dofs.begin(), dofs.end(),
                                    boundary_normals->GetRowColumns(r)[j]);
-          n_b[p - dofs.begin()] += boundary_normals->GetRowEntries(r)[j];
+          n_b[static_cast<int>(p - dofs.begin())] +=
+              boundary_normals->GetRowEntries(r)[j];
         }
       }
       const auto scale = static_cast<real>(n_b.Norml2());
-      if (scale == 0.0) {
+      if (tfel::math::ieee754::fpclassify(scale) == FP_ZERO) {
         raise(
             "RigidBodyUnilateralContact::"
             "RigidBodyUnilateralContact: degenerate boundary "
@@ -553,8 +604,8 @@ namespace mfem_mgis {
       this->row_scales.push_back(scale);
       this->row_boundary_normals.push_back(n_b);
     }
-    // the candidate matrix is empty until the rigid body outer surface is
-    // defined with `defineRigidBodyOuterSurface`
+    // the candidate matrix is empty until the rigid body is defined with
+    // `defineRigidBody` or `defineRigidBodyOuterSurface`
     this->candidate_matrix =
         std::make_unique<mfem::SparseMatrix>(0, this->true_vsize);
     this->row_starts.Append(0);
@@ -562,118 +613,232 @@ namespace mfem_mgis {
      // RigidBodyUnilateralContact::RigidBodyUnilateralContact
 
   RigidBodyUnilateralContact::RigidBodyUnilateralContact(
-      const FiniteElementDiscretization& fed, const Parameters& params)
+      Context& ctx,
+      const FiniteElementDiscretization& fed,
+      const Parameters& params)
       : RigidBodyUnilateralContact(
             fed, getBoundaryIdentifiers(may_throw, fed, params)) {
+    // NOTE: members are initialized in declaration order
+    auto or_raise = ctx.getThrowingFailureHandler();
+    const auto validator =
+        ParametersValidator{}
+            .add<Parameters, std::string>(
+                "Body",
+                "the rigid body on which the contact is prescribed, either a "
+                "factory argument or the name of a rigid body registered in "
+                "the mesh discretization",
+                {.required = true})
+            .add<size_type, std::string>(
+                "Boundary", "identifier or name of the contacted boundary")
+            .add<size_type, std::string, std::vector<Parameter>>(
+                "Boundaries",
+                "identifiers or names of the contacted boundaries")
+            .add<bool>("SmallStrainHypothesis",
+                       "measure the gap at the reference position of the "
+                       "boundary nodes")
+            .add<std::string>(
+                "Strategy",
+                "enforcement strategy, either 'Elimination' or "
+                "'LagrangeMultipliers'");
+    validator.validate(ctx, params) | or_raise;
     this->setStrategy(extractStrategy(may_throw, params));
+    // the rigid body is built from the Body parameter, either by the
+    // RigidBodyFactory or retrieved from the mesh discretization
+    auto handle = getRigidBodyHandle(may_throw, ctx, fed, params);
+    if (contains(params, "SmallStrainHypothesis")) {
+      this->setSmallStrainHypothesis(
+          get<bool>(may_throw, params, "SmallStrainHypothesis"));
+    }
+    this->defineRigidBody(ctx, std::move(handle)) | or_raise;
   }  // end of
      // RigidBodyUnilateralContact::RigidBodyUnilateralContact
 
-  void RigidBodyUnilateralContact::defineRigidBodyOuterSurface(
+  bool RigidBodyUnilateralContact::defineRigidBody(
+      Context& ctx, std::unique_ptr<AbstractRigidBody2D> b) noexcept {
+    if (this->mesh_dimension != 2) {
+      std::ignore = ctx.registerErrorMessage(
+          "RigidBodyUnilateralContact::defineRigidBody: the rigid body is "
+          "two dimensional, whereas the spatial dimension of the mesh is " +
+          std::to_string(this->mesh_dimension));
+      return false;
+    }
+    return this->setRigidBody(ctx, RigidBodyHandle(std::move(b)), false);
+  }  // end of defineRigidBody
+
+  bool RigidBodyUnilateralContact::defineRigidBody(
+      Context& ctx, std::unique_ptr<AbstractRigidBody3D> b) noexcept {
+    if (this->mesh_dimension != 3) {
+      std::ignore = ctx.registerErrorMessage(
+          "RigidBodyUnilateralContact::defineRigidBody: the rigid body is "
+          "three dimensional, whereas the spatial dimension of the mesh is " +
+          std::to_string(this->mesh_dimension));
+      return false;
+    }
+    return this->setRigidBody(ctx, RigidBodyHandle(std::move(b)), false);
+  }  // end of defineRigidBody
+
+  bool RigidBodyUnilateralContact::defineRigidBody(Context& ctx,
+                                                   RigidBodyHandle b) noexcept {
+    if (b.dimension() != this->mesh_dimension) {
+      std::ignore = ctx.registerErrorMessage(
+          "RigidBodyUnilateralContact::defineRigidBody: the rigid body is " +
+          std::to_string(b.dimension()) +
+          " dimensional, whereas the spatial dimension of the mesh is " +
+          std::to_string(this->mesh_dimension));
+      return false;
+    }
+    return this->setRigidBody(ctx, std::move(b), false);
+  }  // end of defineRigidBody
+
+  bool RigidBodyUnilateralContact::setRigidBody(Context& ctx,
+                                                RigidBodyHandle b,
+                                                const bool orient) noexcept {
+    this->rigid_body = std::move(b);
+    this->orient_normals = orient;
+    return this->buildCandidateRows(ctx, orient);
+  }  // end of setRigidBody
+
+  void RigidBodyUnilateralContact::setSmallStrainHypothesis(const bool b) {
+    this->small_strain = b;
+  }  // end of setSmallStrainHypothesis
+
+  bool RigidBodyUnilateralContact::defineRigidBodyOuterSurface(
+      Context& ctx,
       std::function<real(real, real, real)> f,
       std::function<real(real, real, real)> df_dx,
-      std::function<real(real, real, real)> df_dy) {
+      std::function<real(real, real, real)> df_dy) noexcept {
     if (this->mesh_dimension != 2) {
-      raise(
+      std::ignore = ctx.registerErrorMessage(
           "RigidBodyUnilateralContact::defineRigidBodyOuterSurface: the "
           "surface functions taking three arguments (x, y, t) are meant for "
           "two dimensional meshes, whereas the spatial dimension of the "
           "mesh is " +
           std::to_string(this->mesh_dimension));
+      return false;
     }
-    this->surface_function = [f = std::move(f)](const mfem::Vector& x,
-                                                const real t) {
-      return f(x[0], x[1], t);
-    };
-    this->surface_gradient.resize(2);
-    this->surface_gradient[0] = [df_dx = std::move(df_dx)](
-                                    const mfem::Vector& x, const real t) {
-      return df_dx(x[0], x[1], t);
-    };
-    this->surface_gradient[1] = [df_dy = std::move(df_dy)](
-                                    const mfem::Vector& x, const real t) {
-      return df_dy(x[0], x[1], t);
-    };
-    this->buildCandidateRows();
+    auto b = std::make_unique<GeneralRigidBody2D>(
+        [f = std::move(f)](const Point<2>& x, const real t) {
+          return f(x[0], x[1], t);
+        },
+        [df_dx = std::move(df_dx), df_dy = std::move(df_dy)](const Point<2>& x,
+                                                             const real t) {
+          return tfel::math::makeTVector2D(df_dx(x[0], x[1], t),
+                                           df_dy(x[0], x[1], t));
+        });
+    return this->setRigidBody(ctx, RigidBodyHandle(std::move(b)), true);
   }  // end of defineRigidBodyOuterSurface
 
-  void RigidBodyUnilateralContact::defineRigidBodyOuterSurface(
+  bool RigidBodyUnilateralContact::defineRigidBodyOuterSurface(
+      Context& ctx,
       std::function<real(real, real, real, real)> f,
       std::function<real(real, real, real, real)> df_dx,
       std::function<real(real, real, real, real)> df_dy,
-      std::function<real(real, real, real, real)> df_dz) {
+      std::function<real(real, real, real, real)> df_dz) noexcept {
     if (this->mesh_dimension != 3) {
-      raise(
+      std::ignore = ctx.registerErrorMessage(
           "RigidBodyUnilateralContact::defineRigidBodyOuterSurface: the "
           "surface functions taking four arguments (x, y, z, t) are meant "
           "for three dimensional meshes, whereas the spatial dimension of "
           "the mesh is " +
           std::to_string(this->mesh_dimension));
+      return false;
     }
-    this->surface_function = [f = std::move(f)](const mfem::Vector& x,
-                                                const real t) {
-      return f(x[0], x[1], x[2], t);
-    };
-    this->surface_gradient.resize(3);
-    this->surface_gradient[0] = [df_dx = std::move(df_dx)](
-                                    const mfem::Vector& x, const real t) {
-      return df_dx(x[0], x[1], x[2], t);
-    };
-    this->surface_gradient[1] = [df_dy = std::move(df_dy)](
-                                    const mfem::Vector& x, const real t) {
-      return df_dy(x[0], x[1], x[2], t);
-    };
-    this->surface_gradient[2] = [df_dz = std::move(df_dz)](
-                                    const mfem::Vector& x, const real t) {
-      return df_dz(x[0], x[1], x[2], t);
-    };
-    this->buildCandidateRows();
+    auto b = std::make_unique<GeneralRigidBody3D>(
+        [f = std::move(f)](const Point<3>& x, const real t) {
+          return f(x[0], x[1], x[2], t);
+        },
+        [df_dx = std::move(df_dx), df_dy = std::move(df_dy),
+         df_dz = std::move(df_dz)](const Point<3>& x, const real t) {
+          return tfel::math::makeTVector3D(df_dx(x[0], x[1], x[2], t),
+                                           df_dy(x[0], x[1], x[2], t),
+                                           df_dz(x[0], x[1], x[2], t));
+        });
+    return this->setRigidBody(ctx, RigidBodyHandle(std::move(b)), true);
   }  // end of defineRigidBodyOuterSurface
 
-  void RigidBodyUnilateralContact::buildCandidateRows() {
+  bool RigidBodyUnilateralContact::buildCandidateRows(
+      Context& ctx, const bool orient) noexcept {
+    const auto getOrientation =
+        [&ctx, orient](const real dot) -> std::optional<real> {
+      if (!orient) {
+        // the normal of the rigid body is outward and the distance is positive
+        // outside the body, whatever the normal of the elastic boundary
+        return -1.0;
+      }
+      // the sign of the surface function is free: the normal of the rigid body
+      // outer surface is aligned with the outward normal of the elastic
+      // boundary, which makes the initial gap positive
+      if (tfel::math::ieee754::fpclassify(dot) == FP_ZERO) {
+        std::ignore = ctx.registerErrorMessage(
+            "RigidBodyUnilateralContact::buildCandidateRows: the normal of "
+            "the rigid body outer surface is orthogonal to the normal of "
+            "the elastic boundary at one of the contacted boundary nodes");
+        return std::nullopt;
+      }
+      return dot > 0.0 ? 1.0 : -1.0;
+    };
     const auto n_rows = static_cast<int>(this->row_scales.size());
     this->candidate_matrix =
         std::make_unique<mfem::SparseMatrix>(n_rows, this->true_vsize);
     this->row_sigmas.resize(n_rows);
     for (int r = 0; r != n_rows; ++r) {
       const auto& x = this->row_coordinates[r];
-      // gradient of the rigid body outer surface at the initial time, used
-      // to define the contact normal, which is frozen (small sliding
+      const auto& n_b = this->row_boundary_normals[r];
+      // normal of the rigid body outer surface at the initial time, used to
+      // define the contact normal, which is frozen (small sliding
       // linearization)
-      auto grad = mfem::Vector(this->mesh_dimension);
-      auto grad_norm = real{};
-      for (int d = 0; d != this->mesh_dimension; ++d) {
-        grad[d] = this->surface_gradient[d](x, 0.0);
-        grad_norm += grad[d] * grad[d];
+      auto n_r = mfem::Vector(this->mesh_dimension);
+      auto sigma = real{};
+      if (this->mesh_dimension == 2) {
+        const Point<2> x2 = tfel::math::makeTVector2D(x[0], x[1]);
+        const Point<2> nb2 = tfel::math::makeTVector2D(n_b[0], n_b[1]);
+        const Point<2> n = this->rigid_body->normal(x2, 0.0);
+        const auto n_norm = tfel::math::norm(n);
+        if (!std::isfinite(n_norm) ||
+            (tfel::math::ieee754::fpclassify(n_norm) == FP_ZERO)) {
+          std::ignore = ctx.registerErrorMessage(
+              "RigidBodyUnilateralContact::buildCandidateRows: the normal of "
+              "the rigid body outer surface vanishes at one of the contacted "
+              "boundary nodes");
+          return false;
+        }
+        const auto orientation = getOrientation(n | nb2);
+        if (!orientation) {
+          return false;
+        }
+        sigma = *orientation;
+        const Point<2> nr = sigma * n / n_norm;
+        for (int d = 0; d != 2; ++d) {
+          n_r[d] = nr[d];
+        }
+      } else {
+        const Point<3> x3 = tfel::math::makeTVector3D(x[0], x[1], x[2]);
+        const Point<3> nb3 = tfel::math::makeTVector3D(n_b[0], n_b[1], n_b[2]);
+        const Point<3> n = this->rigid_body->normal(x3, 0.0);
+        const auto n_norm = tfel::math::norm(n);
+        if (!std::isfinite(n_norm) ||
+            (tfel::math::ieee754::fpclassify(n_norm) == FP_ZERO)) {
+          std::ignore = ctx.registerErrorMessage(
+              "RigidBodyUnilateralContact::buildCandidateRows: the normal of "
+              "the rigid body outer surface vanishes at one of the contacted "
+              "boundary nodes");
+          return false;
+        }
+        const auto orientation = getOrientation(n | nb3);
+        if (!orientation) {
+          return false;
+        }
+        sigma = *orientation;
+        const Point<3> nr = sigma * n / n_norm;
+        for (int d = 0; d != 3; ++d) {
+          n_r[d] = nr[d];
+        }
       }
-      grad_norm = std::sqrt(grad_norm);
-      if (grad_norm == 0.0) {
-        raise(
-            "RigidBodyUnilateralContact::buildCandidateRows: the gradient "
-            "of the rigid body outer surface vanishes at one of the "
-            "contacted boundary nodes");
-      }
-      // the normal of the rigid body outer surface is oriented so that it is
-      // aligned with the outward normal of the elastic boundary, which makes
-      // the initial gap positive
-      auto dot = real{};
-      for (int d = 0; d != this->mesh_dimension; ++d) {
-        dot += grad[d] * this->row_boundary_normals[r][d];
-      }
-      if (dot == 0.0) {
-        raise(
-            "RigidBodyUnilateralContact::buildCandidateRows: the gradient "
-            "of the rigid body outer surface is orthogonal to the normal "
-            "of the elastic boundary at one of the contacted boundary "
-            "nodes");
-      }
-      const auto sigma = dot > 0.0 ? 1.0 : -1.0;
       this->row_sigmas[r] = sigma;
       for (int d = 0; d != this->mesh_dimension; ++d) {
-        const auto nr = sigma * grad[d] / grad_norm;
-        if (nr != 0.0) {
+        if (tfel::math::ieee754::fpclassify(n_r[d]) != FP_ZERO) {
           this->candidate_matrix->Add(r, this->row_dofs[r][d],
-                                      this->row_scales[r] * nr);
+                                      this->row_scales[r] * n_r[d]);
         }
       }
     }
@@ -683,49 +848,71 @@ namespace mfem_mgis {
     // from an unconstrained trial solve
     this->row_gaps.assign(n_rows, 0.0);
     this->active_rows.assign(n_rows, 0);
-    this->computeRowGaps(0.0);
+    // remember the motion version to detect that a motion is added after the
+    // rigid body has been given to the constraint (see
+    // `updateConstraintValue`)
+    this->motion_version = this->rigid_body->motionVersion();
+    if (!this->computeRowGaps(ctx, 0.0)) {
+      return false;
+    }
     this->rebuildExposedData();
+    return true;
   }  // end of buildCandidateRows
 
-  void RigidBodyUnilateralContact::computeRowGaps(const real t) {
-    if (!this->surface_function) {
-      return;
+  bool RigidBodyUnilateralContact::computeRowGaps(Context& ctx,
+                                                  const real t) noexcept {
+    if (!this->rigid_body) {
+      return true;
     }
     for (std::size_t r = 0; r != this->row_gaps.size(); ++r) {
       const auto& x = this->row_coordinates[r];
-      auto grad_norm = real{};
-      for (int d = 0; d != this->mesh_dimension; ++d) {
-        const auto g = this->surface_gradient[d](x, t);
-        grad_norm += g * g;
+      // signed distance between the reference position of the node and the
+      // rigid body outer surface at time `t`, positive as long as the node
+      // does not penetrate the rigid body
+      auto d = real{};
+      if (this->mesh_dimension == 2) {
+        d = this->rigid_body->distance(tfel::math::makeTVector2D(x[0], x[1]),
+                                       t);
+      } else {
+        d = this->rigid_body->distance(
+            tfel::math::makeTVector3D(x[0], x[1], x[2]), t);
       }
-      grad_norm = std::sqrt(grad_norm);
-      if (grad_norm == 0.0) {
-        raise(
-            "RigidBodyUnilateralContact::computeRowGaps: the gradient of "
-            "the rigid body outer surface vanishes at one of the contacted "
-            "boundary nodes");
+      if (!std::isfinite(d)) {
+        std::ignore = ctx.registerErrorMessage(
+            "RigidBodyUnilateralContact::computeRowGaps: the signed distance "
+            "to the rigid body outer surface is not finite at one of the "
+            "contacted boundary nodes");
+        return false;
       }
-      // the gap is the distance between the node and the rigid body outer
-      // surface, measured along the oriented normal of the surface, and is
-      // positive as long as the node does not penetrate the rigid body
-      const auto f = this->surface_function(x, t);
-      this->row_gaps[r] =
-          -this->row_scales[r] * this->row_sigmas[r] * f / grad_norm;
+      this->row_gaps[r] = -this->row_scales[r] * this->row_sigmas[r] * d;
     }
+    return true;
   }  // end of computeRowGaps
 
   bool RigidBodyUnilateralContact::updateConstraintValue(
       Context& ctx, const real t) noexcept {
     try {
-      if (!this->surface_function) {
+      if (!this->rigid_body) {
         std::ignore = ctx.registerErrorMessage(
             "RigidBodyUnilateralContact::updateConstraintValue: the rigid "
-            "body outer surface must be defined with "
+            "body must be defined with defineRigidBody or "
             "defineRigidBodyOuterSurface before the constraint is used");
         return false;
       }
+      // the motion of the rigid body may have been added after the rigid
+      // body was given to the constraint: the contact normal, frozen at the
+      // initial time, must then be refreshed. The active set is reset and
+      // rebuilt by the active-set method
+      if (this->rigid_body->motionVersion() != this->motion_version) {
+        if (!this->buildCandidateRows(ctx, this->orient_normals)) {
+          return false;
+        }
+      }
       // the gap may depend on the time at the end of the time step
-      this->computeRowGaps(t);
+      this->current_time = t;
+      if (!this->computeRowGaps(ctx, t)) {
+        return false;
+      }
       this->fillExposedRHS();
       return true;
     } catch (...) {
@@ -734,7 +921,7 @@ namespace mfem_mgis {
     }
   }  // end of updateConstraintValue
 
-  bool RigidBodyUnilateralContact::updateActiveSet(
+  std::optional<bool> RigidBodyUnilateralContact::updateActiveSet(
       Context& ctx, const mfem::Vector& u) noexcept {
     try {
       // computing the gaps `h_i n_r,i . u_i` for all the candidate rows
@@ -750,13 +937,74 @@ namespace mfem_mgis {
       }
 #endif /* MFEM_USE_MPI */
       auto changed = false;
-      for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
-        const auto penetration =
-            (this->gap_work[r] - this->row_gaps[r]) / this->row_scales[r];
-        if ((!this->active_rows[r]) && (penetration > gap_tolerance * umax)) {
-          this->active_rows[r] = 1;
-          changed = true;
+      if (this->small_strain) {
+        // the gap is measured at the reference position of the nodes: a node
+        // belongs to the active set as soon as the constraint is violated
+        for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+          const auto penetration =
+              (this->gap_work[r] - this->row_gaps[r]) / this->row_scales[r];
+          if ((!this->active_rows[r]) && (penetration > gap_tolerance * umax)) {
+            this->active_rows[r] = 1;
+            changed = true;
+          }
         }
+      } else {
+        // the gap is measured at the deformed position of the nodes: a node
+        // belongs to the active set as soon as it penetrates the rigid body,
+        // and the right-hand side of the exposed rows is refreshed at each
+        // active-set iteration, so that the fixed point of the iteration
+        // places the nodes on the rigid body outer surface. The signed
+        // distance is taken in the convention of the constraint, where it is
+        // positive as long as the node does not penetrate the body
+        auto gap_settled = true;
+        // the distances are computed first, so that the active set is left
+        // unchanged on failure
+        auto distances = std::vector<real>{};
+        distances.reserve(this->row_dofs.size());
+        for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+          const auto& dofs = this->row_dofs[r];
+          auto d = real{};
+          if (this->mesh_dimension == 2) {
+            const auto& x = this->row_coordinates[r];
+            d = this->rigid_body->distance(
+                tfel::math::makeTVector2D(x[0] + u[dofs[0]], x[1] + u[dofs[1]]),
+                this->current_time);
+          } else {
+            const auto& x = this->row_coordinates[r];
+            d = this->rigid_body->distance(
+                tfel::math::makeTVector3D(x[0] + u[dofs[0]], x[1] + u[dofs[1]],
+                                          x[2] + u[dofs[2]]),
+                this->current_time);
+          }
+          if (!std::isfinite(d)) {
+            raise(
+                "RigidBodyUnilateralContact::updateActiveSet: the signed "
+                "distance to the rigid body outer surface is not finite at "
+                "one of the contacted boundary nodes");
+          }
+          distances.push_back(d);
+        }
+        for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+          // signed distance in the convention of the constraint, at the
+          // deformed position of the node
+          const auto gap = -this->row_sigmas[r] * distances[r];
+          const auto tolerance = gap_tolerance * umax;
+          if ((!this->active_rows[r]) && (gap < -tolerance)) {
+            this->active_rows[r] = 1;
+            changed = true;
+          }
+          // the right-hand side of the exposed rows is refreshed so that the
+          // fixed point of the active-set iteration places the nodes on the
+          // rigid body outer surface
+          this->row_gaps[r] = this->gap_work[r] + this->row_scales[r] * gap;
+          if (this->active_rows[r] && (std::abs(gap) > tolerance)) {
+            // the gap has not reached its fixed point yet: another active-set
+            // iteration is required, else the nodes would not lie on the
+            // rigid body outer surface
+            gap_settled = false;
+          }
+        }
+        changed |= !gap_settled;
       }
       if (changed) {
         this->rebuildExposedData();
@@ -764,7 +1012,7 @@ namespace mfem_mgis {
       return changed;
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
-      return false;
+      return std::nullopt;
     }
   }  // end of updateActiveSet
 
