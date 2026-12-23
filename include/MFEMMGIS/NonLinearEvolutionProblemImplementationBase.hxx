@@ -19,6 +19,7 @@
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/Loading/LoadingEvolutionManager.hxx"
 #include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolver.hxx"
 
 namespace mfem_mgis {
@@ -40,9 +41,15 @@ namespace mfem_mgis {
    *
    * By default, we use the `MultiMaterialNonLinearIntegrator` class to
    * compute the inner forces contributions to the residual.
+   *
+   * \note the `LoadingEvolutionManager` base class is inherited protectedly:
+   * the loading evolutions registered in the problem are accessible through
+   * the `addLoadingEvolution`, `containsLoadingEvolution` and
+   * `getLoadingEvolution` methods.
    */
   struct MFEM_MGIS_EXPORT NonLinearEvolutionProblemImplementationBase
-      : AbstractNonLinearEvolutionProblem {
+      : AbstractNonLinearEvolutionProblem,
+        protected LoadingEvolutionManager {
     //! \brief a simple alias
     using Hypothesis = mgis::behaviour::Hypothesis;
     //! \brief name of the parameter used to select a nonlinear solver
@@ -229,10 +236,29 @@ namespace mfem_mgis {
      * point of view, although their internal treatment is totally different
      * \note the degrees of freedom involved in a multi-point constraint must
      * not be handled by another multi-point constraint or by an essential
-     * boundary condition, else an error is registered
+     * boundary condition, else an error is registered. For a unilateral
+     * constraint, the essential boundary conditions are only checked by the
+     * non linear solver, for the active rows
      */
     [[nodiscard]] bool addBoundaryCondition(
         Context& ctx, std::unique_ptr<AbstractConstraint> c) noexcept override;
+    /*!
+     * \brief add a boundary condition or a multi-point constraint from its
+     * name and parameters
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the boundary condition or of the multi-point
+     * constraint
+     * \param[in] p: parameters of the boundary condition or of the
+     * multi-point constraint
+     * \return true on success
+     * \note the name is looked up in the `ConstraintFactory` and in the
+     * `BoundaryConditionFactory`
+     * \see AbstractNonLinearEvolutionProblem::addBoundaryCondition
+     */
+    [[nodiscard]] bool addBoundaryCondition(
+        Context& ctx,
+        std::string_view n,
+        const Parameters& p) noexcept override;
     /*!
      * \brief get the Lagrange multipliers associated with the multi-point
      * constraints
@@ -251,6 +277,21 @@ namespace mfem_mgis {
      */
     [[nodiscard]] const std::vector<std::unique_ptr<AbstractConstraint>>&
     getConstraints() const noexcept;
+    [[nodiscard]] bool addLoadingEvolution(
+        Context& ctx,
+        std::string_view n,
+        const Parameters& p) noexcept override;
+    [[nodiscard]] bool addLoadingEvolution(
+        Context& ctx,
+        std::string_view n,
+        std::shared_ptr<AbstractLoadingEvolution> loading) noexcept override;
+    [[nodiscard]] bool containsLoadingEvolution(
+        std::string_view n) const noexcept override;
+    [[nodiscard]] std::shared_ptr<AbstractLoadingEvolution> getLoadingEvolution(
+        Context& ctx, std::string_view n) const noexcept override;
+    LoadingEvolutionManager& getLoadingEvolutionManager() noexcept override;
+    const LoadingEvolutionManager& getLoadingEvolutionManager()
+        const noexcept override;
     void setPredictionPolicy(const PredictionPolicy& p) noexcept override;
     [[nodiscard]] bool setSolverParameters(
         Context& ctx, const Parameters& params) noexcept override;
@@ -308,12 +349,16 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] dofs: degrees of freedom handled by the essential boundary
      * condition or by the multi-point constraint being added
-     * \param[in] check_essential_boundary_conditions: check the essential
-     * boundary conditions. This shall be false when an essential boundary
-     * condition is added, since two essential boundary conditions may share
-     * degrees of freedom, e.g. at the corner of two adjacent boundaries
+     * \param[in] new_constraint: multi-point constraint being added. This
+     * shall be null when an essential boundary condition is added: two
+     * essential boundary conditions may share degrees of freedom, e.g. at the
+     * corner of two adjacent boundaries
      * \return true on success
      *
+     * \note the essential boundary conditions and the unilateral constraints
+     * are not checked against each other, so that a contact boundary may share
+     * nodes with a clamped boundary. If such a node comes into contact, the
+     * conflict is reported by `ConstrainedNewtonSolver`
      * \note the elimination strategy used by `ConstrainedNewtonSolver`
      * requires that the blocks of constraints do not share degrees of
      * freedom, and a degree of freedom handled by an essential boundary
@@ -324,7 +369,7 @@ namespace mfem_mgis {
     [[nodiscard]] bool checkDofsAreNotShared(
         Context& ctx,
         const std::vector<size_type>& dofs,
-        const bool check_essential_boundary_conditions) const noexcept;
+        const AbstractConstraint* const new_constraint) const noexcept;
     /*!
      * \brief set the time increment
      * \param[in] dt: time increment

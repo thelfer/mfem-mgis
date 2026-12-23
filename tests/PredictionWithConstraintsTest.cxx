@@ -253,6 +253,7 @@ int main(int argc, char** argv) {
         or_die;
     using mfem_mgis::real;
     contact->defineRigidBodyOuterSurface(
+        ctx,
         [](const real, const real y, const real) noexcept { return 100 - y; },
         [](const real, const real, const real) noexcept { return real{0}; },
         [](const real, const real, const real) noexcept { return real{-1}; });

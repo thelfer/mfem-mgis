@@ -20,7 +20,7 @@
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
-#include "MFEMMGIS/UniformImposedPressureBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/UniformImposedPressureBoundaryCondition.hxx"
 #include "MFEMMGIS/Constraints/FractureSurfaceConstraint.hxx"
 #include "UnitTestingUtilities.hxx"
 
@@ -54,7 +54,7 @@ namespace mfem_mgis::unit_tests {
 #else  /* MFEM_USE_MPI */
     return std::make_shared<Mesh<false>>(m);
 #endif /* MFEM_USE_MPI */
-  }  // end of buildMesh
+  }    // end of buildMesh
 
   //! \brief pressures applied on the top and on the right side at a time step
   struct Loading {
@@ -84,7 +84,9 @@ namespace mfem_mgis::unit_tests {
             ctx, fed,
             Parameters{{"Hypothesis", "PlaneStrain"},
                        {"NonLinearSolver",
-                        Parameters{{"ConstrainedNewton", Parameters{}}}}}) |
+                        Parameters{{"ConstrainedNewton",
+                                    Parameters{{"MaximumActiveSetIterations",
+                                                10}}}}}}) |
         or_die;
     p.addBehaviourIntegrator(ctx, "Mechanics", 1, parameters.library,
                              parameters.behaviour) |
@@ -105,8 +107,10 @@ namespace mfem_mgis::unit_tests {
             or_die;
       }
     } else {
-      p.addBoundaryCondition(ctx, "ImposedNormalDisplacement",
-                             Parameters{{"Boundaries", list{1, 4}}}) |
+      p.addBoundaryCondition(
+          ctx, "ImposedNormalDisplacement",
+          Parameters{{"Boundaries", list{1, 4}},
+                     {"Strategy", parameters.constraint_strategy}}) |
           or_die;
     }
     const auto add_pressure = [&ctx, &p, &or_die](const size_type b,
@@ -159,7 +163,9 @@ namespace mfem_mgis::unit_tests {
         std::vector<Loading>{{0, 0}, {0, p}, {p, 0}, {0, p}, {p, 0}};
     auto problem = buildProblem<parallel>(ctx, parameters, loadings, false);
     problem.addBoundaryCondition(
-        ctx, "FractureSurface", Parameters{{"Boundary", 2}}) |
+        ctx, "FractureSurface",
+        Parameters{{"Boundary", 2},
+                   {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     for (std::size_t i = 0; i != loadings.size(); ++i) {
       check(static_cast<bool>(problem.solve(ctx, static_cast<real>(i), 1)),
@@ -185,14 +191,15 @@ namespace mfem_mgis::unit_tests {
   static void checkPartialContact(Context& ctx,
                                   const TestParameters& parameters) {
     auto or_die = ctx.getFatalFailureHandler();
-    const auto gap = [](const real, const real y, const real) -> real {
+    const auto gap = [](const real, const real y, const real) noexcept -> real {
       return 2e-3 * y;
     };
     auto p = buildProblem<parallel>(ctx, parameters,
                                     {{0.1, 0}, {0, 0.1}, {0.1, 0}}, true);
     auto c = std::make_unique<FractureSurfaceConstraint>(
         p.getFiniteElementDiscretization(), std::vector<size_type>{2});
-    c->addGap(gap);
+    c->setStrategy(constraintStrategy(parameters));
+    c->addGap(ctx, gap) | or_die;
     p.addBoundaryCondition(ctx, std::move(c)) | or_die;
     auto first_solution = mfem::Vector{};
     for (const auto step : {0, 1, 2}) {

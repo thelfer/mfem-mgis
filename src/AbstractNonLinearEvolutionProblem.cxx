@@ -7,9 +7,7 @@
 
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Parameters.hxx"
-#include "MFEMMGIS/Constraints/ConstraintFactory.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
-#include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
 
 namespace mfem_mgis {
@@ -26,42 +24,6 @@ namespace mfem_mgis {
 
   AbstractNonLinearEvolutionProblem::~AbstractNonLinearEvolutionProblem() =
       default;
-
-  bool AbstractNonLinearEvolutionProblem::addBoundaryCondition(
-      Context &ctx, std::unique_ptr<AbstractConstraint>) noexcept {
-    return ctx.registerErrorMessage(
-        "addBoundaryCondition: multi-point constraints are not supported by "
-        "this problem");
-  }  // end of
-     // AbstractNonLinearEvolutionProblem::addBoundaryCondition
-
-  bool AbstractNonLinearEvolutionProblem::addBoundaryCondition(
-      Context &ctx, std::string_view n, const Parameters &p) noexcept {
-    // checking whether the user is talking about a multi-point constraint or
-    // about a boundary condition: the names of the multi-point constraints
-    // are declared in the `ConstraintFactory`; boundary conditions cannot
-    // yet be built from parameters, as there is no `BoundaryConditionFactory`
-    if (!ConstraintFactory::get().contains(n)) {
-      return ctx.registerErrorMessage(
-          "addBoundaryCondition: no boundary condition or multi-point "
-          "constraint named '" +
-          std::string{n} + "' declared");
-    }
-    auto c = ConstraintFactory::get().generate(
-        ctx, n, this->getFiniteElementDiscretization(), p);
-    if (isInvalid(c)) {
-      return false;
-    }
-    return this->addBoundaryCondition(ctx, std::move(c));
-  }  // end of
-     // AbstractNonLinearEvolutionProblem::addBoundaryCondition
-
-  bool AbstractNonLinearEvolutionProblem::getConstraintMultipliers(
-      Context &ctx, mfem::Vector &) noexcept {
-    return ctx.registerErrorMessage(
-        "getConstraintMultipliers: the Lagrange multipliers of the "
-        "multi-point constraints are not available for this problem");
-  }  // end of AbstractNonLinearEvolutionProblem::getConstraintMultipliers
 
   std::optional<size_type> getMaterialIdentifier(
       Context &ctx,

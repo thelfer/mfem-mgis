@@ -143,6 +143,32 @@ namespace mfem_mgis {
     //! \return the information collected during the iterations
     virtual std::vector<Parameter> getIterationsInformation()
         const noexcept = 0;
+    /*!
+     * \brief state whether the solver enforces the multi-point constraints
+     *
+     * Multi-point constraints are enforced only by some nonlinear solvers,
+     * such as `ConstrainedNewtonSolver`. The default implementation returns
+     * false, so that a problem does not have to know the type of the solver it
+     * uses, see `NonLinearEvolutionProblemImplementationBase::setup` and
+     * `NonLinearEvolutionProblemImplementationBase::getConstraintMultipliers`
+     *
+     * \return true if the solver enforces the multi-point constraints
+     */
+    [[nodiscard]] virtual bool areMultiPointConstraintsEnforced()
+        const noexcept;
+    /*!
+     * \brief return the Lagrange multipliers of the multi-point constraints
+     *
+     * \param[in, out] ctx: execution context
+     * \param[out] lambda: the Lagrange multipliers, sized as the total number
+     * of constraint rows and ordered as the constraint rows
+     * \return true on success
+     * \note the default implementation registers an error, since the solver
+     * does not enforce the multi-point constraints; the solvers which enforce
+     * them, such as `ConstrainedNewtonSolver`, override it
+     */
+    [[nodiscard]] virtual bool getLagrangeMultipliers(
+        Context& ctx, mfem::Vector& lambda) const noexcept;
     //! \brief destructor
     virtual ~AbstractNonLinearSolver() noexcept;
   };  // end of AbstractNonLinearSolver
