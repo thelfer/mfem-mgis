@@ -5,6 +5,9 @@
  * \date   23/03/2021
  */
 
+#include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
 #include "MGIS/Raise.hxx"
 #include "MGIS/Profiling.hxx"
@@ -18,6 +21,7 @@
 #include "MFEMMGIS/QPEvaluator/QPEvaluators.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -206,6 +210,102 @@ namespace mfem_mgis {
   void NonLinearEvolutionProblem::setPredictionPolicy(
       const PredictionPolicy& p) noexcept {
     this->pimpl->setPredictionPolicy(p);
+  }  // end of setPredictionPolicy
+
+  namespace {
+
+    /*!
+     * \brief convert a string to a prediction strategy
+     * \param[in] n: string to be converted
+     * \return the prediction strategy, empty on failure
+     */
+    [[nodiscard]] std::optional<PredictionStrategy> toPredictionStrategy(
+        std::string_view n) noexcept {
+      if (n == "DEFAULT_PREDICTION") {
+        return PredictionStrategy::DEFAULT_PREDICTION;
+      }
+      if (n == "BEGINNING_OF_TIME_STEP_PREDICTION") {
+        return PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION;
+      }
+      if (n == "CONSTANT_GRADIENTS_INTEGRATION_PREDICTION") {
+        return PredictionStrategy::CONSTANT_GRADIENTS_INTEGRATION_PREDICTION;
+      }
+      return {};
+    }  // end of toPredictionStrategy
+
+    /*!
+     * \brief convert a string to a prediction operator
+     * \param[in] n: string to be converted
+     * \return the prediction operator, empty on failure
+     */
+    [[nodiscard]] std::optional<PredictionOperator> toPredictionOperator(
+        std::string_view n) noexcept {
+      if (n == "ELASTIC") {
+        return PredictionOperator::ELASTIC;
+      }
+      if (n == "SECANT") {
+        return PredictionOperator::SECANT;
+      }
+      if (n == "TANGENT") {
+        return PredictionOperator::TANGENT;
+      }
+      if (n == "LAST_ITERATE_OPERATOR") {
+        return PredictionOperator::LAST_ITERATE_OPERATOR;
+      }
+      return {};
+    }  // end of toPredictionOperator
+
+  }  // end of anonymous namespace
+
+  bool NonLinearEvolutionProblem::setPredictionPolicy(
+      Context& ctx, const Parameters& params) noexcept {
+    const auto validator =
+        ParametersValidator{}
+            .add<std::string>("Strategy",
+                              "prediction strategy: `DEFAULT_PREDICTION`, "
+                              "`BEGINNING_OF_TIME_STEP_PREDICTION` or "
+                              "`CONSTANT_GRADIENTS_INTEGRATION_PREDICTION`",
+                              {.required = true})
+            .add<std::string>(
+                "Operator",
+                "prediction operator: `ELASTIC`, `SECANT`, `TANGENT` or "
+                "`LAST_ITERATE_OPERATOR`",
+                {.required = true});
+    if (!validator.validate(ctx, params)) {
+      return false;
+    }
+    const auto ostrategy = get<std::string>(ctx, params, "Strategy");
+    if (isInvalid(ostrategy)) {
+      return false;
+    }
+    const auto ooperator = get<std::string>(ctx, params, "Operator");
+    if (isInvalid(ooperator)) {
+      return false;
+    }
+    const auto oprediction_strategy = toPredictionStrategy(*ostrategy);
+    if (!oprediction_strategy) {
+      return ctx.registerErrorMessage(
+          "invalid prediction strategy '" + *ostrategy +
+          "'. The following strategies are declared:\n"
+          "- 'DEFAULT_PREDICTION'\n"
+          "- 'BEGINNING_OF_TIME_STEP_PREDICTION'\n"
+          "- 'CONSTANT_GRADIENTS_INTEGRATION_PREDICTION'");
+    }
+    const auto oprediction_operator = toPredictionOperator(*ooperator);
+    if (!oprediction_operator) {
+      return ctx.registerErrorMessage(
+          "invalid prediction operator '" + *ooperator +
+          "'. The following operators are declared:\n"
+          "- 'ELASTIC'\n"
+          "- 'SECANT'\n"
+          "- 'TANGENT'\n"
+          "- 'LAST_ITERATE_OPERATOR'");
+    }
+    auto policy = PredictionPolicy{};
+    policy.strategy = *oprediction_strategy;
+    policy.prediction_operator = *oprediction_operator;
+    this->setPredictionPolicy(policy);
+    return true;
   }  // end of setPredictionPolicy
 
   PredictionPolicy NonLinearEvolutionProblem::getPredictionPolicy()
@@ -518,7 +618,7 @@ namespace mfem_mgis {
 #else  /* MFEM_USE_MPI */
     reportUnsupportedParallelComputations();
 #endif /* MFEM_USE_MPI */
-  }    // end of getImplementation
+  }  // end of getImplementation
 
   template <>
   NonLinearEvolutionProblemImplementation<true>&
@@ -528,7 +628,7 @@ namespace mfem_mgis {
 #else  /* MFEM_USE_MPI */
     reportUnsupportedParallelComputations();
 #endif /* MFEM_USE_MPI */
-  }    // end of getImplementation
+  }  // end of getImplementation
 
   template <>
   const NonLinearEvolutionProblemImplementation<false>&

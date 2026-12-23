@@ -222,22 +222,35 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
 
     def test_prediction_policy(self):
         problem = build_problem()
-        policy = mfem_mgis.PredictionPolicy()
-        # the default values match the C++ defaults
-        self.assertEqual(
-            policy.strategy,
-            mfem_mgis.PredictionStrategy.DEFAULT_PREDICTION)
-        self.assertEqual(policy.prediction_operator,
-                         mfem_mgis.PredictionOperator.ELASTIC)
-        self.assertEqual(policy.integration_operator,
-                         mfem_mgis.IntegrationOperator.CONSISTENT_TANGENT)
-        self.assertFalse(policy.null_time_increment)
-        # the fields are writable and the policy can be set
-        policy.strategy = (
-            mfem_mgis.PredictionStrategy.BEGINNING_OF_TIME_STEP_PREDICTION)
-        policy.prediction_operator = mfem_mgis.PredictionOperator.TANGENT
-        policy.null_time_increment = True
-        problem.setPredictionPolicy(policy)
+        # the policy is set from the Strategy and Operator parameters
+        problem.setPredictionPolicy({
+            "Strategy": "BEGINNING_OF_TIME_STEP_PREDICTION",
+            "Operator": "TANGENT"})
+        # the keyword-argument form is exposed as well
+        problem.setPredictionPolicy(
+            Strategy="CONSTANT_GRADIENTS_INTEGRATION_PREDICTION",
+            Operator="LAST_ITERATE_OPERATOR")
+        # the version with context is exposed as well
+        ctx = mfem_mgis.Context()
+        problem.setPredictionPolicy(ctx, {
+            "Strategy": "DEFAULT_PREDICTION", "Operator": "ELASTIC"})
+        # an unknown strategy or operator is reported cleanly
+        with self.assertRaises(RuntimeError) as cm:
+            problem.setPredictionPolicy({"Strategy": "NoSuchStrategy",
+                                         "Operator": "TANGENT"})
+        self.assertIn("NoSuchStrategy", str(cm.exception))
+        with self.assertRaises(RuntimeError) as cm:
+            problem.setPredictionPolicy({"Strategy": "DEFAULT_PREDICTION",
+                                         "Operator": "NoSuchOperator"})
+        self.assertIn("NoSuchOperator", str(cm.exception))
+        # both parameters are required and no other parameter is accepted
+        with self.assertRaises(RuntimeError):
+            problem.setPredictionPolicy({"Strategy": "TANGENT"})
+        with self.assertRaises(RuntimeError):
+            problem.setPredictionPolicy({})
+        with self.assertRaises(RuntimeError):
+            problem.setPredictionPolicy({"Strategy": "DEFAULT_PREDICTION",
+                                         "Operator": "ELASTIC", "Toto": 1})
 
     def test_post_processings_execution(self):
         problem = build_problem()

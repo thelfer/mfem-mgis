@@ -32,52 +32,6 @@ namespace py = pybind11;
 namespace mfem_mgis::python {
 
   void declareNonLinearEvolutionProblem(py::module_& m) {
-    // the prediction policy: the strategy and the operators used to predict
-    // the increment of the unknowns over a time step. The values of the
-    // enumerations are not exported at the module level: ELASTIC, SECANT and
-    // TANGENT are declared by both PredictionOperator and IntegrationOperator
-    py::enum_<PredictionStrategy> prediction_strategy{m, "PredictionStrategy"};
-    prediction_strategy
-        .value("DEFAULT_PREDICTION", PredictionStrategy::DEFAULT_PREDICTION)
-        .value("BEGINNING_OF_TIME_STEP_PREDICTION",
-               PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION)
-        .value("CONSTANT_GRADIENTS_INTEGRATION_PREDICTION",
-               PredictionStrategy::CONSTANT_GRADIENTS_INTEGRATION_PREDICTION);
-
-    py::enum_<PredictionOperator> prediction_operator{m, "PredictionOperator"};
-    prediction_operator.value("ELASTIC", PredictionOperator::ELASTIC)
-        .value("SECANT", PredictionOperator::SECANT)
-        .value("TANGENT", PredictionOperator::TANGENT)
-        .value("LAST_ITERATE_OPERATOR",
-               PredictionOperator::LAST_ITERATE_OPERATOR);
-
-    py::enum_<IntegrationOperator> integration_operator{m,
-                                                        "IntegrationOperator"};
-    integration_operator.value("ELASTIC", IntegrationOperator::ELASTIC)
-        .value("SECANT", IntegrationOperator::SECANT)
-        .value("TANGENT", IntegrationOperator::TANGENT)
-        .value("CONSISTENT_TANGENT", IntegrationOperator::CONSISTENT_TANGENT);
-
-    py::class_<PredictionPolicy> policy{m, "PredictionPolicy"};
-    policy.doc() =
-        "prediction policy for estimating the increment of the unknowns "
-        "over a time step.\n"
-        "\n"
-        "The default values are `DEFAULT_PREDICTION` for the strategy, "
-        "`ELASTIC` for the prediction operator, `CONSISTENT_TANGENT` for "
-        "the integration operator and `false` for the null time increment. "
-        "The fields are set after the construction of the policy, which is "
-        "passed to the `setPredictionPolicy` method of the non linear "
-        "evolution problems.";
-    policy.def(py::init<>())
-        .def_readwrite("strategy", &PredictionPolicy::strategy)
-        .def_readwrite("prediction_operator",
-                       &PredictionPolicy::prediction_operator)
-        .def_readwrite("integration_operator",
-                       &PredictionPolicy::integration_operator)
-        .def_readwrite("null_time_increment",
-                       &PredictionPolicy::null_time_increment);
-
     py::class_<NonLinearEvolutionProblem> cls{m, "NonLinearEvolutionProblem"};
     cls.doc() =
         "class for solving non linear evolution problems.\n"
@@ -231,19 +185,28 @@ namespace mfem_mgis::python {
         "simulation executes the post-processings automatically: this method "
         "is useful when the time loop is driven manually.");
 
-    // sets the prediction policy: the strategy and the operators used to
-    // predict the increment of the unknowns over a time step
-    cls.def("setPredictionPolicy",
-            &NonLinearEvolutionProblem::setPredictionPolicy, py::arg("policy"),
-            "sets the prediction policy.\n"
-            "\n"
-            "The policy is a `PredictionPolicy` object. The default strategy "
-            "uses the solution at the beginning of the time step, modified by "
-            "applying the Dirichlet boundary conditions, as the initial guess "
-            "of the solution at the end of the time step. The "
-            "`BEGINNING_OF_TIME_STEP_PREDICTION` and "
-            "`CONSTANT_GRADIENTS_INTEGRATION_PREDICTION` strategies solve a "
-            "linear system to estimate the increment of the unknowns.");
+    // sets the prediction policy from parameters: the `Strategy` and
+    // `Operator` parameters are strings naming the prediction strategy and
+    // the prediction operator. The overload taking a `PredictionPolicy`
+    // object is not exposed
+    def(cls, "setPredictionPolicy",
+        static_cast<bool (NonLinearEvolutionProblem::*)(mgis::Context&,
+                                                        const Parameters&)>(
+            &NonLinearEvolutionProblem::setPredictionPolicy),
+        py::arg("params"),
+        "sets the prediction policy.\n"
+        "\n"
+        "The policy is described by two string parameters: `Strategy`, the "
+        "prediction strategy, and `Operator`, the prediction operator. The "
+        "valid strategies are `DEFAULT_PREDICTION`, "
+        "`BEGINNING_OF_TIME_STEP_PREDICTION` and "
+        "`CONSTANT_GRADIENTS_INTEGRATION_PREDICTION`; the valid operators "
+        "are `ELASTIC`, `SECANT`, `TANGENT` and `LAST_ITERATE_OPERATOR`. "
+        "The default strategy uses the solution at the beginning of the "
+        "time step, modified by applying the Dirichlet boundary conditions, "
+        "as the initial guess of the solution at the end of the time step. "
+        "An exception is raised if a parameter is missing or if its value "
+        "does not name a valid strategy or operator.");
 
     // the identifier of a behaviour integrator, as returned by the
     // addBehaviourIntegrator method

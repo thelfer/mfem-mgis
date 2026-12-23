@@ -183,6 +183,22 @@ namespace mfem_mgis {
     [[nodiscard]] bool areStiffnessOperatorsFromLastIterationAvailable()
         const noexcept override;
     void setPredictionPolicy(const PredictionPolicy &p) noexcept override;
+    /*!
+     * \brief set the prediction policy
+     * \param[in, out] ctx: execution context
+     * \param[in] params: dictionary with two required string parameters:
+     * `Strategy`, the prediction strategy, and `Operator`, the prediction
+     * operator. The strings are converted to the `PredictionStrategy` and
+     * `PredictionOperator` enumerations: an error is registered in the
+     * context if a parameter is missing or if its value does not name a
+     * valid strategy or operator
+     * \return true on success
+     * \note the `integration_operator` and `null_time_increment` fields of
+     * the policy keep their default values
+     * \see PredictionPolicy
+     */
+    [[nodiscard]] bool setPredictionPolicy(Context &ctx,
+                                           const Parameters &params) noexcept;
     [[nodiscard]] PredictionPolicy getPredictionPolicy()
         const noexcept override;
     [[nodiscard]] bool addBoundaryCondition(
