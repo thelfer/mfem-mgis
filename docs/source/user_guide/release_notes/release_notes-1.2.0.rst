@@ -379,6 +379,30 @@ condition on the cycles being verified beforehand so that a violation is
 reported as a clean error. See :ref:`Exporting to VTK
 <mfem_mgis_pqf_vtk_export>` for details.
 
+Mapping the integration points results onto the nodes
+-----------------------------------------------------
+
+The :cxx:`ParaviewExportIntegrationPointResultsAtNodes` post-processing maps
+the integration points results onto the nodes of the mesh through the strategy
+given by the ``Method`` parameter: ``AveragingAtNodes`` (the default), which
+interpolates the results at the nodes of each element, or ``L2Projection``,
+which projects them on the nodes of the mesh through a continuous
+:math:`L_{2}` projection solved with the linear solver given by the
+``LinearSolver`` parameter (default: ``CGSolver``) and driven by the
+``LinearSolverParameters`` parameter. The linear solver is generated once, at
+the construction of the post-processing, and the projection is updated at each
+time step.
+
+This post-processing shares its machinery with the :cxx:`exportToVTK`
+function: the functions sharing a name define a unique field and the fields
+are defined on a submesh when the materials on which they are defined do not
+cover the whole mesh. The failures of its write operations are reported
+through the execution context. This post-processing is limited by design to
+the quantities provided by the behaviour integrators: gradients,
+thermodynamic forces and internal state variables. Arbitrary partial
+quadrature functions are exported with the :cxx:`exportToVTK` function, see
+:ref:`Exporting to VTK <mfem_mgis_pqf_vtk_export>`.
+
 Missing linear solver
 ---------------------
 
