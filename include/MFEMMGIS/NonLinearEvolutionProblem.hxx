@@ -265,19 +265,23 @@ namespace mfem_mgis {
     [[nodiscard]] bool executePostProcessings(Context &ctx,
                                               const real t,
                                               const real dt) noexcept override;
-    std::optional<std::map<size_type, size_type>> addBehaviourIntegrator(
-        Context &ctx,
-        const std::string &n,
-        const Parameter &m,
-        const std::string &l,
-        const std::string &b) noexcept override;
-    std::optional<std::map<size_type, size_type>> addBehaviourIntegrator(
-        Context &ctx,
-        const std::string &n,
-        const Parameter &m,
-        const std::string &l,
-        const std::string &b,
-        const Parameters &params) noexcept override;
+    std::optional<std::vector<BehaviourIntegratorIdentifier>>
+    addBehaviourIntegrator(Context &ctx,
+                           const std::string &n,
+                           const Parameter &m,
+                           const std::string &l,
+                           const std::string &b) noexcept override;
+    std::optional<std::vector<BehaviourIntegratorIdentifier>>
+    addBehaviourIntegrator(Context &ctx,
+                           const std::string &n,
+                           const Parameter &m,
+                           const std::string &l,
+                           const std::string &b,
+                           const Parameters &params) noexcept override;
+    std::optional<std::vector<BehaviourIntegratorIdentifier>>
+    addBehaviourIntegrator(Context &ctx,
+                           const std::string &n,
+                           const Parameters &params) noexcept override;
     [[nodiscard]] std::vector<size_type> getAssignedMaterialsIdentifiers()
         const noexcept override;
     [[nodiscard]] std::optional<size_type> getMaterialIdentifier(
@@ -295,6 +299,17 @@ namespace mfem_mgis {
         const size_type b) const noexcept override;
     OptionalReference<Material> getMaterial(
         Context &ctx, const Parameter &m, const size_type b) noexcept override;
+    /*!
+     * \brief returns the material of the behaviour integrator with the given
+     * identifier
+     * \param[in, out] ctx: execution context
+     * \param[in] obi: behaviour integrator identifier, as returned by
+     * addBehaviourIntegrator
+     */
+    OptionalReference<const Material> getMaterial(
+        Context &ctx, const BehaviourIntegratorIdentifier &obi) const noexcept;
+    OptionalReference<Material> getMaterial(
+        Context &ctx, const BehaviourIntegratorIdentifier &obi) noexcept;
     [[nodiscard]] std::optional<size_type> getNumberOfBehaviourIntegrators(
         Context &ctx, const Parameter &m) const noexcept override;
     OptionalReference<const AbstractBehaviourIntegrator> getBehaviourIntegrator(
@@ -303,6 +318,13 @@ namespace mfem_mgis {
         const size_type b) const noexcept override;
     OptionalReference<AbstractBehaviourIntegrator> getBehaviourIntegrator(
         Context &ctx, const Parameter &m, const size_type b) noexcept override;
+    OptionalReference<const AbstractBehaviourIntegrator>
+    getBehaviourIntegrator(Context &ctx,
+                           const BehaviourIntegratorIdentifier &obi)
+        const noexcept override;
+    OptionalReference<AbstractBehaviourIntegrator> getBehaviourIntegrator(
+        Context &ctx, const BehaviourIntegratorIdentifier &obi)
+        noexcept override;
     std::vector<size_type> getEssentialDegreesOfFreedom() const override;
     [[nodiscard]] bool integrate(const mfem::Vector &u,
                                  const IntegrationType it,

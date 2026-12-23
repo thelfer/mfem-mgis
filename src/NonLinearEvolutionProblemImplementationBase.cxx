@@ -25,6 +25,7 @@
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/MultiMaterialNonLinearIntegrator.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolver.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementationBase.hxx"
@@ -179,7 +180,7 @@ namespace mfem_mgis {
     return this->mgis_integrator->getAssignedMaterialsIdentifiers();
   }  // end of getAssignedMaterialsIdentifiers
 
-  std::optional<std::map<size_type, size_type>>
+  std::optional<std::vector<BehaviourIntegratorIdentifier>>
   NonLinearEvolutionProblemImplementationBase::addBehaviourIntegrator(
       Context& ctx,
       const std::string& n,
@@ -189,7 +190,7 @@ namespace mfem_mgis {
     return this->addBehaviourIntegrator(ctx, n, m, l, b, {});
   }  // end of addBehaviourIntegrator
 
-  std::optional<std::map<size_type, size_type>>
+  std::optional<std::vector<BehaviourIntegratorIdentifier>>
   NonLinearEvolutionProblemImplementationBase::addBehaviourIntegrator(
       Context& ctx,
       const std::string& n,
@@ -205,16 +206,54 @@ namespace mfem_mgis {
     if (isInvalid(omids)) {
       return {};
     }
-    auto bids = std::map<size_type, size_type>{};
+    auto obis = std::vector<BehaviourIntegratorIdentifier>{};
+    obis.reserve(omids->size());
     for (const auto& mid : *omids) {
       const auto obid = this->mgis_integrator->addBehaviourIntegrator(
           ctx, n, mid, l, b, params);
       if (isInvalid(obid)) {
         return {};
       }
-      bids.insert({mid, *obid});
+      obis.push_back({mid, *obid});
     }
-    return bids;
+    return obis;
+  }  // end of addBehaviourIntegrator
+
+  std::optional<std::vector<BehaviourIntegratorIdentifier>>
+  NonLinearEvolutionProblemImplementationBase::addBehaviourIntegrator(
+      Context& ctx, const std::string& n, const Parameters& params) noexcept {
+    // the `Material`, `Library` and `Behaviour` parameters are consumed by
+    // this method; any other parameter is passed to the behaviour integrator,
+    // where the integrator factory checks it
+    const auto osubparams =
+        extract(ctx, params, {"Material", "Library", "Behaviour"});
+    if (isInvalid(osubparams)) {
+      return {};
+    }
+    const auto validator =
+        ParametersValidator{}
+            .add<int, std::string, std::vector<Parameter>>(
+                "Material",
+                "material the behaviour integrator is assigned to, described "
+                "by its identifier or by its name",
+                {.required = true})
+            .add<std::string>("Library",
+                              "name of the library holding the behaviour",
+                              {.required = true})
+            .add<std::string>("Behaviour", "name of the behaviour",
+                              {.required = true});
+    if (!validator.validate(ctx, *osubparams)) {
+      return {};
+    }
+    const auto om = mfem_mgis::get(ctx, *osubparams, "Material");
+    const auto ol = mfem_mgis::get<std::string>(ctx, *osubparams, "Library");
+    const auto ob = mfem_mgis::get<std::string>(ctx, *osubparams, "Behaviour");
+    if (isInvalid(om) || isInvalid(ol) || isInvalid(ob)) {
+      return {};
+    }
+    return this->addBehaviourIntegrator(
+        ctx, n, *om, *ol, *ob,
+        remove(params, {"Material", "Library", "Behaviour"}));
   }  // end of addBehaviourIntegrator
 
   OptionalReference<const Material>
@@ -285,6 +324,28 @@ namespace mfem_mgis {
       return {};
     }
     return this->mgis_integrator->getBehaviourIntegrator(ctx, *om, b);
+  }  // end of getBehaviourIntegrator
+
+  OptionalReference<const AbstractBehaviourIntegrator>
+  NonLinearEvolutionProblemImplementationBase::getBehaviourIntegrator(
+      Context& ctx, const BehaviourIntegratorIdentifier& obi) const noexcept {
+    if (this->mgis_integrator == nullptr) {
+      return ctx.registerErrorMessage(
+          "support for mgis integrator has been disabled");
+    }
+    return this->mgis_integrator->getBehaviourIntegrator(ctx, obi.material,
+                                                         obi.id);
+  }  // end of getBehaviourIntegrator
+
+  OptionalReference<AbstractBehaviourIntegrator>
+  NonLinearEvolutionProblemImplementationBase::getBehaviourIntegrator(
+      Context& ctx, const BehaviourIntegratorIdentifier& obi) noexcept {
+    if (this->mgis_integrator == nullptr) {
+      return ctx.registerErrorMessage(
+          "support for mgis integrator has been disabled");
+    }
+    return this->mgis_integrator->getBehaviourIntegrator(ctx, obi.material,
+                                                         obi.id);
   }  // end of getBehaviourIntegrator
 
   void NonLinearEvolutionProblemImplementationBase::setTimeIncrement(
@@ -738,6 +799,18 @@ namespace mfem_mgis {
       Context& ctx, const real t, const real dt) noexcept {
     CatchTimeSection(ctx, "NLEPIB::solve");
     NonLinearResolutionOutput output;
+
+    // the linear solver is required by the prediction step and by the non
+    // linear solver: it is checked at the beginning of the solve step. The
+    // resulting failure is not a convergence failure: the solve step is
+    // abandoned and reported as such
+    if (!usePETSc() && this->linear_solver.get() == nullptr) {
+      std::ignore = ctx.registerErrorMessage(
+          "solve: the linear solver is not set (use setLinearSolver)");
+      output.status = false;
+      output.convergenceFailure = false;
+      return output;
+    }
 
     if (this->prediction_policy.strategy !=
         PredictionStrategy::DEFAULT_PREDICTION) {

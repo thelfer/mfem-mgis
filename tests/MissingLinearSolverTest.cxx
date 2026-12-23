@@ -1,0 +1,57 @@
+/*!
+ * \file   MissingLinearSolverTest.cxx
+ * \brief  Test of the check performed at the beginning of the solve step:
+ * the linear solver must be set
+ * \date   22/12/2026
+ */
+
+#include <cstdlib>
+#include <iostream>
+#include <vector>
+#include "MFEMMGIS/Parameters.hxx"
+#include "MFEMMGIS/Material.hxx"
+#include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/Simulation.hxx"
+#include "UnitTestingUtilities.hxx"
+
+int main(int argc, char** argv) {
+  using namespace mfem_mgis;
+  initialize(argc, argv);
+  auto params = unit_tests::TestParameters{};
+  unit_tests::parseCommandLineOptions(params, argc, argv);
+  auto ctx = Context{};
+  auto or_die = ctx.getFatalFailureHandler();
+  auto problem = construct<NonLinearEvolutionProblem>(
+                     ctx, Parameters{{"MeshFileName", params.mesh_file},
+                                     {"FiniteElementFamily", "H1"},
+                                     {"FiniteElementOrder", 1},
+                                     {"UnknownsSize", 3},
+                                     {"Hypothesis", "Tridimensional"},
+                                     {"Parallel", bool(params.parallel)}}) |
+                 or_die;
+  problem.addBehaviourIntegrator(ctx, "Mechanics", 1, params.library,
+                                 params.behaviour) |
+      or_die;
+  auto& m1 = problem.getMaterial(ctx, 1, 0) | or_die;
+  mgis::behaviour::setExternalStateVariable(m1.s0, "Temperature", 293.15);
+  mgis::behaviour::setExternalStateVariable(m1.s1, "Temperature", 293.15);
+  // the linear solver is not set: the solve step must report a clean
+  // failure that is not a convergence failure
+  const auto output = problem.solve(ctx, 0, 1);
+  if (output.status || output.convergenceFailure) {
+    std::cerr << "the solve step did not report the missing linear solver "
+                 "as a non-convergence failure\n";
+    return EXIT_FAILURE;
+  }
+  // the simulation must not retry the time step with sub-stepping
+  auto simulation =
+      construct<Simulation>(
+          ctx, problem, Parameters{{"Times", std::vector<Parameter>{0., 1.}}}) |
+      or_die;
+  const auto result = simulation.run(ctx);
+  if (result.first != ExitStatus::unrecoverableError) {
+    std::cerr << "the simulation did not return an unrecoverable error\n";
+    return EXIT_FAILURE;
+  }
+  return EXIT_SUCCESS;
+}

@@ -10,6 +10,8 @@ expected.
 import unittest
 from pathlib import Path
 
+import numpy as np
+
 import mfem_mgis
 
 MESH_FILE = str(Path(__file__).resolve().parents[3] / "tests" / "cube2d.msh")
@@ -67,7 +69,6 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         cls = mfem_mgis.NonLinearEvolutionProblem
         for name in (
             "setSolverParameters",
-            "addUniformDirichletBoundaryCondition",
             "addBoundaryCondition",
             "addLoadingEvolution",
             "addBehaviourIntegrator",
@@ -79,8 +80,14 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
             "getMaterialsIdentifiers",
             "getBoundariesIdentifiers",
             "getNumberOfBehaviourIntegrators",
+            "getBehaviourIntegrator",
+            "getMaterial",
+            "addPostProcessing",
         ):
             self.assertTrue(hasattr(cls, name), f"missing method: {name}")
+        # uniform Dirichlet boundary conditions are added through
+        # addBoundaryCondition: the dedicated method has been removed
+        self.assertFalse(hasattr(cls, "addUniformDirichletBoundaryCondition"))
 
     def test_solve_reports_missing_behaviour_integrators(self):
         # the problem has no behaviour integrator: solving it must report a
@@ -98,8 +105,8 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         # the unknowns have two components: 0 and 1
         problem = build_problem()
         with self.assertRaises(RuntimeError) as cm:
-            problem.addUniformDirichletBoundaryCondition(
-                Boundary=2, Component=2)
+            problem.addBoundaryCondition("UniformDirichlet",
+                                         {"Boundary": 2, "Component": 2})
         self.assertIn("invalid component '2'", str(cm.exception))
 
     def test_add_boundary_condition_with_unknown_name(self):
@@ -147,6 +154,56 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
             problem.addLoadingEvolution("ramp", {
                 "Data": {"Values": {"0.0": 0.0, "1.0": 1.0}}})
         self.assertIn("has already been registered", str(cm.exception))
+
+    def test_add_loading_evolution_data_with_time_value_lists(self):
+        # the times and the values can also be provided as two lists, which
+        # is easier to build from numpy arrays: tuples and numpy arrays are
+        # accepted
+        problem = build_problem()
+        problem.addLoadingEvolution("ramp", {
+            "Data": {"Times": (0.0, 1.0), "Values": (0.0, 1.0)}})
+        problem.addLoadingEvolution("pull", {
+            "Data": {"Times": np.linspace(0.0, 1.0, 3),
+                     "Values": np.zeros(3)}})
+        # numpy scalars
+        problem.addLoadingEvolution("scalars", {
+            "Data": {"Times": [np.float32(0), np.int64(1)],
+                     "Values": [np.float32(0), np.float64(1)]}})
+        problem.setSolverParameters(
+            RelativeTolerance=np.float32(1e-6),
+            DiscardLinearSolverFailure=np.bool_(False))
+        # the times and the values shall have the same size
+        with self.assertRaises(RuntimeError) as cm:
+            problem.addLoadingEvolution("pull2", {
+                "Data": {"Times": [0.0, 1.0], "Values": [0.0]}})
+        self.assertIn("same size", str(cm.exception))
+
+    def test_signatures(self):
+        # the signatures shown by `help` hold the python types
+        self.assertIn("PartialQuadratureFunction",
+                      mfem_mgis.computeCauchyStress.__doc__)
+        for name in ("computeCauchyStress", "getGradient", "exportToVTK"):
+            self.assertNotIn("mfem_mgis::PartialQuadratureFunction",
+                             getattr(mfem_mgis, name).__doc__)
+
+    def test_parameter_conversion_error_messages(self):
+        # the conversion of a parameter reports the value or the key which
+        # cannot be converted
+        problem = build_problem()
+        with self.assertRaises(TypeError) as cm:
+            problem.addLoadingEvolution("ramp", {
+                "Data": {"Values": {"0.0": {1, 2}}}})
+        self.assertIn("key '0.0'", str(cm.exception))
+        with self.assertRaises(TypeError) as cm:
+            problem.addLoadingEvolution("ramp", {
+                "Data": {"Times": [0.0, {1, 2}], "Values": [0.0, 1.0]}})
+        self.assertIn("index 1", str(cm.exception))
+        with self.assertRaises(TypeError) as cm:
+            problem.addLoadingEvolution("ramp", {0.0: 1.0})
+        self.assertIn("shall be strings", str(cm.exception))
+        with self.assertRaises(TypeError) as cm:
+            problem.setSolverParameters({"MaximumNumberOfIterations": 2**40})
+        self.assertIn("key 'MaximumNumberOfIterations'", str(cm.exception))
 
     def test_add_loading_evolution_formula(self):
         # a loading evolution of the "Formula" type can be registered: the
@@ -204,6 +261,56 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             problem.addBehaviourIntegrator(
                 "bi", 1, "NoSuchLibrary", "NoSuchBehaviour")
+
+    def test_add_behaviour_integrator_with_parameters_dictionary(self):
+        problem = build_problem()
+        # the Material, Library and Behaviour parameters are required
+        with self.assertRaises(RuntimeError) as cm:
+            problem.addBehaviourIntegrator(
+                "bi", {"Library": "lib", "Behaviour": "behaviour"})
+        self.assertIn("Material", str(cm.exception))
+        # the type of each parameter is checked
+        with self.assertRaises(RuntimeError):
+            problem.addBehaviourIntegrator(
+                "bi",
+                {"Material": 1, "Library": 1, "Behaviour": "behaviour"})
+        # the parameters can be passed as keyword arguments
+        with self.assertRaises(RuntimeError) as cm:
+            problem.addBehaviourIntegrator(
+                "bi", Library="lib", Behaviour="behaviour")
+        self.assertIn("Material", str(cm.exception))
+        # the context can be passed explicitly
+        ctx = mfem_mgis.Context()
+        with self.assertRaises(RuntimeError):
+            problem.addBehaviourIntegrator(
+                ctx, "bi",
+                {"Material": 999, "Library": "lib", "Behaviour": "behaviour"})
+
+    def test_behaviour_integrator_and_material_getters(self):
+        problem = build_problem()
+        # the material is unknown: both getters raise
+        with self.assertRaises(RuntimeError):
+            problem.getBehaviourIntegrator(999, 0)
+        with self.assertRaises(RuntimeError):
+            problem.getMaterial(999, 0)
+        # the material exists but no behaviour integrator is assigned to it
+        with self.assertRaises(RuntimeError):
+            problem.getBehaviourIntegrator(1, 0)
+        with self.assertRaises(RuntimeError):
+            problem.getMaterial(1, 0)
+        # identifiers that refer to nothing raise as well
+        with self.assertRaises(RuntimeError):
+            problem.getBehaviourIntegrator(
+                mfem_mgis.BehaviourIntegratorIdentifier(999, 0))
+        with self.assertRaises(RuntimeError):
+            problem.getBehaviourIntegrator(
+                mfem_mgis.BehaviourIntegratorIdentifier(1, 42))
+        with self.assertRaises(RuntimeError):
+            problem.getMaterial(
+                mfem_mgis.BehaviourIntegratorIdentifier(999, 0))
+        with self.assertRaises(RuntimeError):
+            problem.getMaterial(
+                mfem_mgis.BehaviourIntegratorIdentifier(1, 42))
 
 
 if __name__ == "__main__":

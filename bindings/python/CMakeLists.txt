@@ -35,9 +35,12 @@ set_target_properties(MFEMMGIS PROPERTIES POSITION_INDEPENDENT_CODE ON)
 pybind11_add_module(_mfem_mgis
   src/PythonBindings.cxx
   src/ParameterCasters.cxx
-  src/Context.cxx
+  src/AbstractBehaviourIntegrator.cxx
   src/ExitStatus.cxx
+  src/TimeStepStage.cxx
+  src/MechanicalPostProcessings.cxx
   src/NonLinearEvolutionProblem.cxx
+  src/PartialQuadratureFunction.cxx
   src/Simulation.cxx
   src/_mfem_mgis.cxx)
 
@@ -125,6 +128,18 @@ add_test(NAME python_simulation
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulation.py")
 set_tests_properties(python_simulation PROPERTIES
   ENVIRONMENT "PYTHONPATH=${_tests_pythonpath};PYTHONDONTWRITEBYTECODE=1")
+
+# those tests require a real behaviour library, built by the BehaviourTest target
+# of the C++ test suite, which is only defined if TFEL is available
+if(TARGET BehaviourTest)
+  foreach(_test uniaxial_tensile partial_quadrature_functions)
+    add_test(NAME python_${_test}
+      COMMAND "${Python_EXECUTABLE}"
+              "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_${_test}.py")
+    set_tests_properties(python_${_test} PROPERTIES
+      ENVIRONMENT "PYTHONPATH=${_tests_pythonpath};PYTHONDONTWRITEBYTECODE=1;BEHAVIOUR_LIBRARY=$<TARGET_FILE:BehaviourTest>;MESHES_DIRECTORY=${PROJECT_SOURCE_DIR}/tests")
+  endforeach()
+endif()
 
 # the python modules must be built before running the test suite
 add_dependencies(build-tests _mfem_mgis)

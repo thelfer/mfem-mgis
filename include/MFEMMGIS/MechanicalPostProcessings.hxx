@@ -15,6 +15,9 @@
 
 namespace mfem_mgis {
 
+  // forward declaration
+  struct AbstractBehaviourIntegrator;
+
 #ifdef MGIS_FUNCTION_SUPPORT
 
   /*!
@@ -32,9 +35,32 @@ namespace mfem_mgis {
    * end of time step)
    */
   [[nodiscard]] MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
-  computeVonMisesEquivalentStress(Context& ctx,
-                                  const Material& m,
-                                  const Material::StateSelection s);
+  computeVonMisesEquivalentStress(
+      Context& ctx,
+      const Material& m,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
+  /*!
+   * \brief compute the von Mises equivalent stress.
+   *
+   * The material is resolved from the behaviour integrator: an error is
+   * registered if the behaviour integrator is not associated with a
+   * material.
+   * \note For finite strain behaviours, the von Mises equivalent stress of the
+   * Cauchy stress is returned.
+   * \note This function currently does not work in plane stress for finite
+   * strain behaviours.
+   *
+   * \return the von Mises stress
+   * \param[in, out] ctx: execution context
+   * \param[in] bi: behaviour integrator
+   * \param[in] s: selection of the state considered (beginning of time step,
+   * end of time step)
+   */
+  [[nodiscard]] MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
+  computeVonMisesEquivalentStress(
+      Context& ctx,
+      const AbstractBehaviourIntegrator& bi,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
    * \brief compute the von Mises equivalent stress.
    *
@@ -71,9 +97,32 @@ namespace mfem_mgis {
    * end of time step)
    */
   MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
-  computeEigenStresses(Context& ctx,
-                       const Material& m,
-                       const Material::StateSelection s);
+  computeEigenStresses(
+      Context& ctx,
+      const Material& m,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
+  /*!
+   * \brief compute the eigen values of the stress.
+   *
+   * The material is resolved from the behaviour integrator: an error is
+   * registered if the behaviour integrator is not associated with a
+   * material.
+   * \note For finite strain behaviours, the eigen values of the
+   * Cauchy stress are returned.
+   * \note This function currently does not work in plane stress for finite
+   * strain behaviours.
+   *
+   * \return the eigen values of the stress
+   * \param[in, out] ctx: execution context
+   * \param[in] bi: behaviour integrator
+   * \param[in] s: selection of the state considered (beginning of time step,
+   * end of time step)
+   */
+  MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
+  computeEigenStresses(
+      Context& ctx,
+      const AbstractBehaviourIntegrator& bi,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
    * \brief compute the eigen values of the stress.
    *
@@ -109,9 +158,32 @@ namespace mfem_mgis {
    * end of time step)
    */
   MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
-  computeFirstEigenStress(Context& ctx,
-                          const Material& m,
-                          const Material::StateSelection s);
+  computeFirstEigenStress(
+      Context& ctx,
+      const Material& m,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
+  /*!
+   * \brief compute the first (maximum) eigen value of the stress.
+   *
+   * The material is resolved from the behaviour integrator: an error is
+   * registered if the behaviour integrator is not associated with a
+   * material.
+   * \note For finite strain behaviours, the first eigen value of the
+   * Cauchy stress is returned.
+   * \note This function currently does not work in plane stress for finite
+   * strain behaviours.
+   *
+   * \return the first eigen value of the stress
+   * \param[in, out] ctx: execution context
+   * \param[in] bi: behaviour integrator
+   * \param[in] s: selection of the state considered (beginning of time step,
+   * end of time step)
+   */
+  MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
+  computeFirstEigenStress(
+      Context& ctx,
+      const AbstractBehaviourIntegrator& bi,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
    * \brief compute the first (maximum) eigen value of the stress.
    *
@@ -146,9 +218,31 @@ namespace mfem_mgis {
    * end of time step)
    */
   MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
-  computeStressInGlobalFrame(Context& ctx,
-                             const Material& m,
-                             const Material::StateSelection s);
+  computeStressInGlobalFrame(
+      Context& ctx,
+      const Material& m,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
+  /*!
+   * \brief compute the stress in the global frame.
+   *
+   * The material is resolved from the behaviour integrator: an error is
+   * registered if the behaviour integrator is not associated with a
+   * material.
+   * \note For finite strain behaviours, the first Piola-Kirchhoff stress
+   * tensor is returned.
+   * \note This function is only valid for orthotropic behaviours.
+   *
+   * \return the stress in the global frame
+   * \param[in, out] ctx: execution context
+   * \param[in] bi: behaviour integrator
+   * \param[in] s: selection of the state considered (beginning of time step,
+   * end of time step)
+   */
+  MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
+  computeStressInGlobalFrame(
+      Context& ctx,
+      const AbstractBehaviourIntegrator& bi,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
    * \brief compute the stress in the global frame.
    *
@@ -183,9 +277,31 @@ namespace mfem_mgis {
    * end of time step)
    */
   MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
-  computeCauchyStressInGlobalFrame(Context& ctx,
-                                   const Material& m,
-                                   const Material::StateSelection s);
+  computeCauchyStressInGlobalFrame(
+      Context& ctx,
+      const Material& m,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
+  /*!
+   * \brief compute the Cauchy stress in the global frame.
+   *
+   * The material is resolved from the behaviour integrator: an error is
+   * registered if the behaviour integrator is not associated with a
+   * material.
+   * \note This function is only valid for finite strain behaviours
+   * \note This function currently does not work in plane stress.
+   * \note This function is only valid for orthotropic behaviours.
+   *
+   * \return the Cauchy stress in the global frame
+   * \param[in, out] ctx: execution context
+   * \param[in] bi: behaviour integrator
+   * \param[in] s: selection of the state considered (beginning of time step,
+   * end of time step)
+   */
+  MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
+  computeCauchyStressInGlobalFrame(
+      Context& ctx,
+      const AbstractBehaviourIntegrator& bi,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
    * \brief compute the Cauchy stress in the global frame.
    *
@@ -219,7 +335,28 @@ namespace mfem_mgis {
    * end of time step)
    */
   MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction> computeCauchyStress(
-      Context& ctx, const Material& m, const Material::StateSelection s);
+      Context& ctx,
+      const Material& m,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
+  /*!
+   * \brief compute the Cauchy stress.
+   *
+   * The material is resolved from the behaviour integrator: an error is
+   * registered if the behaviour integrator is not associated with a
+   * material.
+   * \note This function is only valid for finite strain behaviours
+   * \note This function currently does not work in plane stress.
+   *
+   * \return the Cauchy stress
+   * \param[in, out] ctx: execution context
+   * \param[in] bi: behaviour integrator
+   * \param[in] s: selection of the state considered (beginning of time step,
+   * end of time step)
+   */
+  MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction> computeCauchyStress(
+      Context& ctx,
+      const AbstractBehaviourIntegrator& bi,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
    * \brief compute the Cauchy stress.
    *

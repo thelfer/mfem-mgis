@@ -382,7 +382,7 @@ namespace mfem_mgis {
     return this->pimpl->executePostProcessings(ctx, t, dt);
   }  // end of executePostProcessings
 
-  std::optional<std::map<size_type, size_type>>
+  std::optional<std::vector<BehaviourIntegratorIdentifier>>
   NonLinearEvolutionProblem::addBehaviourIntegrator(
       Context& ctx,
       const std::string& n,
@@ -392,7 +392,7 @@ namespace mfem_mgis {
     return this->pimpl->addBehaviourIntegrator(ctx, n, m, l, b);
   }  // end of addBehaviourIntegrator
 
-  std::optional<std::map<size_type, size_type>>
+  std::optional<std::vector<BehaviourIntegratorIdentifier>>
   NonLinearEvolutionProblem::addBehaviourIntegrator(
       Context& ctx,
       const std::string& n,
@@ -403,6 +403,12 @@ namespace mfem_mgis {
     return this->pimpl->addBehaviourIntegrator(ctx, n, m, l, b, params);
   }  // end of addBehaviourIntegrator
 
+  std::optional<std::vector<BehaviourIntegratorIdentifier>>
+  NonLinearEvolutionProblem::addBehaviourIntegrator(
+      Context& ctx, const std::string& n, const Parameters& params) noexcept {
+    return this->pimpl->addBehaviourIntegrator(ctx, n, params);
+  }  // end of addBehaviourIntegrator
+
   OptionalReference<const Material> NonLinearEvolutionProblem::getMaterial(
       Context& ctx, const Parameter& m, size_type b) const noexcept {
     return this->pimpl->getMaterial(ctx, m, b);
@@ -411,6 +417,16 @@ namespace mfem_mgis {
   OptionalReference<Material> NonLinearEvolutionProblem::getMaterial(
       Context& ctx, const Parameter& m, size_type b) noexcept {
     return this->pimpl->getMaterial(ctx, m, b);
+  }  // end of getMaterial
+
+  OptionalReference<const Material> NonLinearEvolutionProblem::getMaterial(
+      Context& ctx, const BehaviourIntegratorIdentifier& obi) const noexcept {
+    return this->getMaterial(ctx, obi.material, obi.id);
+  }  // end of getMaterial
+
+  OptionalReference<Material> NonLinearEvolutionProblem::getMaterial(
+      Context& ctx, const BehaviourIntegratorIdentifier& obi) noexcept {
+    return this->getMaterial(ctx, obi.material, obi.id);
   }  // end of getMaterial
 
   std::optional<size_type>
@@ -430,6 +446,18 @@ namespace mfem_mgis {
                                                     const Parameter& m,
                                                     size_type b) noexcept {
     return this->pimpl->getBehaviourIntegrator(ctx, m, b);
+  }  // end of getBehaviourIntegrator
+
+  OptionalReference<const AbstractBehaviourIntegrator>
+  NonLinearEvolutionProblem::getBehaviourIntegrator(
+      Context& ctx, const BehaviourIntegratorIdentifier& obi) const noexcept {
+    return this->pimpl->getBehaviourIntegrator(ctx, obi);
+  }  // end of getBehaviourIntegrator
+
+  OptionalReference<AbstractBehaviourIntegrator>
+  NonLinearEvolutionProblem::getBehaviourIntegrator(
+      Context& ctx, const BehaviourIntegratorIdentifier& obi) noexcept {
+    return this->pimpl->getBehaviourIntegrator(ctx, obi);
   }  // end of getBehaviourIntegrator
 
   bool NonLinearEvolutionProblem::update(Context& ctx) noexcept {

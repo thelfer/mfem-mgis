@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <stdexcept>
@@ -33,6 +34,7 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
     this->testFunction();
     this->testLinearInterpolation();
     this->testLinearExtrapolation();
+    this->testTimeValueLists();
     this->testCubicSpline();
     this->testCubicSplineExtrapolation();
     this->testDataErrors();
@@ -206,6 +208,55 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
     this->checkValue(*loading3, 10.0, 1.0);
   }  // end of testLinearExtrapolation
 
+  void testTimeValueLists() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    // the times and the values are provided as two lists: they do not need
+    // to be provided in ascending order
+    auto params =
+        Parameters{{"Times", std::vector<Parameter>{10.0, 2.0, 0.0}},
+                   {"Values", std::vector<Parameter>{-1.0, 1.5, 0.0}}};
+    auto loading = LoadingEvolutionFactory::get().generate(ctx, "Data", params);
+    TFEL_TESTS_ASSERT(isValid(loading));
+    this->checkValue(*loading, 0.0, 0.0);
+    this->checkValue(*loading, 1.0, 0.75);
+    this->checkValue(*loading, 2.0, 1.5);
+    this->checkValue(*loading, 10.0, -1.0);
+    // the times and the values shall have the same size
+    this->checkInvalid("Data",
+                       Parameters{{"Times", std::vector<Parameter>{0.0, 1.0}},
+                                  {"Values", std::vector<Parameter>{0.0}}},
+                       "same size");
+    // the times and the values shall be real numbers
+    this->checkInvalid("Data",
+                       Parameters{{"Times", std::vector<Parameter>{0.0}},
+                                  {"Values", std::vector<Parameter>{"a"}}},
+                       "index 0");
+    // the times and the values shall be finite
+    for (const auto v : {std::numeric_limits<double>::infinity(),
+                         std::numeric_limits<double>::quiet_NaN()}) {
+      this->checkInvalid("Data",
+                         Parameters{{"Times", std::vector<Parameter>{0.0, v}},
+                                    {"Values", std::vector<Parameter>{0., 1.}}},
+                         "must be finite");
+      this->checkInvalid("Data",
+                         Parameters{{"Times", std::vector<Parameter>{0., 1.}},
+                                    {"Values", std::vector<Parameter>{0.0, v}}},
+                         "must be finite");
+    }
+    // a list of values requires the times, which exclude a dictionary
+    this->checkInvalid("Data",
+                       Parameters{{"Values", std::vector<Parameter>{0.0}}},
+                       "must be a list if parameter 'Times' is given");
+    this->checkInvalid("Data",
+                       Parameters{{"Times", std::vector<Parameter>{0.0}},
+                                  {"Values", Parameters{{"0.0", 0.0}}}},
+                       "must be a list if parameter 'Times' is given");
+    // the 'Values' parameter is still required when 'Times' is set
+    this->checkInvalid(
+        "Data", Parameters{{"Times", std::vector<Parameter>{0.0}}}, "Values");
+  }  // end of testTimeValueLists
+
   void testCubicSpline() {
     using namespace mfem_mgis;
     auto ctx = Context{};
@@ -264,9 +315,10 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
     // missing Values
     this->checkInvalid("Data", Parameters{{"Interpolation", "Linear"}},
                        "required parameter 'Values' is missing");
-    // Values is not a dictionary
+    // Values is not a dictionary or a list
     this->checkInvalid("Data", Parameters{{"Values", 1}},
-                       "parameter 'Values' does not hold the expected type");
+                       "parameter 'Values' does not hold any of the expected "
+                       "types");
     // invalid time
     this->checkInvalid("Data",
                        Parameters{{"Values", Parameters{{"toto", 1.0}}}},

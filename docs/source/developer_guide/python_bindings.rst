@@ -28,12 +28,16 @@ The bindings are compiled when the ``enable-python-bindings`` option is set:
 .. code-block:: bash
 
    cmake ../mfem-mgis/ -Denable-python-bindings=ON ...
-   make _core
+   make _mfem_mgis
 
 The resulting python package is ``mfem_mgis``. In the build tree it lives in
 ``build/bindings/python/mfem_mgis`` and it can be imported by adding
 ``build/bindings/python`` to ``PYTHONPATH``. The extension module is named
-``_core``; the package ``__init__.py`` re-exports its content.
+``_mfem_mgis``; the package ``__init__.py`` re-exports its content.
+
+The python bindings of MGIS are required: the ``mfem_mgis`` package imports the
+``mgis`` one, which shall expose the ``Context`` class, and both modules shall
+be built with the same version of ``pybind11``.
 
 The library is initialized when the module is imported:
 ``mfem_mgis::initialize`` is called with the arguments of the python
@@ -45,9 +49,9 @@ called when the process exits.
 The ``Context`` class
 ---------------------
 
-``mgis::Context`` (aliased as ``mfem_mgis::Context``) is exposed as
-``mfem_mgis.Context``. It provides access to the verbosity level, the profiling
-and the error messages:
+``mgis::Context`` (aliased as ``mfem_mgis::Context``) is exposed by the ``mgis``
+module and imported in the ``mfem_mgis`` one. It provides access to the
+verbosity level, the profiling and the error messages:
 
 .. code-block:: python
 
@@ -58,7 +62,7 @@ and the error messages:
    ctx.enableProfiling(True)
 
 The ``VerbosityLevel`` enumeration and the ``getDefaultVerbosityLevel`` /
-``setDefaultVerbosityLevel`` functions are also exposed.
+``setDefaultVerbosityLevel`` functions are imported the same way.
 
 Exposing a Function
 -------------------
@@ -72,7 +76,7 @@ for functions whose **first argument** is a ``Context&``:
    using namespace mfem_mgis::python;
 
    // exposed in the module `m`
-   def(m, "convertToVerbosityLevel", &mgis::convertToVerbosityLevel);
+   def(m, "exportToVTK", &exportToVTK, py::arg("functions"), py::arg("params"));
 
 The ``def`` functions detect whether the result type of the exposed function is
 *monadic*, i.e. whether it carries the information stating whether the call
@@ -132,11 +136,11 @@ origin of the context:
 .. code-block:: python
 
    # without context: a temporary context is created
-   level = mfem_mgis.convertToVerbosityLevel("debug")
+   stress = mfem_mgis.computeCauchyStress(material, mfem_mgis.ets)
 
    # with context: the context is provided by the caller
    ctx = mfem_mgis.Context()
-   level = mfem_mgis.convertToVerbosityLevel(ctx, "debug")
+   stress = mfem_mgis.computeCauchyStress(ctx, material, mfem_mgis.ets)
 
 Exposing the version with context is useful when the caller wants to control the
 verbosity level, the profiling or the log stream, or to inspect the context after

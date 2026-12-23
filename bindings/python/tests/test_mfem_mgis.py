@@ -112,5 +112,22 @@ class ExceptionsTest(unittest.TestCase):
         self.assertEqual(str(e), "something happened")
 
 
+class AbstractBehaviourIntegratorTest(unittest.TestCase):
+    def test_exposed_methods(self):
+        # only the hasMaterial and getMaterial methods are exposed
+        cls = mfem_mgis.AbstractBehaviourIntegrator
+        for name in ("hasMaterial", "getMaterial"):
+            self.assertTrue(hasattr(cls, name), f"missing method: {name}")
+
+    def test_not_instantiable(self):
+        # the class is abstract: it cannot be instantiated from python
+        with self.assertRaises(TypeError):
+            mfem_mgis.AbstractBehaviourIntegrator()
+
+    def test_material_is_exposed(self):
+        # the material returned by getMaterial is exposed as an opaque type
+        self.assertTrue(hasattr(mfem_mgis, "Material"))
+
+
 if __name__ == "__main__":
     unittest.main()
