@@ -83,6 +83,9 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
             "getBehaviourIntegrator",
             "getMaterial",
             "addPostProcessing",
+            "executeInitialPostProcessings",
+            "executePostProcessings",
+            "setPredictionPolicy",
             "update",
             "revert",
         ):
@@ -216,6 +219,35 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         # specification {"Formula": "2*t"} is a shorthand for
         # {"Formula": {"Formula": "2*t"}}
         problem.addLoadingEvolution("pull2", {"Formula": "2*t"})
+
+    def test_prediction_policy(self):
+        problem = build_problem()
+        policy = mfem_mgis.PredictionPolicy()
+        # the default values match the C++ defaults
+        self.assertEqual(
+            policy.strategy,
+            mfem_mgis.PredictionStrategy.DEFAULT_PREDICTION)
+        self.assertEqual(policy.prediction_operator,
+                         mfem_mgis.PredictionOperator.ELASTIC)
+        self.assertEqual(policy.integration_operator,
+                         mfem_mgis.IntegrationOperator.CONSISTENT_TANGENT)
+        self.assertFalse(policy.null_time_increment)
+        # the fields are writable and the policy can be set
+        policy.strategy = (
+            mfem_mgis.PredictionStrategy.BEGINNING_OF_TIME_STEP_PREDICTION)
+        policy.prediction_operator = mfem_mgis.PredictionOperator.TANGENT
+        policy.null_time_increment = True
+        problem.setPredictionPolicy(policy)
+
+    def test_post_processings_execution(self):
+        problem = build_problem()
+        # no post-processing is registered: the execution is a no-op
+        problem.executeInitialPostProcessings(0.0)
+        problem.executePostProcessings(0.0, 1.0)
+        # the versions with context are exposed as well
+        ctx = mfem_mgis.Context()
+        problem.executeInitialPostProcessings(ctx, 0.0)
+        problem.executePostProcessings(ctx, 0.0, 1.0)
 
     def test_add_loading_evolution_constant(self):
         # a raw number is converted to a ConstantLoadingEvolution
