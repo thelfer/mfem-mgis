@@ -36,7 +36,7 @@ namespace mfem_mgis {
 
   ConstrainedNewtonSolver::ConstrainedNewtonSolver(
       NonLinearEvolutionProblemImplementation<true>& p)
-      : NewtonSolver(p),
+      : NewtonSolverBase(p),
         problem_ptr(&p),
         is_parallel_computation(true) {}  // end of ConstrainedNewtonSolver
 
@@ -44,9 +44,14 @@ namespace mfem_mgis {
 
   ConstrainedNewtonSolver::ConstrainedNewtonSolver(
       NonLinearEvolutionProblemImplementation<false>& p)
-      : NewtonSolver(p),
+      : NewtonSolverBase(p),
         problem_ptr(&p),
         is_parallel_computation(false) {}  // end of ConstrainedNewtonSolver
+
+  std::vector<std::string>
+  ConstrainedNewtonSolver::getSpecificParametersList() noexcept {
+    return {"MaximumActiveSetIterations"};
+  }  // end of getSpecificParametersList
 
   bool ConstrainedNewtonSolver::setSolverParameters(
       Context& ctx, const Parameters& params) noexcept {
@@ -60,7 +65,7 @@ namespace mfem_mgis {
         "MaximumActiveSetIterations",
         "maximum number of active-set iterations performed for unilateral "
         "constraints");
-    auto osubparams = extract(ctx, params, {"MaximumActiveSetIterations"});
+    auto osubparams = extract(ctx, params, getSpecificParametersList());
     if (isInvalid(osubparams)) {
       return false;
     }
@@ -73,7 +78,7 @@ namespace mfem_mgis {
     }
     this->max_active_set_iterations = *o;
     return NonLinearSolverBase::setSolverParameters(
-        ctx, remove(params, {"MaximumActiveSetIterations"}));
+        ctx, remove(params, getSpecificParametersList()));
   }  // end of ConstrainedNewtonSolver::setSolverParameters
 
   /*!
@@ -886,7 +891,7 @@ namespace mfem_mgis {
     // it must also be corrected, as `project` does for the constraints enforced
     // by elimination, else the gap of a contact would never settle
     auto solve = [&](const bool has_constraint_data_changed) -> bool {
-      NewtonSolver::Mult(b, x);
+      NewtonSolverBase::Mult(b, x);
       auto correct = has_constraint_data_changed && (this->final_iter == 0) &&
                      (this->multiplier_constraint_matrix.Height() != 0);
       for (auto i = size_type{};
@@ -906,7 +911,7 @@ namespace mfem_mgis {
           break;
         }
         x -= c;
-        NewtonSolver::Mult(b, x);
+        NewtonSolverBase::Mult(b, x);
         correct = false;
       }
       this->last_solution = x;
@@ -1126,6 +1131,11 @@ namespace mfem_mgis {
     }
     return true;
   }  // end of getLagrangeMultipliers
+
+  bool ConstrainedNewtonSolver::areMultiPointConstraintsEnforced()
+      const noexcept {
+    return true;
+  }  // end of areMultiPointConstraintsEnforced
 
   void ConstrainedNewtonSolver::computeResidual(mfem::Vector& r,
                                                 const mfem::Vector& u) const {

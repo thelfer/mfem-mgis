@@ -58,6 +58,24 @@ Highlights
   first supported generator, ``CartesianMesh``, exposes the Cartesian mesh
   construction helpers of MFEM, such as ``mfem::MakeCartesian3D``, in one,
   two and three space dimensions.
+- The nonlinear solver hierarchy has been restructured (see Issues 534
+  and 535): ``NewtonSolver`` is a facade inheriting directly from
+  ``AbstractNonLinearSolver`` which dispatches, depending on the problem,
+  to ``UnconstrainedNewtonSolver`` (the current Newton solver) or to
+  ``ConstrainedNewtonSolver``; the ``Newton`` name of the nonlinear
+  solver factory and the default solver of the problems select the
+  facade, hence multi-point constraints can be added after the solver is
+  selected; the inner solvers are available through the
+  ``UnconstrainedNewton`` and ``ConstrainedNewton`` names; both inherit
+  from the new ``NewtonSolverBase``, which holds the Newton iteration
+  loop, itself inheriting from the algorithm-neutral
+  ``NonLinearSolverBase``. ``ConstrainedNewtonSolver`` inherits directly
+  from ``NewtonSolverBase`` and not from ``UnconstrainedNewtonSolver``.
+  Direct calls to the nonlinear solver returned by ``getSolver``, e.g.
+  ``SetMaxIter``, modify the facade only: the parameters of the active
+  inner solver are set through ``setSolverParameters``. The classes which
+  derived from ``NewtonSolver`` to override ``computeNewtonCorrection`` must
+  now derive from ``NewtonSolverBase``.
 - The degrees of freedom involved in a multi-point constraint must not be
   handled by another multi-point constraint or by an essential boundary
   condition (see Issue 532). This is checked when a boundary condition or a
@@ -130,8 +148,9 @@ the sliding boundary conditions demonstrated by MFEM Example 28:
        or_die;
 
 The constraints are enforced by the :cxx:`ConstrainedNewtonSolver`
-nonlinear solver, selected through the ``NonLinearSolver`` parameter of
-the problem:
+nonlinear solver, which is used by the default solver as soon as the
+problem has constraints. It can also be selected explicitly through the
+``NonLinearSolver`` parameter of the problem:
 
 .. code:: c++
 

@@ -22,7 +22,6 @@
 #include "MFEMMGIS/BoundaryConditions/BoundaryConditionFactory.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 #include "MFEMMGIS/Constraints/ConstraintFactory.hxx"
-#include "MFEMMGIS/NonLinearSolvers/ConstrainedNewtonSolver.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/MultiMaterialNonLinearIntegrator.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
@@ -523,14 +522,11 @@ namespace mfem_mgis {
           "getConstraintMultipliers: multi-point constraints are not "
           "supported when PETSc is used");
     }
-    auto* cns = dynamic_cast<ConstrainedNewtonSolver*>(this->solver.get());
-    if (cns == nullptr) {
-      return ctx.registerErrorMessage(
-          "getConstraintMultipliers: the Lagrange multipliers of the "
-          "multi-point constraints are only available when the constraints "
-          "are enforced by the ConstrainedNewtonSolver nonlinear solver");
-    }
-    return cns->getLagrangeMultipliers(ctx, lambda);
+    // the solver reports its own Lagrange multipliers: the default
+    // implementation of AbstractNonLinearSolver::getLagrangeMultipliers
+    // registers an error when the solver does not enforce the constraints, so
+    // the problem does not have to know the type of the solver it uses
+    return this->solver->getLagrangeMultipliers(ctx, lambda);
   }  // end of getConstraintMultipliers
 
   const std::vector<std::unique_ptr<AbstractConstraint>>&
@@ -583,13 +579,13 @@ namespace mfem_mgis {
     CatchTimeSection(ctx, "NLEPIB::setup");
     this->setTimeIncrement(dt);
     const auto success = [this, &ctx, t, dt] {
-      // multi-point constraints are enforced only by the
-      // ConstrainedNewtonSolver nonlinear solver
-      if (!this->constraints.empty() && dynamic_cast<ConstrainedNewtonSolver*>(
-                                            this->solver.get()) == nullptr) {
+      // multi-point constraints are enforced only by the solvers which support
+      // them, see AbstractNonLinearSolver::areMultiPointConstraintsEnforced
+      if (!this->constraints.empty() &&
+          !this->solver->areMultiPointConstraintsEnforced()) {
         std::ignore = ctx.registerErrorMessage(
-            "setup: multi-point constraints are enforced only by the "
-            "ConstrainedNewtonSolver nonlinear solver");
+            "setup: multi-point constraints are enforced only by the 'Newton' "
+            "(default) and 'ConstrainedNewton' nonlinear solvers");
         return false;
       }
       // the solvers of hypre do not inherit from `mfem::IterativeSolver`

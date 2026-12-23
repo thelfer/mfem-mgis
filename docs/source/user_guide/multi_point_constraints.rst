@@ -693,8 +693,9 @@ Limitations
 - The constrained degrees of freedom must not be handled by Dirichlet
   boundary conditions.
 - Multi-point constraints are enforced only by the
-  :cxx:`ConstrainedNewtonSolver` nonlinear solver, which is selected through
-  the ``NonLinearSolver`` parameter of the problem. An error is reported
+  :cxx:`ConstrainedNewtonSolver` nonlinear solver, which is used by the
+  default solver (``Newton``) as soon as the problem has constraints, or
+  selected explicitly by the ``ConstrainedNewton`` name. An error is reported
   when constraints are registered while another nonlinear solver is used.
 - When the linear solver of the problem is iterative and at least one
   constraint is enforced by elimination, the linear solver used for the reduced
