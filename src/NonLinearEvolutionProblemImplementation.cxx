@@ -400,6 +400,7 @@ namespace mfem_mgis {
         primary.Append(i);
       }
     }
+#ifdef MFEM_USE_MPI
     if constexpr (parallel) {
       // the reduction is performed with the processor-local projection
       // operator associated with the elimination
@@ -439,7 +440,9 @@ namespace mfem_mgis {
       projector->Mult(du_p, X);
       X += g;
       X *= real{-1};
-    } else {
+    } else
+#endif /* MFEM_USE_MPI */
+    {
       // sequential computations: the lifting map T
       mfem::SparseMatrix T(N, primary.Size());
       std::map<size_type, size_type> primary_index;
