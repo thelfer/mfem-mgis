@@ -51,29 +51,31 @@
 namespace {
 
   /*!
-   * \brief add the linear elastic material (lambda = mu = 1) to the problem
+   * \brief add the linear elastic material to the problem
    * \param[in, out] ctx: execution context
    * \param[in] problem: non linear evolution problem
    * \param[in] parameters: test parameters
+   * \param[in] modulus: value of the Lamé coefficients
    * \return true on success
    */
   bool addMaterial(mgis::Context& ctx,
                    mfem_mgis::NonLinearEvolutionProblem& problem,
-                   const mfem_mgis::unit_tests::TestParameters& parameters) {
+                   const mfem_mgis::unit_tests::TestParameters& parameters,
+                   const mfem_mgis::real modulus = 1) {
     auto or_die = ctx.getFatalFailureHandler();
     problem.addBehaviourIntegrator(ctx, "Mechanics", 1, parameters.library,
                                    parameters.behaviour) |
         or_die;
     auto& m1 = problem.getMaterial(ctx, 1, 0) | or_die;
     mgis::behaviour::setMaterialProperty(ctx, m1.s0, "FirstLameCoefficient",
-                                         1.0) |
+                                         modulus) |
         or_die;
-    mgis::behaviour::setMaterialProperty(ctx, m1.s0, "ShearModulus", 1.0) |
+    mgis::behaviour::setMaterialProperty(ctx, m1.s0, "ShearModulus", modulus) |
         or_die;
     mgis::behaviour::setMaterialProperty(ctx, m1.s1, "FirstLameCoefficient",
-                                         1.0) |
+                                         modulus) |
         or_die;
-    mgis::behaviour::setMaterialProperty(ctx, m1.s1, "ShearModulus", 1.0) |
+    mgis::behaviour::setMaterialProperty(ctx, m1.s1, "ShearModulus", modulus) |
         or_die;
     mgis::behaviour::setExternalStateVariable(ctx, m1.s0, "Temperature",
                                               293.15) |
@@ -98,12 +100,15 @@ namespace {
    * \param[in] top_strategy: strategy of the constraint imposing the evolving
    * normal displacement
    * \param[in, out] success: state of the test
+   * \param[in] modulus: value of the Lamé coefficients. The solution does
+   * not depend on it, but the weights of the multiplier rows do
    */
   void runCase(mgis::Context& ctx,
                const mfem_mgis::unit_tests::TestParameters& parameters,
                const std::string& bottom_strategy,
                const std::string& top_strategy,
-               bool& success) {
+               bool& success,
+               const mfem_mgis::real modulus = 1) {
     auto or_die = ctx.getFatalFailureHandler();
     constexpr const auto dim = mfem_mgis::size_type{2};
     // magnitude of the imposed normal displacement at the end of the ramp
@@ -124,7 +129,7 @@ namespace {
                      {parameters.nonlinear_solver, mfem_mgis::Parameters{}}}},
                 {"Parallel", bool(parameters.parallel)}}) |
         or_die;
-    addMaterial(ctx, problem, parameters) | or_die;
+    addMaterial(ctx, problem, parameters, modulus) | or_die;
     // the normal displacement is constrained on the bottom (attribute 1) and
     // on the left (attribute 4) boundaries, while the tangential displacement
     // is free
@@ -205,13 +210,11 @@ namespace {
       if (i == 0) {
         first_norm = r.initial_residual_norm;
       }
-      if ((first_norm < 1e-8) ||
-          (std::abs(r.initial_residual_norm - first_norm) >
-           1e-6 * first_norm)) {
-        mfem_mgis::getErrorStream()
-            << "invalid reference norm at step " << i + 1 << ": "
-            << r.initial_residual_norm << " (first step: " << first_norm
-            << ")\n";
+      if ((first_norm < 1e-8) || (std::abs(r.initial_residual_norm -
+                                           first_norm) > 1e-6 * first_norm)) {
+        mfem_mgis::getErrorStream() << "invalid reference norm at step "
+                                    << i + 1 << ": " << r.initial_residual_norm
+                                    << " (first step: " << first_norm << ")\n";
         success = false;
         return;
       }
@@ -253,8 +256,9 @@ namespace {
       ref_norm = std::sqrt(ref_norm);
       mfem_mgis::getOutputStream()
           << "bottom strategy: " << bottom_strategy
-          << ", top strategy: " << top_strategy << ", step " << i + 1
-          << ": g = " << g << ", L2 error on the displacement: " << err
+          << ", top strategy: " << top_strategy << ", modulus: " << modulus
+          << ", step " << i + 1 << ": g = " << g
+          << ", L2 error on the displacement: " << err
           << " (analytical norm: " << ref_norm << ")\n";
       if (err > 1e-8 * ref_norm + 1e-14) {
         success = false;
@@ -280,14 +284,13 @@ namespace {
     auto or_die = ctx.getFatalFailureHandler();
     auto problem =
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
-            ctx,
-            mfem_mgis::Parameters{{"MeshFileName", parameters.mesh_file},
-                                  {"FiniteElementFamily", "H1"},
-                                  {"FiniteElementOrder", parameters.order},
-                                  {"UnknownsSize", 2},
-                                  {"NumberOfUniformRefinements", 0},
-                                  {"Hypothesis", "PlaneStrain"},
-                                  {"Parallel", true}}) |
+            ctx, mfem_mgis::Parameters{{"MeshFileName", parameters.mesh_file},
+                                       {"FiniteElementFamily", "H1"},
+                                       {"FiniteElementOrder", parameters.order},
+                                       {"UnknownsSize", 2},
+                                       {"NumberOfUniformRefinements", 0},
+                                       {"Hypothesis", "PlaneStrain"},
+                                       {"Parallel", true}}) |
         or_die;
     addMaterial(ctx, problem, parameters) | or_die;
     problem.addBoundaryCondition(
@@ -335,6 +338,13 @@ int main(int argc, char** argv) {
     // warm start the resolution
     runCase(ctx, parameters, "LagrangeMultipliers", "LagrangeMultipliers",
             success);
+    // the same cases with elastic moduli given in Pa: the reference norm of
+    // the prediction must use the weights of the multiplier rows, as the
+    // residual monitored by the non linear solver
+    runCase(ctx, parameters, "Elimination", "LagrangeMultipliers", success,
+            1e11);
+    runCase(ctx, parameters, "LagrangeMultipliers", "LagrangeMultipliers",
+            success, 1e11);
   }
   {
     // an increasing pressure is imposed on the top boundary (attribute 3),
@@ -372,6 +382,7 @@ int main(int argc, char** argv) {
         or_die;
     using mfem_mgis::real;
     contact->defineRigidBodyOuterSurface(
+        ctx,
         [](const real, const real y, const real) noexcept { return 100 - y; },
         [](const real, const real, const real) noexcept { return real{0}; },
         [](const real, const real, const real) noexcept { return real{-1}; });
@@ -408,9 +419,8 @@ int main(int argc, char** argv) {
       // the problem is linear, hence the prediction is exact. The increment
       // of the load being constant, so is the reference norm, which must not
       // depend on the reactions of the constraints
-      if ((r.iterations != 0) ||
-          (std::abs(r.initial_residual_norm - first_norm) >
-           1e-8 * first_norm)) {
+      if ((r.iterations != 0) || (std::abs(r.initial_residual_norm -
+                                           first_norm) > 1e-8 * first_norm)) {
         mfem_mgis::getErrorStream()
             << "invalid prediction at step " << i + 1
             << " of the loaded problem (number of Newton iterations: "

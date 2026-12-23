@@ -8,6 +8,7 @@
 #ifndef LIB_MFEM_MGIS_CONSTRAINTS_ABSTRACTCONSTRAINT_HXX
 #define LIB_MFEM_MGIS_CONSTRAINTS_ABSTRACTCONSTRAINT_HXX
 
+#include <optional>
 #include <mfem/linalg/sparsemat.hpp>
 #include <mfem/linalg/vector.hpp>
 #include <mfem/general/array.hpp>
@@ -19,7 +20,6 @@
 namespace mfem_mgis {
 
   // forward declarations
-  struct Context;
   struct Parameters;
 
   /*!
@@ -173,7 +173,8 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] u: current estimate of the solution
      * \return true if the exposed constraint data (matrix, row starts and
-     * right-hand side) changed, false otherwise
+     * right-hand side) changed, false otherwise, and an empty optional on
+     * failure
      * \note this method is called by `ConstrainedNewtonSolver` after each
      * non linear solve, with the current estimate of the solution. For a
      * unilateral constraint, it determines the active set from the solution
@@ -181,7 +182,7 @@ namespace mfem_mgis {
      * implementation provided by `ConstraintBase` does nothing and returns
      * false; only unilateral constraints override it.
      */
-    [[nodiscard]] virtual bool updateActiveSet(
+    [[nodiscard]] virtual std::optional<bool> updateActiveSet(
         Context& ctx, const mfem::Vector& u) noexcept = 0;
     /*!
      * \brief release the active rows of a unilateral constraint which are in

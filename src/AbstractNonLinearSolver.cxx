@@ -25,4 +25,18 @@ namespace mfem_mgis {
 
   AbstractNonLinearSolver::~AbstractNonLinearSolver() = default;
 
+  bool AbstractNonLinearSolver::areMultiPointConstraintsEnforced()
+      const noexcept {
+    return false;
+  }  // end of areMultiPointConstraintsEnforced
+
+  bool AbstractNonLinearSolver::getLagrangeMultipliers(
+      Context& ctx, mfem::Vector&) const noexcept {
+    return ctx.registerErrorMessage(
+        "getLagrangeMultipliers: the Lagrange multipliers of the multi-point "
+        "constraints are only available when the constraints are enforced by "
+        "the nonlinear solver, such as the 'Newton' (default) or "
+        "'ConstrainedNewton' solvers");
+  }  // end of getLagrangeMultipliers
+
 }  // end of namespace mfem_mgis

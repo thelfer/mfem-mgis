@@ -6,6 +6,7 @@
  * \date   11/12/2020
  */
 
+#include <algorithm>
 #include "mfem/fem/datacollection.hpp"
 
 #include <map>
@@ -33,8 +34,8 @@
 #include "MFEMMGIS/LinearSolverFactory.hxx"
 #include "MFEMMGIS/IntegrationType.hxx"
 #include "MFEMMGIS/PostProcessingFactory.hxx"
-#include "MFEMMGIS/AbstractBoundaryCondition.hxx"
-#include "MFEMMGIS/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/MultiMaterialNonLinearIntegrator.hxx"
@@ -193,18 +194,21 @@ namespace mfem_mgis {
                                                         essential_dofs.size());
     auto mdu_values = mfem::Vector(fespace.GetTrueVSize());
     mdu_values = 0.0;
+    // a boundary condition may fail on some processes only, e.g. if its
+    // degrees of freedom are handled by one process
+    const auto& dirichlet_bcs = p.getDirichletBoundaryConditions();
+    const auto increments_success = std::all_of(
+        dirichlet_bcs.begin(), dirichlet_bcs.end(),
+        [&ctx, &mdu_values, t, dt](const auto& bc) {
+          // we impose the opposite of the displacement increment
+          return bc->setImposedValuesIncrements(ctx, mdu_values, t, t + dt, -1);
+        });
+    if (!isTrueOnAllProcesses(fed, increments_success)) {
+      return {};
+    }
     if constexpr (parallel) {
-      //
-      for (const auto& bc : p.getDirichletBoundaryConditions()) {
-        // we impose the opposite of the displacement increment
-        bc->setImposedValuesIncrements(mdu_values, t, t + dt, -1);
-      }
       mdu->Distribute(mdu_values);
     } else {
-      for (const auto& bc : p.getDirichletBoundaryConditions()) {
-        // we impose the opposite of the displacement increment
-        bc->setImposedValuesIncrements(mdu_values, t, t + dt, -1);
-      }
       mdu->SetFromTrueDofs(mdu_values);
     }
     //
@@ -303,6 +307,26 @@ namespace mfem_mgis {
       w += Ag;
     }
     const auto R = enforcement.multiplier_matrix.Height();
+    if constexpr (!parallel) {
+      if ((R != 0) && (enforcement.multiplier_row_stiffnesses.Size() == 0)) {
+        // same characteristic stiffness as
+        // `ConstrainedNewtonSolver::computeMultiplierRowStiffnesses`: the
+        // reference norm must weigh the multiplier constraints with the
+        // stiffness of their own degrees of freedom
+        auto diagonal = mfem::Vector{};
+        A.GetDiag(diagonal);
+        enforcement.multiplier_row_stiffnesses.SetSize(R);
+        for (int row = 0; row != R; ++row) {
+          auto k = real{};
+          for (int j = 0; j != enforcement.multiplier_matrix.RowSize(row);
+               ++j) {
+            k = std::max(k, std::abs(diagonal[enforcement.multiplier_matrix
+                                                  .GetRowColumns(row)[j]]));
+          }
+          enforcement.multiplier_row_stiffnesses[row] = k > 0 ? k : real{1};
+        }
+      }
+    }
 #ifdef MFEM_USE_MPI
     if constexpr (parallel) {
       enforcement.prepareProjector(A);
@@ -319,17 +343,22 @@ namespace mfem_mgis {
     // the reference norm is the one of the residual of the constrained Newton
     // solver at u_0 + g, i.e. the projection of B + A g, which excludes the
     // reactions of the constraints enforced by elimination, completed by the
-    // contribution M^T (lambda - d~) of the constraints enforced by Lagrange
-    // multipliers, where lambda are the multipliers before the prediction
+    // contribution M^T (lambda - W d~) of the constraints enforced by
+    // Lagrange multipliers, where lambda are the multipliers before the
+    // prediction and W the weights of the multiplier rows used by the non
+    // linear solver, see `ConstrainedNewtonSolver::computeResidual`
     const auto norm = [&w, &fespace, &essential_dofs, &enforcement, R] {
       auto r = w;
       if (R != 0) {
         auto v = enforcement.multipliers;
-        v -= enforcement.lifted_multiplier_rhs;
+        for (int row = 0; row != R; ++row) {
+          v[row] -= enforcement.getMultiplierRowWeight(row) *
+                    enforcement.lifted_multiplier_rhs[row];
+        }
         enforcement.multiplier_matrix.AddMultTranspose(v, r);
       }
-      auto r_p = mfem::Vector(parallel ? r.Size()
-                                       : enforcement.primaryDofs().Size());
+      auto r_p =
+          mfem::Vector(parallel ? r.Size() : enforcement.primaryDofs().Size());
       enforcement.projectTranspose(r, r_p);
       if constexpr (parallel) {
         for (const auto i : essential_dofs) {
@@ -522,12 +551,12 @@ namespace mfem_mgis {
           "of the mesh");
     }
     auto set_solver = [&ctx, this, &p, &or_raise] {
-      if (contains(
+      if (mfem_mgis::contains(
               p,
               NonLinearEvolutionProblemImplementationBase::NonLinearSolver)) {
         const auto [n, params] = extractFactoryArgument(
             throwing,
-            get<Parameters>(
+            mfem_mgis::get<Parameters>(
                 throwing, p,
                 NonLinearEvolutionProblemImplementationBase::NonLinearSolver));
         auto& f = NonLinearSolverFactory::get();
@@ -598,11 +627,19 @@ namespace mfem_mgis {
     if (bc.get() == nullptr) {
       return ctx.registerErrorMessage("invalid boundary condition");
     }
+    // a boundary condition bound to a problem shall not be added to another
+    // problem
+    if (const auto* m = bc->getLoadingEvolutionManager();
+        (m != nullptr) && (m != &this->getLoadingEvolutionManager())) {
+      return ctx.registerErrorMessage(
+          "the boundary condition references another nonlinear evolution "
+          "problem");
+    }
     // the degrees of freedom must not be involved in a multi-point constraint.
     // They may be handled by another essential boundary condition, e.g. at the
     // corner of two adjacent boundaries
     if (!this->checkDofsAreNotShared(ctx, bc->getHandledDegreesOfFreedom(),
-                                     false)) {
+                                     nullptr)) {
       return false;
     }
     this->dirichlet_boundary_conditions.push_back(std::move(bc));
@@ -613,6 +650,14 @@ namespace mfem_mgis {
       Context& ctx, std::unique_ptr<AbstractBoundaryCondition> f) noexcept {
     if (f.get() == nullptr) {
       return ctx.registerErrorMessage("invalid boundary condition");
+    }
+    // a boundary condition bound to a problem shall not be added to another
+    // problem
+    if (const auto* m = f->getLoadingEvolutionManager();
+        (m != nullptr) && (m != &this->getLoadingEvolutionManager())) {
+      return ctx.registerErrorMessage(
+          "the boundary condition references another nonlinear evolution "
+          "problem");
     }
     if (!f->addNonlinearFormIntegrator(ctx, *this, this->u1)) {
       return false;
@@ -813,11 +858,11 @@ namespace mfem_mgis {
       this->AddDomainIntegrator(this->mgis_integrator);
     }
     //
-    if (contains(
+    if (mfem_mgis::contains(
             p, NonLinearEvolutionProblemImplementationBase::NonLinearSolver)) {
       const auto [n, params] = extractFactoryArgument(
           throwing,
-          get<Parameters>(
+          mfem_mgis::get<Parameters>(
               throwing, p,
               NonLinearEvolutionProblemImplementationBase::NonLinearSolver));
       auto& f = NonLinearSolverFactory::get();
@@ -867,11 +912,19 @@ namespace mfem_mgis {
     if (bc.get() == nullptr) {
       return ctx.registerErrorMessage("invalid boundary condition");
     }
+    // a boundary condition bound to a problem shall not be added to another
+    // problem
+    if (const auto* m = bc->getLoadingEvolutionManager();
+        (m != nullptr) && (m != &this->getLoadingEvolutionManager())) {
+      return ctx.registerErrorMessage(
+          "the boundary condition references another nonlinear evolution "
+          "problem");
+    }
     // the degrees of freedom must not be involved in a multi-point constraint.
     // They may be handled by another essential boundary condition, e.g. at the
     // corner of two adjacent boundaries
     if (!this->checkDofsAreNotShared(ctx, bc->getHandledDegreesOfFreedom(),
-                                     false)) {
+                                     nullptr)) {
       return false;
     }
     this->dirichlet_boundary_conditions.push_back(std::move(bc));
@@ -882,6 +935,14 @@ namespace mfem_mgis {
       Context& ctx, std::unique_ptr<AbstractBoundaryCondition> f) noexcept {
     if (f.get() == nullptr) {
       return ctx.registerErrorMessage("invalid boundary condition");
+    }
+    // a boundary condition bound to a problem shall not be added to another
+    // problem
+    if (const auto* m = f->getLoadingEvolutionManager();
+        (m != nullptr) && (m != &this->getLoadingEvolutionManager())) {
+      return ctx.registerErrorMessage(
+          "the boundary condition references another nonlinear evolution "
+          "problem");
     }
     if (!f->addNonlinearFormIntegrator(ctx, *this, this->u1)) {
       return false;

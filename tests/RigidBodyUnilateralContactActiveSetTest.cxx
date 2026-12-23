@@ -20,6 +20,7 @@
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/GeneralRigidBody2D.hxx"
 #include "UnitTestingUtilities.hxx"
 
 namespace mfem_mgis::unit_tests {
@@ -53,7 +54,7 @@ namespace mfem_mgis::unit_tests {
 #else  /* MFEM_USE_MPI */
     return std::make_shared<Mesh<false>>(m);
 #endif /* MFEM_USE_MPI */
-  }  // end of buildMesh
+  }    // end of buildMesh
 
   //! \brief description of a test case
   struct TestCase {
@@ -66,8 +67,14 @@ namespace mfem_mgis::unit_tests {
     std::function<real(real, real, real)> f;
     std::function<real(real, real, real)> df_dx;
     std::function<real(real, real, real)> df_dy;
-    //! \brief expected number of nodes in contact at each time step
+    //! \brief expected number of nodes in contact at each time step. A negative
+    //! value means that the resolution must fail
     std::vector<int> number_of_contacts;
+    //! \brief if true, `f` is positive outside the rigid body, which is given
+    //! by the `defineRigidBody` method. Otherwise, the sign of `f` is free
+    bool is_outward = false;
+    //! \brief if true, the rigid body is defined again before each time step
+    bool is_redefined = false;
   };
 
   /*!
@@ -111,8 +118,26 @@ namespace mfem_mgis::unit_tests {
     }
     auto contact =
         std::make_unique<RigidBodyUnilateralContact>(fed, c.contact_boundaries);
-    contact->defineRigidBodyOuterSurface(c.f, c.df_dx, c.df_dy);
-    const auto& active_rows = *contact;
+    contact->setStrategy(constraintStrategy(parameters));
+    auto& active_rows = *contact;
+    const auto define_body = [&ctx, &or_die, &c, &active_rows] {
+      if (c.is_outward) {
+        active_rows.defineRigidBody(
+            ctx, std::make_unique<GeneralRigidBody2D>(
+                    [&c](const Point<2>& x, const real t) {
+                      return c.f(x[0], x[1], t);
+                    },
+                    [&c](const Point<2>& x, const real t) {
+                      return makePoint<2>(c.df_dx(x[0], x[1], t),
+                                          c.df_dy(x[0], x[1], t));
+                    })) |
+            or_die;
+      } else {
+        active_rows.defineRigidBodyOuterSurface(ctx, c.f, c.df_dx, c.df_dy) |
+            or_die;
+      }
+    };
+    define_body();
     p.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     setLinearSolver(may_abort, ctx, p, parameters);
     // the absolute tolerance does not depend on the elastic moduli
@@ -124,11 +149,31 @@ namespace mfem_mgis::unit_tests {
     auto first_solution = mfem::Vector{};
     const auto n_steps = c.number_of_contacts.size();
     for (std::size_t i = 0; i != n_steps; ++i) {
-      check(static_cast<bool>(p.solve(ctx, static_cast<real>(i), 1)),
-            "the resolution failed");
+      if (c.is_redefined) {
+        define_body();
+        // the multipliers of the previous rigid body are not valid any more
+        if ((i != 0) && (c.number_of_contacts[i - 1] != 0)) {
+          auto lambda = mfem::Vector{};
+          check(!p.getConstraintMultipliers(ctx, lambda),
+                "the multipliers must not be available");
+          ctx.clearErrorMessages();
+        }
+      }
+      const auto solved = p.solve(ctx, static_cast<real>(i), 1);
+      if (c.number_of_contacts[i] < 0) {
+        check(!solved, "the resolution must fail");
+        return;
+      }
+      if (!solved) {
+        mfem_mgis::getErrorStream()
+            << "RigidBodyUnilateralContactActiveSetTest: step " << i
+            << " of the test case with the moduli " << c.moduli << ": "
+            << ctx.getErrorMessage() << "\n";
+      }
+      check(solved, "the resolution failed");
       p.update(ctx) | or_die;
       const auto& u = p.getUnknowns(ets);
-      // the pressures must be positive
+      // the nodal contact forces must be positive
       auto lambda = mfem::Vector{};
       p.getConstraintMultipliers(ctx, lambda) | or_die;
       auto success = true;
@@ -178,11 +223,29 @@ namespace mfem_mgis::unit_tests {
         {.moduli = 1e11,
          .clamped_boundary = 1,
          .contact_boundaries = {3},
-         .f = [h](const real, const real y,
-                  const real t) { return 1 + h(t, {0.01, -0.02, 0.01}) - y; },
-         .df_dx = [](const real, const real, const real) { return 0; },
-         .df_dy = [](const real, const real, const real) { return -1; },
+         .f =
+             [h](const real, const real y, const real t) noexcept {
+               return 1 + h(t, {0.01, -0.02, 0.01}) - y;
+             },
+         .df_dx = [](const real, const real, const real) noexcept { return 0; },
+         .df_dy = [](const real, const real,
+                     const real) noexcept { return -1; },
          .number_of_contacts = {0, 9, 0}});
+    // a flat punch defined again before each time step
+    checkContact<parallel>(
+        ctx, parameters,
+        {.moduli = 1,
+         .clamped_boundary = 1,
+         .contact_boundaries = {3},
+         .f =
+             [h](const real, const real y, const real t) noexcept {
+               return 1 + h(t, {-0.02, 0.01, -0.02}) - y;
+             },
+         .df_dx = [](const real, const real, const real) noexcept { return 0; },
+         .df_dy = [](const real, const real,
+                     const real) noexcept { return -1; },
+         .number_of_contacts = {9, 0, 9},
+         .is_redefined = true});
     // a cylinder of radius 2, with a partial contact
     const auto yc = [h](const real t) {
       return 3 + h(t, {-0.02, -0.1, -0.02});
@@ -192,22 +255,73 @@ namespace mfem_mgis::unit_tests {
         {.moduli = 1,
          .clamped_boundary = 1,
          .contact_boundaries = {3},
-         .f = [yc](const real x, const real y,
-                   const real t) { return std::hypot(x - 0.5, y - yc(t)) - 2; },
+         .f =
+             [yc](const real x, const real y, const real t) noexcept {
+               return std::hypot(x - 0.5, y - yc(t)) - 2;
+             },
          .df_dx =
-             [yc](const real x, const real y, const real t) {
+             [yc](const real x, const real y, const real t) noexcept {
                return (x - 0.5) / std::hypot(x - 0.5, y - yc(t));
              },
          .df_dy =
-             [yc](const real x, const real y, const real t) {
+             [yc](const real x, const real y, const real t) noexcept {
                return (y - yc(t)) / std::hypot(x - 0.5, y - yc(t));
              },
          .number_of_contacts = {3, 7, 3}});
-    // NOTE: the third case of the reference test, a plane in contact with a
-    // corner belonging to two boundaries, is not registered here: the clamped
-    // boundary necessarily shares a corner node with the contacted boundaries,
-    // which the guard of Issue 532 rejects. It is registered on the branches
-    // where that guard is not yet active.
+    // a plane in contact with a corner, which belongs to two boundaries. The
+    // clamped boundary shares a corner node with a contacted boundary
+    checkContact<parallel>(
+        ctx, parameters,
+        {.moduli = 1,
+         .clamped_boundary = 4,
+         .contact_boundaries = {2, 3},
+         .f =
+             [h](const real x, const real y, const real t) noexcept {
+               return x + y - 2 - h(t, {-0.02, 0.1, -0.02});
+             },
+         .df_dx = [](const real, const real, const real) noexcept { return 1; },
+         .df_dy = [](const real, const real, const real) noexcept { return 1; },
+         .number_of_contacts = {1, 0, 1}});
+    // a cylinder above the right side of the square. This side does not face
+    // the cylinder, which only reaches the upper corner
+    const auto yc2 = [h](const real t) {
+      return 3 + h(t, {0.02, -0.02, 0.02});
+    };
+    checkContact<parallel>(
+        ctx, parameters,
+        {.moduli = 1,
+         .clamped_boundary = 4,
+         .contact_boundaries = {2},
+         .f =
+             [yc2](const real x, const real y, const real t) noexcept {
+               return std::hypot(x - 0.9, y - yc2(t)) - 2;
+             },
+         .df_dx =
+             [yc2](const real x, const real y, const real t) noexcept {
+               return (x - 0.9) / std::hypot(x - 0.9, y - yc2(t));
+             },
+         .df_dy =
+             [yc2](const real x, const real y, const real t) noexcept {
+               return (y - yc2(t)) / std::hypot(x - 0.9, y - yc2(t));
+             },
+         .number_of_contacts = {0, 1, 0},
+         .is_outward = true});
+    // the surface of the punch is not defined at the deformed position of the
+    // nodes at the third time step
+    checkContact<parallel>(
+        ctx, parameters,
+        {.moduli = 1,
+         .clamped_boundary = 1,
+         .contact_boundaries = {3},
+         .f =
+             [h](const real, const real y, const real t) noexcept {
+               return y < 0.95 ? std::nan("")
+                               : 1 + h(t, {0.01, -0.02, -0.1}) - y;
+             },
+         .df_dx = [](const real, const real, const real) noexcept { return 0; },
+         .df_dy = [](const real, const real,
+                     const real) noexcept { return -1; },
+         .number_of_contacts = {0, 9, -1}});
   }  // end of execute
 
 }  // end of namespace mfem_mgis::unit_tests

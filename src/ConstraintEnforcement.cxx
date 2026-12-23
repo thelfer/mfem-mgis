@@ -25,6 +25,18 @@
 
 namespace mfem_mgis {
 
+  namespace {
+
+    /*!
+     * \brief Lagrange multipliers sorted by constraint and by the degrees of
+     * freedom on which their rows act. This description remains valid when the
+     * active sets change
+     */
+    using MultiplierMap =
+        std::map<std::pair<const AbstractConstraint*, std::vector<int>>, real>;
+
+  }  // end of anonymous namespace
+
   /*!
    * \brief select the slaved degrees of freedom of a block of constraints
    *
@@ -165,10 +177,30 @@ namespace mfem_mgis {
     this->N = fed.getFiniteElementSpace<false>().GetTrueVSize();
 #endif /* MFEM_USE_MPI */
     //
+    // capturing the current Lagrange multipliers, sorted by constraint and by
+    // the degrees of freedom on which their rows act: this description remains
+    // valid when the active sets change or when a constraint is added or
+    // removed, so that the multipliers of the rows which are still active are
+    // preserved and the other ones are set to zero
+    auto saved_multipliers = MultiplierMap{};
+    if (this->built && (this->multiplier_matrix.Height() != 0)) {
+      for (const auto& record : this->multiplier_records) {
+        for (int r = 0; r != record.number_of_rows; ++r) {
+          const auto row = record.row_offset + r;
+          const auto* const columns =
+              this->multiplier_matrix.GetRowColumns(row);
+          saved_multipliers.emplace(
+              std::pair{
+                  record.constraint,
+                  std::vector<int>(
+                      columns, columns + this->multiplier_matrix.RowSize(row))},
+              this->multipliers[row]);
+        }
+      }
+    }
+    //
     // resetting the data built by a previous call, so that this method can be
-    // called again when the active set of a unilateral constraint changed;
-    // the Lagrange multipliers are preserved, so that a prediction can warm
-    // start the next resolution
+    // called again when the active set of a unilateral constraint changed
     this->built = false;
     this->blocks.clear();
     this->eliminators.clear();
@@ -188,7 +220,6 @@ namespace mfem_mgis {
     for (const auto& c : constraints) {
       this->constraints_order.push_back(c.get());
     }
-    const auto old_multipliers = this->multipliers;
     //
     // checking the constraint matrices and right-hand sides and counting the
     // multiplier rows
@@ -218,7 +249,9 @@ namespace mfem_mgis {
             "right-hand side does not match the number of constraint rows");
       }
       if (c->getStrategy() == Strategy::LagrangeMultipliers) {
-        const real tol = getMethodTolerance(ctx, *c);
+        // the entries of the rows may be proportional to the area of the
+        // faces
+        const auto minimal_entry = 1.0e-12 * B.MaxNorm();
         for (int r = 0; r != B.Height(); ++r) {
           auto has_nonzero = false;
           for (int j = 0; j != B.RowSize(r); ++j) {
@@ -230,7 +263,7 @@ namespace mfem_mgis {
                   "freedom cannot be handled by Dirichlet boundary "
                   "conditions");
             }
-            has_nonzero |= std::abs(B.GetRowEntries(r)[j]) > tol;
+            has_nonzero |= std::abs(B.GetRowEntries(r)[j]) > minimal_entry;
           }
           if (!has_nonzero) {
             return error(
@@ -251,6 +284,7 @@ namespace mfem_mgis {
     //
     // assembling the rows of the constraints enforced by Lagrange multipliers
     this->multiplier_matrix = mfem::SparseMatrix{multiplier_rows, this->N};
+    this->multiplier_records.clear();
     {
       auto row = 0;
       for (const auto& c : constraints) {
@@ -258,6 +292,8 @@ namespace mfem_mgis {
           continue;
         }
         const auto& B = c->getConstraintMatrix();
+        this->multiplier_records.push_back(
+            MultiplierRecord{c.get(), row, B.Height()});
         for (int r = 0; r != B.Height(); ++r) {
           for (int j = 0; j != B.RowSize(r); ++j) {
             this->multiplier_matrix.Add(row + r, B.GetRowColumns(r)[j],
@@ -282,18 +318,26 @@ namespace mfem_mgis {
       multiplier_row_norms[r] = std::sqrt(n);
     }
     //
-    // the Lagrange multipliers are resized, preserving the warm started
-    // values
+    // setting the Lagrange multipliers: the multipliers of the rows which act
+    // on the same degrees of freedom are preserved, so that a prediction can
+    // warm start the next resolution and the forces of a contact do not raise
+    // the reference norm when the active sets change; the other ones are set
+    // to zero
     this->multipliers.SetSize(multiplier_rows);
-    for (int r = 0; r != std::min(multiplier_rows,
-                                  static_cast<int>(old_multipliers.Size()));
-         ++r) {
-      this->multipliers[r] = old_multipliers[r];
-    }
-    for (int r = std::min(multiplier_rows,
-                          static_cast<int>(old_multipliers.Size()));
-         r != multiplier_rows; ++r) {
-      this->multipliers[r] = 0.0;
+    this->multipliers = 0.0;
+    for (const auto& record : this->multiplier_records) {
+      for (int r = 0; r != record.number_of_rows; ++r) {
+        const auto row = record.row_offset + r;
+        const auto* const columns = this->multiplier_matrix.GetRowColumns(row);
+        const auto p = saved_multipliers.find(std::pair{
+            record.constraint,
+            std::vector<int>(columns,
+                             columns + this->multiplier_matrix.RowSize(row))});
+        if (p != saved_multipliers.end()) {
+          this->multipliers[row] = p->second;
+          saved_multipliers.erase(p);
+        }
+      }
     }
     this->work_rows.SetSize(multiplier_rows);
     this->work_vector.SetSize(this->N);
@@ -373,12 +417,12 @@ namespace mfem_mgis {
             block_dofs.Append(col);
           }
         }
-        auto secondary =
-            selectSecondaryDegreesOfFreedom(B, rows, block_dofs);
+        auto secondary = selectSecondaryDegreesOfFreedom(B, rows, block_dofs);
         if (secondary.Size() != rows.Size()) {
-          return error("ConstraintEnforcement::build: the "
-                       "constraints of a block are not independent, or share "
-                       "their degrees of freedom with another block");
+          return error(
+              "ConstraintEnforcement::build: the "
+              "constraints of a block are not independent, or share "
+              "their degrees of freedom with another block");
         }
         // checking that constrained degrees of freedom are not handled by
         // Dirichlet boundary conditions
@@ -483,6 +527,23 @@ namespace mfem_mgis {
         // `B = M T`
         this->lifted_multiplier_matrix.reset(
             mfem::Mult(this->multiplier_matrix, *this->lifting_map));
+        // the coupled system is singular if a constraint only acts on the
+        // degrees of freedom slaved by the constraints enforced by elimination
+        for (int row = 0; row != multiplier_rows; ++row) {
+          auto n = real{};
+          for (int j = 0; j != this->lifted_multiplier_matrix->RowSize(row);
+               ++j) {
+            n = std::max(
+                n, std::abs(
+                       this->lifted_multiplier_matrix->GetRowEntries(row)[j]));
+          }
+          if (n < 1.0e-10 * this->multiplier_row_norms[row]) {
+            return error(
+                "ConstraintEnforcement::build: a constraint enforced by "
+                "Lagrange multipliers is not independent of the constraints "
+                "enforced by elimination");
+          }
+        }
       }
     }
     this->particular_solution.SetSize(this->N);
@@ -547,6 +608,7 @@ namespace mfem_mgis {
   }  // end of particularSolution
 
   void ConstraintEnforcement::project(mfem::Vector& u) const noexcept {
+#ifdef MFEM_USE_MPI
     if (this->parallel) {
       // u <- g + P (u - g)
       this->work_vector = u;
@@ -555,7 +617,9 @@ namespace mfem_mgis {
       this->prolongation->Mult(this->work_vector, du_p);
       u = this->particular_solution;
       u += du_p;
-    } else {
+    } else
+#endif /* MFEM_USE_MPI */
+    {
       // u <- g + T (u - g)_p
       // the values of the degrees of freedom handled by the Dirichlet
       // boundary conditions are preserved: they are fixed by the essential
@@ -584,18 +648,24 @@ namespace mfem_mgis {
 
   void ConstraintEnforcement::projectTranspose(const mfem::Vector& r,
                                                mfem::Vector& w) const noexcept {
+#ifdef MFEM_USE_MPI
     if (this->parallel) {
       this->prolongation->MultTranspose(r, w);
-    } else {
+    } else
+#endif /* MFEM_USE_MPI */
+    {
       this->lifting_map_transpose->Mult(r, w);
     }
   }  // end of projectTranspose
 
   void ConstraintEnforcement::lift(const mfem::Vector& du_p,
                                    mfem::Vector& du) const noexcept {
+#ifdef MFEM_USE_MPI
     if (this->parallel) {
       this->prolongation->Mult(du_p, du);
-    } else {
+    } else
+#endif /* MFEM_USE_MPI */
+    {
       this->lifting_map->Mult(du_p, du);
     }
   }  // end of lift
@@ -641,7 +711,8 @@ namespace mfem_mgis {
   }  // end of prepareProjector
 
   bool ConstraintEnforcement::buildProlongation(
-      Context& ctx, const FiniteElementDiscretization& fed,
+      Context& ctx,
+      const FiniteElementDiscretization& fed,
       MPI_Comm comm) noexcept {
     const auto N = this->N;
     const auto rank = getMPIRank(comm);
@@ -657,9 +728,9 @@ namespace mfem_mgis {
     for (const auto* const constraint : this->constraints_order) {
       // the coarse couplings are enforced when the CoarseCoupling method
       // parameter of the constraint is not set to false
-      const auto* const row =
-          getMethodCoarseCoupling(ctx, *constraint) ? constraint->getCoarseRow()
-                                                    : nullptr;
+      const auto* const row = getMethodCoarseCoupling(ctx, *constraint)
+                                  ? constraint->getCoarseRow()
+                                  : nullptr;
       if (row == nullptr) {
         continue;
       }
@@ -702,8 +773,7 @@ namespace mfem_mgis {
       dofs.resize(n);
       values.resize(n);
       MPI_Bcast(dofs.data(), n, HYPRE_MPI_BIG_INT, root, comm);
-      MPI_Bcast(values.data(), n, mfem::MPITypeMap<real>::mpi_type, root,
-                comm);
+      MPI_Bcast(values.data(), n, mfem::MPITypeMap<real>::mpi_type, root, comm);
       auto coupling = CoarseCoupling{.row = row, .root = root};
       if ((is_concerned) && (rank != root)) {
         // slaving the degree of freedom associated with the largest entry
@@ -774,7 +844,8 @@ namespace mfem_mgis {
       const mfem::Vector& r_p,
       const mfem::Vector& u,
       mfem::SparseMatrix& A,
-      mfem::Vector& b) const noexcept {
+      mfem::Vector& b,
+      const bool weight) const noexcept {
     const auto R = this->multiplier_matrix.Height();
     const auto Np = r_p.Size();
     A = mfem::SparseMatrix{Np + R, Np + R};
@@ -784,22 +855,28 @@ namespace mfem_mgis {
         A.Add(i, reduced.GetRowColumns(i)[j], reduced.GetRowEntries(i)[j]);
       }
     }
-    // (1, 1) block: += B^T B, (1, 2) block: B^T and (2, 1) block: B
+    // (1, 1) block: += B^T B, or B^T W B when `weight` is set, (1, 2) block:
+    // B^T and (2, 1) block: B. When `weight` is set, the multiplier rows are
+    // scaled by `getMultiplierRowScale`, so that the system is well conditioned
+    // for the iterative linear solvers whatever the units
     for (int row = 0; row != R; ++row) {
+      const auto w = weight ? this->getMultiplierRowWeight(row) : real{1};
+      const auto s = weight ? this->getMultiplierRowScale(row) : real{1};
       const auto row_size = this->lifted_multiplier_matrix->RowSize(row);
       for (int j = 0; j != row_size; ++j) {
         const auto col = this->lifted_multiplier_matrix->GetRowColumns(row)[j];
         const auto v = this->lifted_multiplier_matrix->GetRowEntries(row)[j];
-        A.Add(Np + row, col, v);
-        A.Add(col, Np + row, v);
+        A.Add(Np + row, col, s * v);
+        A.Add(col, Np + row, s * v);
         for (int k = 0; k != row_size; ++k) {
           A.Add(col, this->lifted_multiplier_matrix->GetRowColumns(row)[k],
-                v * this->lifted_multiplier_matrix->GetRowEntries(row)[k]);
+                w * v * this->lifted_multiplier_matrix->GetRowEntries(row)[k]);
         }
       }
     }
     A.Finalize();
-    // right-hand side [-r_p; d~ - B u_p]
+    // right-hand side [-r_p; d~ - B u_p], the multiplier rows being scaled
+    // likewise
     b.SetSize(Np + R);
     for (int i = 0; i != Np; ++i) {
       b[i] = -r_p[i];
@@ -810,7 +887,8 @@ namespace mfem_mgis {
     }
     this->lifted_multiplier_matrix->Mult(u_p, this->work_rows);
     for (int row = 0; row != R; ++row) {
-      b[Np + row] = this->lifted_multiplier_rhs[row] - this->work_rows[row];
+      b[Np + row] = (weight ? this->getMultiplierRowScale(row) : real{1}) *
+                    (this->lifted_multiplier_rhs[row] - this->work_rows[row]);
     }
   }  // end of assembleCoupledSystem
 

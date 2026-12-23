@@ -148,12 +148,28 @@ namespace mfem_mgis {
     mfem::SparseMatrix multiplier_matrix;
     //! \brief norms of the rows of `multiplier_matrix`, computed by `build`
     mutable mfem::Vector multiplier_row_norms;
-    //! \brief characteristic stiffness of the problem, i.e. the largest
-    //! diagonal term of the jacobian, null if not computed. It is set by the
-    //! non linear solver, which owns the jacobian, and it scales the weights
+    //! \brief record of a constraint enforced by Lagrange multipliers, used
+    //! to preserve the multipliers when the constraint data are rebuilt
+    struct MultiplierRecord {
+      //! \brief the constraint
+      const AbstractConstraint* constraint;
+      //! \brief offset of the rows in `multiplier_matrix`
+      int row_offset;
+      //! \brief number of rows
+      int number_of_rows;
+    };  // end of struct MultiplierRecord
+    //! \brief records of the constraints enforced by Lagrange multipliers, in
+    //! constraint order, set by `build`
+    mutable std::vector<MultiplierRecord> multiplier_records;
+    //! \brief characteristic stiffness of each row of `multiplier_matrix`,
+    //! i.e. the largest diagonal term of the jacobian among the degrees of
+    //! freedom of the row, empty if not computed. It is set by the non linear
+    //! solver, which owns the jacobian, and it scales the weights
     //! `getMultiplierRowWeight` so that the multiplier constraint residual is
-    //! a force
-    mutable real stiffness_scale = 0;
+    //! a force. The stiffness of the rest of the problem must not be used: it
+    //! would spoil the reference norm of the residual, hence the tolerances.
+    //! The stiffnesses are constant during a resolution
+    mutable mfem::Vector multiplier_row_stiffnesses;
     //! \brief projection operator associated with the elimination, parallel
     //! computations; it is built by `prepareProjector`
     std::unique_ptr<mfem::EliminationProjection> projector;
@@ -280,7 +296,17 @@ namespace mfem_mgis {
      */
     [[nodiscard]] real getMultiplierRowWeight(const int row) const noexcept {
       const auto n = multiplier_row_norms[row];
-      return stiffness_scale / (n * n);
+      return multiplier_row_stiffnesses[row] / (n * n);
+    }
+    /*!
+     * \brief return the scale factor of a row of the coupled KKT system: the
+     * rows `B` of the coupled system and the associated right-hand side are
+     * scaled by this factor, so that the system is well conditioned for the
+     * iterative linear solvers whatever the units
+     * \param[in] row: row of `multiplier_matrix`
+     */
+    [[nodiscard]] real getMultiplierRowScale(const int row) const noexcept {
+      return multiplier_row_stiffnesses[row] / multiplier_row_norms[row];
     }
     /*!
      * \brief assemble the coupled KKT system
@@ -289,12 +315,19 @@ namespace mfem_mgis {
      * \param[in] u: current estimate of the unknowns
      * \param[out] A: coupled operator `[[reduced + B^T W B, B^T], [B, 0]]`
      * \param[out] b: right-hand side `[-r_p; d~ - B u_p]`
+     * \param[in] weight: weigh the (1, 1) block with the multiplier row
+     * weights and scale the multiplier rows, so that the coupled operator is
+     * the jacobian of the augmented residual monitored by the non linear
+     * solver and the system is well conditioned for the iterative linear
+     * solvers; the prediction solves a different system whose (1, 1) block is
+     * `B^T B` and whose rows are not scaled, hence leaves this flag off
      */
     void assembleCoupledSystem(const mfem::SparseMatrix& reduced,
                                const mfem::Vector& r_p,
                                const mfem::Vector& u,
                                mfem::SparseMatrix& A,
-                               mfem::Vector& b) const noexcept;
+                               mfem::Vector& b,
+                               const bool weight = false) const noexcept;
     /*!
      * \brief get the linear solver of the constrained resolution
      * \param[in] ls: linear solver of the problem

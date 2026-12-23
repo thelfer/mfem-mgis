@@ -210,14 +210,25 @@ The constraints enforced by Lagrange multipliers
 ================================================
 
 The rows of the constraints whose strategy is ``LagrangeMultipliers``
-form the multiplier matrix :math:`\mathbb{M}` and the coupled KKT system
+form the multiplier matrix :math:`\mathbb{M}`. The residual monitored by
+the Newton iterations is augmented with the transposed multiplier
+constraint residual :math:`\mathbb{M}^{T}\,\mathbb{W}\left(\mathbb{M}\,
+\mathbb{u} - \mathbb{d}_M\right)`, so that it does not vanish at an
+estimate of the solution which satisfies the equilibrium equations
+without satisfying the multiplier constraints. :math:`\mathbb{W}` is a
+diagonal matrix which converts the residual of each row into a force:
+the weight of a row is the ratio of the largest diagonal term of the
+jacobian among the degrees of freedom of the row and of the squared
+norm of the row
+(:cxx:`ConstraintEnforcement::getMultiplierRowWeight`). The coupled KKT
+system solved at each Newton iteration is
 
 .. math::
 
    \begin{bmatrix}
    \mathbb{T}^{T}\,\mathbb{J}\,\mathbb{T}
-   + \mathbb{B}^{T}\,\mathbb{B} & \mathbb{B}^{T} \\
-   \mathbb{B} & 0
+   + \mathbb{B}^{T}\,\mathbb{W}\,\mathbb{B} & \mathbb{S}\,\mathbb{B}^{T} \\
+   \mathbb{S}\,\mathbb{B} & 0
    \end{bmatrix}
    \begin{bmatrix}
    \Delta\mathbb{u}_p \\
@@ -227,21 +238,30 @@ form the multiplier matrix :math:`\mathbb{M}` and the coupled KKT system
    \begin{bmatrix}
    -\mathbb{T}^{T}\left(\mathbb{r} +
    \mathbb{M}^{T}\left(\boldsymbol{\lambda} +
-   \mathbb{M}\,\mathbb{u} - \mathbb{d}_{M}\right)\right) \\
-   \tilde{\mathbb{d}} - \mathbb{B}\,\mathbb{u}_p
+   \mathbb{W}\left(\mathbb{M}\,\mathbb{u} - \mathbb{d}_{M}\right)\right)\right) \\
+   \mathbb{S}\left(\tilde{\mathbb{d}} - \mathbb{B}\,\mathbb{u}_p\right)
    \end{bmatrix}
 
 is assembled by :cxx:`ConstraintEnforcement::assembleCoupledSystem`,
 where :math:`\mathbb{B} = \mathbb{M}\,\mathbb{T}` is the lifted
-multiplier matrix, :math:`\tilde{\mathbb{d}}` the lifted right-hand side of
-the multiplier constraints (see below) and
-:math:`\boldsymbol{\lambda}` the Lagrange multipliers. The second block
-row enforces the multiplier constraints at the new estimate, and the
-first block row is the projected stationarity of the energy; the
-:math:`\mathbb{B}^{T}\,\mathbb{B}` augmentation of the (1,1) block is
-compensated by the constraint equation and improves the conditioning of
-the system, which is otherwise symmetric indefinite: the linear solver
-must be able to handle indefinite systems.
+multiplier matrix, :math:`\mathbb{S}` the diagonal matrix of the row
+scale factors, the ratio of the largest diagonal term of the jacobian
+among the degrees of freedom of the row and of the norm of the row
+(:cxx:`ConstraintEnforcement::getMultiplierRowScale`), which scale the
+multiplier rows so that the system is well conditioned for the
+iterative linear solvers whatever the units,
+:math:`\tilde{\mathbb{d}}` the lifted right-hand side of the multiplier
+constraints (see below) and :math:`\boldsymbol{\lambda}` the Lagrange
+multipliers, which are updated by the scaled solution of the multiplier
+block. The second block row enforces the multiplier constraints at the
+new estimate, and the first block row is the projected stationarity of
+the augmented energy; the
+:math:`\mathbb{B}^{T}\,\mathbb{W}\,\mathbb{B}` augmentation of the (1,1)
+block is compensated by the constraint equation and improves the
+conditioning of the system, which is otherwise symmetric indefinite:
+the linear solver must be able to handle indefinite systems. The
+prediction solves the same system without the weights and the scale
+factors, as it provides an approximate initial guess.
 
 The Lagrange multipliers are first-class unknowns: they are stored in
 the enforcement (:cxx:`ConstraintEnforcement::multipliers`), preserved
