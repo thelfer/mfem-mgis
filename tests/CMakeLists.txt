@@ -1160,6 +1160,20 @@ if(MFEM_MGIS_HAVE_TFEL)
                      "--parallel" "1" "--linearsolver" "3" "--nonlinear-solver"
                      "ConstrainedNewton")
     set_property(TEST GlobalRowsTestP PROPERTY DEPENDS BehaviourTest)
+    # GlobalRowsTestP3 and GlobalRowsTestP4: the same test on three and four
+    # processes, see issue #572. The oversubscription is required because the
+    # continuous integration runners provide only two slots, see
+    # MPIRUN_OVERSUBSCRIBE
+    add_test(NAME GlobalRowsTestP3
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3 ./GlobalRowsTest
+                     ${GlobalRowsTestParameters} "--parallel" "1" "--linearsolver"
+                     "3" "--nonlinear-solver" "ConstrainedNewton")
+    set_property(TEST GlobalRowsTestP3 PROPERTY DEPENDS BehaviourTest)
+    add_test(NAME GlobalRowsTestP4
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 4 ./GlobalRowsTest
+                     ${GlobalRowsTestParameters} "--parallel" "1" "--linearsolver"
+                     "3" "--nonlinear-solver" "ConstrainedNewton")
+    set_property(TEST GlobalRowsTestP4 PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
   # ConstraintLocalityTest executable: checks the guard ensuring that the rows
