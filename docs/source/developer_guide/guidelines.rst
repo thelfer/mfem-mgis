@@ -404,12 +404,14 @@ Multi-point constraints
    whose blocks span several MPI processes: such a constraint exposes a
    coarse row (``AbstractConstraint::getCoarseRow``), which
    ``ConstraintEnforcement::buildProlongation`` ties across the processes,
-   as part of the elimination operator. The parallel
-   ``LagrangeMultipliers`` path has no coarse stage, hence
-   ``ConstraintEnforcement::build`` rejects a
-   constraint tying degrees of freedom owned by different processes as
-   soon as one constraint of the problem is enforced by Lagrange
-   multipliers in a computation on several processes.
+   as part of the elimination operator. The ``LagrangeMultipliers``
+   strategy supports them as well: the enforcement synthesises, on each
+   concerned non-reference process, one tie row per coarse-row constraint,
+   whose local part is the coarse row of the process and whose remote part
+   is the opposite of the coarse row of the reference process, numbered in
+   the global true dof numbering. The tie rows are equilibrated with their
+   local part and assembled as the off-diagonal entries of the coupled KKT
+   system, see issue #572 and the theory manual.
 
 Miscellaneous
 -------------
