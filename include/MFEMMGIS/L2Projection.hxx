@@ -57,6 +57,39 @@ namespace mfem_mgis {
       Context&,
       const std::vector<ImmutablePartialQuadratureFunctionView>&) noexcept;
   /*!
+   * \brief allocate the grid function exporting the given functions on the
+   * given submesh, or on the whole mesh if no submesh is provided
+   *
+   * This overload does not decide whether a submesh is required: the decision
+   * is made once by `createL2ProjectionResult`, and the resulting submesh is
+   * shared by all the fields of a collection, which holds a unique mesh.
+   *
+   * \param[in, out] ctx: execution context
+   * \param[in] fcts: functions to be exported
+   * \param[in] submesh: submesh to be used, or null for the whole mesh
+   * \return the allocated result
+   */
+  template <bool parallel>
+  [[nodiscard]] std::optional<L2ProjectionResult<parallel>>
+  createL2ProjectionResult(
+      Context& ctx,
+      const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
+      const std::shared_ptr<SubMesh<parallel>>& submesh) noexcept;
+  //! \brief parallel specialisation
+  template <>
+  MFEM_MGIS_EXPORT [[nodiscard]] std::optional<L2ProjectionResult<true>>
+  createL2ProjectionResult(
+      Context&,
+      const std::vector<ImmutablePartialQuadratureFunctionView>&,
+      const std::shared_ptr<SubMesh<true>>& submesh) noexcept;
+  //! \brief sequential specialisation
+  template <>
+  MFEM_MGIS_EXPORT [[nodiscard]] std::optional<L2ProjectionResult<false>>
+  createL2ProjectionResult(
+      Context&,
+      const std::vector<ImmutablePartialQuadratureFunctionView>&,
+      const std::shared_ptr<SubMesh<false>>& submesh) noexcept;
+  /*!
    * \brief update the L2 projection of the given partial quadrature fields
    * on nodes.
    *

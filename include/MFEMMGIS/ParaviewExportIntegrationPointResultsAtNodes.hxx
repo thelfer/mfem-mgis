@@ -220,13 +220,6 @@ namespace mfem_mgis {
       std::unique_ptr<GridFunction<parallel>> f;
     };
     /*!
-     * \brief create the sub mesh once the material identifiers are known
-     * \param[in, out] ctx: execution context
-     * \param[in] p: non linear problem
-     */
-    void createSubMesh(Context &ctx,
-                       NonLinearEvolutionProblemImplementation<parallel> &p);
-    /*!
      * \brief update the grid functions and export them
      * \param[in, out] ctx: execution context
      * \param[in] t: time

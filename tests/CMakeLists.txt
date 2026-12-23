@@ -362,6 +362,27 @@ if(MFEM_MGIS_HAVE_TFEL)
 
   add_material_quantity_provider_search_test()
 
+  # ParaviewExportSubMeshTest executable
+  add_tfel_test_executable(ParaviewExportSubMeshTest)
+
+  # Helper function for ParaviewExportSubMeshTest cases
+  function(add_paraview_export_submesh_test)
+    set(test "ParaviewExportSubMeshTest")
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube_2mat_per.mesh"
+               "--library" "$<TARGET_FILE:BehaviourTest>")
+    add_test(NAME ${test}
+             COMMAND ./ParaviewExportSubMeshTest ${params} "--parallel" 0)
+    set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
+    if(MFEM_USE_MPI)
+      add_test(NAME Parallel${test}
+               COMMAND mpirun -n 2 ./ParaviewExportSubMeshTest ${params}
+                       "--parallel" 1)
+      set_property(TEST Parallel${test} PROPERTY DEPENDS BehaviourTest)
+    endif(MFEM_USE_MPI)
+  endfunction()
+
+  add_paraview_export_submesh_test()
+
   # BehaviourIntegratorBaseTest executable
   add_tfel_test_executable(BehaviourIntegratorBaseTest)
 

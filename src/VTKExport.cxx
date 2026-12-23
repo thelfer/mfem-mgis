@@ -189,9 +189,14 @@ namespace mfem_mgis {
     auto results = std::vector<L2ProjectionResult<parallel>>{};
     results.reserve(ofields->size());
     for (const auto& field : *ofields) {
-      /* allocate a grid function defined on the whole mesh or on a submesh if
-       * the field is not defined on all the materials */
-      auto oresult = createL2ProjectionResult<parallel>(ctx, field.functions);
+      /* the first field decides whether the fields are defined on the whole
+       * mesh or on a submesh: the same submesh is shared by all the fields,
+       * since the collection holds a unique mesh */
+      auto oresult =
+          results.empty()
+              ? createL2ProjectionResult<parallel>(ctx, field.functions)
+              : createL2ProjectionResult<parallel>(
+                    ctx, field.functions, results.front().submesh);
       if (isInvalid(oresult)) {
         return false;
       }

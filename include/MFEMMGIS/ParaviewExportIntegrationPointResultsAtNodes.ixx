@@ -14,6 +14,7 @@
 #include "mfem/mesh/submesh/psubmesh.hpp"
 #endif /* MFEM_USE_MPI */
 
+#include "MFEMMGIS/L2Projection.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 
 namespace mfem_mgis {
@@ -39,13 +40,6 @@ namespace mfem_mgis {
     }
     // if Materials exists, use it, otherwise, take all materials
     this->materials_identifiers = getMaterialsIdentifiers(throwing, p, params);
-    const auto all_mids = p.getAssignedMaterialsIdentifiers();
-    if (this->materials_identifiers.size() == all_mids.size()) {
-      this->exporter.SetMesh(p.getMesh());
-    } else {
-      this->createSubMesh(ctx, p);
-      this->exporter.SetMesh(*(this->submesh));
-    }
     //
     if (!contains(params, "Results")) {
       raise(
@@ -60,19 +54,27 @@ namespace mfem_mgis {
       this->getResultDescription(throwing, r, p);
       const auto fcts =
           this->getPartialQuadratureFunctionViews(ctx, r) | or_raise;
-      if (this->submesh.get() == nullptr) {
-        auto or2 = makeGridFunction<parallel>(ctx, fcts, p.getMesh());
-        if (isInvalid(or2)) {
-          raise(ctx.getErrorMessage());
-        }
-        r.f = std::move(or2);
-      } else {
-        auto or2 = makeGridFunction<parallel>(ctx, fcts, *(this->submesh));
-        if (isInvalid(or2)) {
-          raise(ctx.getErrorMessage());
-        }
-        r.f = std::move(or2);
+      /* the first result decides whether the fields are defined on the whole
+       * mesh or on a submesh: the same submesh is shared by all the fields,
+       * since the collection holds a unique mesh */
+      const auto is_first = this->results.empty();
+      auto oresult =
+          is_first
+              ? createL2ProjectionResult<parallel>(ctx, fcts)
+              : createL2ProjectionResult<parallel>(ctx, fcts,
+                                                   this->submesh);
+      if (isInvalid(oresult)) {
+        raise(ctx.getErrorMessage());
       }
+      if (is_first) {
+        if (oresult->submesh != nullptr) {
+          this->submesh = oresult->submesh;
+          this->exporter.SetMesh(*(this->submesh));
+        } else {
+          this->exporter.SetMesh(p.getMesh());
+        }
+      }
+      r.f = std::move(oresult->result);
       // registring
       this->exporter.RegisterField(r.name, *(r.f));
       // saving
@@ -85,6 +87,14 @@ namespace mfem_mgis {
            get<std::vector<Parameter>>(throwing, params, "Results")) {
         add_result(get<std::string>(throwing, rn));
       }
+    }
+    if (this->results.empty()) {
+      // an empty list of results is rejected: the mesh of the collection
+      // would not be defined
+      raise(
+          "ParaviewExportIntegrationPointResultsAtNodesImplementation::"
+          "ParaviewExportIntegrationPointResultsAtNodesImplementation: "
+          "no results to export declared");
     }
   }  // end of ParaviewExportIntegrationPointResultsAtNodesImplementation
 
@@ -110,50 +120,37 @@ namespace mfem_mgis {
             n, p.getFiniteElementDiscretization()),
         shallExecuteInitialPostProcessing(true) {
     this->extractMaterialIdentifiers(ds);
-    const auto all_mids = p.getAssignedMaterialsIdentifiers();
-    if (this->materials_identifiers.size() == all_mids.size()) {
-      this->exporter.SetMesh(p.getMesh());
-    } else {
-      this->createSubMesh(ctx, p);
-      this->exporter.SetMesh(*(this->submesh));
-    }
     for (const auto& d : ds) {
       auto fcts = std::make_unique<ExportedFunctions>();
       fcts->name = d.name;
       fcts->functions = std::vector<ImmutablePartialQuadratureFunctionView>(
           d.functions.begin(), d.functions.end());
-      if (this->submesh.get() == nullptr) {
-        auto ores =
-            makeGridFunction<parallel>(ctx, fcts->functions, p.getMesh());
-        if (isInvalid(ores)) {
-          raise(ctx.getErrorMessage());
-        }
-        fcts->grid_function = std::move(ores);
-      } else {
-        auto ores =
-            makeGridFunction<parallel>(ctx, fcts->functions, *(this->submesh));
-        if (isInvalid(ores)) {
-          raise(ctx.getErrorMessage());
-        }
-        fcts->grid_function = std::move(ores);
+      /* the first field decides whether the fields are defined on the whole
+       * mesh or on a submesh: the same submesh is shared by all the fields,
+       * since the collection holds a unique mesh */
+      const auto is_first = this->exported_functions.empty();
+      auto oresult =
+          is_first
+              ? createL2ProjectionResult<parallel>(ctx, fcts->functions)
+              : createL2ProjectionResult<parallel>(ctx, fcts->functions,
+                                                   this->submesh);
+      if (isInvalid(oresult)) {
+        raise(ctx.getErrorMessage());
       }
+      if (is_first) {
+        if (oresult->submesh != nullptr) {
+          this->submesh = oresult->submesh;
+          this->exporter.SetMesh(*(this->submesh));
+        } else {
+          this->exporter.SetMesh(p.getMesh());
+        }
+      }
+      fcts->grid_function = std::move(oresult->result);
       // registring
       this->exporter.RegisterField(fcts->name, *(fcts->grid_function));
       this->exported_functions.push_back(std::move(fcts));
     }
   }  // end of ParaviewExportIntegrationPointResultsAtNodesImplementation
-
-  template <bool parallel>
-  void ParaviewExportIntegrationPointResultsAtNodesImplementation<parallel>::
-      createSubMesh(Context& ctx,
-                    NonLinearEvolutionProblemImplementation<parallel>& p) {
-    auto or_raise = ctx.getThrowingFailureHandler();
-    auto fed = p.getFiniteElementDiscretization();
-    this->submesh = fed.template getMutableSubMeshPointer<parallel>(
-                        ctx, Parameter::from(this->materials_identifiers),
-                        MeshDiscretization::Location::ON_MATERIALS) |
-                    or_raise;
-  }  // end of createSubMesh
 
   template <bool parallel>
   bool ParaviewExportIntegrationPointResultsAtNodesImplementation<parallel>::
