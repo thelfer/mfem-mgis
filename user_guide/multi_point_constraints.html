@@ -727,8 +727,9 @@ row.</p></li>
 <li><p>The constrained degrees of freedom must not be handled by Dirichlet
 boundary conditions.</p></li>
 <li><p>Multi-point constraints are enforced only by the
-<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver, which is selected through
-the <code class="docutils literal notranslate"><span class="pre">NonLinearSolver</span></code> parameter of the problem. An error is reported
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver, which is used by the
+default solver (<code class="docutils literal notranslate"><span class="pre">Newton</span></code>) as soon as the problem has constraints, or
+selected explicitly by the <code class="docutils literal notranslate"><span class="pre">ConstrainedNewton</span></code> name. An error is reported
 when constraints are registered while another nonlinear solver is used.</p></li>
 <li><p>When the linear solver of the problem is iterative and at least one
 constraint is enforced by elimination, the linear solver used for the reduced

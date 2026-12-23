@@ -261,7 +261,21 @@ prediction.</p>
 </section>
 <section id="newton-algorithm">
 <h2>Newton algorithm<a class="headerlink" href="#newton-algorithm" title="Link to this heading"></a></h2>
-<p>The default nonlinear solver is the Newton’s algorithm.</p>
+<p>The default nonlinear solver is the Newton’s algorithm. It is selected
+through the <code class="docutils literal notranslate"><span class="pre">Newton</span></code> name of the nonlinear solver factory, which maps
+to the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">NewtonSolver</span></code> facade: this facade internally instantiates,
+depending on the problem, <code class="code highlight c++ docutils literal highlight-c++"><span class="n">UnconstrainedNewtonSolver</span></code>, for the
+problems without multi-point constraints, and
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code>, for the problems with multi-point
+constraints; the multi-point constraints can therefore be added after
+the solver is selected, see <a class="reference internal" href="#newton-algorithm-with-multi-point-constraints">Newton algorithm with multi-point
+constraints</a>. The inner solvers are also available directly, through
+the <code class="docutils literal notranslate"><span class="pre">UnconstrainedNewton</span></code> and <code class="docutils literal notranslate"><span class="pre">ConstrainedNewton</span></code> names. Both solvers
+inherit from <code class="code highlight c++ docutils literal highlight-c++"><span class="n">NewtonSolverBase</span></code>, which holds the Newton iteration
+loop, itself inheriting from the algorithm-neutral
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">NonLinearSolverBase</span></code>, so that the future solvers which do not
+require the jacobian of the problem, like the Broyden-type ones, inherit
+from <code class="code highlight c++ docutils literal highlight-c++"><span class="n">NonLinearSolverBase</span></code> without inheriting the Newton loop.</p>
 <p>Let <span class="math notranslate nohighlight">\(\mathbb{u}^{(n)}\)</span> be the estimate of the solution at the
 <span class="math notranslate nohighlight">\(n^{\text{th}}\)</span> iteration. The Newton’s algorithm determines a new
 estimate <span class="math notranslate nohighlight">\(\mathbb{u}^{(n+1)}\)</span> of the solution by computing a
@@ -493,7 +507,7 @@ default implementations of the methods of
 the criteria registered in the factory, so that a criterion only has to
 implement <code class="code highlight c++ docutils literal highlight-c++"><span class="n">isSatisfied</span></code>.</p>
 <p>A criterion implements <code class="code highlight c++ docutils literal highlight-c++"><span class="n">isSatisfied</span></code>, which is called at each
-iteration of the non linear solver, see <code class="code highlight c++ docutils literal highlight-c++"><span class="n">NewtonSolver</span><span class="o">::</span><span class="n">Mult</span></code>, and
+iteration of the non linear solver, see <code class="code highlight c++ docutils literal highlight-c++"><span class="n">NewtonSolverBase</span><span class="o">::</span><span class="n">Mult</span></code>, and
 may optionally override two hooks whose default implementations do
 nothing:</p>
 <ul class="simple">
@@ -572,7 +586,10 @@ are not synchronized and shall be consistent across the processes.</p>
 are added to a nonlinear evolution problem, the constraints are enforced
 by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code> nonlinear solver, the unique
 constrained solver of the library, selected through the <code class="docutils literal notranslate"><span class="pre">NonLinearSolver</span></code>
-parameter of the problem. Each constraint chooses its enforcement
+parameter of the problem or, when the <code class="docutils literal notranslate"><span class="pre">Newton</span></code> name of the nonlinear
+solver factory, or no name at all, is used, by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">NewtonSolver</span></code>
+facade dispatching to it as soon as the problem has constraints, see
+<a class="reference internal" href="#newton-algorithm">Newton algorithm</a>. Each constraint chooses its enforcement
 strategy, see <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractConstraint</span><span class="o">::</span><span class="n">getStrategy</span></code>: the constraints
 whose strategy is <code class="docutils literal notranslate"><span class="pre">Elimination</span></code> (the default) are enforced by
 elimination and the constraints whose strategy is <code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code>
@@ -601,7 +618,8 @@ constraints enforced by Lagrange multipliers, see below.</p>
 <p>This solver additionally accepts the <code class="docutils literal notranslate"><span class="pre">MaximumActiveSetIterations</span></code>
 parameter, which sets the maximum number of active-set iterations performed
 for unilateral constraints. This parameter is optional, defaults to 100 and
-must be a strictly positive integer.</p>
+must be a strictly positive integer. It is also accepted by the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">NewtonSolver</span></code> facade.</p>
 <p>The constraints whose strategy is <code class="docutils literal notranslate"><span class="pre">Elimination</span></code>, i.e. the constraints
 <span class="math notranslate nohighlight">\(\mathbb{C}\,\mathbb{u} = \mathbb{d}\)</span>, are enforced by elimination.
 The degrees of freedom are split into primary (free)

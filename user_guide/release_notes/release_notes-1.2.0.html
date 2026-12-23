@@ -162,6 +162,24 @@ surface and rigid-body motions (see Issue 524). They are handled by an
 active-set method implemented in the <code class="docutils literal notranslate"><span class="pre">ConstrainedNewtonSolver</span></code>
 nonlinear solver and the Lagrange multipliers associated with the
 active rows give the nodal contact forces.</p></li>
+<li><p>The nonlinear solver hierarchy has been restructured (see Issues 534
+and 535): <code class="docutils literal notranslate"><span class="pre">NewtonSolver</span></code> is a facade inheriting directly from
+<code class="docutils literal notranslate"><span class="pre">AbstractNonLinearSolver</span></code> which dispatches, depending on the problem,
+to <code class="docutils literal notranslate"><span class="pre">UnconstrainedNewtonSolver</span></code> (the current Newton solver) or to
+<code class="docutils literal notranslate"><span class="pre">ConstrainedNewtonSolver</span></code>; the <code class="docutils literal notranslate"><span class="pre">Newton</span></code> name of the nonlinear
+solver factory and the default solver of the problems select the
+facade, hence multi-point constraints can be added after the solver is
+selected; the inner solvers are available through the
+<code class="docutils literal notranslate"><span class="pre">UnconstrainedNewton</span></code> and <code class="docutils literal notranslate"><span class="pre">ConstrainedNewton</span></code> names; both inherit
+from the new <code class="docutils literal notranslate"><span class="pre">NewtonSolverBase</span></code>, which holds the Newton iteration
+loop, itself inheriting from the algorithm-neutral
+<code class="docutils literal notranslate"><span class="pre">NonLinearSolverBase</span></code>. <code class="docutils literal notranslate"><span class="pre">ConstrainedNewtonSolver</span></code> inherits directly
+from <code class="docutils literal notranslate"><span class="pre">NewtonSolverBase</span></code> and not from <code class="docutils literal notranslate"><span class="pre">UnconstrainedNewtonSolver</span></code>.
+Direct calls to the nonlinear solver returned by <code class="docutils literal notranslate"><span class="pre">getSolver</span></code>, e.g.
+<code class="docutils literal notranslate"><span class="pre">SetMaxIter</span></code>, modify the facade only: the parameters of the active
+inner solver are set through <code class="docutils literal notranslate"><span class="pre">setSolverParameters</span></code>. The classes which
+derived from <code class="docutils literal notranslate"><span class="pre">NewtonSolver</span></code> to override <code class="docutils literal notranslate"><span class="pre">computeNewtonCorrection</span></code> must
+now derive from <code class="docutils literal notranslate"><span class="pre">NewtonSolverBase</span></code>.</p></li>
 <li><p>The degrees of freedom involved in a multi-point constraint must not be
 handled by another multi-point constraint or by an essential boundary
 condition (see Issue 532). This is checked when a boundary condition or a
@@ -224,8 +242,9 @@ the sliding boundary conditions demonstrated by MFEM Example 28:</p>
 </pre></div>
 </div>
 <p>The constraints are enforced by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstrainedNewtonSolver</span></code>
-nonlinear solver, selected through the <code class="docutils literal notranslate"><span class="pre">NonLinearSolver</span></code> parameter of
-the problem:</p>
+nonlinear solver, which is used by the default solver as soon as the
+problem has constraints. It can also be selected explicitly through the
+<code class="docutils literal notranslate"><span class="pre">NonLinearSolver</span></code> parameter of the problem:</p>
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">auto</span><span class="w"> </span><span class="n">problem</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">construct</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">NonLinearEvolutionProblem</span><span class="o">&gt;</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span>
 <span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
