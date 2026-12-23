@@ -1456,7 +1456,11 @@ namespace mfem_mgis {
     };
     auto interleaved_row = [&](HYPRE_BigInt row) noexcept {
       const auto q = owner_of_row(row);
-      return part[q] + static_cast<HYPRE_BigInt>(local_rows[q]) +
+      // the multiplier rows of the process q follow its true degrees of
+      // freedom in the interleaved numbering
+      const auto n_q =
+          this->true_dof_offsets[q + 1] - this->true_dof_offsets[q];
+      return part[q] + n_q +
              (row - (part[q] - this->true_dof_offsets[q]));
     };
     // off-diagonal entries of the coupled system in the tie path: the local
