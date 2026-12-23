@@ -33,6 +33,21 @@ namespace mfem_mgis::python::detail {
     return p;
   }  // end of make_parameter
 
+  /*!
+   * \brief convert a python integer to a parameter
+   * \param[in] src: python integer
+   * \return the parameter, or nothing if the integer is too large, in which
+   * case the caller reports the associated key or index
+   */
+  static std::optional<Parameter> integer_from_python(
+      const pybind11::handle& src) {
+    auto caster = pybind11::detail::make_caster<size_type>{};
+    if (!caster.load(src, true)) {
+      return std::nullopt;
+    }
+    return make_parameter(pybind11::detail::cast_op<size_type>(caster));
+  }  // end of integer_from_python
+
   std::optional<Parameter> parameter_from_python(const pybind11::handle& src,
                                                  bool convert) {
     if (!src) {
@@ -43,7 +58,7 @@ namespace mfem_mgis::python::detail {
       return make_parameter(src.cast<bool>());
     }
     if (pybind11::isinstance<pybind11::int_>(src)) {
-      return make_parameter(src.cast<size_type>());
+      return integer_from_python(src);
     }
     if (pybind11::isinstance<pybind11::float_>(src)) {
       return make_parameter(src.cast<real>());
@@ -78,9 +93,17 @@ namespace mfem_mgis::python::detail {
     if (pybind11::isinstance<pybind11::array>(src)) {
       return parameter_from_python(src.attr("tolist")(), convert);
     }
-    // numpy integers and other objects implementing the index protocol
+    // numpy scalars, such as `numpy.float32` or `numpy.bool_`: `item` returns
+    // the python equivalent, or the same object if there is none
+    if (pybind11::hasattr(src, "dtype") && pybind11::hasattr(src, "item")) {
+      const pybind11::object v = src.attr("item")();
+      if (!pybind11::type::handle_of(v).is(pybind11::type::handle_of(src))) {
+        return parameter_from_python(v, convert);
+      }
+    }
+    // objects implementing the index protocol
     if (pybind11::hasattr(src, "__index__")) {
-      return make_parameter(src.attr("__index__")().cast<size_type>());
+      return integer_from_python(src.attr("__index__")());
     }
     if (pybind11::isinstance<pybind11::dict>(src)) {
       auto params = parameters_from_python(src, convert);

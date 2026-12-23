@@ -68,9 +68,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - the `MaximumActiveSetIterations` parameter of `ConstrainedNewtonSolver`,
   which sets the maximum number of active-set iterations performed for the
   unilateral constraints
+- the `BehaviourIntegratorIdentifier` class, which identifies a behaviour
+  integrator. It is accepted by the `getBehaviourIntegrator` and `getMaterial`
+  methods (see Issue 410)
+- the partial quadrature functions can hold a name, and the `exportToVTK`
+  function exports a set of named functions
+- the `Times` parameter of `DataLoadingEvolution`, which allows giving the
+  times and the values as two lists
 
 ### Changed
 
+- the `addBehaviourIntegrator` methods return a vector of
+  `BehaviourIntegratorIdentifier` instead of a map (see Issue 410)
+- a missing linear solver is reported at the beginning of the solve step, and
+  is not treated as a convergence failure
 - the hierarchy of the nonlinear solvers (see Issues 534 and 535). The
   `NewtonSolver` class, which is the default solver, is now a facade which
   uses `ConstrainedNewtonSolver` if the problem has multi-point constraints

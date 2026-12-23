@@ -165,11 +165,26 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         problem.addLoadingEvolution("pull", {
             "Data": {"Times": np.linspace(0.0, 1.0, 3),
                      "Values": np.zeros(3)}})
+        # numpy scalars
+        problem.addLoadingEvolution("scalars", {
+            "Data": {"Times": [np.float32(0), np.int64(1)],
+                     "Values": [np.float32(0), np.float64(1)]}})
+        problem.setSolverParameters(
+            RelativeTolerance=np.float32(1e-6),
+            DiscardLinearSolverFailure=np.bool_(False))
         # the times and the values shall have the same size
         with self.assertRaises(RuntimeError) as cm:
             problem.addLoadingEvolution("pull2", {
                 "Data": {"Times": [0.0, 1.0], "Values": [0.0]}})
         self.assertIn("same size", str(cm.exception))
+
+    def test_signatures(self):
+        # the signatures shown by `help` hold the python types
+        self.assertIn("PartialQuadratureFunction",
+                      mfem_mgis.computeCauchyStress.__doc__)
+        for name in ("computeCauchyStress", "getGradient", "exportToVTK"):
+            self.assertNotIn("mfem_mgis::PartialQuadratureFunction",
+                             getattr(mfem_mgis, name).__doc__)
 
     def test_parameter_conversion_error_messages(self):
         # the conversion of a parameter reports the value or the key which
@@ -186,6 +201,9 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         with self.assertRaises(TypeError) as cm:
             problem.addLoadingEvolution("ramp", {0.0: 1.0})
         self.assertIn("shall be strings", str(cm.exception))
+        with self.assertRaises(TypeError) as cm:
+            problem.setSolverParameters({"MaximumNumberOfIterations": 2**40})
+        self.assertIn("key 'MaximumNumberOfIterations'", str(cm.exception))
 
     def test_add_loading_evolution_formula(self):
         # a loading evolution of the "Formula" type can be registered: the

@@ -48,7 +48,14 @@ namespace mfem_mgis {
     validator.validate(ctx, params) | or_raise;
     // parsing the time/value pairs
     std::vector<std::pair<real, real>> data;
-    if (contains(params, "Times")) {
+    const auto has_times = contains(params, "Times");
+    if (has_times != is<std::vector<Parameter>>(may_throw, params, "Values")) {
+      raise(
+          "DataLoadingEvolution::DataLoadingEvolution: parameter 'Values' "
+          "must be a list if parameter 'Times' is given, and a dictionary "
+          "otherwise");
+    }
+    if (has_times) {
       const auto& times =
           get<std::vector<Parameter>>(may_throw, params, "Times");
       const auto& values =
@@ -89,6 +96,13 @@ namespace mfem_mgis {
       raise(
           "DataLoadingEvolution::DataLoadingEvolution: parameter 'Values' "
           "must not be empty");
+    }
+    for (const auto& [t, v] : data) {
+      if ((!std::isfinite(t)) || (!std::isfinite(v))) {
+        raise(
+            "DataLoadingEvolution::DataLoadingEvolution: the times and the "
+            "values must be finite");
+      }
     }
     std::sort(data.begin(), data.end());
     for (std::size_t i = 1u; i != data.size(); ++i) {

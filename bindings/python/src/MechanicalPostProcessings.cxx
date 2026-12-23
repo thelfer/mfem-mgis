@@ -37,27 +37,24 @@ namespace py = pybind11;
 
 namespace mfem_mgis::python {
 
-  namespace {
-    // wrapper adapting the python-side arguments of exportToVTK: the
-    // functions are move-only: they are borrowed by reference, never
-    // copied. The names of the exported fields are held by the functions
-    // and the name of the output file is given by the FileName parameter.
-    bool exportToVTK_wrapper(
-        mgis::Context& ctx,
-        const std::vector<PartialQuadratureFunction*>& fcts,
-        const Parameters& params) {
-      auto views = std::vector<ImmutablePartialQuadratureFunctionView>{};
-      views.reserve(fcts.size());
-      for (const auto* const f : fcts) {
-        if (f == nullptr) {
-          return ctx.registerErrorMessage(
-              "exportToVTK: invalid function (None)");
-        }
-        views.push_back(*f);
+  // wrapper adapting the python-side arguments of exportToVTK: the
+  // functions are move-only: they are borrowed by reference, never
+  // copied. The names of the exported fields are held by the functions
+  // and the name of the output file is given by the FileName parameter.
+  static bool exportToVTK_wrapper(
+      mgis::Context& ctx,
+      const std::vector<PartialQuadratureFunction*>& fcts,
+      const Parameters& params) {
+    auto views = std::vector<ImmutablePartialQuadratureFunctionView>{};
+    views.reserve(fcts.size());
+    for (const auto* const f : fcts) {
+      if (f == nullptr) {
+        return ctx.registerErrorMessage("exportToVTK: invalid function (None)");
       }
-      return mfem_mgis::exportToVTK(ctx, views, params);
+      views.push_back(*f);
     }
-  }  // namespace
+    return mfem_mgis::exportToVTK(ctx, views, params);
+  }  // end of exportToVTK_wrapper
 
   /*!
    * \brief bind a function returning a partial quadrature function

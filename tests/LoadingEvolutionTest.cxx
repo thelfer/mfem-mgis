@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <stdexcept>
@@ -231,6 +232,26 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
                        Parameters{{"Times", std::vector<Parameter>{0.0}},
                                   {"Values", std::vector<Parameter>{"a"}}},
                        "index 0");
+    // the times and the values shall be finite
+    for (const auto v : {std::numeric_limits<double>::infinity(),
+                         std::numeric_limits<double>::quiet_NaN()}) {
+      this->checkInvalid("Data",
+                         Parameters{{"Times", std::vector<Parameter>{0.0, v}},
+                                    {"Values", std::vector<Parameter>{0., 1.}}},
+                         "must be finite");
+      this->checkInvalid("Data",
+                         Parameters{{"Times", std::vector<Parameter>{0., 1.}},
+                                    {"Values", std::vector<Parameter>{0.0, v}}},
+                         "must be finite");
+    }
+    // a list of values requires the times, which exclude a dictionary
+    this->checkInvalid("Data",
+                       Parameters{{"Values", std::vector<Parameter>{0.0}}},
+                       "must be a list if parameter 'Times' is given");
+    this->checkInvalid("Data",
+                       Parameters{{"Times", std::vector<Parameter>{0.0}},
+                                  {"Values", Parameters{{"0.0", 0.0}}}},
+                       "must be a list if parameter 'Times' is given");
     // the 'Values' parameter is still required when 'Times' is set
     this->checkInvalid(
         "Data", Parameters{{"Times", std::vector<Parameter>{0.0}}}, "Values");

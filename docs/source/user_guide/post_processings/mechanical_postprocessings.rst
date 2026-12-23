@@ -29,6 +29,12 @@ The functions returning a partial quadrature function set its name after
 the computed quantity and consider the end of the time step by default:
 see :ref:`Names <mfem_mgis_pqf_names>` for details.
 
+The returned function holds its own values: they are not updated if the state
+of the material changes afterwards. On the contrary, the functions returned by
+:cxx:`getGradient`, :cxx:`getThermodynamicForce` and
+:cxx:`getInternalStateVariable` refer to the values stored in the state of the
+material: they always give the current values.
+
 Taking a behaviour integrator
 =============================
 
