@@ -1162,6 +1162,29 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST GlobalRowsTestP PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # ConstraintLocalityTest executable: checks the guard ensuring that the rows
+  # of the constraints enforced by Lagrange multipliers are processor-local in
+  # parallel computations, see issue #572. The guard reports the offending
+  # constraint, row and column. The guard fires in parallel computations only,
+  # hence the negative cases run under mpirun -n 2.
+  add_test_executable(ConstraintLocalityTest)
+  set(ConstraintLocalityTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/uniform2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  if(MFEM_USE_MPI)
+    add_test(NAME ConstraintLocalityTestP
+             COMMAND mpirun -n 2 ./ConstraintLocalityTest
+                     ${ConstraintLocalityTestParameters} "--parallel" "1"
+                     "--linearsolver" "3" "--nonlinear-solver"
+                     "ConstrainedNewton")
+    set_property(TEST ConstraintLocalityTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
   # UniformNormalDisplacement3DTest executable: three dimensional check of
   # the uniform normal displacement constraint. In parallel computations, the
   # per-node comparison is skipped, as for UniformNormalDisplacementTest.
