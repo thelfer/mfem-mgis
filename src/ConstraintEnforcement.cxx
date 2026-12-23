@@ -24,18 +24,6 @@
 
 namespace mfem_mgis {
 
-  namespace {
-
-    /*!
-     * \brief Lagrange multipliers sorted by constraint and by the degrees of
-     * freedom on which their rows act. This description remains valid when the
-     * active sets change
-     */
-    using MultiplierMap =
-        std::map<std::pair<const AbstractConstraint*, std::vector<int>>, real>;
-
-  }  // end of anonymous namespace
-
   /*!
    * \brief select the slaved degrees of freedom of a block of constraints
    *
@@ -62,7 +50,7 @@ namespace mfem_mgis {
     B.GetSubMatrix(rows, columns, A);
     const auto get_largest_entry = [&A, m](const int r) {
       int c = 0;
-      for (int j = 1; j != m; ++j) {
+      for (int j = 1; j < m; ++j) {
         if (std::abs(A(r, j)) > std::abs(A(r, c))) {
           c = j;
         }
@@ -121,27 +109,10 @@ namespace mfem_mgis {
     this->N = fed.getFiniteElementSpace<false>().GetTrueVSize();
 #endif /* MFEM_USE_MPI */
     //
-    // capturing the current Lagrange multipliers, sorted by constraint and by
-    // the degrees of freedom on which their rows act: this description remains
-    // valid when the active sets change or when a constraint is added or
-    // removed, so that the multipliers of the rows which are still active are
-    // preserved and the other ones are set to zero
-    auto saved_multipliers = MultiplierMap{};
-    if (this->built && (this->multiplier_matrix.Height() != 0)) {
-      for (const auto& record : this->multiplier_records) {
-        for (int r = 0; r != record.number_of_rows; ++r) {
-          const auto row = record.row_offset + r;
-          const auto* const columns =
-              this->multiplier_matrix.GetRowColumns(row);
-          saved_multipliers.emplace(
-              std::pair{
-                  record.constraint,
-                  std::vector<int>(
-                      columns, columns + this->multiplier_matrix.RowSize(row))},
-              this->multipliers[row]);
-        }
-      }
-    }
+    // the multipliers of the rows which are still active are preserved, even if
+    // the active sets change or if a constraint is added or removed
+    auto values =
+        this->built ? this->getMultipliersOfRows() : this->saved_multipliers;
     //
     // resetting the data built by a previous call, so that this method can be
     // called again when the active set of a unilateral constraint changed
@@ -159,6 +130,8 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
     this->primary_dofs.DeleteAll();
     this->multiplier_matrix = mfem::SparseMatrix{0, 0};
+    this->multiplier_records.clear();
+    this->multiplier_row_stiffnesses.SetSize(0);
     this->lifted_multiplier_matrix.reset();
     this->constraints_order.clear();
     for (const auto& c : constraints) {
@@ -167,6 +140,8 @@ namespace mfem_mgis {
     //
     // checking the constraint matrices and right-hand sides and counting the
     // multiplier rows
+    const std::set<size_type> essential_set{essential_dofs.begin(),
+                                            essential_dofs.end()};
     auto multiplier_rows = 0;
     for (const auto& c : constraints) {
       const auto& B = c->getConstraintMatrix();
@@ -200,8 +175,7 @@ namespace mfem_mgis {
           auto has_nonzero = false;
           for (int j = 0; j != B.RowSize(r); ++j) {
             const auto col = B.GetRowColumns(r)[j];
-            if (std::find(essential_dofs.begin(), essential_dofs.end(), col) !=
-                essential_dofs.end()) {
+            if (essential_set.find(col) != essential_set.end()) {
               return error(
                   "ConstraintEnforcement::build: constrained degrees of "
                   "freedom cannot be handled by Dirichlet boundary "
@@ -228,7 +202,6 @@ namespace mfem_mgis {
     //
     // assembling the rows of the constraints enforced by Lagrange multipliers
     this->multiplier_matrix = mfem::SparseMatrix{multiplier_rows, this->N};
-    this->multiplier_records.clear();
     {
       auto row = 0;
       for (const auto& c : constraints) {
@@ -268,21 +241,7 @@ namespace mfem_mgis {
     // the reference norm when the active sets change; the other ones are set
     // to zero
     this->multipliers.SetSize(multiplier_rows);
-    this->multipliers = 0.0;
-    for (const auto& record : this->multiplier_records) {
-      for (int r = 0; r != record.number_of_rows; ++r) {
-        const auto row = record.row_offset + r;
-        const auto* const columns = this->multiplier_matrix.GetRowColumns(row);
-        const auto p = saved_multipliers.find(std::pair{
-            record.constraint,
-            std::vector<int>(columns,
-                             columns + this->multiplier_matrix.RowSize(row))});
-        if (p != saved_multipliers.end()) {
-          this->multipliers[row] = p->second;
-          saved_multipliers.erase(p);
-        }
-      }
-    }
+    this->setMultipliersOfRows(std::move(values));
     this->work_rows.SetSize(multiplier_rows);
     this->work_vector.SetSize(this->N);
     //
@@ -291,8 +250,6 @@ namespace mfem_mgis {
     // the constraints enforced by elimination build blocks which slave
     // degrees of freedom; the constraints enforced by Lagrange multipliers do
     // not take part in this count
-    const std::set<size_type> essential_set{essential_dofs.begin(),
-                                            essential_dofs.end()};
     std::map<size_type, size_type> number_of_blocks;
     for (const auto& c : constraints) {
       if (c->getStrategy() == Strategy::LagrangeMultipliers) {
@@ -496,6 +453,68 @@ namespace mfem_mgis {
     this->built = true;
     return true;
   }  // end of build
+
+  ConstraintEnforcement::MultiplierMap
+  ConstraintEnforcement::getMultipliersOfRows() const {
+    const auto& M = this->multiplier_matrix;
+    auto values = MultiplierMap{};
+    for (const auto& record : this->multiplier_records) {
+      for (int r = 0; r != record.number_of_rows; ++r) {
+        const auto row = record.row_offset + r;
+        const auto* const columns = M.GetRowColumns(row);
+        values.emplace(
+            std::pair{record.constraint,
+                      std::vector<int>(columns, columns + M.RowSize(row))},
+            this->multipliers[row]);
+      }
+    }
+    return values;
+  }  // end of getMultipliersOfRows
+
+  void ConstraintEnforcement::setMultipliersOfRows(MultiplierMap values) {
+    const auto& M = this->multiplier_matrix;
+    this->multipliers = 0.0;
+    for (const auto& record : this->multiplier_records) {
+      for (int r = 0; r != record.number_of_rows; ++r) {
+        const auto row = record.row_offset + r;
+        const auto* const columns = M.GetRowColumns(row);
+        const auto key =
+            std::pair{record.constraint,
+                      std::vector<int>(columns, columns + M.RowSize(row))};
+        // the rows which act on the same degrees of freedom are stored in the
+        // order of their insertion
+        const auto p = values.lower_bound(key);
+        if ((p == values.end()) || (p->first != key)) {
+          continue;
+        }
+        this->multipliers[row] = p->second;
+        values.erase(p);
+      }
+    }
+  }  // end of setMultipliersOfRows
+
+  void ConstraintEnforcement::saveMultipliers() {
+    this->saved_multipliers = this->getMultipliersOfRows();
+  }  // end of saveMultipliers
+
+  void ConstraintEnforcement::restoreMultipliers() {
+    if (this->built) {
+      this->setMultipliersOfRows(this->saved_multipliers);
+    }
+  }  // end of restoreMultipliers
+
+  void ConstraintEnforcement::computeMultiplierRowStiffnesses(
+      const mfem::Vector& diagonal) const noexcept {
+    const auto& M = this->multiplier_matrix;
+    this->multiplier_row_stiffnesses.SetSize(M.Height());
+    for (int row = 0; row != M.Height(); ++row) {
+      auto k = real{};
+      for (int j = 0; j != M.RowSize(row); ++j) {
+        k = std::max(k, std::abs(diagonal[M.GetRowColumns(row)[j]]));
+      }
+      this->multiplier_row_stiffnesses[row] = k > 0 ? k : real{1};
+    }
+  }  // end of computeMultiplierRowStiffnesses
 
   void ConstraintEnforcement::particularSolution(
       const std::vector<const mfem::Vector*>& rhs,
@@ -781,8 +800,7 @@ namespace mfem_mgis {
       const mfem::Vector& r_p,
       const mfem::Vector& u,
       mfem::SparseMatrix& A,
-      mfem::Vector& b,
-      const bool weight) const noexcept {
+      mfem::Vector& b) const noexcept {
     const auto R = this->multiplier_matrix.Height();
     const auto Np = r_p.Size();
     A = mfem::SparseMatrix{Np + R, Np + R};
@@ -792,13 +810,12 @@ namespace mfem_mgis {
         A.Add(i, reduced.GetRowColumns(i)[j], reduced.GetRowEntries(i)[j]);
       }
     }
-    // (1, 1) block: += B^T B, or B^T W B when `weight` is set, (1, 2) block:
-    // B^T and (2, 1) block: B. When `weight` is set, the multiplier rows are
-    // scaled by `getMultiplierRowScale`, so that the system is well conditioned
-    // for the iterative linear solvers whatever the units
+    // (1, 1) block: += B^T W B, (1, 2) block: B^T S and (2, 1) block: S B. The
+    // multiplier rows are scaled, so that the system is well conditioned for
+    // the iterative linear solvers whatever the units
     for (int row = 0; row != R; ++row) {
-      const auto w = weight ? this->getMultiplierRowWeight(row) : real{1};
-      const auto s = weight ? this->getMultiplierRowScale(row) : real{1};
+      const auto w = this->getMultiplierRowWeight(row);
+      const auto s = this->getMultiplierRowScale(row);
       const auto row_size = this->lifted_multiplier_matrix->RowSize(row);
       for (int j = 0; j != row_size; ++j) {
         const auto col = this->lifted_multiplier_matrix->GetRowColumns(row)[j];
@@ -812,8 +829,7 @@ namespace mfem_mgis {
       }
     }
     A.Finalize();
-    // right-hand side [-r_p; d~ - B u_p], the multiplier rows being scaled
-    // likewise
+    // right-hand side [-r_p; S (d~ - B u_p)]
     b.SetSize(Np + R);
     for (int i = 0; i != Np; ++i) {
       b[i] = -r_p[i];
@@ -824,7 +840,7 @@ namespace mfem_mgis {
     }
     this->lifted_multiplier_matrix->Mult(u_p, this->work_rows);
     for (int row = 0; row != R; ++row) {
-      b[Np + row] = (weight ? this->getMultiplierRowScale(row) : real{1}) *
+      b[Np + row] = this->getMultiplierRowScale(row) *
                     (this->lifted_multiplier_rhs[row] - this->work_rows[row]);
     }
   }  // end of assembleCoupledSystem
