@@ -50,6 +50,7 @@ list(APPEND MFEMMGIS_SOURCES
   AbstractNonLinearEvolutionProblemPostProcessing.cxx
   NonLinearEvolutionProblemPostProcessingBase.cxx
   PostProcessingFactory.cxx
+  ParaviewCollection.cxx
   ParaviewExportIntegrationPointResultsAtNodes.cxx
   ComputeResultantForceOnBoundary.cxx
   AbstractNonLinearEvolutionProblem.cxx

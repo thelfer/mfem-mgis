@@ -22,9 +22,9 @@
 namespace mfem_mgis {
 
   ParaviewExportIntegrationPointResultsAtNodesBase::
-      ParaviewExportIntegrationPointResultsAtNodesBase(const std::string& d)
-      : exporter(d), cycle(0) {
-    this->exporter.SetDataFormat(mfem::VTKFormat::BINARY);
+      ParaviewExportIntegrationPointResultsAtNodesBase(const std::string& d,
+                                                       const MeshDiscretization& fed)
+      : exporter(d, fed), cycle(0) {
   }
 
   void

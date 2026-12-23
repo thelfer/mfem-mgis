@@ -17,6 +17,7 @@
 #include <string_view>
 #include "mfem/fem/datacollection.hpp"
 #include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/ParaviewCollection.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/PostProcessing/NonLinearEvolutionProblemPostProcessingBase.hxx"
 #include "MFEMMGIS/PartialQuadratureFunction.hxx"
@@ -50,8 +51,12 @@ namespace mfem_mgis {
     /*!
      * \brief constructor
      * \param[in] d: output directory name
+     * \param[in] fed: finite element discretization used to check the success
+     * of the write operations on all the processes
      */
-    ParaviewExportIntegrationPointResultsAtNodesBase(const std::string &d);
+    ParaviewExportIntegrationPointResultsAtNodesBase(const std::string &d,
+                                                     const MeshDiscretization
+                                                         &fed);
     //! \brief move constructor
     ParaviewExportIntegrationPointResultsAtNodesBase(
         ParaviewExportIntegrationPointResultsAtNodesBase &&) noexcept = default;
@@ -117,7 +122,7 @@ namespace mfem_mgis {
         const MaterialIntegrationPointResultBase &r,
         const TimeStepStage s = ets) noexcept;
     //! \brief paraview exporter
-    mfem::ParaViewDataCollection exporter;
+    ParaviewCollection exporter;
     //! \brief list of material identifiers
     std::vector<size_type> materials_identifiers;
     //! \brief number of records

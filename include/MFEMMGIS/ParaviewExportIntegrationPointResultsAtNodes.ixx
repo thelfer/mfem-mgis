@@ -25,7 +25,8 @@ namespace mfem_mgis {
           NonLinearEvolutionProblemImplementation<parallel>& p,
           const Parameters& params)
       : ParaviewExportIntegrationPointResultsAtNodesBase(
-            get<std::string>(throwing, params, "OutputFileName")),
+            get<std::string>(throwing, params, "OutputFileName"),
+            p.getFiniteElementDiscretization()),
         shallExecuteInitialPostProcessing(get_if<bool>(
             throwing, params, "ExecuteInitialPostProcessing", true)) {
     auto or_raise = ctx.getThrowingFailureHandler();
@@ -40,10 +41,10 @@ namespace mfem_mgis {
     this->materials_identifiers = getMaterialsIdentifiers(throwing, p, params);
     const auto all_mids = p.getAssignedMaterialsIdentifiers();
     if (this->materials_identifiers.size() == all_mids.size()) {
-      this->exporter.SetMesh(&(p.getMesh()));
+      this->exporter.SetMesh(p.getMesh());
     } else {
       this->createSubMesh(ctx, p);
-      this->exporter.SetMesh(this->submesh.get());
+      this->exporter.SetMesh(*(this->submesh));
     }
     //
     if (!contains(params, "Results")) {
@@ -73,7 +74,7 @@ namespace mfem_mgis {
         r.f = std::move(or2);
       }
       // registring
-      this->exporter.RegisterField(r.name, r.f.get());
+      this->exporter.RegisterField(r.name, *(r.f));
       // saving
       this->results.push_back(std::move(r));
     };
@@ -105,15 +106,16 @@ namespace mfem_mgis {
           NonLinearEvolutionProblemImplementation<parallel>& p,
           const std::vector<ExportedFunctionsDescription>& ds,
           const std::string& n)
-      : ParaviewExportIntegrationPointResultsAtNodesBase(n),
+      : ParaviewExportIntegrationPointResultsAtNodesBase(
+            n, p.getFiniteElementDiscretization()),
         shallExecuteInitialPostProcessing(true) {
     this->extractMaterialIdentifiers(ds);
     const auto all_mids = p.getAssignedMaterialsIdentifiers();
     if (this->materials_identifiers.size() == all_mids.size()) {
-      this->exporter.SetMesh(&(p.getMesh()));
+      this->exporter.SetMesh(p.getMesh());
     } else {
       this->createSubMesh(ctx, p);
-      this->exporter.SetMesh(this->submesh.get());
+      this->exporter.SetMesh(*(this->submesh));
     }
     for (const auto& d : ds) {
       auto fcts = std::make_unique<ExportedFunctions>();
@@ -136,7 +138,7 @@ namespace mfem_mgis {
         fcts->grid_function = std::move(ores);
       }
       // registring
-      this->exporter.RegisterField(fcts->name, fcts->grid_function.get());
+      this->exporter.RegisterField(fcts->name, *(fcts->grid_function));
       this->exported_functions.push_back(std::move(fcts));
     }
   }  // end of ParaviewExportIntegrationPointResultsAtNodesImplementation
@@ -186,9 +188,6 @@ namespace mfem_mgis {
       parallel>::exportResults(Context& ctx,
                                const real t,
                                const TimeStepStage s) noexcept {
-    this->exporter.SetCycle(this->cycle);
-    this->exporter.SetTime(t);
-
     // updating grid functions
     if (!this->results.empty()) {
       for (const auto& r : this->results) {
@@ -208,7 +207,9 @@ namespace mfem_mgis {
         }
       }
     }
-    this->exporter.Save();
+    if (!this->exporter.Save(ctx, t, this->cycle)) {
+      return false;
+    }
     ++(this->cycle);
     return true;
   }  // end of exportResults

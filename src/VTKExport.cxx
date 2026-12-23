@@ -16,7 +16,6 @@
 #include <tuple>
 #include <utility>
 #include <vector>
-#include "mfem/fem/datacollection.hpp"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/GridFunctionUtilities.hxx"
 #include "MFEMMGIS/L2Projection.hxx"
@@ -25,6 +24,7 @@
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/PartialQuadratureFunction.hxx"
+#include "MFEMMGIS/ParaviewCollection.hxx"
 #include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 #include "MFEMMGIS/VTKExport.hxx"
 
@@ -183,8 +183,7 @@ namespace mfem_mgis {
                        : false;
       }
     }
-    mfem::ParaViewDataCollection exporter{filename};
-    exporter.SetDataFormat(mfem::VTKFormat::BINARY);
+    ParaviewCollection exporter{filename, fed};
     /* the fields are registered by pointer in the data collection: they are
      * kept alive until the end of the function */
     auto results = std::vector<L2ProjectionResult<parallel>>{};
@@ -212,20 +211,14 @@ namespace mfem_mgis {
         return false;
       }
       if (results.size() == 1u) {
-        exporter.SetMesh(r.submesh ? r.submesh.get()
-                                   : &fed.template getMesh<parallel>());
+        exporter.SetMesh(r.submesh ? static_cast<mfem::Mesh&>(*r.submesh)
+                                   : fed.template getMesh<parallel>());
       }
-      exporter.RegisterField(field.name, r.result.get());
+      exporter.RegisterField(field.name, *(r.result));
     }
-    exporter.SetCycle(cycle);
-    exporter.SetTime(t);
     exporter.UseRestartMode(append);
-    exporter.Save();
-    if (!isTrueOnAllProcesses(
-            fed, exporter.Error() == mfem::DataCollection::No_Error)) {
-      return ctx.registerErrorMessage(
-          "exportToVTK: unable to write the output directory '" + filename +
-          "'");
+    if (!exporter.Save(ctx, t, cycle)) {
+      return false;
     }
     return true;
   }  // end of exportToVTK_impl
