@@ -159,7 +159,6 @@ int main(int argc, char** argv) {
           mfem_mgis::dict{
               {"Elimination", mfem_mgis::dict{{"Method", "LiftingMap"},
                                               {"Tolerance", 1e-10},
-                                              {"CoarseCoupling", false},
                                               {"MaximumActiveSetIterations", 5},
                                               {"LinearSolver", "CGSolver"}}}}}},
         true, mfem_mgis::Strategy::Elimination,
@@ -211,10 +210,6 @@ int main(int argc, char** argv) {
   check({{"Strategy", mfem_mgis::dict{{"Elimination",
                                        mfem_mgis::dict{{"Tolerance", 0.0}}}}}},
         false, mfem_mgis::Strategy::Elimination, std::string{});
-  check(
-      {{"Strategy", mfem_mgis::dict{{"Elimination",
-                                     mfem_mgis::dict{{"CoarseCoupling", 1}}}}}},
-      false, mfem_mgis::Strategy::Elimination, std::string{});
   check(
       {{"Strategy",
         mfem_mgis::dict{{"Elimination",
@@ -296,6 +291,55 @@ int main(int argc, char** argv) {
       success = false;
     }
   }
+  // the Tolerance method parameter of the Elimination strategy is the
+  // relative threshold of the pivots of the selection of the slaved degrees
+  // of freedom: a tolerance greater than one rejects every pivot
+  {
+    auto constrained_problem =
+        mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+            ctx,
+            mfem_mgis::Parameters{
+                {"MeshFileName", parameters.mesh_file},
+                {"FiniteElementFamily", "H1"},
+                {"FiniteElementOrder", parameters.order},
+                {"UnknownsSize", dim},
+                {"NumberOfUniformRefinements", 0},  // faster for testing
+                {"Hypothesis", "PlaneStrain"},
+                {"NonLinearSolver",
+                 mfem_mgis::Parameters{
+                     {parameters.nonlinear_solver, mfem_mgis::Parameters{}}}},
+                {"Parallel", bool(parameters.parallel)}}) |
+        or_die;
+    addMaterial(ctx, constrained_problem, parameters) | or_die;
+    constrained_problem.addBoundaryCondition(
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{
+            {"Boundaries", mfem_mgis::list{1, 2}},
+            {"Strategy",
+             mfem_mgis::dict{
+                 {"Elimination", mfem_mgis::dict{{"Tolerance", 2.0}}}}}}) |
+        or_die;
+    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx,
+                                           constrained_problem, parameters);
+    constrained_problem.setSolverParameters(
+        ctx, {{"VerbosityLevel", 0},
+              {"RelativeTolerance", 1e-10},
+              {"AbsoluteTolerance", 1e-14},
+              {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+    auto r = constrained_problem.solve(ctx, 0.0, 0.1);
+    if (r) {
+      mfem_mgis::getErrorStream()
+          << "the resolution should fail: the Tolerance parameter rejects "
+             "every pivot\n";
+      success = false;
+    } else if (ctx.getErrorMessage().find("not independent") ==
+               std::string::npos) {
+      mfem_mgis::getErrorStream()
+          << "invalid error message: " << ctx.getErrorMessage() << "\n";
+      success = false;
+    }
+  }
   // the linear solver given by the first constraint is used for the
   // resolution and the prediction, its convergence is checked and its options
   // are taken into account
@@ -366,6 +410,29 @@ int main(int argc, char** argv) {
       }
       std::ignore = ctx.getErrorMessage();
     }
+    // the MultiplierResidualTolerance parameter is given by the first
+    // constraint enforced by Lagrange multipliers, which may follow a
+    // constraint enforced by elimination
+    const auto multiplier_tolerance = mfem_mgis::dict{
+        {"LagrangeMultipliers",
+         mfem_mgis::dict{{"MultiplierResidualTolerance", 1e-8}}}};
+    if (!solve("UMFPackSolver", {}, "Elimination", multiplier_tolerance,
+               false)) {
+      mfem_mgis::getErrorStream()
+          << "the MultiplierResidualTolerance parameter of the first "
+             "constraint enforced by Lagrange multipliers should be accepted\n"
+          << ctx.getErrorMessage() << "\n";
+      success = false;
+    }
+    if (solve("UMFPackSolver", {}, "LagrangeMultipliers", multiplier_tolerance,
+              false)) {
+      mfem_mgis::getErrorStream()
+          << "the MultiplierResidualTolerance parameter of the second "
+             "constraint enforced by Lagrange multipliers should be "
+             "rejected\n";
+      success = false;
+    }
+    std::ignore = ctx.getErrorMessage();
     const auto iterative = mfem_mgis::dict{
         {"Elimination",
          mfem_mgis::dict{

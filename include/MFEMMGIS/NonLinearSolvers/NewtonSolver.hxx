@@ -75,10 +75,22 @@ namespace mfem_mgis {
      * constraint
      */
     [[nodiscard]] bool getLagrangeMultipliers(
-        Context& ctx, mfem::Vector& lambda) const noexcept;
+        Context& ctx, mfem::Vector& lambda) const noexcept override;
+    //! \return true as the multi-point constraints are enforced by the inner
+    //! constrained solver
+    [[nodiscard]] bool areMultiPointConstraintsEnforced()
+        const noexcept override;
     //! \brief destructor
     ~NewtonSolver() override;
 
+    /*!
+     * \brief set the parameters of both inner solvers
+     * \param[in, out] ctx: execution context
+     * \param[in] params: parameters
+     * \return true on success
+     * \note the parameters which are specific to `ConstrainedNewtonSolver` are
+     * supported, even if the problem has no multi-point constraint yet
+     */
     [[nodiscard]] bool setSolverParameters(
         Context& ctx, const Parameters& params) noexcept override;
     [[nodiscard]] bool isLinearSolverFailureDiscarded()

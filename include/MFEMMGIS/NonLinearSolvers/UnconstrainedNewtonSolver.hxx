@@ -26,11 +26,10 @@ namespace mfem_mgis {
    *
    * The Newton iteration loop and the default correction implementation
    * live in `NewtonSolverBase`; this class is the concrete solver selected
-   * by the `Newton` name of the nonlinear solver factory for the problems
-   * without multi-point constraints. The problems with multi-point
-   * constraints are solved by `ConstrainedNewtonSolver`, and the `Newton`
-   * name of the nonlinear solver factory selects a facade dispatching to
-   * one or the other, see issue #534.
+   * by the `UnconstrainedNewton` name of the nonlinear solver factory. The
+   * problems with multi-point constraints are solved by
+   * `ConstrainedNewtonSolver`, and the `Newton` name of the nonlinear solver
+   * factory selects a facade dispatching to one or the other, see issue #534.
    *
    * \see NewtonSolverBase, ConstrainedNewtonSolver
    */

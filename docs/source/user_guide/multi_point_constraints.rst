@@ -66,8 +66,8 @@ taking the name of the constraint and its parameters:
 
 The ``Strategy`` parameter also accepts a dictionary whose single key is
 the name of the strategy and whose value is a dictionary of the method
-parameters of the strategy, for instance to select the Schur complement
-method of the elimination strategy:
+parameters of the strategy, for instance to select the linear solver used
+for the constrained resolution:
 
 .. code-block:: c++
 
@@ -78,7 +78,7 @@ method of the elimination strategy:
            {"Strategy", mfem_mgis::Parameters{
                             {"Elimination",
                              mfem_mgis::Parameters{
-                                 {"Method", "SchurComplement"}}}}}) |
+                                 {"LinearSolver", "UMFPackSolver"}}}}}) |
        or_die;
 
 The method of the elimination strategy is selected by the ``Method``
@@ -92,11 +92,10 @@ meaningful error message, see issue #543.
 Each method exposes the parameters which parametrize its resolution:
 
 - ``Elimination`` with ``LiftingMap`` or ``SchurComplement``: ``Method``,
-  ``Tolerance`` (real greater than zero, 1e-12 by default, the threshold
-  below which a component of the constraint matrix is considered to be
-  zero when the slaved degrees of freedom are selected), ``CoarseCoupling``
-  (boolean, true by default, enforcement of the coarse couplings in
-  parallel computations) and the common parameters;
+  ``Tolerance`` (real greater than zero, 1e-10 by default, the relative
+  threshold below which a pivot is considered to vanish when the slaved
+  degrees of freedom are selected, the rows of a block being then
+  dependent) and the common parameters;
 - ``LagrangeMultipliers`` with ``KarushKuhnTucker`` (the single method of
   this strategy, which has no ``Method`` parameter):
   ``MultiplierResidualTolerance`` (real greater than or equal to zero,
@@ -112,11 +111,12 @@ Each method exposes the parameters which parametrize its resolution:
   the linear solver of the problem for the constrained resolution and for
   the prediction).
 
-The common parameters and ``MultiplierResidualTolerance`` apply to the
-whole resolution: they must be given by the first constraint of the
-problem, an error is reported otherwise. The options of an iterative
-linear solver (tolerance, maximum number of iterations) should always be
-given.
+The common parameters apply to the whole resolution: they must be given
+by the first constraint of the problem, an error is reported otherwise.
+``MultiplierResidualTolerance`` applies to all the constraints enforced by
+Lagrange multipliers: it must be given by the first of them. The options
+of an iterative linear solver (tolerance, maximum number of iterations)
+should always be given.
 Unknown strategy names, unknown methods and unknown method parameters are
 rejected. The strategies and the methods are described in the theory
 manual, see :ref:`mfem_mgis_theory_constraint_enforcement`.
@@ -137,9 +137,13 @@ theory manual, see :ref:`mfem_mgis_theory_constraint_enforcement`.
 .. warning::
 
    The value of a constraint may depend on the time, but not on
-   the solution. The degrees of freedom involved in a constraint must not
-   be handled by Dirichlet boundary conditions or by another multi-point
-   constraint. An error is reported when this is not the case.
+   the solution, except for the gap of the rigid body unilateral contact,
+   which is measured at the deformed position of the nodes, see
+   `Rigid body unilateral contact`. The degrees of freedom involved in a
+   constraint must not be handled by Dirichlet boundary conditions or by
+   another multi-point constraint. An error is reported when this is not
+   the case. A unilateral constraint may however share nodes with a Dirichlet
+   boundary condition, as long as these nodes do not come into contact.
 
 The :cxx:`ImposedNormalDisplacementConstraint` class
 ----------------------------------------------------
@@ -375,8 +379,15 @@ estimate, until it stabilises:
   released. Traction forces smaller than the tolerances on the residual are
   ignored.
 
+The maximum number of active-set iterations is set with the
+``MaximumActiveSetIterations`` parameter of :cxx:`ConstrainedNewtonSolver`.
+This parameter is optional, defaults to 100 and must be a strictly positive
+integer, see :ref:`mfem_mgis_nonlinear_algorithms`.
+
 The Lagrange multipliers associated with the active rows, recovered with the
-:cxx:`getConstraintMultipliers` method, are the contact pressures.
+:cxx:`getConstraintMultipliers` method, are the nodal contact forces divided
+by the scale factors: if :math:`\lambda_i` is the multiplier of the row of the
+node :math:`i`, the contact force on this node is :math:`h_i\,\lambda_i`.
 
 .. warning::
 
@@ -393,9 +404,9 @@ The Lagrange multipliers associated with the active rows, recovered with the
    fracture surface can be released: the other boundary conditions must be
    sufficient to do so.
 
-In parallel computations, the candidate rows are node-local, hence they
-do not tie the processes together and the stability of the active-set
-iteration is synchronized across the processes of the communicator.
+In parallel computations, the candidate rows are node-local, hence no
+coarse stage is required and the stability of the active-set iteration
+is synchronized across the processes of the communicator.
 
 The constraint can be created from parameters, like the other normal
 displacement constraints, in which case the admissible maximal normal
@@ -423,10 +434,11 @@ following snippet:
            std::vector<mfem_mgis::size_type>{4}) |
        or_die;
    fracture_surface->addGap(
-       [](const mfem_mgis::real x, const mfem_mgis::real y,
-          const mfem_mgis::real t) noexcept {
+       ctx, [](const mfem_mgis::real x, const mfem_mgis::real y,
+               const mfem_mgis::real t) noexcept {
          return 1e-2 - 1e-3 * t;
-       });
+       }) |
+       or_die;
    problem.addBoundaryCondition(ctx, std::move(fracture_surface)) | or_die;
 
 The right-hand side of the active rows is refreshed at the beginning of
@@ -437,57 +449,136 @@ Rigid body unilateral contact
 -----------------------------
 
 The :cxx:`RigidBodyUnilateralContact` class describes the unilateral
-contact of a boundary on a rigid body whose outer surface is defined by
-the implicit surface
+contact of a boundary on a rigid body. The rigid body is described by a
+body deriving from :cxx:`AbstractRigidBody2D` or
+:cxx:`AbstractRigidBody3D`, which provides, for a point :math:`\vec{x}` of
+the global frame and a time :math:`t`, the signed distance
+:math:`d(\vec{x}, t)` to its outer surface, positive as long as the point
+does not penetrate the body, and the outward unit normal
+:math:`\vec{n}(\vec{x}, t)` of the outer surface. The following bodies are
+available:
+
+- in 2D: :cxx:`LineRigidBody2D`, :cxx:`CircleRigidBody2D` and
+  :cxx:`EllipseRigidBody2D`;
+- in 3D: :cxx:`PlaneRigidBody3D`, :cxx:`SphereRigidBody3D` and
+  :cxx:`EllipsoidRigidBody3D`;
+- in both dimensions: :cxx:`GeneralRigidBody2D` and
+  :cxx:`GeneralRigidBody3D`, whose outer surface is the zero level set of
+  an implicit surface :math:`f(\vec{x}, t) = 0` provided by the user,
+  together with its spatial gradient.
+
+The analytic bodies and the rigid-body motions can also be built from a
+dictionary of parameters, using the constructor of the corresponding
+class; this is how the :cxx:`RigidBodyFactory` builds them.
+
+All these bodies may carry a prescribed rigid-body motion, described by
+:cxx:`RigidBodyMotion2D` or :cxx:`RigidBodyMotion3D`, which is a uniform
+translation plus a rotation; the motion supplies the velocity of the body
+material point at the contact, which the future friction models will rely
+on. The motion is provided at construction time, or with the
+:cxx:`addMotion` method, which makes it possible to define the motion after
+the construction of the body. This is how the bodies built by the
+:cxx:`RigidBodyFactory` are given their motion.
+
+.. warning::
+
+    :cxx:`addMotion` only works for :cxx:`GeneralRigidBody2D` and
+    :cxx:`GeneralRigidBody3D` built by an implicit surface which does *not*
+    depend on the time. For such a body, the surface is expressed in the
+    body frame and the motion places the body frame in the global frame, as
+    for the analytic bodies. If the implicit surface depends on the time,
+    the evolution of the surface is already encoded in the time dependence
+    of :math:`f`, hence a rigid-body motion cannot be added:
+    :cxx:`addMotion` reports an error and returns :cxx:`false`,
+    :cxx:`hasMotion` is :cxx:`false` and the velocity of the body vanishes.
+
+A rigid body may also be registered at the mesh discretization level, like
+points, with the :cxx:`MeshDiscretization::addRigidBody` method, which
+takes the context and the name of the rigid body as its two first arguments
+and accepts either a :cxx:`RigidBodyHandle` or the parameters used to build
+the body with the :cxx:`RigidBodyFactory`. The name shall not conflict with
+the name of an existing point, points set, material, boundary or rigid
+body; the same check is performed when adding points or points sets. A
+dimension mismatch between the rigid body and the mesh yields an error. The
+registered body is retrieved with the
+:cxx:`MeshDiscretization::getRigidBody` method, which returns a handle over
+the body: the handle shares the registered body, so the motion can be
+defined with :cxx:`addMotion`.
+
+The constraint is instantiated by hand and the rigid body is provided with
+the :cxx:`defineRigidBody` method, which accepts a
+:cxx:`std::unique_ptr<AbstractRigidBody2D>`, a
+:cxx:`std::unique_ptr<AbstractRigidBody3D>` or a :cxx:`RigidBodyHandle`.
+The :cxx:`defineRigidBodyOuterSurface` method is a convenience wrapper
+building a general rigid body from an implicit surface
+:math:`f(\vec{x}, t) = 0`: it accepts the surface function together with
+the derivatives of this function with respect to the spatial coordinates,
+used to define the normal of the rigid body outer surface. A dimension
+mismatch or a vanishing normal at one of the contacted nodes yields an error,
+as does a surface whose normal is orthogonal to the boundary normal.
+
+The constraint may also be built by the :cxx:`ConstraintFactory`, from the
+parameters accepting a :cxx:`Body` parameter, a :cxx:`Boundary` or
+:cxx:`Boundaries` parameter selecting the contacted boundaries and an
+optional :cxx:`SmallStrainHypothesis` parameter. The :cxx:`Body` parameter
+is either a dictionary with a unique entry, whose key is the name of a body
+registered in the :cxx:`RigidBodyFactory` and whose value is the dictionary
+of the parameters of this body, or the name of a rigid body registered in
+the mesh discretization with :cxx:`MeshDiscretization::addRigidBody`. A
+general rigid body built by an implicit surface cannot be described by the
+parameters of the :cxx:`ConstraintFactory`; it shall be provided with the
+:cxx:`defineRigidBody` or :cxx:`defineRigidBodyOuterSurface` method.
+
+For each node :math:`i` of the contacted boundary, with :math:`\vec{x}_i`
+the reference position of the node, the contact normal is
 
 .. math::
 
-   f(\vec{x}, t) = 0
+   \vec{n}_{r,i} = \sigma_i \vec{n}(\vec{x}_i, 0)
 
-The constraint is instantiated by hand and the rigid body outer surface
-is defined with the :cxx:`defineRigidBodyOuterSurface` method, which
-accepts the surface function together with the derivatives of this
-function with respect to the spatial coordinates, used to define the
-normal of the rigid body outer surface:
-:cxx:`defineRigidBodyOuterSurface(f, df_dx, df_dy)` in 2D and
-:cxx:`defineRigidBodyOuterSurface(f, df_dx, df_dy, df_dz)` in 3D. A
-dimension mismatch, a vanishing gradient or a gradient orthogonal to the
-boundary normal at one of the contacted nodes yields an error.
-
-For each node :math:`i` of the contacted boundary, with
-:math:`\vec{n}_i` the outward unit normal of the elastic boundary and
-:math:`\vec{x}_i` the reference position of the node, the normal of the
-rigid body outer surface is oriented as
+where :math:`\sigma_i = -1`, as the normal of a body points outward. The sign
+of the function given to :cxx:`defineRigidBodyOuterSurface` is free. In this
+case, :math:`\sigma_i` is the sign of :math:`\vec{n}(\vec{x}_i, 0) \cdot
+\vec{n}_{b,i}`, where :math:`\vec{n}_{b,i}` is the outward unit normal of the
+elastic boundary: the contacted boundary must then face the rigid body. The
+gap between the node and the rigid body outer surface at time :math:`t` reads
 
 .. math::
 
-   \sigma_i = \mathrm{sign}\left(\nabla f(\vec{x}_i, 0)
-   \cdot \vec{n}_i\right), \quad
-   \vec{n}_{r,i} = \sigma_i
-   \frac{\nabla f(\vec{x}_i, 0)}{|\nabla f(\vec{x}_i, 0)|}
+   g_i(t) = -\sigma_i d(\vec{x}_i, t)
 
-so that it is aligned with the boundary normal and the initial gap
+which is positive as long as the node does not penetrate the body. The
+contact condition reads
 
 .. math::
 
-   g_i(t) = -\sigma_i
-   \frac{f(\vec{x}_i, t)}{|\nabla f(\vec{x}_i, t)|}
-
-is positive. The contact condition reads
-
-.. math::
-
-   \vec{n}_{r,i}\,\cdot\,\mathbb{u}_i \leq g_i(t)
+   \vec{n}_{r,i}\,\cdot\,\mathbb{u}_i \leq g_i(t, \mathbb{u}_i)
 
 : the node may move away from the rigid body freely, but it cannot
 penetrate it. If a node belongs to several of the selected boundaries,
-:math:`\vec{n}_i` is the mean normal and the node has a single contact
+:math:`\vec{n}_{b,i}` is the mean normal and the node has a single contact
 condition. The constraint is handled by the same active-set method as
 the :cxx:`FractureSurfaceConstraint`: the rows of the active set are
 exposed to the solver as equalities
-:math:`h_i\,\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i = h_i\,g_i(t)`, where
-:math:`h_i` is the boundary element scale of the node, and the Lagrange
-multipliers associated with the active rows are the contact pressures.
+:math:`h_i\,\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i = h_i\,g_i(t, \mathbb{u}_i)`,
+where :math:`h_i` is the boundary element scale of the node. If
+:math:`\lambda_i` is the Lagrange multiplier of an active row, the contact
+force on the node is :math:`h_i\,\lambda_i`.
+
+By default, the gap is measured at the deformed position of the node:
+
+.. math::
+
+   g_i(t, \mathbb{u}_i) =
+   \vec{n}_{r,i}\,\cdot\,\mathbb{u}_i
+   - \sigma_i d(\vec{x}_i + \mathbb{u}_i, t)
+
+so that the right-hand side of the active rows is refreshed at each
+active-set iteration, until the nodes of the active set lie on the rigid
+body outer surface. This treatment is consistent with finite strains. The
+small strain hypothesis, under which the gap is measured at the reference
+position of the node, :math:`g_i(t, \mathbb{u}_i) = g_i(t)`, is an option
+set with the :cxx:`setSmallStrainHypothesis` method.
 
 .. warning::
 
@@ -495,15 +586,27 @@ multipliers associated with the active rows are the contact pressures.
    corresponds to a small sliding linearization: the motion of the rigid
    body enters through the time dependent gap, which is refreshed at the
    beginning of each time step with the time at the end of the time
-   step. For a rigid body translating without rotating, e.g. a flat
-   punch, the frozen normal is exact.
+   step, and through the deformed position at which the gap is measured.
+   The frozen normal is exact for a flat punch translating without
+   rotating.
+
+.. note::
+
+   The motion of the rigid body can also be added after the rigid body
+   has been given to the constraint, with the :cxx:`addMotion` method of
+   any handle sharing the body, e.g. a handle retrieved with
+   :cxx:`MeshDiscretization::getRigidBody`. As the motion changes the
+   initial normal, the contact normal is then refreshed at the beginning
+   of the next time step.
 
 The contacted boundary shall be a true boundary whose normals point
 outward, as for the :cxx:`FractureSurfaceConstraint`.
 
 The following snippet prescribes the contact of the boundary whose
 attribute is ``4`` on a flat rigid punch located at
-:math:`y = 1 + g_0 - v\, t`, descending with the speed ``v``:
+:math:`y = 1 + g_0 - v\, t`, descending with the speed ``v``. The punch is
+modelled by a line whose outward normal, pointing away from the body, is
+:math:`(0, -1)`, carried by a downward translation:
 
 .. code-block:: c++
 
@@ -514,7 +617,23 @@ attribute is ``4`` on a flat rigid punch located at
            ctx, problem.getFiniteElementDiscretization(),
            std::vector<mfem_mgis::size_type>{4}) |
        or_die;
+   contact->defineRigidBody(
+       ctx, std::make_unique<mfem_mgis::LineRigidBody2D>(
+               mfem_mgis::makePoint<2>(0.0, 0.0),
+               mfem_mgis::makeVector<2>(0.0, -1.0),
+               mfem_mgis::RigidBodyMotion2D(
+                   mfem_mgis::makePoint<2>(0.0, 1.0 + g0),
+                   mfem_mgis::makeVector<2>(0.0, -v), 0.0, 0.0))) |
+       or_die;
+   problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
+
+The same punch is obtained with an implicit surface, with the
+:cxx:`defineRigidBodyOuterSurface` method:
+
+.. code-block:: c++
+
    contact->defineRigidBodyOuterSurface(
+       ctx,
        [g0, v](const mfem_mgis::real, const mfem_mgis::real y,
                const mfem_mgis::real t) noexcept {
          return 1.0 + g0 - v * t - y;
@@ -526,12 +645,63 @@ attribute is ``4`` on a flat rigid punch located at
        [](const mfem_mgis::real, const mfem_mgis::real,
           const mfem_mgis::real) noexcept {
          return -1.0;
-       });
+       }) |
+       or_die;
    problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
 
-In parallel computations, the candidate rows are node-local, hence they
-do not tie the processes together and the stability of the active-set
-iteration is synchronized across the processes of the communicator.
+The same punch is obtained by letting the :cxx:`ConstraintFactory` build
+the constraint, the rigid body being described by the :cxx:`Body` parameter
+as a dictionary with a unique entry:
+
+.. code-block:: c++
+
+   problem.addBoundaryCondition(
+       ctx, "RigidBodyUnilateralContact",
+       mfem_mgis::Parameters{
+           {"Body",
+            mfem_mgis::Parameters{{"Line",
+                                   mfem_mgis::Parameters{
+                                       {"Origin",
+                                        mfem_mgis::list{0.0, 0.0}},
+                                       {"Normal",
+                                        mfem_mgis::list{0.0, -1.0}},
+                                       {"Motion",
+                                        mfem_mgis::Parameters{
+                                            {"Origin",
+                                             mfem_mgis::list{0.0, 1.0 + g0}},
+                                            {"Velocity",
+                                             mfem_mgis::list{0.0, -v}}}}}}}},
+           {"Boundaries", mfem_mgis::list{4}}}) |
+       or_die;
+
+If the rigid body has been registered in the mesh discretization with
+:cxx:`MeshDiscretization::addRigidBody` under the name ``punch``, the
+:cxx:`Body` parameter is this name:
+
+.. code-block:: c++
+
+   problem.getFiniteElementDiscretization().addRigidBody(ctx, "punch", body);
+   problem.addBoundaryCondition(
+       ctx, "RigidBodyUnilateralContact",
+       mfem_mgis::Parameters{{"Body", "punch"},
+                             {"Boundaries", mfem_mgis::list{4}}}) |
+       or_die;
+
+In parallel computations, the candidate rows are node-local, hence no
+coarse stage is required and the stability of the active-set iteration
+is synchronized across the processes of the communicator.
+
+The constraint is validated against the analytical Hertz solutions in
+``tests/RigidBodyUnilateralContactHertzTest.cxx`` and
+``tests/RigidBodyUnilateralContactHertzTest3D.cxx``: a rigid
+circular or spherical indenter descends onto the top boundary of an elastic
+block whose bottom is clamped, the indentation being prescribed through the
+motion of the indenter. Exploiting the symmetry of the problem, only a
+half-domain (2D) or a quarter-domain (3D) is modelled. The total contact
+force, recovered from the Lagrange multipliers of the active rows, and the
+vertical displacement of the contacted nodes are compared with the analytical
+relations of the Hertz theory, with a 5% relative tolerance. See the
+:ref:`mfem_mgis_list_unit_tests` for the description of these tests.
 
 Lagrange multipliers
 --------------------
@@ -579,23 +749,26 @@ Limitations
 
 - Distinct constraints must not share degrees of freedom. This is checked
   when a constraint is added to a problem, and by the
-  :cxx:`ConstrainedNewtonSolver` nonlinear solver, which also requires that
-  each block of constraints has enough degrees of freedom which are not
-  shared with the other blocks, i.e. one per row.
+  :cxx:`ConstrainedNewtonSolver` nonlinear solver for the constraints enforced
+  by elimination, which also requires that each block of constraints has enough
+  degrees of freedom which are not shared with the other blocks, i.e. one per
+  row.
 - The constrained degrees of freedom must not be handled by Dirichlet
   boundary conditions.
 - Multi-point constraints are enforced only by the
-  :cxx:`ConstrainedNewtonSolver` nonlinear solver, which is selected through
-  the ``NonLinearSolver`` parameter of the problem. An error is reported
+  :cxx:`ConstrainedNewtonSolver` nonlinear solver, which is used by the
+  default solver (``Newton``) as soon as the problem has constraints, or
+  selected explicitly by the ``ConstrainedNewton`` name. An error is reported
   when constraints are registered while another nonlinear solver is used.
-- When the linear solver of the problem is iterative, the linear solver used
-  for the reduced system must be set with the
-  :cxx:`setEliminationLinearSolver` method of the problem, which takes the
-  same arguments as :cxx:`setLinearSolver`. An error is reported otherwise.
+- When the linear solver of the problem is iterative and at least one
+  constraint is enforced by elimination, the linear solver used for the reduced
+  system must be set with the :cxx:`setEliminationLinearSolver` method of the
+  problem, which takes the same arguments as :cxx:`setLinearSolver`. An error
+  is reported otherwise.
 - Multi-point constraints are not supported when |MFEM|'s PETSc interface
   is used, since :cxx:`mfem::PetscNonlinearSolver` bypasses the nonlinear
   solvers of the library.
-- The constraints are enforced by elimination only. The other constraint
-  enforcement strategies provided by |MFEM|, in particular the Schur
-  complement and the penalty methods, are not supported for the moment, see
-  Issue 543.
+- The constraints are enforced by elimination or, in sequential computations,
+  by Lagrange multipliers. The other constraint enforcement strategies provided
+  by |MFEM|, in particular the Schur complement and the penalty methods, are
+  not supported for the moment, see Issue 543.

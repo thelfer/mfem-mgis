@@ -11,6 +11,8 @@
  * - a problem with multi-point constraints is solved by the facade, which
  *   dispatches to the constrained Newton solver, and the Lagrange
  *   multipliers of the constraints are recovered through the facade;
+ * - the parameters which are specific to the constrained Newton solver are
+ *   accepted by the facade, even before the constraints are added;
  * - the explicit names `UnconstrainedNewton` and `ConstrainedNewton`
  *   select the inner solvers directly: an unconstrained solver cannot
  *   enforce the constraints, and a constrained solver requires at least
@@ -23,6 +25,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#include <tuple>
 #include <vector>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Profiler.hxx"
@@ -284,6 +287,59 @@ int main(int argc, char** argv) {
           << ctx.getErrorMessage() << "\n";
       success = false;
     }
+  }
+  // === parameter which is specific to the constrained solver ===
+  // the compression of the top boundary (attribute 3) closes the contact on the
+  // right boundary (attribute 2): the active set is stable after two
+  // iterations at least
+  for (const auto n : {1, 10}) {
+    auto problem =
+        mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+            ctx,
+            mfem_mgis::Parameters{
+                {"MeshFileName", parameters.mesh_file},
+                {"FiniteElementFamily", "H1"},
+                {"FiniteElementOrder", parameters.order},
+                {"UnknownsSize", dim},
+                {"NumberOfUniformRefinements", 0},  // faster for testing
+                {"Hypothesis", "PlaneStrain"},
+                {"Parallel", bool(parameters.parallel)}}) |
+        or_die;
+    addMaterial(ctx, problem, parameters) | or_die;
+    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
+                                           parameters);
+    problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                      {"RelativeTolerance", 1e-10},
+                                      {"AbsoluteTolerance", 1e-14},
+                                      {"MaximumNumberOfIterations", 10},
+                                      {"MaximumActiveSetIterations", n}}) |
+        or_die;
+    problem.addBoundaryCondition(
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}}}) |
+        or_die;
+    problem.addBoundaryCondition(ctx, "FractureSurface",
+                                 mfem_mgis::Parameters{{"Boundary", 2}}) |
+        or_die;
+    problem.addBoundaryCondition(
+        ctx, make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
+                 ctx, problem.getFiniteElementDiscretization(), 3,
+                 [p_final](const mfem_mgis::real t) noexcept {
+                   return p_final * t;
+                 }) |
+                 or_die) |
+        or_die;
+    const auto converged = static_cast<bool>(problem.solve(ctx, 0.0, 1.0));
+    if (converged != (n != 1)) {
+      mfem_mgis::getErrorStream()
+          << "the MaximumActiveSetIterations parameter is not taken into "
+             "account (value: "
+          << n << ", converged: " << converged << ")\n"
+          << ctx.getErrorMessage() << "\n";
+      success = false;
+    }
+    // removing the error message of the expected failure
+    std::ignore = ctx.getErrorMessage();
   }
   {
     // === unconstrained solver and constraints: rejected ===

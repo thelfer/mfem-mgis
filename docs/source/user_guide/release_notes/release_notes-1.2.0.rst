@@ -45,11 +45,12 @@ Highlights
   normal displacement on the selected boundaries must not exceed an
   admissible maximal normal displacement (see Issue 522), and
   ``RigidBodyUnilateralContact``, which describes the unilateral contact
-  of a boundary on a rigid body whose outer surface is defined by an
-  implicit surface (see Issue 524). They are handled by an active-set
-  method implemented in the ``ConstrainedNewtonSolver`` nonlinear solver
-  and the Lagrange multipliers associated with the active rows are the
-  contact pressures.
+  of a boundary on a rigid body whose shape and motion are prescribed:
+  analytic bodies, bodies of arbitrary shape defined by an implicit
+  surface and rigid-body motions (see Issue 524). They are handled by an
+  active-set method implemented in the ``ConstrainedNewtonSolver``
+  nonlinear solver and the Lagrange multipliers associated with the
+  active rows give the nodal contact forces.
 - The prediction takes the multi-point constraints into account (see Issue
   539): the linearized prediction system is solved on the states satisfying
   the constraints at the end of the time step. For a linear problem the
@@ -70,13 +71,18 @@ Highlights
   from ``NewtonSolverBase`` and not from ``UnconstrainedNewtonSolver``.
   Direct calls to the nonlinear solver returned by ``getSolver``, e.g.
   ``SetMaxIter``, modify the facade only: the parameters of the active
-  inner solver are set through ``setSolverParameters``.
+  inner solver are set through ``setSolverParameters``. The classes which
+  derived from ``NewtonSolver`` to override ``computeNewtonCorrection`` must
+  now derive from ``NewtonSolverBase``.
 - The degrees of freedom involved in a multi-point constraint must not be
   handled by another multi-point constraint or by an essential boundary
   condition (see Issue 532). This is checked when a boundary condition or a
   constraint is added to the problem. The check being done degree of
   freedom by degree of freedom, two multi-point constraints on adjacent
-  boundaries sharing a corner node are accepted.
+  boundaries sharing a corner node are accepted. A unilateral constraint may
+  share nodes with an essential boundary condition, e.g. when a contact
+  boundary is adjacent to a clamped boundary: an error is only reported if such
+  a node comes into contact.
 - The multi-point constraints can now also be enforced by Lagrange
   multipliers (see Issues 528 and 530). The unique
   ``ConstrainedNewtonSolver`` nonlinear solver enforces the constraints
@@ -112,7 +118,7 @@ Highlights
   (see Issue 543). The plain string form is kept and selects the default
   method of the strategy. Each method exposes the parameters which
   parametrize its resolution: the elimination strategies expose
-  ``Tolerance`` and ``CoarseCoupling``, the KarushKuhnTucker method of
+  ``Tolerance``, the KarushKuhnTucker method of
   the Lagrange multipliers strategy exposes
   ``MultiplierResidualTolerance``, and all the methods expose
   ``MaximumActiveSetIterations`` and ``LinearSolver``. The methods which are
@@ -124,6 +130,19 @@ Highlights
   divided by the stored norms when they are returned), so that the
   coupled system is better conditioned when the row norms vary over the
   mesh; no scaling parameter is exposed (see Issue 545).
+
+Known incompatibilities
+=======================
+
+- The names of the points, points sets, materials, boundaries and rigid
+  bodies registered in a mesh discretization must not conflict: the
+  :cxx:`MeshDiscretization::addPoint` and
+  :cxx:`MeshDiscretization::addPointsSet` methods now reject a name which
+  is already used by a point, a points set, a material, a boundary or a
+  rigid body, the names of the materials and of the boundaries loaded
+  from the mesh being taken into account. An input which was valid with
+  Version 1.1.0 may thus be rejected, for instance if a point has the
+  same name as a boundary.
 
 New features
 ============
@@ -154,8 +173,9 @@ the sliding boundary conditions demonstrated by MFEM Example 28:
        or_die;
 
 The constraints are enforced by the :cxx:`ConstrainedNewtonSolver`
-nonlinear solver, selected through the ``NonLinearSolver`` parameter of
-the problem:
+nonlinear solver, which is used by the default solver as soon as the
+problem has constraints. It can also be selected explicitly through the
+``NonLinearSolver`` parameter of the problem:
 
 .. code:: c++
 
@@ -223,26 +243,58 @@ opposite face and is forbidden, while motion against the normal opens the
 crack and is free. It is handled by an active-set method implemented in
 the :cxx:`ConstrainedNewtonSolver` nonlinear solver: the rows of the
 active set are exposed to the solver as equalities and the Lagrange
-multipliers associated with the active rows are the contact pressures.
+multipliers associated with the active rows are the nodal contact forces
+divided by the scale factors :math:`h_i`.
 The contacted boundary shall be a true boundary whose normals point
 outward.
 
 The :cxx:`RigidBodyUnilateralContact` constraint describes the unilateral
-contact of a boundary on a rigid body whose outer surface is defined by
-the implicit surface :math:`f(\vec{x}, t) = 0` (see Issue 524). The
-constraint is instantiated by hand and the rigid body outer surface is
-defined with the :cxx:`defineRigidBodyOuterSurface` method, which accepts
-the surface function together with its derivatives with respect to the
-spatial coordinates, used to define the normal of the rigid body outer
-surface. This normal is oriented using the normal of the elastic boundary
-so that the initial gap is positive, and the contact condition reads
-:math:`\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i \leq g_i(t)`, where
-:math:`g_i(t)` is the distance between the boundary node and the rigid
-body outer surface. The constraint is handled by the same active-set
-method as :cxx:`FractureSurfaceConstraint`, the contact normal being
-frozen at its initial evaluation (small sliding linearization) and the
-gap being refreshed at the beginning of each time step, so that the rigid
-body may move.
+contact of a boundary on a rigid body (see Issue 524). The rigid body is
+described by a body deriving from :cxx:`AbstractRigidBody2D` or
+:cxx:`AbstractRigidBody3D`, which provides the signed distance to the outer
+surface and the outward unit normal of the outer surface: analytic bodies
+(line, circle and ellipse in 2D, plane, sphere and ellipsoid in 3D), which
+may carry a prescribed rigid-body motion described by
+:cxx:`RigidBodyMotion2D` or :cxx:`RigidBodyMotion3D`, a uniform translation
+plus a rotation, and the general fallback defined by an implicit surface
+:math:`f(\vec{x}, t) = 0`, :cxx:`GeneralRigidBody2D` and
+:cxx:`GeneralRigidBody3D`. The constraint is instantiated by hand and the
+rigid body is provided with the :cxx:`defineRigidBody` method; the
+:cxx:`defineRigidBodyOuterSurface` method is a convenience wrapper building
+a general rigid body from an implicit surface, whose sign is free. The
+contact condition reads
+:math:`\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i \leq g_i(t, \mathbb{u}_i)`, where
+:math:`g_i(t, \mathbb{u}_i)` is the distance between the boundary node, at
+its deformed position, and the rigid body outer surface. The constraint is
+handled by the same active-set method as :cxx:`FractureSurfaceConstraint`,
+the contact normal being frozen at its initial evaluation (small sliding
+linearization), the right-hand side of the active rows being refreshed at
+each active-set iteration so that the nodes lie on the rigid body outer
+surface, which is consistent with finite strains, and the small strain
+hypothesis, under which the gap is measured at the reference position of
+the nodes, being an option set with the :cxx:`setSmallStrainHypothesis`
+method.
+
+The rigid bodies can be built from parameters by the
+:cxx:`RigidBodyFactory`, and a rigid-body motion can be provided at
+construction time or with the :cxx:`addMotion` method. A general rigid body
+built by an implicit surface which does not depend on the time can be given
+a motion with :cxx:`addMotion`; if the implicit surface depends on the
+time, the evolution of the surface being already encoded in this dependence,
+:cxx:`addMotion` reports an error. A rigid body can also be registered at
+the mesh discretization level, like points, with the
+:cxx:`MeshDiscretization::addRigidBody` method, which accepts a
+:cxx:`RigidBodyHandle` or parameters, and retrieved with the
+:cxx:`MeshDiscretization::getRigidBody` method; the names shall not conflict
+with the names of the existing points, points sets, materials, boundaries
+and rigid bodies. Finally, the constraint can be built by the
+:cxx:`ConstraintFactory`, from parameters accepting a :cxx:`Body` parameter,
+which is either a factory argument or the name of a rigid body registered
+in the mesh discretization. The constraint is validated against the
+analytical Hertz solutions in two and three dimensions: a rigid circular or
+spherical indenter descends onto an elastic block and the total contact force
+and the vertical displacement of the contacted nodes are compared with the
+analytical relations of the Hertz theory, with a 5% relative tolerance.
 
 Issues fixed
 ============

@@ -16,7 +16,7 @@
 #include "TFEL/Tests/TestProxy.hxx"
 #include "TFEL/Tests/TestManager.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
-#include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx"
 #include "UnitTestingUtilities.hxx"
 
 //! \brief parameters of the test

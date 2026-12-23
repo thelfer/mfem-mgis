@@ -8,6 +8,7 @@
 #ifndef LIB_MFEM_MGIS_CONSTRAINTS_ABSTRACTCONSTRAINT_HXX
 #define LIB_MFEM_MGIS_CONSTRAINTS_ABSTRACTCONSTRAINT_HXX
 
+#include <optional>
 #include <mfem/linalg/sparsemat.hpp>
 #include <mfem/linalg/vector.hpp>
 #include <mfem/general/array.hpp>
@@ -19,7 +20,6 @@
 namespace mfem_mgis {
 
   // forward declarations
-  struct Context;
   struct Parameters;
 
   /*!
@@ -173,7 +173,8 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] u: current estimate of the solution
      * \return true if the exposed constraint data (matrix, row starts and
-     * right-hand side) changed, false otherwise
+     * right-hand side) changed, false otherwise, and an empty optional on
+     * failure
      * \note this method is called by `ConstrainedNewtonSolver` after each
      * non linear solve, with the current estimate of the solution. For a
      * unilateral constraint, it determines the active set from the solution
@@ -181,7 +182,7 @@ namespace mfem_mgis {
      * implementation provided by `ConstraintBase` does nothing and returns
      * false; only unilateral constraints override it.
      */
-    [[nodiscard]] virtual bool updateActiveSet(
+    [[nodiscard]] virtual std::optional<bool> updateActiveSet(
         Context& ctx, const mfem::Vector& u) noexcept = 0;
     /*!
      * \brief release the active rows of a unilateral constraint which are in
@@ -286,8 +287,8 @@ namespace mfem_mgis {
    * dictionary with a single entry whose value is a dictionary of the
    * method parameters; the strategy name is unknown; the method dictionary
    * of the elimination strategy contains an unknown key, an unknown method
-   * or an invalid value (`Tolerance` must be a real greater than zero,
-   * `CoarseCoupling` must be a boolean); the method dictionary of the
+   * or an invalid value (`Tolerance` must be a real greater than zero); the
+   * method dictionary of the
    * Lagrange multipliers strategy contains the `Method` key or an unknown
    * key; a common parameter has an invalid value (`MaximumActiveSetIterations`
    * must be an integer greater than or equal to one, `LinearSolver` must be
@@ -297,7 +298,7 @@ namespace mfem_mgis {
    * zero)
    * \note the method dictionaries are:
    * - elimination strategies: `Method` (LiftingMap, the default, or
-   *   SchurComplement), `Tolerance`, `CoarseCoupling`;
+   *   SchurComplement), `Tolerance`;
    * - Lagrange multipliers strategy (KarushKuhnTucker, the single method):
    *   no `Method` key;
    * - all methods: `MaximumActiveSetIterations`, `LinearSolver`
@@ -326,25 +327,16 @@ namespace mfem_mgis {
       const Parameters& params,
       StrategySpecifications& spec) noexcept;
   /*!
-   * \brief get the tolerance used by the elimination strategy to decide
-   * whether a component of a constraint matrix is nonzero
+   * \brief get the relative tolerance used by the elimination strategy to
+   * decide whether a pivot vanishes when the slaved degrees of freedom are
+   * selected, i.e. whether the rows of a block are dependent
    * \param[in] ctx: execution context
    * \param[in] c: constraint
-   * \return the tolerance, 1e-12 when the Tolerance method parameter is
+   * \return the tolerance, 1e-10 when the Tolerance method parameter is
    * absent
    */
   MFEM_MGIS_EXPORT real
   getMethodTolerance(Context& ctx, const AbstractConstraint& c) noexcept;
-  /*!
-   * \brief get whether the coarse couplings of a constraint are enforced by
-   * the elimination strategy in parallel computations
-   * \param[in] ctx: execution context
-   * \param[in] c: constraint
-   * \return true by default, false when the CoarseCoupling method parameter
-   * is set to false
-   */
-  MFEM_MGIS_EXPORT bool getMethodCoarseCoupling(
-      Context& ctx, const AbstractConstraint& c) noexcept;
   /*!
    * \brief get the maximum number of active-set iterations of the unilateral
    * constraints
@@ -352,9 +344,10 @@ namespace mfem_mgis {
    * \param[in] c: constraint
    * \return 100 by default, the value of the MaximumActiveSetIterations method
    * parameter otherwise
-   * \note the common method parameters, i.e. MaximumActiveSetIterations,
-   * LinearSolver and MultiplierResidualTolerance, are read from the first
-   * constraint of the problem
+   * \note the common method parameters, i.e. MaximumActiveSetIterations and
+   * LinearSolver, are read from the first constraint of the problem, and
+   * MultiplierResidualTolerance from the first constraint enforced by
+   * Lagrange multipliers
    */
   MFEM_MGIS_EXPORT size_type getMethodMaximumActiveSetIterations(
       Context& ctx, const AbstractConstraint& c) noexcept;

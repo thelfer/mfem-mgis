@@ -10,10 +10,11 @@
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/BoundaryUtilities.hxx"
-#include "MFEMMGIS/AbstractBoundaryCondition.hxx"
-#include "MFEMMGIS/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/BoundaryConditionFactory.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
-#include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/QPEvaluator/QPEvaluators.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
@@ -301,10 +302,54 @@ namespace mfem_mgis {
     return this->pimpl->addBoundaryCondition(ctx, std::move(c));
   }  // end of NonLinearEvolutionProblem::addBoundaryCondition
 
+  bool NonLinearEvolutionProblem::addBoundaryCondition(
+      Context& ctx, std::string_view n, const Parameters& p) noexcept {
+    // the boundary conditions are added through this object, and not through
+    // the implementation, so that the restrictions of the derived classes
+    // apply, see `PeriodicNonLinearEvolutionProblem`
+    if (BoundaryConditionFactory::get().contains(n)) {
+      return BoundaryConditionFactory::get().generate(ctx, n, *this, p);
+    }
+    return this->pimpl->addBoundaryCondition(ctx, n, p);
+  }  // end of NonLinearEvolutionProblem::addBoundaryCondition
+
   bool NonLinearEvolutionProblem::getConstraintMultipliers(
       Context& ctx, mfem::Vector& lambda) noexcept {
     return this->pimpl->getConstraintMultipliers(ctx, lambda);
   }  // end of NonLinearEvolutionProblem::getConstraintMultipliers
+
+  bool NonLinearEvolutionProblem::addLoadingEvolution(
+      Context& ctx, std::string_view n, const Parameters& p) noexcept {
+    return this->pimpl->addLoadingEvolution(ctx, n, p);
+  }  // end of NonLinearEvolutionProblem::addLoadingEvolution
+
+  bool NonLinearEvolutionProblem::addLoadingEvolution(
+      Context& ctx,
+      std::string_view n,
+      std::shared_ptr<AbstractLoadingEvolution> loading) noexcept {
+    return this->pimpl->addLoadingEvolution(ctx, n, std::move(loading));
+  }  // end of NonLinearEvolutionProblem::addLoadingEvolution
+
+  bool NonLinearEvolutionProblem::containsLoadingEvolution(
+      std::string_view n) const noexcept {
+    return this->pimpl->containsLoadingEvolution(n);
+  }  // end of NonLinearEvolutionProblem::containsLoadingEvolution
+
+  std::shared_ptr<AbstractLoadingEvolution>
+  NonLinearEvolutionProblem::getLoadingEvolution(
+      Context& ctx, std::string_view n) const noexcept {
+    return this->pimpl->getLoadingEvolution(ctx, n);
+  }  // end of NonLinearEvolutionProblem::getLoadingEvolution
+
+  LoadingEvolutionManager&
+  NonLinearEvolutionProblem::getLoadingEvolutionManager() noexcept {
+    return this->pimpl->getLoadingEvolutionManager();
+  }  // end of NonLinearEvolutionProblem::getLoadingEvolutionManager
+
+  const LoadingEvolutionManager&
+  NonLinearEvolutionProblem::getLoadingEvolutionManager() const noexcept {
+    return this->pimpl->getLoadingEvolutionManager();
+  }  // end of NonLinearEvolutionProblem::getLoadingEvolutionManager
 
   bool NonLinearEvolutionProblem::addUniformDirichletBoundaryCondition(
       Context& ctx, const Parameters& params) noexcept {

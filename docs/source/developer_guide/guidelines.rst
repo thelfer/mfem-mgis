@@ -65,6 +65,17 @@ General Rules
    ambiguous shortenings. Names imposed by external APIs (e.g. MFEM's
    ``SetMaxIter``) are the only exceptions.
 
+10. **Comparisons to Zero**: Floating-point values shall not be compared to zero directly
+    with ``==`` or ``!=``: such comparisons are unsafe and raise the ``-Wfloat-equal``
+    warning. Use ``tfel::math::ieee754::fpclassify`` (declared in
+    ``TFEL/Math/General/IEEE754.hxx``) and compare its result to ``FP_ZERO``:
+
+    .. code-block:: c++
+
+        if (tfel::math::ieee754::fpclassify(x) == FP_ZERO) {
+          // x is zero
+        }
+
 Error Handling
 --------------
 
@@ -105,6 +116,18 @@ Non-throwing Mode
   - ``OptionalReference<T>``: For functions that may return a reference or nothing.
   - ``InvalidResult``: A special type representing an invalid result.
 
+- **Do not create a local ``Context``** inside a function. The context must be
+  supplied by the caller. A non-throwing function takes it as its first
+  argument. A constructor obtains it through ``make_unique`` or ``construct``,
+  which forward it automatically when the constructor takes ``Context&`` as its
+  first parameter:
+
+  .. code-block:: c++
+
+      // EllipseRigidBody2D has a Context& first constructor, so make_unique
+      // forwards the context to it
+      auto body = make_unique<EllipseRigidBody2D>(ctx, params);
+
 - When calling an ``MGIS`` function, always use the non-throwing overload,
   i.e. the one that takes a ``Context``, whenever it is available:
 
@@ -118,7 +141,8 @@ Non-throwing Mode
 Throwing Mode
 ~~~~~~~~~~~~~
 
-- Reserved for **constructors** or functions marked with ``attributes::Throwing``.
+- Reserved for **constructors** or functions marked with ``attributes::Throwing``
+  (or its synonym ``attributes::MayThrow``).
 - Use the ``raise`` function to throw exceptions:
 
   .. code-block:: c++
@@ -134,6 +158,14 @@ Throwing Mode
   .. code-block:: c++
 
      const auto value = get<int>(throwing, params, "ParameterName");
+
+- When a throwing helper also needs an execution context, the context is passed
+  **after** the attribute:
+
+  .. code-block:: c++
+
+      RigidBodyHandle getRigidBodyHandle(attributes::Throwing may_throw,
+                                         Context& ctx, ...);
 
 Error Propagation
 ~~~~~~~~~~~~~~~~~
@@ -248,6 +280,22 @@ Class Design
    be pure virtual. Default implementations shall be provided by the concrete base classes
    rather than by the abstract class itself.
 
+10. **Never inline a virtual function**: The definition of a virtual function shall not be
+    placed inline in a header; only its declaration belongs there. The definition shall be
+    placed in the corresponding ``.cxx`` file, **even if it is trivial**. The only exception
+    is a virtual function that belongs to a class or function template, whose definition
+    shall be placed in the header (or in the corresponding ``.ixx`` file) so that it can be
+    instantiated. This keeps the virtual dispatch out of the header and avoids redundant
+    definitions across translation units.
+
+    .. code-block:: c++
+
+       // in the header: declaration only
+       bool hasMotion() const noexcept override;
+
+       // in the .cxx file: definition, even if trivial
+       bool ConcreteBody::hasMotion() const noexcept { return true; }
+
 Testing
 -------
 
@@ -356,9 +404,9 @@ Multi-point constraints
    whose blocks span several MPI processes: such a constraint exposes a
    coarse row (``AbstractConstraint::getCoarseRow``), which
    ``ConstraintEnforcement::buildProlongation`` ties across the processes,
-   as part of the elimination operator, when the ``CoarseCoupling`` method
-   parameter is true. The parallel ``LagrangeMultipliers`` path has no
-   coarse stage, hence ``ConstraintEnforcement::build`` rejects a
+   as part of the elimination operator. The parallel
+   ``LagrangeMultipliers`` path has no coarse stage, hence
+   ``ConstraintEnforcement::build`` rejects a
    constraint tying degrees of freedom owned by different processes as
    soon as one constraint of the problem is enforced by Lagrange
    multipliers in a computation on several processes.
@@ -392,3 +440,11 @@ Miscellaneous
    for easier diffs and version control.
 
 7. **Initialization**: Prefer uniform initialization (braces ``{}``) over parentheses ``()``.
+
+8. **Points and vectors**: a point and a vector are both a ``tfel::math::tvector``.
+   Use ``makePoint`` where a point is intended and ``makeVector`` where a vector is
+   intended; the distinction is purely semantic and both return a ``tvector``. For
+   direct construction ``makePoint``/``makeVector`` take the coordinates (thin aliases
+   of ``tfel::math::makeTVector2D``/``tfel::math::makeTVector3D``); to build from
+   ``Parameters`` use the ``makePoint``/``makeVector`` overload taking a ``Parameter``,
+   which returns a ``std::optional`` to be validated.

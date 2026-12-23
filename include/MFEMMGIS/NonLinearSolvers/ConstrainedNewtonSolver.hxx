@@ -9,6 +9,7 @@
 #define LIB_MFEM_MGIS_NONLINEARSOLVERS_CONSTRAINEDNEWTONSOLVER_HXX
 
 #include <memory>
+#include <string>
 #include <vector>
 #include <mfem/linalg/sparsemat.hpp>
 #include <mfem/linalg/densemat.hpp>
@@ -64,19 +65,23 @@ namespace mfem_mgis {
    * At each Newton iteration, the coupled system
    *
    * ```
-   * [ T^T J T + B^T B    B^T ] [ du_p ]   [ -T^T ( R(u) + M^T lambda
-   * [ B                  0   ] [ dlambda ]   + M^T (M u - d_M) ) ]
-   *                                   = [ d - B u_p              ]
+   * [ T^T J T + B^T W B    B^T ] [ du_p ]   [ -T^T ( R(u) + M^T lambda
+   * [ B                    0   ] [ dlambda ]   + M^T W (M u - d_M) ) ]
+   *                                     = [ d - B u_p                ]
    * ```
    *
    * is solved, where `J` is the jacobian of the problem, `R(u)` its
    * residual and `lambda` the Lagrange multipliers, which are updated at
    * each iteration. The residual monitored by the Newton iterations is
-   * the projected augmented residual `T^T ( R(u) + M^T lambda + M^T (M u -
+   * the projected augmented residual `T^T ( R(u) + M^T lambda + M^T W (M u -
    * d_M) )`, which vanishes only at a solution satisfying both the
-   * equilibrium equations and the multiplier constraints. When no
-   * multiplier constraint is present, the system reduces to the reduced
-   * system `T^T J T` and the residual to `T^T R(u)`. The unilateral
+   * equilibrium equations and the multiplier constraints. `W` is a diagonal
+   * matrix built from the diagonal terms of `J` associated with each row of `M`
+   * and from the norms of these rows: the residual of the constraints is then a
+   * force, which can be compared to `R(u)` whatever the units. The rows `B` of
+   * the coupled system are scaled likewise, for the iterative linear solvers.
+   * When no multiplier constraint is present, the system reduces to the
+   * reduced system `T^T J T` and the residual to `T^T R(u)`. The unilateral
    * constraints are handled by the same active-set method for both
    * strategies, the exposed rows being eliminated or multiplied according
    * to the strategy of the constraint.
@@ -108,7 +113,9 @@ namespace mfem_mgis {
    *
    * \warning the right-hand side `d` of the constraints may depend on the
    * time at the end of the time step, through the `updateConstraintValue`
-   * method, but must not depend on the solution
+   * method, but must not depend on the solution; the exception is made for
+   * unilateral constraints, whose active-set rows are refreshed by
+   * `updateActiveSet` between the active-set iterations
    * \warning the constrained degrees of freedom must not be handled by
    * Dirichlet boundary conditions
    * \see AbstractConstraint
@@ -152,7 +159,31 @@ namespace mfem_mgis {
      * owning the associated constraint rows.
      */
     [[nodiscard]] bool getLagrangeMultipliers(
-        Context& ctx, mfem::Vector& lambda) const noexcept;
+        Context& ctx, mfem::Vector& lambda) const noexcept override;
+    //! \return true as the multi-point constraints are enforced by this solver
+    [[nodiscard]] bool areMultiPointConstraintsEnforced()
+        const noexcept override;
+    /*!
+     * \brief set the solver parameters
+     * \param[in, out] ctx: execution context
+     * \param[in] params: parameters
+     * \return true on success
+     * \note in addition to the parameters supported by
+     * `NonLinearSolverBase::setSolverParameters`, the following parameter is
+     * supported:
+     * - `MaximumActiveSetIterations`: the maximum number of active-set
+     *   iterations performed for unilateral constraints. This parameter is
+     *   optional, defaults to 100 and must be a strictly positive integer
+     */
+    [[nodiscard]] bool setSolverParameters(
+        Context& ctx, const Parameters& params) noexcept override;
+    /*!
+     * \return the names of the parameters which are specific to this solver,
+     * i.e. which are not supported by the solvers of the problems without
+     * multi-point constraints
+     */
+    [[nodiscard]] static std::vector<std::string>
+    getSpecificParametersList() noexcept;
     //! \brief destructor
     ~ConstrainedNewtonSolver() override;
 
@@ -204,17 +235,21 @@ namespace mfem_mgis {
     [[nodiscard]] bool buildConstraintData() const noexcept;
     /*!
      * \return true if the constraint data has been built and if no constraint
-     * has been added and no strategy has been changed since
+     * has been added, no strategy has been changed and no number of rows has
+     * been changed since, e.g. because the rigid body of a contact has been
+     * changed. The result is the same on all the processes
      */
     [[nodiscard]] bool isConstraintDataUpToDate() const noexcept;
     /*!
-     * \brief compute the characteristic stiffness of the problem, i.e. the
-     * largest diagonal term of the jacobian, at the first call. The value is
-     * stored in the enforcement, which uses it to weigh the multiplier
-     * constraint residual
+     * \brief compute the characteristic stiffness of each row of
+     * `multiplier_matrix`, if not already done, i.e. the largest diagonal term
+     * of the jacobian among the degrees of freedom of the row. The stiffness
+     * of the rest of the problem must not be used: it would spoil the
+     * reference norm of the residual, hence the tolerances. The stiffnesses
+     * are constant during a resolution
      * \param[in] u: current estimate of the unknowns
      */
-    void computeStiffnessScale(const mfem::Vector& u) const;
+    void computeMultiplierRowStiffnesses(const mfem::Vector& u) const;
     /*!
      * \brief compute the particular solution of `C g = d`
      * \note this method is called at the beginning of each call to `Mult`,
@@ -239,10 +274,24 @@ namespace mfem_mgis {
       const AbstractConstraint* constraint_ptr;
       //! \brief strategy used to enforce the constraint
       Strategy strategy;
+      //! \brief number of exposed rows, used to detect that the active set of
+      //! a unilateral constraint has changed
+      int number_of_rows;
     };  // end of struct ConstraintRecord
     //! \brief records of the constraints, in constraint order, used to detect
-    //! that a constraint has been added or its strategy has been changed
+    //! that a constraint has been added, its strategy or its number of rows
+    //! has been changed
     mutable std::vector<ConstraintRecord> constraint_records;
+    //! \brief maximum number of active-set iterations performed for
+    //! unilateral constraints, set with the `MaximumActiveSetIterations`
+    //! parameter of `setSolverParameters` and overridden by the
+    //! `MaximumActiveSetIterations` method parameter of the first constraint
+    //! when present
+    int max_active_set_iterations = 100;
+    //! \brief diagonal of the jacobian of the problem, computed at the first
+    //! call to `computeMultiplierRowStiffnesses` and cleared at the beginning
+    //! of each call to `Mult`
+    mutable mfem::Vector jacobian_diagonal;
     //! \brief the multi-point constraint enforcement mechanism, shared with
     //! the prediction and the future solvers which do not require the
     //! jacobian of the problem; it is owned by the problem
@@ -257,7 +306,8 @@ namespace mfem_mgis {
     //! in sequential computations and as the local vector size in parallel
     //! computations
     mutable mfem::Vector work_correction;
-    //! \brief coupled KKT operator `[[T^T J T + B^T B, B^T], [B, 0]]`
+    //! \brief coupled KKT operator
+    //! `[[T^T J T + B^T W B, B^T], [B, 0]]`, the multiplier rows being scaled
     mutable std::unique_ptr<mfem::SparseMatrix> coupled_operator;
     //! \brief right-hand side of the coupled system
     mutable mfem::Vector coupled_rhs;
