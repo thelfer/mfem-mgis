@@ -36,6 +36,7 @@ pybind11_add_module(_mfem_mgis
   src/PythonBindings.cxx
   src/ParameterCasters.cxx
   src/AbstractBehaviourIntegrator.cxx
+  src/Coupling.cxx
   src/ExitStatus.cxx
   src/TimeStepStage.cxx
   src/MechanicalPostProcessings.cxx
@@ -128,6 +129,12 @@ add_test(NAME python_simulation
   COMMAND "${Python_EXECUTABLE}"
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulation.py")
 set_tests_properties(python_simulation PROPERTIES
+  ENVIRONMENT "PYTHONPATH=${_tests_pythonpath};PYTHONDONTWRITEBYTECODE=1")
+
+add_test(NAME python_coupling
+  COMMAND "${Python_EXECUTABLE}"
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_coupling.py")
+set_tests_properties(python_coupling PROPERTIES
   ENVIRONMENT "PYTHONPATH=${_tests_pythonpath};PYTHONDONTWRITEBYTECODE=1")
 
 # those tests require a real behaviour library, built by the BehaviourTest target

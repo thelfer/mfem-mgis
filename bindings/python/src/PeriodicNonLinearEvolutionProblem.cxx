@@ -21,6 +21,7 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -96,7 +97,10 @@ namespace mfem_mgis::python {
         .value("FIX_YMIN", BoundaryConditionType::FIX_YMIN)
         .value("FIX_ZMIN", BoundaryConditionType::FIX_ZMIN);
 
-    py::class_<PeriodicNonLinearEvolutionProblem, NonLinearEvolutionProblem>
+    // the shared pointer holder matches the one of the base class: pybind11
+    // requires all the classes of a hierarchy to share the same holder kind
+    py::class_<PeriodicNonLinearEvolutionProblem, NonLinearEvolutionProblem,
+               std::shared_ptr<PeriodicNonLinearEvolutionProblem>>
         cls{m, "PeriodicNonLinearEvolutionProblem"};
     cls.doc() =
         "class for solving non linear evolution problems submitted to "

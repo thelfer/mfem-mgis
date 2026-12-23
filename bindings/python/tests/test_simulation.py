@@ -170,9 +170,13 @@ class SimulationTest(unittest.TestCase):
         self.assertFalse(hasattr(cls, "addMonitor"))
         self.assertFalse(hasattr(cls, "addTimeIncrementComputer"))
 
-    def test_physical_system_is_not_exposed(self):
-        # only the non linear evolution problems are supported
-        self.assertFalse(hasattr(mfem_mgis, "PhysicalSystem"))
+    def test_physical_system_is_not_supported(self):
+        # the physical system is exposed, but the simulation only supports
+        # non linear evolution problems: passing a physical system is
+        # rejected
+        ps = mfem_mgis.PhysicalSystem({"MeshFileName": MESH_FILE})
+        with self.assertRaises(TypeError):
+            mfem_mgis.Simulation(ps, [0.0, 1.0])
 
 
 if __name__ == "__main__":

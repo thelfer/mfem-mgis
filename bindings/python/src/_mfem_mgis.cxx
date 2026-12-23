@@ -17,6 +17,7 @@ namespace py = pybind11;
 namespace mfem_mgis::python {
 
   void declareAbstractBehaviourIntegrator(py::module_&);
+  void declareCoupling(py::module_&);
   void declareExitStatus(py::module_&);
   void declareTimeStepStage(py::module_&);
   void declareMechanicalPostProcessings(py::module_&);
@@ -79,4 +80,8 @@ PYBIND11_MODULE(_mfem_mgis, m) {
   mfem_mgis::python::declareNonLinearEvolutionProblem(m);
   mfem_mgis::python::declarePeriodicNonLinearEvolutionProblem(m);
   mfem_mgis::python::declareSimulation(m);
+  /* the coupling machinery is declared after the non linear evolution
+   * problem: a coupling scheme can host a non linear evolution problem as a
+   * model */
+  mfem_mgis::python::declareCoupling(m);
 }

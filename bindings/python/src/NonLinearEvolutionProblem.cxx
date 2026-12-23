@@ -19,6 +19,7 @@
 #include <pybind11/stl.h>
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -34,7 +35,12 @@ namespace py = pybind11;
 namespace mfem_mgis::python {
 
   void declareNonLinearEvolutionProblem(py::module_& m) {
-    py::class_<NonLinearEvolutionProblem> cls{m, "NonLinearEvolutionProblem"};
+    // the shared pointer holder is required so that python instances can be
+    // passed to the C++ functions taking shared pointers, e.g.
+    // `AbstractCouplingScheme::addModel`
+    py::class_<NonLinearEvolutionProblem,
+               std::shared_ptr<NonLinearEvolutionProblem>>
+        cls{m, "NonLinearEvolutionProblem"};
     cls.doc() =
         "class for solving non linear evolution problems.\n"
         "\n"
