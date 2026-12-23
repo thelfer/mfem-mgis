@@ -367,18 +367,27 @@ namespace mfem_mgis {
       }
     }();
     w *= real{-1};
+    // same choice of the linear solver as the constrained Newton solver: the
+    // elimination linear solver of the problem when present, the main one
+    // otherwise, for the reduced system arising from the elimination of the
+    // constraints; the coupled KKT system is solved with the main linear
+    // solver, see `ConstrainedNewtonSolver::getCorrectionLinearSolver`
+    auto* const elimination_solver = p.getEliminationLinearSolver();
+    auto& reduced_solver = ((R == 0) && (elimination_solver != nullptr))
+                               ? *elimination_solver
+                               : ls;
     if (R == 0) {
       // no multiplier constraint: the prediction is the solution of the
       // reduced system
       if constexpr (parallel) {
         auto w_red = mfem::Vector(N_true);
         enforcement.projectTranspose(w, w_red);
-        ls.SetOperator(*enforcement.reducedJacobianParallel(A));
+        reduced_solver.SetOperator(*enforcement.reducedJacobianParallel(A));
         auto du_p = mfem::Vector(N_true);
-        ls.Mult(w_red, du_p);
+        reduced_solver.Mult(w_red, du_p);
         clearHypreErrors();
         // check for convergence
-        if ((!discardLinearSolverFailure) && (!hasConverged(ls))) {
+        if ((!discardLinearSolverFailure) && (!hasConverged(reduced_solver))) {
           return ctx.registerErrorMessage("linear solver did not converge");
         }
         // the increment of the unknowns is g + P du_p, and `mdu` is its
@@ -390,12 +399,12 @@ namespace mfem_mgis {
       } else {
         auto w_red = mfem::Vector(enforcement.primaryDofs().Size());
         enforcement.projectTranspose(w, w_red);
-        ls.SetOperator(*enforcement.reducedJacobian(A));
+        reduced_solver.SetOperator(*enforcement.reducedJacobian(A));
         auto du_p = mfem::Vector(enforcement.primaryDofs().Size());
-        ls.Mult(w_red, du_p);
+        reduced_solver.Mult(w_red, du_p);
         clearHypreErrors();
         // check for convergence
-        if ((!discardLinearSolverFailure) && (!hasConverged(ls))) {
+        if ((!discardLinearSolverFailure) && (!hasConverged(reduced_solver))) {
           return ctx.registerErrorMessage("linear solver did not converge");
         }
         // the increment of the unknowns is g + T du_p, and `mdu` is its
