@@ -37,12 +37,6 @@
  * The test also checks that a constraint can be added, and that the strategy
  * of a constraint can be changed, between two time steps.
  *
- * The test also checks that a constraint can be added, and that the strategy
- * of a constraint can be changed, between two time steps.
- *
- * The test also checks that a constraint can be added, and that the strategy
- * of a constraint can be changed, between two time steps.
- *
  * Only sequential computations are supported, as constraints enforced by
  * Lagrange multipliers are sequential-only. In parallel computations, the test
  * checks that such a constraint is rejected, even if it is not active.

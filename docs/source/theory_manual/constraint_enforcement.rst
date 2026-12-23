@@ -47,8 +47,10 @@ of the time step warm start the resolution. The class is built by the
 :cxx:`ConstraintEnforcement::build` method, which splits the constraints
 by strategy, builds the elimination data of the constraints enforced by
 elimination and the multiplier rows of the constraints enforced by
-Lagrange multipliers, and preserves the Lagrange multipliers across
-rebuilds, so that they can be warm started.
+Lagrange multipliers, and preserves the Lagrange multipliers of the rows
+which are still active, so that they can be warm started. The multipliers
+of a resolution which failed are discarded: the next resolution starts
+from those of the last converged one.
 
 The unilateral constraints, which read :math:`\mathbb{C}\,\mathbb{u}
 \leq \mathbb{d}`, are handled by an active-set method which exposes a
@@ -119,8 +121,10 @@ Blocks, slaved and primary degrees of freedom
 
 Each block of the constraint matrix is handled by
 :cxx:`mfem::Eliminator`. For a block, the slaved (secondary) degrees of
-freedom are the first nonzero of each row which has not been slaved by a
-previous row of the same block: one slaved degree of freedom per row.
+freedom are selected by a Gaussian elimination of the rows of the block:
+the largest entry of each row, once the previous rows have been
+eliminated, designates its slaved degree of freedom. This choice keeps
+the elimination map well conditioned.
 The other degrees of freedom involved in the block are the primary
 degrees of freedom of the block. The elimination map
 :math:`-\mathbb{B}_s^{-1}\,\mathbb{B}_p` expresses the slaved degrees of
@@ -227,12 +231,12 @@ system solved at each Newton iteration is
 
    \begin{bmatrix}
    \mathbb{T}^{T}\,\mathbb{J}\,\mathbb{T}
-   + \mathbb{B}^{T}\,\mathbb{W}\,\mathbb{B} & \mathbb{S}\,\mathbb{B}^{T} \\
+   + \mathbb{B}^{T}\,\mathbb{W}\,\mathbb{B} & \mathbb{B}^{T}\,\mathbb{S} \\
    \mathbb{S}\,\mathbb{B} & 0
    \end{bmatrix}
    \begin{bmatrix}
    \Delta\mathbb{u}_p \\
-   \Delta\boldsymbol{\lambda}
+   \mathbb{S}^{-1}\,\Delta\boldsymbol{\lambda}
    \end{bmatrix}
    =
    \begin{bmatrix}
@@ -242,7 +246,7 @@ system solved at each Newton iteration is
    \mathbb{S}\left(\tilde{\mathbb{d}} - \mathbb{B}\,\mathbb{u}_p\right)
    \end{bmatrix}
 
-is assembled by :cxx:`ConstraintEnforcement::assembleCoupledSystem`,
+It is assembled by :cxx:`ConstraintEnforcement::assembleCoupledSystem`,
 where :math:`\mathbb{B} = \mathbb{M}\,\mathbb{T}` is the lifted
 multiplier matrix, :math:`\mathbb{S}` the diagonal matrix of the row
 scale factors, the ratio of the largest diagonal term of the jacobian
@@ -260,8 +264,7 @@ the augmented energy; the
 block is compensated by the constraint equation and improves the
 conditioning of the system, which is otherwise symmetric indefinite:
 the linear solver must be able to handle indefinite systems. The
-prediction solves the same system without the weights and the scale
-factors, as it provides an approximate initial guess.
+prediction solves the same system.
 
 The Lagrange multipliers are first-class unknowns: they are stored in
 the enforcement (:cxx:`ConstraintEnforcement::multipliers`), preserved
@@ -298,10 +301,12 @@ The prediction of the state at the beginning of the time step solves a
 linearized system which takes the constraints into account with their
 own strategies: the constraints enforced by elimination are eliminated
 in the prediction linear system, the reduced right-hand side being
-:math:`-\mathbb{T}^{T}\left(\mathbb{B} + \mathbb{A}\,\mathbb{g}\right)`,
-where :math:`\mathbb{B}` is the assembled linear form (the residual of
-the problem at the beginning of the time step) and :math:`\mathbb{A}`
-the tangent stiffness; the constraints enforced by Lagrange multipliers
+:math:`-\mathbb{T}^{T}\left(\mathbb{r}_0 + \mathbb{A}\,\mathbb{g}\right)`,
+where :math:`\mathbb{r}_0` is the assembled linear form (the residual of
+the problem for the unknowns at the beginning of the time step and the
+loads at its end), :math:`\mathbb{A}` the tangent stiffness and
+:math:`\mathbb{g}` the particular solution associated with the increments
+of the imposed values; the constraints enforced by Lagrange multipliers
 enter the coupled KKT system of the prediction, whose solution yields
 the predicted Lagrange multipliers, which warm start the resolution.
 For a linear problem the constrained prediction is the exact solution
@@ -322,7 +327,7 @@ A unilateral constraint reads
 
    \mathbb{C}\,\mathbb{u} \leq \mathbb{d}
 
-: each row prescribes that the corresponding quantity must not exceed
+Each row prescribes that the corresponding quantity must not exceed
 the right-hand side. For the contact constraints of the library
 (:cxx:`FractureSurfaceConstraint` and :cxx:`RigidBodyUnilateralContact`),
 the rows prescribe that the normal displacement on the selected
@@ -374,11 +379,12 @@ stabilizes:
 1. the nonlinear system is solved with the current active set: the
    active rows are treated as equalities by the enforcement strategies
    described above, and the inactive rows are not enforced;
-2. the active set is updated from the solution estimate by
-   :cxx:`AbstractConstraint::updateActiveSet`: the rows whose gap is
-   violated are activated, and the rows already active are kept (the
-   active set grows monotonically, which prevents chattering); the
-   method returns whether the exposed constraint data changed;
+2. the active set is updated from the solution estimate:
+   :cxx:`AbstractConstraint::releaseTensileRows` releases the active rows
+   whose multiplier is a traction larger than the tolerance on the
+   residual, and :cxx:`AbstractConstraint::updateActiveSet` activates the
+   rows whose gap is violated; both methods return whether the exposed
+   constraint data changed;
 3. in parallel computations the stability of the iteration is
    synchronized across the processes, else the nonlinear solves would
    not be synchronized;
@@ -402,9 +408,8 @@ on the candidate rows and the product of the gap and of the multiplier
 vanishes: a row which is active (zero gap) carries the pressure, a row
 which is inactive (positive gap) carries no pressure. The last KKT
 condition, i.e. a non-negative multiplier (the contact pressure cannot
-pull), is not enforced: an active row is never released, hence the
-contact becomes adhesive if the surfaces shall separate. The sign of the
-multipliers must be checked in this case. The multipliers of the
+pull), is satisfied up to the tolerance on the residual, as the tensile
+rows are released. The multipliers of the
 active rows are the contact pressures; they are returned by
 :cxx:`AbstractNonLinearEvolutionProblem::getConstraintMultipliers` and
 checked against the analytical solutions by
@@ -421,7 +426,8 @@ its active rows as the multiplier rows of the coupled KKT system: the
 contact pressures are then first-class unknowns of the system, warm
 started across the time steps and across the active-set updates (the
 multipliers are preserved by :cxx:`ConstraintEnforcement::build`, which
-resizes them while preserving the values of the first rows). The mixed
+identifies a row by its constraint and by the degrees of freedom on which
+it acts; the multipliers of the new rows are null). The mixed
 strategies — some constraints enforced by elimination, some by Lagrange
 multipliers, unilateral or not — are checked by
 ``HybridConstraintStrategyTest`` and by
@@ -454,7 +460,7 @@ Guards and limitations
 - the coarse couplings of the elimination strategy are part of the
   elimination operator built by
   :cxx:`ConstraintEnforcement::buildProlongation`, which is used by the
-  solver and by the prediction;
+  solver and by the prediction.
 
 Verification
 ============

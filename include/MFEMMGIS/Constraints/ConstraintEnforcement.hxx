@@ -8,8 +8,10 @@
 #ifndef LIB_MFEM_MGIS_CONSTRAINTS_CONSTRAINTENFORCEMENT_HXX
 #define LIB_MFEM_MGIS_CONSTRAINTS_CONSTRAINTENFORCEMENT_HXX
 
+#include <map>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 #include <mfem/general/array.hpp>
 #include <mfem/linalg/constraints.hpp>
@@ -29,7 +31,6 @@ namespace mfem {
 namespace mfem_mgis {
 
   // forward declarations
-  struct Context;
   struct AbstractConstraint;
   struct FiniteElementDiscretization;
 
@@ -63,12 +64,15 @@ namespace mfem_mgis {
    * assembly of the coupled KKT system
    *
    * ```
-   * [ T^T J T + B^T B   B^T ] [ du_p ]   [ -T^T ( r + M^T lambda ) ]
-   * [ B                 0   ] [ dlambda ] = [ d~ - B u_p             ]
+   * [ T^T J T + B^T W B   B^T S ] [ du_p         ]   [ -r_p             ]
+   * [ S B                 0     ] [ S^-1 dlambda ] = [ S ( d~ - B u_p ) ]
    * ```
    *
-   * where `B = M T`, `r` is the residual of the problem and `d~` the lifted
-   * right-hand side of the multiplier constraints.
+   * where `B = M T`, `r_p = T^T ( r + M^T ( lambda + W ( M u - d_M ) ) )`, `r`
+   * is the residual of the problem, `d~` the lifted right-hand side of the
+   * multiplier constraints, `W` the weights of the rows, see
+   * `getMultiplierRowWeight`, and `S` their scale factors, see
+   * `getMultiplierRowScale`.
    *
    * \warning the constrained degrees of freedom must not be handled by
    * Dirichlet boundary conditions, as checked by the guards of
@@ -126,8 +130,8 @@ namespace mfem_mgis {
      * boundary conditions
      * \param[in] par: boolean stating if the computation is parallel
      * \return true on success
-     * \note the Lagrange multipliers are preserved, so that a prediction can
-     * warm start the next resolution
+     * \note the Lagrange multipliers of the rows which are still active are
+     * preserved, so that a prediction can warm start the next resolution
      */
     [[nodiscard]] bool build(
         Context& ctx,
@@ -163,8 +167,9 @@ namespace mfem_mgis {
     mutable std::vector<MultiplierRecord> multiplier_records;
     //! \brief characteristic stiffness of each row of `multiplier_matrix`,
     //! i.e. the largest diagonal term of the jacobian among the degrees of
-    //! freedom of the row, empty if not computed. It is set by the non linear
-    //! solver, which owns the jacobian, and it scales the weights
+    //! freedom of the row, empty if not computed. It is set by
+    //! `computeMultiplierRowStiffnesses`, reset by `build`, and it scales the
+    //! weights
     //! `getMultiplierRowWeight` so that the multiplier constraint residual is
     //! a force. The stiffness of the rest of the problem must not be used: it
     //! would spoil the reference norm of the residual, hence the tolerances.
@@ -290,6 +295,24 @@ namespace mfem_mgis {
       return multiplier_matrix;
     }
     /*!
+     * \brief compute the characteristic stiffness of each row of
+     * `multiplier_matrix`
+     * \param[in] diagonal: diagonal of the jacobian of the problem
+     */
+    void computeMultiplierRowStiffnesses(
+        const mfem::Vector& diagonal) const noexcept;
+    /*!
+     * \brief save the Lagrange multipliers. This method must be called at the
+     * end of each converged resolution
+     */
+    void saveMultipliers();
+    /*!
+     * \brief set the Lagrange multipliers to the values given by the last call
+     * to `saveMultipliers`. This method must be called if a resolution failed,
+     * so that the next one does not depend on the failed one
+     */
+    void restoreMultipliers();
+    /*!
      * \return the weight of a row in the augmented residual, which converts
      * the residual of this row to a force
      * \param[in] row: row of `multiplier_matrix`
@@ -311,23 +334,21 @@ namespace mfem_mgis {
     /*!
      * \brief assemble the coupled KKT system
      * \param[in] reduced: reduced jacobian `T^T J T`, sequential computations
-     * \param[in] r_p: projected residual
+     * \param[in] r_p: projected residual, including the contribution of the
+     * multiplier constraints
      * \param[in] u: current estimate of the unknowns
-     * \param[out] A: coupled operator `[[reduced + B^T W B, B^T], [B, 0]]`
-     * \param[out] b: right-hand side `[-r_p; d~ - B u_p]`
-     * \param[in] weight: weigh the (1, 1) block with the multiplier row
-     * weights and scale the multiplier rows, so that the coupled operator is
-     * the jacobian of the augmented residual monitored by the non linear
-     * solver and the system is well conditioned for the iterative linear
-     * solvers; the prediction solves a different system whose (1, 1) block is
-     * `B^T B` and whose rows are not scaled, hence leaves this flag off
+     * \param[out] A: coupled operator `[[reduced + B^T W B, B^T S], [S B, 0]]`
+     * \param[out] b: right-hand side `[-r_p; S (d~ - B u_p)]`
+     * \note the multiplier rows are scaled, so that the system is well
+     * conditioned for the iterative linear solvers whatever the units. The
+     * increments of the multipliers are the solution of the second block row
+     * multiplied by `getMultiplierRowScale`
      */
     void assembleCoupledSystem(const mfem::SparseMatrix& reduced,
                                const mfem::Vector& r_p,
                                const mfem::Vector& u,
                                mfem::SparseMatrix& A,
-                               mfem::Vector& b,
-                               const bool weight = false) const noexcept;
+                               mfem::Vector& b) const noexcept;
     /*!
      * \brief get the linear solver of the constrained resolution
      * \param[in] ls: linear solver of the problem
@@ -346,6 +367,25 @@ namespace mfem_mgis {
    private:
     //! \brief linear solver selected by the LinearSolver method parameter
     std::optional<LinearSolverHandler> method_linear_solver;
+    /*!
+     * \brief Lagrange multipliers sorted by constraint and by the degrees of
+     * freedom on which their rows act. This description remains valid when the
+     * active sets change. Several rows of a constraint may act on the same
+     * degrees of freedom, e.g. at a corner
+     */
+    using MultiplierMap =
+        std::multimap<std::pair<const AbstractConstraint*, std::vector<int>>,
+                      real>;
+    //! \return the current values of the Lagrange multipliers
+    [[nodiscard]] MultiplierMap getMultipliersOfRows() const;
+    /*!
+     * \brief set the Lagrange multipliers. The multipliers of the rows which
+     * are not described by the given values are null
+     * \param[in] values: values of the multipliers
+     */
+    void setMultipliersOfRows(MultiplierMap values);
+    //! \brief Lagrange multipliers of the last converged resolution
+    MultiplierMap saved_multipliers;
     //! \brief true if the enforcement data have been built
     bool built = false;
     //! \brief true if the computation is parallel

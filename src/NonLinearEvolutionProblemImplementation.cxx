@@ -268,9 +268,6 @@ namespace mfem_mgis {
     if (!built) {
       return {};
     }
-    // the linear solver selected by the LinearSolver method parameter of the
-    // constraints, when present, the linear solver of the problem otherwise
-    auto& cls = enforcement.getLinearSolver(ls);
     // particular solution `g` of `C g = d(t + dt) - C u_0`, where the
     // right-hand side of each constraint is the increment of its imposed
     // value
@@ -290,66 +287,21 @@ namespace mfem_mgis {
     }
     auto g = mfem::Vector(N_true);
     enforcement.particularSolution(rhs, g);
-    // right-hand side of the reduced prediction system: the residual of the
-    // problem at u_0, for the loads at the end of the time step, is B, and
-    // the prediction is a constrained Newton step: the projected residual at
-    // the predicted unknowns u_0 + g + T du_p is T^T (B + A g) + T^T A T du_p,
-    // hence the reduced right-hand side is w = -(B + A g). NOTE: B vanishes
-    // in the directions projected out by T^T when the problem is loaded only
-    // by the constraints, so that this right-hand side does not distinguish
-    // the sign conventions of the loaded and of the constraint-driven
-    // problems; the FractureSurfaceTest checks the loaded case.
-    mfem::Vector w(B.Size());
-    w = B;
-    {
-      auto Ag = mfem::Vector(N_true);
-      A.Mult(g, Ag);
-      w += Ag;
-    }
+    // the prediction is an iteration of the constrained Newton solver which
+    // starts from u_0 + g. The projected residual r_p is T^T (B + A g), where B
+    // is the residual of the problem at u_0 for the loads at the end of the
+    // time step, completed by the contribution T^T M^T (lambda - W d~) of the
+    // constraints enforced by Lagrange multipliers, see
+    // `ConstrainedNewtonSolver::computeResidual`
     const auto R = enforcement.multiplier_matrix.Height();
+    mfem::Vector r(N_true);
+    A.Mult(g, r);
+    r += B;
     if constexpr (!parallel) {
-      if ((R != 0) && (enforcement.multiplier_row_stiffnesses.Size() == 0)) {
-        // same characteristic stiffness as
-        // `ConstrainedNewtonSolver::computeMultiplierRowStiffnesses`: the
-        // reference norm must weigh the multiplier constraints with the
-        // stiffness of their own degrees of freedom
+      if (R != 0) {
         auto diagonal = mfem::Vector{};
         A.GetDiag(diagonal);
-        enforcement.multiplier_row_stiffnesses.SetSize(R);
-        for (int row = 0; row != R; ++row) {
-          auto k = real{};
-          for (int j = 0; j != enforcement.multiplier_matrix.RowSize(row);
-               ++j) {
-            k = std::max(k, std::abs(diagonal[enforcement.multiplier_matrix
-                                                  .GetRowColumns(row)[j]]));
-          }
-          enforcement.multiplier_row_stiffnesses[row] = k > 0 ? k : real{1};
-        }
-      }
-    }
-#ifdef MFEM_USE_MPI
-    if constexpr (parallel) {
-      enforcement.prepareProjector(A);
-      // the ties between the processes, if any, are part of the elimination
-      // operator `P`; the prolongation is built before the reference norm,
-      // which is the norm of the projected residual
-      const auto pred_comm =
-          fed_pred.template getFiniteElementSpace<true>().GetComm();
-      if (!enforcement.buildProlongation(ctx, fed_pred, pred_comm)) {
-        return {};
-      }
-    }
-#endif /* MFEM_USE_MPI */
-    // the reference norm is the one of the residual of the constrained Newton
-    // solver at u_0 + g, i.e. the projection of B + A g, which excludes the
-    // reactions of the constraints enforced by elimination, completed by the
-    // contribution M^T (lambda - W d~) of the constraints enforced by
-    // Lagrange multipliers, where lambda are the multipliers before the
-    // prediction and W the weights of the multiplier rows used by the non
-    // linear solver, see `ConstrainedNewtonSolver::computeResidual`
-    const auto norm = [&w, &fespace, &essential_dofs, &enforcement, R] {
-      auto r = w;
-      if (R != 0) {
+        enforcement.computeMultiplierRowStiffnesses(diagonal);
         auto v = enforcement.multipliers;
         for (int row = 0; row != R; ++row) {
           v[row] -= enforcement.getMultiplierRowWeight(row) *
@@ -357,9 +309,27 @@ namespace mfem_mgis {
         }
         enforcement.multiplier_matrix.AddMultTranspose(v, r);
       }
-      auto r_p =
-          mfem::Vector(parallel ? r.Size() : enforcement.primaryDofs().Size());
-      enforcement.projectTranspose(r, r_p);
+    }
+#ifdef MFEM_USE_MPI
+    if constexpr (parallel) {
+      enforcement.prepareProjector(A);
+      // the ties between the processes, if any, are part of the elimination
+      // operator `P`
+      const auto pred_comm =
+          fed_pred.template getFiniteElementSpace<true>().GetComm();
+      if (!enforcement.buildProlongation(ctx, fed_pred, pred_comm)) {
+        return {};
+      }
+    }
+#endif /* MFEM_USE_MPI */
+    auto r_p =
+        mfem::Vector(parallel ? N_true : enforcement.primaryDofs().Size());
+    enforcement.projectTranspose(r, r_p);
+    // the reference norm is the one of the constrained Newton solver: the
+    // reactions of the constraints and the essential degrees of freedom, which
+    // are not primary degrees of freedom in sequential computations, are
+    // excluded
+    const auto norm = [&r_p, &fespace, &essential_dofs] {
       if constexpr (parallel) {
         for (const auto i : essential_dofs) {
           r_p[i] = real{0};
@@ -369,104 +339,57 @@ namespace mfem_mgis {
         return std::sqrt(mfem::InnerProduct(r_p, r_p));
       }
     }();
-    w *= real{-1};
+    // same choice of the linear solver as the constrained Newton solver
+    auto* const elimination_solver = p.getEliminationLinearSolver();
+    auto& reduced_solver = ((R == 0) && (elimination_solver != nullptr))
+                               ? *elimination_solver
+                               : ls;
+    // increment of the primary degrees of freedom
+    auto du_p = mfem::Vector(r_p.Size());
     if (R == 0) {
-      // no multiplier constraint: the prediction is the solution of the
-      // reduced system
       if constexpr (parallel) {
-        auto w_red = mfem::Vector(N_true);
-        enforcement.projectTranspose(w, w_red);
-        cls.SetOperator(*enforcement.reducedJacobianParallel(A));
-        auto du_p = mfem::Vector(N_true);
-        cls.Mult(w_red, du_p);
-        clearHypreErrors();
-        // check for convergence
-        if ((!discardLinearSolverFailure) && (!hasConverged(cls))) {
-          return ctx.registerErrorMessage("linear solver did not converge");
-        }
-        // the increment of the unknowns is g + P du_p, and `mdu` is its
-        // opposite, as the solution at the end of the time step is
-        // u_0 - mdu
-        enforcement.lift(du_p, X);
-        X += g;
-        X *= real{-1};
+        reduced_solver.SetOperator(*enforcement.reducedJacobianParallel(A));
       } else {
-        auto w_red = mfem::Vector(enforcement.primaryDofs().Size());
-        enforcement.projectTranspose(w, w_red);
-        cls.SetOperator(*enforcement.reducedJacobian(A));
-        auto du_p = mfem::Vector(enforcement.primaryDofs().Size());
-        cls.Mult(w_red, du_p);
-        clearHypreErrors();
-        // check for convergence
-        if ((!discardLinearSolverFailure) && (!hasConverged(cls))) {
-          return ctx.registerErrorMessage("linear solver did not converge");
-        }
-        // the increment of the unknowns is g + T du_p, and `mdu` is its
-        // opposite, as the solution at the end of the time step is
-        // u_0 - mdu
-        enforcement.lift(du_p, X);
-        X += g;
-        X *= real{-1};
+        reduced_solver.SetOperator(*enforcement.reducedJacobian(A));
       }
-    } else {
-      // multiplier constraints: the coupled KKT system is solved; this path
-      // is sequential-only, as enforcement.build rejects multiplier
-      // constraints in parallel computations
-      if constexpr (!parallel) {
-        auto* J_red = enforcement.reducedJacobian(A);
-        mfem::SparseMatrix A_coupled;
-        mfem::Vector b_coupled;
-        // the prediction solves the coupled KKT system
-        //   [[T^T A T + B^T B, B^T], [B, 0]] [du_p; x_lambda]
-        //     = [T^T w; d~],
-        // where w = -(B + A g) is the reduced right-hand side and
-        // d~ = lifted_multiplier_rhs is the lifted right-hand side of the
-        // multiplier constraints. The right-hand side passed to the
-        // enforcement being the increment of the imposed values, the primary
-        // part of the current solution must not be subtracted from the
-        // multiplier right-hand side: a null solution is passed. The first
-        // block right-hand side follows from the stationarity of the
-        // prediction system at the predicted unknowns: the residual of the
-        // problem at u_0 is B, the residual of the prediction system at
-        // u_0 + g + T du_p is B + A (g + T du_p), whose projection is
-        // T^T (B + A g) + T^T A T du_p, and the multiplier contribution
-        // B^T x_lambda + B^T d~ completes the KKT system.
-        auto r_p = mfem::Vector(enforcement.primaryDofs().Size());
-        enforcement.projectTranspose(w, r_p);
-        r_p *= real{-1};
-        auto u_null = mfem::Vector(N_true);
-        u_null = 0.0;
-        enforcement.assembleCoupledSystem(*J_red, r_p, u_null, A_coupled,
-                                          b_coupled);
-        cls.SetOperator(A_coupled);
-        auto x_coupled = mfem::Vector(enforcement.primaryDofs().Size() + R);
-        cls.Mult(b_coupled, x_coupled);
-        clearHypreErrors();
-        // check for convergence
-        if ((!discardLinearSolverFailure) && (!hasConverged(cls))) {
-          return ctx.registerErrorMessage("linear solver did not converge");
-        }
-        // the predicted Lagrange multipliers warm start the next resolution:
-        // the multiplier block of the coupled system is the increment of the
-        // multipliers with respect to the lifted right-hand side `d~`, see
-        // the documentation of `assembleCoupledSystem`
-        for (int row = 0; row != R; ++row) {
-          enforcement.multipliers[row] =
-              x_coupled[enforcement.primaryDofs().Size() + row] +
-              enforcement.lifted_multiplier_rhs[row];
-        }
-        // the increment of the unknowns is g + T du_p, and `mdu` is its
-        // opposite, as the solution at the end of the time step is
-        // u_0 - mdu
-        auto du_p = mfem::Vector(enforcement.primaryDofs().Size());
-        for (int i = 0; i != du_p.Size(); ++i) {
-          du_p[i] = x_coupled[i];
-        }
-        enforcement.lift(du_p, X);
-        X += g;
-        X *= real{-1};
+      r_p *= real{-1};
+      reduced_solver.Mult(r_p, du_p);
+      clearHypreErrors();
+      if ((!discardLinearSolverFailure) && (!hasConverged(reduced_solver))) {
+        return ctx.registerErrorMessage("linear solver did not converge");
+      }
+    } else if constexpr (!parallel) {
+      // the constraints enforced by Lagrange multipliers are rejected by
+      // `ConstraintEnforcement::build` in parallel computations.
+      // The right-hand side of the constraints being the increment of the
+      // imposed values, the increment of the unknowns is computed from zero
+      mfem::SparseMatrix A_coupled;
+      mfem::Vector b_coupled;
+      auto u_null = mfem::Vector(N_true);
+      u_null = 0.0;
+      enforcement.assembleCoupledSystem(*enforcement.reducedJacobian(A), r_p,
+                                        u_null, A_coupled, b_coupled);
+      reduced_solver.SetOperator(A_coupled);
+      auto x_coupled = mfem::Vector(r_p.Size() + R);
+      reduced_solver.Mult(b_coupled, x_coupled);
+      clearHypreErrors();
+      if ((!discardLinearSolverFailure) && (!hasConverged(reduced_solver))) {
+        return ctx.registerErrorMessage("linear solver did not converge");
+      }
+      for (int i = 0; i != du_p.Size(); ++i) {
+        du_p[i] = x_coupled[i];
+      }
+      // the predicted Lagrange multipliers warm start the next resolution
+      for (int row = 0; row != R; ++row) {
+        enforcement.multipliers[row] += enforcement.getMultiplierRowScale(row) *
+                                        x_coupled[du_p.Size() + row];
       }
     }
+    // the increment of the unknowns is g + T du_p, and `mdu` is its opposite,
+    // as the solution at the end of the time step is u_0 - mdu
+    enforcement.lift(du_p, X);
+    X += g;
+    X *= real{-1};
     // an iterative linear solver only approximates the imposed increments,
     // which are known exactly
     for (const auto i : essential_dofs) {
