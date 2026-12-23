@@ -20,6 +20,17 @@ namespace mfem_mgis {
     return nullptr;
   }  // end of ConstraintBase::getCoarseRow
 
+  const mfem::SparseMatrix* ConstraintBase::getGlobalRows()
+      const noexcept {
+    return nullptr;
+  }  // end of ConstraintBase::getGlobalRows
+
+  const mfem::Vector& ConstraintBase::getGlobalRowsRHS()
+      const noexcept {
+    static const mfem::Vector empty{};
+    return empty;
+  }  // end of ConstraintBase::getGlobalRowsRHS
+
   bool ConstraintBase::isUnilateral() const noexcept {
     return false;
   }  // end of ConstraintBase::isUnilateral

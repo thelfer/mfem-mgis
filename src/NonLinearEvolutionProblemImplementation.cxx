@@ -268,6 +268,20 @@ namespace mfem_mgis {
     if (!built) {
       return {};
     }
+#ifdef MFEM_USE_MPI
+    if constexpr (parallel) {
+      // the ties between the processes, if any, are part of the elimination
+      // operator `P`; the prolongation is built before the particular
+      // solution, whose multiplier action, and before the reference norm,
+      // which is the norm of the projected residual
+      enforcement.prepareProjector(A);
+      const auto pred_comm =
+          fed_pred.template getFiniteElementSpace<true>().GetComm();
+      if (!enforcement.buildProlongation(ctx, fed_pred, pred_comm)) {
+        return {};
+      }
+    }
+#endif /* MFEM_USE_MPI */
     // the linear solver selected by the LinearSolver method parameter of the
     // constraints, when present, the linear solver of the problem otherwise
     auto& cls = enforcement.getLinearSolver(ls);
@@ -276,6 +290,37 @@ namespace mfem_mgis {
     // value
     const mfem::Vector& u0_true = u0_local.GetTrueVector();
     const auto N_true = u0_true.Size();
+    // u_0 in the global true dof numbering, required by the global rows of
+    // the constraints whose columns span several processes: in parallel
+    // computations, the local true vectors are gathered
+    const mfem::Vector* u0_global = &u0_true;
+#ifdef MFEM_USE_MPI
+    auto u0_glob = mfem::Vector{};
+    if constexpr (parallel) {
+      // the global true dof numbering is the prefix sum of the local true
+      // sizes in process order, as the true dof offsets of the finite element
+      // space and the global columns of the constraint rows: the local true
+      // vectors are gathered
+      const auto ltdof = u0_true.Size();
+      const auto nranks = getMPISize(fespace.GetComm());
+      auto counts = std::vector<int>(nranks, 0);
+      MPI_Allgather(&ltdof, 1, MPI_INT, counts.data(), 1, MPI_INT,
+                    fespace.GetComm());
+      auto displs = std::vector<int>(nranks, 0);
+      auto total = 0;
+      for (auto p = 0; p != nranks; ++p) {
+        displs[p] = total;
+        total += counts[p];
+      }
+      u0_glob.SetSize(total);
+      MPI_Allgatherv(u0_true.GetData(), ltdof,
+                     mfem::MPITypeMap<mfem_mgis::real>::mpi_type,
+                     u0_glob.GetData(), counts.data(), displs.data(),
+                     mfem::MPITypeMap<mfem_mgis::real>::mpi_type,
+                     fespace.GetComm());
+      u0_global = &u0_glob;
+    }
+#endif /* MFEM_USE_MPI */
     std::vector<mfem::Vector> dd(constraints.size());
     std::vector<const mfem::Vector*> rhs(constraints.size());
     for (std::size_t k = 0; k != constraints.size(); ++k) {
@@ -288,8 +333,25 @@ namespace mfem_mgis {
       }
       rhs[k] = &dd[k];
     }
+    // right-hand side of the global rows: the increment of the imposed value
+    // with respect to the current solution, as for the local rows
+    std::vector<mfem::Vector> ddg(constraints.size());
+    std::vector<const mfem::Vector*> global_rhs(constraints.size());
+    for (std::size_t k = 0; k != constraints.size(); ++k) {
+      const auto* const G = constraints[k]->getGlobalRows();
+      if (G == nullptr) {
+        continue;
+      }
+      ddg[k].SetSize(G->Height());
+      G->Mult(*u0_global, ddg[k]);
+      const auto& dg1 = constraints[k]->getGlobalRowsRHS();
+      for (int r = 0; r != G->Height(); ++r) {
+        ddg[k][r] = dg1[r] - ddg[k][r];
+      }
+      global_rhs[k] = &ddg[k];
+    }
     auto g = mfem::Vector(N_true);
-    enforcement.particularSolution(rhs, g);
+    enforcement.particularSolution(rhs, global_rhs, g);
     // right-hand side of the reduced prediction system: the residual of the
     // problem at u_0, for the loads at the end of the time step, is B, and
     // the prediction is a constrained Newton step: the projected residual at
@@ -353,19 +415,6 @@ namespace mfem_mgis {
         enforcement.multiplier_row_stiffnesses[row] = k > 0 ? k : real{1};
       }
     }
-#ifdef MFEM_USE_MPI
-    if constexpr (parallel) {
-      enforcement.prepareProjector(A);
-      // the ties between the processes, if any, are part of the elimination
-      // operator `P`; the prolongation is built before the reference norm,
-      // which is the norm of the projected residual
-      const auto pred_comm =
-          fed_pred.template getFiniteElementSpace<true>().GetComm();
-      if (!enforcement.buildProlongation(ctx, fed_pred, pred_comm)) {
-        return {};
-      }
-    }
-#endif /* MFEM_USE_MPI */
     // the reference norm is the one of the residual of the constrained Newton
     // solver at u_0 + g, i.e. the projection of B + A g, which excludes the
     // reactions of the constraints enforced by elimination, completed by the
@@ -375,14 +424,20 @@ namespace mfem_mgis {
     // linear solver, see `ConstrainedNewtonSolver::computeResidual`
     const auto norm = [&w, &fespace, &essential_dofs, &enforcement, R] {
       auto r = w;
+      mfem::Vector v;
       if (R != 0) {
-        auto v = enforcement.multipliers;
+        v = enforcement.multipliers;
         for (int row = 0; row != R; ++row) {
           v[row] -= enforcement.getMultiplierRowWeight(row) *
                     enforcement.lifted_multiplier_rhs[row];
         }
-        enforcement.multiplier_matrix.AddMultTranspose(v, r);
       }
+      // the product is carried by the parallel multiplier matrix when some
+      // row has remote columns, see multiplierTransposeAction and issue
+      // #572. It is called unconditionally in parallel computations, as it
+      // is collective in that case, even on a process owning no multiplier
+      // row
+      enforcement.multiplierTransposeAction(v, r);
       auto r_p =
           mfem::Vector(parallel ? r.Size() : enforcement.primaryDofs().Size());
       enforcement.projectTranspose(r, r_p);

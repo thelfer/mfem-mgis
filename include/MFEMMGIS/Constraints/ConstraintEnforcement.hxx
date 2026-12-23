@@ -56,10 +56,14 @@ namespace mfem_mgis {
    *   matrices are distributed over the processes, each process owning the
    *   rows associated with the degrees of freedom it owns, and the columns
    *   of a row are numbered in the true degrees of freedom of the process
-   *   owning the row. The coupled system is assembled in an interleaved
-   *   ordering, where the degrees of freedom of a process and its multiplier
-   *   rows form a contiguous global range owned by the process, see
-   *   `assembleCoupledSystemParallel`.
+   *   owning the row. The exceptions are the extra rows, the tie rows and
+   *   the global rows supplied by `AbstractConstraint::getGlobalRows`, whose
+   *   columns span several processes: their local part is appended to the
+   *   multiplier matrix and their remote part is carried by the parallel
+   *   multiplier matrix, see `ExtraRow`. The coupled system is assembled in
+   *   an interleaved ordering, where the degrees of freedom of a process and
+   *   its multiplier rows form a contiguous global range owned by the
+   *   process, see `assembleCoupledSystemParallel`.
    *
    * The class provides the particular solution of the constraints, the
    * projection of the unknowns onto the feasible set and of the residual onto
@@ -188,6 +192,144 @@ namespace mfem_mgis {
     //! including the coarse couplings; it is built by `buildProlongation`
     std::unique_ptr<mfem::HypreParMatrix> prolongation;
 #endif /* MFEM_USE_MPI */
+    /*!
+     * \brief an extra row of the multiplier matrix, see issue #572
+     *
+     * An extra row is a row of `multiplier_matrix` which is not a row of a
+     * constraint matrix: a tie row, synthesised from the coarse coupling of
+     * a constraint enforced by Lagrange multipliers, or a global row supplied
+     * by `AbstractConstraint::getGlobalRows`. Its columns span several
+     * processes: the local part, whose columns are numbered in the local true
+     * dof numbering, is stored in `multiplier_matrix` by `build`, and the
+     * remote part, whose columns are numbered in the global true dof
+     * numbering, is stored here. The extra rows are assembled as the
+     * off-diagonal entries of the coupled system, see
+     * `assembleCoupledSystemParallel`. In sequential computations, a global
+     * row has no remote column: its columns are numbered in the true dof
+     * numbering of the unique process.
+     */
+    struct ExtraRow {
+      //! \brief the constraint owning the row
+      const AbstractConstraint* constraint;
+      //! \brief reference process of a tie row: the first one with
+      //! constrained degrees of freedom; owning process of a global row
+      int root;
+      //! \brief row of the extra row in `multiplier_matrix`, -1 if this
+      //! process does not own one: the reference process and the unconcerned
+      //! processes do not own a tie row
+      int row = -1;
+      //! \brief columns of the local part, in the local true dof numbering
+      mfem::Array<int> local_columns;
+      //! \brief entries of the local part
+      mfem::Array<real> local_entries;
+#ifdef MFEM_USE_MPI
+      //! \brief global true dof numbers of the remote columns
+      mfem::Array<HYPRE_BigInt> remote_columns;
+#else
+      //! \brief unused: a sequential computation has a single process, hence
+      //! all the columns of a global row are local
+      mfem::Array<int> remote_columns;
+#endif /* MFEM_USE_MPI */
+      //! \brief entries of the remote columns: the opposite of the coarse row
+      //! of the reference process for a tie row, the entries of the global row
+      //! for a global row
+      mfem::Array<real> remote_entries;
+      //! \brief index of the row in `AbstractConstraint::getGlobalRows`, -1
+      //! for a tie row
+      int source_row = -1;
+    };
+    //! \brief extra rows owned by this process and by the other ones, in
+    //! constraint order: the tie rows and the global rows, see `ExtraRow`
+    std::vector<ExtraRow> extra_rows;
+    //! \brief true if at least one process owns an extra row with a remote
+    //! column: the multiplier products are carried by the parallel multiplier
+    //! matrix
+    bool has_remote_columns = false;
+    /*!
+     * \brief assign the extra rows of the constraints enforced by Lagrange
+     * multipliers: the tie rows, synthesised from the coarse couplings in
+     * parallel computations, and the global rows supplied by the constraints,
+     * split into their local and remote parts
+     * \param[in, out] ctx: execution context
+     * \param[in] constraints: multi-point constraints
+     * \return true on success
+     * \note this method is called by `build` before the checking of the
+     * constraint matrices: all the collective calls are performed even when a
+     * local check fails, so that the processes which fail do not skip the
+     * collectives of the other ones. The rows owned by this process are
+     * appended to `multiplier_matrix` by `build`, see `ExtraRow`.
+     */
+    [[nodiscard]] bool synthesiseExtraRows(
+        Context& ctx,
+        const std::vector<std::unique_ptr<AbstractConstraint>>& constraints)
+        noexcept;
+#ifdef MFEM_USE_MPI
+    /*!
+     * \brief build the cached parallel matrices of the extra rows path, see
+     * `assembleCoupledSystemParallel`
+     * \param[in] comm: communicator
+     * \return true on success
+     * \note the matrices do not depend on the current estimate of the
+     * unknowns: they are built once per enforcement, the flag
+     * `coupled_matrices_built` is reset by `build` and `buildProlongation`
+     */
+    [[nodiscard]] bool buildTieMatrices(MPI_Comm comm) const noexcept;
+    //! \brief communicator used by the extra rows, set by `build`
+    MPI_Comm tie_comm = MPI_COMM_NULL;
+    //! \brief column map of the parallel multiplier matrix: the remote
+    //! columns are borrowed by it and must outlive it
+    mutable std::vector<HYPRE_BigInt> tie_col_map;
+    //! \brief multiplier matrix as a parallel matrix, extra rows path: its
+    //! rows are the multiplier rows of the global multiplier row numbering
+    //! and its columns the global true degrees of freedom. It is built by
+    //! `buildTieMatrices` and does not depend on the current estimate of the
+    //! unknowns
+    mutable std::unique_ptr<mfem::HypreParMatrix> multiplier_matrix_parallel;
+    //! \brief lifted rows \f$ B = M P \f$, extra rows path, built by
+    //! `buildTieMatrices` with the global prolongation
+    mutable std::unique_ptr<mfem::HypreParMatrix> lifted_rows;
+    //! \brief transpose of the lifted rows, extra rows path
+    mutable std::unique_ptr<mfem::HypreParMatrix> lifted_rows_transpose;
+    //! \brief \f$ B^T B \f$, extra rows path
+    mutable std::unique_ptr<mfem::HypreParMatrix> lifted_square;
+    //! \brief true if the cached parallel matrices of the extra rows path
+    //! have been built
+    mutable bool coupled_matrices_built = false;
+#endif /* MFEM_USE_MPI */
+    /*!
+     * \brief compute the multiplier action of the rows owned by this process
+     * \param[in] u: current estimate of the unknowns, sized as the local true
+     * size
+     * \param[out] out: the product of the multiplier matrix by u, for the
+     * rows owned by this process, sized as `multiplier_matrix.Height()`
+     * \note When at least one process owns a row with remote columns, the
+     * product is carried by the parallel multiplier matrix
+     * `multiplier_matrix_parallel`, whose columns are the global true degrees
+     * of freedom: hypre gathers the remote columns, so the rows acting on
+     * degrees of freedom owned by other processes are accounted for, whatever
+     * the distribution of those columns. Otherwise the product is the local
+     * product with `multiplier_matrix`. This is a collective method in the
+     * first case, see issue #572.
+     */
+    void multiplierAction(const mfem::Vector& u,
+                          mfem::Vector& out) const noexcept;
+    /*!
+     * \brief add the transpose multiplier action of the rows owned by this
+     * process to a residual
+     * \param[in] v: values of the multiplier rows, sized as
+     * `multiplier_matrix.Height()`
+     * \param[in, out] r: local residual, sized as the local true size
+     * \note When at least one process owns a row with remote columns, the
+     * product is carried by the parallel multiplier matrix
+     * `multiplier_matrix_parallel`: hypre routes the contributions of the
+     * rows owned by the other processes to the degrees of freedom they act
+     * on, so a row acting on degrees of freedom owned by other processes is
+     * accounted for, whatever the distribution of its columns. Otherwise the
+     * product is the local transpose product with `multiplier_matrix`. This
+     * is a collective method in the first case, see issue #572.
+     */
+    void multiplierTransposeAction(const mfem::Vector& v,
+                                   mfem::Vector& r) const noexcept;
     //! \brief right-hand side of the constraints enforced by Lagrange
     //! multipliers, set by `particularSolution`, ordered as
     //! `multiplier_matrix`
@@ -215,10 +357,18 @@ namespace mfem_mgis {
      * block with `mfem::Eliminator::LagrangeSecondary`
      * \param[in] rhs: right-hand side of each constraint, in constraint
      * order
+     * \param[in] global_rhs: right-hand side of the global rows of each
+     * constraint, in constraint order, see
+     * `AbstractConstraint::getGlobalRowsRHS`; a null or empty pointer when
+     * the constraint has no global row. The right-hand sides passed here
+     * follow the convention of the caller: the absolute right-hand sides in
+     * the nonlinear solver, the increments of the imposed values in the
+     * prediction
      * \param[out] g: particular solution, sized as the true vsize of the
      * finite element space; it is stored internally and used by `project`
      */
     void particularSolution(const std::vector<const mfem::Vector*>& rhs,
+                            const std::vector<const mfem::Vector*>& global_rhs,
                             mfem::Vector& g) const noexcept;
     /*!
      * \brief project the unknowns onto the feasible set defined by the

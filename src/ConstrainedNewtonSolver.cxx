@@ -281,12 +281,17 @@ namespace mfem_mgis {
     // last time step
     const auto& constraints = this->problem_ptr->getConstraints();
     std::vector<const mfem::Vector*> rhs;
+    std::vector<const mfem::Vector*> global_rhs;
     rhs.reserve(constraints.size());
+    global_rhs.reserve(constraints.size());
     for (const auto& c : constraints) {
       rhs.push_back(&c->getConstraintRHS());
+      // the right-hand side of the global rows is the absolute right-hand
+      // side in the nonlinear solver, see ConstraintEnforcement::particularSolution
+      global_rhs.push_back(&c->getGlobalRowsRHS());
     }
     auto g = mfem::Vector(this->Height());
-    this->enforcement.particularSolution(rhs, g);
+    this->enforcement.particularSolution(rhs, global_rhs, g);
   }  // end of computeParticularSolution
 
   void ConstrainedNewtonSolver::project(mfem::Vector& u) const noexcept {
@@ -361,7 +366,12 @@ namespace mfem_mgis {
               ? mrt
               : std::max(this->abs_tol, this->rel_tol * this->GetInitialNorm());
       const auto u_max = x.Normlinf();
-      M.Mult(x, this->work_multiplier_rows);
+      // the product M x is carried by the parallel multiplier matrix when
+      // some row has remote columns, see multiplierAction and issue #572. The
+      // early return above is synchronized across the processes: the
+      // existence of a row with remote columns implies that at least one
+      // process owns a multiplier row
+      this->enforcement.multiplierAction(x, this->work_multiplier_rows);
       // the excess of the violation of each row, converted to a force, over
       // the largest threshold it can be compared to: the check fails as soon
       // as one row exceeds its threshold
@@ -582,21 +592,23 @@ namespace mfem_mgis {
     if (has_multiplier_rows) {
       this->computeMultiplierRowStiffnesses(u);
     }
-    if (M.Height() != 0) {
-      M.Mult(u, this->work_multiplier_rows);
-      for (int row = 0; row != M.Height(); ++row) {
-        const auto v = this->enforcement.multipliers[row] +
-                       this->enforcement.getMultiplierRowWeight(row) *
-                           (this->work_multiplier_rows[row] -
-                            this->enforcement.multiplier_rhs[row]);
-        if (v == 0.0) {
-          continue;
-        }
-        for (int j = 0; j != M.RowSize(row); ++j) {
-          r[M.GetRowColumns(row)[j]] += v * M.GetRowEntries(row)[j];
-        }
-      }
+    // the product M u and its transpose are carried by the parallel
+    // multiplier matrix when some row has remote columns, see
+    // multiplierAction and issue #572. They are called unconditionally:
+    // when remote columns are present they are collective and all the
+    // processes must take part, even the ones owning no multiplier row
+    this->enforcement.multiplierAction(u, this->work_multiplier_rows);
+    for (int row = 0; row != M.Height(); ++row) {
+      const auto v = this->enforcement.multipliers[row] +
+                     this->enforcement.getMultiplierRowWeight(row) *
+                         (this->work_multiplier_rows[row] -
+                          this->enforcement.multiplier_rhs[row]);
+      // the value is stored back: the transpose product adds M^T v to the
+      // residual, a row with remote columns acting on degrees of freedom
+      // owned by other processes
+      this->work_multiplier_rows[row] = v;
     }
+    this->enforcement.multiplierTransposeAction(this->work_multiplier_rows, r);
     // projecting the residual onto the null space of the constraints enforced
     // by elimination
     if (this->is_parallel_computation) {
@@ -809,11 +821,12 @@ namespace mfem_mgis {
     auto residual = mfem::Vector(this->Height());
     this->oper->Mult(this->last_solution, residual);
     // adding the forces of the constraints enforced by Lagrange multipliers,
-    // which may act on the slaved degrees of freedom of the blocks
-    if (this->enforcement.multiplier_matrix.Height() != 0) {
-      this->enforcement.multiplier_matrix.AddMultTranspose(
-          this->enforcement.multipliers, residual);
-    }
+    // which may act on the slaved degrees of freedom of the blocks. The
+    // product is carried by the parallel multiplier matrix when some row has
+    // remote columns, see multiplierTransposeAction and issue #572; it is
+    // called unconditionally, as it is collective in that case
+    this->enforcement.multiplierTransposeAction(
+        this->enforcement.multipliers, residual);
 #ifdef MFEM_USE_MPI
     if (!this->enforcement.coarse_couplings.empty()) {
       // removing the forces associated with the coarse couplings, so that the
@@ -877,6 +890,15 @@ namespace mfem_mgis {
               this->enforcement.multiplier_row_scales[moff + r];
         }
         moff += h;
+        // the extra rows of this constraint, owned by this process: the tie
+        // row and the global rows, see issue #572. Their multipliers are not
+        // exposed, but they shift the rows of the following constraints
+        for (const auto& extra : this->enforcement.extra_rows) {
+          if ((extra.constraint == constraints[ci].get()) &&
+              (extra.row != -1)) {
+            ++moff;
+          }
+        }
       }
     }
     return true;

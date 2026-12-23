@@ -145,6 +145,46 @@ parameterization of the ``LiftingMap`` method: the strategy names the
 treatment of the constraint with respect to the nonlinear unknowns, and
 the method names the linear algebra route used within the strategy.
 
+Both strategies are the two routes of :cite:`ainsworth_essential_2001`:
+the paper characterizes the solution of the constrained problem by the
+Karush Kuhn Tucker conditions, which the ``LagrangeMultipliers``
+strategy solves, and reduces them to the elimination of the constrained
+degrees of freedom, which the ``LiftingMap`` method performs. The
+decomposition :math:`\mathbb{u} = \mathbb{g} + \mathbb{T}\,\mathbb{u}_p`
+is the lifting of the paper, the columns of the lifting map spanning the
+null space of the constraint matrix onto which the projector of the
+paper projects; the blocks of the constraint matrix reflect the
+conditions under which the paper applies the constraints sequentially;
+and the multipliers recovered from the residual for the eliminated
+constraints play the role of the reactions of the paper. The paper
+bounds the condition number of the reduced system by those of the
+stiffness matrix and of the constraint matrix, which underlines the
+sensitivity of the constrained system to the scaling of the rows of the
+constraints.
+
+Building the prolongation matrix of the constraints outside of the
+enforcement — a rectangular map of the independent degrees of freedom to
+the true ones, composed with the prolongation matrix of the finite
+element space — and reducing the assembled system by a triple product
+was considered as an alternative and was not followed. The prolongation
+matrix of an MFEM finite element space carries the constraints which are
+inherent to the space — the shared degrees of freedom, the hanging nodes
+of the adaptive refinements and the periodicities — and the space has no
+interface for user-defined constraints: the constraints of MFEM are
+handled at the solver level, by the framework cited above. The algebra
+of the triple product route is the one of the ``LiftingMap`` method,
+which the library assembles at the enforcement level; composing the
+operators there rather than at the space level keeps the Newton
+iteration, the active set which changes during the resolution, the
+time-dependent right-hand side of the constraints, the warm started
+multipliers and the per-constraint strategies under the control of the
+solver, none of which a one-shot reduction of an assembled system can
+accommodate. For a linear problem with a fixed constraint set the
+reduction is exact and both routes give the same solution; the cost of
+the choice is a linear algebra which the library maintains itself,
+checked against the analytical solutions of the associated linear
+problems.
+
 The constraints enforced by elimination
 =======================================
 
@@ -400,18 +440,61 @@ custom constraint enforced by Lagrange multipliers in parallel
 computations shall follow the same rule, see
 :ref:`mfem_mgis_developer_guide_guidelines`.
 :cxx:`ConstraintEnforcement::build` checks the requirement and rejects
-the enforcement otherwise: the interleaved ordering makes the assembly
-fully local, there being no gather/scatter of rows, right-hand sides or
-solution, only because the multiplier rows of a process couple
-exclusively to the degrees of freedom of that process.
+the enforcement otherwise.
 
-This path has no coarse stage: a constraint tying degrees of freedom owned
-by different processes, such as the uniform normal displacement, is rejected
-by :cxx:`ConstraintEnforcement::build` as soon as one constraint of the
-problem is enforced by Lagrange multipliers in a computation on several
-processes. The branches of the solver which depend on the presence of
-multiplier rows are decided by a global reduction, since a process may own
-no multiplier row while another process does, e.g. when the rows of a
+A constraint tying degrees of freedom owned by different processes, such
+as the uniform normal displacement, is enforced by tie rows, see issue
+#572: the enforcement synthesises, on each concerned non-reference
+process, one multiplier row per coarse-row constraint, owned by that
+process. The local part of the row is the coarse row of the process and
+the remote part is the opposite of the coarse row of the reference
+process, the first one with constrained degrees of freedom, broadcast
+with global true dof numbers as the coarse couplings of the elimination
+strategy. The tie rows are equilibrated with their local part, the norm
+of a row spanning both parts. The coupled KKT system is assembled
+off-diagonal-aware: the multiplier matrix is wrapped as a
+``mfem::HypreParMatrix`` whose columns are the global true dofs, the
+lifted rows :math:`\mathbb{B} = \mathbb{M}\,\mathbb{P}` and their square
+are built with the global prolongation, the same operator as the reduced
+Jacobian, with ``mfem::ParMult`` and cached, since they do not depend on
+the current estimate of the unknowns, and the off-diagonal entries feed
+the coupled system through the interleaved column and row numberings.
+The right-hand side :math:`\mathbb{d}_M - \mathbb{M}\,\mathbb{u}` of the
+tie rows and the augmented residual of the non linear solver are
+completed with the tied quantities on the reference process, broadcast
+and reduced with one collective per tie constraint. When no multiplier
+row has a remote column — all the constraints of the library — the
+assembly takes the local code path, there being no gather/scatter of
+rows, right-hand sides or solution, only because the multiplier rows of a
+process couple exclusively to the degrees of freedom of that process.
+
+A custom constraint may go beyond the coarse-row mechanism, which is
+restricted to a single scalar quantity tied across the processes, and
+supply rows with global columns through
+:cxx:`AbstractConstraint::getGlobalRows`, see issue #572: a global row is
+a constraint row whose columns are numbered in the global true degrees of
+freedom, emitted on the process owning it, and whose right-hand side is
+provided by :cxx:`AbstractConstraint::getGlobalRowsRHS`. The enforcement
+splits each global row into its local part, whose columns belong to the
+owning process and are appended to the multiplier matrix, and its remote
+part, which feeds the off-diagonal block of the parallel multiplier
+matrix, so that a global row may act on degrees of freedom owned by
+several processes. The extra rows — the tie rows and the global rows —
+are equilibrated with their two parts, their right-hand sides are carried
+through the lifted right-hand side, and, in the prediction, through the
+increment of the imposed values, and their multipliers are preserved and
+warm started, but not exposed by
+:cxx:`NonLinearEvolutionProblem::getConstraintMultipliers`, like the
+multipliers of the tie rows. In sequential computations a global row has
+no remote column: its columns are numbered in the true degrees of
+freedom of the unique process. ``GlobalRowsTest`` checks the enforcement
+of a global row whose columns span two processes, against the analytical
+solution of the associated linear elasticity problem and, in the active
+case, directly.
+
+The branches of the solver which depend on the presence of multiplier
+rows are decided by a global reduction, since a process may own no
+multiplier row while another process does, e.g. when the rows of a
 constraint are distributed over the processes and a process owns no
 constrained degree of freedom.
 
@@ -575,9 +658,12 @@ Guards and limitations
   :cxx:`AbstractNonLinearEvolutionProblem::addBoundaryCondition` and by
   :cxx:`ConstraintEnforcement::build`;
 - the rows of the constraints enforced by Lagrange multipliers must be
-  processor-local in parallel computations, and they cannot be used with a
-  constraint tying degrees of freedom of several processes, see the parallel
-  computations subsection of the section devoted to these constraints;
+  processor-local in parallel computations: a constraint tying degrees of
+  freedom of several processes is enforced by tie rows with global
+  columns, assembled as the off-diagonal entries of the coupled system,
+  and a custom constraint may supply rows with global columns through
+  :cxx:`AbstractConstraint::getGlobalRows`, see the parallel computations
+  subsection of the section devoted to these constraints;
 - the coarse couplings of the elimination strategy are part of the
   elimination operator built by
   :cxx:`ConstraintEnforcement::buildProlongation`, which is used by the

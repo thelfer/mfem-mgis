@@ -221,6 +221,28 @@ int main(int argc, char** argv) {
       if (c_err > 1e-8 * std::abs(c_ref) + 1e-14) {
         success = false;
       }
+      // recovering the Lagrange multipliers of the multi-point constraints:
+      // this exercises the recovery path, which scatters the contribution of
+      // the tie rows onto the reference process in parallel computations, see
+      // issue #572. The multipliers of the tie rows are not exposed, hence
+      // the size of the vector is the sum of the constraint matrix heights.
+      // This is a collective call in parallel computations, as the recovery
+      // of the eliminated constraints multipliers involves a reduction
+      mfem::Vector lambda;
+      if (!problem.getConstraintMultipliers(ctx, lambda)) {
+        mfem_mgis::getErrorStream()
+            << "cannot recover the Lagrange multipliers\n"
+            << ctx.getErrorMessage() << "\n";
+        return EXIT_FAILURE;
+      }
+      for (auto k = 0; k != lambda.Size(); ++k) {
+        if (!std::isfinite(lambda(k))) {
+          mfem_mgis::getErrorStream()
+              << "the Lagrange multipliers must be finite\n";
+          success = false;
+          break;
+        }
+      }
     }
   }
   mfem_mgis::Profiler::OutputManager::printTimeTable(ctx);

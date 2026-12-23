@@ -52,6 +52,18 @@ namespace mfem_mgis {
     [[nodiscard]] const mfem::SparseMatrix* getCoarseRow()
         const noexcept override;
     /*!
+     * \brief get the global rows of the constraint, see issue #572
+     * \return `nullptr`, the constraint having no global row
+     */
+    [[nodiscard]] const mfem::SparseMatrix* getGlobalRows()
+        const noexcept override;
+    /*!
+     * \brief get the right-hand side of the global rows
+     * \return an empty vector, the constraint having no global row
+     */
+    [[nodiscard]] const mfem::Vector& getGlobalRowsRHS()
+        const noexcept override;
+    /*!
      * \brief returns true if the constraint is unilateral, i.e. if it reads
      * `C u <= d`
      * \return false, the constraint reading `C u = d`
