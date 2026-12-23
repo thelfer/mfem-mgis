@@ -233,6 +233,14 @@ namespace mfem_mgis {
      * yet or is not up to date, see `isConstraintDataUpToDate`
      */
     [[nodiscard]] bool buildConstraintData() const noexcept;
+    //! \brief set the sizes of the work vectors from the enforcement data
+    void resizeWorkVectors() const noexcept;
+    /*!
+     * \brief solve the constrained problem, see `Mult`
+     * \param[in] b: right-hand side
+     * \param[in, out] x: estimate of the unknowns on input, solution on output
+     */
+    void solveConstrainedProblem(const mfem::Vector& b, mfem::Vector& x) const;
     /*!
      * \return true if the constraint data has been built and if no constraint
      * has been added, no strategy has been changed and no number of rows has

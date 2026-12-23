@@ -266,6 +266,234 @@ namespace {
     }
   }  // end of runCase
 
+  /*!
+   * \brief compute the reference norms of the residual of a problem whose
+   * constraints are enforced by Lagrange multipliers
+   *
+   * A pressure is imposed on the right boundary and the normal displacement is
+   * constrained on the bottom and left boundaries. The square is rotated, so
+   * that two constraints act on the same degrees of freedom at the corner. In
+   * the second case, only the bottom boundary is constrained at first, the
+   * left one being fixed by a Dirichlet boundary condition, and an evolving
+   * normal displacement is imposed on the top boundary after the first step.
+   * \return the reference norm of each time step
+   * \param[in, out] ctx: execution context
+   * \param[in] parameters: test parameters
+   * \param[in] add_constraint: select the second case
+   * \param[in] prediction: boolean stating if a prediction is made
+   * \param[in] failure: boolean stating if a resolution fails after the first
+   * time step
+   * \param[in] iterative: boolean stating if an iterative linear solver is
+   * used
+   */
+  std::vector<mfem_mgis::real> getReferenceNorms(
+      mgis::Context& ctx,
+      const mfem_mgis::unit_tests::TestParameters& parameters,
+      const bool add_constraint,
+      const bool prediction,
+      const bool failure,
+      const bool iterative) {
+    using namespace mfem_mgis;
+    auto or_die = ctx.getFatalFailureHandler();
+    constexpr const auto modulus = real{1e11};
+    auto mesh = std::make_shared<Mesh<false>>(
+        mfem::Mesh::MakeCartesian2D(4, 4, mfem::Element::QUADRILATERAL));
+    if (!add_constraint) {
+      mesh->Transform([](const mfem::Vector& x, mfem::Vector& y) {
+        y.SetSize(2);
+        y[0] = std::cos(0.5) * x[0] - std::sin(0.5) * x[1];
+        y[1] = std::sin(0.5) * x[0] + std::cos(0.5) * x[1];
+      });
+    }
+    const auto fed = construct<FiniteElementDiscretization>(
+                         ctx, mesh,
+                         Parameters{{"FiniteElementFamily", "H1"},
+                                    {"FiniteElementOrder", 1},
+                                    {"UnknownsSize", 2}}) |
+                     or_die;
+    auto problem = construct<NonLinearEvolutionProblem>(
+                       ctx, fed, Parameters{{"Hypothesis", "PlaneStrain"}}) |
+                   or_die;
+    addMaterial(ctx, problem, parameters, modulus) | or_die;
+    const auto add = [&ctx, &problem, &or_die](const list& boundaries,
+                                               const real rate) {
+      problem.addBoundaryCondition(
+          ctx, "ImposedNormalDisplacement",
+          Parameters{{"Boundaries", boundaries},
+                     {"Strategy", "LagrangeMultipliers"},
+                     {"NormalDisplacement",
+                      [rate](const real t) noexcept { return rate * t; }}}) |
+          or_die;
+    };
+    if (add_constraint) {
+      problem.addBoundaryCondition(
+          ctx, mfem_mgis::make_unique<UniformDirichletBoundaryCondition>(
+                   ctx, fed, 4, 0) |
+                   or_die) |
+          or_die;
+      add({1}, 0);
+    } else {
+      add({1, 4}, 0);
+    }
+    problem.addBoundaryCondition(
+        ctx, mfem_mgis::make_unique<UniformImposedPressureBoundaryCondition>(
+                 ctx, fed, 2,
+                 [](const real t) noexcept { return 1e-3 * modulus * t; }) |
+                 or_die) |
+        or_die;
+    if (prediction) {
+      problem.setPredictionPolicy(
+          {.strategy = PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
+    }
+    if (iterative) {
+      problem.setLinearSolver(ctx, "GMRESSolver",
+                              Parameters{{"RelativeTolerance", 1e-10},
+                                         {"AbsoluteTolerance", 0.},
+                                         {"MaximumNumberOfIterations", 2000}}) |
+          or_die;
+    } else {
+      unit_tests::setLinearSolver(may_abort, ctx, problem, parameters);
+    }
+    const auto set_parameters = [&ctx, &problem, &or_die](
+                                    const real tolerance,
+                                    const size_type iterations) {
+      problem.setSolverParameters(ctx,
+                                  {{"VerbosityLevel", 0},
+                                   {"RelativeTolerance", tolerance},
+                                   {"AbsoluteTolerance", 0.},
+                                   {"MaximumNumberOfIterations", iterations}}) |
+          or_die;
+    };
+    auto norms = std::vector<real>{};
+    set_parameters(1e-8, 5);
+    for (size_type i = 0; i != 3; ++i) {
+      if ((i == 1) && (failure)) {
+        // the tolerance cannot be satisfied
+        set_parameters(0, 1);
+        if (problem.solve(ctx, 1, 1e6)) {
+          return {};
+        }
+        std::ignore = ctx.getErrorMessage();
+        problem.revert(ctx) | or_die;
+        set_parameters(1e-8, 5);
+      }
+      if ((i == 1) && (add_constraint)) {
+        add({3}, 1e-3);
+      }
+      const auto r = problem.solve(ctx, real(i), 1);
+      if (!r) {
+        getErrorStream() << ctx.getErrorMessage() << '\n';
+        return {};
+      }
+      problem.update(ctx) | or_die;
+      norms.push_back(r.initial_residual_norm);
+    }
+    return norms;
+  }  // end of getReferenceNorms
+
+  /*!
+   * \brief check that the reference norm of the residual depends neither on the
+   * prediction nor on a previous resolution which failed. This holds because
+   * the prediction does not change the point at which the residual is evaluated
+   * when all the constraints are enforced by Lagrange multipliers
+   * \param[in, out] ctx: execution context
+   * \param[in] parameters: test parameters
+   * \param[in, out] success: state of the test
+   */
+  void checkReferenceNorms(
+      mgis::Context& ctx,
+      const mfem_mgis::unit_tests::TestParameters& parameters,
+      bool& success) {
+    for (const auto add_constraint : {false, true}) {
+      const auto expected = getReferenceNorms(ctx, parameters, add_constraint,
+                                              false, false, false);
+      for (const auto prediction : {false, true}) {
+        for (const auto failure : {false, true}) {
+          for (const auto iterative : {false, true}) {
+            const auto norms =
+                getReferenceNorms(ctx, parameters, add_constraint, prediction,
+                                  failure, iterative);
+            auto ok = (expected.size() == 3) && (norms.size() == 3);
+            for (std::size_t i = 0; ok && (i != norms.size()); ++i) {
+              ok = std::abs(norms[i] - expected[i]) < 1e-5 * expected[i];
+            }
+            if (!ok) {
+              mfem_mgis::getErrorStream()
+                  << "invalid reference norms (constraint added: "
+                  << add_constraint << ", prediction: " << prediction
+                  << ", failed resolution: " << failure
+                  << ", iterative linear solver: " << iterative << ")\n";
+              success = false;
+            }
+          }
+        }
+      }
+    }
+  }  // end of checkReferenceNorms
+
+#ifdef MFEM_USE_MPI
+
+  /*!
+   * \brief check that the constraints enforced by Lagrange multipliers are
+   * rejected in parallel computations, on all the processes: a process owning
+   * no constrained degree of freedom must not wait for the other ones
+   * \param[in, out] ctx: execution context
+   * \param[in] parameters: test parameters
+   * \param[in, out] success: state of the test
+   */
+  void checkMultipliersAreRejected(
+      mgis::Context& ctx,
+      const mfem_mgis::unit_tests::TestParameters& parameters,
+      bool& success) {
+    auto or_die = ctx.getFatalFailureHandler();
+    auto problem =
+        mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+            ctx, mfem_mgis::Parameters{{"MeshFileName", parameters.mesh_file},
+                                       {"FiniteElementFamily", "H1"},
+                                       {"FiniteElementOrder", parameters.order},
+                                       {"UnknownsSize", 2},
+                                       {"NumberOfUniformRefinements", 0},
+                                       {"Hypothesis", "PlaneStrain"},
+                                       {"Parallel", true}}) |
+        or_die;
+    addMaterial(ctx, problem, parameters) | or_die;
+    problem.addBoundaryCondition(
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4}},
+                              {"Strategy", "LagrangeMultipliers"}}) |
+        or_die;
+    problem.setPredictionPolicy(
+        {.strategy =
+             mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
+    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
+                                           parameters);
+    if (problem.solve(ctx, 0, 1)) {
+      mfem_mgis::getErrorStream()
+          << "the constraints enforced by Lagrange multipliers should be "
+             "rejected in parallel computations\n";
+      success = false;
+    }
+    std::ignore = ctx.getErrorMessage();
+  }  // end of checkMultipliersAreRejected
+
+#endif /* MFEM_USE_MPI */
+
+  //! \brief linear solver that never converges, used to check that the
+  //! prediction solves the reduced system arising from the elimination of the
+  //! constraints with the elimination linear solver of the problem
+  struct NeverConvergingLinearSolver final : mfem::IterativeSolver {
+    //! \brief constructor
+    NeverConvergingLinearSolver() { this->SetMaxIter(10); }
+    //! \brief does nothing and reports the failure to converge
+    void Mult(const mfem::Vector&, mfem::Vector& x) const override {
+      x = 0.0;
+      this->converged = false;
+      this->final_iter = this->max_iter;
+      this->initial_norm = 1.0;
+      this->final_norm = 1.0;
+    }
+  };  // end of NeverConvergingLinearSolver
+
 }  // end of anonymous namespace
 
 int main(int argc, char** argv) {
@@ -294,6 +522,12 @@ int main(int argc, char** argv) {
           1e11);
   runCase(ctx, parameters, "LagrangeMultipliers", "LagrangeMultipliers",
           success, 1e11);
+  if (parameters.parallel == 0) {
+    // the reference norms with and without prediction are the same, even
+    // after a failed resolution or after a constraint has been added: the
+    // helper solves sequential problems only
+    checkReferenceNorms(ctx, parameters, success);
+  }
   {
     // an increasing pressure is imposed on the top boundary (attribute 3),
     // with a multi-point constraint on the bottom boundary (attribute 1),

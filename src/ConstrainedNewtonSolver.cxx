@@ -88,67 +88,13 @@ namespace mfem_mgis {
     return true;
   }  // end of areMultiPointConstraintsEnforced
 
-  /*!
-   * \brief select the slaved degrees of freedom of a block of constraints
-   *
-   * The degrees of freedom are selected by a Gaussian elimination of the rows
-   * of the block. Selecting the largest entry of each row keeps the
-   * elimination map well conditioned.
-   * \return the slaved degrees of freedom, one per row. The returned array is
-   * empty if the rows of the block are linearly dependent.
-   * \param[in] B: constraint matrix
-   * \param[in] rows: rows of the block
-   * \param[in] columns: degrees of freedom involved in the block
-   */
-  static mfem::Array<int> selectSecondaryDegreesOfFreedom(
-      const mfem::SparseMatrix& B,
-      const mfem::Array<int>& rows,
-      const mfem::Array<int>& columns) {
-    const auto n = rows.Size();
-    const auto m = columns.Size();
-    if (n > m) {
-      return {};
-    }
-    auto secondary = mfem::Array<int>{};
-    mfem::DenseMatrix A(n, m);
-    B.GetSubMatrix(rows, columns, A);
-    const auto get_largest_entry = [&A, m](const int r) {
-      int c = 0;
-      for (int j = 1; j < m; ++j) {
-        if (std::abs(A(r, j)) > std::abs(A(r, c))) {
-          c = j;
-        }
-      }
-      return c;
-    };
-    // magnitude of the rows, before the elimination
-    auto scales = mfem::Vector(n);
-    for (int r = 0; r != n; ++r) {
-      scales[r] = std::abs(A(r, get_largest_entry(r)));
-    }
-    for (int r = 0; r != n; ++r) {
-      const auto c = get_largest_entry(r);
-      if (!(std::abs(A(r, c)) > 1e-10 * scales[r])) {
-        return {};
-      }
-      secondary.Append(columns[c]);
-      for (int i = r + 1; i != n; ++i) {
-        const auto factor = A(i, c) / A(r, c);
-        for (int j = 0; j != m; ++j) {
-          A(i, j) -= factor * A(r, j);
-        }
-        A(i, c) = 0.;
-      }
-    }
-    return secondary;
-  }  // end of selectSecondaryDegreesOfFreedom
-
   bool ConstrainedNewtonSolver::buildConstraintData() const noexcept {
     auto profiler = this->ctx_ptr != nullptr
                         ? this->ctx_ptr->startNewProfiling(
                               "CNS::buildConstraintData",
                               this->ctx_ptr->isProfilingEnabled())
                         : mgis::ProfilingSection{};
+    this->constraint_data_is_built = false;
     // the enforcement registers its errors in an execution context; `Mult`
     // may be called without one, so a fallback context is created when needed
     auto fallback_ctx = std::unique_ptr<Context>{};
@@ -180,16 +126,9 @@ namespace mfem_mgis {
       if (!this->enforcement.buildProlongation(ctx, fed, this->comm)) {
         return false;
       }
-      this->work_primary.SetSize(this->Height());
-      this->work_correction.SetSize(this->Height());
-    } else
-#endif /* MFEM_USE_MPI */
-    {
-      this->work_primary.SetSize(this->enforcement.primaryDofs().Size());
-      this->work_correction.SetSize(this->enforcement.primaryDofs().Size());
     }
-    this->work_multiplier_rows.SetSize(
-        this->enforcement.multiplier_matrix.Height());
+#endif /* MFEM_USE_MPI */
+    this->resizeWorkVectors();
     this->constraint_records.clear();
     this->constraint_records.reserve(constraints.size());
     for (const auto& c : constraints) {
@@ -200,10 +139,20 @@ namespace mfem_mgis {
     return true;
   }  // end of buildConstraintData
 
+  void ConstrainedNewtonSolver::resizeWorkVectors() const noexcept {
+    const auto n = this->is_parallel_computation
+                       ? this->Height()
+                       : this->enforcement.primaryDofs().Size();
+    this->work_primary.SetSize(n);
+    this->work_correction.SetSize(n);
+    this->work_multiplier_rows.SetSize(
+        this->enforcement.multiplier_matrix.Height());
+  }  // end of resizeWorkVectors
+
   bool ConstrainedNewtonSolver::isConstraintDataUpToDate() const noexcept {
     const auto& constraints = this->problem_ptr->getConstraints();
     const auto up_to_date =
-        this->constraint_data_is_built &&
+        this->constraint_data_is_built && this->enforcement.isBuilt() &&
         (this->constraint_records.size() == constraints.size()) &&
         std::equal(this->constraint_records.begin(),
                    this->constraint_records.end(), constraints.begin(),
@@ -265,15 +214,7 @@ namespace mfem_mgis {
                   "the jacobian of the problem must be a sparse matrix");
       J->GetDiag(this->jacobian_diagonal);
     }
-    enforcement.multiplier_row_stiffnesses.SetSize(M.Height());
-    for (int row = 0; row != M.Height(); ++row) {
-      auto k = real{};
-      for (int j = 0; j != M.RowSize(row); ++j) {
-        k = std::max(
-            k, std::abs(this->jacobian_diagonal[M.GetRowColumns(row)[j]]));
-      }
-      enforcement.multiplier_row_stiffnesses[row] = k > 0 ? k : real{1};
-    }
+    this->enforcement.computeMultiplierRowStiffnesses(this->jacobian_diagonal);
   }  // end of computeMultiplierRowStiffnesses
 
   void ConstrainedNewtonSolver::computeParticularSolution() const noexcept {
@@ -295,6 +236,18 @@ namespace mfem_mgis {
 
   void ConstrainedNewtonSolver::Mult(const mfem::Vector& b,
                                      mfem::Vector& x) const {
+    this->solveConstrainedProblem(b, x);
+    // the next resolution must not depend on a failed one, whose multipliers
+    // may be meaningless
+    if (this->converged) {
+      this->enforcement.saveMultipliers();
+    } else {
+      this->enforcement.restoreMultipliers();
+    }
+  }  // end of Mult
+
+  void ConstrainedNewtonSolver::solveConstrainedProblem(const mfem::Vector& b,
+                                                        mfem::Vector& x) const {
     auto profiler = this->ctx_ptr != nullptr
                         ? this->ctx_ptr->startNewProfiling(
                               "CNS::Mult", this->ctx_ptr->isProfilingEnabled())
@@ -311,11 +264,8 @@ namespace mfem_mgis {
         return;
       }
     }
-    // NOTE: the Lagrange multipliers are not restored here: on this branch
-    // they are warm started by the prediction and preserved by
-    // `ConstraintEnforcement::build`, which sorts them by constraint and by
-    // the degrees of freedom on which their rows act; restoring them from a
-    // saved copy would clobber the prediction.
+    // the prediction may have built the enforcement data again
+    this->resizeWorkVectors();
     // the stiffness may have changed since the last resolution
     this->jacobian_diagonal.SetSize(0);
     this->enforcement.multiplier_row_stiffnesses.SetSize(0);
@@ -557,7 +507,7 @@ namespace mfem_mgis {
       this->final_iter = 0;
       this->final_norm = std::numeric_limits<real>::max();
     }
-  }  // end of Mult
+  }  // end of solveConstrainedProblem
 
   void ConstrainedNewtonSolver::computeResidual(mfem::Vector& r,
                                                 const mfem::Vector& u) const {
@@ -715,7 +665,7 @@ namespace mfem_mgis {
         this->coupled_operator = std::make_unique<mfem::SparseMatrix>();
         this->enforcement.assembleCoupledSystem(*J_red, this->work_primary, u,
                                                 *this->coupled_operator,
-                                                this->coupled_rhs, true);
+                                                this->coupled_rhs);
         ls.SetOperator(*this->coupled_operator);
         this->coupled_solution.SetSize(this->work_primary.Size() + R);
         ls.Mult(this->coupled_rhs, this->coupled_solution);
