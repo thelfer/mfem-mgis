@@ -144,6 +144,37 @@ namespace mfem_mgis {
     [[nodiscard]] virtual const mfem::SparseMatrix* getCoarseRow()
         const noexcept = 0;
     /*!
+     * \brief get the global rows of the constraint, see issue #572
+     * \return the matrix holding the rows whose columns are numbered in the
+     * global true degrees of freedom of the finite element space, or
+     * `nullptr` if the constraint has no such row. Each row must be emitted
+     * on exactly one process, the process owning it: a process shall return
+     * here the rows it owns and `nullptr` otherwise, as
+     * ``mfem::ParBuildNormalConstraints`` emits one row per boundary element
+     * it owns
+     * \note a global row may act on degrees of freedom owned by other
+     * processes. When the constraint is enforced by Lagrange multipliers in
+     * parallel computations, such a row is assembled as the off-diagonal
+     * entries of the coupled KKT system, its right-hand side being provided
+     * by `getGlobalRowsRHS`. This is the generalisation of the coarse
+     * coupling mechanism, which is restricted to a single scalar quantity
+     * tied across the processes; see `getCoarseRow`. The default
+     * implementation provided by `ConstraintBase` returns `nullptr`.
+     */
+    [[nodiscard]] virtual const mfem::SparseMatrix* getGlobalRows()
+        const noexcept = 0;
+    /*!
+     * \brief get the right-hand side of the global rows
+     * \return the vector `d_g` such that `C_g u = d_g`, where `C_g` is the
+     * matrix returned by `getGlobalRows`. Its size is the number of rows of
+     * `getGlobalRows`, zero when there are none
+     * \note the default implementation provided by `ConstraintBase` returns
+     * an empty vector.
+     * \see getGlobalRows
+     */
+    [[nodiscard]] virtual const mfem::Vector& getGlobalRowsRHS()
+        const noexcept = 0;
+    /*!
      * \brief returns true if the constraint is unilateral, i.e. if it reads
      * `C u <= d`
      * \return true if the constraint is an inequality, false if it reads
