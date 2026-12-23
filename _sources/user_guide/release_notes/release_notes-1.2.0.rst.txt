@@ -51,6 +51,12 @@ Highlights
   active-set method implemented in the ``ConstrainedNewtonSolver``
   nonlinear solver and the Lagrange multipliers associated with the
   active rows give the nodal contact forces.
+- The prediction takes the multi-point constraints into account (see Issue
+  539): the linearized prediction system is solved on the states satisfying
+  the constraints at the end of the time step, the constraints being
+  enforced by elimination, whatever their enforcement strategy. For a linear
+  problem the constrained prediction is the exact solution of the
+  constrained linear problem.
 - The nonlinear solver hierarchy has been restructured (see Issues 534
   and 535): ``NewtonSolver`` is a facade inheriting directly from
   ``AbstractNonLinearSolver`` which dispatches, depending on the problem,

@@ -153,6 +153,14 @@ method, as follows:</p>
 <span class="w">   </span><span class="p">{.</span><span class="n">strategy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">PredictionStrategy</span><span class="o">::</span><span class="n">BEGINNING_OF_TIME_STEP_PREDICTION</span><span class="p">});</span>
 </pre></div>
 </div>
+<p>When multi-point constraints are added to the problem, the prediction
+takes them into account: the linearized prediction system is solved on the
+states satisfying the constraints at the end of the time step, the
+constraints being enforced by elimination, whatever their enforcement
+strategy, since elimination is a valid enforcement of any constraint set
+and it works in sequential and in parallel computations. For a linear
+problem, the constrained prediction is then the exact solution of the
+constrained linear problem. See <a class="reference internal" href="multi_point_constraints.html#mfem-mgis-multi-point-constraints"><span class="std std-ref">Multi-point constraints</span></a>.</p>
 <section id="available-strategies">
 <h3>Available strategies<a class="headerlink" href="#available-strategies" title="Link to this heading"></a></h3>
 <section id="default-prediction-predictionstrategy-default-prediction">
