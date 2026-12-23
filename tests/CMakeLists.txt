@@ -1199,6 +1199,26 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # GlobalRowsGuardsTest executable: checks the guards of the global rows of
+  # the constraints enforced by Lagrange multipliers, see issue #572: a column
+  # outside the global true dof range, a degenerate row, a right-hand side
+  # whose size does not match the number of global rows and a local column
+  # acting on a Dirichlet degree of freedom are rejected. These guards fire in
+  # sequential and parallel computations alike, hence the test runs sequentially.
+  add_test_executable(GlobalRowsGuardsTest)
+  set(GlobalRowsGuardsTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/uniform2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME GlobalRowsGuardsTest
+           COMMAND ./GlobalRowsGuardsTest ${GlobalRowsGuardsTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--nonlinear-solver"
+                   "ConstrainedNewton")
+  set_property(TEST GlobalRowsGuardsTest PROPERTY DEPENDS BehaviourTest)
+
   # UniformNormalDisplacement3DTest executable: three dimensional check of
   # the uniform normal displacement constraint. In parallel computations, the
   # per-node comparison is skipped, as for UniformNormalDisplacementTest.
