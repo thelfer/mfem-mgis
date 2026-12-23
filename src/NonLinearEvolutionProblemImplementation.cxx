@@ -381,6 +381,14 @@ namespace mfem_mgis {
     w += B;
     w *= real{-1};
     mfem::Vector w_red;
+    // the linear solver used for the reduced system arising from the
+    // elimination of the multi-point constraints: the elimination linear
+    // solver of the problem when present, the main one otherwise, as in
+    // `ConstrainedNewtonSolver`; reusing the main linear solver is sound when
+    // it is a direct solver, see the validation performed by the problem setup
+    auto* const elimination_solver = p.getEliminationLinearSolver();
+    auto& reduced_solver =
+        (elimination_solver != nullptr) ? *elimination_solver : ls;
     //
     // primary degrees of freedom: all the degrees of freedom which are
     // neither slaved by a constraint nor handled by a Dirichlet boundary
@@ -425,12 +433,12 @@ namespace mfem_mgis {
       Jred->CopyRowStarts();
       Jred->CopyColStarts();
       delete P_sparse;
-      ls.SetOperator(*Jred);
+      reduced_solver.SetOperator(*Jred);
       auto du_p = mfem::Vector(N);
-      ls.Mult(w_red, du_p);
+      reduced_solver.Mult(w_red, du_p);
       clearHypreErrors();
       // check for convergence
-      if ((!discardLinearSolverFailure) && (!hasConverged(ls))) {
+      if ((!discardLinearSolverFailure) && (!hasConverged(reduced_solver))) {
         return ctx.registerErrorMessage("linear solver did not converge");
       }
       delete Jred;
@@ -473,12 +481,12 @@ namespace mfem_mgis {
       auto* TtJ = mfem::TransposeMult(T, A);
       auto* Jred = mfem::Mult(*TtJ, T);
       delete TtJ;
-      ls.SetOperator(*Jred);
+      reduced_solver.SetOperator(*Jred);
       auto du_p = mfem::Vector(primary.Size());
-      ls.Mult(w_red, du_p);
+      reduced_solver.Mult(w_red, du_p);
       clearHypreErrors();
       // check for convergence
-      if ((!discardLinearSolverFailure) && (!hasConverged(ls))) {
+      if ((!discardLinearSolverFailure) && (!hasConverged(reduced_solver))) {
         return ctx.registerErrorMessage("linear solver did not converge");
       }
       // lifting the solution back to the full space: the increment of the
