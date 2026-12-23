@@ -18,7 +18,6 @@
 namespace mfem_mgis {
 
   // forward declarations
-  struct Context;
   struct MeshDiscretization;
   struct PhysicalSystem;
 

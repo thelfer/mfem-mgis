@@ -414,8 +414,11 @@ parameters of the problem until a target is achieved during the
 resolution. This is the purpose of the additional convergence criteria,
 which are registered on the non linear solver and checked in addition
 to the configured criterion. They are implemented by deriving from
-:cxx:`AbstractNonLinearSolverConvergenceCriterion`, the same base class
-as the criteria registered in the factory.
+:cxx:`NonLinearSolverConvergenceCriterionBase`, which provides neutral
+default implementations of the methods of
+:cxx:`AbstractNonLinearSolverConvergenceCriterion`, the base class of
+the criteria registered in the factory, so that a criterion only has to
+implement :cxx:`isSatisfied`.
 
 A criterion implements :cxx:`isSatisfied`, which is called at each
 iteration of the non linear solver, see :cxx:`NewtonSolverBase::Mult`, and
@@ -466,7 +469,7 @@ third iteration is reached:
 
 .. code-block:: c++
 
-   struct MyCriterion : public mfem_mgis::AbstractNonLinearSolverConvergenceCriterion {
+   struct MyCriterion : public mfem_mgis::NonLinearSolverConvergenceCriterionBase {
      [[nodiscard]] bool isSatisfied(
          mfem_mgis::Context& ctx,
          const mfem_mgis::AbstractNonLinearSolverConvergenceCriterion::CheckArguments& s)
@@ -534,6 +537,12 @@ evaluated on the residual projected onto the null space of the constraints
 enforced by elimination, augmented with the transposed residual of the
 constraints enforced by Lagrange multipliers, see below.
 
+This solver additionally accepts the ``MaximumActiveSetIterations``
+parameter, which sets the maximum number of active-set iterations performed
+for unilateral constraints. This parameter is optional, defaults to 100 and
+must be a strictly positive integer. It is also accepted by the
+:cxx:`NewtonSolver` facade.
+
 The constraints whose strategy is ``Elimination``, i.e. the constraints
 :math:`\mathbb{C}\,\mathbb{u} = \mathbb{d}`, are enforced by elimination.
 The degrees of freedom are split into primary (free)
@@ -574,8 +583,9 @@ by the constraints before running the Newton iterations.
    is reasonable when the main linear solver is direct, but an iterative
    solver relies on a preconditioner built for the whole system, which may
    not be suited to the reduced system. An error is therefore reported when
-   the main linear solver is iterative and no elimination linear solver is
-   provided, see :ref:`mfem_mgis_multi_point_constraints`.
+   the main linear solver is iterative, at least one constraint is enforced by
+   elimination and no elimination linear solver is provided, see
+   :ref:`mfem_mgis_multi_point_constraints`.
 
 In parallel computations, the same strategy is applied using the
 processor-local projection operator :math:`\mathbb{P}` associated with
@@ -632,11 +642,11 @@ without satisfying the multiplier constraints, which would prevent the
 Newton iterations from enforcing them. The :math:`(1, 1)` block of the
 coupled system is the associated jacobian
 :math:`\mathbb{K}_{c} + \mathbb{B}^{T}\,\mathbb{W}\,\mathbb{B}`.
-:math:`\mathbb{W}` is a diagonal matrix built from the largest diagonal term
-of :math:`\mathbb{K}` and from the norms of the rows of :math:`\mathbb{M}`:
-the residual of the constraints is then a force, which can be compared to
-the residual of the problem and to the absolute tolerance, whatever the
-units. The fixed points of the iterations are the solutions of the
+:math:`\mathbb{W}` is a diagonal matrix built from the diagonal terms of
+:math:`\mathbb{K}` associated with each row of :math:`\mathbb{M}` and from the
+norms of these rows: the residual of the constraints is then a force, which can
+be compared to the residual of the problem and to the absolute tolerance,
+whatever the units. The fixed points of the iterations are the solutions of the
 classical KKT system
 
 .. math::
@@ -648,8 +658,9 @@ where :math:`\mathbb{C}` and :math:`\mathbb{d}` gather the rows of all
 the constraints, whatever their strategy.
 
 The unilateral constraints are handled by the same active-set method for
-both strategies and the multipliers on the active rows are the contact
-pressures.
+both strategies and the multipliers on the active rows are the nodal contact
+forces divided by the scale factors of the rows, see
+:ref:`mfem_mgis_multi_point_constraints`.
 
 .. warning::
 

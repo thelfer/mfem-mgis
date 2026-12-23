@@ -43,31 +43,25 @@ namespace mfem_mgis {
      * time shall override this method.
      */
     [[nodiscard]] bool updateConstraintValue(Context& ctx,
-                                             const real t) noexcept override {
-      return true;
-    }
+                                             const real t) noexcept override;
     /*!
      * \brief get the local row defining the coarse coupling of the constraint
      * \return `nullptr`, the constraint having no coarse coupling
      */
     [[nodiscard]] const mfem::SparseMatrix* getCoarseRow()
-        const noexcept override {
-      return nullptr;
-    }
+        const noexcept override;
     /*!
      * \brief returns true if the constraint is unilateral, i.e. if it reads
      * `C u <= d`
      * \return false, the constraint reading `C u = d`
      */
-    [[nodiscard]] bool isUnilateral() const noexcept override { return false; }
+    [[nodiscard]] bool isUnilateral() const noexcept override;
     /*!
      * \brief get the candidate rows of a unilateral constraint
      * \return `nullptr`, the constraint not being unilateral
      */
     [[nodiscard]] const mfem::SparseMatrix* getCandidateConstraintMatrix()
-        const noexcept override {
-      return nullptr;
-    }
+        const noexcept override;
     /*!
      * \brief update the active set of a unilateral constraint
      * \param[in, out] ctx: execution context
@@ -75,10 +69,8 @@ namespace mfem_mgis {
      * \return false, the constraint not being unilateral and the exposed
      * constraint data being left unchanged
      */
-    [[nodiscard]] bool updateActiveSet(
-        Context& ctx, const mfem::Vector& u) noexcept override {
-      return false;
-    }
+    [[nodiscard]] std::optional<bool> updateActiveSet(
+        Context& ctx, const mfem::Vector& u) noexcept override;
     /*!
      * \brief release the active rows of a unilateral constraint which are in
      * traction
@@ -90,9 +82,7 @@ namespace mfem_mgis {
     [[nodiscard]] bool releaseTensileRows(
         Context& ctx,
         const mfem::Vector& row_multipliers,
-        const real tolerance) noexcept override {
-      return false;
-    }
+        const real tolerance) noexcept override;
     /*!
      * \brief get the strategy used to enforce the constraint
      * \return the strategy
