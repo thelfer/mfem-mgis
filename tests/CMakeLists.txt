@@ -1743,6 +1743,19 @@ if(MFEM_MGIS_HAVE_TFEL)
                      "1" "--linearsolver" "3")
     set_property(TEST PredictionWithConstraintsTestP
                  PROPERTY DEPENDS BehaviourTest)
+    # PredictionWithConstraintsTestP4: the same test on four processes. The
+    # constrained boundaries are spread over more processes than with two,
+    # which checks the assembly of the coupled KKT system for a distribution
+    # of the multiplier rows that two processes cannot produce. The oversubscription
+    # is required because the continuous integration runners provide only two
+    # slots, see MPIRUN_OVERSUBSCRIBE
+    add_test(NAME PredictionWithConstraintsTestP4
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 4
+                     ./PredictionWithConstraintsTest
+                     ${PredictionWithConstraintsTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST PredictionWithConstraintsTestP4
+                 PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
 endif(MFEM_MGIS_HAVE_TFEL)
