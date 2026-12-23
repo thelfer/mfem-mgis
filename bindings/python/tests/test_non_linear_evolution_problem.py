@@ -83,6 +83,8 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
             "getBehaviourIntegrator",
             "getMaterial",
             "addPostProcessing",
+            "update",
+            "revert",
         ):
             self.assertTrue(hasattr(cls, name), f"missing method: {name}")
         # uniform Dirichlet boundary conditions are added through

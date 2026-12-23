@@ -22,6 +22,7 @@ namespace mfem_mgis::python {
   void declareMechanicalPostProcessings(py::module_&);
   void declareNonLinearEvolutionProblem(py::module_&);
   void declarePartialQuadratureFunction(py::module_&);
+  void declarePeriodicNonLinearEvolutionProblem(py::module_&);
   void declareSimulation(py::module_&);
 
   /*!
@@ -73,6 +74,9 @@ PYBIND11_MODULE(_mfem_mgis, m) {
   mfem_mgis::python::declareTimeStepStage(m);
   mfem_mgis::python::declarePartialQuadratureFunction(m);
   mfem_mgis::python::declareMechanicalPostProcessings(m);
+  /* the periodic non linear evolution problem is declared after the non
+   * linear evolution problem: it is derived from it */
   mfem_mgis::python::declareNonLinearEvolutionProblem(m);
+  mfem_mgis::python::declarePeriodicNonLinearEvolutionProblem(m);
   mfem_mgis::python::declareSimulation(m);
 }

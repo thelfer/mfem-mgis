@@ -266,6 +266,29 @@ namespace mfem_mgis::python {
         "The time step spans from `t` to `t + dt`. Nothing is returned: an "
         "exception is raised if the resolution failed.");
 
+    // reverts the state of the problem to the state at the beginning of the
+    // time step: the unknowns and the state of the materials are restored.
+    // This is used to discard a time step, e.g. after a convergence failure
+    def(cls, "revert", &NonLinearEvolutionProblem::revert,
+        "reverts the state of the problem to the state at the beginning of "
+        "the time step.\n"
+        "\n"
+        "The unknowns at the end of the time step are replaced by the "
+        "unknowns at the beginning of the time step and the state of the "
+        "materials is rolled back. This is used to discard a time step, "
+        "e.g. after a convergence failure.");
+
+    // updates the state of the problem to the state at the end of the time
+    // step: the unknowns and the state of the materials are committed. This
+    // is used to validate a time step
+    def(cls, "update", &NonLinearEvolutionProblem::update,
+        "updates the state of the problem to the state at the end of the "
+        "time step.\n"
+        "\n"
+        "The unknowns at the beginning of the time step are replaced by the "
+        "unknowns at the end of the time step and the state of the materials "
+        "is updated. This is used to commit a time step.");
+
     // returns the identifier of the material described by the given parameter,
     // i.e. by its index or by its name. The material descriptor is transparent
     // in python: an integer or a string is accepted.

@@ -41,6 +41,7 @@ pybind11_add_module(_mfem_mgis
   src/MechanicalPostProcessings.cxx
   src/NonLinearEvolutionProblem.cxx
   src/PartialQuadratureFunction.cxx
+  src/PeriodicNonLinearEvolutionProblem.cxx
   src/Simulation.cxx
   src/_mfem_mgis.cxx)
 
@@ -132,7 +133,7 @@ set_tests_properties(python_simulation PROPERTIES
 # those tests require a real behaviour library, built by the BehaviourTest target
 # of the C++ test suite, which is only defined if TFEL is available
 if(TARGET BehaviourTest)
-  foreach(_test uniaxial_tensile partial_quadrature_functions)
+  foreach(_test uniaxial_tensile partial_quadrature_functions periodic)
     add_test(NAME python_${_test}
       COMMAND "${Python_EXECUTABLE}"
               "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_${_test}.py")
