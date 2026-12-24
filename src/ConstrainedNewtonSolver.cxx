@@ -677,6 +677,16 @@ namespace mfem_mgis {
                     "reduced jacobian must be a hypre parallel matrix");
         auto* K = this->enforcement.assembleCoupledSystemParallel(
             *J_red, r, u, this->coupled_rhs);
+        if (K == nullptr) {
+          // the coupled KKT system could not be assembled: the resolution
+          // fails gracefully, see the A10 audit finding
+          if (this->ctx_ptr != nullptr) {
+            std::ignore = this->ctx_ptr->registerErrorMessage(
+                "ConstrainedNewtonSolver::computeNewtonCorrection: the "
+                "coupled KKT system could not be assembled");
+          }
+          return false;
+        }
         ls.SetOperator(*K);
         this->coupled_solution.SetSize(this->Height() + R);
         ls.Mult(this->coupled_rhs, this->coupled_solution);

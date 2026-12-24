@@ -336,13 +336,15 @@ namespace mfem_mgis {
       cv = cv && satisfied;
     }
 #ifdef MFEM_USE_MPI
-    if (!this->additional_convergence_criteria.empty() &&
-        (this->comm != MPI_COMM_NULL)) {
+    if (this->comm != MPI_COMM_NULL) {
       // the convergence state must be the same on all processes, since the
       // solver decides from it whether to iterate again (see the contract of
       // `AbstractNonLinearSolverConvergenceCriterion::isSatisfied`). The
       // results are therefore synchronized: convergence requires that all
-      // processes agree
+      // processes agree. The synchronization covers the configured criteria
+      // as well as the additional ones: their verdicts are folded into `cv`
+      // above, and a configured criterion whose verdict may differ across
+      // processes would otherwise fork the solver, see the A4 audit finding
       cv = isTrueOnAllProcesses(this->comm, cv);
     }
 #endif /* MFEM_USE_MPI */

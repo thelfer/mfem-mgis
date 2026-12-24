@@ -1427,10 +1427,13 @@ namespace mfem_mgis {
     // the matrices are rebuilt only when the characteristic stiffnesses of
     // the multiplier rows differ from the ones they were built with. A zero
     // row count would make the stiffness comparison vacuously true: the
-    // matrices must then have been built explicitly
+    // matrices must then have been built explicitly. The two sizes are
+    // checked: std::equal reads R elements from the stiffness vector without
+    // checking its own size, see the A7 audit finding
     if ((this->scaled_rows != nullptr) &&
         (this->weighted_square != nullptr) &&
         (this->scaled_stiffnesses.Size() == R) &&
+        (this->multiplier_row_stiffnesses.Size() == R) &&
         std::equal(this->scaled_stiffnesses.GetData(),
                    this->scaled_stiffnesses.GetData() + R,
                    this->multiplier_row_stiffnesses.GetData())) {

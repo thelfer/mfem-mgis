@@ -277,7 +277,7 @@ namespace mfem_mgis {
      * \brief discard the active set, the row gaps and the cached time so that
      * they are recomputed during the next resolution, see `AbstractConstraint::revert`
      */
-    void revert() noexcept override;
+    void revert() override;
     //! \brief destructor
     ~RigidBodyUnilateralContact() override;
 
@@ -291,7 +291,7 @@ namespace mfem_mgis {
      */
     bool setRigidBody(Context& ctx,
                       RigidBodyHandle b,
-                      const bool orient_normals) noexcept;
+                      const bool orient_normals);
     /*!
      * \brief build the candidate rows from the rigid body: the normal of each
      * row is the normal of the rigid body outer surface at the associated
@@ -306,7 +306,7 @@ namespace mfem_mgis {
      * normal of the rigid body vanishes or if it is orthogonal to the boundary
      * normal at one of the constrained nodes while being oriented
      */
-    bool buildCandidateRows(Context& ctx, const bool orient_normals) noexcept;
+    bool buildCandidateRows(Context& ctx, const bool orient_normals);
     /*!
      * \brief compute the scaled gap `-h_i sigma_i d(x_i, t)` of each candidate
      * row, at the reference position of the boundary nodes
@@ -317,7 +317,9 @@ namespace mfem_mgis {
      * signed distance to the rigid body outer surface is not finite at one of
      * the contacted boundary nodes
      */
-    bool computeRowGaps(Context& ctx, const real t) noexcept;
+    bool computeRowGaps(Context& ctx, const real t,
+                        const std::vector<real>& row_sigmas,
+                        std::vector<real>& row_gaps_out) noexcept;
     /*!
      * \brief rebuild the exposed constraint data (matrix, row starts and
      * right-hand side) from the active set

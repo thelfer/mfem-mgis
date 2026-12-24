@@ -154,8 +154,17 @@ namespace mfem_mgis {
       u0_local = u0;
     }
     auto operators = p.getLinearizedOperators(ctx, u0_local);
-    if (isInvalid(operators)) {
-      return {};
+    // the failure may be detected by some processes only: it is synchronized,
+    // else the failing process would return while the others enter the
+    // collective assembly, see the A6 audit finding
+    auto operators_valid = isValid(operators);
+#ifdef MFEM_USE_MPI
+    if constexpr (parallel) {
+      operators_valid = isTrueOnAllProcesses(fed, operators_valid);
+    }
+#endif /* MFEM_USE_MPI */
+    if (!operators_valid) {
+      return ctx.registerErrorMessage("linearized operators failure");
     }
     //
     auto mdu = std::make_unique<mfem_mgis::GridFunction<parallel>>(&fespace);
@@ -167,10 +176,26 @@ namespace mfem_mgis {
       b.AddDomainIntegrator(operators->mFi.release());
     }
     //
+    // a boundary condition may fail on some processes only, e.g. if its
+    // degrees of freedom are handled by one process: the whole loop is run on
+    // all the processes and the combined status is synchronized, else the
+    // failing process would return while the others enter the collective
+    // assembly, skipping the remaining boundary conditions, see the A6 audit
+    // finding
+    auto bc_success = true;
     for (const auto& bc : p.getBoundaryConditions()) {
       if (!bc->addLinearFormIntegrators(ctx, a, b, u0_local, t, dt)) {
-        return {};
+        bc_success = false;
       }
+    }
+#ifdef MFEM_USE_MPI
+    if constexpr (parallel) {
+      bc_success = isTrueOnAllProcesses(fed, bc_success);
+    }
+#endif /* MFEM_USE_MPI */
+    if (!bc_success) {
+      return ctx.registerErrorMessage(
+          "boundary condition linear form failure");
     }
     //
     a.Assemble();
@@ -490,6 +515,14 @@ namespace mfem_mgis {
         enforcement.projectTranspose(r, r_p_kkt);
         auto* K = enforcement.assembleCoupledSystemParallel(*J_red, r_p_kkt, g,
                                                             b_coupled);
+        if (K == nullptr) {
+          // the coupled KKT system could not be assembled, see the A10 audit
+          // finding
+          std::ignore = ctx.registerErrorMessage(
+              "computePrediction: the coupled KKT system could not be "
+              "assembled");
+          return {};
+        }
         reduced_solver.SetOperator(*K);
         auto x_coupled = mfem::Vector(N_true + R);
         reduced_solver.Mult(b_coupled, x_coupled);

@@ -103,7 +103,7 @@ namespace mfem_mgis {
      * bilateral constraint not depending on the solution. Unilateral
      * constraints override it to discard the active set and the row gaps
      */
-    void revert() noexcept override;
+    void revert() override;
     /*!
      * \brief get the strategy used to enforce the constraint
      * \return the strategy

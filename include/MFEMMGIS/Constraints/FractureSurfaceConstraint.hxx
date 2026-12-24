@@ -159,7 +159,7 @@ namespace mfem_mgis {
      * \brief discard the active set and the row gaps so that they are
      * recomputed during the next resolution, see `AbstractConstraint::revert`
      */
-    void revert() noexcept override;
+    void revert() override;
     //! \brief destructor
     ~FractureSurfaceConstraint() override;
 

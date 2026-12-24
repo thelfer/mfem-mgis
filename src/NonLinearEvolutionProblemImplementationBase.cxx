@@ -96,27 +96,35 @@ namespace mfem_mgis {
     return this->u1;
   }  // end of getUnknowns
 
-  bool NonLinearEvolutionProblemImplementationBase::revert(Context&) noexcept {
-    this->u1 = this->u0;
-    this->hasStiffnessOperatorsBeenComputed = false;
-    if (this->mgis_integrator != nullptr) {
-      this->mgis_integrator->revert();
+  bool NonLinearEvolutionProblemImplementationBase::revert(Context& ctx) noexcept {
+    // the constraint revert implementations rebuild the exposed data, which
+    // allocates: an allocation failure is reported here instead of terminating
+    // the process, see the A34 audit finding
+    try {
+      this->u1 = this->u0;
+      this->hasStiffnessOperatorsBeenComputed = false;
+      if (this->mgis_integrator != nullptr) {
+        this->mgis_integrator->revert();
+      }
+      // the state of the constraints and of the enforcement data built during
+      // the discarded resolution is dropped, so that a retry, e.g. by
+      // substepping, does not start from the active set of an overshoot: the
+      // unilateral constraints reset their active set and row gaps and the
+      // enforcement data are marked as not built, hence rebuilt during the next
+      // resolution. The solver warm-start state is invalidated as well, see the
+      // H3 audit finding
+      for (const auto& c : this->constraints) {
+        c->revert();
+      }
+      this->constraint_enforcement.reset();
+      if (this->solver != nullptr) {
+        this->solver->revert();
+      }
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
     }
-    // the state of the constraints and of the enforcement data built during
-    // the discarded resolution is dropped, so that a retry, e.g. by
-    // substepping, does not start from the active set of an overshoot: the
-    // unilateral constraints reset their active set and row gaps and the
-    // enforcement data are marked as not built, hence rebuilt during the next
-    // resolution. The solver warm-start state is invalidated as well, see the
-    // H3 audit finding
-    for (const auto& c : this->constraints) {
-      c->revert();
-    }
-    this->constraint_enforcement.reset();
-    if (this->solver != nullptr) {
-      this->solver->revert();
-    }
-    return true;
   }  // end of revert
 
   bool NonLinearEvolutionProblemImplementationBase::update(Context&) noexcept {

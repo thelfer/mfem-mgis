@@ -247,8 +247,12 @@ namespace mfem_mgis {
      * Without this reset, the active set computed during the discarded
      * resolution would survive into the retry, because `updateActiveSet` is
      * monotone and only adds rows.
+     * \note this method is not marked `noexcept`: the unilateral overrides
+     * rebuild the exposed data, which allocates, and an allocation failure
+     * shall be reported by the `catch (...)` handler of the caller instead of
+     * terminating the process, see the A34 audit finding
      */
-    virtual void revert() noexcept = 0;
+    virtual void revert() = 0;
     /*!
      * \brief get the strategy used to enforce the constraint
      * \return the strategy

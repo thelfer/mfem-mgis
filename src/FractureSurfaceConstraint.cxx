@@ -586,7 +586,7 @@ namespace mfem_mgis {
     this->fillExposedRHS();
   }  // end of rebuildExposedData
 
-  void FractureSurfaceConstraint::revert() noexcept {
+  void FractureSurfaceConstraint::revert() {
     // the active set and the row gaps computed during the discarded resolution
     // are dropped: updateActiveSet is monotone and would otherwise carry the
     // rows activated by an overshoot into the retry. The exposed data are
