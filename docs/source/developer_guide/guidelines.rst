@@ -419,6 +419,79 @@ Multi-point constraints
    its local and remote parts, so that it may act on degrees of freedom
    owned by several processes, see issue #572 and the theory manual.
 
+Time stepping: prediction, update, revert and repeated resolution
+-----------------------------------------------------------------
+
+This section states the expectations that ``NonLinearEvolutionProblem::solve``
+sets with respect to the prediction, the commit and the discard of a time step,
+and the resolution of the same time step several times. It is the reference
+for the tests listed at the end of this section.
+
+1. **Contract of ``solve(ctx, t, dt)``**: the resolution always starts with a
+   call to ``setup(ctx, t, dt)``, which applies the Dirichlet boundary
+   conditions to the state at the end of the time step (``u1``) at ``t + dt``,
+   evaluates the multi-point constraints at ``t + dt`` and sets up the boundary
+   conditions and the integrators. ``setup`` is idempotent: it must not depend
+   on the previous resolution.
+
+2. **Prediction**: if the ``PredictionPolicy`` strategy differs from
+   ``PredictionStrategy::DEFAULT_PREDICTION``, the increment is predicted from
+   the linearized system at the beginning of the time step and the global
+   residual reference norm is set from the residual norm of the prediction,
+   provided it does not vanish. With ``DEFAULT_PREDICTION``, no prediction is
+   performed: ``u1`` is left to the state provided by the previous resolution,
+   the Dirichlet components being overwritten by ``setup``.
+
+3. **Commit and discard**: ``update(ctx)`` commits the state at the end of the
+   time step (``u0`` becomes ``u1`` and the internal variables are advanced),
+   while ``revert(ctx)`` discards it (``u1`` becomes ``u0``). ``revert`` also
+   discards the transient state built during the discarded resolution: the
+   active sets of the unilateral constraints, the constraint enforcement data
+   and the warm-start state of the solver. Calling ``revert`` is mandatory
+   before dividing a time step and resolving it in sub-steps, since
+   ``AbstractConstraint::updateActiveSet`` is monotone: without the reset, the
+   active set computed during the discarded resolution would survive into the
+   sub-steps.
+
+4. **Repeated resolution of the same time step**: a time step may be resolved
+   several times before being committed. The recommended pattern for a second
+   resolution of a time step already solved is to suppress the prediction (use
+   ``PredictionStrategy::DEFAULT_PREDICTION``) and to build an absolute
+   convergence criterion from the reference norm of the first resolution
+   (``NonLinearResolutionOutput::initial_residual_norm``), so that both
+   resolutions share the same effective criterion. The second resolution then
+   starts from the solution of the first one: the residual is built once, the
+   criterion is already met and no iteration is required. After a ``revert``,
+   resolving the same time step again must reproduce the same solution: this
+   is the contract on which substepping relies.
+
+5. **Consistency of the initial state**: the state at the beginning of a time
+   step must be consistent with the values imposed at its beginning, e.g. the
+   load ramp must vanish at ``t = 0`` if ``u0 = 0``. Otherwise the prediction
+   leaves the Dirichlet degrees of freedom of ``u1`` inconsistent with the
+   imposed values and the next call to ``setup`` alters ``u1``.
+
+6. **Tests introduced by the constraint handling audit (PR #576)**:
+
+   - ``RepeatedResolutionTest``: a single evolution problem, solved twice per
+     time step without any coupling scheme. The first resolution uses a
+     prediction and a tight relative criterion; the second one follows the
+     pattern of item 4 and must converge in zero iterations to the same
+     solution. The commit (``update``) and the discard (``revert``, followed
+     by a resolution which reproduces the solution) are checked explicitly.
+   - ``PerTimeStepPostProcessingTest``: the per-time-step tasks of a
+     ``PhysicalSystem`` post-processing must be called once the initial tasks
+     have been called; the test counts the calls.
+   - ``UnilateralRevertSubSteppingTest``: two identical unilateral contact
+     problems are compared: A solves a full time step, reverts it and resolves
+     it in two half steps, B resolves the two half steps directly. The
+     intermediate and final solutions must be identical and the number of
+     active-set iterations reported after each solve must match. The sensitive
+     check is the height of the constraint matrix of the contact right after
+     the revert, which must be zero: the active-set loop re-derives the
+     correct set whatever its starting set, so neither the solutions nor the
+     iteration counts expose a revert which fails to discard the active set.
+
 Miscellaneous
 -------------
 
