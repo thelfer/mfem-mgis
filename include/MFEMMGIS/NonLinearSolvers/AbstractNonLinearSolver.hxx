@@ -170,6 +170,15 @@ namespace mfem_mgis {
     [[nodiscard]] virtual bool getLagrangeMultipliers(
         Context& ctx, mfem::Vector& lambda) const noexcept;
     /*!
+     * \brief return the number of active-set iterations carried out during the
+     * last resolution to stabilise the active sets of the unilateral constraints
+     * \note the default implementation returns 0; the solvers enforcing
+     * unilateral constraints, such as `ConstrainedNewtonSolver`, override it
+     */
+    [[nodiscard]] virtual size_type getActiveSetIterations() const noexcept {
+      return 0;
+    }
+    /*!
      * \brief revert the transient state of the solver to the beginning of the
      * time step
      * \note the default implementation does nothing. Solvers caching state

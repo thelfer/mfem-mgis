@@ -278,6 +278,9 @@ namespace mfem_mgis {
                         ? this->ctx_ptr->startNewProfiling(
                               "CNS::Mult", this->ctx_ptr->isProfilingEnabled())
                         : mgis::ProfilingSection{};
+    // the number of active-set iterations is reset at the beginning of each
+    // resolution and reported through the non linear resolution output
+    this->active_set_iterations = 0;
     // the constraint data must be built again if a constraint has been added
     // or its enforcement strategy has been changed since the last call
     if (!this->isConstraintDataUpToDate()) {
@@ -457,6 +460,7 @@ namespace mfem_mgis {
          !is_active_set_stable &&
          outer_iteration < maximum_active_set_iterations;
          ++outer_iteration) {
+      ++this->active_set_iterations;
       this->computeParticularSolution();
       this->project(x);
       if (outer_iteration != 0) {

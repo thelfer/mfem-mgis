@@ -814,6 +814,8 @@ namespace mfem_mgis {
       this->solver->unsetContext();
       fill_output(*(this->solver));
       output.initial_residual_norm = this->solver->GetInitialNorm();
+      output.active_set_iterations =
+          this->solver->getActiveSetIterations();
       output.iterations_information = this->solver->getIterationsInformation();
       this->solver->unsetGlobalResidualReferenceNorm();
     }

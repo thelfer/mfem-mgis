@@ -93,6 +93,13 @@ namespace mfem_mgis {
                                                           s);
   }  // end of processAdditionalConvergenceCriterionIsSatisfied
 
+  size_type NewtonSolver::getActiveSetIterations() const noexcept {
+    // the active inner solver carries the active-set iteration count; the
+    // unconstrained solver does not enforce unilateral constraints and returns
+    // the default value of 0
+    return this->activeSolver().getActiveSetIterations();
+  }  // end of NewtonSolver::getActiveSetIterations
+
   void NewtonSolver::revert() noexcept {
     // the constrained inner solver holds the warm-start solution used to
     // recover the Lagrange multipliers; it is the one which must be
