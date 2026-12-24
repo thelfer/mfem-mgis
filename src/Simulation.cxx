@@ -6,6 +6,8 @@
 
 #include <cmath>
 #include <limits>
+#include <type_traits>
+#include <mfem/general/communication.hpp>
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/TimeStep.hxx"
 #include "MFEMMGIS/PhysicalSystem.hxx"
@@ -579,16 +581,21 @@ namespace mfem_mgis {
         return {s, {}};
       }
     }
+    // the initial post-processings may fail on some processes only: the
+    // failure status is synchronized, else the failing process would return
+    // while the others continue into the time loop, see the L10 audit finding
     if (isValid(this->nonlinearEvolutionProblem)) {
       if (!this->nonlinearEvolutionProblem->executeInitialPostProcessings(
               ctx, *p_bts)) {
-        return {ExitStatus::unrecoverableError, {}};
+        updateAndSynchronize(ExitStatus::unrecoverableError);
+        return {s, {}};
       }
     }
     if (isValid(this->physicalSystem)) {
       if (!this->physicalSystem->executeInitialPostProcessingTasks(ctx,
                                                                    *p_bts)) {
-        return {ExitStatus::unrecoverableError, {}};
+        updateAndSynchronize(ExitStatus::unrecoverableError);
+        return {s, {}};
       }
     }
     // loop over the time sequences
@@ -776,6 +783,31 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
     };
     //
+    // the time step validator calls user lambdas, which may return different
+    // verdicts on different processes, and the post-processing tasks may fail
+    // on some processes only: these verdicts must be synchronized, else a
+    // process rejecting the time step or failing to post-process would substep,
+    // abort or warn while the others continue into collective solver calls,
+    // see the M3 and M4 audit findings. Boolean values are reduced with a
+    // logical and, real values with a minimum, so that the most conservative
+    // recommendation is retained
+    auto synchronizeVerdict = [this](auto& value) {
+#ifdef MFEM_USE_MPI
+      MPI_Comm comm = MPI_COMM_NULL;
+      if (isValid(this->nonlinearEvolutionProblem)) {
+        comm = getMPICommunicator(*(this->nonlinearEvolutionProblem));
+      } else {
+        comm = getMPICommunicator(*(this->physicalSystem));
+      }
+      if constexpr (std::is_same_v<std::decay_t<decltype(value)>, bool>) {
+        value = isTrueOnAllProcesses(comm, value);
+      } else {
+        MPI_Allreduce(MPI_IN_PLACE, &value, 1,
+                      mfem::MPITypeMap<real>::mpi_type, MPI_MIN, comm);
+      }
+#endif /* MFEM_USE_MPI */
+    };
+    //
     if (ctx.getVerbosityLevel() >= VerbosityLevel::verboseLevel1) {
       ctx.log() << "Computing time sequence from " << sb << " to " << se
                 << std::endl;
@@ -789,7 +821,10 @@ namespace mfem_mgis {
     // end of the current time step
     auto ote = this->getEndOfNextTimeStep(ctx, sb, se, t, pdt);
     if (isInvalid(ote)) {
-      s = ExitStatus::unrecoverableError;
+      // the time increment computers are user callbacks: the failure status is
+      // synchronized, else the failing process would return while the others
+      // continue, see the L10 audit finding
+      updateAndSynchronize(ExitStatus::unrecoverableError);
       return;
     }
     //
@@ -928,13 +963,22 @@ namespace mfem_mgis {
         s = previousStatus;
         continue;
       }
-      // validate the time step
-      const auto r = this->timeStepValidator->validate(ctx);
-      if (isInvalid(r)) {
+      // validate the time step: the verdicts of the external validators are
+      // user callbacks and may differ across processes, see
+      // synchronizeVerdict
+      auto r = this->timeStepValidator->validate(ctx);
+      auto validCall = isValid(r);
+      synchronizeVerdict(validCall);
+      if (!validCall) {
         s = ctx.registerErrorMessage("The time step validator failed for the " +
                                      getTimeStepDescription());
         return;
       }
+      // the validity of the time step and its recommended increment are
+      // synchronized: a time step rejected on one process shall be rejected
+      // everywhere, with the most conservative recommended increment
+      synchronizeVerdict(r->isValid);
+      synchronizeVerdict(r->recommendedTimeIncrement);
       if (!r->isValid) {
         ++nFailures;
         if (nFailures == this->maximumNumberOfFailuresPerTemporalSequence) {
@@ -1003,6 +1047,10 @@ namespace mfem_mgis {
           postProcessingsSucceeded = false;
         }
       }
+      // the post-processing tasks may fail on some processes only, e.g. on an
+      // I/O failure: the verdict is synchronized, else the failing process
+      // would stop or warn while the others continue, see the M4 audit finding
+      synchronizeVerdict(postProcessingsSucceeded);
       if (!postProcessingsSucceeded) {
         if (this->stopOnPostProcessingFailure) {
           s = ctx.registerErrorMessage(
@@ -1054,7 +1102,10 @@ namespace mfem_mgis {
       if (!stop) {
         ote = this->getEndOfNextTimeStep(ctx, sb, se, t, pdt);
         if (isInvalid(ote)) {
-          s = ExitStatus::unrecoverableError;
+          // the time increment computers are user callbacks: the failure
+          // status is synchronized, else the failing process would return
+          // while the others continue, see the L10 audit finding
+          updateAndSynchronize(ExitStatus::unrecoverableError);
           return;
         }
       }
