@@ -1508,17 +1508,22 @@ namespace mfem_mgis {
       }
     }
     if (!this->has_remote_columns) {
-      // (1, 1) block: += B^T B, (1, 2) block: B^T and (2, 1) block: B
+      // (1, 1) block: += B^T W B, (1, 2) block: S B^T and (2, 1) block: S B,
+      // the multiplier rows being weighted and scaled exactly as in the
+      // sequential assembly (assembleCoupledSystem), so that the parallel and
+      // sequential Newton directions and conditioning match
       for (int row = 0; row != R; ++row) {
+        const auto w = this->getMultiplierRowWeight(row);
+        const auto s = this->getMultiplierRowScale(row);
         const auto row_size = B->RowSize(row);
         for (int j = 0; j != row_size; ++j) {
           const auto col = B->GetRowColumns(row)[j];
           const auto v = B->GetRowEntries(row)[j];
-          D.Add(col, N + row, v);
-          D.Add(N + row, col, v);
+          D.Add(col, N + row, s * v);
+          D.Add(N + row, col, s * v);
           for (int k = 0; k != row_size; ++k) {
             D.Add(col, B->GetRowColumns(row)[k],
-                  v * B->GetRowEntries(row)[k]);
+                  w * v * B->GetRowEntries(row)[k]);
           }
         }
       }
@@ -1697,17 +1702,24 @@ namespace mfem_mgis {
     O.Finalize();
     reduced.HypreRead();
 
-    // right-hand side [-r_p; d_M - M u]: the multiplier rows are violated by
-    // the current estimate of the unknowns. The product M u is carried by the
-    // parallel multiplier matrix when some row has remote columns, see
-    // multiplierAction and issue #572
+    // right-hand side [-r_p; S (d_M - M u)]: the multiplier rows are violated
+    // by the current estimate of the unknowns. The product M u is carried by
+    // the parallel multiplier matrix when some row has remote columns, see
+    // multiplierAction and issue #572. In the fast path the multiplier block
+    // is scaled by the row scale factor, as in the sequential assembly, so
+    // that the constraint rows are well conditioned for the iterative linear
+    // solvers; the extra rows path keeps the unscaled violation, its
+    // constraint rows being unscaled for now
     b.SetSize(N + R);
     for (int i = 0; i != N; ++i) {
       b[i] = -r_p[i];
     }
     this->multiplierAction(u, this->work_rows);
+    const auto scale_multiplier_rhs = !this->has_remote_columns;
     for (int row = 0; row != R; ++row) {
-      b[N + row] = this->multiplier_rhs[row] - this->work_rows[row];
+      const auto s = scale_multiplier_rhs ? this->getMultiplierRowScale(row)
+                                          : real{1};
+      b[N + row] = s * (this->multiplier_rhs[row] - this->work_rows[row]);
     }
 
     // the column map is borrowed by the coupled operator and must outlive it:

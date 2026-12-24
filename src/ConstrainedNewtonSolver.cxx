@@ -648,10 +648,17 @@ namespace mfem_mgis {
         this->coupled_solution.SetSize(this->Height() + R);
         ls.Mult(this->coupled_rhs, this->coupled_solution);
         // updating the Lagrange multipliers and extracting the correction:
-        // the caller computes x <- x − c, hence c = −P du_p
+        // the caller computes x <- x − c, hence c = −P du_p. In the fast path
+        // the multiplier rows of the coupled system are scaled, so the solution
+        // of the multiplier block is scaled likewise, as in the sequential
+        // branch; the extra rows path keeps the unscaled convention
+        const auto scale_multiplier = !this->enforcement.has_remote_columns;
         for (int row = 0; row != R; ++row) {
+          const auto s = scale_multiplier
+                             ? this->enforcement.getMultiplierRowScale(row)
+                             : real{1};
           this->enforcement.multipliers[row] +=
-              this->coupled_solution[this->Height() + row];
+              s * this->coupled_solution[this->Height() + row];
         }
         for (int i = 0; i != this->Height(); ++i) {
           this->work_correction[i] = -this->coupled_solution[i];
