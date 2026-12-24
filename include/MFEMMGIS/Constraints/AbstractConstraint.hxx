@@ -220,18 +220,35 @@ namespace mfem_mgis {
      * traction
      * \param[in, out] ctx: execution context
      * \param[in] row_multipliers: Lagrange multipliers of the exposed rows
-     * \param[in] tolerance: a row is released if the norm of its traction
-     * force is greater than this value
+     * \param[in] tolerance: a row is released if its traction force is
+     * tensile, i.e. if the signed quantity built from its Lagrange multiplier
+     * and its row scale is smaller than the opposite of this value
      * \return true if the exposed constraint data (matrix, row starts and
-     * right-hand side) changed, false otherwise
+     * right-hand side) changed, false otherwise, and an empty optional on
+     * failure
      * \note this method is called by `ConstrainedNewtonSolver` after each
      * non linear solve, before `updateActiveSet`. The default implementation
      * provided by `ConstraintBase` does nothing and returns false.
      */
-    [[nodiscard]] virtual bool releaseTensileRows(
+    [[nodiscard]] virtual std::optional<bool> releaseTensileRows(
         Context& ctx,
         const mfem::Vector& row_multipliers,
         const real tolerance) noexcept = 0;
+    /*!
+     * \brief revert the internal state of the constraint to the beginning of
+     * the time step
+     * \note this method is called by
+     * `NonLinearEvolutionProblemImplementationBase::revert` when a time step
+     * is discarded, e.g. by substepping. The default implementation provided
+     * by `ConstraintBase` does nothing, which suits the constraints whose
+     * exposed data do not depend on the solution. Unilateral constraints
+     * override it to discard the active set, the row gaps and the cached time
+     * so that they are recomputed from scratch during the next resolution.
+     * Without this reset, the active set computed during the discarded
+     * resolution would survive into the retry, because `updateActiveSet` is
+     * monotone and only adds rows.
+     */
+    virtual void revert() noexcept = 0;
     /*!
      * \brief get the strategy used to enforce the constraint
      * \return the strategy

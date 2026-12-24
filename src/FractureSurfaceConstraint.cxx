@@ -545,7 +545,7 @@ namespace mfem_mgis {
   }  // end of
      // FractureSurfaceConstraint::FractureSurfaceConstraint
 
-  void FractureSurfaceConstraint::rebuildExposedData() noexcept {
+  void FractureSurfaceConstraint::rebuildExposedData() {
     const auto width = this->candidate_matrix->Width();
     auto n_active = 0;
     for (const auto a : this->active_rows) {
@@ -585,6 +585,22 @@ namespace mfem_mgis {
     this->constraint_matrix->Finalize();
     this->fillExposedRHS();
   }  // end of rebuildExposedData
+
+  void FractureSurfaceConstraint::revert() noexcept {
+    // the active set and the row gaps computed during the discarded resolution
+    // are dropped: updateActiveSet is monotone and would otherwise carry the
+    // rows activated by an overshoot into the retry. The exposed data are
+    // rebuilt from the emptied active set. They are recomputed by
+    // updateConstraintValue and updateActiveSet during the next resolution,
+    // see the H3 audit finding
+    for (auto& a : this->active_rows) {
+      a = 0;
+    }
+    for (auto& g : this->row_gaps) {
+      g = 0.0;
+    }
+    this->rebuildExposedData();
+  }  // end of revert
 
   void FractureSurfaceConstraint::fillExposedRHS() noexcept {
     auto j = 0;
@@ -704,7 +720,7 @@ namespace mfem_mgis {
     }
   }  // end of updateActiveSet
 
-  bool FractureSurfaceConstraint::releaseTensileRows(
+  std::optional<bool> FractureSurfaceConstraint::releaseTensileRows(
       Context& ctx,
       const mfem::Vector& row_multipliers,
       const real tolerance) noexcept {
@@ -727,9 +743,9 @@ namespace mfem_mgis {
       return changed;
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
-      return false;
+      return std::nullopt;
     }
-  }  // end of releaseTensileRows
+  }  // end of FractureSurfaceConstraint::releaseTensileRows
 
   const mfem::SparseMatrix& FractureSurfaceConstraint::getConstraintMatrix()
       const noexcept {

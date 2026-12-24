@@ -56,6 +56,10 @@ add_simple_tfel_test(TimeDiscretizationTest)
 add_tfel_test_executable(MaximumNumberOfTimeStepsTest)
 add_test(NAME MaximumNumberOfTimeStepsTest COMMAND ./MaximumNumberOfTimeStepsTest
          "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")
+add_tfel_test_executable(PerTimeStepPostProcessingTest)
+add_test(NAME PerTimeStepPostProcessingTest
+         COMMAND ./PerTimeStepPostProcessingTest
+                 "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")
 add_tfel_test_executable(UnreliableResultsTest)
 add_test(NAME UnreliableResultsTest COMMAND ./UnreliableResultsTest
          "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")
@@ -1833,6 +1837,58 @@ if(MFEM_MGIS_HAVE_TFEL)
                      ${PredictionWithConstraintsTestParameters} "--parallel"
                      "1" "--linearsolver" "3")
     set_property(TEST PredictionWithConstraintsTestP4
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
+  # RepeatedResolutionTest executable: checks that a non linear evolution
+  # problem can be solved twice within the same time step. The first
+  # resolution uses a prediction and a relative criterion; the second one
+  # disables the prediction and uses an absolute criterion built from the
+  # reference norm of the first one, starts from the state at the end of the
+  # previous resolution and therefore converges without any iteration. The
+  # update and revert operations are finally checked
+  add_test_executable(RepeatedResolutionTest)
+  set(RepeatedResolutionTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/beam-tet.mesh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RepeatedResolutionTest
+           COMMAND ./RepeatedResolutionTest
+                   ${RepeatedResolutionTestParameters} "--parallel" "0")
+  set_property(TEST RepeatedResolutionTest PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME RepeatedResolutionTestP
+             COMMAND mpirun -n 2 ./RepeatedResolutionTest
+                     ${RepeatedResolutionTestParameters} "--parallel" "1")
+    set_property(TEST RepeatedResolutionTestP PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
+  # UnilateralRevertSubSteppingTest executable: regression test for H3. Two
+  # identical unilateral contact problems are compared: A solves a full time
+  # step, reverts it and resolves it in two half steps, B resolves the two half
+  # steps directly. The intermediate and final solutions must be identical,
+  # which requires revert to discard the active set of the discarded resolution.
+  add_test_executable(UnilateralRevertSubSteppingTest)
+  set(UnilateralRevertSubSteppingTestParameters
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME UnilateralRevertSubSteppingTest
+           COMMAND ./UnilateralRevertSubSteppingTest
+                   ${UnilateralRevertSubSteppingTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST UnilateralRevertSubSteppingTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME UnilateralRevertSubSteppingTestP
+             COMMAND mpirun -n 2 ./UnilateralRevertSubSteppingTest
+                     ${UnilateralRevertSubSteppingTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST UnilateralRevertSubSteppingTestP
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 

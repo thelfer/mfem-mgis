@@ -249,6 +249,17 @@ namespace mfem_mgis {
     this->iterations_information.clear();
   }  // end of markResolutionFailure
 
+  void ConstrainedNewtonSolver::revert() noexcept {
+    // the warm-start state of the discarded resolution is invalidated: the
+    // convergence statistics are reset and last_solution is cleared, so that
+    // getLagrangeMultipliers stays gated until a new resolution. The
+    // enforcement data are reset by the problem (ConstraintEnforcement::reset)
+    // and the work vectors are resized from them during the next build, see
+    // the H3 audit finding
+    this->markResolutionFailure();
+    this->last_solution.SetSize(0);
+  }  // end of ConstrainedNewtonSolver::revert
+
   void ConstrainedNewtonSolver::Mult(const mfem::Vector& b,
                                      mfem::Vector& x) const {
     this->solveConstrainedProblem(b, x);
@@ -267,6 +278,9 @@ namespace mfem_mgis {
                         ? this->ctx_ptr->startNewProfiling(
                               "CNS::Mult", this->ctx_ptr->isProfilingEnabled())
                         : mgis::ProfilingSection{};
+    // the number of active-set iterations is reset at the beginning of each
+    // resolution and reported through the non linear resolution output
+    this->active_set_iterations = 0;
     // the constraint data must be built again if a constraint has been added
     // or its enforcement strategy has been changed since the last call
     if (!this->isConstraintDataUpToDate()) {
@@ -323,7 +337,19 @@ namespace mfem_mgis {
           mrt >= 0.0
               ? mrt
               : std::max(this->abs_tol, this->rel_tol * this->GetInitialNorm());
-      const auto u_max = x.Normlinf();
+      auto u_max = x.Normlinf();
+#ifdef MFEM_USE_MPI
+      if (this->is_parallel_computation) {
+        // the round-off guard below is relative to the largest displacement,
+        // which is a global quantity: a process whose subdomain carries small
+        // displacements would otherwise apply a tighter guard than the
+        // sequential computation and could reject rows that the sequential
+        // run accepts, see the reduced umax in RigidBodyUnilateralContact::
+        // updateActiveSet
+        MPI_Allreduce(MPI_IN_PLACE, &u_max, 1, mpi_type<real>, MPI_MAX,
+                      this->comm);
+      }
+#endif /* MFEM_USE_MPI */
       // the product M x is carried by the parallel multiplier matrix when
       // some row has remote columns, see multiplierAction and issue #572. The
       // early return above is synchronized across the processes: the
@@ -434,6 +460,7 @@ namespace mfem_mgis {
          !is_active_set_stable &&
          outer_iteration < maximum_active_set_iterations;
          ++outer_iteration) {
+      ++this->active_set_iterations;
       this->computeParticularSolution();
       this->project(x);
       if (outer_iteration != 0) {
@@ -484,7 +511,10 @@ namespace mfem_mgis {
         if (c->isUnilateral()) {
           const auto row_multipliers =
               mfem::Vector(lambda.GetData() + row_offset, n_rows);
-          changed |= c->releaseTensileRows(ctx, row_multipliers, tolerance);
+          const auto released =
+              c->releaseTensileRows(ctx, row_multipliers, tolerance);
+          failed |= isInvalid(released);
+          changed |= released.value_or(false);
           const auto updated = c->updateActiveSet(ctx, x);
           failed |= isInvalid(updated);
           changed |= updated.value_or(false);

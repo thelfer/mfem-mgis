@@ -102,6 +102,20 @@ namespace mfem_mgis {
     if (this->mgis_integrator != nullptr) {
       this->mgis_integrator->revert();
     }
+    // the state of the constraints and of the enforcement data built during
+    // the discarded resolution is dropped, so that a retry, e.g. by
+    // substepping, does not start from the active set of an overshoot: the
+    // unilateral constraints reset their active set and row gaps and the
+    // enforcement data are marked as not built, hence rebuilt during the next
+    // resolution. The solver warm-start state is invalidated as well, see the
+    // H3 audit finding
+    for (const auto& c : this->constraints) {
+      c->revert();
+    }
+    this->constraint_enforcement.reset();
+    if (this->solver != nullptr) {
+      this->solver->revert();
+    }
     return true;
   }  // end of revert
 
@@ -530,8 +544,7 @@ namespace mfem_mgis {
       // the solvers of hypre do not inherit from `mfem::IterativeSolver`
       const bool main_linear_solver_is_iterative =
           this->linear_solver != nullptr &&
-          getNumberOfIterationsAtConvergence(*(this->linear_solver))
-              .has_value();
+          isValid(getNumberOfIterationsAtConvergence(*(this->linear_solver)));
       const auto is_elimination_used =
           std::any_of(this->constraints.begin(), this->constraints.end(),
                       [](const auto& c) noexcept {
@@ -801,6 +814,8 @@ namespace mfem_mgis {
       this->solver->unsetContext();
       fill_output(*(this->solver));
       output.initial_residual_norm = this->solver->GetInitialNorm();
+      output.active_set_iterations =
+          this->solver->getActiveSetIterations();
       output.iterations_information = this->solver->getIterationsInformation();
       this->solver->unsetGlobalResidualReferenceNorm();
     }
