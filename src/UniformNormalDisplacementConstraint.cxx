@@ -6,6 +6,7 @@
  */
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <string>
@@ -306,11 +307,13 @@ namespace mfem_mgis {
 #ifdef MFEM_USE_MPI
     if (this->comm != MPI_COMM_NULL) {
       // mean value over the processes which have constrained nodes
-      real sums[2] = {value[0],
-                      this->reference_row.RowSize(0) == 0 ? real{0} : real{1}};
-      MPI_Allreduce(MPI_IN_PLACE, sums, 2, mfem::MPITypeMap<real>::mpi_type,
-                    MPI_SUM, this->comm);
-      return sums[0] / sums[1];
+      std::array<real, 2> sums = {
+          value[0], this->reference_row.RowSize(0) == 0 ? real{0} : real{1}};
+      MPI_Allreduce(MPI_IN_PLACE, sums.data(), 2,
+                    mfem::MPITypeMap<real>::mpi_type, MPI_SUM, this->comm);
+      // the count may vanish if no process has constrained nodes: the uniform
+      // normal displacement is then undefined and zero is returned
+      return sums[1] == real{} ? real{} : sums[0] / sums[1];
     }
 #endif /* MFEM_USE_MPI */
     return value[0];

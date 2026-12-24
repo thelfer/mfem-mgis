@@ -19,9 +19,12 @@ namespace mfem_mgis {
 
   //! \return if the angle between the given vectors is less than 1e-3 radian
   static bool areParallel(const mfem::Vector& a, const mfem::Vector& b) {
+    // the squared sine of the angle is tested against the square of the
+    // threshold angle: sin^2(theta) <= (1e-3)^2
+    constexpr const auto sin_squared_threshold = real{1e-6};
     const auto ab = a * b;
     const auto a2b2 = (a * a) * (b * b);
-    return a2b2 - ab * ab <= 1e-6 * a2b2;
+    return a2b2 - ab * ab <= sin_squared_threshold * a2b2;
   }  // end of areParallel
 
   template <bool parallel>

@@ -168,7 +168,7 @@ namespace mfem_mgis {
      * is not two dimensional, if the normal of the rigid body vanishes or if
      * it is orthogonal to the boundary normal at one of the constrained nodes
      */
-    bool defineRigidBody(Context& ctx,
+    [[nodiscard]] bool defineRigidBody(Context& ctx,
                          std::unique_ptr<AbstractRigidBody2D> b) noexcept;
     /*!
      * \brief define the rigid body on which the contact is prescribed, in 3D
@@ -180,7 +180,7 @@ namespace mfem_mgis {
      * if it is orthogonal to the boundary normal at one of the constrained
      * nodes
      */
-    bool defineRigidBody(Context& ctx,
+    [[nodiscard]] bool defineRigidBody(Context& ctx,
                          std::unique_ptr<AbstractRigidBody3D> b) noexcept;
     /*!
      * \brief define the rigid body on which the contact is prescribed, from a
@@ -192,7 +192,7 @@ namespace mfem_mgis {
      * dimension of the rigid body differs from the spatial dimension of the
      * mesh
      */
-    bool defineRigidBody(Context& ctx, RigidBodyHandle b) noexcept;
+    [[nodiscard]] bool defineRigidBody(Context& ctx, RigidBodyHandle b) noexcept;
     /*!
      * \brief set the small strain hypothesis
      * \param[in] b: if true, the gap is measured at the reference position of
@@ -220,7 +220,7 @@ namespace mfem_mgis {
      * constrained nodes or if it is orthogonal to the boundary normal at one
      * of the constrained nodes
      */
-    bool defineRigidBodyOuterSurface(
+    [[nodiscard]] bool defineRigidBodyOuterSurface(
         Context& ctx,
         std::function<real(real, real, real)> f,
         std::function<real(real, real, real)> df_dx,
@@ -245,7 +245,7 @@ namespace mfem_mgis {
      * constrained nodes or if it is orthogonal to the boundary normal at one
      * of the constrained nodes
      */
-    bool defineRigidBodyOuterSurface(
+    [[nodiscard]] bool defineRigidBodyOuterSurface(
         Context& ctx,
         std::function<real(real, real, real, real)> f,
         std::function<real(real, real, real, real)> df_dx,

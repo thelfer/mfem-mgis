@@ -116,7 +116,7 @@ namespace mfem_mgis {
      * is not two dimensional or if the evaluation of the gap at the time zero
      * fails
      */
-    bool addGap(Context& ctx,
+    [[nodiscard]] bool addGap(Context& ctx,
                 std::function<real(real, real, real)> gap) noexcept;
     /*!
      * \brief set the admissible maximal normal displacement in 3D
@@ -132,7 +132,7 @@ namespace mfem_mgis {
      * is not three dimensional or if the evaluation of the gap at the time
      * zero fails
      */
-    bool addGap(Context& ctx,
+    [[nodiscard]] bool addGap(Context& ctx,
                 std::function<real(real, real, real, real)> gap) noexcept;
     //! \brief deleted copy constructor
     FractureSurfaceConstraint(const FractureSurfaceConstraint&) = delete;
