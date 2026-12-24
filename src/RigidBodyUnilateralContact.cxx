@@ -1100,6 +1100,23 @@ namespace mfem_mgis {
     this->fillExposedRHS();
   }  // end of rebuildExposedData
 
+  void RigidBodyUnilateralContact::revert() noexcept {
+    // the active set, the row gaps and the cached time computed during the
+    // discarded resolution are dropped: updateActiveSet is monotone and would
+    // otherwise carry the rows activated by an overshoot into the retry. The
+    // exposed data are rebuilt from the emptied active set. They are
+    // recomputed by updateConstraintValue and updateActiveSet during the next
+    // resolution, see the H3 audit finding
+    for (auto& a : this->active_rows) {
+      a = 0;
+    }
+    for (auto& g : this->row_gaps) {
+      g = 0.0;
+    }
+    this->current_time = 0.0;
+    this->rebuildExposedData();
+  }  // end of revert
+
   void RigidBodyUnilateralContact::fillExposedRHS() noexcept {
     auto j = 0;
     for (int r = 0; r != this->candidate_matrix->Height(); ++r) {

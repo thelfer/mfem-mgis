@@ -102,6 +102,20 @@ namespace mfem_mgis {
     if (this->mgis_integrator != nullptr) {
       this->mgis_integrator->revert();
     }
+    // the state of the constraints and of the enforcement data built during
+    // the discarded resolution is dropped, so that a retry, e.g. by
+    // substepping, does not start from the active set of an overshoot: the
+    // unilateral constraints reset their active set and row gaps and the
+    // enforcement data are marked as not built, hence rebuilt during the next
+    // resolution. The solver warm-start state is invalidated as well, see the
+    // H3 audit finding
+    for (const auto& c : this->constraints) {
+      c->revert();
+    }
+    this->constraint_enforcement.reset();
+    if (this->solver != nullptr) {
+      this->solver->revert();
+    }
     return true;
   }  // end of revert
 

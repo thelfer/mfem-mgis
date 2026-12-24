@@ -155,6 +155,11 @@ namespace mfem_mgis {
     bool releaseTensileRows(Context& ctx,
                             const mfem::Vector& row_multipliers,
                             const real tolerance) noexcept override;
+    /*!
+     * \brief discard the active set and the row gaps so that they are
+     * recomputed during the next resolution, see `AbstractConstraint::revert`
+     */
+    void revert() noexcept override;
     //! \brief destructor
     ~FractureSurfaceConstraint() override;
 

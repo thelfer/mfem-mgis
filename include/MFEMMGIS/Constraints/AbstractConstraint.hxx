@@ -233,6 +233,21 @@ namespace mfem_mgis {
         const mfem::Vector& row_multipliers,
         const real tolerance) noexcept = 0;
     /*!
+     * \brief revert the internal state of the constraint to the beginning of
+     * the time step
+     * \note this method is called by
+     * `NonLinearEvolutionProblemImplementationBase::revert` when a time step
+     * is discarded, e.g. by substepping. The default implementation provided
+     * by `ConstraintBase` does nothing, which suits the constraints whose
+     * exposed data do not depend on the solution. Unilateral constraints
+     * override it to discard the active set, the row gaps and the cached time
+     * so that they are recomputed from scratch during the next resolution.
+     * Without this reset, the active set computed during the discarded
+     * resolution would survive into the retry, because `updateActiveSet` is
+     * monotone and only adds rows.
+     */
+    virtual void revert() noexcept = 0;
+    /*!
      * \brief get the strategy used to enforce the constraint
      * \return the strategy
      * \note the default strategy is `Strategy::Elimination`, see

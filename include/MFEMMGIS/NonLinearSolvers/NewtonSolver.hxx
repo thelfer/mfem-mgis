@@ -80,6 +80,11 @@ namespace mfem_mgis {
     //! constrained solver
     [[nodiscard]] bool areMultiPointConstraintsEnforced()
         const noexcept override;
+    /*!
+     * \brief revert the transient state of the inner solvers, see
+     * `AbstractNonLinearSolver::revert` and the H3 audit finding
+     */
+    void revert() noexcept override;
     //! \brief destructor
     ~NewtonSolver() override;
 

@@ -93,6 +93,14 @@ namespace mfem_mgis {
                                                           s);
   }  // end of processAdditionalConvergenceCriterionIsSatisfied
 
+  void NewtonSolver::revert() noexcept {
+    // the constrained inner solver holds the warm-start solution used to
+    // recover the Lagrange multipliers; it is the one which must be
+    // invalidated. The unconstrained inner solver caches no such state, see
+    // the H3 audit finding
+    this->constrained_solver->revert();
+  }  // end of NewtonSolver::revert
+
   void NewtonSolver::processAdditionalConvergenceCriterionAfterPrediction(
       Context& ctx) noexcept {
     // the hook is called once, by the active inner solver only, since the

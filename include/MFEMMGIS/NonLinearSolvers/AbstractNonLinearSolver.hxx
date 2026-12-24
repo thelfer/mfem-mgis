@@ -169,6 +169,18 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual bool getLagrangeMultipliers(
         Context& ctx, mfem::Vector& lambda) const noexcept;
+    /*!
+     * \brief revert the transient state of the solver to the beginning of the
+     * time step
+     * \note the default implementation does nothing. Solvers caching state
+     * derived from the last resolution, such as the warm-start solution,
+     * override it. It is called by
+     * `NonLinearEvolutionProblemImplementationBase::revert` when a time step
+     * is discarded, e.g. by substepping, so that a retry does not start from
+     * the state of the discarded resolution, see the H3 audit finding
+     */
+    virtual void revert() noexcept {
+    }
     //! \brief destructor
     virtual ~AbstractNonLinearSolver() noexcept;
   };  // end of AbstractNonLinearSolver

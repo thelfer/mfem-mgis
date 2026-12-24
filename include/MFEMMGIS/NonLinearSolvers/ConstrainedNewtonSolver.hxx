@@ -184,6 +184,13 @@ namespace mfem_mgis {
      */
     [[nodiscard]] static std::vector<std::string>
     getSpecificParametersList() noexcept;
+    /*!
+     * \brief discard the warm-start state built during the last resolution, so
+     * that a retry after a `revert`, e.g. by substepping, does not start from
+     * the discarded solution, see `AbstractNonLinearSolver::revert` and the H3
+     * audit finding
+     */
+    void revert() noexcept override;
     //! \brief destructor
     ~ConstrainedNewtonSolver() override;
 

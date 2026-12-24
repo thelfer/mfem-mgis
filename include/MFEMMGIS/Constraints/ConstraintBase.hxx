@@ -97,6 +97,14 @@ namespace mfem_mgis {
         const mfem::Vector& row_multipliers,
         const real tolerance) noexcept override;
     /*!
+     * \brief revert the internal state of the constraint to the beginning of
+     * the time step
+     * \note the default implementation does nothing, the exposed data of a
+     * bilateral constraint not depending on the solution. Unilateral
+     * constraints override it to discard the active set and the row gaps
+     */
+    void revert() noexcept override;
+    /*!
      * \brief get the strategy used to enforce the constraint
      * \return the strategy
      */

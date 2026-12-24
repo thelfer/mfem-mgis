@@ -249,6 +249,17 @@ namespace mfem_mgis {
     this->iterations_information.clear();
   }  // end of markResolutionFailure
 
+  void ConstrainedNewtonSolver::revert() noexcept {
+    // the warm-start state of the discarded resolution is invalidated: the
+    // convergence statistics are reset and last_solution is cleared, so that
+    // getLagrangeMultipliers stays gated until a new resolution. The
+    // enforcement data are reset by the problem (ConstraintEnforcement::reset)
+    // and the work vectors are resized from them during the next build, see
+    // the H3 audit finding
+    this->markResolutionFailure();
+    this->last_solution.SetSize(0);
+  }  // end of ConstrainedNewtonSolver::revert
+
   void ConstrainedNewtonSolver::Mult(const mfem::Vector& b,
                                      mfem::Vector& x) const {
     this->solveConstrainedProblem(b, x);

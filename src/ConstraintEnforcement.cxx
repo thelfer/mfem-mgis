@@ -85,6 +85,16 @@ namespace mfem_mgis {
     return secondary;
   }  // end of selectSecondaryDegreesOfFreedom
 
+  void ConstraintEnforcement::reset() noexcept {
+    // the enforcement data are marked as not built; build clears and rebuilds
+    // them. The coupled matrices and the multiplier records are invalidated
+    // explicitly so that data derived from the active sets of a discarded
+    // resolution cannot be reused, see the H3 audit finding
+    this->built = false;
+    this->coupled_matrices_built = false;
+    this->multiplier_records.clear();
+  }  // end of ConstraintEnforcement::reset
+
   bool ConstraintEnforcement::build(
       Context& ctx,
       const std::vector<std::unique_ptr<AbstractConstraint>>& constraints,

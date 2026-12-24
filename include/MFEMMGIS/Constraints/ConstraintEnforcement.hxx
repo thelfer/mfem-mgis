@@ -155,6 +155,20 @@ namespace mfem_mgis {
     [[nodiscard]] bool isBuilt() const noexcept { return built; }
     //! \return true if the computation is parallel
     [[nodiscard]] bool isParallel() const noexcept { return parallel; }
+    /*!
+     * \brief mark the enforcement data as not built, so that they are rebuilt
+     * from scratch during the next resolution
+     * \note this method is called by
+     * `NonLinearEvolutionProblemImplementationBase::revert` when a time step
+     * is discarded, e.g. by substepping. It invalidates the data built from
+     * the active sets of the discarded resolution, which `build` would
+     * otherwise reuse because `ConstrainedNewtonSolver::isConstraintDataUpToDate`
+     * only compares constraint pointers, strategies and row counts. `build`
+     * clears and rebuilds all the built data, hence marking them as not built
+     * is sufficient; the multiplier records are cleared explicitly so that a
+     * stale record cannot be used by `restoreMultipliers` before the rebuild.
+     */
+    void reset() noexcept;
 
     //! \brief blocks of constraints
     std::vector<Block> blocks;

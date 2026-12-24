@@ -273,6 +273,11 @@ namespace mfem_mgis {
     bool releaseTensileRows(Context& ctx,
                             const mfem::Vector& row_multipliers,
                             const real tolerance) noexcept override;
+    /*!
+     * \brief discard the active set, the row gaps and the cached time so that
+     * they are recomputed during the next resolution, see `AbstractConstraint::revert`
+     */
+    void revert() noexcept override;
     //! \brief destructor
     ~RigidBodyUnilateralContact() override;
 
