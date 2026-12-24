@@ -339,15 +339,19 @@ namespace mfem_mgis {
       A.GetDiag(diagonal);
       enforcement.computeMultiplierRowStiffnesses(diagonal);
     }
+    // the reference residual: completed by the contribution of the
+    // constraints enforced by Lagrange multipliers, which is processor-local.
+    // In parallel computations the contribution must not enter the right-hand
+    // side of the coupled system, which is assembled processor-locally: a
+    // process owning no multiplier row would solve a different system
+    mfem::Vector r_norm = r;
     if (R != 0) {
-      // the projected residual is completed by the contribution of the
-      // constraints enforced by Lagrange multipliers, which is processor-local
       auto v = enforcement.multipliers;
       for (int row = 0; row != R; ++row) {
         v[row] -= enforcement.getMultiplierRowWeight(row) *
                   enforcement.lifted_multiplier_rhs[row];
       }
-      enforcement.multiplier_matrix.AddMultTranspose(v, r);
+      enforcement.multiplier_matrix.AddMultTranspose(v, r_norm);
     }
 #ifdef MFEM_USE_MPI
     if constexpr (parallel) {
@@ -363,7 +367,7 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
     auto r_p =
         mfem::Vector(parallel ? N_true : enforcement.primaryDofs().Size());
-    enforcement.projectTranspose(r, r_p);
+    enforcement.projectTranspose(r_norm, r_p);
     // the reference norm is the one of the constrained Newton solver: the
     // reactions of the constraints and the essential degrees of freedom, which
     // are not primary degrees of freedom in sequential computations, are
@@ -421,11 +425,14 @@ namespace mfem_mgis {
         // the prediction system at the predicted unknowns, as in the
         // sequential case: the residual of the problem at u_0 is B, the
         // residual of the prediction system at u_0 + g + P du_p is
-        // B + A (g + P du_p), whose projection is P^T (B + A g) + P^T A P du_p
+        // B + A (g + P du_p), whose projection is P^T (B + A g) + P^T A P du_p;
+        // the processor-local multiplier contribution is excluded, see above
         // the multiplier right-hand side is the lifted right-hand side `d~`:
         // the particular solution is passed as the current estimate of the
         // unknowns, so that `d_M - M u` reduces to `d~`
-        auto* K = enforcement.assembleCoupledSystemParallel(*J_red, r_p, g,
+        auto r_p_kkt = mfem::Vector(N_true);
+        enforcement.projectTranspose(r, r_p_kkt);
+        auto* K = enforcement.assembleCoupledSystemParallel(*J_red, r_p_kkt, g,
                                                             b_coupled);
         reduced_solver.SetOperator(*K);
         auto x_coupled = mfem::Vector(N_true + R);
