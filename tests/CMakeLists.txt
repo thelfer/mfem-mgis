@@ -1836,6 +1836,32 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # RepeatedResolutionTest executable: checks that a non linear evolution
+  # problem can be solved twice within the same time step. The first
+  # resolution uses a prediction and a relative criterion; the second one
+  # disables the prediction and uses an absolute criterion built from the
+  # reference norm of the first one, starts from the state at the end of the
+  # previous resolution and therefore converges without any iteration. The
+  # update and revert operations are finally checked
+  add_test_executable(RepeatedResolutionTest)
+  set(RepeatedResolutionTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/beam-tet.mesh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RepeatedResolutionTest
+           COMMAND ./RepeatedResolutionTest
+                   ${RepeatedResolutionTestParameters} "--parallel" "0")
+  set_property(TEST RepeatedResolutionTest PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME RepeatedResolutionTestP
+             COMMAND mpirun -n 2 ./RepeatedResolutionTest
+                     ${RepeatedResolutionTestParameters} "--parallel" "1")
+    set_property(TEST RepeatedResolutionTestP PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
 endif(MFEM_MGIS_HAVE_TFEL)
 
 # Install the example 1, based on UniaxialTensileTest
