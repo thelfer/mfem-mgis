@@ -1002,7 +1002,15 @@ namespace mfem_mgis {
           }
           ctx.log() << std::endl;
         }
-        if (!prepareSubStepping(r->recommendedTimeIncrement)) {
+        // an external validator may reject the time step without recommending
+        // a time increment: the default value (real::max()) is ignored, as
+        // well as a recommendation greater than the failed time step, and the
+        // time step is halved, see the M5 audit finding
+        auto dte = r->recommendedTimeIncrement;
+        if ((!(dte > real{})) || (dte >= *ote - t)) {
+          dte = (*ote - t) / real{2};
+        }
+        if (!prepareSubStepping(dte)) {
           return;
         }
         // restoring the previous status
