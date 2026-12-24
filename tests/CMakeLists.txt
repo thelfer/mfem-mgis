@@ -1866,6 +1866,32 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST RepeatedResolutionTestP PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # UnilateralRevertSubSteppingTest executable: regression test for H3. Two
+  # identical unilateral contact problems are compared: A solves a full time
+  # step, reverts it and resolves it in two half steps, B resolves the two half
+  # steps directly. The intermediate and final solutions must be identical,
+  # which requires revert to discard the active set of the discarded resolution.
+  add_test_executable(UnilateralRevertSubSteppingTest)
+  set(UnilateralRevertSubSteppingTestParameters
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME UnilateralRevertSubSteppingTest
+           COMMAND ./UnilateralRevertSubSteppingTest
+                   ${UnilateralRevertSubSteppingTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST UnilateralRevertSubSteppingTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME UnilateralRevertSubSteppingTestP
+             COMMAND mpirun -n 2 ./UnilateralRevertSubSteppingTest
+                     ${UnilateralRevertSubSteppingTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST UnilateralRevertSubSteppingTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
 endif(MFEM_MGIS_HAVE_TFEL)
 
 # Install the example 1, based on UniaxialTensileTest
