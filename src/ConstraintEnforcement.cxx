@@ -980,6 +980,9 @@ namespace mfem_mgis {
     // degrees of freedom involved in the coarse couplings
     auto coupled = std::set<int>{};
     auto success = true;
+    // states if the projection of a coarse row vanished identically on some
+    // process, which makes the slaved degree of freedom undetermined
+    auto degenerate = false;
     this->coarse_couplings.clear();
     // the cached parallel matrices of the extra rows path are built from the
     // prolongation, rebuilt below: see buildTieMatrices and issue #572
@@ -1048,24 +1051,44 @@ namespace mfem_mgis {
             s = i;
           }
         }
-        auto& expression = slaved[s];
-        for (int i = 0; i != N; ++i) {
-          if ((i != s) && (a[i] != 0.)) {
-            expression[offset + i] -= a[i] / a[s];
+        if (a[s] == 0.) {
+          // the projection of the coarse row vanishes identically on this
+          // process: the local elimination annihilates the constraint, so no
+          // degree of freedom can be slaved. Building the prolongation would
+          // introduce NaN entries: the build is refused
+          degenerate = true;
+          success = false;
+        } else {
+          auto& expression = slaved[s];
+          for (int i = 0; i != N; ++i) {
+            if ((i != s) && (a[i] != 0.)) {
+              expression[offset + i] -= a[i] / a[s];
+            }
           }
+          for (int i = 0; i != n; ++i) {
+            expression[dofs[i]] += values[i] / a[s];
+          }
+          coupling.slaved_dof = s;
+          coupling.slaved_entry = a[s];
         }
-        for (int i = 0; i != n; ++i) {
-          expression[dofs[i]] += values[i] / a[s];
-        }
-        coupling.slaved_dof = s;
-        coupling.slaved_entry = a[s];
       }
       this->coarse_couplings.push_back(coupling);
     }
     if (!isTrueOnAllProcesses(comm, success)) {
+      // the degenerate flag must be synchronized, else the processes would
+      // report different error messages
+      auto any_degenerate = degenerate ? 1 : 0;
+      MPI_Allreduce(&any_degenerate, &any_degenerate, 1, MPI_INT, MPI_MAX,
+                    comm);
       std::ignore = ctx.registerErrorMessage(
-          "ConstraintEnforcement::buildProlongation: the constraints which "
-          "tie several processes must not share degrees of freedom");
+          any_degenerate == 0
+              ? "ConstraintEnforcement::buildProlongation: the constraints "
+                "which tie several processes must not share degrees of "
+                "freedom"
+              : "ConstraintEnforcement::buildProlongation: the projection of "
+                "a constraint which ties several processes vanishes "
+                "identically on one process, so the degree of freedom to "
+                "slave is undetermined");
       return false;
     }
     // `P` is the local elimination, in which the degrees of freedom slaved by
