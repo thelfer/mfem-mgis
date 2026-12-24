@@ -834,12 +834,25 @@ namespace mfem_mgis {
 #ifdef MFEM_USE_MPI
     if (this->parallel) {
       // u <- g + P (u - g)
+      // the values of the degrees of freedom handled by the Dirichlet boundary
+      // conditions are preserved, as in the sequential branch: in parallel
+      // computations they are primary degrees of freedom, hence they are not
+      // excluded from the projection operator, which may slave them through a
+      // coarse coupling and reset them to the particular solution, see the A3
+      // audit finding
+      mfem::Vector u_essential(this->essential_dofs.Size());
+      for (int i = 0; i != this->essential_dofs.Size(); ++i) {
+        u_essential[i] = u[this->essential_dofs[i]];
+      }
       this->work_vector = u;
       this->work_vector -= this->particular_solution;
       auto du_p = mfem::Vector(this->N);
       this->prolongation->Mult(this->work_vector, du_p);
       u = this->particular_solution;
       u += du_p;
+      for (int i = 0; i != this->essential_dofs.Size(); ++i) {
+        u[this->essential_dofs[i]] = u_essential[i];
+      }
     } else
 #endif /* MFEM_USE_MPI */
     {

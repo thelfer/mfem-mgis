@@ -420,9 +420,12 @@ namespace mfem_mgis {
      * \param[in, out] u: unknowns
      * \note the values of the degrees of freedom handled by the Dirichlet
      * boundary conditions are preserved: they are fixed by the essential
-     * boundary conditions, lie outside the feasible set of the constraints
-     * and are excluded from the primary degrees of freedom, hence from the
-     * lifting map
+     * boundary conditions and lie outside the feasible set of the constraints.
+     * In sequential computations they are excluded from the primary degrees
+     * of freedom, hence from the lifting map; in parallel computations they
+     * are primary degrees of freedom and the projection may touch them through
+     * a coarse coupling: their values are saved and restored around the
+     * projection, see the A3 audit finding
      */
     void project(mfem::Vector& u) const noexcept;
     /*!

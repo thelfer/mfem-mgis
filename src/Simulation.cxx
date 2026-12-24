@@ -692,33 +692,55 @@ namespace mfem_mgis {
       const real se,
       const real t,
       const std::optional<real> pdt) noexcept {
-    const auto odt1 = [this, &ctx, se, t]() -> std::optional<real> {
-      auto odt = std::optional<real>{};
-      for (auto &c : this->timeIncrementComputers) {
-        const auto nodt = c->getNextTimeIncrement(ctx, t, se);
-        if (isInvalid(nodt)) {
-          return {};
-        }
-        if (isValid(odt)) {
-          odt = std::min(*odt, *nodt);
-        } else {
-          odt = *nodt;
-        }
+    // the time increment computers and the physical system are user callbacks:
+    // they are run on every process, whatever the outcome, and their combined
+    // status is synchronized, else a failing process would return while the
+    // others continue into the collective reduction of the time increment,
+    // see the A5 audit finding
+    auto computersSucceeded = true;
+    auto odt = std::optional<real>{};
+    for (auto &c : this->timeIncrementComputers) {
+      const auto nodt = c->getNextTimeIncrement(ctx, t, se);
+      if (isInvalid(nodt)) {
+        computersSucceeded = false;
+        continue;
       }
-      return odt;
-    }();
-    if (isInvalid(odt1)) {
-      return {};
+      odt = isValid(odt) ? std::min(*odt, *nodt) : nodt;
     }
-    const auto dt_max = se - t;
-    auto dt = std::min(*odt1, dt_max);
+    auto physicalSystemSucceeded = true;
     if (isValid(this->physicalSystem)) {
       const auto odt2 = this->physicalSystem->getNextTimeIncrement(ctx, t, se);
       if (isInvalid(odt2)) {
-        return {};
+        physicalSystemSucceeded = false;
+      } else {
+        odt = isValid(odt) ? std::min(*odt, *odt2) : odt2;
       }
-      dt = std::min(std::min(*odt1, *odt2), dt_max);
     }
+#ifdef MFEM_USE_MPI
+    MPI_Comm comm = MPI_COMM_NULL;
+    if (isValid(this->nonlinearEvolutionProblem)) {
+      comm = getMPICommunicator(*(this->nonlinearEvolutionProblem));
+    } else {
+      comm = getMPICommunicator(*(this->physicalSystem));
+    }
+    computersSucceeded = isTrueOnAllProcesses(comm, computersSucceeded);
+    physicalSystemSucceeded =
+        isTrueOnAllProcesses(comm, physicalSystemSucceeded);
+    if (computersSucceeded && physicalSystemSucceeded && isValid(odt)) {
+      // the proposals may differ across processes, whereas the time step shall
+      // be the same everywhere: the most conservative proposal is retained,
+      // see the A5 audit finding
+      auto dt = *odt;
+      MPI_Allreduce(&dt, &dt, 1, mfem::MPITypeMap<real>::mpi_type, MPI_MIN,
+                    comm);
+      odt = dt;
+    }
+#endif /* MFEM_USE_MPI */
+    if ((!computersSucceeded) || (!physicalSystemSucceeded) || isInvalid(odt)) {
+      return {};
+    }
+    const auto dt_max = se - t;
+    auto dt = std::min(*odt, dt_max);
     //
     if (isValid(pdt)) {
       if (this->limitTimeIncrementIncrease) {
