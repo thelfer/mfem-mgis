@@ -686,7 +686,11 @@ enforcement machinery are described in depth in the theory manual, see
    them: the rows of the constraints enforced by Lagrange multipliers
    must be processor-local, i.e. the columns of a row must be numbered in
    the local true degrees of freedom of the process owning the row, and
-   an error is registered otherwise. See the theory manual.
+   an error is registered otherwise. A constraint tying degrees of
+   freedom of several processes is enforced by tie rows with global
+   columns, assembled as the off-diagonal entries of the coupled system,
+   and a custom constraint may supply rows with global columns through
+   :cxx:`AbstractConstraint::getGlobalRows`. See the theory manual.
 
 .. warning::
 

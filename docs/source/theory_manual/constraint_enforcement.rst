@@ -443,18 +443,61 @@ custom constraint enforced by Lagrange multipliers in parallel
 computations shall follow the same rule, see
 :ref:`mfem_mgis_developer_guide_guidelines`.
 :cxx:`ConstraintEnforcement::build` checks the requirement and rejects
-the enforcement otherwise: the interleaved ordering makes the assembly
-fully local, there being no gather/scatter of rows, right-hand sides or
-solution, only because the multiplier rows of a process couple
-exclusively to the degrees of freedom of that process.
+the enforcement otherwise.
 
-This path has no coarse stage: a constraint tying degrees of freedom owned
-by different processes, such as the uniform normal displacement, is rejected
-by :cxx:`ConstraintEnforcement::build` as soon as one constraint of the
-problem is enforced by Lagrange multipliers in a computation on several
-processes. The branches of the solver which depend on the presence of
-multiplier rows are decided by a global reduction, since a process may own
-no multiplier row while another process does, e.g. when the rows of a
+A constraint tying degrees of freedom owned by different processes, such
+as the uniform normal displacement, is enforced by tie rows, see issue
+#572: the enforcement synthesises, on each concerned non-reference
+process, one multiplier row per coarse-row constraint, owned by that
+process. The local part of the row is the coarse row of the process and
+the remote part is the opposite of the coarse row of the reference
+process, the first one with constrained degrees of freedom, broadcast
+with global true dof numbers as the coarse couplings of the elimination
+strategy. The tie rows are equilibrated with their local part, the norm
+of a row spanning both parts. The coupled KKT system is assembled
+off-diagonal-aware: the multiplier matrix is wrapped as a
+``mfem::HypreParMatrix`` whose columns are the global true dofs, the
+lifted rows :math:`\mathbb{B} = \mathbb{M}\,\mathbb{P}` and their square
+are built with the global prolongation, the same operator as the reduced
+Jacobian, with ``mfem::ParMult`` and cached, since they do not depend on
+the current estimate of the unknowns, and the off-diagonal entries feed
+the coupled system through the interleaved column and row numberings.
+The right-hand side :math:`\mathbb{d}_M - \mathbb{M}\,\mathbb{u}` of the
+tie rows and the augmented residual of the non linear solver are
+completed with the tied quantities on the reference process, broadcast
+and reduced with one collective per tie constraint. When no multiplier
+row has a remote column — all the constraints of the library — the
+assembly takes the local code path, there being no gather/scatter of
+rows, right-hand sides or solution, only because the multiplier rows of a
+process couple exclusively to the degrees of freedom of that process.
+
+A custom constraint may go beyond the coarse-row mechanism, which is
+restricted to a single scalar quantity tied across the processes, and
+supply rows with global columns through
+:cxx:`AbstractConstraint::getGlobalRows`, see issue #572: a global row is
+a constraint row whose columns are numbered in the global true degrees of
+freedom, emitted on the process owning it, and whose right-hand side is
+provided by :cxx:`AbstractConstraint::getGlobalRowsRHS`. The enforcement
+splits each global row into its local part, whose columns belong to the
+owning process and are appended to the multiplier matrix, and its remote
+part, which feeds the off-diagonal block of the parallel multiplier
+matrix, so that a global row may act on degrees of freedom owned by
+several processes. The extra rows — the tie rows and the global rows —
+are equilibrated with their two parts, their right-hand sides are carried
+through the lifted right-hand side, and, in the prediction, through the
+increment of the imposed values, and their multipliers are preserved and
+warm started, but not exposed by
+:cxx:`NonLinearEvolutionProblem::getConstraintMultipliers`, like the
+multipliers of the tie rows. In sequential computations a global row has
+no remote column: its columns are numbered in the true degrees of
+freedom of the unique process. ``GlobalRowsTest`` checks the enforcement
+of a global row whose columns span two processes, against the analytical
+solution of the associated linear elasticity problem and, in the active
+case, directly.
+
+The branches of the solver which depend on the presence of multiplier
+rows are decided by a global reduction, since a process may own no
+multiplier row while another process does, e.g. when the rows of a
 constraint are distributed over the processes and a process owns no
 constrained degree of freedom.
 
@@ -621,9 +664,12 @@ Guards and limitations
   :cxx:`AbstractNonLinearEvolutionProblem::addBoundaryCondition` and by
   :cxx:`ConstraintEnforcement::build`;
 - the rows of the constraints enforced by Lagrange multipliers must be
-  processor-local in parallel computations, and they cannot be used with a
-  constraint tying degrees of freedom of several processes, see the parallel
-  computations subsection of the section devoted to these constraints;
+  processor-local in parallel computations: a constraint tying degrees of
+  freedom of several processes is enforced by tie rows with global
+  columns, assembled as the off-diagonal entries of the coupled system,
+  and a custom constraint may supply rows with global columns through
+  :cxx:`AbstractConstraint::getGlobalRows`, see the parallel computations
+  subsection of the section devoted to these constraints;
 - the coarse couplings of the elimination strategy are part of the
   elimination operator built by
   :cxx:`ConstraintEnforcement::buildProlongation`, which is used by the
