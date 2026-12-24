@@ -570,6 +570,28 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
     };
     //
+    // see the synchronizeVerdict lambda of simulateOverATemporalSequence: a
+    // verdict taken by a user callback may differ across processes and must
+    // be reduced on every process before the branch is taken, else the
+    // failing process desynchronises the collective sequence, see the A2
+    // audit finding
+    auto synchronizeVerdict = [this](auto& value) {
+#ifdef MFEM_USE_MPI
+      MPI_Comm comm = MPI_COMM_NULL;
+      if (isValid(this->nonlinearEvolutionProblem)) {
+        comm = getMPICommunicator(*(this->nonlinearEvolutionProblem));
+      } else {
+        comm = getMPICommunicator(*(this->physicalSystem));
+      }
+      if constexpr (std::is_same_v<std::decay_t<decltype(value)>, bool>) {
+        value = isTrueOnAllProcesses(comm, value);
+      } else {
+        MPI_Allreduce(MPI_IN_PLACE, &value, 1,
+                      mfem::MPITypeMap<real>::mpi_type, MPI_MIN, comm);
+      }
+#endif /* MFEM_USE_MPI */
+    };
+    //
     auto p_bts = this->timesDescription.begin();
     auto p_ets = std::next(p_bts);
     //
@@ -582,21 +604,26 @@ namespace mfem_mgis {
       }
     }
     // the initial post-processings may fail on some processes only: the
-    // failure status is synchronized, else the failing process would return
-    // while the others continue into the time loop, see the L10 audit finding
+    // failure is reduced on every process before the branch is taken, else
+    // the failing process would desynchronise the collective sequence of the
+    // time loop, see the A2 audit finding
+    auto initialPostProcessingsSucceeded = true;
     if (isValid(this->nonlinearEvolutionProblem)) {
       if (!this->nonlinearEvolutionProblem->executeInitialPostProcessings(
               ctx, *p_bts)) {
-        updateAndSynchronize(ExitStatus::unrecoverableError);
-        return {s, {}};
+        initialPostProcessingsSucceeded = false;
       }
     }
     if (isValid(this->physicalSystem)) {
       if (!this->physicalSystem->executeInitialPostProcessingTasks(ctx,
                                                                    *p_bts)) {
-        updateAndSynchronize(ExitStatus::unrecoverableError);
-        return {s, {}};
+        initialPostProcessingsSucceeded = false;
       }
+    }
+    synchronizeVerdict(initialPostProcessingsSucceeded);
+    if (!initialPostProcessingsSucceeded) {
+      s = ExitStatus::unrecoverableError;
+      return {s, {}};
     }
     // loop over the time sequences
     auto pdt = std::optional<real>{};
@@ -820,11 +847,13 @@ namespace mfem_mgis {
     t = sb;
     // end of the current time step
     auto ote = this->getEndOfNextTimeStep(ctx, sb, se, t, pdt);
-    if (isInvalid(ote)) {
-      // the time increment computers are user callbacks: the failure status is
-      // synchronized, else the failing process would return while the others
-      // continue, see the L10 audit finding
-      updateAndSynchronize(ExitStatus::unrecoverableError);
+    // the time increment computers are user callbacks: the failure is reduced
+    // on every process before the branch is taken, else the failing process
+    // would desynchronise the collective sequence, see the A2 audit finding
+    auto oteIsValid = isValid(ote);
+    synchronizeVerdict(oteIsValid);
+    if (!oteIsValid) {
+      s = ExitStatus::unrecoverableError;
       return;
     }
     //
@@ -941,7 +970,13 @@ namespace mfem_mgis {
         const auto failed_time_step = getTimeStepDescription();
         auto odt =
             this->convergenceFailureHandler->getNewTimeIncrement(ctx, *ote - t);
-        if (isInvalid(odt)) {
+        // the convergence failure handler is a user callback: its failure is
+        // reduced on every process before the branch is taken, else the
+        // failing process would desynchronise the collective sequence, see
+        // the A2 audit finding
+        auto odtIsValid = isValid(odt);
+        synchronizeVerdict(odtIsValid);
+        if (!odtIsValid) {
           s = ctx.registerErrorMessage(
               "computation of the new time increment by the convergence "
               "failure handler failed");
@@ -1109,11 +1144,13 @@ namespace mfem_mgis {
       }
       if (!stop) {
         ote = this->getEndOfNextTimeStep(ctx, sb, se, t, pdt);
-        if (isInvalid(ote)) {
-          // the time increment computers are user callbacks: the failure
-          // status is synchronized, else the failing process would return
-          // while the others continue, see the L10 audit finding
-          updateAndSynchronize(ExitStatus::unrecoverableError);
+        // see the first call to getEndOfNextTimeStep above: the failure is
+        // reduced on every process before the branch is taken, see the A2
+        // audit finding
+        auto oteIsValid = isValid(ote);
+        synchronizeVerdict(oteIsValid);
+        if (!oteIsValid) {
+          s = ExitStatus::unrecoverableError;
           return;
         }
       }

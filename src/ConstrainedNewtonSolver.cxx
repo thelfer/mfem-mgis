@@ -473,6 +473,9 @@ namespace mfem_mgis {
           return;
         }
         this->computeResidual(residual, x);
+        // the norm is carried by the parallel iterative solver in parallel
+        // computations, so that it is the same on all the processes: the
+        // reference norms pushed to the convergence criteria must not diverge
         const auto norm = this->Norm(residual);
         if (norm > this->global_residual_reference_norm.value_or(0)) {
           const auto set_norm = [&ctx, norm](const auto& criteria) {

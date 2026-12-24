@@ -1892,6 +1892,51 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # ParallelReferenceNormTest executable: regression test for the A1 audit
+  # finding. The residual norm which feeds the reference norm of the resolution
+  # must be the same on all the processes: the test uses an unbalanced
+  # partitioning and a load concentrated on the boundary owned by the process 1,
+  # so that the local residual norms used to differ dramatically.
+  add_test_executable(ParallelReferenceNormTest)
+  set(ParallelReferenceNormTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME ParallelReferenceNormTest
+           COMMAND ./ParallelReferenceNormTest
+                   ${ParallelReferenceNormTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST ParallelReferenceNormTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME ParallelReferenceNormTestP
+             COMMAND mpirun -n 2 ./ParallelReferenceNormTest
+                     ${ParallelReferenceNormTestParameters} "--parallel" "1"
+                     "--linearsolver" "3")
+    set_property(TEST ParallelReferenceNormTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
+  # InitialPostProcessingFailureTest executable: regression test for the A2
+  # audit finding. A failure of the initial post-processings must make every
+  # process return from Simulation::run together: the failure is reduced on
+  # every process before the branch is taken, else the failing process
+  # desynchronises the collective sequence of the time loop.
+  add_test_executable(InitialPostProcessingFailureTest)
+  add_test(NAME InitialPostProcessingFailureTest
+           COMMAND ./InitialPostProcessingFailureTest "--parallel" "0")
+  if(MFEM_USE_MPI)
+    add_test(NAME InitialPostProcessingFailureTestP
+             COMMAND mpirun -n 2 ./InitialPostProcessingFailureTest
+                     "--parallel" "1")
+    # the test must fail quickly if the fix is reverted: the pre-fix code
+    # desynchronises the collectives and may hang
+    set_property(TEST InitialPostProcessingFailureTestP PROPERTY TIMEOUT 120)
+  endif(MFEM_USE_MPI)
+
 endif(MFEM_MGIS_HAVE_TFEL)
 
 # Install the example 1, based on UniaxialTensileTest

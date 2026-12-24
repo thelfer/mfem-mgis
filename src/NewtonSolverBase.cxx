@@ -97,6 +97,10 @@ namespace mfem_mgis {
       } else {
         this->computeResidual(r, x);
       }
+      // the norm must be the same on all the processes, else the reference
+      // norm, the convergence goal and the tolerances diverge: in parallel
+      // computations the norm is carried by the parallel iterative solver,
+      // whose inner product is reduced over the processes
       return this->Norm(r);
     };
 
