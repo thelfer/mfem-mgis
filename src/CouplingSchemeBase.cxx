@@ -75,7 +75,7 @@ namespace mfem_mgis {
   }  // end of getMeshSetsNames
 
   VerbosityLevel CouplingSchemeBase::getVerbosityLevel() const noexcept {
-    if (this->verbosity_level.has_value()) {
+    if (isValid(this->verbosity_level)) {
       return *(this->verbosity_level);
     }
     return ::mfem_mgis::getDefaultVerbosityLevel();

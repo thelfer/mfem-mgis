@@ -162,8 +162,11 @@ namespace mfem_mgis {
     /*!
      * \brief rebuild the exposed constraint data (matrix, row starts and
      * right-hand side) from the active set
+     * \note this method allocates: it is not marked `noexcept` so that an
+     * allocation failure is reported by the `catch (...)` handlers of the
+     * callers instead of terminating the process
      */
-    void rebuildExposedData() noexcept;
+    void rebuildExposedData();
     /*!
      * \brief compute the scaled admissible maximal normal displacement
      * `h_i gap_i(t)` of each candidate row

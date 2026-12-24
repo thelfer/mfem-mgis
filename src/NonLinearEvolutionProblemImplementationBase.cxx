@@ -530,8 +530,7 @@ namespace mfem_mgis {
       // the solvers of hypre do not inherit from `mfem::IterativeSolver`
       const bool main_linear_solver_is_iterative =
           this->linear_solver != nullptr &&
-          getNumberOfIterationsAtConvergence(*(this->linear_solver))
-              .has_value();
+          isValid(getNumberOfIterationsAtConvergence(*(this->linear_solver)));
       const auto is_elimination_used =
           std::any_of(this->constraints.begin(), this->constraints.end(),
                       [](const auto& c) noexcept {

@@ -1072,7 +1072,7 @@ namespace mfem_mgis {
     }
   }  // end of releaseTensileRows
 
-  void RigidBodyUnilateralContact::rebuildExposedData() noexcept {
+  void RigidBodyUnilateralContact::rebuildExposedData() {
     const auto width = this->candidate_matrix->Width();
     auto n_active = 0;
     for (const auto a : this->active_rows) {

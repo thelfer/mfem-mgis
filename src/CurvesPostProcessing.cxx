@@ -74,7 +74,6 @@ namespace mfem_mgis {
     return true;
   }  // end of executePostProcessingTasks
 
-#pragma message("HERE")
   //   bool CurvesPostProcessing::add(Context &ctx,
   //                                  std::string_view n,
   //                                  const Parameters &params) noexcept {
@@ -91,7 +90,6 @@ namespace mfem_mgis {
     if (c.get() == nullptr) {
       return ctx.registerErrorMessage("invalid curve");
     }
-#pragma message("HERE")
     //     if (!this->physicalSystem->addCurve(ctx, c)) {
     //       return false;
     //     }

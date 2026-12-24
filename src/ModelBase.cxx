@@ -146,7 +146,7 @@ namespace mfem_mgis {
   }  // end of resolveDependency
 
   VerbosityLevel ModelBase::getVerbosityLevel() const noexcept {
-    if (this->verbosityLevel.has_value()) {
+    if (isValid(this->verbosityLevel)) {
       return *(this->verbosityLevel);
     }
     return mgis::getDefaultVerbosityLevel();
@@ -241,7 +241,7 @@ namespace mfem_mgis {
                                     const Parameters &) noexcept {
     const auto post_processings = this->getAvailablePostProcessings();
     auto msg = "no post-processing named '" + std::string{n} + "' available";
-    msg += ". Avalailable post-processings are:";
+    msg += ". Available post-processings are:";
     if (!post_processings.empty()) {
       for (const auto &p : post_processings) {
         msg += "\n- " + p;

@@ -275,8 +275,8 @@ namespace mfem_mgis {
               std::to_string(*(this->maximalTimeIncrement)) + ")");
       }
     }
-    if ((this->minimalTimeIncrement.has_value()) &&
-        (this->maximalTimeIncrement.has_value())) {
+    if ((isValid(this->minimalTimeIncrement)) &&
+        (isValid(this->maximalTimeIncrement))) {
       if (*(this->minimalTimeIncrement) > *(this->maximalTimeIncrement)) {
         raise("minimal time increment (" +
               std::to_string(*(this->minimalTimeIncrement)) +
@@ -284,7 +284,7 @@ namespace mfem_mgis {
               std::to_string(*(this->maximalTimeIncrement)) + ")");
       }
     }
-    if (this->minimalTimeIncrement.has_value()) {
+    if (isValid(this->minimalTimeIncrement)) {
       const auto pe = this->timesDescription.end();
       auto p_bts = this->timesDescription.begin();
       auto p_ets = std::next(p_bts);
@@ -805,7 +805,7 @@ namespace mfem_mgis {
     auto prepareSubStepping = [this, &ctx, &s, &t, &ote, &updateAndSynchronize,
                                &previousStatus](const real dte) -> bool {
       //
-      if (!ote.has_value()) {
+      if (isInvalid(ote)) {
         s = ExitStatus::unrecoverableError;
         return ctx.registerErrorMessage("internal error");
       }
@@ -829,7 +829,7 @@ namespace mfem_mgis {
       auto dt = std::max(
           dte, (this->maximalTimeIncrementRelativeDecrease) * (*ote - t));
       //
-      if (this->minimalTimeIncrement.has_value()) {
+      if (isValid(this->minimalTimeIncrement)) {
         if (*(this->minimalTimeIncrement) > dt) {
           s = ExitStatus::recoverableError;
           return ctx.registerErrorMessage(
