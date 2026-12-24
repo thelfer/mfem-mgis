@@ -293,6 +293,22 @@ namespace mfem_mgis {
      * `coupled_matrices_built` is reset by `build` and `buildProlongation`
      */
     [[nodiscard]] bool buildTieMatrices(MPI_Comm comm) const noexcept;
+    /*!
+     * \brief (re)build the scaled and weighted lifted matrices of the extra
+     * rows path: the coupling rows `S B` and their transpose, feeding the
+     * off-diagonal blocks of the coupled KKT system, and the weighted square
+     * `B^T W B`, feeding its (1, 1) block, see `assembleCoupledSystemParallel`
+     * and issue #577
+     * \param[in] comm: communicator
+     * \return true on success
+     * \note the matrices depend on the characteristic stiffnesses of the
+     * multiplier rows: they are rebuilt only when these stiffnesses differ
+     * from the ones they were built with. In parallel computations the
+     * stiffnesses are identical on all the processes, as they derive from a
+     * maximum reduction
+     */
+    [[nodiscard]] bool buildWeightedCoupledMatrices(
+        MPI_Comm comm) const noexcept;
     //! \brief communicator used by the extra rows, set by `build`
     MPI_Comm tie_comm = MPI_COMM_NULL;
     //! \brief column map of the parallel multiplier matrix: the remote
@@ -304,13 +320,20 @@ namespace mfem_mgis {
     //! `buildTieMatrices` and does not depend on the current estimate of the
     //! unknowns
     mutable std::unique_ptr<mfem::HypreParMatrix> multiplier_matrix_parallel;
-    //! \brief lifted rows \f$ B = M P \f$, extra rows path, built by
-    //! `buildTieMatrices` with the global prolongation
-    mutable std::unique_ptr<mfem::HypreParMatrix> lifted_rows;
-    //! \brief transpose of the lifted rows, extra rows path
-    mutable std::unique_ptr<mfem::HypreParMatrix> lifted_rows_transpose;
-    //! \brief \f$ B^T B \f$, extra rows path
-    mutable std::unique_ptr<mfem::HypreParMatrix> lifted_square;
+    //! \brief scaled lifted rows \f$ S B \f$, extra rows path: the coupling
+    //! rows of the coupled KKT system, each row being scaled by its row scale
+    //! factor, see `buildWeightedCoupledMatrices`
+    mutable std::unique_ptr<mfem::HypreParMatrix> scaled_rows;
+    //! \brief transpose of the scaled lifted rows, extra rows path
+    mutable std::unique_ptr<mfem::HypreParMatrix> scaled_rows_transpose;
+    //! \brief weighted square \f$ B^T W B \f$, extra rows path, feeding the
+    //! (1, 1) block of the coupled KKT system, see
+    //! `buildWeightedCoupledMatrices`
+    mutable std::unique_ptr<mfem::HypreParMatrix> weighted_square;
+    //! \brief characteristic stiffnesses of the multiplier rows the scaled
+    //! and weighted matrices were built with: the matrices are rebuilt when
+    //! these stiffnesses change
+    mutable mfem::Vector scaled_stiffnesses;
     //! \brief true if the cached parallel matrices of the extra rows path
     //! have been built
     mutable bool coupled_matrices_built = false;
@@ -542,13 +565,17 @@ namespace mfem_mgis {
      * required by `mfem::HypreParMatrix`. The coupled system reads
      *
      * ```
-     * [ P^T J P + B^T B    B^T ] [ du_p ]   [ -r_p                    ]
-     * [ B                  0   ] [ dlambda] = [ d_M - M u              ]
+     * [ P^T J P + B^T W B    S B^T ] [ du_p ]   [ -r_p          ]
+     * [ S B                  0     ] [ dlambda] = [ S (d_M - M u) ]
      * ```
      *
      * where `P` is the projection operator of the elimination, `B = M P`,
-     * `r_p` the projected augmented residual and `d_M - M u` the violation
-     * of the multiplier constraints, all processor-local.
+     * `r_p` the projected residual and `d_M - M u` the violation of the
+     * multiplier constraints, all processor-local. `W` and `S` are the
+     * diagonal matrices of the characteristic stiffnesses of the multiplier
+     * rows divided by the squared and by the single row norms, so that the
+     * rows of the coupled system are weighted and scaled exactly as in the
+     * sequential assembly, see issue #577
      * \param[in] reduced: reduced jacobian `P^T J P`, hypre parallel matrix
      * in the true degrees of freedom
      * \param[in] r_p: projected residual, local vector
@@ -560,7 +587,10 @@ namespace mfem_mgis {
      * sized as the local degrees of freedom plus the local multiplier rows
      * \return the coupled operator, owned by the enforcement
      * \note the coupled operator depends on the current estimate of the
-     * unknowns and is assembled again at each call
+     * unknowns and is assembled again at each call. The scaled and weighted
+     * matrices of the extra rows path are rebuilt when the characteristic
+     * stiffnesses of the multiplier rows change, see
+     * `buildWeightedCoupledMatrices`
      */
     [[nodiscard]] mfem::HypreParMatrix* assembleCoupledSystemParallel(
         const mfem::HypreParMatrix& reduced,
