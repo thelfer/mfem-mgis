@@ -143,6 +143,13 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool isSatisfied(
         Context& ctx, const CheckArguments& s) const noexcept override;
+    /*!
+     * \brief prepare a time step: the cached reference residuals are cleared,
+     * so that they are computed again from the current reference thermodynamic
+     * force amplitudes of the behaviour integrators, see the M10 audit finding
+     * \param[in, out] ctx: execution context
+     */
+    void prepareStep(Context& ctx) noexcept override;
     //! \brief destructor
     ~ElementaryResidualConvergenceCriterion() noexcept override;
 
@@ -180,7 +187,10 @@ namespace mfem_mgis {
      * integrators of its material are not able to compute the reference
      * elementary residual norm. It is computed at the first call to
      * `isSatisfied` and then cached, since the reference residuals do not
-     * depend on the residual. This member is mutable because `isSatisfied`
+     * depend on the residual. The cache is invalidated by `prepareStep`, so
+     * that a change of the reference thermodynamic force amplitude between
+     * two resolutions is taken into account, see the M10 audit finding. This
+     * member is mutable because `isSatisfied`
      * is a const member function: filling the cache does not change the
      * observable state of the criterion, which would return the same result
      * without caching.

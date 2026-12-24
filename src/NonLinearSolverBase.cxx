@@ -352,6 +352,12 @@ namespace mfem_mgis {
   void
   NonLinearSolverBase::processAdditionalConvergenceCriterionAfterPrediction(
       Context& ctx) noexcept {
+    // the lifecycle hooks are received by all the criteria: the configured
+    // ones, which drive the convergence of the solver, and the additional
+    // ones, which complement it, see the M9 audit finding
+    for (auto& criterion : this->convergence_criteria) {
+      criterion->afterPrediction(ctx);
+    }
     for (auto& criterion : this->additional_convergence_criteria) {
       criterion->afterPrediction(ctx);
     }
@@ -359,6 +365,10 @@ namespace mfem_mgis {
 
   void NonLinearSolverBase::processAdditionalConvergenceCriterionPrepareStep(
       Context& ctx) noexcept {
+    // see processAdditionalConvergenceCriterionAfterPrediction
+    for (auto& criterion : this->convergence_criteria) {
+      criterion->prepareStep(ctx);
+    }
     for (auto& criterion : this->additional_convergence_criteria) {
       criterion->prepareStep(ctx);
     }

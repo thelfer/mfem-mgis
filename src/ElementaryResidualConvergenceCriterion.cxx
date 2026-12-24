@@ -282,6 +282,15 @@ namespace mfem_mgis {
     return this->isSatisfiedImpl(ctx, s.r, *(this->sequential_problem));
   }  // end of ElementaryResidualConvergenceCriterion::isSatisfied
 
+  void ElementaryResidualConvergenceCriterion::prepareStep(
+      Context& ctx) noexcept {
+    std::ignore = ctx;
+    // the cached reference residuals are cleared: the reference thermodynamic
+    // force amplitudes of the behaviour integrators may have changed since
+    // the last resolution, see the M10 audit finding
+    this->reference_residuals.clear();
+  }  // end of ElementaryResidualConvergenceCriterion::prepareStep
+
   ElementaryResidualConvergenceCriterion::
       ~ElementaryResidualConvergenceCriterion() = default;
 
