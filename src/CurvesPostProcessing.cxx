@@ -55,13 +55,17 @@ namespace mfem_mgis {
     if (this->hasExecuteInitialPostProcessingTasksAlreadyBeenCalled()) {
       return true;
     }
-    if (!PostProcessingBase::executeInitialPostProcessingTasks(ctx, t)) {
-      return false;
-    }
+    // the fallible work is done first: the base class call, which marks the
+    // initial post-processing as already called, is the last step, so that a
+    // failure leaves the post-processing to be retried on a restart, see the
+    // A24 audit finding
     if (!this->writer.writeFileHeader(ctx)) {
       return false;
     }
-    return this->writer.writeValues(ctx, {.begin = t, .end = t, .dt = 0}, bts);
+    if (!this->writer.writeValues(ctx, {.begin = t, .end = t, .dt = 0}, bts)) {
+      return false;
+    }
+    return PostProcessingBase::executeInitialPostProcessingTasks(ctx, t);
   }  // end of executeInitialPostProcessingTasks
 
   bool CurvesPostProcessing::executePostProcessingTasks(

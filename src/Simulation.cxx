@@ -83,7 +83,9 @@ namespace mfem_mgis {
   Simulation::getParametersDescription() noexcept {
     auto d = std::map<std::string, std::string>{};
     d.insert({"Times", "list of times defining the temporal sequences"});
-    d.insert({"Monitors", "list of monitors (vector of parameters)"});
+    d.insert({"Monitors",
+              "monitors are not supported yet: passing this parameter raises "
+              "an error"});
     d.insert({"KeepOutputs", "keep the simulation outputs for all time steps"});
     d.insert({"AllowSubStepping",
               "boolean stating if sub stepping in case of convergence failure "
@@ -103,9 +105,12 @@ namespace mfem_mgis {
     d.insert({"MaximumNumberOfFailuresPerTemporalSequence",
               "maximum number of failures or time step rejections allowed "
               "within each temporal sequence"});
-    d.insert({"TimeStepValidator", "strategy used to validate the time step"});
+    d.insert({"TimeStepValidator",
+              "time step validation strategy: only the default validator is "
+              "currently supported"});
     d.insert({"TimeIncrementComputer",
-              "strategy used to determine the next time step"});
+              "time increment strategy: only the default time increment "
+              "computer is currently supported"});
     d.insert(
         {"LimitTimeIncrementIncrease",
          "boolean stating if the current estimate of the next time step can "
@@ -133,8 +138,8 @@ namespace mfem_mgis {
               "small time increments "
               "at the end of the temporal sequence"});
     d.insert({"ConvergenceFailureHandler",
-              "strategy used to determine how a divergence of "
-              "the resolution shall be handled"});
+              "convergence failure handling strategy: only the default "
+              "handler is currently supported"});
     d.insert({"MaximumNumberOfTimeSteps",
               "the maximum number of time steps allowed per call to the run "
               "method"});
@@ -554,6 +559,16 @@ namespace mfem_mgis {
           "invalid number of times defined for running a simulation");
       return {ExitStatus::unrecoverableError, {}};
     }
+    // the time increment computers are initialized before the start of the
+    // simulation, as documented by AbstractTimeIncrementComputer::initialize:
+    // this hook was dead, see the A27 audit finding
+    for (auto &c : this->timeIncrementComputers) {
+      if (!c->initialize(ctx)) {
+        std::ignore = ctx.registerErrorMessage(
+            "the initialization of a time increment computer failed");
+        return {ExitStatus::unrecoverableError, {}};
+      }
+    }
     //
     auto s = ExitStatus{};
     auto state = SimulationRunState{};
@@ -793,6 +808,17 @@ namespace mfem_mgis {
         }
       }
     }
+    // balancing may produce an increment exceeding the caps applied above:
+    // they are applied again, the user limits taking precedence over the
+    // balancing, see the A12 audit finding
+    if (isValid(pdt) && this->limitTimeIncrementDecrease && (dt < *pdt)) {
+      const auto bound =
+          (this->maximalTimeIncrementRelativeDecrease) * (*pdt);
+      dt = std::min(std::max(dt, bound), dt_max);
+    }
+    if (isValid(this->maximalTimeIncrement)) {
+      dt = std::min(dt, *(this->maximalTimeIncrement));
+    }
     if (std::fpclassify((t + dt) - t) == FP_ZERO) {
       return ctx.registerErrorMessage("proposed time increment is so small (" +
                                       std::to_string(dt) +
@@ -912,17 +938,22 @@ namespace mfem_mgis {
             std::to_string(dte) + " vs " + std::to_string(*ote - t) + ")");
       }
       //
-      auto dt = std::max(
-          dte, (this->maximalTimeIncrementRelativeDecrease) * (*ote - t));
+      // the sub-step is floored at the relative-decrease bound only when the
+      // bound is active, as in getEndOfNextTimeStep: flooring it unconditionally
+      // could force a sub-step larger than the (synchronized) recommendation,
+      // see the A22 audit finding
+      auto dt = dte;
+      if (this->limitTimeIncrementDecrease) {
+        dt = std::max(dt,
+                      (this->maximalTimeIncrementRelativeDecrease) * (*ote - t));
+      }
       //
       if (isValid(this->minimalTimeIncrement)) {
         if (*(this->minimalTimeIncrement) > dt) {
           s = ExitStatus::recoverableError;
           return ctx.registerErrorMessage(
-              "new time increment proposal is greater than the minimal "
-              "time "
-              "increment (" +
-              std::to_string(dt) + " vs " +
+              "proposed time increment is lower than the minimal one (" +
+              std::to_string(dt) + " < " +
               std::to_string(*(this->minimalTimeIncrement)) + ")");
         }
       }
