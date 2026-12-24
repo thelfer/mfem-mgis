@@ -85,6 +85,16 @@ namespace mfem_mgis {
     return secondary;
   }  // end of selectSecondaryDegreesOfFreedom
 
+  void ConstraintEnforcement::reset() noexcept {
+    // the enforcement data are marked as not built; build clears and rebuilds
+    // them. The coupled matrices and the multiplier records are invalidated
+    // explicitly so that data derived from the active sets of a discarded
+    // resolution cannot be reused, see the H3 audit finding
+    this->built = false;
+    this->coupled_matrices_built = false;
+    this->multiplier_records.clear();
+  }  // end of ConstraintEnforcement::reset
+
   bool ConstraintEnforcement::build(
       Context& ctx,
       const std::vector<std::unique_ptr<AbstractConstraint>>& constraints,
@@ -249,9 +259,10 @@ namespace mfem_mgis {
     // buildTieMatrices and issue #572. The extra rows themselves are not
     // cleared here: synthesiseExtraRows owns them and is called before
     this->multiplier_matrix_parallel.reset();
-    this->lifted_rows.reset();
-    this->lifted_rows_transpose.reset();
-    this->lifted_square.reset();
+    this->scaled_rows.reset();
+    this->scaled_rows_transpose.reset();
+    this->weighted_square.reset();
+    this->scaled_stiffnesses.SetSize(0);
     this->tie_col_map.clear();
     this->coupled_matrices_built = false;
 #endif /* MFEM_USE_MPI */
@@ -970,13 +981,17 @@ namespace mfem_mgis {
     // degrees of freedom involved in the coarse couplings
     auto coupled = std::set<int>{};
     auto success = true;
+    // states if the projection of a coarse row vanished identically on some
+    // process, which makes the slaved degree of freedom undetermined
+    auto degenerate = false;
     this->coarse_couplings.clear();
     // the cached parallel matrices of the extra rows path are built from the
     // prolongation, rebuilt below: see buildTieMatrices and issue #572
     this->multiplier_matrix_parallel.reset();
-    this->lifted_rows.reset();
-    this->lifted_rows_transpose.reset();
-    this->lifted_square.reset();
+    this->scaled_rows.reset();
+    this->scaled_rows_transpose.reset();
+    this->weighted_square.reset();
+    this->scaled_stiffnesses.SetSize(0);
     this->coupled_matrices_built = false;
     for (const auto* const constraint : this->constraints_order) {
       const auto* const row = constraint->getCoarseRow();
@@ -1038,24 +1053,44 @@ namespace mfem_mgis {
             s = i;
           }
         }
-        auto& expression = slaved[s];
-        for (int i = 0; i != N; ++i) {
-          if ((i != s) && (a[i] != 0.)) {
-            expression[offset + i] -= a[i] / a[s];
+        if (a[s] == 0.) {
+          // the projection of the coarse row vanishes identically on this
+          // process: the local elimination annihilates the constraint, so no
+          // degree of freedom can be slaved. Building the prolongation would
+          // introduce NaN entries: the build is refused
+          degenerate = true;
+          success = false;
+        } else {
+          auto& expression = slaved[s];
+          for (int i = 0; i != N; ++i) {
+            if ((i != s) && (a[i] != 0.)) {
+              expression[offset + i] -= a[i] / a[s];
+            }
           }
+          for (int i = 0; i != n; ++i) {
+            expression[dofs[i]] += values[i] / a[s];
+          }
+          coupling.slaved_dof = s;
+          coupling.slaved_entry = a[s];
         }
-        for (int i = 0; i != n; ++i) {
-          expression[dofs[i]] += values[i] / a[s];
-        }
-        coupling.slaved_dof = s;
-        coupling.slaved_entry = a[s];
       }
       this->coarse_couplings.push_back(coupling);
     }
     if (!isTrueOnAllProcesses(comm, success)) {
+      // the degenerate flag must be synchronized, else the processes would
+      // report different error messages
+      auto any_degenerate = degenerate ? 1 : 0;
+      MPI_Allreduce(&any_degenerate, &any_degenerate, 1, MPI_INT, MPI_MAX,
+                    comm);
       std::ignore = ctx.registerErrorMessage(
-          "ConstraintEnforcement::buildProlongation: the constraints which "
-          "tie several processes must not share degrees of freedom");
+          any_degenerate == 0
+              ? "ConstraintEnforcement::buildProlongation: the constraints "
+                "which tie several processes must not share degrees of "
+                "freedom"
+              : "ConstraintEnforcement::buildProlongation: the projection of "
+                "a constraint which ties several processes vanishes "
+                "identically on one process, so the degree of freedom to "
+                "slave is undetermined");
       return false;
     }
     // `P` is the local elimination, in which the degrees of freedom slaved by
@@ -1374,21 +1409,125 @@ namespace mfem_mgis {
     this->multiplier_matrix_parallel.reset(new mfem::HypreParMatrix(
         comm, row_offsets[nranks], this->true_dof_offsets[nranks], my_rows,
         my_cols, diag, offd, this->tie_col_map.data(), true));
-    // the lifted rows and their square are built with the global prolongation,
-    // the same operator as the reduced jacobian: they do not depend on the
-    // current estimate of the unknowns, hence they are cached. The ownership
-    // order matters: the transpose and the square are built from the lifted
-    // rows, which are built from the parallel multiplier matrix
-    this->lifted_rows.reset(
-        mfem::ParMult(this->multiplier_matrix_parallel.get(),
-                      this->prolongation.get()));
-    this->lifted_rows_transpose.reset(this->lifted_rows->Transpose());
-    this->lifted_square.reset(
-        mfem::ParMult(this->lifted_rows_transpose.get(),
-                      this->lifted_rows.get()));
+    // the scaled and weighted matrices derived from the parallel multiplier
+    // matrix depend on the characteristic stiffnesses of the multiplier rows
+    // and are built separately, see buildWeightedCoupledMatrices: they are
+    // invalidated here, along with the stiffness snapshot
+    this->scaled_rows.reset();
+    this->scaled_rows_transpose.reset();
+    this->weighted_square.reset();
+    this->scaled_stiffnesses.SetSize(0);
     this->coupled_matrices_built = true;
     return true;
   }  // end of buildTieMatrices
+
+  bool ConstraintEnforcement::buildWeightedCoupledMatrices(
+      MPI_Comm comm) const noexcept {
+    const auto R = this->multiplier_matrix.Height();
+    // the matrices are rebuilt only when the characteristic stiffnesses of
+    // the multiplier rows differ from the ones they were built with. A zero
+    // row count would make the stiffness comparison vacuously true: the
+    // matrices must then have been built explicitly
+    if ((this->scaled_rows != nullptr) &&
+        (this->weighted_square != nullptr) &&
+        (this->scaled_stiffnesses.Size() == R) &&
+        std::equal(this->scaled_stiffnesses.GetData(),
+                   this->scaled_stiffnesses.GetData() + R,
+                   this->multiplier_row_stiffnesses.GetData())) {
+      return true;
+    }
+    if (this->multiplier_matrix_parallel == nullptr) {
+      return false;
+    }
+    auto rank = 0;
+    auto nranks = 1;
+    MPI_Comm_rank(comm, &rank);
+    MPI_Comm_size(comm, &nranks);
+    // global numbering of the multiplier rows: the rows of each process are
+    // contiguous in process order, as in buildTieMatrices
+    auto local_rows = std::vector<int>(nranks, 0);
+    MPI_Allgather(&R, 1, mpi_type<int>, local_rows.data(), 1, mpi_type<int>,
+                  comm);
+    auto row_offsets = std::vector<HYPRE_BigInt>(nranks + 1, 0);
+    for (auto p = 0; p != nranks; ++p) {
+      row_offsets[p + 1] = row_offsets[p] + local_rows[p];
+    }
+    HYPRE_BigInt my_rows[2] = {row_offsets[rank], row_offsets[rank + 1]};
+    HYPRE_BigInt my_cols[2] = {this->true_dof_offsets[rank],
+                               this->true_dof_offsets[rank + 1]};
+    auto csr_col = [](const hypre_CSRMatrix* csr, int k) -> HYPRE_BigInt {
+      // the column array is big_j when hypre is built with big integers and j
+      // otherwise: exactly one of them is non-null
+      if (csr->big_j != nullptr) {
+        return static_cast<HYPRE_BigInt>(csr->big_j[k]);
+      }
+      return static_cast<HYPRE_BigInt>(csr->j[k]);
+    };
+    // row-scaled copy of the parallel multiplier matrix: each process scales
+    // its own rows with its own factors, so that the remote columns of a row
+    // carry the scale of the process owning the row, which is what the (2, 1)
+    // block of the coupled system needs, see issue #577
+    auto scaled_multiplier = [&](const std::function<real(int)> &q) {
+      this->multiplier_matrix_parallel->HostRead();
+      auto* const par = static_cast<hypre_ParCSRMatrix *>(
+          *this->multiplier_matrix_parallel);
+      auto* const diag = hypre_ParCSRMatrixDiag(par);
+      auto* const offd = hypre_ParCSRMatrixOffd(par);
+      auto* const d_ptr = new mfem::SparseMatrix(
+          R, static_cast<int>(my_cols[1] - my_cols[0]));
+      for (int i = 0; i != diag->num_rows; ++i) {
+        for (int k = diag->i[i]; k != diag->i[i + 1]; ++k) {
+          d_ptr->Add(i, static_cast<int>(csr_col(diag, k)),
+                     q(i) * diag->data[k]);
+        }
+      }
+      d_ptr->Finalize();
+      const auto ncols = static_cast<int>(this->tie_col_map.size());
+      auto* const o_ptr = new mfem::SparseMatrix(R, ncols);
+      if ((offd != nullptr) && (ncols != 0)) {
+        for (int i = 0; i != offd->num_rows; ++i) {
+          for (int k = offd->i[i]; k != offd->i[i + 1]; ++k) {
+            // the columns of the off-diagonal block are indices into the
+            // column map: they are copied as is
+            o_ptr->Add(i, static_cast<int>(csr_col(offd, k)),
+                       q(i) * offd->data[k]);
+          }
+        }
+      }
+      o_ptr->Finalize();
+      return std::unique_ptr<mfem::HypreParMatrix>(new mfem::HypreParMatrix(
+          comm, row_offsets[nranks], this->true_dof_offsets[nranks], my_rows,
+          my_cols, d_ptr, o_ptr, this->tie_col_map.data(), true));
+    };
+    // the coupling rows are scaled by the row scale factors and the square
+    // by the square roots of the characteristic stiffnesses divided by the
+    // row norms, so that the square reads sum_r w_r B_r B_r^T with the row
+    // weights of the sequential assembly, getMultiplierRowWeight
+    auto scaled =
+        scaled_multiplier([this](const int row) {
+          return this->getMultiplierRowScale(row);
+        });
+    auto weighted = scaled_multiplier([this](const int row) {
+      const auto k = this->multiplier_row_stiffnesses[row];
+      const auto n = this->multiplier_row_norms[row];
+      return std::sqrt(k) / n;
+    });
+    this->scaled_rows.reset(
+        mfem::ParMult(scaled.get(), this->prolongation.get()));
+    this->scaled_rows_transpose.reset(this->scaled_rows->Transpose());
+    auto* const weighted_rows =
+        mfem::ParMult(weighted.get(), this->prolongation.get());
+    auto* const weighted_rows_transpose = weighted_rows->Transpose();
+    this->weighted_square.reset(
+        mfem::ParMult(weighted_rows_transpose, weighted_rows));
+    delete weighted_rows_transpose;
+    delete weighted_rows;
+    this->scaled_stiffnesses.SetSize(R);
+    for (int row = 0; row != R; ++row) {
+      this->scaled_stiffnesses[row] = this->multiplier_row_stiffnesses[row];
+    }
+    return true;
+  }  // end of buildWeightedCoupledMatrices
   mfem::HypreParMatrix* ConstraintEnforcement::assembleCoupledSystemParallel(
       const mfem::HypreParMatrix& reduced,
       const mfem::Vector& r_p,
@@ -1441,6 +1580,9 @@ namespace mfem_mgis {
       if (!this->buildTieMatrices(comm)) {
         return nullptr;
       }
+      if (!this->buildWeightedCoupledMatrices(comm)) {
+        return nullptr;
+      }
     }
 
     // extracting the diagonal and off-diagonal blocks of the reduced jacobian:
@@ -1483,13 +1625,13 @@ namespace mfem_mgis {
     hypre_CSRMatrix *rows_t_offd = nullptr;
     HYPRE_BigInt* rows_t_cmap = nullptr;
     if (this->has_remote_columns) {
-      blocks_of(*this->lifted_square, square_diag, square_offd, square_cmap);
-      blocks_of(*this->lifted_rows, rows_diag, rows_offd, rows_cmap);
-      // only the off-diagonal block of the transpose of the lifted rows is
+      blocks_of(*this->weighted_square, square_diag, square_offd, square_cmap);
+      blocks_of(*this->scaled_rows, rows_diag, rows_offd, rows_cmap);
+      // only the off-diagonal block of the transpose of the scaled rows is
       // used: its diagonal block is the transpose of the diagonal block of
-      // the lifted rows
+      // the scaled rows
       hypre_CSRMatrix* rows_t_diag = nullptr;
-      blocks_of(*this->lifted_rows_transpose, rows_t_diag, rows_t_offd,
+      blocks_of(*this->scaled_rows_transpose, rows_t_diag, rows_t_offd,
                 rows_t_cmap);
     }
 
@@ -1508,31 +1650,39 @@ namespace mfem_mgis {
       }
     }
     if (!this->has_remote_columns) {
-      // (1, 1) block: += B^T B, (1, 2) block: B^T and (2, 1) block: B
+      // (1, 1) block: += B^T W B, (1, 2) block: S B^T and (2, 1) block: S B,
+      // the multiplier rows being weighted and scaled exactly as in the
+      // sequential assembly (assembleCoupledSystem), so that the parallel and
+      // sequential Newton directions and conditioning match
       for (int row = 0; row != R; ++row) {
+        const auto w = this->getMultiplierRowWeight(row);
+        const auto s = this->getMultiplierRowScale(row);
         const auto row_size = B->RowSize(row);
         for (int j = 0; j != row_size; ++j) {
           const auto col = B->GetRowColumns(row)[j];
           const auto v = B->GetRowEntries(row)[j];
-          D.Add(col, N + row, v);
-          D.Add(N + row, col, v);
+          D.Add(col, N + row, s * v);
+          D.Add(N + row, col, s * v);
           for (int k = 0; k != row_size; ++k) {
             D.Add(col, B->GetRowColumns(row)[k],
-                  v * B->GetRowEntries(row)[k]);
+                  w * v * B->GetRowEntries(row)[k]);
           }
         }
       }
     } else {
-      // (1, 1) block: += B^T B, the diagonal block of the lifted square
+      // (1, 1) block: += B^T W B, the diagonal block of the weighted square:
+      // the square is built from the rows scaled by the square roots of the
+      // characteristic stiffnesses divided by the row norms, see
+      // buildWeightedCoupledMatrices
       for (int i = 0; i != N; ++i) {
         for (int k = square_diag->i[i]; k != square_diag->i[i + 1]; ++k) {
           D.Add(i, static_cast<int>(csr_col(square_diag, k)),
                 square_diag->data[k]);
         }
       }
-      // (1, 2) block: B^T and (2, 1) block: B, the diagonal block of the
-      // lifted rows: its transpose is the diagonal block of the transpose of
-      // the lifted rows, hence it is not extracted again
+      // (1, 2) block: S B^T and (2, 1) block: S B, the diagonal block of the
+      // scaled rows: its transpose is the diagonal block of the transpose of
+      // the scaled rows, hence it is not extracted again
       for (int row = 0; row != R; ++row) {
         for (int k = rows_diag->i[row]; k != rows_diag->i[row + 1]; ++k) {
           const auto col = static_cast<int>(csr_col(rows_diag, k));
@@ -1631,8 +1781,10 @@ namespace mfem_mgis {
           }
         }
       }
-      // off-diagonal entries of the lifted rows: the rows are the multiplier
-      // rows, the columns the remote true degrees of freedom
+      // off-diagonal entries of the scaled rows: the rows are the multiplier
+      // rows, the columns the remote true degrees of freedom. The entries
+      // carry the scale factor of the row owning them, see
+      // buildWeightedCoupledMatrices
       for (int row = 0; row != R; ++row) {
         for (int k = rows_offd->i[row]; k != rows_offd->i[row + 1]; ++k) {
           entries.push_back(
@@ -1640,8 +1792,10 @@ namespace mfem_mgis {
                rows_offd->data[k]});
         }
       }
-      // off-diagonal entries of the transpose of the lifted rows: the rows
-      // are the degrees of freedom, the columns the remote multiplier rows
+      // off-diagonal entries of the transpose of the scaled rows: the rows
+      // are the degrees of freedom, the columns the remote multiplier rows,
+      // whose scale factors are carried by the entries, see
+      // buildWeightedCoupledMatrices
       for (int i = 0; i != N; ++i) {
         for (int k = rows_t_offd->i[i]; k != rows_t_offd->i[i + 1]; ++k) {
           entries.push_back({i,
@@ -1650,7 +1804,7 @@ namespace mfem_mgis {
                              rows_t_offd->data[k]});
         }
       }
-      // off-diagonal entries of the lifted square: the rows are the degrees
+      // off-diagonal entries of the weighted square: the rows are the degrees
       // of freedom, the columns the remote true degrees of freedom
       for (int i = 0; i != N; ++i) {
         for (int k = square_offd->i[i]; k != square_offd->i[i + 1]; ++k) {
@@ -1690,24 +1844,27 @@ namespace mfem_mgis {
         O.Add(e.row, pos, e.value);
       }
       // the cached matrices have been read: their host access is released
-      this->lifted_square->HypreRead();
-      this->lifted_rows->HypreRead();
-      this->lifted_rows_transpose->HypreRead();
+      this->weighted_square->HypreRead();
+      this->scaled_rows->HypreRead();
+      this->scaled_rows_transpose->HypreRead();
     }
     O.Finalize();
     reduced.HypreRead();
 
-    // right-hand side [-r_p; d_M - M u]: the multiplier rows are violated by
-    // the current estimate of the unknowns. The product M u is carried by the
-    // parallel multiplier matrix when some row has remote columns, see
-    // multiplierAction and issue #572
+    // right-hand side [-r_p; S (d_M - M u)]: the multiplier rows are violated
+    // by the current estimate of the unknowns. The product M u is carried by
+    // the parallel multiplier matrix when some row has remote columns, see
+    // multiplierAction and issue #572. The multiplier block is scaled by the
+    // row scale factor, as in the sequential assembly, so that the constraint
+    // rows are well conditioned for the iterative linear solvers
     b.SetSize(N + R);
     for (int i = 0; i != N; ++i) {
       b[i] = -r_p[i];
     }
     this->multiplierAction(u, this->work_rows);
     for (int row = 0; row != R; ++row) {
-      b[N + row] = this->multiplier_rhs[row] - this->work_rows[row];
+      b[N + row] = this->getMultiplierRowScale(row) *
+                   (this->multiplier_rhs[row] - this->work_rows[row]);
     }
 
     // the column map is borrowed by the coupled operator and must outlive it:

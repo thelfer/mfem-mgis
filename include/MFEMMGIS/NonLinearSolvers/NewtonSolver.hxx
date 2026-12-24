@@ -80,6 +80,16 @@ namespace mfem_mgis {
     //! constrained solver
     [[nodiscard]] bool areMultiPointConstraintsEnforced()
         const noexcept override;
+    /*!
+     * \brief return the number of active-set iterations carried out during the
+     * last resolution, by the active inner solver
+     */
+    [[nodiscard]] size_type getActiveSetIterations() const noexcept override;
+    /*!
+     * \brief revert the transient state of the inner solvers, see
+     * `AbstractNonLinearSolver::revert` and the H3 audit finding
+     */
+    void revert() noexcept override;
     //! \brief destructor
     ~NewtonSolver() override;
 

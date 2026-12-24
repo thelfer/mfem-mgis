@@ -409,29 +409,43 @@ rows][process 1 degrees of freedom][process 1 multiplier rows] ...``, so
 that each process owns one contiguous range, as required by
 ``mfem::HypreParMatrix``. The system is the sequential one with the
 lifting map replaced by the projection operator of the elimination
-constraints, :math:`\mathbb{B} = \mathbb{M}\,\mathbb{P}`, the right-hand
-side of the multiplier block being the violation
-:math:`\mathbb{d}_M - \mathbb{M}\,\mathbb{u}` at the current estimate of
-the unknowns, which reduces to the lifted right-hand side
-:math:`\mathbb{d}\!\!~` when the particular solution is passed as current
-estimate, as in the prediction:
+constraints, :math:`\mathbb{B} = \mathbb{M}\,\mathbb{P}`, and the same
+weights and scale factors :math:`\mathbb{W}` and :math:`\mathbb{S}`: the
+multiplier rows are scaled by the process owning them, so that the rows
+with remote columns carry the scale of their owner, see issue #577:
 
 .. math::
 
    \begin{bmatrix}
    \mathbb{P}^{T}\,\mathbb{J}\,\mathbb{P}
-   + \mathbb{B}^{T}\,\mathbb{B} & \mathbb{B}^{T} \\
-   \mathbb{B} & 0
+   + \mathbb{B}^{T}\,\mathbb{W}\,\mathbb{B} & \mathbb{B}^{T}\,\mathbb{S} \\
+   \mathbb{S}\,\mathbb{B} & 0
    \end{bmatrix}
    \begin{bmatrix}
    \Delta\mathbb{u}_p \\
-   \Delta\boldsymbol{\lambda}
+   \mathbb{S}^{-1}\,\Delta\boldsymbol{\lambda}
    \end{bmatrix}
    =
    \begin{bmatrix}
-   -\mathbb{P}^{T}\left(\mathbb{r} + \mathbb{M}^{T}\boldsymbol{\lambda}\right) \\
-   \mathbb{d}_M - \mathbb{M}\,\mathbb{u}
+   -\mathbb{P}^{T}\,\mathbb{r} \\
+   \mathbb{S}\left(\mathbb{d}_M - \mathbb{M}\,\mathbb{u}\right)
    \end{bmatrix}
+
+The right-hand side of the multiplier block is the violation
+:math:`\mathbb{d}_M - \mathbb{M}\,\mathbb{u}` at the current estimate of
+the unknowns, scaled by :math:`\mathbb{S}`. It reduces to the lifted
+right-hand side :math:`\mathbb{d}\!\!~` when the particular solution is
+passed as current estimate, as in the prediction. The first block
+right-hand side :math:`-\mathbb{P}^{T}\,\mathbb{r}` is the raw projected
+residual: the contribution of the multipliers to the projected residual
+is processor-local, and a process owning no multiplier row would solve a
+different system if it entered it, see the prediction section below. In
+the prediction, the multipliers are recovered from the solution of the
+coupled system as :math:`\mathbb{W}\,\tilde{\mathbb{d}} +
+\mathbb{S}\,\Delta\boldsymbol{\lambda}`, which makes the constrained
+Newton residual vanish at the predicted unknowns; in the non linear
+solver, the multipliers are updated by
+:math:`\mathbb{S}\,\Delta\boldsymbol{\lambda}`.
 
 The multiplier rows of a constraint are distributed over the processes:
 each process owns the rows associated with the constrained degrees of
@@ -454,14 +468,16 @@ the remote part is the opposite of the coarse row of the reference
 process, the first one with constrained degrees of freedom, broadcast
 with global true dof numbers as the coarse couplings of the elimination
 strategy. The tie rows are equilibrated with their local part, the norm
-of a row spanning both parts. The coupled KKT system is assembled
-off-diagonal-aware: the multiplier matrix is wrapped as a
-``mfem::HypreParMatrix`` whose columns are the global true dofs, the
-lifted rows :math:`\mathbb{B} = \mathbb{M}\,\mathbb{P}` and their square
-are built with the global prolongation, the same operator as the reduced
-Jacobian, with ``mfem::ParMult`` and cached, since they do not depend on
-the current estimate of the unknowns, and the off-diagonal entries feed
-the coupled system through the interleaved column and row numberings.
+of a row spanning both parts. The coupling rows and the square of the
+coupled KKT system are built from the multiplier matrix scaled by the
+row scale factors and by the square roots of the characteristic
+stiffnesses divided by the row norms, with the global prolongation, the
+same operator as the reduced Jacobian, with ``mfem::ParMult``; the
+scaled matrices are rebuilt when the characteristic stiffnesses change,
+since they do depend on them, see
+:cxx:`ConstraintEnforcement::buildWeightedCoupledMatrices`, and the
+off-diagonal entries feed the coupled system through the interleaved
+column and row numberings.
 The right-hand side :math:`\mathbb{d}_M - \mathbb{M}\,\mathbb{u}` of the
 tie rows and the augmented residual of the non linear solver are
 completed with the tied quantities on the reference process, broadcast
@@ -515,7 +531,12 @@ loads at its end), :math:`\mathbb{A}` the tangent stiffness and
 :math:`\mathbb{g}` the particular solution associated with the increments
 of the imposed values; the constraints enforced by Lagrange multipliers
 enter the coupled KKT system of the prediction, whose solution yields
-the predicted Lagrange multipliers, which warm start the resolution.
+the predicted Lagrange multipliers, which warm start the resolution. In
+parallel computations the first block right-hand side of the coupled
+system is the raw projected residual and the predicted multipliers are
+recovered as :math:`\mathbb{W}\,\tilde{\mathbb{d}} +
+\mathbb{S}\,\Delta\boldsymbol{\lambda}`, so that all the processes solve
+the same system, see the parallel computations section.
 For a linear problem the constrained prediction is the exact solution
 of the constrained linear problem, multipliers included: the Newton
 iterations then converge at the first iteration, which is checked by
@@ -591,7 +612,7 @@ stabilizes:
    whose multiplier is a traction larger than the tolerance on the
    residual, and :cxx:`AbstractConstraint::updateActiveSet` activates the
    rows whose gap is violated; both methods return whether the exposed
-   constraint data changed;
+   constraint data changed, or an empty optional on failure;
 3. in parallel computations the stability of the iteration is
    synchronized across the processes, else the nonlinear solves would
    not be synchronized;

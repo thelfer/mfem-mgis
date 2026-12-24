@@ -17,31 +17,27 @@ namespace mfem_mgis {
 
   AbstractConstraint::~AbstractConstraint() noexcept = default;
 
-  namespace {
+  static std::string strategyNameOf(const Strategy s) noexcept {
+    switch (s) {
+      case Strategy::Elimination:
+        return "Elimination";
+      case Strategy::LagrangeMultipliers:
+        return "LagrangeMultipliers";
+    }
+    return std::string{};
+  }  // end of strategyNameOf
 
-    std::string strategyNameOf(const Strategy s) noexcept {
-      switch (s) {
-        case Strategy::Elimination:
-          return "Elimination";
-        case Strategy::LagrangeMultipliers:
-          return "LagrangeMultipliers";
-      }
-      return std::string{};
-    }  // end of strategyNameOf
-
-    Strategy strategyFromName(const std::string& n,
-                              const attributes::Throwing& throwing) {
-      if (n == "Elimination") {
-        return Strategy::Elimination;
-      }
-      if (n == "LagrangeMultipliers") {
-        return Strategy::LagrangeMultipliers;
-      }
-      raise("invalid enforcement strategy '" + n +
-            "': expected 'Elimination' or 'LagrangeMultipliers'");
-    }  // end of strategyFromName
-
-  }  // end of anonymous namespace
+  static Strategy strategyFromName(const std::string& n,
+                                   const attributes::Throwing& throwing) {
+    if (n == "Elimination") {
+      return Strategy::Elimination;
+    }
+    if (n == "LagrangeMultipliers") {
+      return Strategy::LagrangeMultipliers;
+    }
+    raise("invalid enforcement strategy '" + n +
+          "': expected 'Elimination' or 'LagrangeMultipliers'");
+  }  // end of strategyFromName
 
   const std::string& defaultMethodOf(const Strategy s) noexcept {
     static const std::string elimination(elimination_default_method);

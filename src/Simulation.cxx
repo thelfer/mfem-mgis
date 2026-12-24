@@ -275,8 +275,8 @@ namespace mfem_mgis {
               std::to_string(*(this->maximalTimeIncrement)) + ")");
       }
     }
-    if ((this->minimalTimeIncrement.has_value()) &&
-        (this->maximalTimeIncrement.has_value())) {
+    if ((isValid(this->minimalTimeIncrement)) &&
+        (isValid(this->maximalTimeIncrement))) {
       if (*(this->minimalTimeIncrement) > *(this->maximalTimeIncrement)) {
         raise("minimal time increment (" +
               std::to_string(*(this->minimalTimeIncrement)) +
@@ -284,7 +284,7 @@ namespace mfem_mgis {
               std::to_string(*(this->maximalTimeIncrement)) + ")");
       }
     }
-    if (this->minimalTimeIncrement.has_value()) {
+    if (isValid(this->minimalTimeIncrement)) {
       const auto pe = this->timesDescription.end();
       auto p_bts = this->timesDescription.begin();
       auto p_ets = std::next(p_bts);
@@ -376,11 +376,11 @@ namespace mfem_mgis {
       auto checkBounds = [](const real r, const auto *const rn) {
         if (r >= 0.99999) {
           raise("the '" + std::string{rn} +
-                "'relative remainder must be lower than 0.99999");
+                "' relative remainder must be lower than 0.99999");
         }
         if (r <= 1.e-6) {
           raise("the '" + std::string{rn} +
-                "'relative remainder must be greater than 10e-6");
+                "' relative remainder must be greater than 1.e-6");
         }
       };
       checkBounds(this->minimalRelativeRemainder, "minimal");
@@ -446,7 +446,7 @@ namespace mfem_mgis {
       if (*(this->timeBetweenPostProcessings) <
           std::numeric_limits<real>::min()) {
         raise("invalid time between post-processings " +
-              std::to_string(*(this->timeBetweenPostProcessings)) + ")");
+              std::to_string(*(this->timeBetweenPostProcessings)));
       }
     }
     if (contains(parameters, "Monitors")) {
@@ -478,12 +478,12 @@ namespace mfem_mgis {
   void Simulation::addInitializationTask(const InitializationTask &t) noexcept {
     this->addInitializationTask(
         std::to_string(this->initializationTasks.size()), t);
-  }  // end of addPostProcessingTask
+  }  // end of addInitializationTask
 
   void Simulation::addInitializationTask(const std::string &n,
                                          const InitializationTask &t) noexcept {
     this->initializationTasks.push_back({n, t});
-  }  // end of addPostProcessingTask
+  }  // end of addInitializationTask
 
   void Simulation::addPostProcessingTask(const PostProcessingTask &t) noexcept {
     this->addPostProcessingTask(
@@ -805,7 +805,7 @@ namespace mfem_mgis {
     auto prepareSubStepping = [this, &ctx, &s, &t, &ote, &updateAndSynchronize,
                                &previousStatus](const real dte) -> bool {
       //
-      if (!ote.has_value()) {
+      if (isInvalid(ote)) {
         s = ExitStatus::unrecoverableError;
         return ctx.registerErrorMessage("internal error");
       }
@@ -829,7 +829,7 @@ namespace mfem_mgis {
       auto dt = std::max(
           dte, (this->maximalTimeIncrementRelativeDecrease) * (*ote - t));
       //
-      if (this->minimalTimeIncrement.has_value()) {
+      if (isValid(this->minimalTimeIncrement)) {
         if (*(this->minimalTimeIncrement) > dt) {
           s = ExitStatus::recoverableError;
           return ctx.registerErrorMessage(
