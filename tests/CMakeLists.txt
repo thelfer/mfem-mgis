@@ -66,6 +66,13 @@ add_test(NAME UnreliableResultsTest COMMAND ./UnreliableResultsTest
 add_tfel_test_executable(SubSteppingMessageTest)
 add_test(NAME SubSteppingMessageTest COMMAND ./SubSteppingMessageTest
          "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")
+# TimeStepValidatorSubSteppingTest executable: regression test for the M5
+# audit finding. A time step rejected by an external validator without a
+# recommended increment is halved instead of aborting the simulation.
+add_tfel_test_executable(TimeStepValidatorSubSteppingTest)
+add_test(NAME TimeStepValidatorSubSteppingTest
+         COMMAND ./TimeStepValidatorSubSteppingTest
+                 "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")
 add_simple_tfel_test(QPEvaluatorTest)
 add_simple_tfel_test(LoadingEvolutionTest)
 add_simple_tfel_test(LoadingEvolutionBoundaryConditionsTest)
