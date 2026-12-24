@@ -270,9 +270,9 @@ namespace mfem_mgis {
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
     std::optional<bool> updateActiveSet(
         Context& ctx, const mfem::Vector& u) noexcept override;
-    bool releaseTensileRows(Context& ctx,
-                            const mfem::Vector& row_multipliers,
-                            const real tolerance) noexcept override;
+    std::optional<bool> releaseTensileRows(Context& ctx,
+                                           const mfem::Vector& row_multipliers,
+                                           const real tolerance) noexcept override;
     /*!
      * \brief discard the active set, the row gaps and the cached time so that
      * they are recomputed during the next resolution, see `AbstractConstraint::revert`

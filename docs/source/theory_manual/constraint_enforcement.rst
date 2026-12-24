@@ -591,7 +591,7 @@ stabilizes:
    whose multiplier is a traction larger than the tolerance on the
    residual, and :cxx:`AbstractConstraint::updateActiveSet` activates the
    rows whose gap is violated; both methods return whether the exposed
-   constraint data changed;
+   constraint data changed, or an empty optional on failure;
 3. in parallel computations the stability of the iteration is
    synchronized across the processes, else the nonlinear solves would
    not be synchronized;

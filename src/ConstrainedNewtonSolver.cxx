@@ -511,7 +511,10 @@ namespace mfem_mgis {
         if (c->isUnilateral()) {
           const auto row_multipliers =
               mfem::Vector(lambda.GetData() + row_offset, n_rows);
-          changed |= c->releaseTensileRows(ctx, row_multipliers, tolerance);
+          const auto released =
+              c->releaseTensileRows(ctx, row_multipliers, tolerance);
+          failed |= isInvalid(released);
+          changed |= released.value_or(false);
           const auto updated = c->updateActiveSet(ctx, x);
           failed |= isInvalid(updated);
           changed |= updated.value_or(false);

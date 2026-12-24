@@ -92,7 +92,7 @@ namespace mfem_mgis {
      * \param[in] tolerance: tolerance on the traction forces
      * \return false, the exposed constraint data being left unchanged
      */
-    [[nodiscard]] bool releaseTensileRows(
+    [[nodiscard]] std::optional<bool> releaseTensileRows(
         Context& ctx,
         const mfem::Vector& row_multipliers,
         const real tolerance) noexcept override;

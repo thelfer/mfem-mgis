@@ -45,7 +45,7 @@ namespace mfem_mgis {
     return false;
   }  // end of ConstraintBase::updateActiveSet
 
-  bool ConstraintBase::releaseTensileRows(
+  std::optional<bool> ConstraintBase::releaseTensileRows(
       Context&, const mfem::Vector&, const real) noexcept {
     return false;
   }  // end of ConstraintBase::releaseTensileRows

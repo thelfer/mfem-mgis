@@ -720,7 +720,7 @@ namespace mfem_mgis {
     }
   }  // end of updateActiveSet
 
-  bool FractureSurfaceConstraint::releaseTensileRows(
+  std::optional<bool> FractureSurfaceConstraint::releaseTensileRows(
       Context& ctx,
       const mfem::Vector& row_multipliers,
       const real tolerance) noexcept {
@@ -743,9 +743,9 @@ namespace mfem_mgis {
       return changed;
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
-      return false;
+      return std::nullopt;
     }
-  }  // end of releaseTensileRows
+  }  // end of FractureSurfaceConstraint::releaseTensileRows
 
   const mfem::SparseMatrix& FractureSurfaceConstraint::getConstraintMatrix()
       const noexcept {

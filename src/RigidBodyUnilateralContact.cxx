@@ -1045,7 +1045,7 @@ namespace mfem_mgis {
     }
   }  // end of updateActiveSet
 
-  bool RigidBodyUnilateralContact::releaseTensileRows(
+  std::optional<bool> RigidBodyUnilateralContact::releaseTensileRows(
       Context& ctx,
       const mfem::Vector& row_multipliers,
       const real tolerance) noexcept {
@@ -1068,9 +1068,9 @@ namespace mfem_mgis {
       return changed;
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
-      return false;
+      return std::nullopt;
     }
-  }  // end of releaseTensileRows
+  }  // end of RigidBodyUnilateralContact::releaseTensileRows
 
   void RigidBodyUnilateralContact::rebuildExposedData() {
     const auto width = this->candidate_matrix->Width();

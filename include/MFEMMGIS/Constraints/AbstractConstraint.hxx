@@ -220,15 +220,17 @@ namespace mfem_mgis {
      * traction
      * \param[in, out] ctx: execution context
      * \param[in] row_multipliers: Lagrange multipliers of the exposed rows
-     * \param[in] tolerance: a row is released if the norm of its traction
-     * force is greater than this value
+     * \param[in] tolerance: a row is released if its traction force is
+     * tensile, i.e. if the signed quantity built from its Lagrange multiplier
+     * and its row scale is smaller than the opposite of this value
      * \return true if the exposed constraint data (matrix, row starts and
-     * right-hand side) changed, false otherwise
+     * right-hand side) changed, false otherwise, and an empty optional on
+     * failure
      * \note this method is called by `ConstrainedNewtonSolver` after each
      * non linear solve, before `updateActiveSet`. The default implementation
      * provided by `ConstraintBase` does nothing and returns false.
      */
-    [[nodiscard]] virtual bool releaseTensileRows(
+    [[nodiscard]] virtual std::optional<bool> releaseTensileRows(
         Context& ctx,
         const mfem::Vector& row_multipliers,
         const real tolerance) noexcept = 0;
