@@ -648,6 +648,18 @@ namespace mfem_mgis {
           std::to_string(this->mesh_dimension));
       return false;
     }
+    // an empty gap function would only fail at evaluation time and would
+    // poison the constraint: every evaluation would throw, see the A35 audit
+    // finding
+    if (!gap) {
+      return ctx.registerErrorMessage(
+          "FractureSurfaceConstraint::addGap: the gap function must not be "
+          "empty");
+    }
+    // the previous gap function is kept so that a failure leaves the
+    // constraint unchanged: the assignment below is rolled back if the gaps
+    // cannot be computed, see the A35 audit finding
+    auto previous_gap_function = this->gap_function;
     this->gap_function = [gap = std::move(gap)](const mfem::Vector& x,
                                                 const real t) {
       return gap(x[0], x[1], t);
@@ -656,6 +668,7 @@ namespace mfem_mgis {
       this->computeRowGaps(0.0);
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
+      this->gap_function = std::move(previous_gap_function);
       return false;
     }
     this->fillExposedRHS();
@@ -672,6 +685,18 @@ namespace mfem_mgis {
           std::to_string(this->mesh_dimension));
       return false;
     }
+    // an empty gap function would only fail at evaluation time and would
+    // poison the constraint: every evaluation would throw, see the A35 audit
+    // finding
+    if (!gap) {
+      return ctx.registerErrorMessage(
+          "FractureSurfaceConstraint::addGap: the gap function must not be "
+          "empty");
+    }
+    // the previous gap function is kept so that a failure leaves the
+    // constraint unchanged: the assignment below is rolled back if the gaps
+    // cannot be computed, see the A35 audit finding
+    auto previous_gap_function = this->gap_function;
     this->gap_function = [gap = std::move(gap)](const mfem::Vector& x,
                                                 const real t) {
       return gap(x[0], x[1], x[2], t);
@@ -680,6 +705,7 @@ namespace mfem_mgis {
       this->computeRowGaps(0.0);
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
+      this->gap_function = std::move(previous_gap_function);
       return false;
     }
     this->fillExposedRHS();

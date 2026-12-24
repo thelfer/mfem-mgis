@@ -140,6 +140,10 @@ namespace mfem_mgis {
      * by the quantity `b u` on the different processes. See
      * `UniformNormalDisplacementConstraint`. The default implementation
      * provided by `ConstraintBase` returns `nullptr`.
+     * \warning in parallel computations, this method must return a non-null
+     * row on all the processes or on none of them: the enforcement runs
+     * collective operations conditionally on its presence, and a process
+     * dependent presence would desynchronise them, see the A18 audit finding
      */
     [[nodiscard]] virtual const mfem::SparseMatrix* getCoarseRow()
         const noexcept = 0;

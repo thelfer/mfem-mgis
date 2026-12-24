@@ -731,6 +731,14 @@ namespace mfem_mgis {
       std::function<real(real, real, real)> f,
       std::function<real(real, real, real)> df_dx,
       std::function<real(real, real, real)> df_dy) noexcept {
+    // an empty user function would only fail at evaluation time, with a
+    // misleading error about a vanishing normal: it is rejected here, see
+    // the A28 audit finding
+    if ((!f) || (!df_dx) || (!df_dy)) {
+      return ctx.registerErrorMessage(
+          "RigidBodyUnilateralContact::defineRigidBodyOuterSurface: the "
+          "surface functions must not be empty");
+    }
     if (this->mesh_dimension != 2) {
       std::ignore = ctx.registerErrorMessage(
           "RigidBodyUnilateralContact::defineRigidBodyOuterSurface: the "
@@ -765,6 +773,14 @@ namespace mfem_mgis {
       std::function<real(real, real, real, real)> df_dx,
       std::function<real(real, real, real, real)> df_dy,
       std::function<real(real, real, real, real)> df_dz) noexcept {
+    // an empty user function would only fail at evaluation time, with a
+    // misleading error about a vanishing normal: it is rejected here, see
+    // the A28 audit finding
+    if ((!f) || (!df_dx) || (!df_dy) || (!df_dz)) {
+      return ctx.registerErrorMessage(
+          "RigidBodyUnilateralContact::defineRigidBodyOuterSurface: the "
+          "surface functions must not be empty");
+    }
     if (this->mesh_dimension != 3) {
       std::ignore = ctx.registerErrorMessage(
           "RigidBodyUnilateralContact::defineRigidBodyOuterSurface: the "

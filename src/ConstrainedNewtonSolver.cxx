@@ -672,9 +672,18 @@ namespace mfem_mgis {
         // multipliers
         auto& J_ref = this->getJacobian(u);
         auto* J_red = dynamic_cast<mfem::HypreParMatrix*>(&J_ref);
-        MFEM_VERIFY(J_red != nullptr,
-                    "ConstrainedNewtonSolver::computeNewtonCorrection: the "
-                    "reduced jacobian must be a hypre parallel matrix");
+        // the reduced jacobian of a parallel problem is a hypre parallel
+        // matrix: a cast failure, which a custom operator may produce, is
+        // reported instead of aborting out of this noexcept function, see
+        // the A21 audit finding
+        if (J_red == nullptr) {
+          if (this->ctx_ptr != nullptr) {
+            std::ignore = this->ctx_ptr->registerErrorMessage(
+                "ConstrainedNewtonSolver::computeNewtonCorrection: the "
+                "reduced jacobian must be a hypre parallel matrix");
+          }
+          return false;
+        }
         auto* K = this->enforcement.assembleCoupledSystemParallel(
             *J_red, r, u, this->coupled_rhs);
         if (K == nullptr) {
@@ -868,6 +877,15 @@ namespace mfem_mgis {
         if (this->enforcement.constraints_order[ci] == block.constraint) {
           break;
         }
+      }
+      // the block is built from a constraint registered in constraints_order:
+      // a failed lookup would index offsets out of bounds, see the A19 audit
+      // finding
+      if (ci == this->enforcement.constraints_order.size()) {
+        std::ignore = ctx.registerErrorMessage(
+            "ConstrainedNewtonSolver::getLagrangeMultipliers: the constraint "
+            "owning the block is not registered");
+        return false;
       }
       const auto n_rows_k = block.last_row - block.first_row;
       auto subrhs = mfem::Vector(n_rows_k);

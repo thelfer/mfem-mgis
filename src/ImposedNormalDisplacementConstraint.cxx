@@ -450,6 +450,13 @@ namespace mfem_mgis {
       std::vector<size_type> atts,
       std::function<real(const real)> nd)
       : ImposedNormalDisplacementConstraint(fed, std::move(atts)) {
+    // an empty imposed normal displacement would silently prescribe a null
+    // normal displacement: it is rejected here, the two-arguments constructor
+    // being the way to constrain the normal displacement to zero, see the A36
+    // audit finding
+    raise_if(!nd,
+             "ImposedNormalDisplacementConstraint: the imposed normal "
+             "displacement function must not be empty");
     this->normal_displacement = std::move(nd);
     // a non-null imposed normal displacement requires the normal to be
     // oriented outward, which presupposes that the constrained boundary is a
