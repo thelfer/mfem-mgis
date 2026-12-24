@@ -499,13 +499,27 @@ namespace mfem_mgis {
             (!hasConverged(reduced_solver))) {
           return ctx.registerErrorMessage("linear solver did not converge");
         }
-        // the predicted Lagrange multipliers warm start the next resolution:
-        // the multiplier block of the coupled system is the increment of the
-        // multipliers with respect to the lifted right-hand side `d~`, see
-        // the documentation of `assembleCoupledSystemParallel`
+        // the predicted Lagrange multipliers warm start the next resolution.
+        // The first block of the coupled system reads
+        // `K du_p + B^T W B du_p + B^T S x = -P^T r` and its second block
+        // enforces `B du_p = d~`, hence the residual of the constrained
+        // Newton solver at the predicted unknowns vanishes if and only if
+        // the multipliers are set to `W d~ + S x`: the multiplier block of
+        // the coupled system is the scaled increment of the multipliers with
+        // respect to the weighted lifted right-hand side, the same convention
+        // as the sequential branch. The extra rows path keeps the unit
+        // weights, its constraint rows being unscaled for now
+        const auto weighted = !enforcement.has_remote_columns;
         for (int row = 0; row != R; ++row) {
+          const auto w = weighted
+                             ? enforcement.getMultiplierRowWeight(row)
+                             : real{1};
+          const auto s = weighted
+                             ? enforcement.getMultiplierRowScale(row)
+                             : real{1};
           enforcement.multipliers[row] =
-              x_coupled[N_true + row] + enforcement.lifted_multiplier_rhs[row];
+              w * enforcement.lifted_multiplier_rhs[row] +
+              s * x_coupled[N_true + row];
         }
         for (int i = 0; i != du_p.Size(); ++i) {
           du_p[i] = x_coupled[i];
