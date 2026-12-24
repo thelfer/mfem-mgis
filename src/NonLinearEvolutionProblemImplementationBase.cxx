@@ -374,6 +374,11 @@ namespace mfem_mgis {
     if (const auto* const row = c.getCoarseRow(); row != nullptr) {
       insert_columns(*row);
     }
+    // NOTE: the columns of the global rows are deliberately not inserted: a
+    // global row may act on a degree of freedom handled by a Dirichlet
+    // boundary condition, which contributes a known term to the row and is
+    // not a shared degree of freedom conflict; solvability is checked during
+    // the resolution, see GlobalRowsGuardsTest and the A17 audit finding
     return dofs;
   }  // end of getInvolvedDegreesOfFreedom
 

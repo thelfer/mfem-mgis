@@ -93,6 +93,18 @@ namespace mfem_mgis {
     this->built = false;
     this->coupled_matrices_built = false;
     this->multiplier_records.clear();
+    // the parallel caches are cleared as well: they are rebuilt by
+    // buildTieMatrices, and keeping them would leave mixed state if the
+    // rebuild of synthesiseExtraRows fails, see the A13 audit finding
+#ifdef MFEM_USE_MPI
+    this->multiplier_matrix_parallel.reset();
+    this->scaled_rows.reset();
+    this->scaled_rows_transpose.reset();
+    this->weighted_square.reset();
+    this->scaled_stiffnesses.SetSize(0);
+    this->tie_col_map.clear();
+#endif /* MFEM_USE_MPI */
+    this->has_remote_columns = false;
   }  // end of ConstraintEnforcement::reset
 
   bool ConstraintEnforcement::build(
@@ -462,6 +474,16 @@ namespace mfem_mgis {
         }
       }
       multiplier_row_norms[r] = std::sqrt(n);
+      // a zero row would produce infinite weights and scale factors
+      // (getMultiplierRowWeight and getMultiplierRowScale divide by the norm
+      // or by its square): the degeneracy of the tie rows was not checked,
+      // unlike the constraint rows and the global rows, see the A15 audit
+      // finding
+      if (n == real{}) {
+        return error("ConstraintEnforcement::build: degenerate multiplier "
+                     "row: the row " +
+                     std::to_string(r) + " is zero");
+      }
     }
     //
     // setting the Lagrange multipliers: the multipliers of the rows which act
@@ -486,17 +508,24 @@ namespace mfem_mgis {
       }
       const auto& B = c->getConstraintMatrix();
       if (B.Height() == 0) {
-        // the process may still be tied to the other ones by the coarse row
-        if (const auto* const row = c->getCoarseRow(); row != nullptr) {
-          for (int j = 0; j != row->RowSize(0); ++j) {
-            const auto col = row->GetRowColumns(0)[j];
-            if (essential_set.find(col) != essential_set.end()) {
-              return error(
-                  "ConstraintEnforcement::build: constrained degrees of "
-                  "freedom cannot be handled by Dirichlet boundary "
-                  "conditions");
+        // the process may still be tied to the other ones by the coarse row:
+        // coarse couplings are enforced only in parallel computations, where
+        // the coarse columns take part in the block count — counting them in
+        // sequential computations would create phantom block memberships and
+        // falsely reject shared columns — and must not be handled by
+        // Dirichlet boundary conditions, see the A16 audit finding
+        if (par) {
+          if (const auto* const row = c->getCoarseRow(); row != nullptr) {
+            for (int j = 0; j != row->RowSize(0); ++j) {
+              const auto col = row->GetRowColumns(0)[j];
+              if (essential_set.find(col) != essential_set.end()) {
+                return error(
+                    "ConstraintEnforcement::build: constrained degrees of "
+                    "freedom cannot be handled by Dirichlet boundary "
+                    "conditions");
+              }
+              ++(number_of_blocks[col]);
             }
-            ++(number_of_blocks[col]);
           }
         }
         continue;
@@ -764,6 +793,12 @@ namespace mfem_mgis {
         }
         return i;
       }();
+      // the block is built from a constraint registered in constraints_order:
+      // a failed lookup would index rhs out of bounds, see the A19 audit
+      // finding
+      MFEM_VERIFY(id != this->constraints_order.size(),
+                  "ConstraintEnforcement::particularSolution: the constraint "
+                  "owning the block is not registered");
       const auto& d = *rhs[id];
       const auto n_rows = blk.last_row - blk.first_row;
       auto dd = mfem::Vector(n_rows);
@@ -1273,7 +1308,12 @@ namespace mfem_mgis {
       // owning them, see AbstractConstraint::getGlobalRows, and split into
       // their local and remote parts. NOTE: the essential boundary condition
       // check below covers the local columns only: a remote column handled by
-      // a Dirichlet boundary condition on its owning process is not checked
+      // a Dirichlet boundary condition on its owning process is not checked,
+      // see the A17 audit finding. The columns of the global rows do not take
+      // part in the disjointness check of addBoundaryCondition: a global row
+      // may act on a Dirichlet degree of freedom, which contributes a known
+      // term, and solvability is checked during the resolution, see
+      // GlobalRowsGuardsTest
       const auto* const G = c->getGlobalRows();
       const auto& dg = c->getGlobalRowsRHS();
       if (G != nullptr) {
@@ -1511,6 +1551,10 @@ namespace mfem_mgis {
         }
       }
       o_ptr->Finalize();
+      // the blocks have been copied into the scaled matrix: the host access
+      // on the parallel multiplier matrix is released, as it is paired with
+      // the HostRead above, see the A14 audit finding
+      this->multiplier_matrix_parallel->HypreRead();
       return std::unique_ptr<mfem::HypreParMatrix>(new mfem::HypreParMatrix(
           comm, row_offsets[nranks], this->true_dof_offsets[nranks], my_rows,
           my_cols, d_ptr, o_ptr, this->tie_col_map.data(), true));
@@ -1886,7 +1930,9 @@ namespace mfem_mgis {
     // the column map is borrowed by the coupled operator and must outlive it:
     // it is stored in the enforcement. The previous coupled operator is
     // destroyed before the column map is replaced, so that it never references
-    // a destroyed map
+    // a destroyed map: moving the map first would free the buffer the previous
+    // operator borrows until the reset below, see the A20 audit finding
+    this->coupled_operator_parallel.reset();
     this->coupled_cmap = std::move(cmap_values);
     this->coupled_operator_parallel.reset(new mfem::HypreParMatrix(
         comm, part[size], part[size], my_part, my_part, D_ptr, O_ptr,
