@@ -177,29 +177,20 @@ namespace mfem_mgis {
     const auto& M = enforcement.multiplier_matrix;
 #ifdef MFEM_USE_MPI
     if (this->is_parallel_computation) {
-      // the jacobian of the problem is a hypre parallel matrix: the largest
-      // diagonal term owned by the process is merged with a maximum
-      // reduction, so that the characteristic stiffness is the same on all
-      // the processes. The rows of a constraint are processor-local, hence
-      // they all carry this characteristic stiffness. The reduction is
-      // performed on all the processes, even the ones owning no multiplier
-      // row, else it would not be synchronized
+      // the jacobian of the problem is a hypre parallel matrix: the
+      // characteristic stiffness of each row is the largest diagonal term
+      // among the degrees of freedom of the row, including the remote columns
+      // of the extra rows, which are gathered with an allgatherv, see
+      // ConstraintEnforcement::computeMultiplierRowStiffnesses. The method is
+      // called by all the processes, even the ones owning no multiplier row,
+      // else the collective calls would not be synchronized
       auto* const J = dynamic_cast<mfem::HypreParMatrix*>(
           &(this->oper->GetGradient(u)));
       MFEM_VERIFY(J != nullptr,
                   "ConstrainedNewtonSolver::computeMultiplierRowStiffnesses: "
                   "the jacobian of the problem must be a hypre parallel "
                   "matrix");
-      auto diagonal = mfem::Vector{};
-      J->GetDiag(diagonal);
-      auto k = diagonal.Normlinf();
-      MPI_Allreduce(MPI_IN_PLACE, &k, 1, mpi_type<real>, MPI_MAX,
-                    this->comm);
-      k = k > 0 ? k : real{1};
-      enforcement.multiplier_row_stiffnesses.SetSize(M.Height());
-      for (int row = 0; row != M.Height(); ++row) {
-        enforcement.multiplier_row_stiffnesses[row] = k;
-      }
+      enforcement.computeMultiplierRowStiffnesses(this->comm, *J);
       return;
     }
 #endif /* MFEM_USE_MPI */

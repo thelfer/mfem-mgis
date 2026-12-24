@@ -400,20 +400,10 @@ namespace mfem_mgis {
         // same characteristic stiffness as
         // `ConstrainedNewtonSolver::computeMultiplierRowStiffnesses`: the
         // reference norm must weigh the multiplier constraints with the
-        // stiffness of their own degrees of freedom. The jacobian of the
-        // problem is a hypre parallel matrix: the largest diagonal term owned
-        // by the process is merged with a maximum reduction, so that the
-        // characteristic stiffness is the same on all the processes
-        auto diagonal = mfem::Vector{};
-        A.GetDiag(diagonal);
-        auto k = diagonal.Normlinf();
-        MPI_Allreduce(MPI_IN_PLACE, &k, 1, mpi_type<real>, MPI_MAX,
-                      fespace.GetComm());
-        k = k > 0 ? k : real{1};
-        enforcement.multiplier_row_stiffnesses.SetSize(R);
-        for (int row = 0; row != R; ++row) {
-          enforcement.multiplier_row_stiffnesses[row] = k;
-        }
+        // stiffness of their own degrees of freedom, row by row, the remote
+        // columns of the extra rows being gathered with an allgatherv, see
+        // ConstraintEnforcement::computeMultiplierRowStiffnesses
+        enforcement.computeMultiplierRowStiffnesses(fespace.GetComm(), A);
       }
     } else
 #endif /* MFEM_USE_MPI */

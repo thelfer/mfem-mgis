@@ -507,6 +507,26 @@ namespace mfem_mgis {
      */
     void computeMultiplierRowStiffnesses(
         const mfem::Vector& diagonal) const noexcept;
+#ifdef MFEM_USE_MPI
+    /*!
+     * \brief compute the characteristic stiffness of each row of
+     * `multiplier_matrix` in parallel computations
+     * \param[in] comm: communicator
+     * \param[in] J: jacobian of the problem, a hypre parallel matrix
+     * \note this method must be called by all the processes, even the ones
+     * owning no multiplier row, else the collective calls would not be
+     * synchronized
+     * \note the characteristic stiffness of a row is the largest diagonal term
+     * of the jacobian among the degrees of freedom of the row, as in the
+     * sequential overload. The columns of the rows of the constraints are
+     * processor-local, whereas the remote columns of an extra row are numbered
+     * in the global true dof numbering: the diagonal of the jacobian is
+     * gathered with an allgatherv under the same partitioning assumption as
+     * `true_dof_offsets`, and only when an extra row has a remote column
+     */
+    void computeMultiplierRowStiffnesses(
+        MPI_Comm comm, const mfem::HypreParMatrix& J) const noexcept;
+#endif /* MFEM_USE_MPI */
     /*!
      * \brief save the Lagrange multipliers. This method must be called at the
      * end of each converged resolution

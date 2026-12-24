@@ -776,6 +776,88 @@ namespace mfem_mgis {
     }
   }  // end of computeMultiplierRowStiffnesses
 
+#ifdef MFEM_USE_MPI
+  void ConstraintEnforcement::computeMultiplierRowStiffnesses(
+      MPI_Comm comm, const mfem::HypreParMatrix& J) const noexcept {
+    const auto& M = this->multiplier_matrix;
+    // the stiffnesses are cached, as in the sequential overload: they are
+    // computed once and reset by build. The gathering of the diagonal is
+    // collective when some extra row has a remote column: all the processes
+    // must take part in it, even the ones owning no multiplier row or whose
+    // stiffnesses are already computed, else the call would not be
+    // synchronized. `has_remote_columns` is the same on all the processes,
+    // see synthesiseExtraRows
+    auto pending = (this->multiplier_row_stiffnesses.Size() != M.Height());
+    if (this->has_remote_columns) {
+      pending = isTrueOnAnyProcess(comm, pending);
+    }
+    if (!pending) {
+      return;
+    }
+    // the columns of the rows of the constraints are processor-local: their
+    // characteristic stiffness is the largest diagonal term among their own
+    // columns. The extra rows may have remote columns, numbered in the global
+    // true dof numbering: their stiffness requires the diagonal values of the
+    // degrees of freedom owned by the other processes, gathered with an
+    // allgatherv under the same partitioning assumption as true_dof_offsets,
+    // see build and assembleCoupledSystemParallel
+    auto local_diag = mfem::Vector{};
+    J.GetDiag(local_diag);
+    MFEM_VERIFY(local_diag.Size() == this->N,
+                "ConstraintEnforcement::computeMultiplierRowStiffnesses: the "
+                "size of the diagonal of the jacobian must be the local true "
+                "size of the process");
+    auto global_diag = mfem::Vector{};
+    if (this->has_remote_columns) {
+      auto rank = 0;
+      auto nranks = 1;
+      MPI_Comm_rank(comm, &rank);
+      MPI_Comm_size(comm, &nranks);
+      MFEM_VERIFY(this->true_dof_offsets.size() == nranks + 1,
+                  "ConstraintEnforcement::computeMultiplierRowStiffnesses: "
+                  "the true dof offsets must be set");
+      auto sizes = std::vector<int>(nranks, 0);
+      auto displs = std::vector<int>(nranks, 0);
+      for (auto p = 0; p != nranks; ++p) {
+        sizes[p] = static_cast<int>(this->true_dof_offsets[p + 1] -
+                                    this->true_dof_offsets[p]);
+        displs[p] = static_cast<int>(this->true_dof_offsets[p]);
+      }
+      global_diag.SetSize(static_cast<int>(this->true_dof_offsets[nranks]));
+      MPI_Allgatherv(local_diag.GetData(), sizes[rank],
+                     mfem::MPITypeMap<real>::mpi_type,
+                     global_diag.GetData(), sizes.data(), displs.data(),
+                     mfem::MPITypeMap<real>::mpi_type, comm);
+    }
+    this->multiplier_row_stiffnesses.SetSize(M.Height());
+    for (int row = 0; row != M.Height(); ++row) {
+      auto k = real{};
+      for (int j = 0; j != M.RowSize(row); ++j) {
+        k = std::max(k, std::abs(local_diag[M.GetRowColumns(row)[j]]));
+      }
+      this->multiplier_row_stiffnesses[row] = k;
+    }
+    // the remote columns of the extra rows, numbered in the global true dof
+    // numbering, complete the stiffness of the rows they belong to
+    for (const auto& extra : this->extra_rows) {
+      if ((extra.row < 0) || (extra.remote_columns.Size() == 0)) {
+        continue;
+      }
+      auto k = this->multiplier_row_stiffnesses[extra.row];
+      for (int j = 0; j != extra.remote_columns.Size(); ++j) {
+        const auto col = static_cast<int>(extra.remote_columns[j]);
+        k = std::max(k, std::abs(global_diag[col]));
+      }
+      this->multiplier_row_stiffnesses[extra.row] = k;
+    }
+    for (int row = 0; row != M.Height(); ++row) {
+      if (this->multiplier_row_stiffnesses[row] <= real{}) {
+        this->multiplier_row_stiffnesses[row] = real{1};
+      }
+    }
+  }  // end of computeMultiplierRowStiffnesses
+#endif /* MFEM_USE_MPI */
+
   void ConstraintEnforcement::particularSolution(
       const std::vector<const mfem::Vector*>& rhs,
       const std::vector<const mfem::Vector*>& global_rhs,
