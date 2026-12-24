@@ -110,25 +110,6 @@ namespace mfem_mgis {
 
   std::string ModelBase::getDependenciesDescription() const noexcept {
     return "";
-    //     Context ctx;
-    //     auto dm = DependenciesManager{};
-    //     if (!this->declareDependencies(ctx, dm)) {
-    //       return "";
-    //     }
-    //     const auto a = dm.analyseDependencies();
-    //     const auto [ndeps, deps] = getDescription(a);
-    //     auto d = std::string{};
-    //     if (deps.empty()) {
-    //       d += "This model has no mandatory dependency.";
-    //     } else if (ndeps == 1) {
-    //       d += "This model has the following mandatory dependency:\n";
-    //     } else {
-    //       d += "This model has the following mandatory dependencies:\n";
-    //     }
-    //     d += deps;
-    //     d += "\n\nNote that this model may declare additional dependencies
-    //     during
-    //     "; d += "the dependencies resolution process."; return d;
   }  // end of getDependenciesDescription
 
   bool ModelBase::analyseDependency(Context &,
@@ -182,21 +163,8 @@ namespace mfem_mgis {
       Context &ctx, const real t, const real te) const noexcept {
     auto odt = [this, &ctx, t, te]() -> std::optional<real> {
       auto dt = te - t;
-      //     for (const auto &pb : this->bricks) {
-      //       ctx.log(verboseLevel3, "** calling `getNextTimeIncrement` on
-      //       brick
-      //       '", pb->getName(), "'"); const auto odt2 =
-      //       pb->getNextTimeIncrement(ctx, t, te); if (isInvalid(odt2)) {
-      //         ctx.debug("* computing the next time increment failed for brck
-      //         '"
-      //         + pb->getName() + "'"); return {};
-      //       }
-      //       dt = std::min(dt, *odt2);
-      //     }
       return dt;
     }();
-    //
-    //    auto b = isTrueOnAllProcesses(isValid(odt));
     auto b = isValid(odt);
     if (!b) {
       return {};

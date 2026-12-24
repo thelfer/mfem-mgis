@@ -14,7 +14,7 @@ namespace mfem_mgis {
   std::optional<real> DefaultConvergenceFailureHandler::getNewTimeIncrement(
       Context &, const real dt) const noexcept {
     return dt / 2;
-  }  // end of getNextTimeStep
+  }  // end of getNewTimeIncrement
 
   DefaultConvergenceFailureHandler::~DefaultConvergenceFailureHandler() =
       default;

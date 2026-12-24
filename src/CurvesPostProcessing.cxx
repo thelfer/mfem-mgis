@@ -74,25 +74,11 @@ namespace mfem_mgis {
     return true;
   }  // end of executePostProcessingTasks
 
-  //   bool CurvesPostProcessing::add(Context &ctx,
-  //                                  std::string_view n,
-  //                                  const Parameters &params) noexcept {
-  //     auto c = this->physicalSystem.addCurve(ctx, n, params);
-  //     if (c.get() == nullptr) {
-  //       return ctx.registerErrorMessage("invalid curve");
-  //     }
-  //     this->writer.push_back(c);
-  //     return true;
-  //   }  // end of add
-
   bool CurvesPostProcessing::add(Context &ctx,
                                  std::shared_ptr<AbstractCurve> c) noexcept {
     if (c.get() == nullptr) {
       return ctx.registerErrorMessage("invalid curve");
     }
-    //     if (!this->physicalSystem->addCurve(ctx, c)) {
-    //       return false;
-    //     }
     return this->writer.addCurve(ctx, c);
   }  // end of add
 

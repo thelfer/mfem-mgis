@@ -376,11 +376,11 @@ namespace mfem_mgis {
       auto checkBounds = [](const real r, const auto *const rn) {
         if (r >= 0.99999) {
           raise("the '" + std::string{rn} +
-                "'relative remainder must be lower than 0.99999");
+                "' relative remainder must be lower than 0.99999");
         }
         if (r <= 1.e-6) {
           raise("the '" + std::string{rn} +
-                "'relative remainder must be greater than 10e-6");
+                "' relative remainder must be greater than 1.e-6");
         }
       };
       checkBounds(this->minimalRelativeRemainder, "minimal");
@@ -446,7 +446,7 @@ namespace mfem_mgis {
       if (*(this->timeBetweenPostProcessings) <
           std::numeric_limits<real>::min()) {
         raise("invalid time between post-processings " +
-              std::to_string(*(this->timeBetweenPostProcessings)) + ")");
+              std::to_string(*(this->timeBetweenPostProcessings)));
       }
     }
     if (contains(parameters, "Monitors")) {
@@ -478,12 +478,12 @@ namespace mfem_mgis {
   void Simulation::addInitializationTask(const InitializationTask &t) noexcept {
     this->addInitializationTask(
         std::to_string(this->initializationTasks.size()), t);
-  }  // end of addPostProcessingTask
+  }  // end of addInitializationTask
 
   void Simulation::addInitializationTask(const std::string &n,
                                          const InitializationTask &t) noexcept {
     this->initializationTasks.push_back({n, t});
-  }  // end of addPostProcessingTask
+  }  // end of addInitializationTask
 
   void Simulation::addPostProcessingTask(const PostProcessingTask &t) noexcept {
     this->addPostProcessingTask(
