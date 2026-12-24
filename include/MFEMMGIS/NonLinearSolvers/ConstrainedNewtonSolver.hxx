@@ -270,6 +270,17 @@ namespace mfem_mgis {
      * \param[in, out] u: unknowns
      */
     void project(mfem::Vector& u) const noexcept;
+    /*!
+     * \brief mark the resolution as failed
+     * \note this method resets the statistics reported through the MFEM
+     * iterative solver interface so that they are consistent with the
+     * `converged` flag: the number of iterations is set to zero, the final
+     * residual norm to the maximum representable value and the iteration
+     * information is cleared. Every failure path of `Mult` shall call it, else
+     * `GetNumIterations`, `GetFinalNorm` and `getIterationsInformation` may
+     * disagree with `GetConverged`
+     */
+    void markResolutionFailure() const noexcept;
     //! \brief pointer to the non linear evolution problem
     NonLinearEvolutionProblemImplementationBase* const problem_ptr;
     //! \brief boolean stating if the computations are parallel

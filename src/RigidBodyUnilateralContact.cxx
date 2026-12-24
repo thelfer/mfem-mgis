@@ -697,9 +697,19 @@ namespace mfem_mgis {
   bool RigidBodyUnilateralContact::setRigidBody(Context& ctx,
                                                 RigidBodyHandle b,
                                                 const bool orient) noexcept {
+    // keep the previous state so that a failure leaves the constraint
+    // unchanged: `buildCandidateRows` commits the candidate data only on
+    // success, but the rigid body and the orientation flag are assigned here
+    auto previous_rigid_body = this->rigid_body;
+    const auto previous_orient_normals = this->orient_normals;
     this->rigid_body = std::move(b);
     this->orient_normals = orient;
-    return this->buildCandidateRows(ctx, orient);
+    if (!this->buildCandidateRows(ctx, orient)) {
+      this->rigid_body = std::move(previous_rigid_body);
+      this->orient_normals = previous_orient_normals;
+      return false;
+    }
+    return true;
   }  // end of setRigidBody
 
   void RigidBodyUnilateralContact::setSmallStrainHypothesis(const bool b) {
@@ -782,9 +792,15 @@ namespace mfem_mgis {
       return dot > 0.0 ? 1.0 : -1.0;
     };
     const auto n_rows = static_cast<int>(this->row_scales.size());
-    this->candidate_matrix =
+    // the candidate matrix and the row sigmas are built into locals and
+    // committed to the members only on success: a failure part-way through the
+    // loop used to leave `candidate_matrix` with `n_rows` rows while
+    // `active_rows` and `row_gaps` were still empty, and
+    // `rebuildExposedData`/`fillExposedRHS` index `active_rows[r]` for
+    // `r < candidate_matrix->Height()`, hence an out-of-bounds read
+    auto new_candidate_matrix =
         std::make_unique<mfem::SparseMatrix>(n_rows, this->true_vsize);
-    this->row_sigmas.resize(n_rows);
+    auto new_row_sigmas = std::vector<real>(n_rows);
     for (int r = 0; r != n_rows; ++r) {
       const auto& x = this->row_coordinates[r];
       const auto& n_b = this->row_boundary_normals[r];
@@ -838,15 +854,20 @@ namespace mfem_mgis {
           n_r[d] = nr[d];
         }
       }
-      this->row_sigmas[r] = sigma;
+      new_row_sigmas[r] = sigma;
       for (int d = 0; d != this->mesh_dimension; ++d) {
         if (tfel::math::ieee754::fpclassify(n_r[d]) != FP_ZERO) {
-          this->candidate_matrix->Add(r, this->row_dofs[r][d],
-                                      this->row_scales[r] * n_r[d]);
+          new_candidate_matrix->Add(r, this->row_dofs[r][d],
+                                    this->row_scales[r] * n_r[d]);
         }
       }
     }
-    this->candidate_matrix->Finalize();
+    new_candidate_matrix->Finalize();
+    // the build succeeded: commit the locals to the members, so that
+    // `candidate_matrix`, `row_sigmas`, `row_gaps` and `active_rows` are
+    // always consistent
+    this->candidate_matrix = std::move(new_candidate_matrix);
+    this->row_sigmas = std::move(new_row_sigmas);
     // the active set is initially empty: the constraint is activated by the
     // active-set method implemented in `ConstrainedNewtonSolver`, starting
     // from an unconstrained trial solve
@@ -981,10 +1002,14 @@ namespace mfem_mgis {
                 this->current_time);
           }
           if (!std::isfinite(d)) {
-            raise(
+            // this function takes a Context and shall not throw: the failure
+            // is registered and signalled by the empty optional, like in
+            // `computeRowGaps`
+            std::ignore = ctx.registerErrorMessage(
                 "RigidBodyUnilateralContact::updateActiveSet: the signed "
                 "distance to the rigid body outer surface is not finite at "
                 "one of the contacted boundary nodes");
+            return std::nullopt;
           }
           distances.push_back(d);
         }

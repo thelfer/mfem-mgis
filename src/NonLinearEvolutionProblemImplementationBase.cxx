@@ -561,34 +561,39 @@ namespace mfem_mgis {
         }
       }
       this->initialization_phase = false;
-      // a boundary condition may fail on some processes only, e.g. if its
-      // degrees of freedom are handled by one process
-      const auto imposed_values_success = std::all_of(
-          this->dirichlet_boundary_conditions.begin(),
-          this->dirichlet_boundary_conditions.end(),
-          [this, &ctx, t, dt](const auto& bc) {
-            return bc->updateImposedValues(ctx, this->u1, t + dt);
-          });
-      if (!isTrueOnAllProcesses(this->fe_discretization,
-                                imposed_values_success)) {
-        return false;
+      // a Dirichlet boundary condition, a multi-point constraint, a boundary
+      // condition or the integrator may fail on some processes only, e.g. if
+      // their degrees of freedom are handled by one process. All the setup
+      // steps are therefore run on all the processes and their combined status
+      // is synchronized once, at the end of this method: an early return on
+      // the failing process would skip the steps performed by the others and,
+      // if any of them is collective, desynchronize the computation
+      auto imposed_values_success = true;
+      for (const auto& bc : this->dirichlet_boundary_conditions) {
+        if (!bc->updateImposedValues(ctx, this->u1, t + dt)) {
+          imposed_values_success = false;
+        }
       }
+      auto constraints_success = true;
       for (const auto& c : this->constraints) {
         if (!c->updateConstraintValue(ctx, t + dt)) {
-          return false;
+          constraints_success = false;
         }
       }
+      auto boundary_conditions_success = true;
       for (const auto& bc : this->boundary_conditions) {
         if (!bc->setup(ctx, t, dt)) {
-          return false;
+          boundary_conditions_success = false;
         }
       }
+      auto integrator_success = true;
       if (this->mgis_integrator != nullptr) {
         if (!this->mgis_integrator->setup(ctx, t, dt)) {
-          return false;
+          integrator_success = false;
         }
       }
-      return true;
+      return imposed_values_success && constraints_success &&
+             boundary_conditions_success && integrator_success;
     }();
     // the additional convergence criteria are only supported by the built-in
     // non linear solvers and are therefore skipped when PETSc is used

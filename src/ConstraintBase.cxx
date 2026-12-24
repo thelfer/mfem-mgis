@@ -50,4 +50,30 @@ namespace mfem_mgis {
     return false;
   }  // end of ConstraintBase::releaseTensileRows
 
+  Strategy ConstraintBase::getStrategy() const noexcept {
+    return this->strategy;
+  }  // end of ConstraintBase::getStrategy
+
+  const std::string& ConstraintBase::getStrategyMethod() const noexcept {
+    return this->strategy_method;
+  }  // end of ConstraintBase::getStrategyMethod
+
+  const Parameters& ConstraintBase::getStrategyMethodParameters()
+      const noexcept {
+    return this->strategy_method_parameters;
+  }  // end of ConstraintBase::getStrategyMethodParameters
+
+  void ConstraintBase::setStrategy(const Strategy s) noexcept {
+    this->strategy = s;
+    this->strategy_method = defaultMethodOf(s);
+    this->strategy_method_parameters = Parameters{};
+  }  // end of ConstraintBase::setStrategy
+
+  void ConstraintBase::setStrategySpecifications(
+      const StrategySpecifications& spec) noexcept {
+    this->strategy = spec.strategy;
+    this->strategy_method = spec.method;
+    this->strategy_method_parameters = spec.method_parameters;
+  }  // end of ConstraintBase::setStrategySpecifications
+
 }  // end of namespace mfem_mgis

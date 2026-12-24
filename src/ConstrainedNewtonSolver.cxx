@@ -239,6 +239,16 @@ namespace mfem_mgis {
     this->enforcement.project(u);
   }  // end of project
 
+  void ConstrainedNewtonSolver::markResolutionFailure() const noexcept {
+    // the statistics reported through the MFEM iterative solver interface are
+    // reset so that they are consistent with the converged flag: every failure
+    // path of `Mult` shall call this method
+    this->converged = 0;
+    this->final_iter = size_type{};
+    this->final_norm = std::numeric_limits<real>::max();
+    this->iterations_information.clear();
+  }  // end of markResolutionFailure
+
   void ConstrainedNewtonSolver::Mult(const mfem::Vector& b,
                                      mfem::Vector& x) const {
     this->solveConstrainedProblem(b, x);
@@ -263,9 +273,7 @@ namespace mfem_mgis {
       // the building phase synchronizes its status across the processes and
       // updates the built flag and the constraint records
       if (!this->buildConstraintData()) {
-        this->converged = false;
-        this->final_iter = 0;
-        this->final_norm = std::numeric_limits<real>::max();
+        this->markResolutionFailure();
         return;
       }
     }
@@ -382,16 +390,18 @@ namespace mfem_mgis {
           std::ignore = ctx.registerErrorMessage(
               "ConstrainedNewtonSolver::Mult: the residual of the constraints "
               "enforced by Lagrange multipliers did not converge");
-          this->converged = false;
-          this->final_iter = 0;
-          this->final_norm = std::numeric_limits<real>::max();
+          this->markResolutionFailure();
           break;
         }
         x -= c;
         NewtonSolverBase::Mult(b, x);
         correct = false;
       }
-      this->last_solution = x;
+      // the solution is recorded only if the resolution succeeded: else
+      // `getLagrangeMultipliers` would recover the forces from a failed estimate
+      if (this->converged) {
+        this->last_solution = x;
+      }
       return this->converged;
     };
     const auto& constraints = this->problem_ptr->getConstraints();
@@ -432,7 +442,7 @@ namespace mfem_mgis {
         // new active rows into account
         auto residual = mfem::Vector(this->Height());
         if (!this->processNewUnknownsEstimate(x)) {
-          this->converged = false;
+          this->markResolutionFailure();
           return;
         }
         this->computeResidual(residual, x);
@@ -446,7 +456,7 @@ namespace mfem_mgis {
           };
           if (!(set_norm(this->convergence_criteria) &&
                 set_norm(this->additional_convergence_criteria))) {
-            this->converged = false;
+            this->markResolutionFailure();
             return;
           }
           this->global_residual_reference_norm = norm;
@@ -460,9 +470,7 @@ namespace mfem_mgis {
       // forces smaller than the tolerance on the residual are not significant
       auto lambda = mfem::Vector{};
       if (!this->getLagrangeMultipliers(ctx, lambda)) {
-        this->converged = false;
-        this->final_iter = 0;
-        this->final_norm = std::numeric_limits<real>::max();
+        this->markResolutionFailure();
         return;
       }
       const auto tolerance = std::max(
@@ -503,9 +511,7 @@ namespace mfem_mgis {
       // of an iterative linear solver would be limited
       const auto updated = this->buildConstraintData();
       if ((!updated) || failed) {
-        this->converged = false;
-        this->final_iter = 0;
-        this->final_norm = std::numeric_limits<real>::max();
+        this->markResolutionFailure();
         return;
       }
     }
@@ -513,9 +519,7 @@ namespace mfem_mgis {
       std::ignore = ctx.registerErrorMessage(
           "ConstrainedNewtonSolver::Mult: the active sets of the unilateral "
           "constraints did not stabilize");
-      this->converged = false;
-      this->final_iter = 0;
-      this->final_norm = std::numeric_limits<real>::max();
+      this->markResolutionFailure();
     }
   }  // end of solveConstrainedProblem
 
@@ -751,6 +755,14 @@ namespace mfem_mgis {
       return ctx.registerErrorMessage(
           "ConstrainedNewtonSolver::getLagrangeMultipliers: no solution has "
           "been computed yet");
+    }
+    // the multipliers are recovered from the solution provided by the last call
+    // to `Mult`: they are only meaningful if that resolution succeeded
+    if (!this->converged) {
+      return ctx.registerErrorMessage(
+          "ConstrainedNewtonSolver::getLagrangeMultipliers: the last "
+          "resolution did not converge, the Lagrange multipliers are not "
+          "available");
     }
     const auto& constraints = this->problem_ptr->getConstraints();
     // global row offset of each constraint
