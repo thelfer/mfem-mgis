@@ -102,8 +102,48 @@ struct TimeStepValidatorSubSteppingTest final : public tfel::tests::TestCase {
     // the simulation must complete: the first time step is halved and the
     // remaining ones are accepted
     TFEL_TESTS_CHECK(s->run(ctx).first.shallContinue());
+    this->checkMaximalTimeIncrement(ctx, *ps);
     return this->result;
   }  // end of execute
+
+ private:
+  /*!
+   * \brief check that the temporal sequences are divided in time steps which do
+   * not exceed the maximal time increment. The round-off errors shall not add a
+   * time step, whose size would be a round-off error, at the end of a sequence
+   * \param[in, out] ctx: execution context
+   * \param[in] ps: physical system
+   */
+  void checkMaximalTimeIncrement(mfem_mgis::Context& ctx,
+                                 mfem_mgis::PhysicalSystem& ps) {
+    using namespace mfem_mgis;
+    struct TemporalSequence {
+      std::vector<Parameter> times;
+      real maximal_time_increment;
+      int number_of_time_steps;
+    };
+    for (const auto& [times, dt_max, expected] :
+         {TemporalSequence{{0., 1., 2., 3.}, 0.01, 300},
+          // the time steps are balanced: an additional one is required
+          TemporalSequence{{0., 1.004}, 0.2, 6}}) {
+      // the minimal time increment makes the simulation fail if a time step is
+      // too small
+      auto s = construct<Simulation>(
+          ctx, ps,
+          Parameters{{"Times", times},
+                     {"MaximalTimeIncrement", dt_max},
+                     {"MinimalTimeIncrement", dt_max / 10}});
+      TFEL_TESTS_ASSERT(isValid(s));
+      auto n = 0;
+      s->addTimeStepValidator([&n]() {
+        ++n;
+        return std::pair<bool, real>{true, real{}};
+      });
+      TFEL_TESTS_CHECK(s->run(ctx).first.shallContinue());
+      TFEL_TESTS_CHECK_EQUAL(n, expected);
+      std::ignore = ctx.getErrorMessage();
+    }
+  }  // end of checkMaximalTimeIncrement
 };  // end of struct TimeStepValidatorSubSteppingTest
 
 TFEL_TESTS_GENERATE_PROXY(TimeStepValidatorSubSteppingTest,

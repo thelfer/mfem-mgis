@@ -53,6 +53,8 @@ namespace mfem_mgis {
   void ConstraintBase::revert() {
   }  // end of ConstraintBase::revert
 
+  void ConstraintBase::update() {}  // end of ConstraintBase::update
+
   Strategy ConstraintBase::getStrategy() const noexcept {
     return this->strategy;
   }  // end of ConstraintBase::getStrategy

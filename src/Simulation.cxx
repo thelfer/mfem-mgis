@@ -559,17 +559,6 @@ namespace mfem_mgis {
           "invalid number of times defined for running a simulation");
       return {ExitStatus::unrecoverableError, {}};
     }
-    // the time increment computers are initialized before the start of the
-    // simulation, as documented by AbstractTimeIncrementComputer::initialize:
-    // this hook was dead, see the A27 audit finding
-    for (auto &c : this->timeIncrementComputers) {
-      if (!c->initialize(ctx)) {
-        std::ignore = ctx.registerErrorMessage(
-            "the initialization of a time increment computer failed");
-        return {ExitStatus::unrecoverableError, {}};
-      }
-    }
-    //
     auto s = ExitStatus{};
     auto state = SimulationRunState{};
     //
@@ -606,6 +595,23 @@ namespace mfem_mgis {
       }
 #endif /* MFEM_USE_MPI */
     };
+    // the time increment computers are initialized before the start of the
+    // simulation, as documented by AbstractTimeIncrementComputer::initialize:
+    // this hook was dead, see the A27 audit finding. All the computers are
+    // initialized, even if one of them failed, and the verdict is synchronized
+    // before the branch is taken: the failure may be local to a process
+    auto initialized = true;
+    for (auto& c : this->timeIncrementComputers) {
+      if (!c->initialize(ctx)) {
+        std::ignore = ctx.registerErrorMessage(
+            "the initialization of a time increment computer failed");
+        initialized = false;
+      }
+    }
+    synchronizeVerdict(initialized);
+    if (!initialized) {
+      return {ExitStatus::unrecoverableError, {}};
+    }
     //
     auto p_bts = this->timesDescription.begin();
     auto p_ets = std::next(p_bts);
@@ -746,8 +752,8 @@ namespace mfem_mgis {
       // be the same everywhere: the most conservative proposal is retained,
       // see the A5 audit finding
       auto dt = *odt;
-      MPI_Allreduce(&dt, &dt, 1, mfem::MPITypeMap<real>::mpi_type, MPI_MIN,
-                    comm);
+      MPI_Allreduce(MPI_IN_PLACE, &dt, 1, mfem::MPITypeMap<real>::mpi_type,
+                    MPI_MIN, comm);
       odt = dt;
     }
 #endif /* MFEM_USE_MPI */
@@ -798,6 +804,18 @@ namespace mfem_mgis {
           // the proposed time increment by dt_max / q
           if (q > std::numeric_limits<real>::min()) {
             dt = dt_max / q;
+            // the maximal time increment shall not be exceeded, see the A12
+            // audit finding: an additional time step is then used. An excess
+            // due to round-off errors is accepted: truncating the time
+            // increment would leave a spurious time step, whose size is a
+            // round-off error, at the end of the temporal sequence
+            const auto round_off = 10 * std::numeric_limits<real>::epsilon() *
+                                   std::max(std::abs(t), std::abs(se));
+            if (isValid(this->maximalTimeIncrement) &&
+                (dt > *(this->maximalTimeIncrement) * (1 + real{1e-8}) +
+                          round_off)) {
+              dt = dt_max / (q + 1);
+            }
           }
         } else if (r < this->maximalRelativeRemainder) {
           // we choose to balance the time increment
@@ -808,16 +826,13 @@ namespace mfem_mgis {
         }
       }
     }
-    // balancing may produce an increment exceeding the caps applied above:
-    // they are applied again, the user limits taking precedence over the
+    // balancing may produce an increment lower than the bound applied above:
+    // it is applied again, the user limits taking precedence over the
     // balancing, see the A12 audit finding
     if (isValid(pdt) && this->limitTimeIncrementDecrease && (dt < *pdt)) {
       const auto bound =
           (this->maximalTimeIncrementRelativeDecrease) * (*pdt);
       dt = std::min(std::max(dt, bound), dt_max);
-    }
-    if (isValid(this->maximalTimeIncrement)) {
-      dt = std::min(dt, *(this->maximalTimeIncrement));
     }
     if (std::fpclassify((t + dt) - t) == FP_ZERO) {
       return ctx.registerErrorMessage("proposed time increment is so small (" +

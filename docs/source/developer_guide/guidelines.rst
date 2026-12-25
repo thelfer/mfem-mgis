@@ -393,10 +393,9 @@ Multi-point constraints
    freedom of that process.
 
    The constraints provided by the library fulfil the requirement by
-   construction: their rows are built with
-   ``mfem::ParBuildNormalConstraints`` (resp. the parallel overload of
-   ``mfem::BuildNormalConstraints``), which emits one row per boundary
-   element owned by the process, with local column numbers. A custom
+   construction: their rows are built with ``buildNormalConstraints``, see
+   ``MFEMMGIS/Constraints/NormalConstraints.hxx``, which emits rows for the
+   nodes owned by the process only, with local column numbers. A custom
    constraint used with this strategy in parallel computations shall
    follow the same rule.
 
@@ -409,9 +408,9 @@ Multi-point constraints
    concerned non-reference process, one tie row per coarse-row constraint,
    whose local part is the coarse row of the process and whose remote part
    is the opposite of the coarse row of the reference process, numbered in
-   the global true dof numbering. The tie rows are equilibrated with their
-   local part and assembled as the off-diagonal entries of the coupled KKT
-   system, see issue #572 and the theory manual. A custom constraint may
+   the global true dof numbering. The tie rows are equilibrated with the norm
+   of the whole row, local and remote parts, and assembled as the off-diagonal
+   entries of the coupled KKT system, see issue #572 and the theory manual. A custom constraint may
    go beyond the coarse-row mechanism and supply rows with global columns
    through ``AbstractConstraint::getGlobalRows`` and their right-hand
    sides through ``AbstractConstraint::getGlobalRowsRHS``: each row is

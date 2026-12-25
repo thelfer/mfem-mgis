@@ -8,6 +8,8 @@
 #ifndef LIB_MFEM_MGIS_UNITTESTINGUTILITIES_HXX
 #define LIB_MFEM_MGIS_UNITTESTINGUTILITIES_HXX
 
+#include <array>
+#include <cmath>
 #include <vector>
 #include <fstream>
 #include <string_view>
@@ -289,6 +291,64 @@ namespace mfem_mgis::unit_tests {
         ctx, getLinearSolver(ctx, problem, parameters)) |
         or_die;
   }  // end of setEliminationLinearSolver
+
+  /*!
+   * \brief get the positions of the nodes owned by the current process, all
+   * the nodes in sequential computations
+   *
+   * The unknowns are assumed to be numbered component by component: the
+   * component `c` of the unknowns at the node `i` is the unknown `c * n + i`
+   * where `n` is the size of the returned vector.
+   * \param[in] problem: non linear evolution problem
+   */
+  [[maybe_unused]] static std::vector<std::array<real, 3>> getOwnedNodes(
+      const mfem_mgis::NonLinearEvolutionProblem& problem) {
+    auto fed = problem.getFiniteElementDiscretization();
+    const auto get_positions = [](auto& fespace) {
+      const auto dim = fespace.GetVDim();
+      auto position = mfem::VectorFunctionCoefficient(
+          dim, [](const mfem::Vector& x, mfem::Vector& v) { v = x; });
+      auto x = mfem::GridFunction(&fespace);
+      x.ProjectCoefficient(position);
+      auto values = mfem::Vector{};
+      x.GetTrueDofs(values);
+      const auto n = values.Size() / dim;
+      auto nodes = std::vector<std::array<real, 3>>(n);
+      for (int c = 0; c != dim; ++c) {
+        for (int i = 0; i != n; ++i) {
+          nodes[i][c] = values[c * n + i];
+        }
+      }
+      return nodes;
+    };
+#ifdef MFEM_USE_MPI
+    if (fed.describesAParallelComputation()) {
+      return get_positions(fed.getFiniteElementSpace<true>());
+    }
+#endif /* MFEM_USE_MPI */
+    return get_positions(fed.getFiniteElementSpace<false>());
+  }  // end of getOwnedNodes
+
+  /*!
+   * \brief compute norms from the sums of squares computed on each process
+   * \param[in] problem: non linear evolution problem
+   * \param[in, out] norms: sums of squares on input, norms over all the
+   * processes on output
+   */
+  template <typename... Real>
+  [[maybe_unused]] static void computeNorms(
+      [[maybe_unused]] const mfem_mgis::NonLinearEvolutionProblem& problem,
+      Real&... norms) {
+#ifdef MFEM_USE_MPI
+    const auto& fed = problem.getFiniteElementDiscretization();
+    if (fed.describesAParallelComputation()) {
+      (MPI_Allreduce(MPI_IN_PLACE, &norms, 1, mfem::MPITypeMap<real>::mpi_type,
+                     MPI_SUM, getMPICommunicator(problem)),
+       ...);
+    }
+#endif /* MFEM_USE_MPI */
+    ((norms = std::sqrt(norms)), ...);
+  }  // end of computeNorms
 
   /*!
    * \brief append the values at the first integration point of the given

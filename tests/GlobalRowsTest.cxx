@@ -719,7 +719,7 @@ namespace {
     problem.addBoundaryCondition(
         ctx, make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
                  ctx, problem.getFiniteElementDiscretization(), 4,
-                 [p_final](const mfem_mgis::real t) noexcept {
+                 [](const mfem_mgis::real t) noexcept {
                    return p_final * t;
                  })) |
         or_die;
@@ -878,7 +878,7 @@ namespace {
     problem.addBoundaryCondition(
         ctx, make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
                  ctx, problem.getFiniteElementDiscretization(), 4,
-                 [p_final](const mfem_mgis::real t) noexcept {
+                 [](const mfem_mgis::real t) noexcept {
                    return p_final * t;
                  }) |
                  or_die) |

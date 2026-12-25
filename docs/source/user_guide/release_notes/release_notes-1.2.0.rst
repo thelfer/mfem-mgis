@@ -94,8 +94,8 @@ Highlights
   multipliers are first-class unknowns of the coupled KKT system, which
   is solved with a linear solver able to handle indefinite systems, and
   the constrained degrees of freedom of the multiplier constraints remain
-  unknowns. Constraints enforced by Lagrange multipliers are sequential
-  only.
+  unknowns. Constraints enforced by Lagrange multipliers are supported in
+  sequential and parallel computations (see Issues 557 and 572).
 
 - The multi-point constraint enforcement mechanism is exposed through the
   new ``ConstraintEnforcement`` class (see Issue 541): it encapsulates
@@ -114,7 +114,7 @@ Highlights
 - The ``Strategy`` parameter of the multi-point constraints also accepts
   a dictionary whose single key is the name of the strategy and whose
   value is a dictionary of the method parameters of the strategy, for
-  instance ``{"Strategy", {"Elimination", {"Method", "SchurComplement"}}}``
+  instance ``{"Strategy", {{"Elimination", {{"Tolerance", 1e-8}}}}}``
   (see Issue 543). The plain string form is kept and selects the default
   method of the strategy. Each method exposes the parameters which
   parametrize its resolution: the elimination strategies expose

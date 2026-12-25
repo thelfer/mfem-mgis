@@ -9,6 +9,7 @@
 #define LIB_MFEM_MGIS_CONSTRAINTS_RIGIDBODYUNILATERALCONTACT_HXX
 
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -274,10 +275,13 @@ namespace mfem_mgis {
                                            const mfem::Vector& row_multipliers,
                                            const real tolerance) noexcept override;
     /*!
-     * \brief discard the active set, the row gaps and the cached time so that
-     * they are recomputed during the next resolution, see `AbstractConstraint::revert`
+     * \brief restore the active set of the beginning of the time step and
+     * discard the row gaps and the cached time, which are recomputed during
+     * the next resolution, see `AbstractConstraint::revert`
      */
     void revert() override;
+    //! \brief save the active set, which is restored by `revert`
+    void update() override;
     //! \brief destructor
     ~RigidBodyUnilateralContact() override;
 
@@ -370,6 +374,8 @@ namespace mfem_mgis {
     std::vector<real> row_sigmas;
     //! \brief the active set, one boolean per candidate row
     std::vector<char> active_rows;
+    //! \brief the active set at the beginning of the time step
+    std::vector<char> saved_active_rows;
     //! \brief the rigid body on which the contact is prescribed, if defined
     std::optional<RigidBodyHandle> rigid_body;
     //! \brief motion version of the rigid body when the candidate rows were
@@ -395,6 +401,14 @@ namespace mfem_mgis {
     mfem::Array<int> row_starts;
     //! \brief right-hand side of the exposed constraints
     mfem::Vector constraint_rhs;
+    //! \brief largest distance between the nodes of the active set and the
+    //! rigid body outer surface at the previous active-set iteration, infinite
+    //! if it can not be compared to the one of the current iteration, i.e. at
+    //! the first iteration or if the active set has changed in between
+    real previous_gap_error = std::numeric_limits<real>::infinity();
+    //! \brief if rows have been released since the last call to
+    //! `updateActiveSet`
+    bool has_released_rows = false;
     //! \brief work vector used to compute the gaps `h_i n_r,i . u_i`
     mutable mfem::Vector gap_work;
   };  // end of struct RigidBodyUnilateralContact

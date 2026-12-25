@@ -258,7 +258,8 @@ namespace mfem_mgis {
         const auto tol = std::max(
             this->relative_tolerance * (*(this->reference_residuals[e])),
             this->absolute_tolerance);
-        if (std::sqrt(sq) > tol) {
+        // the test is written so that it fails if the residual is not a number
+        if (!(std::sqrt(sq) <= tol)) {
           satisfied = false;
           break;
         }

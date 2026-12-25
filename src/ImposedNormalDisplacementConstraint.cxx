@@ -426,6 +426,7 @@ namespace mfem_mgis {
     // the scale factor of each constraint row is the norm of the row, i.e.
     // the local boundary element size times the norm of the unit normal
     this->row_scales.resize(this->constraint_matrix->Height());
+    auto degenerate = false;
     for (int r = 0; r != this->constraint_matrix->Height(); ++r) {
       auto norm = real{};
       for (int j = 0; j != this->constraint_matrix->RowSize(r); ++j) {
@@ -436,12 +437,15 @@ namespace mfem_mgis {
       // and a singular KKT row for the Lagrange multipliers one: check it as
       // the sibling constraints do
       if (tfel::math::ieee754::fpclassify(norm) == FP_ZERO) {
-        raise(
-            "ImposedNormalDisplacementConstraint: degenerate boundary "
-            "element");
+        degenerate = true;
       }
       this->row_scales[r] = std::sqrt(norm);
     }
+    // the degenerate row may belong to one process only, whereas the next
+    // steps are collective: every process shall raise
+    raise_if(!isTrueOnAllProcesses(fed, !degenerate),
+             "ImposedNormalDisplacementConstraint: degenerate boundary "
+             "element");
   }  // end of
      // ImposedNormalDisplacementConstraint::ImposedNormalDisplacementConstraint
 

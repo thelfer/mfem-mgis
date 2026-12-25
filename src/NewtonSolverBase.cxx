@@ -140,13 +140,23 @@ namespace mfem_mgis {
                     "NSB::Mult::WhileLoop",
                     this->ctx_ptr->isProfilingEnabled())
               : mgis::ProfilingSection{};
-      MFEM_ASSERT(mfem::IsFinite(norm), "norm = " << norm);
       if (shall_print) {
         log << "Newton iteration " << std::setw(2) << it
             << " : ||r|| = " << norm << ", ||r||/||r_0|| = "
             << norm / (*(this->global_residual_reference_norm)) << '\n';
       }
       this->Monitor(it, norm, r, x);
+      // the resolution fails here if the residual is not finite: a direct
+      // linear solver may abort the computation if the jacobian is not finite,
+      // as MUMPSSolver does
+      if (!mfem::IsFinite(norm)) {
+        if (this->ctx_ptr != nullptr) {
+          std::ignore = this->ctx_ptr->registerErrorMessage(
+              "NewtonSolverBase::Mult: the norm of the residual is not "
+              "finite");
+        }
+        break;
+      }
       //
       auto is_converged = false;
       const AbstractNonLinearSolverConvergenceCriterion::CheckArguments args{

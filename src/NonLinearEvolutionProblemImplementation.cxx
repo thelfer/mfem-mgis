@@ -219,17 +219,25 @@ namespace mfem_mgis {
                                                         essential_dofs.size());
     auto mdu_values = mfem::Vector(fespace.GetTrueVSize());
     mdu_values = 0.0;
+    // the increment is computed from the unknowns at the beginning of the time
+    // step, and not from the value imposed at this time: both differ if the
+    // imposed value does not vanish at the beginning of the first time step or
+    // if the boundary condition has been added since the last time step.
     // a boundary condition may fail on some processes only, e.g. if its
     // degrees of freedom are handled by one process
     const auto& dirichlet_bcs = p.getDirichletBoundaryConditions();
-    const auto increments_success = std::all_of(
+    auto imposed_values = mfem::Vector(u0);
+    const auto imposed_values_success = std::all_of(
         dirichlet_bcs.begin(), dirichlet_bcs.end(),
-        [&ctx, &mdu_values, t, dt](const auto& bc) {
-          // we impose the opposite of the displacement increment
-          return bc->setImposedValuesIncrements(ctx, mdu_values, t, t + dt, -1);
+        [&ctx, &imposed_values, t, dt](const auto& bc) {
+          return bc->updateImposedValues(ctx, imposed_values, t + dt);
         });
-    if (!isTrueOnAllProcesses(fed, increments_success)) {
+    if (!isTrueOnAllProcesses(fed, imposed_values_success)) {
       return {};
+    }
+    // we impose the opposite of the displacement increment
+    for (const auto i : essential_dofs) {
+      mdu_values[i] = u0[i] - imposed_values[i];
     }
     if constexpr (parallel) {
       mdu->Distribute(mdu_values);
@@ -468,7 +476,10 @@ namespace mfem_mgis {
                                               : ls);
     // increment of the primary degrees of freedom
     auto du_p = mfem::Vector(r_p.Size());
-    if (!has_multipliers) {
+    if ((!parallel) && (r_p.Size() == 0)) {
+      // all the degrees of freedom are imposed by the constraints and by the
+      // Dirichlet boundary conditions: the increment is `g`
+    } else if (!has_multipliers) {
       // no multiplier constraint: the prediction is the solution of the
       // reduced system
       if constexpr (parallel) {
@@ -855,14 +866,18 @@ namespace mfem_mgis {
   bool
   NonLinearEvolutionProblemImplementation<true>::executeInitialPostProcessings(
       Context& ctx, const real t) noexcept {
+    // all the post-processings are called, even if one of them failed, as in
+    // executePostProcessings: a failure may be local to a process and the next
+    // post-processings may be collective
+    auto success = true;
     for (auto& p : this->postprocessings) {
       if (!p->hasExecuteInitialPostProcessingAlreadyBeenCalled()) {
         if (!p->executeInitialPostProcessing(ctx, *this, t)) {
-          return false;
+          success = false;
         }
       }
     }
-    return true;
+    return success;
   }  // end of executeInitialPostProcessings
 
   bool NonLinearEvolutionProblemImplementation<true>::executePostProcessings(
@@ -1096,14 +1111,18 @@ namespace mfem_mgis {
   bool
   NonLinearEvolutionProblemImplementation<false>::executeInitialPostProcessings(
       Context& ctx, const real t) noexcept {
+    // all the post-processings are called, even if one of them failed, as in
+    // executePostProcessings: a failure may be local to a process and the next
+    // post-processings may be collective
+    auto success = true;
     for (auto& p : this->postprocessings) {
       if (!p->hasExecuteInitialPostProcessingAlreadyBeenCalled()) {
         if (!p->executeInitialPostProcessing(ctx, *this, t)) {
-          return false;
+          success = false;
         }
       }
     }
-    return true;
+    return success;
   }  // end of executeInitialPostProcessings
 
   bool NonLinearEvolutionProblemImplementation<false>::executePostProcessings(

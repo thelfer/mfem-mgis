@@ -496,6 +496,7 @@ namespace mfem_mgis {
     // local boundary element size times the norm of the unit normal
     const auto n_rows = this->candidate_matrix->Height();
     this->row_scales.resize(n_rows);
+    auto degenerate = false;
     for (int r = 0; r != n_rows; ++r) {
       auto norm = real{};
       for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
@@ -503,13 +504,16 @@ namespace mfem_mgis {
         norm += v * v;
       }
       if (tfel::math::ieee754::fpclassify(norm) == FP_ZERO) {
-        raise(
-            "FractureSurfaceConstraint::"
-            "FractureSurfaceConstraint: degenerate boundary "
-            "element");
+        degenerate = true;
       }
       this->row_scales[r] = std::sqrt(norm);
     }
+    // the degenerate row may belong to one process only, whereas the next
+    // steps are collective: every process shall raise
+    raise_if(!isTrueOnAllProcesses(fed, !degenerate),
+             "FractureSurfaceConstraint::"
+             "FractureSurfaceConstraint: degenerate boundary "
+             "element");
     // the direction of the inequality presumes that the normals are oriented
     // outward, which presupposes that the constrained boundary is a true
     // boundary, i.e. that each constrained boundary element belongs to a
@@ -533,6 +537,7 @@ namespace mfem_mgis {
     // active-set method implemented in `ConstrainedNewtonSolver`, starting
     // from an unconstrained trial solve
     this->active_rows.assign(n_rows, 0);
+    this->saved_active_rows = this->active_rows;
     this->rebuildExposedData();
   }  // end of
      // FractureSurfaceConstraint::FractureSurfaceConstraint
@@ -589,18 +594,21 @@ namespace mfem_mgis {
   void FractureSurfaceConstraint::revert() {
     // the active set and the row gaps computed during the discarded resolution
     // are dropped: updateActiveSet is monotone and would otherwise carry the
-    // rows activated by an overshoot into the retry. The exposed data are
-    // rebuilt from the emptied active set. They are recomputed by
-    // updateConstraintValue and updateActiveSet during the next resolution,
-    // see the H3 audit finding
-    for (auto& a : this->active_rows) {
-      a = 0;
-    }
+    // rows activated by an overshoot into the retry. The active set of the
+    // beginning of the time step is restored, as the structure may not be in
+    // equilibrium without the contact. The row gaps are recomputed by
+    // updateConstraintValue during the next resolution, see the H3 audit
+    // finding
+    this->active_rows = this->saved_active_rows;
     for (auto& g : this->row_gaps) {
       g = 0.0;
     }
     this->rebuildExposedData();
   }  // end of revert
+
+  void FractureSurfaceConstraint::update() {
+    this->saved_active_rows = this->active_rows;
+  }  // end of update
 
   void FractureSurfaceConstraint::fillExposedRHS() noexcept {
     auto j = 0;
@@ -616,10 +624,20 @@ namespace mfem_mgis {
       std::fill(this->row_gaps.begin(), this->row_gaps.end(), 0.0);
       return;
     }
-    for (std::size_t r = 0; r != this->row_gaps.size(); ++r) {
-      this->row_gaps[r] =
+    // the gaps are computed in a local vector and committed on success, so
+    // that a failure leaves the previous gaps intact. A gap which is not a
+    // number is rejected: the comparisons of `updateActiveSet` would be false
+    // and the node would silently be free to interpenetrate
+    auto new_row_gaps = std::vector<real>(this->row_gaps.size());
+    for (std::size_t r = 0; r != new_row_gaps.size(); ++r) {
+      new_row_gaps[r] =
           this->row_scales[r] * this->gap_function(this->row_coordinates[r], t);
+      raise_if(std::isnan(new_row_gaps[r]),
+               "FractureSurfaceConstraint::computeRowGaps: the admissible "
+               "maximal normal displacement is not a number at one of the "
+               "boundary nodes");
     }
+    this->row_gaps = std::move(new_row_gaps);
   }  // end of computeRowGaps
 
   bool FractureSurfaceConstraint::updateConstraintValue(Context& ctx,

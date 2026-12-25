@@ -24,8 +24,11 @@
  * \date   24/12/2026
  */
 
+#include <array>
 #include <cstdlib>
 #include <memory>
+#include <optional>
+#include <tuple>
 #include <vector>
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Parameters.hxx"
@@ -33,6 +36,7 @@
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/Simulation.hxx"
+#include "MFEMMGIS/TimeIncrementComputerBase.hxx"
 #include "MFEMMGIS/PostProcessing/NonLinearEvolutionProblemPostProcessingBase.hxx"
 #include "UnitTestingUtilities.hxx"
 
@@ -107,15 +111,81 @@ namespace mfem_mgis::unit_tests {
   };  // end of struct FailingPostProcessing
 
   /*!
-   * \brief run a simulation whose initial post-processing fails on some
-   * processes only and check that every process returns the unrecoverable
-   * error status
+   * \brief a post-processing whose initial execution is collective
+   * \tparam parallel: boolean stating if the computations are performed in
+   * parallel
+   */
+  template <bool parallel>
+  struct CollectivePostProcessing final
+      : mfem_mgis::NonLinearEvolutionProblemPostProcessingBase<parallel> {
+    //! \param[out] b: set to true by the initial execution
+    explicit CollectivePostProcessing(bool& b) : called(b) {}
+    //
+    bool executeInitialPostProcessing(
+        mfem_mgis::Context& ctx,
+        mfem_mgis::NonLinearEvolutionProblemImplementation<parallel>& i,
+        const mfem_mgis::real t) noexcept override {
+      this->called = true;
+#ifdef MFEM_USE_MPI
+      if constexpr (parallel) {
+        // if one process does not take part in this reduction, it is matched
+        // with another collective call or blocks the computation
+        auto values = std::array<int, 64>{};
+        MPI_Allreduce(MPI_IN_PLACE, values.data(), 64, MPI_INT, MPI_SUM,
+                      MPI_COMM_WORLD);
+      }
+#endif /* MFEM_USE_MPI */
+      return mfem_mgis::NonLinearEvolutionProblemPostProcessingBase<
+          parallel>::executeInitialPostProcessing(ctx, i, t);
+    }  // end of executeInitialPostProcessing
+    bool execute(mfem_mgis::Context&,
+                 mfem_mgis::NonLinearEvolutionProblemImplementation<parallel>&,
+                 const mfem_mgis::real,
+                 const mfem_mgis::real) noexcept override {
+      return true;
+    }  // end of execute
+    //! \brief destructor
+    ~CollectivePostProcessing() override = default;
+
+   private:
+    //! \brief boolean set to true by the initial execution
+    bool& called;
+  };  // end of struct CollectivePostProcessing
+
+  //! \brief a time increment computer whose initialization fails on demand
+  struct FailingTimeIncrementComputer final : TimeIncrementComputerBase {
+    //! \param[in] b: boolean stating if the initialization succeeds
+    explicit FailingTimeIncrementComputer(const bool b) : success(b) {}
+    bool initialize(Context& ctx) noexcept override {
+      return this->success || ctx.registerErrorMessage("initialization failed");
+    }  // end of initialize
+    std::optional<real> getNextTimeIncrement(
+        Context&, const real, const real) const noexcept override {
+      return real{1};
+    }  // end of getNextTimeIncrement
+
+   private:
+    //! \brief boolean stating if the initialization succeeds
+    const bool success;
+  };  // end of struct FailingTimeIncrementComputer
+
+  //! \brief the event which fails on some processes only
+  enum struct Failure {
+    INITIAL_POSTPROCESSING,
+    INITIAL_POSTPROCESSING_BEFORE_A_COLLECTIVE_ONE,
+    TIME_INCREMENT_COMPUTER_INITIALIZATION
+  };  // end of enum struct Failure
+
+  /*!
+   * \brief run a simulation whose initialization fails on some processes only
+   * and check that every process returns the unrecoverable error status
    * \tparam parallel: boolean stating if the computation is parallel
    * \param[in, out] ctx: execution context
+   * \param[in] f: event which fails
    * \return true on success
    */
   template <bool parallel>
-  static bool execute(Context& ctx) {
+  static bool execute(Context& ctx, const Failure f) {
     auto or_die = ctx.getFatalFailureHandler();
     auto ofed =
         construct<FiniteElementDiscretization>(
@@ -136,19 +206,32 @@ namespace mfem_mgis::unit_tests {
       return false;
     }
     auto& problem = *oproblem;
-    // the post-processing fails on the process 1 only when several processes
-    // are used, so that the failure is asymmetric: on a single process it
-    // fails, which checks the same return path
+    // the failure occurs on all the processes but the first one if several
+    // processes are used, so that the failure is asymmetric: on a single
+    // process it fails, which checks the same return path
     auto success = false;
 #ifdef MFEM_USE_MPI
     if (mfem::Mpi::WorldSize() > 1) {
       success = (getMPIRank(MPI_COMM_WORLD) == 0);
     }
 #endif /* MFEM_USE_MPI */
-    oproblem->template getImplementation<parallel>().addPostProcessing(
-        ctx, std::make_unique<FailingPostProcessing<parallel>>(success)) |
-        or_die;
+    auto called = false;
+    if (f != Failure::TIME_INCREMENT_COMPUTER_INITIALIZATION) {
+      oproblem->template getImplementation<parallel>().addPostProcessing(
+          ctx, std::make_unique<FailingPostProcessing<parallel>>(success)) |
+          or_die;
+    }
+    if (f == Failure::INITIAL_POSTPROCESSING_BEFORE_A_COLLECTIVE_ONE) {
+      oproblem->template getImplementation<parallel>().addPostProcessing(
+          ctx, std::make_unique<CollectivePostProcessing<parallel>>(called)) |
+          or_die;
+    }
     auto simulation = Simulation(ctx, problem, {0, 1});
+    if (f == Failure::TIME_INCREMENT_COMPUTER_INITIALIZATION) {
+      simulation.addTimeIncrementComputer(
+          ctx, std::make_shared<FailingTimeIncrementComputer>(success)) |
+          or_die;
+    }
     const auto [status, output] = simulation.run(ctx);
     std::ignore = output;
     if (status != ExitStatus::unrecoverableError) {
@@ -156,7 +239,31 @@ namespace mfem_mgis::unit_tests {
                           "error status\n";
       return false;
     }
+    if ((f == Failure::INITIAL_POSTPROCESSING_BEFORE_A_COLLECTIVE_ONE) &&
+        (!called)) {
+      getErrorStream() << "all the initial post-processings should be called\n";
+      return false;
+    }
     return true;
+  }  // end of execute
+
+  /*!
+   * \brief check all the events which may fail
+   * \tparam parallel: boolean stating if the computation is parallel
+   * \param[in, out] ctx: execution context
+   * \return true on success
+   */
+  template <bool parallel>
+  static bool execute(Context& ctx) {
+    auto success = true;
+    for (const auto f :
+         {Failure::INITIAL_POSTPROCESSING,
+          Failure::INITIAL_POSTPROCESSING_BEFORE_A_COLLECTIVE_ONE,
+          Failure::TIME_INCREMENT_COMPUTER_INITIALIZATION}) {
+      success = execute<parallel>(ctx, f) && success;
+      std::ignore = ctx.getErrorMessage();
+    }
+    return success;
   }  // end of execute
 
 }  // end of namespace mfem_mgis::unit_tests

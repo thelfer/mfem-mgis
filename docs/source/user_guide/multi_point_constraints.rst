@@ -81,6 +81,9 @@ for the constrained resolution:
                                  {"LinearSolver", "UMFPackSolver"}}}}}) |
        or_die;
 
+``UMFPackSolver`` is only available in sequential computations:
+``MUMPSSolver`` can be used in parallel ones.
+
 The method of the elimination strategy is selected by the ``Method``
 parameter of the method dictionary; it defaults to ``LiftingMap`` when
 the ``Strategy`` parameter is a plain string or when the method
@@ -328,10 +331,9 @@ with a non-balanced load.
    therefore provides a coarse row through which the
    :cxx:`ConstrainedNewtonSolver` nonlinear solver ties together the values
    taken by the normal displacement at the reference nodes of the different
-   processes. This stage does not exist when constraints are enforced by
-   Lagrange multipliers: on several processes, this constraint cannot be
-   used with the ``LagrangeMultipliers`` strategy, nor with other
-   constraints using this strategy.
+   processes. With the ``LagrangeMultipliers`` strategy, the same coarse
+   rows are turned into additional multiplier rows, the tie rows, whose
+   multipliers are not returned by :cxx:`getConstraintMultipliers`.
 
 The following snippet imposes a uniform normal displacement on the boundary
 whose attribute is ``4``:
@@ -721,9 +723,8 @@ and the right-hand side of the problem. The multipliers of the
 constraints enforced by Lagrange multipliers are the unknowns of the
 coupled system, they are returned as stored in the solver; the
 multipliers of the constraints enforced by elimination are recovered
-from the residual. In parallel computations, only the elimination
-strategy is supported and the multipliers are stored on the processes
-owning the associated constraint rows.
+from the residual. In parallel computations, the multipliers are stored
+on the processes owning the associated constraint rows.
 
 .. code-block:: c++
 
@@ -768,7 +769,7 @@ Limitations
 - Multi-point constraints are not supported when |MFEM|'s PETSc interface
   is used, since :cxx:`mfem::PetscNonlinearSolver` bypasses the nonlinear
   solvers of the library.
-- The constraints are enforced by elimination or, in sequential computations,
-  by Lagrange multipliers. The other constraint enforcement strategies provided
+- The constraints are enforced by elimination or by Lagrange multipliers. The
+  other constraint enforcement strategies provided
   by |MFEM|, in particular the Schur complement and the penalty methods, are
   not supported for the moment, see Issue 543.

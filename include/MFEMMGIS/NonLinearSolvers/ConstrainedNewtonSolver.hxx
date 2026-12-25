@@ -310,6 +310,11 @@ namespace mfem_mgis {
       //! \brief number of exposed rows, used to detect that the active set of
       //! a unilateral constraint has changed
       int number_of_rows;
+      //! \brief copy of the exposed rows, used to detect that their entries
+      //! have changed, e.g. with the time
+      mfem::SparseMatrix rows;
+      //! \brief copy of the global rows, empty if there are none
+      mfem::SparseMatrix global_rows;
     };  // end of struct ConstraintRecord
     //! \brief records of the constraints, in constraint order, used to detect
     //! that a constraint has been added, its strategy or its number of rows

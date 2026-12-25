@@ -23,6 +23,7 @@
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Constraints/NormalConstraints.hxx"
 #include "MFEMMGIS/Constraints/UniformNormalDisplacementConstraint.hxx"
 
@@ -189,6 +190,7 @@ namespace mfem_mgis {
     // computing the norms of the normal constraint rows, i.e. the local
     // scaling factors h_i
     auto row_scales = std::vector<real>(n_rows);
+    auto degenerate = false;
     for (int r = 0; r != n_rows; ++r) {
       auto norm = real{};
       for (int j = 0; j != normal_constraints->RowSize(r); ++j) {
@@ -196,13 +198,16 @@ namespace mfem_mgis {
         norm += v * v;
       }
       if (tfel::math::ieee754::fpclassify(norm) == FP_ZERO) {
-        raise(
-            "UniformNormalDisplacementConstraint::"
-            "UniformNormalDisplacementConstraint: degenerate boundary "
-            "element");
+        degenerate = true;
       }
       row_scales[r] = std::sqrt(norm);
     }
+    // the degenerate row may belong to one process only: every process shall
+    // raise
+    raise_if(!isTrueOnAllProcesses(fed, !degenerate),
+             "UniformNormalDisplacementConstraint::"
+             "UniformNormalDisplacementConstraint: degenerate boundary "
+             "element");
     // NOTE: in parallel computations, a process may have no constrained node
     const auto n_nodes = std::max(normal_row_starts.Size() - 1, 0);
     // The reference node is the first one which has a single normal. A node

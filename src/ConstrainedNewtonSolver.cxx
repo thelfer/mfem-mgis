@@ -133,7 +133,10 @@ namespace mfem_mgis {
     this->constraint_records.reserve(constraints.size());
     for (const auto& c : constraints) {
       this->constraint_records.push_back(ConstraintRecord{
-          c.get(), c->getStrategy(), c->getConstraintMatrix().Height()});
+          c.get(), c->getStrategy(), c->getConstraintMatrix().Height(),
+          c->getConstraintMatrix(),
+          c->getGlobalRows() != nullptr ? *(c->getGlobalRows())
+                                        : mfem::SparseMatrix{0, 0}});
     }
     this->constraint_data_is_built = true;
     return true;
@@ -149,19 +152,47 @@ namespace mfem_mgis {
         this->enforcement.multiplier_matrix.Height());
   }  // end of resizeWorkVectors
 
+  //! \return if the given (finalized) matrices have the same entries
+  [[nodiscard]] static bool haveSameEntries(
+      const mfem::SparseMatrix& a, const mfem::SparseMatrix& b) noexcept {
+    if (a.Height() != b.Height()) {
+      return false;
+    }
+    for (int r = 0; r != a.Height(); ++r) {
+      const auto n = a.RowSize(r);
+      if ((n != b.RowSize(r)) ||
+          (!std::equal(a.GetRowColumns(r), a.GetRowColumns(r) + n,
+                       b.GetRowColumns(r))) ||
+          (!std::equal(a.GetRowEntries(r), a.GetRowEntries(r) + n,
+                       b.GetRowEntries(r)))) {
+        return false;
+      }
+    }
+    return true;
+  }  // end of haveSameEntries
+
   bool ConstrainedNewtonSolver::isConstraintDataUpToDate() const noexcept {
     const auto& constraints = this->problem_ptr->getConstraints();
+    // a Dirichlet boundary condition may have been added since the last build
+    const auto essential_dofs =
+        this->problem_ptr->getEssentialDegreesOfFreedom();
     const auto up_to_date =
         this->constraint_data_is_built && this->enforcement.isBuilt() &&
+        this->enforcement.hasEssentialDegreesOfFreedom(essential_dofs) &&
         (this->constraint_records.size() == constraints.size()) &&
-        std::equal(this->constraint_records.begin(),
-                   this->constraint_records.end(), constraints.begin(),
-                   constraints.end(), [](const auto& record, const auto& c) {
-                     return (record.constraint_ptr == c.get()) &&
-                            (record.strategy == c->getStrategy()) &&
-                            (record.number_of_rows ==
-                             c->getConstraintMatrix().Height());
-                   });
+        std::equal(
+            this->constraint_records.begin(), this->constraint_records.end(),
+            constraints.begin(), constraints.end(),
+            [](const auto& record, const auto& c) {
+              const auto* const G = c->getGlobalRows();
+              return (record.constraint_ptr == c.get()) &&
+                     (record.strategy == c->getStrategy()) &&
+                     (record.number_of_rows ==
+                      c->getConstraintMatrix().Height()) &&
+                     haveSameEntries(record.rows, c->getConstraintMatrix()) &&
+                     ((G == nullptr) ? (record.global_rows.Height() == 0)
+                                     : haveSameEntries(record.global_rows, *G));
+            });
 #ifdef MFEM_USE_MPI
     if (this->is_parallel_computation) {
       // the rows of a constraint may only change on some processes

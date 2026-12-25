@@ -127,12 +127,23 @@ namespace mfem_mgis {
     }
   }  // end of revert
 
-  bool NonLinearEvolutionProblemImplementationBase::update(Context&) noexcept {
-    this->u0 = this->u1;
-    if (this->mgis_integrator != nullptr) {
-      this->mgis_integrator->update();
+  bool NonLinearEvolutionProblemImplementationBase::update(
+      Context& ctx) noexcept {
+    try {
+      this->u0 = this->u1;
+      if (this->mgis_integrator != nullptr) {
+        this->mgis_integrator->update();
+      }
+      // the state of the constraints, i.e. the active sets of the unilateral
+      // ones, is saved: it is restored by `revert`
+      for (const auto& c : this->constraints) {
+        c->update();
+      }
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
     }
-    return true;
   }  // end of update
 
   [[nodiscard]] static bool checkMultiMaterialSupportEnabled(
@@ -374,11 +385,10 @@ namespace mfem_mgis {
     if (const auto* const row = c.getCoarseRow(); row != nullptr) {
       insert_columns(*row);
     }
-    // NOTE: the columns of the global rows are deliberately not inserted: a
-    // global row may act on a degree of freedom handled by a Dirichlet
-    // boundary condition, which contributes a known term to the row and is
-    // not a shared degree of freedom conflict; solvability is checked during
-    // the resolution, see GlobalRowsGuardsTest and the A17 audit finding
+    // NOTE: the columns of the global rows are not inserted: they are numbered
+    // in the global true dof numbering and may be owned by other processes.
+    // ConstraintEnforcement::build rejects the ones handled by a Dirichlet
+    // boundary condition, see GlobalRowsGuardsTest
     return dofs;
   }  // end of getInvolvedDegreesOfFreedom
 
@@ -414,7 +424,17 @@ namespace mfem_mgis {
     if (ConstraintFactory::get().contains(n)) {
       auto c =
           ConstraintFactory::get().generate(ctx, n, this->fe_discretization, p);
-      if (isInvalid(c)) {
+      // the generation may fail on some processes only, for instance if the
+      // normal to a rigid body is not defined at one of the nodes of the
+      // process: the verdict must be the same on every process, as the next
+      // steps are collective
+      if (!isTrueOnAllProcesses(this->fe_discretization, isValid(c))) {
+        if (isValid(c)) {
+          std::ignore = ctx.registerErrorMessage(
+              "addBoundaryCondition: the generation of the multi-point "
+              "constraint '" +
+              std::string{n} + "' failed on another process");
+        }
         return false;
       }
       return this->addBoundaryCondition(ctx, std::move(c));
@@ -580,11 +600,30 @@ namespace mfem_mgis {
             "solver is iterative");
         return false;
       }
-      if (this->initialization_phase) {
-        if (!this->dirichlet_boundary_conditions.empty()) {
-          this->markDegreesOfFreedomHandledByDirichletBoundaryConditions(
-              this->getEssentialDegreesOfFreedom());
-        }
+#ifdef MFEM_USE_MPI
+      // the options of BoomerAMG describe the unknowns of the finite element
+      // space (component of each unknown, rigid body modes): with the coupled
+      // system, which also has the rows of the multipliers, MFEM aborts or
+      // hypre reads the rigid body modes out of their bounds
+      const auto is_coupled_system_used =
+          std::any_of(this->constraints.begin(), this->constraints.end(),
+                      [](const auto& c) noexcept {
+                        return c->getStrategy() == Strategy::LagrangeMultipliers;
+                      });
+      if (is_coupled_system_used &&
+          (!constraints_have_their_own_linear_solver) &&
+          (dynamic_cast<const mfem::HypreBoomerAMG*>(
+               this->linear_solver_preconditioner.get()) != nullptr)) {
+        std::ignore = ctx.registerErrorMessage(
+            "setup: the preconditioner HypreBoomerAMG can't be used when "
+            "multi-point constraints are enforced by Lagrange multipliers");
+        return false;
+      }
+#endif /* MFEM_USE_MPI */
+      // a boundary condition may have been added since the last resolution
+      if (!this->dirichlet_boundary_conditions.empty()) {
+        this->markDegreesOfFreedomHandledByDirichletBoundaryConditions(
+            this->getEssentialDegreesOfFreedom());
       }
       this->initialization_phase = false;
       // a Dirichlet boundary condition, a multi-point constraint, a boundary
@@ -783,6 +822,10 @@ namespace mfem_mgis {
         PredictionStrategy::DEFAULT_PREDICTION) {
       const auto onorm = this->computePrediction(ctx, t, dt);
       if (isInvalid(onorm)) {
+        // the prediction may have built the enforcement data with rows which
+        // the solver does not know: they must not be considered up to date by
+        // the next resolution
+        this->constraint_enforcement.reset();
         output.status = false;
         return output;
       }
@@ -795,6 +838,7 @@ namespace mfem_mgis {
         // uses the residual evaluated at the first iteration
         if ((*onorm > real{}) &&
             !this->solver->setGlobalResidualReferenceNorm(ctx, *onorm)) {
+          this->constraint_enforcement.reset();
           output.status = false;
           return output;
         }

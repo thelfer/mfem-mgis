@@ -71,10 +71,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   a contiguous global range, see
   `ConstraintEnforcement::assembleCoupledSystemParallel`. The rows of the
   constraint matrices must be processor-local, i.e. their columns must be
-  numbered in the true degrees of freedom of the process owning the row.
-  Constraints tying degrees of freedom of several processes, such as
-  `UniformNormalDisplacement`, are rejected with this strategy in parallel
-  computations (see Issue 557)
+  numbered in the true degrees of freedom of the process owning the row
+  (see Issue 557). Constraints tying degrees of freedom of several
+  processes, such as `UniformNormalDisplacement`, are enforced by
+  additional rows built from `AbstractConstraint::getCoarseRow`, and a
+  custom constraint may provide rows with global columns through
+  `AbstractConstraint::getGlobalRows` (see Issue 572)
 - the `MaximumActiveSetIterations` parameter of `ConstrainedNewtonSolver`,
   which sets the maximum number of active-set iterations performed for the
   unilateral constraints
@@ -125,6 +127,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   execution context and return whether the operation succeeded, as for the
   other methods of the library. The errors raised by the loading evolutions
   and by the user-provided functions are reported through the context
+
+### Fixed
+
+These corrections change the results of existing computations, even without
+any multi-point constraint:
+
+- the post-processings of a `PhysicalSystem` are now executed at each time
+  step: only their initial tasks were
+- an imposed displacement which is not equal to the unknowns at the beginning
+  of the time step was ignored if a prediction was used
+- a Dirichlet boundary condition added after the first resolution was ignored
+- the `ElementaryResidual` convergence criterion accepted a residual which was
+  not a number
+- `Simulation`: the balancing of the time increments does not exceed the
+  maximal time increment anymore; the relative decrease of a sub-step is
+  bounded only if `LimitTimeIncrementDecrease` is active; a time step rejected
+  by a validator which recommends no time increment is halved; the
+  `initialize` method of the time increment computers is called
+- the reference norms of the `ElementaryResidual` convergence criterion are
+  computed again at each resolution
+- in parallel computations, the resolution converges only if the convergence
+  criteria are satisfied on all the processes
 
 ## [1.1.0] - 2026-12-XX
 

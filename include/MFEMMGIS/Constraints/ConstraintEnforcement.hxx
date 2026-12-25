@@ -8,6 +8,7 @@
 #ifndef LIB_MFEM_MGIS_CONSTRAINTS_CONSTRAINTENFORCEMENT_HXX
 #define LIB_MFEM_MGIS_CONSTRAINTS_CONSTRAINTENFORCEMENT_HXX
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <optional>
@@ -156,6 +157,16 @@ namespace mfem_mgis {
     //! \return true if the computation is parallel
     [[nodiscard]] bool isParallel() const noexcept { return parallel; }
     /*!
+     * \return true if the enforcement data have been built with the given
+     * degrees of freedom handled by the Dirichlet boundary conditions
+     * \param[in] dofs: degrees of freedom
+     */
+    [[nodiscard]] bool hasEssentialDegreesOfFreedom(
+        const std::vector<size_type>& dofs) const noexcept {
+      return std::equal(this->essential_dofs.begin(),
+                        this->essential_dofs.end(), dofs.begin(), dofs.end());
+    }
+    /*!
      * \brief mark the enforcement data as not built, so that they are rebuilt
      * from scratch during the next resolution
      * \note this method is called by
@@ -261,8 +272,9 @@ namespace mfem_mgis {
     //! constraint order: the tie rows and the global rows, see `ExtraRow`
     std::vector<ExtraRow> extra_rows;
     //! \brief true if at least one process owns an extra row with a remote
-    //! column: the multiplier products are carried by the parallel multiplier
-    //! matrix
+    //! column, or a row which involves a degree of freedom slaved by a coarse
+    //! coupling, see `buildProlongation`: the multiplier products are carried
+    //! by the parallel multiplier matrix
     bool has_remote_columns = false;
     /*!
      * \brief assign the extra rows of the constraints enforced by Lagrange
@@ -303,9 +315,9 @@ namespace mfem_mgis {
      * \return true on success
      * \note the matrices depend on the characteristic stiffnesses of the
      * multiplier rows: they are rebuilt only when these stiffnesses differ
-     * from the ones they were built with. In parallel computations the
-     * stiffnesses are identical on all the processes, as they derive from a
-     * maximum reduction
+     * from the ones they were built with. The stiffnesses are the ones of the
+     * rows owned by this process, hence the decision to rebuild is reduced
+     * over the processes: this method is collective
      */
     [[nodiscard]] bool buildWeightedCoupledMatrices(
         MPI_Comm comm) const noexcept;
