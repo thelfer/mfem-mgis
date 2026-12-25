@@ -1329,256 +1329,6 @@ namespace mfem_mgis {
     }
     return true;
   }  // end of buildProlongation
-  bool ConstraintEnforcement::synthesiseExtraRows(
-      Context& ctx,
-      const std::vector<std::unique_ptr<AbstractConstraint>>& constraints)
-      noexcept {
-    this->extra_rows.clear();
-    this->has_remote_columns = false;
-#ifdef MFEM_USE_MPI
-    const auto comm = this->tie_comm;
-    auto rank = 0;
-    auto size = 1;
-    if (this->parallel) {
-      MPI_Comm_rank(comm, &rank);
-      MPI_Comm_size(comm, &size);
-    }
-    // offset of the local true dofs in the global true dof numbering and end
-    // of the global numbering: in sequential computations, the global and
-    // the local numberings are merged
-    const auto offset = this->parallel
-                            ? static_cast<long long>(this->true_dof_offsets[rank])
-                            : 0LL;
-    const auto global_end =
-        this->parallel
-            ? static_cast<long long>(this->true_dof_offsets.back())
-            : static_cast<long long>(this->N);
-#else
-    const auto offset = 0LL;
-    const auto global_end = static_cast<long long>(this->N);
-#endif /* MFEM_USE_MPI */
-    // row numbering of `multiplier_matrix`: the rows of each constraint
-    // enforced by Lagrange multipliers, followed by the extra rows of this
-    // constraint owned by this process: the tie row, then the global rows in
-    // the order in which they are emitted. `build` appends the rows in this
-    // order, see issue #572
-    auto row = 0;
-    auto error_dofs = false;
-    auto error_size = false;
-    auto error_columns = false;
-    auto error_degenerate = false;
-    for (const auto& c : constraints) {
-      if (c->getStrategy() != Strategy::LagrangeMultipliers) {
-        continue;
-      }
-      const auto& B = c->getConstraintMatrix();
-      // number of extra rows of this constraint owned by this process
-      auto n_owned = 0;
-#ifdef MFEM_USE_MPI
-      if (this->parallel) {
-        // the tie row of this constraint: it ties the coarse rows of the
-        // processes together, see issue #572. All the collective calls are
-        // performed even when a local check fails, else the processes which
-        // fail would skip the collectives of the other ones
-        const auto* const b = c->getCoarseRow();
-        if (b != nullptr) {
-          // reference process: the first one with a non-empty coarse row, the
-          // same choice as `buildProlongation`
-          const auto is_concerned = b->RowSize(0) != 0;
-          auto candidate = is_concerned ? rank : size;
-          auto root = 0;
-          MPI_Allreduce(&candidate, &root, 1, MPI_INT, MPI_MIN, comm);
-          if (is_concerned) {
-            // the columns of the coarse row of this process must not be
-            // handled by Dirichlet boundary conditions: the tie row acts on
-            // them
-            for (int j = 0; j != b->RowSize(0); ++j) {
-              const auto col = b->GetRowColumns(0)[j];
-              if (std::find(this->essential_dofs.begin(),
-                            this->essential_dofs.end(),
-                            col) != this->essential_dofs.end()) {
-                error_dofs = true;
-              }
-            }
-          }
-          if (root != size) {
-            ExtraRow tie{.constraint = c.get(), .root = root};
-            // the reference process broadcasts its coarse row with local
-            // column numbers, as `buildProlongation` does for the tied
-            // quantities
-            auto dofs = std::vector<int>{};
-            auto values = std::vector<real>{};
-            if (rank == root) {
-              dofs.reserve(b->RowSize(0));
-              values.reserve(b->RowSize(0));
-              for (int j = 0; j != b->RowSize(0); ++j) {
-                dofs.push_back(b->GetRowColumns(0)[j]);
-                values.push_back(b->GetRowEntries(0)[j]);
-              }
-            }
-            auto n = static_cast<int>(dofs.size());
-            MPI_Bcast(&n, 1, MPI_INT, root, comm);
-            dofs.resize(n);
-            values.resize(n);
-            MPI_Bcast(dofs.data(), n, MPI_INT, root, comm);
-            MPI_Bcast(values.data(), n, mfem::MPITypeMap<real>::mpi_type,
-                      root, comm);
-            const auto owns_tie = is_concerned && (rank != root);
-            if (owns_tie) {
-              // this process owns the tie row: its local part is the coarse
-              // row of this process, appended to `multiplier_matrix` by
-              // `build`, and its remote part is the opposite of the coarse
-              // row of the reference process, numbered in the global true dof
-              // numbering
-              tie.row = row + B.Height() + n_owned;
-              tie.local_columns.SetSize(b->RowSize(0));
-              tie.local_entries.SetSize(b->RowSize(0));
-              for (int j = 0; j != b->RowSize(0); ++j) {
-                tie.local_columns[j] = b->GetRowColumns(0)[j];
-                tie.local_entries[j] = b->GetRowEntries(0)[j];
-              }
-              tie.remote_columns.SetSize(n);
-              tie.remote_entries.SetSize(n);
-              const auto root_offset = this->true_dof_offsets[root];
-              for (int j = 0; j != n; ++j) {
-                tie.remote_columns[j] = root_offset + dofs[j];
-                tie.remote_entries[j] = -values[j];
-              }
-              ++n_owned;
-            }
-            this->extra_rows.push_back(std::move(tie));
-          }
-        }
-      }
-#endif /* MFEM_USE_MPI */
-      // the global rows of this constraint: they are emitted on the process
-      // owning them, see AbstractConstraint::getGlobalRows, and split into
-      // their local and remote parts. As the ones of the local rows, their
-      // columns must not be handled by Dirichlet boundary conditions: the
-      // local columns are checked below, the remote ones at the end of this
-      // method
-      const auto* const G = c->getGlobalRows();
-      const auto& dg = c->getGlobalRowsRHS();
-      if (G != nullptr) {
-        if (dg.Size() != G->Height()) {
-          error_size = true;
-        } else {
-          // the entries of the rows may be proportional to the area of the
-          // faces
-          const auto minimal_entry = 1.0e-12 * G->MaxNorm();
-          for (int r = 0; r != G->Height(); ++r) {
-            ExtraRow extra{.constraint = c.get(),
-                           .root = rank,
-                           .row = row + B.Height() + n_owned,
-                           .source_row = r};
-            auto has_nonzero = false;
-            for (int j = 0; j != G->RowSize(r); ++j) {
-              const auto col = G->GetRowColumns(r)[j];
-              const auto v = G->GetRowEntries(r)[j];
-              has_nonzero |= std::abs(v) > minimal_entry;
-              const auto local = static_cast<long long>(col) - offset;
-              if ((local >= 0) && (local < static_cast<long long>(this->N))) {
-                // local column: the degree of freedom it acts on must not be
-                // handled by Dirichlet boundary conditions
-                if (std::find(this->essential_dofs.begin(),
-                              this->essential_dofs.end(),
-                              static_cast<int>(local)) !=
-                    this->essential_dofs.end()) {
-                  error_dofs = true;
-                }
-                extra.local_columns.Append(static_cast<int>(local));
-                extra.local_entries.Append(v);
-              } else if ((col >= 0) &&
-                         (col < static_cast<int>(global_end))) {
-                // remote column: numbered in the global true dof numbering
-                extra.remote_columns.Append(col);
-                extra.remote_entries.Append(v);
-              } else {
-                error_columns = true;
-              }
-            }
-            if (!has_nonzero) {
-              error_degenerate = true;
-            }
-            this->extra_rows.push_back(std::move(extra));
-            ++n_owned;
-          }
-        }
-      } else if (dg.Size() != 0) {
-        error_size = true;
-      }
-      row += B.Height() + n_owned;
-    }
-#ifdef MFEM_USE_MPI
-    if (this->parallel) {
-      auto owns = false;
-      for (const auto& extra : this->extra_rows) {
-        owns |= ((extra.row != -1) && (extra.remote_columns.Size() != 0));
-      }
-      this->has_remote_columns = isTrueOnAnyProcess(comm, owns);
-      if (this->has_remote_columns) {
-        // the remote columns must not be handled by Dirichlet boundary
-        // conditions either, as the local ones: the coupled system would
-        // move these degrees of freedom to satisfy the row. Their status is
-        // only known by the process owning them: the degrees of freedom
-        // handled by Dirichlet boundary conditions are gathered, numbered in
-        // the global true dof numbering
-        auto local = std::vector<HYPRE_BigInt>{};
-        local.reserve(this->essential_dofs.Size());
-        for (const auto d : this->essential_dofs) {
-          local.push_back(this->true_dof_offsets[rank] + d);
-        }
-        const auto n = static_cast<int>(local.size());
-        auto counts = std::vector<int>(size, 0);
-        MPI_Allgather(&n, 1, MPI_INT, counts.data(), 1, MPI_INT, comm);
-        auto displs = std::vector<int>(size + 1, 0);
-        for (auto p = 0; p != size; ++p) {
-          displs[p + 1] = displs[p] + counts[p];
-        }
-        auto dofs = std::vector<HYPRE_BigInt>(displs[size]);
-        MPI_Allgatherv(local.data(), n, HYPRE_MPI_BIG_INT, dofs.data(),
-                       counts.data(), displs.data(), HYPRE_MPI_BIG_INT, comm);
-        std::sort(dofs.begin(), dofs.end());
-        for (const auto& extra : this->extra_rows) {
-          if (extra.row == -1) {
-            continue;
-          }
-          for (const auto col : extra.remote_columns) {
-            error_dofs |= std::binary_search(dofs.begin(), dofs.end(), col);
-          }
-        }
-      }
-    } else
-#endif /* MFEM_USE_MPI */
-    {
-      this->has_remote_columns = false;
-    }
-    if (error_dofs) {
-      return ctx.registerErrorMessage(
-          "ConstraintEnforcement::build: the coarse row or the global rows "
-          "of a constraint enforced by Lagrange multipliers act on degrees "
-          "of freedom handled by Dirichlet boundary conditions");
-    }
-    if (error_size) {
-      return ctx.registerErrorMessage(
-          "ConstraintEnforcement::build: the size of the right-hand side of "
-          "the global rows does not match the number of global rows");
-    }
-    if (error_columns) {
-      return ctx.registerErrorMessage(
-          "ConstraintEnforcement::build: a global row of a constraint "
-          "enforced by Lagrange multipliers has a column which is outside "
-          "the global true dof range [0, " +
-          std::to_string(global_end) + ")");
-    }
-    if (error_degenerate) {
-      return ctx.registerErrorMessage(
-          "ConstraintEnforcement::build: degenerate global row: a row of "
-          "the global rows of a constraint enforced by Lagrange multipliers "
-          "is zero");
-    }
-    return true;
-  }  // end of synthesiseExtraRows
   bool ConstraintEnforcement::buildTieMatrices(MPI_Comm comm) const noexcept {
     if (this->coupled_matrices_built) {
       return true;
@@ -2124,6 +1874,258 @@ namespace mfem_mgis {
   }  // end of assembleCoupledSystemParallel
 
 #endif /* MFEM_USE_MPI */
+
+  bool ConstraintEnforcement::synthesiseExtraRows(
+      Context& ctx,
+      const std::vector<std::unique_ptr<AbstractConstraint>>& constraints)
+      noexcept {
+    this->extra_rows.clear();
+    this->has_remote_columns = false;
+#ifdef MFEM_USE_MPI
+    const auto comm = this->tie_comm;
+    auto rank = 0;
+    auto size = 1;
+    if (this->parallel) {
+      MPI_Comm_rank(comm, &rank);
+      MPI_Comm_size(comm, &size);
+    }
+    // offset of the local true dofs in the global true dof numbering and end
+    // of the global numbering: in sequential computations, the global and
+    // the local numberings are merged
+    const auto offset = this->parallel
+                            ? static_cast<long long>(this->true_dof_offsets[rank])
+                            : 0LL;
+    const auto global_end =
+        this->parallel
+            ? static_cast<long long>(this->true_dof_offsets.back())
+            : static_cast<long long>(this->N);
+#else
+    const auto rank = 0;
+    const auto offset = 0LL;
+    const auto global_end = static_cast<long long>(this->N);
+#endif /* MFEM_USE_MPI */
+    // row numbering of `multiplier_matrix`: the rows of each constraint
+    // enforced by Lagrange multipliers, followed by the extra rows of this
+    // constraint owned by this process: the tie row, then the global rows in
+    // the order in which they are emitted. `build` appends the rows in this
+    // order, see issue #572
+    auto row = 0;
+    auto error_dofs = false;
+    auto error_size = false;
+    auto error_columns = false;
+    auto error_degenerate = false;
+    for (const auto& c : constraints) {
+      if (c->getStrategy() != Strategy::LagrangeMultipliers) {
+        continue;
+      }
+      const auto& B = c->getConstraintMatrix();
+      // number of extra rows of this constraint owned by this process
+      auto n_owned = 0;
+#ifdef MFEM_USE_MPI
+      if (this->parallel) {
+        // the tie row of this constraint: it ties the coarse rows of the
+        // processes together, see issue #572. All the collective calls are
+        // performed even when a local check fails, else the processes which
+        // fail would skip the collectives of the other ones
+        const auto* const b = c->getCoarseRow();
+        if (b != nullptr) {
+          // reference process: the first one with a non-empty coarse row, the
+          // same choice as `buildProlongation`
+          const auto is_concerned = b->RowSize(0) != 0;
+          auto candidate = is_concerned ? rank : size;
+          auto root = 0;
+          MPI_Allreduce(&candidate, &root, 1, MPI_INT, MPI_MIN, comm);
+          if (is_concerned) {
+            // the columns of the coarse row of this process must not be
+            // handled by Dirichlet boundary conditions: the tie row acts on
+            // them
+            for (int j = 0; j != b->RowSize(0); ++j) {
+              const auto col = b->GetRowColumns(0)[j];
+              if (std::find(this->essential_dofs.begin(),
+                            this->essential_dofs.end(),
+                            col) != this->essential_dofs.end()) {
+                error_dofs = true;
+              }
+            }
+          }
+          if (root != size) {
+            ExtraRow tie{.constraint = c.get(), .root = root};
+            // the reference process broadcasts its coarse row with local
+            // column numbers, as `buildProlongation` does for the tied
+            // quantities
+            auto dofs = std::vector<int>{};
+            auto values = std::vector<real>{};
+            if (rank == root) {
+              dofs.reserve(b->RowSize(0));
+              values.reserve(b->RowSize(0));
+              for (int j = 0; j != b->RowSize(0); ++j) {
+                dofs.push_back(b->GetRowColumns(0)[j]);
+                values.push_back(b->GetRowEntries(0)[j]);
+              }
+            }
+            auto n = static_cast<int>(dofs.size());
+            MPI_Bcast(&n, 1, MPI_INT, root, comm);
+            dofs.resize(n);
+            values.resize(n);
+            MPI_Bcast(dofs.data(), n, MPI_INT, root, comm);
+            MPI_Bcast(values.data(), n, mfem::MPITypeMap<real>::mpi_type,
+                      root, comm);
+            const auto owns_tie = is_concerned && (rank != root);
+            if (owns_tie) {
+              // this process owns the tie row: its local part is the coarse
+              // row of this process, appended to `multiplier_matrix` by
+              // `build`, and its remote part is the opposite of the coarse
+              // row of the reference process, numbered in the global true dof
+              // numbering
+              tie.row = row + B.Height() + n_owned;
+              tie.local_columns.SetSize(b->RowSize(0));
+              tie.local_entries.SetSize(b->RowSize(0));
+              for (int j = 0; j != b->RowSize(0); ++j) {
+                tie.local_columns[j] = b->GetRowColumns(0)[j];
+                tie.local_entries[j] = b->GetRowEntries(0)[j];
+              }
+              tie.remote_columns.SetSize(n);
+              tie.remote_entries.SetSize(n);
+              const auto root_offset = this->true_dof_offsets[root];
+              for (int j = 0; j != n; ++j) {
+                tie.remote_columns[j] = root_offset + dofs[j];
+                tie.remote_entries[j] = -values[j];
+              }
+              ++n_owned;
+            }
+            this->extra_rows.push_back(std::move(tie));
+          }
+        }
+      }
+#endif /* MFEM_USE_MPI */
+      // the global rows of this constraint: they are emitted on the process
+      // owning them, see AbstractConstraint::getGlobalRows, and split into
+      // their local and remote parts. As the ones of the local rows, their
+      // columns must not be handled by Dirichlet boundary conditions: the
+      // local columns are checked below, the remote ones at the end of this
+      // method
+      const auto* const G = c->getGlobalRows();
+      const auto& dg = c->getGlobalRowsRHS();
+      if (G != nullptr) {
+        if (dg.Size() != G->Height()) {
+          error_size = true;
+        } else {
+          // the entries of the rows may be proportional to the area of the
+          // faces
+          const auto minimal_entry = 1.0e-12 * G->MaxNorm();
+          for (int r = 0; r != G->Height(); ++r) {
+            ExtraRow extra{.constraint = c.get(),
+                           .root = rank,
+                           .row = row + B.Height() + n_owned,
+                           .source_row = r};
+            auto has_nonzero = false;
+            for (int j = 0; j != G->RowSize(r); ++j) {
+              const auto col = G->GetRowColumns(r)[j];
+              const auto v = G->GetRowEntries(r)[j];
+              has_nonzero |= std::abs(v) > minimal_entry;
+              const auto local = static_cast<long long>(col) - offset;
+              if ((local >= 0) && (local < static_cast<long long>(this->N))) {
+                // local column: the degree of freedom it acts on must not be
+                // handled by Dirichlet boundary conditions
+                if (std::find(this->essential_dofs.begin(),
+                              this->essential_dofs.end(),
+                              static_cast<int>(local)) !=
+                    this->essential_dofs.end()) {
+                  error_dofs = true;
+                }
+                extra.local_columns.Append(static_cast<int>(local));
+                extra.local_entries.Append(v);
+              } else if ((col >= 0) &&
+                         (col < static_cast<int>(global_end))) {
+                // remote column: numbered in the global true dof numbering
+                extra.remote_columns.Append(col);
+                extra.remote_entries.Append(v);
+              } else {
+                error_columns = true;
+              }
+            }
+            if (!has_nonzero) {
+              error_degenerate = true;
+            }
+            this->extra_rows.push_back(std::move(extra));
+            ++n_owned;
+          }
+        }
+      } else if (dg.Size() != 0) {
+        error_size = true;
+      }
+      row += B.Height() + n_owned;
+    }
+#ifdef MFEM_USE_MPI
+    if (this->parallel) {
+      auto owns = false;
+      for (const auto& extra : this->extra_rows) {
+        owns |= ((extra.row != -1) && (extra.remote_columns.Size() != 0));
+      }
+      this->has_remote_columns = isTrueOnAnyProcess(comm, owns);
+      if (this->has_remote_columns) {
+        // the remote columns must not be handled by Dirichlet boundary
+        // conditions either, as the local ones: the coupled system would
+        // move these degrees of freedom to satisfy the row. Their status is
+        // only known by the process owning them: the degrees of freedom
+        // handled by Dirichlet boundary conditions are gathered, numbered in
+        // the global true dof numbering
+        auto local = std::vector<HYPRE_BigInt>{};
+        local.reserve(this->essential_dofs.Size());
+        for (const auto d : this->essential_dofs) {
+          local.push_back(this->true_dof_offsets[rank] + d);
+        }
+        const auto n = static_cast<int>(local.size());
+        auto counts = std::vector<int>(size, 0);
+        MPI_Allgather(&n, 1, MPI_INT, counts.data(), 1, MPI_INT, comm);
+        auto displs = std::vector<int>(size + 1, 0);
+        for (auto p = 0; p != size; ++p) {
+          displs[p + 1] = displs[p] + counts[p];
+        }
+        auto dofs = std::vector<HYPRE_BigInt>(displs[size]);
+        MPI_Allgatherv(local.data(), n, HYPRE_MPI_BIG_INT, dofs.data(),
+                       counts.data(), displs.data(), HYPRE_MPI_BIG_INT, comm);
+        std::sort(dofs.begin(), dofs.end());
+        for (const auto& extra : this->extra_rows) {
+          if (extra.row == -1) {
+            continue;
+          }
+          for (const auto col : extra.remote_columns) {
+            error_dofs |= std::binary_search(dofs.begin(), dofs.end(), col);
+          }
+        }
+      }
+    } else
+#endif /* MFEM_USE_MPI */
+    {
+      this->has_remote_columns = false;
+    }
+    if (error_dofs) {
+      return ctx.registerErrorMessage(
+          "ConstraintEnforcement::build: the coarse row or the global rows "
+          "of a constraint enforced by Lagrange multipliers act on degrees "
+          "of freedom handled by Dirichlet boundary conditions");
+    }
+    if (error_size) {
+      return ctx.registerErrorMessage(
+          "ConstraintEnforcement::build: the size of the right-hand side of "
+          "the global rows does not match the number of global rows");
+    }
+    if (error_columns) {
+      return ctx.registerErrorMessage(
+          "ConstraintEnforcement::build: a global row of a constraint "
+          "enforced by Lagrange multipliers has a column which is outside "
+          "the global true dof range [0, " +
+          std::to_string(global_end) + ")");
+    }
+    if (error_degenerate) {
+      return ctx.registerErrorMessage(
+          "ConstraintEnforcement::build: degenerate global row: a row of "
+          "the global rows of a constraint enforced by Lagrange multipliers "
+          "is zero");
+    }
+    return true;
+  }  // end of synthesiseExtraRows
 
   void ConstraintEnforcement::assembleCoupledSystem(
       const mfem::SparseMatrix& reduced,
