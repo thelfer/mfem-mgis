@@ -53,10 +53,9 @@ Highlights
   active rows give the nodal contact forces.
 - The prediction takes the multi-point constraints into account (see Issue
   539): the linearized prediction system is solved on the states satisfying
-  the constraints at the end of the time step, the constraints being
-  enforced by elimination, whatever their enforcement strategy. For a linear
-  problem the constrained prediction is the exact solution of the
-  constrained linear problem.
+  the constraints at the end of the time step. For a linear problem the
+  constrained prediction is the exact solution of the constrained linear
+  problem.
 - The nonlinear solver hierarchy has been restructured (see Issues 534
   and 535): ``NewtonSolver`` is a facade inheriting directly from
   ``AbstractNonLinearSolver`` which dispatches, depending on the problem,
@@ -95,8 +94,42 @@ Highlights
   multipliers are first-class unknowns of the coupled KKT system, which
   is solved with a linear solver able to handle indefinite systems, and
   the constrained degrees of freedom of the multiplier constraints remain
-  unknowns. Constraints enforced by Lagrange multipliers are sequential
-  only.
+  unknowns. Constraints enforced by Lagrange multipliers are supported in
+  sequential and parallel computations (see Issues 557 and 572).
+
+- The multi-point constraint enforcement mechanism is exposed through the
+  new ``ConstraintEnforcement`` class (see Issue 541): it encapsulates
+  the split of the constraints by strategy, the blocks and eliminators,
+  the lifting map, the particular solution, the projections, the reduced
+  Jacobians and the assembly of the coupled KKT system. It is owned by
+  the problem and shared by the ``ConstrainedNewtonSolver`` nonlinear
+  solver, which has been refactored onto it, and by the prediction. The
+  prediction now enforces each constraint with its own strategy: the
+  constraints enforced by elimination are eliminated in the prediction
+  linear system and the constraints enforced by Lagrange multipliers
+  enter the coupled KKT system of the prediction, whose solution yields
+  the predicted Lagrange multipliers, which warm start the next
+  resolution.
+
+- The ``Strategy`` parameter of the multi-point constraints also accepts
+  a dictionary whose single key is the name of the strategy and whose
+  value is a dictionary of the method parameters of the strategy, for
+  instance ``{"Strategy", {{"Elimination", {{"Tolerance", 1e-8}}}}}``
+  (see Issue 543). The plain string form is kept and selects the default
+  method of the strategy. Each method exposes the parameters which
+  parametrize its resolution: the elimination strategies expose
+  ``Tolerance``, the KarushKuhnTucker method of
+  the Lagrange multipliers strategy exposes
+  ``MultiplierResidualTolerance``, and all the methods expose
+  ``MaximumActiveSetIterations`` and ``LinearSolver``. The methods which are
+  not implemented yet are accepted by the parameter parsing but rejected
+  by the enforcement machinery with a meaningful error message.
+
+- The rows of the multiplier matrix of the coupled KKT system are
+  equilibrated internally (each row divided by its norm, the multipliers
+  divided by the stored norms when they are returned), so that the
+  coupled system is better conditioned when the row norms vary over the
+  mesh; no scaling parameter is exposed (see Issue 545).
 
 Known incompatibilities
 =======================
@@ -233,14 +266,17 @@ contact condition reads
 :math:`\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i \leq g_i(t, \mathbb{u}_i)`, where
 :math:`g_i(t, \mathbb{u}_i)` is the distance between the boundary node, at
 its deformed position, and the rigid body outer surface. The constraint is
-handled by the same active-set method as :cxx:`FractureSurfaceConstraint`,
-the contact normal being frozen at its initial evaluation (small sliding
-linearization), the right-hand side of the active rows being refreshed at
+handled by the same active-set method as :cxx:`FractureSurfaceConstraint`.
+Under the finite strain hypothesis, which is the default, the contact
+normal follows the motion of the rigid body: it is evaluated at the
+beginning of each resolution at the reference position of the nodes and at
+the time at the end of the time step; under the small strain hypothesis,
+where the gap is measured at the reference position of the nodes, an option
+set with the :cxx:`setSmallStrainHypothesis` method, the normal is frozen
+at this evaluation. In both cases the normal corresponds to a small sliding
+linearization, the right-hand side of the active rows being refreshed at
 each active-set iteration so that the nodes lie on the rigid body outer
-surface, which is consistent with finite strains, and the small strain
-hypothesis, under which the gap is measured at the reference position of
-the nodes, being an option set with the :cxx:`setSmallStrainHypothesis`
-method.
+surface.
 
 The rigid bodies can be built from parameters by the
 :cxx:`RigidBodyFactory`, and a rigid-body motion can be provided at

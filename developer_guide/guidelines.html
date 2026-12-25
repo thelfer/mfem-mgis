@@ -46,6 +46,7 @@
               <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../installation_guide/installation_guide.html">Installation guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../user_guide/user_guide.html">User guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../theory_manual/theory_manual.html">Theory manual</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../commented_examples/index.html">Commented Examples</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="developer_guide.html">Developer guide</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="benchmark.html">Benchmarks</a></li>
@@ -67,6 +68,8 @@
 <li class="toctree-l3"><a class="reference internal" href="#documentation">Documentation</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#performance">Performance</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#modern-c-features">Modern C++ Features</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#multi-point-constraints">Multi-point constraints</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#time-stepping-prediction-update-revert-and-repeated-resolution">Time stepping: prediction, update, revert and repeated resolution</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#miscellaneous">Miscellaneous</a></li>
 </ul>
 </li>
@@ -150,6 +153,12 @@ Avoid redundant <code class="docutils literal notranslate"><span class="pre">\br
 (e.g., parameter names, expected types, or constraints).</p></li>
 <li><p><strong>File-Local Entities</strong>: Entities that are only used within a translation unit
 shall be marked <code class="docutils literal notranslate"><span class="pre">static</span></code> rather than placed in an anonymous namespace.</p></li>
+<li><p><strong>No Abbreviations in Names</strong>: parameter names and method names shall
+not use abbreviations: write <code class="docutils literal notranslate"><span class="pre">Maximum</span></code> rather than <code class="docutils literal notranslate"><span class="pre">Max</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Specifications</span></code> rather than <code class="docutils literal notranslate"><span class="pre">Spec</span></code>, <code class="docutils literal notranslate"><span class="pre">Tolerance</span></code> rather than
+<code class="docutils literal notranslate"><span class="pre">Tol</span></code>, and so on. Full words keep the API self-documenting and avoid
+ambiguous shortenings. Names imposed by external APIs (e.g. MFEM’s
+<code class="docutils literal notranslate"><span class="pre">SetMaxIter</span></code>) are the only exceptions.</p></li>
 <li><p><strong>Comparisons to Zero</strong>: Floating-point values shall not be compared to zero directly
 with <code class="docutils literal notranslate"><span class="pre">==</span></code> or <code class="docutils literal notranslate"><span class="pre">!=</span></code>: such comparisons are unsafe and raise the <code class="docutils literal notranslate"><span class="pre">-Wfloat-equal</span></code>
 warning. Use <code class="docutils literal notranslate"><span class="pre">tfel::math::ieee754::fpclassify</span></code> (declared in
@@ -425,6 +434,127 @@ instead.</p>
 <span class="p">}</span>
 </pre></div>
 </div>
+</li>
+</ol>
+</section>
+<section id="multi-point-constraints">
+<h2>Multi-point constraints<a class="headerlink" href="#multi-point-constraints" title="Link to this heading"></a></h2>
+<ol class="arabic">
+<li><p><strong>Strategies</strong>: each multi-point constraint inherits the strategy
+machinery of <code class="docutils literal notranslate"><span class="pre">ConstraintBase</span></code>: the <code class="docutils literal notranslate"><span class="pre">Strategy</span></code> parameter of the
+constraint selects <code class="docutils literal notranslate"><span class="pre">Elimination</span></code> (the default) or
+<code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code>. The algebra of the strategies is described in
+the theory manual (<a class="reference internal" href="../theory_manual/constraint_enforcement.html#mfem-mgis-theory-constraint-enforcement"><span class="std std-ref">Constraint enforcement</span></a>); this
+section lists the restrictions that a constraint author shall fulfil.</p></li>
+<li><p><strong>Processor-local rows with Lagrange multipliers</strong>: in parallel
+computations, the rows of a constraint enforced by
+<code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code> shall be processor-local: a process owns the rows
+associated with the constrained degrees of freedom that it owns, and the
+columns of a row are numbered in the local true degrees of freedom of
+the process owning the row. <code class="docutils literal notranslate"><span class="pre">ConstraintEnforcement::build</span></code> checks this
+requirement and rejects the enforcement with an explicit error message
+otherwise.</p>
+<p>This requirement is a precondition of the parallel coupled KKT assembly
+(<code class="docutils literal notranslate"><span class="pre">ConstraintEnforcement::assembleCoupledSystemParallel</span></code>): the
+multiplier rows are interleaved with the degrees of freedom of the
+process owning them, so the assembly is fully local — there is no
+gather/scatter of rows, right-hand sides or solution — only if the
+multiplier rows of a process couple exclusively to the degrees of
+freedom of that process.</p>
+<p>The constraints provided by the library fulfil the requirement by
+construction: their rows are built with <code class="docutils literal notranslate"><span class="pre">buildNormalConstraints</span></code>, see
+<code class="docutils literal notranslate"><span class="pre">MFEMMGIS/Constraints/NormalConstraints.hxx</span></code>, which emits rows for the
+nodes owned by the process only, with local column numbers. A custom
+constraint used with this strategy in parallel computations shall
+follow the same rule.</p>
+</li>
+<li><p><strong>Coarse couplings</strong>: the <code class="docutils literal notranslate"><span class="pre">Elimination</span></code> strategy supports constraints
+whose blocks span several MPI processes: such a constraint exposes a
+coarse row (<code class="docutils literal notranslate"><span class="pre">AbstractConstraint::getCoarseRow</span></code>), which
+<code class="docutils literal notranslate"><span class="pre">ConstraintEnforcement::buildProlongation</span></code> ties across the processes,
+as part of the elimination operator. The <code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code>
+strategy supports them as well: the enforcement synthesises, on each
+concerned non-reference process, one tie row per coarse-row constraint,
+whose local part is the coarse row of the process and whose remote part
+is the opposite of the coarse row of the reference process, numbered in
+the global true dof numbering. The tie rows are equilibrated with the norm
+of the whole row, local and remote parts, and assembled as the off-diagonal
+entries of the coupled KKT system, see issue #572 and the theory manual. A custom constraint may
+go beyond the coarse-row mechanism and supply rows with global columns
+through <code class="docutils literal notranslate"><span class="pre">AbstractConstraint::getGlobalRows</span></code> and their right-hand
+sides through <code class="docutils literal notranslate"><span class="pre">AbstractConstraint::getGlobalRowsRHS</span></code>: each row is
+emitted on the process owning it and is split by the enforcement into
+its local and remote parts, so that it may act on degrees of freedom
+owned by several processes, see issue #572 and the theory manual.</p></li>
+</ol>
+</section>
+<section id="time-stepping-prediction-update-revert-and-repeated-resolution">
+<h2>Time stepping: prediction, update, revert and repeated resolution<a class="headerlink" href="#time-stepping-prediction-update-revert-and-repeated-resolution" title="Link to this heading"></a></h2>
+<p>This section states the expectations that <code class="docutils literal notranslate"><span class="pre">NonLinearEvolutionProblem::solve</span></code>
+sets with respect to the prediction, the commit and the discard of a time step,
+and the resolution of the same time step several times. It is the reference
+for the tests listed at the end of this section.</p>
+<ol class="arabic simple">
+<li><p><strong>Contract of ``solve(ctx, t, dt)``</strong>: the resolution always starts with a
+call to <code class="docutils literal notranslate"><span class="pre">setup(ctx,</span> <span class="pre">t,</span> <span class="pre">dt)</span></code>, which applies the Dirichlet boundary
+conditions to the state at the end of the time step (<code class="docutils literal notranslate"><span class="pre">u1</span></code>) at <code class="docutils literal notranslate"><span class="pre">t</span> <span class="pre">+</span> <span class="pre">dt</span></code>,
+evaluates the multi-point constraints at <code class="docutils literal notranslate"><span class="pre">t</span> <span class="pre">+</span> <span class="pre">dt</span></code> and sets up the boundary
+conditions and the integrators. <code class="docutils literal notranslate"><span class="pre">setup</span></code> is idempotent: it must not depend
+on the previous resolution.</p></li>
+<li><p><strong>Prediction</strong>: if the <code class="docutils literal notranslate"><span class="pre">PredictionPolicy</span></code> strategy differs from
+<code class="docutils literal notranslate"><span class="pre">PredictionStrategy::DEFAULT_PREDICTION</span></code>, the increment is predicted from
+the linearized system at the beginning of the time step and the global
+residual reference norm is set from the residual norm of the prediction,
+provided it does not vanish. With <code class="docutils literal notranslate"><span class="pre">DEFAULT_PREDICTION</span></code>, no prediction is
+performed: <code class="docutils literal notranslate"><span class="pre">u1</span></code> is left to the state provided by the previous resolution,
+the Dirichlet components being overwritten by <code class="docutils literal notranslate"><span class="pre">setup</span></code>.</p></li>
+<li><p><strong>Commit and discard</strong>: <code class="docutils literal notranslate"><span class="pre">update(ctx)</span></code> commits the state at the end of the
+time step (<code class="docutils literal notranslate"><span class="pre">u0</span></code> becomes <code class="docutils literal notranslate"><span class="pre">u1</span></code> and the internal variables are advanced),
+while <code class="docutils literal notranslate"><span class="pre">revert(ctx)</span></code> discards it (<code class="docutils literal notranslate"><span class="pre">u1</span></code> becomes <code class="docutils literal notranslate"><span class="pre">u0</span></code>). <code class="docutils literal notranslate"><span class="pre">revert</span></code> also
+discards the transient state built during the discarded resolution: the
+active sets of the unilateral constraints, the constraint enforcement data
+and the warm-start state of the solver. Calling <code class="docutils literal notranslate"><span class="pre">revert</span></code> is mandatory
+before dividing a time step and resolving it in sub-steps, since
+<code class="docutils literal notranslate"><span class="pre">AbstractConstraint::updateActiveSet</span></code> is monotone: without the reset, the
+active set computed during the discarded resolution would survive into the
+sub-steps.</p></li>
+<li><p><strong>Repeated resolution of the same time step</strong>: a time step may be resolved
+several times before being committed. The recommended pattern for a second
+resolution of a time step already solved is to suppress the prediction (use
+<code class="docutils literal notranslate"><span class="pre">PredictionStrategy::DEFAULT_PREDICTION</span></code>) and to build an absolute
+convergence criterion from the reference norm of the first resolution
+(<code class="docutils literal notranslate"><span class="pre">NonLinearResolutionOutput::initial_residual_norm</span></code>), so that both
+resolutions share the same effective criterion. The second resolution then
+starts from the solution of the first one: the residual is built once, the
+criterion is already met and no iteration is required. After a <code class="docutils literal notranslate"><span class="pre">revert</span></code>,
+resolving the same time step again must reproduce the same solution: this
+is the contract on which substepping relies.</p></li>
+<li><p><strong>Consistency of the initial state</strong>: the state at the beginning of a time
+step must be consistent with the values imposed at its beginning, e.g. the
+load ramp must vanish at <code class="docutils literal notranslate"><span class="pre">t</span> <span class="pre">=</span> <span class="pre">0</span></code> if <code class="docutils literal notranslate"><span class="pre">u0</span> <span class="pre">=</span> <span class="pre">0</span></code>. Otherwise the prediction
+leaves the Dirichlet degrees of freedom of <code class="docutils literal notranslate"><span class="pre">u1</span></code> inconsistent with the
+imposed values and the next call to <code class="docutils literal notranslate"><span class="pre">setup</span></code> alters <code class="docutils literal notranslate"><span class="pre">u1</span></code>.</p></li>
+<li><p><strong>Tests introduced by the constraint handling audit (PR #576)</strong>:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">RepeatedResolutionTest</span></code>: a single evolution problem, solved twice per
+time step without any coupling scheme. The first resolution uses a
+prediction and a tight relative criterion; the second one follows the
+pattern of item 4 and must converge in zero iterations to the same
+solution. The commit (<code class="docutils literal notranslate"><span class="pre">update</span></code>) and the discard (<code class="docutils literal notranslate"><span class="pre">revert</span></code>, followed
+by a resolution which reproduces the solution) are checked explicitly.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">PerTimeStepPostProcessingTest</span></code>: the per-time-step tasks of a
+<code class="docutils literal notranslate"><span class="pre">PhysicalSystem</span></code> post-processing must be called once the initial tasks
+have been called; the test counts the calls.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">UnilateralRevertSubSteppingTest</span></code>: two identical unilateral contact
+problems are compared: A solves a full time step, reverts it and resolves
+it in two half steps, B resolves the two half steps directly. The
+intermediate and final solutions must be identical and the number of
+active-set iterations reported after each solve must match. The sensitive
+check is the height of the constraint matrix of the contact right after
+the revert, which must be zero: the active-set loop re-derives the
+correct set whatever its starting set, so neither the solutions nor the
+iteration counts expose a revert which fails to discard the active set.</p></li>
+</ul>
 </li>
 </ol>
 </section>

@@ -48,6 +48,7 @@
               <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../installation_guide/installation_guide.html">Installation guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../user_guide/user_guide.html">User guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../theory_manual/theory_manual.html">Theory manual</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="index.html">Commented Examples</a><ul class="current">
 <li class="toctree-l2 current"><a class="reference internal" href="index.html#mfem-mgis-examples">mfem-mgis-examples</a><ul class="current">
 <li class="toctree-l3 current"><a class="current reference internal" href="#">Basic Tests</a><ul>
@@ -105,7 +106,7 @@
            <div itemprop="articleBody">
              
   <section id="basic-tests">
-<h1><a class="toc-backref" href="#id28" role="doc-backlink">Basic Tests</a><a class="headerlink" href="#basic-tests" title="Link to this heading"></a></h1>
+<span id="mfem-mgis-basic-tests"></span><h1><a class="toc-backref" href="#id28" role="doc-backlink">Basic Tests</a><a class="headerlink" href="#basic-tests" title="Link to this heading"></a></h1>
 <nav class="contents" id="contents">
 <p class="topic-title">Contents</p>
 <ul class="simple">
@@ -1248,10 +1249,11 @@ the top boundary is equal to the gap and the solution is</p>
 \[u(x, y) = \left( -\frac{(h(t) - 1)\, x}{3}, \; (h(t) - 1)\, y \right)\]</div>
 <p>where <span class="math notranslate nohighlight">\(h(t) = 1 + g_0 - v\, t\)</span> is the height of the punch. The
 recovered Lagrange multipliers are the positive contact pressures
-<span class="math notranslate nohighlight">\(p_c = 8\, (v\, t - g_0) / 3\)</span>. The contact normal is frozen at its
-initial evaluation, which corresponds to a small sliding linearization;
-for this rigid body translating without rotating the frozen normal is
-exact.</p>
+<span class="math notranslate nohighlight">\(p_c = 8\, (v\, t - g_0) / 3\)</span>. The contact normal is evaluated at the
+beginning of each resolution at the reference position of the nodes and at
+the time at the end of the time step, which corresponds to a small sliding
+linearization; for this rigid body translating without rotating the normal
+does not change.</p>
 <figure class="align-default">
 <img alt="Scheme of the descending rigid punch." src="../_images/RigidBodyUnilateralContactScheme.png" />
 </figure>
@@ -1376,9 +1378,10 @@ Time: 10 steps from t = 0 to t = 1
 <span class="w">    </span>--parallel<span class="w"> </span><span class="m">0</span><span class="w"> </span>--linearsolver<span class="w"> </span><span class="m">2</span>
 </pre></div>
 </div>
-<p>The options are the same as for <code class="docutils literal notranslate"><span class="pre">ConstrainedSlidingTest</span></code>. Only
-sequential computations are supported, as constraints enforced by
-Lagrange multipliers are sequential-only.</p>
+<p>The options are the same as for <code class="docutils literal notranslate"><span class="pre">ConstrainedSlidingTest</span></code>. A parallel
+variant of the test is registered: in parallel computations, the per-node
+comparison is skipped, as the dof numbering differs from the sequential
+one.</p>
 </section>
 </section>
 </section>

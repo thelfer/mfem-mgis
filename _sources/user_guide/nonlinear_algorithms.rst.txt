@@ -27,13 +27,14 @@ method, as follows:
       {.strategy = PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
 
 When multi-point constraints are added to the problem, the prediction
-takes them into account: the linearized prediction system is solved on the
-states satisfying the constraints at the end of the time step, the
-constraints being enforced by elimination, whatever their enforcement
-strategy, since elimination is a valid enforcement of any constraint set
-and it works in sequential and in parallel computations. For a linear
-problem, the constrained prediction is then the exact solution of the
-constrained linear problem. See :ref:`mfem_mgis_multi_point_constraints`.
+takes them into account, using the same enforcement strategy as each
+constraint: the constraints enforced by elimination are eliminated in the
+prediction linear system and the constraints enforced by Lagrange
+multipliers enter the coupled KKT system of the prediction, whose solution
+yields the predicted Lagrange multipliers, which warm start the next
+resolution. For a linear problem, the constrained prediction is the
+exact solution of the constrained linear problem. See
+:ref:`mfem_mgis_multi_point_constraints`.
 
 Available strategies
 --------------------
@@ -668,7 +669,9 @@ the constraints, whatever their strategy.
 
 The unilateral constraints are handled by the same active-set method for
 both strategies and the multipliers on the active rows are the nodal contact
-forces divided by the scale factors of the rows, see
+forces divided by the scale factors of the rows. The active-set method and the
+enforcement machinery are described in depth in the theory manual, see
+:ref:`mfem_mgis_theory_constraint_enforcement`, and in the user guide, see
 :ref:`mfem_mgis_multi_point_constraints`.
 
 .. warning::
@@ -676,11 +679,18 @@ forces divided by the scale factors of the rows, see
    The coupled KKT system is indefinite: when constraints are enforced by
    Lagrange multipliers, the linear solver set in the problem must be able
    to handle indefinite systems, e.g. :cxx:`UMFPackSolver` in sequential
-   computations. Constraints enforced by Lagrange multipliers are
-   sequential-only: an error is registered when they are present in a
-   parallel computation, the rows of the coupled system mixing the degrees
-   of freedom of the finite element space with the constraint rows not
-   fitting into the row and column structure of :cxx:`mfem::HypreParMatrix`.
+   computations and :cxx:`MUMPSSolver` in parallel computations. In
+   parallel computations the coupled KKT system is assembled as a
+   :cxx:`mfem::HypreParMatrix` in an ordering where the multiplier rows
+   are interleaved with the degrees of freedom of the process owning
+   them: the rows of the constraints enforced by Lagrange multipliers
+   must be processor-local, i.e. the columns of a row must be numbered in
+   the local true degrees of freedom of the process owning the row, and
+   an error is registered otherwise. A constraint tying degrees of
+   freedom of several processes is enforced by tie rows with global
+   columns, assembled as the off-diagonal entries of the coupled system,
+   and a custom constraint may supply rows with global columns through
+   :cxx:`AbstractConstraint::getGlobalRows`. See the theory manual.
 
 .. warning::
 

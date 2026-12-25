@@ -64,6 +64,66 @@ taking the name of the constraint and its parameters:
                              {"Strategy", "LagrangeMultipliers"}}) |
        or_die;
 
+The ``Strategy`` parameter also accepts a dictionary whose single key is
+the name of the strategy and whose value is a dictionary of the method
+parameters of the strategy, for instance to select the linear solver used
+for the constrained resolution:
+
+.. code-block:: c++
+
+   problem.addBoundaryCondition(
+       ctx, "ImposedNormalDisplacement",
+       mfem_mgis::Parameters{
+           {"Boundaries", mfem_mgis::list{1, 4}},
+           {"Strategy", mfem_mgis::Parameters{
+                            {"Elimination",
+                             mfem_mgis::Parameters{
+                                 {"LinearSolver", "UMFPackSolver"}}}}}) |
+       or_die;
+
+``UMFPackSolver`` is only available in sequential computations:
+``MUMPSSolver`` can be used in parallel ones.
+
+The method of the elimination strategy is selected by the ``Method``
+parameter of the method dictionary; it defaults to ``LiftingMap`` when
+the ``Strategy`` parameter is a plain string or when the method
+dictionary does not contain ``Method``. The ``SchurComplement`` method
+of the ``Elimination`` strategy is accepted by the parameter parsing but
+is not implemented yet: the enforcement machinery rejects it with a
+meaningful error message, see issue #543.
+
+Each method exposes the parameters which parametrize its resolution:
+
+- ``Elimination`` with ``LiftingMap`` or ``SchurComplement``: ``Method``,
+  ``Tolerance`` (real greater than zero, 1e-10 by default, the relative
+  threshold below which a pivot is considered to vanish when the slaved
+  degrees of freedom are selected, the rows of a block being then
+  dependent) and the common parameters;
+- ``LagrangeMultipliers`` with ``KarushKuhnTucker`` (the single method of
+  this strategy, which has no ``Method`` parameter):
+  ``MultiplierResidualTolerance`` (real greater than or equal to zero,
+  the tolerances of the non linear solver by default, absolute tolerance
+  of the convergence check of the constraints enforced by Lagrange
+  multipliers) and the common parameters;
+- common parameters: ``MaximumActiveSetIterations`` (integer greater than or
+  equal to one, 100 by default, maximum number of active-set iterations
+  of the unilateral constraints) and ``LinearSolver`` (the linear solver
+  of the problem by default, name of the linear solver registered in the
+  :cxx:`LinearSolverFactory` factory, or dictionary whose single key is
+  this name and whose value is a dictionary of options, which overrides
+  the linear solver of the problem for the constrained resolution and for
+  the prediction).
+
+The common parameters apply to the whole resolution: they must be given
+by the first constraint of the problem, an error is reported otherwise.
+``MultiplierResidualTolerance`` applies to all the constraints enforced by
+Lagrange multipliers: it must be given by the first of them. The options
+of an iterative linear solver (tolerance, maximum number of iterations)
+should always be given.
+Unknown strategy names, unknown methods and unknown method parameters are
+rejected. The strategies and the methods are described in the theory
+manual, see :ref:`mfem_mgis_theory_constraint_enforcement`.
+
 Unlike Dirichlet boundary conditions, which prescribe the value of some
 degrees of freedom, multi-point constraints relate several degrees of
 freedom to each other. They are enforced by the
@@ -72,7 +132,10 @@ solver of the library, see :ref:`mfem_mgis_nonlinear_algorithms`, and
 are not supported by the other nonlinear solvers: the constraints whose
 strategy is ``Elimination`` are enforced by elimination and the
 constraints whose strategy is ``LagrangeMultipliers`` are enforced by
-Lagrange multipliers, in a single Newton solve.
+Lagrange multipliers, in a single Newton solve. The enforcement
+machinery — elimination, Lagrange multipliers and the active-set method
+which handles the unilateral constraints — is described in depth in the
+theory manual, see :ref:`mfem_mgis_theory_constraint_enforcement`.
 
 .. warning::
 
@@ -268,7 +331,9 @@ with a non-balanced load.
    therefore provides a coarse row through which the
    :cxx:`ConstrainedNewtonSolver` nonlinear solver ties together the values
    taken by the normal displacement at the reference nodes of the different
-   processes.
+   processes. With the ``LagrangeMultipliers`` strategy, the same coarse
+   rows are turned into additional multiplier rows, the tie rows, whose
+   multipliers are not returned by :cxx:`getConstraintMultipliers`.
 
 The following snippet imposes a uniform normal displacement on the boundary
 whose attribute is ``4``:
@@ -471,11 +536,15 @@ the reference position of the node, the contact normal is
 
 .. math::
 
-   \vec{n}_{r,i} = \sigma_i \vec{n}(\vec{x}_i, 0)
+   \vec{n}_{r,i} = \sigma_i \vec{n}(\vec{x}_i, t_n)
 
-where :math:`\sigma_i = -1`, as the normal of a body points outward. The sign
-of the function given to :cxx:`defineRigidBodyOuterSurface` is free. In this
-case, :math:`\sigma_i` is the sign of :math:`\vec{n}(\vec{x}_i, 0) \cdot
+where :math:`\sigma_i = -1`, as the normal of a body points outward, and
+:math:`t_n` is the initial time under the small strain hypothesis and the
+time at the end of the time step under the finite strain hypothesis, which
+is the default: the normal is then evaluated again at the beginning of each
+resolution, as the gap, see the warning below. The sign of the function
+given to :cxx:`defineRigidBodyOuterSurface` is free. In this case,
+:math:`\sigma_i` is the sign of :math:`\vec{n}(\vec{x}_i, 0) \cdot
 \vec{n}_{b,i}`, where :math:`\vec{n}_{b,i}` is the outward unit normal of the
 elastic boundary: the contacted boundary must then face the rigid body. The
 gap between the node and the rigid body outer surface at time :math:`t` reads
@@ -519,13 +588,20 @@ set with the :cxx:`setSmallStrainHypothesis` method.
 
 .. warning::
 
-   The contact normal is frozen at its initial evaluation, which
-   corresponds to a small sliding linearization: the motion of the rigid
-   body enters through the time dependent gap, which is refreshed at the
-   beginning of each time step with the time at the end of the time
-   step, and through the deformed position at which the gap is measured.
-   The frozen normal is exact for a flat punch translating without
-   rotating.
+   The direction of the contact normal depends on the strain hypothesis:
+   under the small strain hypothesis, it is frozen: it is evaluated once,
+   at the reference position of each node and at the initial time. Under
+   the finite strain hypothesis, which is the default, it follows the
+   motion of the rigid body: it is evaluated again at the beginning of each
+   resolution, at the reference position of the nodes and at the time at
+   the end of the time step, as the gap. In both cases the normal
+   corresponds to a small sliding linearization: it is not evaluated at the
+   deformed position of the contact, which is however taken into account by
+   the gap. The normal is exact for a flat punch translating without
+   rotating. Under the small strain hypothesis, if the rigid body starts
+   far from its final position, e.g. if it translates or rotates toward
+   the structure, the frozen normal can differ from the normal of the outer
+   surface at the contact point and the result can be significantly wrong.
 
 .. note::
 
@@ -533,8 +609,9 @@ set with the :cxx:`setSmallStrainHypothesis` method.
    has been given to the constraint, with the :cxx:`addMotion` method of
    any handle sharing the body, e.g. a handle retrieved with
    :cxx:`MeshDiscretization::getRigidBody`. As the motion changes the
-   initial normal, the contact normal is then refreshed at the beginning
-   of the next time step.
+   initial normal, the normal is then evaluated again, still at the
+   reference position of the nodes and at the initial time, at the
+   beginning of the next time step.
 
 The contacted boundary shall be a true boundary whose normals point
 outward, as for the :cxx:`FractureSurfaceConstraint`.
@@ -658,9 +735,8 @@ and the right-hand side of the problem. The multipliers of the
 constraints enforced by Lagrange multipliers are the unknowns of the
 coupled system, they are returned as stored in the solver; the
 multipliers of the constraints enforced by elimination are recovered
-from the residual. In parallel computations, only the elimination
-strategy is supported and the multipliers are stored on the processes
-owning the associated constraint rows.
+from the residual. In parallel computations, the multipliers are stored
+on the processes owning the associated constraint rows.
 
 .. code-block:: c++
 
@@ -705,7 +781,7 @@ Limitations
 - Multi-point constraints are not supported when |MFEM|'s PETSc interface
   is used, since :cxx:`mfem::PetscNonlinearSolver` bypasses the nonlinear
   solvers of the library.
-- The constraints are enforced by elimination or, in sequential computations,
-  by Lagrange multipliers. The other constraint enforcement strategies provided
+- The constraints are enforced by elimination or by Lagrange multipliers. The
+  other constraint enforcement strategies provided
   by |MFEM|, in particular the Schur complement and the penalty methods, are
   not supported for the moment, see Issue 543.

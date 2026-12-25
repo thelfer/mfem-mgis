@@ -76,6 +76,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../tests/unit_tests.html">List of unit tests</a></li>
 </ul>
 </li>
+<li class="toctree-l1"><a class="reference internal" href="../../theory_manual/theory_manual.html">Theory manual</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../commented_examples/index.html">Commented Examples</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../developer_guide/developer_guide.html">Developer guide</a></li>
 </ul>
@@ -164,10 +165,9 @@ nonlinear solver and the Lagrange multipliers associated with the
 active rows give the nodal contact forces.</p></li>
 <li><p>The prediction takes the multi-point constraints into account (see Issue
 539): the linearized prediction system is solved on the states satisfying
-the constraints at the end of the time step, the constraints being
-enforced by elimination, whatever their enforcement strategy. For a linear
-problem the constrained prediction is the exact solution of the
-constrained linear problem.</p></li>
+the constraints at the end of the time step. For a linear problem the
+constrained prediction is the exact solution of the constrained linear
+problem.</p></li>
 <li><p>The nonlinear solver hierarchy has been restructured (see Issues 534
 and 535): <code class="docutils literal notranslate"><span class="pre">NewtonSolver</span></code> is a facade inheriting directly from
 <code class="docutils literal notranslate"><span class="pre">AbstractNonLinearSolver</span></code> which dispatches, depending on the problem,
@@ -206,8 +206,39 @@ constraint accepts a <code class="docutils literal notranslate"><span class="pre
 multipliers are first-class unknowns of the coupled KKT system, which
 is solved with a linear solver able to handle indefinite systems, and
 the constrained degrees of freedom of the multiplier constraints remain
-unknowns. Constraints enforced by Lagrange multipliers are sequential
-only.</p></li>
+unknowns. Constraints enforced by Lagrange multipliers are supported in
+sequential and parallel computations (see Issues 557 and 572).</p></li>
+<li><p>The multi-point constraint enforcement mechanism is exposed through the
+new <code class="docutils literal notranslate"><span class="pre">ConstraintEnforcement</span></code> class (see Issue 541): it encapsulates
+the split of the constraints by strategy, the blocks and eliminators,
+the lifting map, the particular solution, the projections, the reduced
+Jacobians and the assembly of the coupled KKT system. It is owned by
+the problem and shared by the <code class="docutils literal notranslate"><span class="pre">ConstrainedNewtonSolver</span></code> nonlinear
+solver, which has been refactored onto it, and by the prediction. The
+prediction now enforces each constraint with its own strategy: the
+constraints enforced by elimination are eliminated in the prediction
+linear system and the constraints enforced by Lagrange multipliers
+enter the coupled KKT system of the prediction, whose solution yields
+the predicted Lagrange multipliers, which warm start the next
+resolution.</p></li>
+<li><p>The <code class="docutils literal notranslate"><span class="pre">Strategy</span></code> parameter of the multi-point constraints also accepts
+a dictionary whose single key is the name of the strategy and whose
+value is a dictionary of the method parameters of the strategy, for
+instance <code class="docutils literal notranslate"><span class="pre">{&quot;Strategy&quot;,</span> <span class="pre">{{&quot;Elimination&quot;,</span> <span class="pre">{{&quot;Tolerance&quot;,</span> <span class="pre">1e-8}}}}}</span></code>
+(see Issue 543). The plain string form is kept and selects the default
+method of the strategy. Each method exposes the parameters which
+parametrize its resolution: the elimination strategies expose
+<code class="docutils literal notranslate"><span class="pre">Tolerance</span></code>, the KarushKuhnTucker method of
+the Lagrange multipliers strategy exposes
+<code class="docutils literal notranslate"><span class="pre">MultiplierResidualTolerance</span></code>, and all the methods expose
+<code class="docutils literal notranslate"><span class="pre">MaximumActiveSetIterations</span></code> and <code class="docutils literal notranslate"><span class="pre">LinearSolver</span></code>. The methods which are
+not implemented yet are accepted by the parameter parsing but rejected
+by the enforcement machinery with a meaningful error message.</p></li>
+<li><p>The rows of the multiplier matrix of the coupled KKT system are
+equilibrated internally (each row divided by its norm, the multipliers
+divided by the stored norms when they are returned), so that the
+coupled system is better conditioned when the row norms vary over the
+mesh; no scaling parameter is exposed (see Issue 545).</p></li>
 </ul>
 </section>
 <section id="known-incompatibilities">
@@ -331,14 +362,17 @@ contact condition reads
 <span class="math notranslate nohighlight">\(\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i \leq g_i(t, \mathbb{u}_i)\)</span>, where
 <span class="math notranslate nohighlight">\(g_i(t, \mathbb{u}_i)\)</span> is the distance between the boundary node, at
 its deformed position, and the rigid body outer surface. The constraint is
-handled by the same active-set method as <code class="code highlight c++ docutils literal highlight-c++"><span class="n">FractureSurfaceConstraint</span></code>,
-the contact normal being frozen at its initial evaluation (small sliding
-linearization), the right-hand side of the active rows being refreshed at
+handled by the same active-set method as <code class="code highlight c++ docutils literal highlight-c++"><span class="n">FractureSurfaceConstraint</span></code>.
+Under the finite strain hypothesis, which is the default, the contact
+normal follows the motion of the rigid body: it is evaluated at the
+beginning of each resolution at the reference position of the nodes and at
+the time at the end of the time step; under the small strain hypothesis,
+where the gap is measured at the reference position of the nodes, an option
+set with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setSmallStrainHypothesis</span></code> method, the normal is frozen
+at this evaluation. In both cases the normal corresponds to a small sliding
+linearization, the right-hand side of the active rows being refreshed at
 each active-set iteration so that the nodes lie on the rigid body outer
-surface, which is consistent with finite strains, and the small strain
-hypothesis, under which the gap is measured at the reference position of
-the nodes, being an option set with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setSmallStrainHypothesis</span></code>
-method.</p>
+surface.</p>
 <p>The rigid bodies can be built from parameters by the
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">RigidBodyFactory</span></code>, and a rigid-body motion can be provided at
 construction time or with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">addMotion</span></code> method. A general rigid body
