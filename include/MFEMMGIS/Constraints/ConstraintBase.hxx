@@ -8,6 +8,7 @@
 #ifndef LIB_MFEM_MGIS_CONSTRAINTS_CONSTRAINTBASE_HXX
 #define LIB_MFEM_MGIS_CONSTRAINTS_CONSTRAINTBASE_HXX
 
+#include <string>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 
@@ -23,9 +24,9 @@ namespace mfem_mgis {
    * unilateral, i.e. `isUnilateral` returns false,
    * `getCandidateConstraintMatrix` returns `nullptr`, `updateActiveSet` and
    * `releaseTensileRows` return false, and the enforcement strategy is
-   * `Strategy::Elimination`, which can be changed with `setStrategy`.
-   * Constraints whose value depends on the time shall override
-   * `updateConstraintValue`.
+   * `Strategy::Elimination` with its default method, which can be changed
+   * with `setStrategy` or `setStrategySpecifications`. Constraints whose
+   * value depends on the time shall override `updateConstraintValue`.
    *
    * The constraint matrix, its row starts and its right-hand side remain pure
    * virtual: a concrete constraint shall provide them.
@@ -49,6 +50,18 @@ namespace mfem_mgis {
      * \return `nullptr`, the constraint having no coarse coupling
      */
     [[nodiscard]] const mfem::SparseMatrix* getCoarseRow()
+        const noexcept override;
+    /*!
+     * \brief get the global rows of the constraint, see issue #572
+     * \return `nullptr`, the constraint having no global row
+     */
+    [[nodiscard]] const mfem::SparseMatrix* getGlobalRows()
+        const noexcept override;
+    /*!
+     * \brief get the right-hand side of the global rows
+     * \return an empty vector, the constraint having no global row
+     */
+    [[nodiscard]] const mfem::Vector& getGlobalRowsRHS()
         const noexcept override;
     /*!
      * \brief returns true if the constraint is unilateral, i.e. if it reads
@@ -79,28 +92,69 @@ namespace mfem_mgis {
      * \param[in] tolerance: tolerance on the traction forces
      * \return false, the exposed constraint data being left unchanged
      */
-    [[nodiscard]] bool releaseTensileRows(
+    [[nodiscard]] std::optional<bool> releaseTensileRows(
         Context& ctx,
         const mfem::Vector& row_multipliers,
         const real tolerance) noexcept override;
     /*!
+     * \brief revert the internal state of the constraint to the beginning of
+     * the time step
+     * \note the default implementation does nothing, the exposed data of a
+     * bilateral constraint not depending on the solution. Unilateral
+     * constraints override it to restore the active set and discard the row
+     * gaps
+     */
+    void revert() override;
+    /*!
+     * \brief save the internal state of the constraint at the end of a time
+     * step which is accepted
+     * \note the default implementation does nothing
+     */
+    void update() override;
+    /*!
      * \brief get the strategy used to enforce the constraint
      * \return the strategy
      */
-    [[nodiscard]] Strategy getStrategy() const noexcept override {
-      return strategy;
-    }
+    [[nodiscard]] Strategy getStrategy() const noexcept override;
+    /*!
+     * \brief get the method used to enforce the constraint within the
+     * strategy
+     * \return the name of the method
+     * \see StrategySpecifications
+     */
+    [[nodiscard]] const std::string& getStrategyMethod()
+        const noexcept override;
+    /*!
+     * \brief get the method parameters of the strategy
+     * \return the method parameters
+     * \see StrategySpecifications
+     */
+    [[nodiscard]] const Parameters& getStrategyMethodParameters()
+        const noexcept override;
     /*!
      * \brief set the strategy used to enforce the constraint
      * \param[in] s: strategy
+     * \note the method is reset to the default method of the strategy; use
+     * `setStrategySpecifications` to set the method and its parameters
      */
-    void setStrategy(const Strategy s) noexcept override { strategy = s; }
+    void setStrategy(const Strategy s) noexcept override;
+    /*!
+     * \brief set the enforcement strategy and method of the constraint
+     * \param[in] spec: strategy specification
+     * \see StrategySpecifications
+     */
+    void setStrategySpecifications(
+        const StrategySpecifications& spec) noexcept override;
     //! \brief destructor
     ~ConstraintBase() override;
 
    protected:
     //! \brief strategy used to enforce the constraint
     Strategy strategy = Strategy::Elimination;
+    //! \brief method used within the strategy
+    std::string strategy_method = defaultMethodOf(Strategy::Elimination);
+    //! \brief method parameters of the strategy
+    Parameters strategy_method_parameters;
   };  // end of struct ConstraintBase
 
 }  // end of namespace mfem_mgis

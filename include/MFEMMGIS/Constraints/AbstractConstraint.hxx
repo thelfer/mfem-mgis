@@ -12,7 +12,10 @@
 #include <mfem/linalg/sparsemat.hpp>
 #include <mfem/linalg/vector.hpp>
 #include <mfem/general/array.hpp>
+#include <string>
+#include <utility>
 #include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/Parameters.hxx"
 
 namespace mfem_mgis {
 
@@ -29,6 +32,41 @@ namespace mfem_mgis {
     //! \brief the constraint is enforced by Lagrange multipliers
     LagrangeMultipliers
   };
+
+  //! \brief name of the default method of the elimination strategy
+  constexpr const auto elimination_default_method = "LiftingMap";
+  //! \brief name of the method of the Lagrange multipliers strategy
+  constexpr const auto lagrange_multipliers_method = "KarushKuhnTucker";
+  //! \brief name of the Schur complement method of the elimination strategy
+  constexpr const auto elimination_schur_complement_method = "SchurComplement";
+
+  /*!
+   * \brief enforcement strategy and method of a multi-point constraint
+   *
+   * The strategy is the algebra used to enforce the constraint, see
+   * Strategy; the method is the linear algebra route used within the
+   * strategy. The method is selected by the `Method` parameter of the
+   * method dictionary, see `extractStrategySpecifications`; the default method
+   * of a strategy is used when the `Strategy` parameter is a plain string or
+   * when the method dictionary does not contain the `Method` parameter.
+   * \see extractStrategySpecifications
+   */
+  struct MFEM_MGIS_EXPORT StrategySpecifications {
+    //! \brief strategy used to enforce the constraint
+    Strategy strategy;
+    //! \brief method used within the strategy
+    std::string method;
+    //! \brief method parameters, including the `Method` parameter when present
+    Parameters method_parameters;
+  };
+
+  /*!
+   * \brief name of the default method of the given strategy
+   * \param[in] s: strategy
+   * \return the name of the default method
+   */
+  MFEM_MGIS_EXPORT const std::string& defaultMethodOf(
+      const Strategy s) noexcept;
 
   /*!
    * \brief abstract base class for multi-point constraints
@@ -102,8 +140,41 @@ namespace mfem_mgis {
      * by the quantity `b u` on the different processes. See
      * `UniformNormalDisplacementConstraint`. The default implementation
      * provided by `ConstraintBase` returns `nullptr`.
+     * \warning in parallel computations, this method must return a non-null
+     * row on all the processes or on none of them: the enforcement runs
+     * collective operations conditionally on its presence, and a process
+     * dependent presence would desynchronise them, see the A18 audit finding
      */
     [[nodiscard]] virtual const mfem::SparseMatrix* getCoarseRow()
+        const noexcept = 0;
+    /*!
+     * \brief get the global rows of the constraint, see issue #572
+     * \return the matrix holding the rows whose columns are numbered in the
+     * global true degrees of freedom of the finite element space, or
+     * `nullptr` if the constraint has no such row. Each row must be emitted
+     * on exactly one process, the process owning it: a process shall return
+     * here the rows it owns and `nullptr` otherwise
+     * \note a global row may act on degrees of freedom owned by other
+     * processes. When the constraint is enforced by Lagrange multipliers in
+     * parallel computations, such a row is assembled as the off-diagonal
+     * entries of the coupled KKT system, its right-hand side being provided
+     * by `getGlobalRowsRHS`. This is the generalisation of the coarse
+     * coupling mechanism, which is restricted to a single scalar quantity
+     * tied across the processes; see `getCoarseRow`. The default
+     * implementation provided by `ConstraintBase` returns `nullptr`.
+     */
+    [[nodiscard]] virtual const mfem::SparseMatrix* getGlobalRows()
+        const noexcept = 0;
+    /*!
+     * \brief get the right-hand side of the global rows
+     * \return the vector `d_g` such that `C_g u = d_g`, where `C_g` is the
+     * matrix returned by `getGlobalRows`. Its size is the number of rows of
+     * `getGlobalRows`, zero when there are none
+     * \note the default implementation provided by `ConstraintBase` returns
+     * an empty vector.
+     * \see getGlobalRows
+     */
+    [[nodiscard]] virtual const mfem::Vector& getGlobalRowsRHS()
         const noexcept = 0;
     /*!
      * \brief returns true if the constraint is unilateral, i.e. if it reads
@@ -151,18 +222,48 @@ namespace mfem_mgis {
      * traction
      * \param[in, out] ctx: execution context
      * \param[in] row_multipliers: Lagrange multipliers of the exposed rows
-     * \param[in] tolerance: a row is released if the norm of its traction
-     * force is greater than this value
+     * \param[in] tolerance: a row is released if its traction force is
+     * tensile, i.e. if the signed quantity built from its Lagrange multiplier
+     * and its row scale is smaller than the opposite of this value
      * \return true if the exposed constraint data (matrix, row starts and
-     * right-hand side) changed, false otherwise
+     * right-hand side) changed, false otherwise, and an empty optional on
+     * failure
      * \note this method is called by `ConstrainedNewtonSolver` after each
      * non linear solve, before `updateActiveSet`. The default implementation
      * provided by `ConstraintBase` does nothing and returns false.
      */
-    [[nodiscard]] virtual bool releaseTensileRows(
+    [[nodiscard]] virtual std::optional<bool> releaseTensileRows(
         Context& ctx,
         const mfem::Vector& row_multipliers,
         const real tolerance) noexcept = 0;
+    /*!
+     * \brief revert the internal state of the constraint to the beginning of
+     * the time step
+     * \note this method is called by
+     * `NonLinearEvolutionProblemImplementationBase::revert` when a time step
+     * is discarded, e.g. by substepping. The default implementation provided
+     * by `ConstraintBase` does nothing, which suits the constraints whose
+     * exposed data do not depend on the solution. Unilateral constraints
+     * override it to restore the active set saved by the last call to
+     * `update`, so that the retry starts from the state of the beginning of
+     * the time step, and to discard the row gaps and the cached time, which
+     * are recomputed during the next resolution. The active set computed
+     * during the discarded resolution must not survive into the retry.
+     * \note this method is not marked `noexcept`: the unilateral overrides
+     * rebuild the exposed data, which allocates, and an allocation failure
+     * shall be reported by the `catch (...)` handler of the caller instead of
+     * terminating the process, see the A34 audit finding
+     */
+    virtual void revert() = 0;
+    /*!
+     * \brief save the internal state of the constraint at the end of a time
+     * step which is accepted
+     * \note this method is called by
+     * `NonLinearEvolutionProblemImplementationBase::update`. The default
+     * implementation provided by `ConstraintBase` does nothing. Unilateral
+     * constraints override it to save their active set, see `revert`
+     */
+    virtual void update() = 0;
     /*!
      * \brief get the strategy used to enforce the constraint
      * \return the strategy
@@ -176,10 +277,37 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual Strategy getStrategy() const noexcept = 0;
     /*!
+     * \brief get the method used to enforce the constraint within the
+     * strategy
+     * \return the name of the method, the default method of the strategy
+     * when the `Strategy` parameter is a plain string or when the method
+     * dictionary does not contain the `Method` parameter
+     * \see StrategySpecifications
+     */
+    [[nodiscard]] virtual const std::string& getStrategyMethod()
+        const noexcept = 0;
+    /*!
+     * \brief get the method parameters of the strategy
+     * \return the method parameters, empty when the `Strategy` parameter is
+     * a plain string
+     * \see StrategySpecifications
+     */
+    [[nodiscard]] virtual const Parameters& getStrategyMethodParameters()
+        const noexcept = 0;
+    /*!
      * \brief set the strategy used to enforce the constraint
      * \param[in] s: strategy
+     * \note the method is reset to the default method of the strategy; use
+     * `setStrategySpecifications` to set the method and its parameters
      */
     virtual void setStrategy(const Strategy s) noexcept = 0;
+    /*!
+     * \brief set the enforcement strategy and method of the constraint
+     * \param[in] spec: strategy specification
+     * \see StrategySpecifications
+     */
+    virtual void setStrategySpecifications(
+        const StrategySpecifications& spec) noexcept = 0;
     //! \brief destructor
     virtual ~AbstractConstraint() noexcept;
   };  // end of struct AbstractConstraint
@@ -209,6 +337,103 @@ namespace mfem_mgis {
   MFEM_MGIS_EXPORT bool extractStrategy(Context& ctx,
                                         const Parameters& params,
                                         Strategy& s) noexcept;
+  /*!
+   * \brief extract the enforcement strategy and method of a constraint from
+   * the parameters of a constraint
+   * \param[in] throwing: dummy attribute to indicate that this function may
+   * throw an exception
+   * \param[in] params: parameters of the constraint
+   * \return the strategy specification, the default strategy and default
+   * method being used when the `Strategy` parameter is absent
+   * \throws std::runtime_error if the `Strategy` parameter is present but
+   * cannot be interpreted: the parameter is neither a string nor a
+   * dictionary with a single entry whose value is a dictionary of the
+   * method parameters; the strategy name is unknown; the method dictionary
+   * of the elimination strategy contains an unknown key, an unknown method
+   * or an invalid value (`Tolerance` must be a real greater than zero); the
+   * method dictionary of the
+   * Lagrange multipliers strategy contains the `Method` key or an unknown
+   * key; a common parameter has an invalid value (`MaximumActiveSetIterations`
+   * must be an integer greater than or equal to one, `LinearSolver` must be
+   * a non-empty string or a dictionary whose single key is the name of the
+   * linear solver and whose value is a dictionary of options,
+   * `MultiplierResidualTolerance` must be a real greater than or equal to
+   * zero)
+   * \note the method dictionaries are:
+   * - elimination strategies: `Method` (LiftingMap, the default, or
+   *   SchurComplement), `Tolerance`;
+   * - Lagrange multipliers strategy (KarushKuhnTucker, the single method):
+   *   no `Method` key;
+   * - all methods: `MaximumActiveSetIterations`, `LinearSolver`
+   * \note the `Strategy` parameter reads either a string, the name of the
+   * strategy, or a dictionary whose single key is the name of the strategy
+   * and whose value is a dictionary of the method parameters of the
+   * strategy, for instance
+   * `{"Strategy", dict{{"Elimination", dict{{"Method",
+   * "SchurComplement"}}}}}`
+   * \see StrategySpecifications
+   */
+  MFEM_MGIS_EXPORT StrategySpecifications extractStrategySpecifications(
+      attributes::Throwing throwing, const Parameters& params);
+  /*!
+   * \brief extract the enforcement strategy and method of a constraint from
+   * the parameters of a constraint
+   * \param[in, out] ctx: execution context
+   * \param[in] params: parameters of the constraint
+   * \param[out] spec: the extracted strategy specification
+   * \return true on success, the default strategy and default method being
+   * used when the `Strategy` parameter is absent
+   * \see StrategySpecifications
+   */
+  MFEM_MGIS_EXPORT bool extractStrategySpecifications(
+      Context& ctx,
+      const Parameters& params,
+      StrategySpecifications& spec) noexcept;
+  /*!
+   * \brief get the relative tolerance used by the elimination strategy to
+   * decide whether a pivot vanishes when the slaved degrees of freedom are
+   * selected, i.e. whether the rows of a block are dependent
+   * \param[in] ctx: execution context
+   * \param[in] c: constraint
+   * \return the tolerance, 1e-10 when the Tolerance method parameter is
+   * absent
+   */
+  MFEM_MGIS_EXPORT real
+  getMethodTolerance(Context& ctx, const AbstractConstraint& c) noexcept;
+  /*!
+   * \brief get the maximum number of active-set iterations of the unilateral
+   * constraints
+   * \param[in] ctx: execution context
+   * \param[in] c: constraint
+   * \return 100 by default, the value of the MaximumActiveSetIterations method
+   * parameter otherwise
+   * \note the common method parameters, i.e. MaximumActiveSetIterations and
+   * LinearSolver, are read from the first constraint of the problem, and
+   * MultiplierResidualTolerance from the first constraint enforced by
+   * Lagrange multipliers
+   */
+  MFEM_MGIS_EXPORT size_type getMethodMaximumActiveSetIterations(
+      Context& ctx, const AbstractConstraint& c) noexcept;
+  /*!
+   * \brief get the name and the options of the linear solver used for the
+   * constrained resolution, overriding the linear solver of the problem
+   * \param[in] ctx: execution context
+   * \param[in] c: constraint
+   * \return an empty name when the LinearSolver method parameter is absent
+   */
+  MFEM_MGIS_EXPORT std::pair<std::string, Parameters> getMethodLinearSolver(
+      Context& ctx, const AbstractConstraint& c) noexcept;
+  /*!
+   * \brief get the absolute tolerance of the residual check of the
+   * constraints enforced by Lagrange multipliers
+   * \param[in] ctx: execution context
+   * \param[in] c: constraint
+   * \return -1 when the MultiplierResidualTolerance method parameter is
+   * absent, which means that the tolerances of the non linear solver are
+   * used
+   */
+  MFEM_MGIS_EXPORT real getMethodMultiplierResidualTolerance(
+      Context& ctx, const AbstractConstraint& c) noexcept;
 
 }  // end of namespace mfem_mgis
 

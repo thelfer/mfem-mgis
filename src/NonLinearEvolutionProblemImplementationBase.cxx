@@ -97,21 +97,54 @@ namespace mfem_mgis {
     return this->u1;
   }  // end of getUnknowns
 
-  bool NonLinearEvolutionProblemImplementationBase::revert(Context&) noexcept {
-    this->u1 = this->u0;
-    this->hasStiffnessOperatorsBeenComputed = false;
-    if (this->mgis_integrator != nullptr) {
-      this->mgis_integrator->revert();
+  bool NonLinearEvolutionProblemImplementationBase::revert(Context& ctx) noexcept {
+    // the constraint revert implementations rebuild the exposed data, which
+    // allocates: an allocation failure is reported here instead of terminating
+    // the process, see the A34 audit finding
+    try {
+      this->u1 = this->u0;
+      this->hasStiffnessOperatorsBeenComputed = false;
+      if (this->mgis_integrator != nullptr) {
+        this->mgis_integrator->revert();
+      }
+      // the state of the constraints and of the enforcement data built during
+      // the discarded resolution is dropped, so that a retry, e.g. by
+      // substepping, does not start from the active set of an overshoot: the
+      // unilateral constraints reset their active set and row gaps and the
+      // enforcement data are marked as not built, hence rebuilt during the next
+      // resolution. The solver warm-start state is invalidated as well, see the
+      // H3 audit finding
+      for (const auto& c : this->constraints) {
+        c->revert();
+      }
+      this->constraint_enforcement.reset();
+      if (this->solver != nullptr) {
+        this->solver->revert();
+      }
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
     }
-    return true;
   }  // end of revert
 
-  bool NonLinearEvolutionProblemImplementationBase::update(Context&) noexcept {
-    this->u0 = this->u1;
-    if (this->mgis_integrator != nullptr) {
-      this->mgis_integrator->update();
+  bool NonLinearEvolutionProblemImplementationBase::update(
+      Context& ctx) noexcept {
+    try {
+      this->u0 = this->u1;
+      if (this->mgis_integrator != nullptr) {
+        this->mgis_integrator->update();
+      }
+      // the state of the constraints, i.e. the active sets of the unilateral
+      // ones, is saved: it is restored by `revert`
+      for (const auto& c : this->constraints) {
+        c->update();
+      }
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
     }
-    return true;
   }  // end of update
 
   [[nodiscard]] static bool checkMultiMaterialSupportEnabled(
@@ -413,6 +446,10 @@ namespace mfem_mgis {
     if (const auto* const row = c.getCoarseRow(); row != nullptr) {
       insert_columns(*row);
     }
+    // NOTE: the columns of the global rows are not inserted: they are numbered
+    // in the global true dof numbering and may be owned by other processes.
+    // ConstraintEnforcement::build rejects the ones handled by a Dirichlet
+    // boundary condition, see GlobalRowsGuardsTest
     return dofs;
   }  // end of getInvolvedDegreesOfFreedom
 
@@ -448,7 +485,17 @@ namespace mfem_mgis {
     if (ConstraintFactory::get().contains(n)) {
       auto c =
           ConstraintFactory::get().generate(ctx, n, this->fe_discretization, p);
-      if (isInvalid(c)) {
+      // the generation may fail on some processes only, for instance if the
+      // normal to a rigid body is not defined at one of the nodes of the
+      // process: the verdict must be the same on every process, as the next
+      // steps are collective
+      if (!isTrueOnAllProcesses(this->fe_discretization, isValid(c))) {
+        if (isValid(c)) {
+          std::ignore = ctx.registerErrorMessage(
+              "addBoundaryCondition: the generation of the multi-point "
+              "constraint '" +
+              std::string{n} + "' failed on another process");
+        }
         return false;
       }
       return this->addBoundaryCondition(ctx, std::move(c));
@@ -591,56 +638,88 @@ namespace mfem_mgis {
       // the solvers of hypre do not inherit from `mfem::IterativeSolver`
       const bool main_linear_solver_is_iterative =
           this->linear_solver != nullptr &&
-          getNumberOfIterationsAtConvergence(*(this->linear_solver))
-              .has_value();
+          isValid(getNumberOfIterationsAtConvergence(*(this->linear_solver)));
       const auto is_elimination_used =
           std::any_of(this->constraints.begin(), this->constraints.end(),
                       [](const auto& c) noexcept {
                         return c->getStrategy() == Strategy::Elimination;
                       });
+      // the constraints may provide their own linear solver for the
+      // constrained resolution, via the LinearSolver method parameter: this
+      // solver is used in place of the linear solver of the problem, hence
+      // the elimination linear solver is not required
+      const bool constraints_have_their_own_linear_solver =
+          !this->constraints.empty() &&
+          !getMethodLinearSolver(ctx, *this->constraints.front())
+               .first.empty();
       if (is_elimination_used && main_linear_solver_is_iterative &&
-          this->elimination_linear_solver == nullptr) {
+          this->elimination_linear_solver == nullptr &&
+          !constraints_have_their_own_linear_solver) {
         std::ignore = ctx.registerErrorMessage(
             "setup: the linear solver used for the elimination of the "
             "multi-point constraints must be provided when the main linear "
             "solver is iterative");
         return false;
       }
-      if (this->initialization_phase) {
-        if (!this->dirichlet_boundary_conditions.empty()) {
-          this->markDegreesOfFreedomHandledByDirichletBoundaryConditions(
-              this->getEssentialDegreesOfFreedom());
-        }
-      }
-      this->initialization_phase = false;
-      // a boundary condition may fail on some processes only, e.g. if its
-      // degrees of freedom are handled by one process
-      const auto imposed_values_success = std::all_of(
-          this->dirichlet_boundary_conditions.begin(),
-          this->dirichlet_boundary_conditions.end(),
-          [this, &ctx, t, dt](const auto& bc) {
-            return bc->updateImposedValues(ctx, this->u1, t + dt);
-          });
-      if (!isTrueOnAllProcesses(this->fe_discretization,
-                                imposed_values_success)) {
+#ifdef MFEM_USE_MPI
+      // the options of BoomerAMG describe the unknowns of the finite element
+      // space (component of each unknown, rigid body modes): with the coupled
+      // system, which also has the rows of the multipliers, MFEM aborts or
+      // hypre reads the rigid body modes out of their bounds
+      const auto is_coupled_system_used =
+          std::any_of(this->constraints.begin(), this->constraints.end(),
+                      [](const auto& c) noexcept {
+                        return c->getStrategy() == Strategy::LagrangeMultipliers;
+                      });
+      if (is_coupled_system_used &&
+          (!constraints_have_their_own_linear_solver) &&
+          (dynamic_cast<const mfem::HypreBoomerAMG*>(
+               this->linear_solver_preconditioner.get()) != nullptr)) {
+        std::ignore = ctx.registerErrorMessage(
+            "setup: the preconditioner HypreBoomerAMG can't be used when "
+            "multi-point constraints are enforced by Lagrange multipliers");
         return false;
       }
+#endif /* MFEM_USE_MPI */
+      // a boundary condition may have been added since the last resolution
+      if (!this->dirichlet_boundary_conditions.empty()) {
+        this->markDegreesOfFreedomHandledByDirichletBoundaryConditions(
+            this->getEssentialDegreesOfFreedom());
+      }
+      this->initialization_phase = false;
+      // a Dirichlet boundary condition, a multi-point constraint, a boundary
+      // condition or the integrator may fail on some processes only, e.g. if
+      // their degrees of freedom are handled by one process. All the setup
+      // steps are therefore run on all the processes and their combined status
+      // is synchronized once, at the end of this method: an early return on
+      // the failing process would skip the steps performed by the others and,
+      // if any of them is collective, desynchronize the computation
+      auto imposed_values_success = true;
+      for (const auto& bc : this->dirichlet_boundary_conditions) {
+        if (!bc->updateImposedValues(ctx, this->u1, t + dt)) {
+          imposed_values_success = false;
+        }
+      }
+      auto constraints_success = true;
       for (const auto& c : this->constraints) {
         if (!c->updateConstraintValue(ctx, t + dt)) {
-          return false;
+          constraints_success = false;
         }
       }
+      auto boundary_conditions_success = true;
       for (const auto& bc : this->boundary_conditions) {
         if (!bc->setup(ctx, t, dt)) {
-          return false;
+          boundary_conditions_success = false;
         }
       }
+      auto integrator_success = true;
       if (this->mgis_integrator != nullptr) {
         if (!this->mgis_integrator->setup(ctx, t, dt)) {
-          return false;
+          integrator_success = false;
         }
       }
-      return true;
+      return imposed_values_success && constraints_success &&
+             boundary_conditions_success && integrator_success;
     }();
     // the additional convergence criteria are only supported by the built-in
     // non linear solvers and are therefore skipped when PETSc is used
@@ -816,11 +895,23 @@ namespace mfem_mgis {
         PredictionStrategy::DEFAULT_PREDICTION) {
       const auto onorm = this->computePrediction(ctx, t, dt);
       if (isInvalid(onorm)) {
+        // the prediction may have built the enforcement data with rows which
+        // the solver does not know: they must not be considered up to date by
+        // the next resolution
+        this->constraint_enforcement.reset();
         output.status = false;
         return output;
       }
       if (!usePETSc()) {
-        if (!this->solver->setGlobalResidualReferenceNorm(ctx, *onorm)) {
+        // the residual norm of the prediction can vanish, e.g. for a problem
+        // without external load whose state at the beginning of the time step
+        // is in equilibrium, as a problem loaded only by multi-point
+        // constraints, which the unconstrained linearized predictor ignores:
+        // the reference norm is then left unset and the default L2 criterion
+        // uses the residual evaluated at the first iteration
+        if ((*onorm > real{}) &&
+            !this->solver->setGlobalResidualReferenceNorm(ctx, *onorm)) {
+          this->constraint_enforcement.reset();
           output.status = false;
           return output;
         }
@@ -853,6 +944,8 @@ namespace mfem_mgis {
       this->solver->unsetContext();
       fill_output(*(this->solver));
       output.initial_residual_norm = this->solver->GetInitialNorm();
+      output.active_set_iterations =
+          this->solver->getActiveSetIterations();
       output.iterations_information = this->solver->getIterationsInformation();
       this->solver->unsetGlobalResidualReferenceNorm();
     }

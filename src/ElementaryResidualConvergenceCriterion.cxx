@@ -258,7 +258,8 @@ namespace mfem_mgis {
         const auto tol = std::max(
             this->relative_tolerance * (*(this->reference_residuals[e])),
             this->absolute_tolerance);
-        if (std::sqrt(sq) > tol) {
+        // the test is written so that it fails if the residual is not a number
+        if (!(std::sqrt(sq) <= tol)) {
           satisfied = false;
           break;
         }
@@ -281,6 +282,15 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
     return this->isSatisfiedImpl(ctx, s.r, *(this->sequential_problem));
   }  // end of ElementaryResidualConvergenceCriterion::isSatisfied
+
+  void ElementaryResidualConvergenceCriterion::prepareStep(
+      Context& ctx) noexcept {
+    std::ignore = ctx;
+    // the cached reference residuals are cleared: the reference thermodynamic
+    // force amplitudes of the behaviour integrators may have changed since
+    // the last resolution, see the M10 audit finding
+    this->reference_residuals.clear();
+  }  // end of ElementaryResidualConvergenceCriterion::prepareStep
 
   ElementaryResidualConvergenceCriterion::
       ~ElementaryResidualConvergenceCriterion() = default;

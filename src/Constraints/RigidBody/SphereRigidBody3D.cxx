@@ -62,7 +62,15 @@ namespace mfem_mgis {
   Point<3> SphereRigidBody3D::normal(const Point<3>& x,
                                      const real t) const noexcept {
     const Point<3> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
-    const Point<3> radial = (x_l - center) / norm(x_l - center);
+    const Point<3> d = x_l - center;
+    const auto n = norm(d);
+    // the normal is undefined at the centre of the body: a null vector is
+    // returned, which the consumers of this method detect, see the L5 audit
+    // finding
+    if (n == real{}) {
+      return Point<3>{};
+    }
+    const Point<3> radial = d / n;
     if (isValid(motion)) {
       return motion->orientation(t) * radial;
     }

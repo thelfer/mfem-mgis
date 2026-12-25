@@ -60,11 +60,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   in 3D, or any implicit surface), which may carry a rigid-body motion.
   They are built by the `RigidBodyFactory` or by hand and can be registered
   in the mesh discretization with `MeshDiscretization::addRigidBody`
-- the multi-point constraints can be enforced by Lagrange multipliers, in
-  sequential computations only. The strategy of each constraint is selected
-  with its `Strategy` parameter or with the `setStrategy` method:
-  `Elimination` (the default) or `LagrangeMultipliers` (see Issues 528
-  and 530)
+- the multi-point constraints can be enforced by Lagrange multipliers: the
+  strategy of each constraint is selected with its `Strategy` parameter or
+  with the `setStrategy` method: `Elimination` (the default) or
+  `LagrangeMultipliers` (see Issues 528 and 530). The constraints enforced
+  by Lagrange multipliers are now supported in parallel computations, for
+  both the resolution and the prediction: the coupled KKT system is
+  assembled as a `mfem::HypreParMatrix` in an interleaved ordering where
+  the degrees of freedom of a process and the multiplier rows it owns form
+  a contiguous global range, see
+  `ConstraintEnforcement::assembleCoupledSystemParallel`. The rows of the
+  constraint matrices must be processor-local, i.e. their columns must be
+  numbered in the true degrees of freedom of the process owning the row
+  (see Issue 557). Constraints tying degrees of freedom of several
+  processes, such as `UniformNormalDisplacement`, are enforced by
+  additional rows built from `AbstractConstraint::getCoarseRow`, and a
+  custom constraint may provide rows with global columns through
+  `AbstractConstraint::getGlobalRows` (see Issue 572)
 - the `MaximumActiveSetIterations` parameter of `ConstrainedNewtonSolver`,
   which sets the maximum number of active-set iterations performed for the
   unilateral constraints
@@ -82,6 +94,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   which projects them on the nodes of the mesh through a continuous L2
   projection solved with the linear solver given by the `LinearSolver` and
   `LinearSolverParameters` parameters
+- parallel variants of the tests exercising the constraints enforced by
+  Lagrange multipliers: `ConstrainedSlidingTestLMP`,
+  `ImposedNormalDisplacementEvolutionTestLMP`,
+  `UniformNormalDisplacementTestLMP`, `FractureSurfaceTestLMP`,
+  `RigidBodyUnilateralContactTestLMP` and
+  `NonZeroDirichletWithConstraintTestP` are registered, and
+  `HybridConstraintStrategyTestP` and `PredictionWithConstraintsTestP` run
+  the Lagrange multiplier cases in parallel computations too; in parallel
+  computations the per-node comparisons are skipped, as the dof numbering
+  differs from the sequential one (see Issue 557)
 
 ### Changed
 
@@ -141,6 +163,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the materials on which the exported results are defined. A mesh holding a
   material without behaviour integrator could previously make the post-processing
   select the whole mesh and refuse the export
+- when a resolution involving constraints enforced by Lagrange multipliers
+  fails, the solver checks whether the multiplier rows are linearly
+  dependent, which makes the coupled system singular: the error message names
+  the constraints involved in the dependence instead of only reporting the
+  non convergence
+- the contact normal of `RigidBodyUnilateralContact` follows the motion of
+  the rigid body under the finite strain hypothesis, which is the default:
+  it is evaluated again at the beginning of each resolution, at the
+  reference position of the nodes and at the time at the end of the time
+  step, as the gap. It is frozen at its initial evaluation under the small
+  strain hypothesis only: the results of the contact computations with a
+  moving body and the finite strain hypothesis change
+
+These corrections change the results of existing computations, even without
+any multi-point constraint:
+
+- the post-processings of a `PhysicalSystem` are now executed at each time
+  step: only their initial tasks were
+- an imposed displacement which is not equal to the unknowns at the beginning
+  of the time step was ignored if a prediction was used
+- a Dirichlet boundary condition added after the first resolution was ignored
+- the `ElementaryResidual` convergence criterion accepted a residual which was
+  not a number
+- `Simulation`: the balancing of the time increments does not exceed the
+  maximal time increment anymore; the relative decrease of a sub-step is
+  bounded only if `LimitTimeIncrementDecrease` is active; a time step rejected
+  by a validator which recommends no time increment is halved; the
+  `initialize` method of the time increment computers is called
+- the reference norms of the `ElementaryResidual` convergence criterion are
+  computed again at each resolution
+- in parallel computations, the resolution converges only if the convergence
+  criteria are satisfied on all the processes
 
 ## [1.1.0] - 2026-12-XX
 

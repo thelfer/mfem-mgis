@@ -149,17 +149,11 @@ int main(int argc, char** argv) {
                                       {"AbsoluteTolerance", 1e-14},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
-    // mesh, used to evaluate the analytical solution in sequential
-    // computations. The finite element order shall be 1, so that each node
-    // carries one degree of freedom per component. In parallel computations,
-    // the dof numbering differs from the sequential one, hence the per-node
-    // comparison is skipped and the test only checks that the resolution
-    // converges and that the common normal displacement matches the
-    // analytical value
-    auto fed = problem.getFiniteElementDiscretization();
-    const bool sequential = parameters.parallel == 0;
-    const auto* mesh = sequential ? &fed.getMesh<false>() : nullptr;
-    const auto nvs = sequential ? mesh->GetNV() : 0;
+    // nodes owned by the process, used to evaluate the analytical solution.
+    // The finite element order shall be 1, so that each node carries one
+    // degree of freedom per component
+    const auto nodes = mfem_mgis::unit_tests::getOwnedNodes(problem);
+    const auto nvs = static_cast<mfem_mgis::size_type>(nodes.size());
     // time loop
     auto t = 0.0;
     const auto dt = 1.0 / nbsteps;
@@ -175,7 +169,7 @@ int main(int argc, char** argv) {
       t += dt;
       // comparing the solution with the analytical solution
       const auto& u = problem.getUnknowns(mfem_mgis::ets);
-      if (sequential && u.Size() != 2 * nvs) {
+      if (u.Size() != 2 * nvs) {
         mfem_mgis::getErrorStream()
             << "the test requires a finite element order of 1\n";
         return EXIT_FAILURE;
@@ -183,28 +177,25 @@ int main(int argc, char** argv) {
       const auto p = p_final * t;
       mfem_mgis::real err = 0.0;
       mfem_mgis::real ref_norm = 0.0;
-      if (sequential) {
-        for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
-          const auto* vertex = mesh->GetVertex(node);
-          const auto x = vertex[0];
-          const auto y = vertex[1];
-          // analytical solution for lambda = mu = 1: the horizontal stress
-          // vanishes, the vertical stress on the top boundary is -p, the
-          // horizontal strain is p / 8 and the vertical strain is -3 p / 8
-          const auto expected_x = (p / 8.0) * x;
-          const auto expected_y = -(3.0 * p / 8.0) * y;
-          // NOTE: the true degrees of freedom are numbered component by
-          // component, hence the degree of freedom associated with the x
-          // component of node `node` is `node` and the one associated with
-          // the y component is `nvs + node`
-          const auto diff_x = u(node) - expected_x;
-          const auto diff_y = u(nvs + node) - expected_y;
-          err += diff_x * diff_x + diff_y * diff_y;
-          ref_norm += expected_x * expected_x + expected_y * expected_y;
-        }
-        err = std::sqrt(err);
-        ref_norm = std::sqrt(ref_norm);
+      for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
+        const auto& vertex = nodes[node];
+        const auto x = vertex[0];
+        const auto y = vertex[1];
+        // analytical solution for lambda = mu = 1: the horizontal stress
+        // vanishes, the vertical stress on the top boundary is -p, the
+        // horizontal strain is p / 8 and the vertical strain is -3 p / 8
+        const auto expected_x = (p / 8.0) * x;
+        const auto expected_y = -(3.0 * p / 8.0) * y;
+        // NOTE: the true degrees of freedom are numbered component by
+        // component, hence the degree of freedom associated with the x
+        // component of node `node` is `node` and the one associated with
+        // the y component is `nvs + node`
+        const auto diff_x = u(node) - expected_x;
+        const auto diff_y = u(nvs + node) - expected_y;
+        err += diff_x * diff_x + diff_y * diff_y;
+        ref_norm += expected_x * expected_x + expected_y * expected_y;
       }
+      mfem_mgis::unit_tests::computeNorms(problem, err, ref_norm);
       // recovering the common normal displacement and comparing it with the
       // analytical value -3 p / 8
       const auto c = uniform_ptr->getUniformNormalDisplacement(u);
@@ -215,11 +206,33 @@ int main(int argc, char** argv) {
           << ", L2 error on the displacement: " << err
           << " (analytical norm: " << ref_norm << "), common normal "
           << "displacement: " << c << " (analytical: " << c_ref << ")\n";
-      if (sequential && err > 1e-8 * ref_norm) {
+      if (err > 1e-8 * ref_norm) {
         success = false;
       }
       if (c_err > 1e-8 * std::abs(c_ref) + 1e-14) {
         success = false;
+      }
+      // recovering the Lagrange multipliers of the multi-point constraints:
+      // this exercises the recovery path, which scatters the contribution of
+      // the tie rows onto the reference process in parallel computations, see
+      // issue #572. The multipliers of the tie rows are not exposed, hence
+      // the size of the vector is the sum of the constraint matrix heights.
+      // This is a collective call in parallel computations, as the recovery
+      // of the eliminated constraints multipliers involves a reduction
+      mfem::Vector lambda;
+      if (!problem.getConstraintMultipliers(ctx, lambda)) {
+        mfem_mgis::getErrorStream()
+            << "cannot recover the Lagrange multipliers\n"
+            << ctx.getErrorMessage() << "\n";
+        return EXIT_FAILURE;
+      }
+      for (auto k = 0; k != lambda.Size(); ++k) {
+        if (!std::isfinite(lambda(k))) {
+          mfem_mgis::getErrorStream()
+              << "the Lagrange multipliers must be finite\n";
+          success = false;
+          break;
+        }
       }
     }
   }

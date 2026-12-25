@@ -155,9 +155,9 @@ namespace mfem_mgis {
         attributes::Throwing may_throw,
         const FiniteElementDiscretization& fed,
         const Parameters& params) {
-      checkParameters(may_throw, params,
-                      std::vector<std::string>{"Boundary", "Boundaries",
-                                               "Strategy"});
+      checkParameters(
+          may_throw, params,
+          std::vector<std::string>{"Boundary", "Boundaries", "Strategy"});
       if (contains(params, "Boundary") && contains(params, "Boundaries")) {
         raise(
             "FractureSurfaceConstraint: both Boundary and "
@@ -496,6 +496,7 @@ namespace mfem_mgis {
     // local boundary element size times the norm of the unit normal
     const auto n_rows = this->candidate_matrix->Height();
     this->row_scales.resize(n_rows);
+    auto degenerate = false;
     for (int r = 0; r != n_rows; ++r) {
       auto norm = real{};
       for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
@@ -503,13 +504,16 @@ namespace mfem_mgis {
         norm += v * v;
       }
       if (tfel::math::ieee754::fpclassify(norm) == FP_ZERO) {
-        raise(
-            "FractureSurfaceConstraint::"
-            "FractureSurfaceConstraint: degenerate boundary "
-            "element");
+        degenerate = true;
       }
       this->row_scales[r] = std::sqrt(norm);
     }
+    // the degenerate row may belong to one process only, whereas the next
+    // steps are collective: every process shall raise
+    raise_if(!isTrueOnAllProcesses(fed, !degenerate),
+             "FractureSurfaceConstraint::"
+             "FractureSurfaceConstraint: degenerate boundary "
+             "element");
     // the direction of the inequality presumes that the normals are oriented
     // outward, which presupposes that the constrained boundary is a true
     // boundary, i.e. that each constrained boundary element belongs to a
@@ -533,6 +537,7 @@ namespace mfem_mgis {
     // active-set method implemented in `ConstrainedNewtonSolver`, starting
     // from an unconstrained trial solve
     this->active_rows.assign(n_rows, 0);
+    this->saved_active_rows = this->active_rows;
     this->rebuildExposedData();
   }  // end of
      // FractureSurfaceConstraint::FractureSurfaceConstraint
@@ -541,11 +546,11 @@ namespace mfem_mgis {
       const FiniteElementDiscretization& fed, const Parameters& params)
       : FractureSurfaceConstraint(
             fed, getBoundaryIdentifiers(may_throw, fed, params)) {
-    this->setStrategy(extractStrategy(may_throw, params));
+    this->setStrategySpecifications(extractStrategySpecifications(may_throw, params));
   }  // end of
      // FractureSurfaceConstraint::FractureSurfaceConstraint
 
-  void FractureSurfaceConstraint::rebuildExposedData() noexcept {
+  void FractureSurfaceConstraint::rebuildExposedData() {
     const auto width = this->candidate_matrix->Width();
     auto n_active = 0;
     for (const auto a : this->active_rows) {
@@ -586,6 +591,25 @@ namespace mfem_mgis {
     this->fillExposedRHS();
   }  // end of rebuildExposedData
 
+  void FractureSurfaceConstraint::revert() {
+    // the active set and the row gaps computed during the discarded resolution
+    // are dropped: updateActiveSet is monotone and would otherwise carry the
+    // rows activated by an overshoot into the retry. The active set of the
+    // beginning of the time step is restored, as the structure may not be in
+    // equilibrium without the contact. The row gaps are recomputed by
+    // updateConstraintValue during the next resolution, see the H3 audit
+    // finding
+    this->active_rows = this->saved_active_rows;
+    for (auto& g : this->row_gaps) {
+      g = 0.0;
+    }
+    this->rebuildExposedData();
+  }  // end of revert
+
+  void FractureSurfaceConstraint::update() {
+    this->saved_active_rows = this->active_rows;
+  }  // end of update
+
   void FractureSurfaceConstraint::fillExposedRHS() noexcept {
     auto j = 0;
     for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
@@ -600,10 +624,20 @@ namespace mfem_mgis {
       std::fill(this->row_gaps.begin(), this->row_gaps.end(), 0.0);
       return;
     }
-    for (std::size_t r = 0; r != this->row_gaps.size(); ++r) {
-      this->row_gaps[r] =
+    // the gaps are computed in a local vector and committed on success, so
+    // that a failure leaves the previous gaps intact. A gap which is not a
+    // number is rejected: the comparisons of `updateActiveSet` would be false
+    // and the node would silently be free to interpenetrate
+    auto new_row_gaps = std::vector<real>(this->row_gaps.size());
+    for (std::size_t r = 0; r != new_row_gaps.size(); ++r) {
+      new_row_gaps[r] =
           this->row_scales[r] * this->gap_function(this->row_coordinates[r], t);
+      raise_if(std::isnan(new_row_gaps[r]),
+               "FractureSurfaceConstraint::computeRowGaps: the admissible "
+               "maximal normal displacement is not a number at one of the "
+               "boundary nodes");
     }
+    this->row_gaps = std::move(new_row_gaps);
   }  // end of computeRowGaps
 
   bool FractureSurfaceConstraint::updateConstraintValue(Context& ctx,
@@ -632,6 +666,18 @@ namespace mfem_mgis {
           std::to_string(this->mesh_dimension));
       return false;
     }
+    // an empty gap function would only fail at evaluation time and would
+    // poison the constraint: every evaluation would throw, see the A35 audit
+    // finding
+    if (!gap) {
+      return ctx.registerErrorMessage(
+          "FractureSurfaceConstraint::addGap: the gap function must not be "
+          "empty");
+    }
+    // the previous gap function is kept so that a failure leaves the
+    // constraint unchanged: the assignment below is rolled back if the gaps
+    // cannot be computed, see the A35 audit finding
+    auto previous_gap_function = this->gap_function;
     this->gap_function = [gap = std::move(gap)](const mfem::Vector& x,
                                                 const real t) {
       return gap(x[0], x[1], t);
@@ -640,6 +686,7 @@ namespace mfem_mgis {
       this->computeRowGaps(0.0);
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
+      this->gap_function = std::move(previous_gap_function);
       return false;
     }
     this->fillExposedRHS();
@@ -656,6 +703,18 @@ namespace mfem_mgis {
           std::to_string(this->mesh_dimension));
       return false;
     }
+    // an empty gap function would only fail at evaluation time and would
+    // poison the constraint: every evaluation would throw, see the A35 audit
+    // finding
+    if (!gap) {
+      return ctx.registerErrorMessage(
+          "FractureSurfaceConstraint::addGap: the gap function must not be "
+          "empty");
+    }
+    // the previous gap function is kept so that a failure leaves the
+    // constraint unchanged: the assignment below is rolled back if the gaps
+    // cannot be computed, see the A35 audit finding
+    auto previous_gap_function = this->gap_function;
     this->gap_function = [gap = std::move(gap)](const mfem::Vector& x,
                                                 const real t) {
       return gap(x[0], x[1], x[2], t);
@@ -664,6 +723,7 @@ namespace mfem_mgis {
       this->computeRowGaps(0.0);
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
+      this->gap_function = std::move(previous_gap_function);
       return false;
     }
     this->fillExposedRHS();
@@ -704,7 +764,7 @@ namespace mfem_mgis {
     }
   }  // end of updateActiveSet
 
-  bool FractureSurfaceConstraint::releaseTensileRows(
+  std::optional<bool> FractureSurfaceConstraint::releaseTensileRows(
       Context& ctx,
       const mfem::Vector& row_multipliers,
       const real tolerance) noexcept {
@@ -727,9 +787,9 @@ namespace mfem_mgis {
       return changed;
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
-      return false;
+      return std::nullopt;
     }
-  }  // end of releaseTensileRows
+  }  // end of FractureSurfaceConstraint::releaseTensileRows
 
   const mfem::SparseMatrix& FractureSurfaceConstraint::getConstraintMatrix()
       const noexcept {

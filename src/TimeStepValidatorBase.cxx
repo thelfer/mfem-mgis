@@ -37,7 +37,7 @@ namespace mfem_mgis {
         }
         return {};
       }();
-      if (!r2.has_value()) {
+      if (isInvalid(r2)) {
         return ctx.registerErrorMessage(
             "calling external time step validator '" + n + "' failed");
       }

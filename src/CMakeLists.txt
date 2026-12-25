@@ -37,6 +37,7 @@ list(APPEND MFEMMGIS_SOURCES
   UniformNormalDisplacementConstraint.cxx
   FractureSurfaceConstraint.cxx
   ConstraintFactory.cxx
+  ConstraintEnforcement.cxx
   AbstractBoundaryCondition.cxx
   BoundaryConditionFactory.cxx
   AbstractLoadingEvolution.cxx

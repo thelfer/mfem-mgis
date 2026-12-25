@@ -62,13 +62,11 @@ namespace mfem_mgis {
 
   bool NonLinearModel::executeInitialPostProcessingTasks(
       Context &ctx, const real t) noexcept {
-    if (!ModelBase::executeInitialPostProcessingTasks(ctx, t)) {
-      return false;
-    }
+    auto success = ModelBase::executeInitialPostProcessingTasks(ctx, t);
     if (!this->problem->executeInitialPostProcessings(ctx, t)) {
-      return false;
+      success = false;
     }
-    return true;
+    return success;
   }  // end of executeInitialPostProcessingTasks
 
   bool NonLinearModel::performInitializationTaksAtTheBeginningOfTheTimeStep(

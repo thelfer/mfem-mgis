@@ -6,31 +6,51 @@
  */
 
 #include <limits>
+#include <string>
 #include <tuple>
 #include <utility>
 
 #include "MGIS/InvalidResult.hxx"
+#include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/GeneralRigidBody3D.hxx"
 
 namespace mfem_mgis {
 
+  namespace {
+    //! \brief checks that a user provided function is not empty: an empty
+    //! function would only fail at evaluation time, with a misleading error,
+    //! see the L6 audit finding
+    template <typename F>
+    static F checkSurfaceFunction(F&& f, const std::string& n) {
+      if (!f) {
+        raise(n + " must not be empty");
+      }
+      return std::move(f);
+    }
+  }  // namespace
+
   GeneralRigidBody3D::GeneralRigidBody3D(
       std::function<real(const Point<3>&, real)> f,
       std::function<Point<3>(const Point<3>&, real)> grad_f)
-      : surface_function(std::move(f)),
-        surface_gradient(std::move(grad_f)),
+      : surface_function(checkSurfaceFunction(std::move(f),
+                                              "the signed distance function")),
+        surface_gradient(checkSurfaceFunction(
+            std::move(grad_f),
+            "the gradient of the signed distance function")),
         motion(std::nullopt),
         time_dependent(true) {}
 
   GeneralRigidBody3D::GeneralRigidBody3D(
       std::function<real(const Point<3>&)> f,
       std::function<Point<3>(const Point<3>&)> grad_f)
-      : surface_function(
-            [f = std::move(f)](const Point<3>& x, const real) { return f(x); }),
+      : surface_function([f = checkSurfaceFunction(
+                              std::move(f), "the signed distance function")](
+                             const Point<3>& x, const real) { return f(x); }),
         surface_gradient(
-            [grad_f = std::move(grad_f)](const Point<3>& x, const real) {
-              return grad_f(x);
-            }),
+            [grad_f = checkSurfaceFunction(
+                std::move(grad_f),
+                "the gradient of the signed distance function")](
+                const Point<3>& x, const real) { return grad_f(x); }),
         motion(std::nullopt),
         time_dependent(false) {}
 
