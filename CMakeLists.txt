@@ -24,6 +24,7 @@ enable_testing()
 # portable-build
 option(enable-portable-build "Produce binary that can be shared between various machine (same architecture, same gcc version, different processors" OFF)
 option(BENCHMARKS "Compile benchmarks" OFF)
+option(enable-python-bindings "Compile the python bindings of the MFEM/MGIS library" OFF)
 
 #compiler options
 include(cmake/modules/compiler.cmake)
@@ -132,9 +133,23 @@ add_subdirectory(tests)
 if(BENCHMARKS)
   add_subdirectory(benchmarks)
 endif(BENCHMARKS)
+if(enable-python-bindings)
+  add_subdirectory(bindings)
+endif(enable-python-bindings)
 
 # install
 install(FILES
    ${PROJECT_SOURCE_DIR}/cmake/modules/FindMFEM.cmake
    ${PROJECT_SOURCE_DIR}/cmake/modules/ParELAGCMakeUtilities.cmake
    DESTINATION share/mfem-mgis/cmake)
+
+# install the demo test-suite, which is run with tfel-check. The src, include
+# and results directories are generated when a demo is run and are not
+# installed
+if(enable-python-bindings)
+  install(DIRECTORY test-suite
+    DESTINATION share/mfem-mgis
+    PATTERN "src" EXCLUDE
+    PATTERN "include" EXCLUDE
+    PATTERN "*results*" EXCLUDE)
+endif(enable-python-bindings)

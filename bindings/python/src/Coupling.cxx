@@ -1,0 +1,697 @@
+/*!
+ * \file   Coupling.cxx
+ * \brief  this file declares the python bindings of the coupling machinery:
+ * `TimeStep`, `ComputeNextStateOutput`, `MeshDiscretization`,
+ * `AbstractCouplingItem`, `Provider`, `AbstractModel`,
+ * `AbstractCouplingScheme`, `AbstractPostProcessing` and `PhysicalSystem`
+ *
+ * The abstract classes are registered with pybind11 trampoline classes so
+ * that they can be implemented on the python side: a python class deriving
+ * from an exposed abstract class can be instantiated and passed to the C++
+ * library, the virtual calls being redirected to the python overrides. The
+ * classes are registered with a `std::shared_ptr` holder so that python
+ * instances can be passed to the C++ functions taking shared pointers.
+ *
+ * The methods whose signature involves types that are not exposed, e.g. the
+ * log stream of type `std::ostream`, the dependency machinery of the
+ * `Provider` class or the convergence criteria of the coupling schemes, are
+ * stubbed in the trampolines: they cannot be overridden from python. The
+ * trampolines are `noexcept`: the exceptions raised by the python overrides
+ * are caught and, when an execution context is available, reported through
+ * it, so that they never cross a `noexcept` boundary.
+ *
+ * `PhysicalSystem` is built from a dictionary of parameters, from which the
+ * mesh discretization is created on the fly, like the non linear evolution
+ * problems.
+ * \author Thomas Helfer
+ * \date   23/12/2026
+ */
+
+#include "MFEMMGIS/PythonBindings.hxx"
+
+#include <pybind11/functional.h>
+#include <pybind11/pybind11.h>
+#include <pybind11/stl.h>
+
+#include <memory>
+#include <optional>
+#include <ostream>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+#include "MFEMMGIS/AbstractCouplingItem.hxx"
+#include "MFEMMGIS/AbstractCouplingScheme.hxx"
+#include "MFEMMGIS/AbstractModel.hxx"
+#include "MFEMMGIS/ComputeNextStateOutput.hxx"
+#include "MFEMMGIS/MeshDiscretization.hxx"
+#include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/PhysicalSystem.hxx"
+#include "MFEMMGIS/PostProcessing/AbstractPostProcessing.hxx"
+#include "MFEMMGIS/Provider.hxx"
+#include "MFEMMGIS/TimeStep.hxx"
+
+namespace py = pybind11;
+
+namespace pybind11::detail {
+
+  /*!
+   * \brief type caster used to expose the `ComputeNextStateOutput` structure
+   *
+   * A `ComputeNextStateOutput` is a `Parameters`: it is converted to and from
+   * a python dictionary.
+   */
+  template <>
+  struct type_caster<mfem_mgis::ComputeNextStateOutput> {
+    PYBIND11_TYPE_CASTER(mfem_mgis::ComputeNextStateOutput, const_name("dict"));
+
+    bool load(handle src, bool) {
+      auto params =
+          mfem_mgis::python::detail::parameters_from_python(src, false);
+      if (!params) {
+        return false;
+      }
+      // a ComputeNextStateOutput is default constructed and then assigned the
+      // parsed parameters: it derives from Parameters
+      mfem_mgis::ComputeNextStateOutput out;
+      out = std::move(*params);
+      value = std::move(out);
+      return true;
+    }
+
+    static handle cast(const mfem_mgis::ComputeNextStateOutput& src,
+                       return_value_policy,
+                       handle) {
+      return mfem_mgis::python::detail::parameters_to_python(src).release();
+    }
+  };  // end of type_caster<ComputeNextStateOutput>
+
+}  // end of namespace pybind11::detail
+
+namespace mfem_mgis::python {
+
+  namespace {
+
+    //! \brief return type of the `computeNextState` method
+    using ComputeNextStateResult =
+        std::pair<ExitStatus, std::optional<ComputeNextStateOutput>>;
+
+    /*!
+     * \brief casts an execution context to a python object
+     * \param[in] ctx: execution context
+     * \return the python object wrapping the context
+     *
+     * The context is passed to the python overrides as a borrowed reference:
+     * it is valid for the duration of the call only. Casting it with the
+     * default policy would fail, since the contexts created internally by
+     * the bindings are not copyable and are not registered on the python
+     * side.
+     */
+    inline py::object context_to_python(Context& ctx) {
+      return py::cast(ctx, py::return_value_policy::reference);
+    }
+
+    /*!
+     * \brief trampoline for `AbstractCouplingItem`
+     * \tparam Base: class being trampolined
+     *
+     * The virtual methods of `AbstractCouplingItem` are redirected to the
+     * python side. The methods dealing with the log stream are stubbed:
+     * `std::ostream` is not exposed. The verbosity level is stored in the
+     * trampoline: the coupling schemes set it and the items read it, so
+     * there is no reason to involve the python side.
+     *
+     * The methods returning a value which cannot be defaulted, e.g. a mesh
+     * discretization, cannot contain the exceptions raised by the python
+     * overrides: see the comments in each method.
+     */
+    template <class Base>
+    struct PyAbstractCouplingItem : Base {
+      //! \brief verbosity level
+      VerbosityLevel verbosity = getDefaultVerbosityLevel();
+
+      void setName(std::string_view n) noexcept override {
+        // the exception raised by the python override cannot be reported
+        // through a context: the name is left unchanged
+        try {
+          PYBIND11_OVERRIDE_PURE(void, Base, setName, n);
+        } catch (...) {
+        }
+      }
+      std::string getName() const noexcept override {
+        // the exception raised by the python override cannot be reported
+        // through a context: an empty name is returned
+        try {
+          PYBIND11_OVERRIDE_PURE(std::string, Base, getName, );
+        } catch (...) {
+        }
+        return {};
+      }
+      MeshDiscretization getMeshDiscretization() const noexcept override {
+        // no default mesh discretization can be returned: the exception
+        // raised by the python override cannot be contained
+        PYBIND11_OVERRIDE_PURE(MeshDiscretization, Base,
+                               getMeshDiscretization, );
+      }
+      std::vector<std::string> getLocations() const noexcept override {
+        // the exception raised by the python override cannot be reported
+        // through a context: an empty list is returned
+        try {
+          PYBIND11_OVERRIDE_PURE(std::vector<std::string>, Base,
+                                 getLocations, );
+        } catch (...) {
+        }
+        return {};
+      }
+      VerbosityLevel getVerbosityLevel() const noexcept override {
+        return this->verbosity;
+      }
+      void setLogStream(std::shared_ptr<std::ostream>) noexcept override {
+        // stubbed: std::ostream is not exposed
+      }
+      std::shared_ptr<std::ostream> getLogStreamPointer() noexcept override {
+        // stubbed: std::ostream is not exposed
+        return nullptr;
+      }
+      void setVerbosityLevel(const VerbosityLevel l) noexcept override {
+        this->verbosity = l;
+      }
+      std::optional<std::string> describe(
+          Context& ctx,
+          const bool b,
+          const Parameters& params) const noexcept override {
+        try {
+          PYBIND11_OVERRIDE_PURE(std::optional<std::string>, Base, describe,
+                                 context_to_python(ctx), b, params);
+        } catch (...) {
+          std::ignore = registerExceptionInErrorBacktrace(ctx);
+        }
+        return {};
+      }
+      bool performInitializationTaksAtTheBeginningOfTheTimeStep(
+          Context& ctx, const TimeStep& ts) noexcept override {
+        try {
+          PYBIND11_OVERRIDE_PURE(
+              bool, Base, performInitializationTaksAtTheBeginningOfTheTimeStep,
+              context_to_python(ctx), ts);
+        } catch (...) {
+          std::ignore = registerExceptionInErrorBacktrace(ctx);
+        }
+        return false;
+      }
+      std::optional<real> getNextTimeIncrement(
+          Context& ctx, const real t, const real te) const noexcept override {
+        try {
+          PYBIND11_OVERRIDE_PURE(std::optional<real>, Base,
+                                 getNextTimeIncrement, context_to_python(ctx),
+                                 t, te);
+        } catch (...) {
+          std::ignore = registerExceptionInErrorBacktrace(ctx);
+        }
+        return {};
+      }
+      ComputeNextStateResult computeNextState(
+          Context& ctx, const TimeStep& ts) noexcept override {
+        try {
+          PYBIND11_OVERRIDE_PURE(ComputeNextStateResult, Base, computeNextState,
+                                 context_to_python(ctx), ts);
+        } catch (...) {
+          std::ignore = registerExceptionInErrorBacktrace(ctx);
+        }
+        return {ExitStatus::unrecoverableError, {}};
+      }
+      bool executeInitialPostProcessingTasks(Context& ctx,
+                                             const real t) noexcept override {
+        try {
+          PYBIND11_OVERRIDE_PURE(bool, Base, executeInitialPostProcessingTasks,
+                                 context_to_python(ctx), t);
+        } catch (...) {
+          std::ignore = registerExceptionInErrorBacktrace(ctx);
+        }
+        return false;
+      }
+      bool executePostProcessingTasks(Context& ctx,
+                                      const TimeStep& ts,
+                                      const bool b) noexcept override {
+        try {
+          PYBIND11_OVERRIDE_PURE(bool, Base, executePostProcessingTasks,
+                                 context_to_python(ctx), ts, b);
+        } catch (...) {
+          std::ignore = registerExceptionInErrorBacktrace(ctx);
+        }
+        return false;
+      }
+      bool update(Context& ctx) noexcept override {
+        try {
+          PYBIND11_OVERRIDE_PURE(bool, Base, update, context_to_python(ctx));
+        } catch (...) {
+          std::ignore = registerExceptionInErrorBacktrace(ctx);
+        }
+        return false;
+      }
+      bool revert(Context& ctx) noexcept override {
+        try {
+          PYBIND11_OVERRIDE_PURE(bool, Base, revert, context_to_python(ctx));
+        } catch (...) {
+          std::ignore = registerExceptionInErrorBacktrace(ctx);
+        }
+        return false;
+      }
+    };  // end of PyAbstractCouplingItem
+
+    /*!
+     * \brief trampoline for `Provider`
+     * \tparam Base: class being trampolined
+     *
+     * `getIdentifier` is redirected to the python side. The dependency
+     * machinery, which involves types that are not exposed, is stubbed.
+     */
+    template <class Base>
+    struct PyProvider : Base {
+      std::string getIdentifier() const noexcept override {
+        // the exception raised by the python override cannot be reported
+        // through a context: an empty identifier is returned
+        try {
+          PYBIND11_OVERRIDE_PURE(std::string, Base, getIdentifier, );
+        } catch (...) {
+        }
+        return {};
+      }
+      bool analyseDependency(Context&,
+                             DependenciesManager&,
+                             const QPDependency&,
+                             const TimeStepStage) const noexcept override {
+        // stubbed: the dependency machinery is not exposed
+        return false;
+      }
+      bool resolveDependency(Context&,
+                             QPEvaluatorsFactory&,
+                             const QPDependency&,
+                             const TimeStepStage) const noexcept override {
+        // stubbed: the dependency machinery is not exposed
+        return false;
+      }
+    };  // end of PyProvider
+
+    /*!
+     * \brief trampoline for `AbstractModel`
+     * \tparam Base: class being trampolined
+     *
+     * This trampoline derives from the trampoline of `AbstractCouplingItem`
+     * only: deriving also from the trampoline of `Provider` would create
+     * two copies of the `Provider` base, since `AbstractModel` already
+     * inherits from it. The virtual methods of `Provider` are therefore
+     * overridden here.
+     */
+    template <class Base>
+    struct PyAbstractModel : PyAbstractCouplingItem<Base> {
+      std::string getIdentifier() const noexcept override {
+        // the exception raised by the python override cannot be reported
+        // through a context: an empty identifier is returned
+        try {
+          PYBIND11_OVERRIDE_PURE(std::string, Provider, getIdentifier, );
+        } catch (...) {
+        }
+        return {};
+      }
+      bool analyseDependency(Context&,
+                             DependenciesManager&,
+                             const QPDependency&,
+                             const TimeStepStage) const noexcept override {
+        // stubbed: the dependency machinery is not exposed
+        return false;
+      }
+      bool resolveDependency(Context&,
+                             QPEvaluatorsFactory&,
+                             const QPDependency&,
+                             const TimeStepStage) const noexcept override {
+        // stubbed: the dependency machinery is not exposed
+        return false;
+      }
+      bool addPostProcessing(Context& ctx,
+                             std::string_view n,
+                             const Parameters& params) noexcept override {
+        try {
+          PYBIND11_OVERRIDE_PURE(bool, Base, addPostProcessing,
+                                 context_to_python(ctx), n, params);
+        } catch (...) {
+          std::ignore = registerExceptionInErrorBacktrace(ctx);
+        }
+        return false;
+      }
+      std::vector<std::string> getAvailablePostProcessings()
+          const noexcept override {
+        // the exception raised by the python override cannot be reported
+        // through a context: an empty list is returned
+        try {
+          PYBIND11_OVERRIDE_PURE(std::vector<std::string>, Base,
+                                 getAvailablePostProcessings, );
+        } catch (...) {
+        }
+        return {};
+      }
+    };  // end of PyAbstractModel
+
+    /*!
+     * \brief trampoline for `AbstractCouplingScheme`
+     * \tparam Base: class being trampolined
+     */
+    template <class Base>
+    struct PyAbstractCouplingScheme : PyAbstractCouplingItem<Base> {
+      std::vector<const Provider*> getProviders() noexcept override {
+        // the exception raised by the python override cannot be reported
+        // through a context: an empty list is returned
+        try {
+          PYBIND11_OVERRIDE_PURE(std::vector<const Provider*>, Base,
+                                 getProviders, );
+        } catch (...) {
+        }
+        return {};
+      }
+      bool addCouplingItem(
+          Context& ctx,
+          std::shared_ptr<AbstractCouplingItem> i) noexcept override {
+        try {
+          PYBIND11_OVERRIDE_PURE(bool, Base, addCouplingItem,
+                                 context_to_python(ctx), i);
+        } catch (...) {
+          std::ignore = registerExceptionInErrorBacktrace(ctx);
+        }
+        return false;
+      }
+      bool addModel(Context& ctx,
+                    std::shared_ptr<AbstractModel> m) noexcept override {
+        try {
+          PYBIND11_OVERRIDE_PURE(bool, Base, addModel, context_to_python(ctx),
+                                 m);
+        } catch (...) {
+          std::ignore = registerExceptionInErrorBacktrace(ctx);
+        }
+        return false;
+      }
+      bool addModel(
+          Context& ctx,
+          std::shared_ptr<NonLinearEvolutionProblem> m) noexcept override {
+        try {
+          PYBIND11_OVERRIDE_PURE(bool, Base, addModel, context_to_python(ctx),
+                                 m);
+        } catch (...) {
+          std::ignore = registerExceptionInErrorBacktrace(ctx);
+        }
+        return false;
+      }
+      bool addConvergenceCriterion(
+          Context&,
+          std::shared_ptr<AbstractCouplingSchemeConvergenceCriterion>) noexcept
+          override {
+        // stubbed: the convergence criterion is not exposed
+        return false;
+      }
+    };  // end of PyAbstractCouplingScheme
+
+    /*!
+     * \brief trampoline for `AbstractPostProcessing`
+     *
+     * The methods returning a reference to the physical system cannot
+     * contain the exceptions raised by the python overrides: no default
+     * physical system can be returned.
+     */
+    struct PyAbstractPostProcessing : AbstractPostProcessing {
+      std::string getName() const noexcept override {
+        // the exception raised by the python override cannot be reported
+        // through a context: an empty name is returned
+        try {
+          PYBIND11_OVERRIDE_PURE(std::string, AbstractPostProcessing,
+                                 getName, );
+        } catch (...) {
+        }
+        return {};
+      }
+      PhysicalSystem& getPhysicalSystem() noexcept override {
+        PYBIND11_OVERRIDE_PURE(PhysicalSystem&, AbstractPostProcessing,
+                               getPhysicalSystem, );
+      }
+      const PhysicalSystem& getPhysicalSystem() const noexcept override {
+        PYBIND11_OVERRIDE_PURE(const PhysicalSystem&, AbstractPostProcessing,
+                               getPhysicalSystem, );
+      }
+      bool hasExecuteInitialPostProcessingTasksAlreadyBeenCalled()
+          const noexcept override {
+        // the exception raised by the python override cannot be reported
+        // through a context: false is returned
+        try {
+          PYBIND11_OVERRIDE_PURE(
+              bool, AbstractPostProcessing,
+              hasExecuteInitialPostProcessingTasksAlreadyBeenCalled, );
+        } catch (...) {
+        }
+        return false;
+      }
+      bool executeInitialPostProcessingTasks(Context& ctx,
+                                             const real t) noexcept override {
+        try {
+          PYBIND11_OVERRIDE_PURE(bool, AbstractPostProcessing,
+                                 executeInitialPostProcessingTasks,
+                                 context_to_python(ctx), t);
+        } catch (...) {
+          std::ignore = registerExceptionInErrorBacktrace(ctx);
+        }
+        return false;
+      }
+      bool executePostProcessingTasks(Context& ctx,
+                                      const TimeStep& ts,
+                                      const bool b) noexcept override {
+        try {
+          PYBIND11_OVERRIDE_PURE(bool, AbstractPostProcessing,
+                                 executePostProcessingTasks,
+                                 context_to_python(ctx), ts, b);
+        } catch (...) {
+          std::ignore = registerExceptionInErrorBacktrace(ctx);
+        }
+        return false;
+      }
+    };  // end of PyAbstractPostProcessing
+
+  }  // end of anonymous namespace
+
+  void declareCoupling(py::module_& m) {
+    // the description of a time step
+    py::class_<TimeStep> ts{m, "TimeStep"};
+    ts.doc() = "description of a time step: `begin`, `end` and `dt`";
+    ts.def(py::init<>())
+        .def(py::init([](real begin, real end, real dt) {
+               TimeStep t;
+               t.begin = begin;
+               t.end = end;
+               t.dt = dt;
+               return t;
+             }),
+             py::arg("begin"), py::arg("end"), py::arg("dt"))
+        .def_readwrite("begin", &TimeStep::begin)
+        .def_readwrite("end", &TimeStep::end)
+        .def_readwrite("dt", &TimeStep::dt);
+
+    // the mesh discretization: exposed as an opaque type, sufficient to pass
+    // it through the trampoline of `AbstractCouplingItem`
+    py::class_<MeshDiscretization> md{m, "MeshDiscretization"};
+    md.doc() = "the mesh discretization, not yet exposed";
+
+    // the physical system: the type is registered before the post-processing
+    // so that `AbstractPostProcessing::getPhysicalSystem` can be bound; the
+    // methods of the physical system are declared afterwards
+    py::class_<PhysicalSystem> ps{m, "PhysicalSystem"};
+    ps.doc() =
+        "the physical system, which gathers all the information required to "
+        "describe the evolution of a physical system over a time step.\n"
+        "\n"
+        "The physical system is initialized from a dictionary of parameters "
+        "used to build the underlying mesh discretization, like the non "
+        "linear evolution problems. The coupling scheme and the models are "
+        "set with `setCouplingScheme` and `setModel`, which accept python "
+        "implementations of `AbstractCouplingScheme` and `AbstractModel`. "
+        "Post-processings are added with `addPostProcessing`.\n"
+        "\n"
+        "The python implementations must be kept alive as long as the "
+        "physical system uses them: the C++ side holds shared pointers, but "
+        "the python overrides are lost when the python objects are "
+        "garbage-collected.";
+
+    // the abstract coupling item: base of the models and of the coupling
+    // schemes. The methods dealing with the log stream are stubbed
+    py::class_<AbstractCouplingItem,
+               PyAbstractCouplingItem<AbstractCouplingItem>,
+               std::shared_ptr<AbstractCouplingItem>>
+        aci{m, "AbstractCouplingItem"};
+    aci.doc() =
+        "interface of all coupling items, i.e. objects that can be added to "
+        "a coupling scheme.\n"
+        "\n"
+        "This class can be implemented on the python side. The methods "
+        "dealing with the log stream are stubbed: `std::ostream` is not "
+        "exposed.";
+    aci.def(py::init<>())
+        .def("setName", &AbstractCouplingItem::setName, py::arg("name"))
+        .def("getName", &AbstractCouplingItem::getName)
+        .def("getMeshDiscretization",
+             &AbstractCouplingItem::getMeshDiscretization)
+        .def("getLocations", &AbstractCouplingItem::getLocations)
+        .def("getVerbosityLevel", &AbstractCouplingItem::getVerbosityLevel)
+        .def("setVerbosityLevel", &AbstractCouplingItem::setVerbosityLevel,
+             py::arg("level"));
+    def(aci, "describe", &AbstractCouplingItem::describe, py::arg("b"),
+        py::arg("parameters"));
+    def(aci, "performInitializationTaksAtTheBeginningOfTheTimeStep",
+        &AbstractCouplingItem::
+            performInitializationTaksAtTheBeginningOfTheTimeStep,
+        py::arg("timestep"));
+    def(aci, "getNextTimeIncrement",
+        &AbstractCouplingItem::getNextTimeIncrement, py::arg("t"),
+        py::arg("te"));
+    def(aci, "computeNextState", &AbstractCouplingItem::computeNextState,
+        py::arg("timestep"));
+    def(aci, "executeInitialPostProcessingTasks",
+        &AbstractCouplingItem::executeInitialPostProcessingTasks, py::arg("t"));
+    def(aci, "executePostProcessingTasks",
+        &AbstractCouplingItem::executePostProcessingTasks, py::arg("timestep"),
+        py::arg("is_post_processing_required"));
+    def(aci, "update", &AbstractCouplingItem::update);
+    def(aci, "revert", &AbstractCouplingItem::revert);
+
+    // the provider: base of the models able to resolve dependencies. The
+    // dependency machinery is stubbed
+    py::class_<Provider, PyProvider<Provider>, std::shared_ptr<Provider>>
+        provider{m, "Provider"};
+    provider.doc() =
+        "an object able to resolve a dependency.\n"
+        "\n"
+        "The dependency machinery is stubbed: it is not exposed.";
+    provider.def(py::init<>()).def("getIdentifier", &Provider::getIdentifier);
+
+    // the abstract model. The dependency machinery inherited from `Provider`
+    // is stubbed
+    py::class_<AbstractModel, PyAbstractModel<AbstractModel>,
+               AbstractCouplingItem, Provider, std::shared_ptr<AbstractModel>>
+        am{m, "AbstractModel"};
+    am.doc() =
+        "an abstract class for models.\n"
+        "\n"
+        "This class can be implemented on the python side. The dependency "
+        "machinery inherited from `Provider` is stubbed.";
+    am.def(py::init<>())
+        .def("getAvailablePostProcessings",
+             &AbstractModel::getAvailablePostProcessings);
+    def(am, "addPostProcessing", &AbstractModel::addPostProcessing,
+        py::arg("name"), py::arg("params"));
+
+    // the abstract coupling scheme. Adding a convergence criterion is stubbed:
+    // the criterion is not exposed
+    py::class_<AbstractCouplingScheme,
+               PyAbstractCouplingScheme<AbstractCouplingScheme>,
+               AbstractCouplingItem, std::shared_ptr<AbstractCouplingScheme>>
+        acs{m, "AbstractCouplingScheme"};
+    acs.doc() =
+        "interface of all coupling schemes.\n"
+        "\n"
+        "This class can be implemented on the python side. Adding a "
+        "convergence criterion is stubbed: the criterion is not exposed.";
+    acs.def(py::init<>())
+        .def("getProviders", &AbstractCouplingScheme::getProviders);
+    def(acs, "addCouplingItem", &AbstractCouplingScheme::addCouplingItem,
+        py::arg("item"));
+    def(acs, "addModel",
+        py::overload_cast<Context&, std::shared_ptr<AbstractModel>>(
+            &AbstractCouplingScheme::addModel),
+        py::arg("model"));
+    def(acs, "addModel",
+        py::overload_cast<Context&, std::shared_ptr<NonLinearEvolutionProblem>>(
+            &AbstractCouplingScheme::addModel),
+        py::arg("model"));
+
+    // the abstract post-processing
+    py::class_<AbstractPostProcessing, PyAbstractPostProcessing,
+               std::shared_ptr<AbstractPostProcessing>>
+        app{m, "AbstractPostProcessing"};
+    app.doc() =
+        "an abstract class describing a post-processing.\n"
+        "\n"
+        "This class can be implemented on the python side.";
+    app.def(py::init<>())
+        .def("getName", &AbstractPostProcessing::getName)
+        .def(
+            "getPhysicalSystem",
+            static_cast<PhysicalSystem& (AbstractPostProcessing::*)() noexcept>(
+                &AbstractPostProcessing::getPhysicalSystem))
+        .def("hasExecuteInitialPostProcessingTasksAlreadyBeenCalled",
+             &AbstractPostProcessing::
+                 hasExecuteInitialPostProcessingTasksAlreadyBeenCalled);
+    def(app, "executeInitialPostProcessingTasks",
+        &AbstractPostProcessing::executeInitialPostProcessingTasks,
+        py::arg("t"));
+    def(app, "executePostProcessingTasks",
+        &AbstractPostProcessing::executePostProcessingTasks,
+        py::arg("timestep"), py::arg("is_post_processing_required"));
+
+    // constructors of the physical system: the mesh discretization is built
+    // from the parameters
+    ps.def(py::init([](const Parameters& p) -> PhysicalSystem* {
+             mgis::Context ctx;
+             return new PhysicalSystem(MeshDiscretization(ctx, p));
+           }),
+           py::arg("params"),
+           "initializes the physical system from a dictionary of parameters");
+    ps.def(py::init(
+               [](mgis::Context& ctx, const Parameters& p) -> PhysicalSystem* {
+                 return new PhysicalSystem(MeshDiscretization(ctx, p));
+               }),
+           py::arg("ctx"), py::arg("params"),
+           "initializes the physical system from a dictionary of parameters "
+           "and an explicit context");
+    ps.def(py::init([](py::kwargs kwargs) -> PhysicalSystem* {
+             auto p = detail::convertKwargsToParameters(kwargs);
+             mgis::Context ctx;
+             return new PhysicalSystem(MeshDiscretization(ctx, p));
+           }),
+           "initializes the physical system from keyword arguments");
+    ps.def(
+        py::init([](mgis::Context& ctx, py::kwargs kwargs) -> PhysicalSystem* {
+          auto p = detail::convertKwargsToParameters(kwargs);
+          return new PhysicalSystem(MeshDiscretization(ctx, p));
+        }),
+        "initializes the physical system from keyword arguments and an "
+        "explicit context");
+
+    // methods of the physical system
+    def(ps, "describe", &PhysicalSystem::describe, py::arg("b"),
+        py::arg("parameters"));
+    ps.def("getMeshDiscretization", &PhysicalSystem::getMeshDiscretization);
+    ps.def("isCouplingSchemeDefined", &PhysicalSystem::isCouplingSchemeDefined);
+    def(ps, "setCouplingScheme", &PhysicalSystem::setCouplingScheme,
+        py::arg("scheme"));
+    def(ps, "setModel", &PhysicalSystem::setModel, py::arg("model"));
+    def(ps, "addPostProcessing",
+        py::overload_cast<Context&, std::shared_ptr<AbstractPostProcessing>>(
+            &PhysicalSystem::addPostProcessing),
+        py::arg("post_processing"));
+    def(ps, "updateLoadingsAtTheBeginningOfTheTimeStep",
+        &PhysicalSystem::updateLoadingsAtTheBeginningOfTheTimeStep,
+        py::arg("timestep"));
+    def(ps, "performInitializationTaksAtTheBeginningOfTheTimeStep",
+        &PhysicalSystem::performInitializationTaksAtTheBeginningOfTheTimeStep,
+        py::arg("timestep"));
+    def(ps, "getNextTimeIncrement", &PhysicalSystem::getNextTimeIncrement,
+        py::arg("t"), py::arg("te"));
+    def(ps, "computeNextState", &PhysicalSystem::computeNextState,
+        py::arg("timestep"));
+    def(ps, "executeInitialPostProcessingTasks",
+        &PhysicalSystem::executeInitialPostProcessingTasks, py::arg("t"));
+    def(ps, "executePostProcessingTasks",
+        &PhysicalSystem::executePostProcessingTasks, py::arg("timestep"),
+        py::arg("is_post_processing_required"));
+    def(ps, "update", &PhysicalSystem::update);
+    def(ps, "revert", &PhysicalSystem::revert);
+
+  }  // end of declareCoupling
+
+}  // end of namespace mfem_mgis::python

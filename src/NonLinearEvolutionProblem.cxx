@@ -5,6 +5,11 @@
  * \date   23/03/2021
  */
 
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
 #include "MGIS/Raise.hxx"
 #include "MGIS/Profiling.hxx"
@@ -15,9 +20,11 @@
 #include "MFEMMGIS/BoundaryConditions/BoundaryConditionFactory.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 #include "MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/Loading/FunctionLoadingEvolution.hxx"
 #include "MFEMMGIS/QPEvaluator/QPEvaluators.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -208,6 +215,102 @@ namespace mfem_mgis {
     this->pimpl->setPredictionPolicy(p);
   }  // end of setPredictionPolicy
 
+  namespace {
+
+    /*!
+     * \brief convert a string to a prediction strategy
+     * \param[in] n: string to be converted
+     * \return the prediction strategy, empty on failure
+     */
+    [[nodiscard]] std::optional<PredictionStrategy> toPredictionStrategy(
+        std::string_view n) noexcept {
+      if (n == "DEFAULT_PREDICTION") {
+        return PredictionStrategy::DEFAULT_PREDICTION;
+      }
+      if (n == "BEGINNING_OF_TIME_STEP_PREDICTION") {
+        return PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION;
+      }
+      if (n == "CONSTANT_GRADIENTS_INTEGRATION_PREDICTION") {
+        return PredictionStrategy::CONSTANT_GRADIENTS_INTEGRATION_PREDICTION;
+      }
+      return {};
+    }  // end of toPredictionStrategy
+
+    /*!
+     * \brief convert a string to a prediction operator
+     * \param[in] n: string to be converted
+     * \return the prediction operator, empty on failure
+     */
+    [[nodiscard]] std::optional<PredictionOperator> toPredictionOperator(
+        std::string_view n) noexcept {
+      if (n == "ELASTIC") {
+        return PredictionOperator::ELASTIC;
+      }
+      if (n == "SECANT") {
+        return PredictionOperator::SECANT;
+      }
+      if (n == "TANGENT") {
+        return PredictionOperator::TANGENT;
+      }
+      if (n == "LAST_ITERATE_OPERATOR") {
+        return PredictionOperator::LAST_ITERATE_OPERATOR;
+      }
+      return {};
+    }  // end of toPredictionOperator
+
+  }  // end of anonymous namespace
+
+  bool NonLinearEvolutionProblem::setPredictionPolicy(
+      Context& ctx, const Parameters& params) noexcept {
+    const auto validator =
+        ParametersValidator{}
+            .add<std::string>("Strategy",
+                              "prediction strategy: `DEFAULT_PREDICTION`, "
+                              "`BEGINNING_OF_TIME_STEP_PREDICTION` or "
+                              "`CONSTANT_GRADIENTS_INTEGRATION_PREDICTION`",
+                              {.required = true})
+            .add<std::string>(
+                "Operator",
+                "prediction operator: `ELASTIC`, `SECANT`, `TANGENT` or "
+                "`LAST_ITERATE_OPERATOR`",
+                {.required = true});
+    if (!validator.validate(ctx, params)) {
+      return false;
+    }
+    const auto ostrategy = get<std::string>(ctx, params, "Strategy");
+    if (isInvalid(ostrategy)) {
+      return false;
+    }
+    const auto ooperator = get<std::string>(ctx, params, "Operator");
+    if (isInvalid(ooperator)) {
+      return false;
+    }
+    const auto oprediction_strategy = toPredictionStrategy(*ostrategy);
+    if (!oprediction_strategy) {
+      return ctx.registerErrorMessage(
+          "invalid prediction strategy '" + *ostrategy +
+          "'. The following strategies are declared:\n"
+          "- 'DEFAULT_PREDICTION'\n"
+          "- 'BEGINNING_OF_TIME_STEP_PREDICTION'\n"
+          "- 'CONSTANT_GRADIENTS_INTEGRATION_PREDICTION'");
+    }
+    const auto oprediction_operator = toPredictionOperator(*ooperator);
+    if (!oprediction_operator) {
+      return ctx.registerErrorMessage(
+          "invalid prediction operator '" + *ooperator +
+          "'. The following operators are declared:\n"
+          "- 'ELASTIC'\n"
+          "- 'SECANT'\n"
+          "- 'TANGENT'\n"
+          "- 'LAST_ITERATE_OPERATOR'");
+    }
+    auto policy = PredictionPolicy{};
+    policy.strategy = *oprediction_strategy;
+    policy.prediction_operator = *oprediction_operator;
+    this->setPredictionPolicy(policy);
+    return true;
+  }  // end of setPredictionPolicy
+
   PredictionPolicy NonLinearEvolutionProblem::getPredictionPolicy()
       const noexcept {
     return this->pimpl->getPredictionPolicy();
@@ -319,7 +422,7 @@ namespace mfem_mgis {
   }  // end of NonLinearEvolutionProblem::getConstraintMultipliers
 
   bool NonLinearEvolutionProblem::addLoadingEvolution(
-      Context& ctx, std::string_view n, const Parameters& p) noexcept {
+      Context& ctx, std::string_view n, const Parameter& p) noexcept {
     return this->pimpl->addLoadingEvolution(ctx, n, p);
   }  // end of NonLinearEvolutionProblem::addLoadingEvolution
 
@@ -329,6 +432,22 @@ namespace mfem_mgis {
       std::shared_ptr<AbstractLoadingEvolution> loading) noexcept {
     return this->pimpl->addLoadingEvolution(ctx, n, std::move(loading));
   }  // end of NonLinearEvolutionProblem::addLoadingEvolution
+
+  bool NonLinearEvolutionProblem::addLoadingEvolution(
+      Context& ctx,
+      std::string_view n,
+      const std::function<real(const real)>& f) noexcept {
+    // the FunctionLoadingEvolution constructor throws an exception if the
+    // function is empty: the check is performed here so that the error is
+    // registered in the context, following the MGIS error handling scheme
+    if (!f) {
+      return ctx.registerErrorMessage(
+          "NonLinearEvolutionProblem::addLoadingEvolution: the function "
+          "describing the loading evolution is empty");
+    }
+    auto loading = std::make_shared<FunctionLoadingEvolution>(f);
+    return this->addLoadingEvolution(ctx, n, loading);
+  }  // end of addLoadingEvolution
 
   bool NonLinearEvolutionProblem::containsLoadingEvolution(
       std::string_view n) const noexcept {
@@ -382,7 +501,7 @@ namespace mfem_mgis {
     return this->pimpl->executePostProcessings(ctx, t, dt);
   }  // end of executePostProcessings
 
-  std::optional<std::map<size_type, size_type>>
+  std::optional<std::vector<BehaviourIntegratorIdentifier>>
   NonLinearEvolutionProblem::addBehaviourIntegrator(
       Context& ctx,
       const std::string& n,
@@ -392,7 +511,7 @@ namespace mfem_mgis {
     return this->pimpl->addBehaviourIntegrator(ctx, n, m, l, b);
   }  // end of addBehaviourIntegrator
 
-  std::optional<std::map<size_type, size_type>>
+  std::optional<std::vector<BehaviourIntegratorIdentifier>>
   NonLinearEvolutionProblem::addBehaviourIntegrator(
       Context& ctx,
       const std::string& n,
@@ -403,6 +522,12 @@ namespace mfem_mgis {
     return this->pimpl->addBehaviourIntegrator(ctx, n, m, l, b, params);
   }  // end of addBehaviourIntegrator
 
+  std::optional<std::vector<BehaviourIntegratorIdentifier>>
+  NonLinearEvolutionProblem::addBehaviourIntegrator(
+      Context& ctx, const std::string& n, const Parameters& params) noexcept {
+    return this->pimpl->addBehaviourIntegrator(ctx, n, params);
+  }  // end of addBehaviourIntegrator
+
   OptionalReference<const Material> NonLinearEvolutionProblem::getMaterial(
       Context& ctx, const Parameter& m, size_type b) const noexcept {
     return this->pimpl->getMaterial(ctx, m, b);
@@ -411,6 +536,16 @@ namespace mfem_mgis {
   OptionalReference<Material> NonLinearEvolutionProblem::getMaterial(
       Context& ctx, const Parameter& m, size_type b) noexcept {
     return this->pimpl->getMaterial(ctx, m, b);
+  }  // end of getMaterial
+
+  OptionalReference<const Material> NonLinearEvolutionProblem::getMaterial(
+      Context& ctx, const BehaviourIntegratorIdentifier& obi) const noexcept {
+    return this->getMaterial(ctx, obi.material, obi.id);
+  }  // end of getMaterial
+
+  OptionalReference<Material> NonLinearEvolutionProblem::getMaterial(
+      Context& ctx, const BehaviourIntegratorIdentifier& obi) noexcept {
+    return this->getMaterial(ctx, obi.material, obi.id);
   }  // end of getMaterial
 
   std::optional<size_type>
@@ -430,6 +565,18 @@ namespace mfem_mgis {
                                                     const Parameter& m,
                                                     size_type b) noexcept {
     return this->pimpl->getBehaviourIntegrator(ctx, m, b);
+  }  // end of getBehaviourIntegrator
+
+  OptionalReference<const AbstractBehaviourIntegrator>
+  NonLinearEvolutionProblem::getBehaviourIntegrator(
+      Context& ctx, const BehaviourIntegratorIdentifier& obi) const noexcept {
+    return this->pimpl->getBehaviourIntegrator(ctx, obi);
+  }  // end of getBehaviourIntegrator
+
+  OptionalReference<AbstractBehaviourIntegrator>
+  NonLinearEvolutionProblem::getBehaviourIntegrator(
+      Context& ctx, const BehaviourIntegratorIdentifier& obi) noexcept {
+    return this->pimpl->getBehaviourIntegrator(ctx, obi);
   }  // end of getBehaviourIntegrator
 
   bool NonLinearEvolutionProblem::update(Context& ctx) noexcept {
@@ -490,7 +637,7 @@ namespace mfem_mgis {
 #else  /* MFEM_USE_MPI */
     reportUnsupportedParallelComputations();
 #endif /* MFEM_USE_MPI */
-  }    // end of getImplementation
+  }  // end of getImplementation
 
   template <>
   NonLinearEvolutionProblemImplementation<true>&
@@ -500,7 +647,7 @@ namespace mfem_mgis {
 #else  /* MFEM_USE_MPI */
     reportUnsupportedParallelComputations();
 #endif /* MFEM_USE_MPI */
-  }    // end of getImplementation
+  }  // end of getImplementation
 
   template <>
   const NonLinearEvolutionProblemImplementation<false>&

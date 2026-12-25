@@ -2,7 +2,7 @@
 Commented Examples
 ==================
 
-The examples come from two repositories.
+The examples come from three sources.
 
 mfem-mgis-examples
 ==================
@@ -40,3 +40,17 @@ developed in the OperaHPC project.
    bubbles
    polycrystal
    cermet
+
+demos
+=====
+
+These demos are python scripts that use the python bindings of the library.
+They are ports of Manta examples in which MFront behaviours are used through
+the generic interface. They are installed in
+``share/mfem-mgis/test-suite`` and run with `tfel-check`.
+
+.. toctree::
+   :maxdepth: 1
+
+   demos/plate_with_hole
+   demos/micromorphic_damage_bar

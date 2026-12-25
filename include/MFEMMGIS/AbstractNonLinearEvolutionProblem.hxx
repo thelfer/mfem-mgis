@@ -16,6 +16,7 @@
 #include <optional>
 #include <functional>
 #include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/BehaviourIntegratorIdentifier.hxx"
 #include "MFEMMGIS/TimeStepStage.hxx"
 #include "MFEMMGIS/LinearSolverHandler.hxx"
 #include "MFEMMGIS/NonLinearResolutionOutput.hxx"
@@ -388,15 +389,15 @@ namespace mfem_mgis {
         Context &ctx, const real t, const real dt) noexcept = 0;
     /*!
      * \brief add a new behaviour integrator
-     * \return a mapping between the material id and the identifier of the
-     * behaviour integrator
+     * \return the identifiers of the behaviour integrators added for each
+     * material described by the given parameter
      * \param[in, out] ctx: execution context
      * \param[in] n: name of the behaviour integrator
      * \param[in] m: material ids
      * \param[in] l: library name
      * \param[in] b: behaviour name
      */
-    virtual std::optional<std::map<size_type, size_type>>
+    virtual std::optional<std::vector<BehaviourIntegratorIdentifier>>
     addBehaviourIntegrator(Context &ctx,
                            const std::string &n,
                            const Parameter &m,
@@ -404,8 +405,8 @@ namespace mfem_mgis {
                            const std::string &b) noexcept = 0;
     /*!
      * \brief add a new behaviour integrator
-     * \return a mapping between the material id and the identifier of the
-     * behaviour integrator
+     * \return the identifiers of the behaviour integrators added for each
+     * material described by the given parameter
      * \param[in, out] ctx: execution context
      * \param[in] n: name of the behaviour integrator
      * \param[in] m: material ids
@@ -413,12 +414,26 @@ namespace mfem_mgis {
      * \param[in] b: behaviour name
      * \param[in] params: additional parameters
      */
-    virtual std::optional<std::map<size_type, size_type>>
+    virtual std::optional<std::vector<BehaviourIntegratorIdentifier>>
     addBehaviourIntegrator(Context &ctx,
                            const std::string &n,
                            const Parameter &m,
                            const std::string &l,
                            const std::string &b,
+                           const Parameters &params) noexcept = 0;
+    /*!
+     * \brief add a new behaviour integrator
+     * \return the identifiers of the behaviour integrators added for each
+     * material described by the `Material` parameter
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the behaviour integrator
+     * \param[in] params: parameters describing the behaviour integrator. The
+     * `Material`, `Library` and `Behaviour` parameters are required; any
+     * other parameter is passed to the behaviour integrator.
+     */
+    virtual std::optional<std::vector<BehaviourIntegratorIdentifier>>
+    addBehaviourIntegrator(Context &ctx,
+                           const std::string &n,
                            const Parameters &params) noexcept = 0;
     /*!
      * \return the list of material identifiers for which a behaviour
@@ -544,6 +559,26 @@ namespace mfem_mgis {
                            const Parameter &m,
                            const size_type b) noexcept = 0;
     /*!
+     * \brief get a behaviour integrator
+     * \return the behaviour integrator with the given identifier
+     * \param[in, out] ctx: execution context
+     * \param[in] obi: behaviour integrator identifier
+     */
+    virtual OptionalReference<const AbstractBehaviourIntegrator>
+    getBehaviourIntegrator(Context &ctx,
+                           const BehaviourIntegratorIdentifier &obi)
+        const noexcept = 0;
+    /*!
+     * \brief get a behaviour integrator
+     * \return the behaviour integrator with the given identifier
+     * \param[in, out] ctx: execution context
+     * \param[in] obi: behaviour integrator identifier
+     */
+    virtual OptionalReference<AbstractBehaviourIntegrator>
+    getBehaviourIntegrator(Context &ctx,
+                           const BehaviourIntegratorIdentifier &obi)
+        noexcept = 0;
+    /*!
      * \brief add a boundary condition
      * \param[in, out] ctx: execution context
      * \param[in] f: boundary condition
@@ -620,14 +655,16 @@ namespace mfem_mgis {
      * \brief register a loading evolution
      * \param[in, out] ctx: execution context
      * \param[in] n: name of the loading evolution
-     * \param[in] p: dictionary with a unique entry, associating the type of
-     * the loading evolution, as declared in the `LoadingEvolutionFactory`, to
-     * its parameters, e.g. `{{"Formula", Parameters{{"Formula", "2 * t"}}}}`
+     * \param[in] p: specification of the loading evolution: a raw number,
+     * which is converted to a `ConstantLoadingEvolution`, or a dictionary
+     * with a unique entry, associating the type of the loading evolution, as
+     * declared in the `LoadingEvolutionFactory`, to its parameters, e.g.
+     * `{{"Formula", Parameters{{"Formula", "2 * t"}}}}`
      * \return true on success
      * \see LoadingEvolutionManager::add
      */
     [[nodiscard]] virtual bool addLoadingEvolution(
-        Context &ctx, std::string_view n, const Parameters &p) noexcept = 0;
+        Context &ctx, std::string_view n, const Parameter &p) noexcept = 0;
     /*!
      * \brief register a loading evolution
      * \param[in, out] ctx: execution context

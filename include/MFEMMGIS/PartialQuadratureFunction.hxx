@@ -12,6 +12,8 @@
 #include <span>
 #include <limits>
 #include <memory>
+#include <string>
+#include <string_view>
 #include <vector>
 #include <optional>
 #include <functional>
@@ -93,6 +95,53 @@ namespace mfem_mgis {
      */
     size_type getDataOffset(const size_type o) const noexcept;
   };  // end of struct PartialQuadratureFunctionDataLayout
+
+  // forward declaration
+  struct PartialQuadratureFunction;
+
+  /*!
+   * \brief return true if the given string can be used as the name of a
+   * partial quadrature function
+   *
+   * The name shall be a valid C++ identifier, optionally followed by an index
+   * between square brackets, such as `ViscoplasticSlip[0]`. The latter is the
+   * name given by `MFront` to the items of an array of variables.
+   *
+   * \param[in] s: candidate name
+   */
+  [[nodiscard]] constexpr bool isValidPartialQuadratureFunctionName(
+      std::string_view s) noexcept {
+    if (s.empty()) {
+      return false;
+    }
+    const auto isDigit = [](const char c) { return (c >= '0') && (c <= '9'); };
+    const auto isLetter = [](const char c) {
+      return ((c >= 'a') && (c <= 'z')) || ((c >= 'A') && (c <= 'Z')) ||
+             (c == '_');
+    };
+    // index of an item of an array of variables
+    if (s.back() == ']') {
+      const auto b = s.find('[');
+      if ((b == std::string_view::npos) || (b + 2 >= s.size())) {
+        return false;
+      }
+      for (const auto c : s.substr(b + 1, s.size() - b - 2)) {
+        if (!isDigit(c)) {
+          return false;
+        }
+      }
+      s = s.substr(0, b);
+    }
+    if (s.empty() || !isLetter(s.front())) {
+      return false;
+    }
+    for (const auto c : s) {
+      if (!isLetter(c) && !isDigit(c)) {
+        return false;
+      }
+    }
+    return true;
+  }  // end of isValidPartialQuadratureFunctionName
 
   /*!
    * \brief immutable view of a partial quadrature function
@@ -229,6 +278,24 @@ namespace mfem_mgis {
      */
     bool checkCompatibility(
         const ImmutablePartialQuadratureFunctionView& v) const;
+    /*!
+     * \brief sets the name of the function
+     * \return true on success
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the function
+     * \note the name shall be a valid partial quadrature function name, see
+     * `isValidPartialQuadratureFunctionName`. A function which already has a
+     * name can be renamed
+     */
+    bool setName(Context& ctx, std::string_view n) noexcept;
+    /*!
+     * \brief returns the name of the function
+     * \return an optional reference to the name of the function
+     * \param[in, out] ctx: execution context
+     * \note an invalid reference is returned if the function has no name
+     */
+    [[nodiscard]] OptionalReference<const std::string> getName(
+        Context& ctx) const noexcept;
     //! \brief destructor
     ~ImmutablePartialQuadratureFunctionView();
 
@@ -244,6 +311,10 @@ namespace mfem_mgis {
     const PartialQuadratureSpace qspace;
     //! \brief underlying values
     std::span<const real> immutable_values;
+    //! \brief name of the function
+    std::optional<std::string> name;
+    //
+    friend struct PartialQuadratureFunction;
   };  // end of ImmutablePartialQuadratureFunctionView
 
   //! \brief mutable view of a partial quadrature function

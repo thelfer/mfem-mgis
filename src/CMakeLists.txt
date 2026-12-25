@@ -41,6 +41,7 @@ list(APPEND MFEMMGIS_SOURCES
   AbstractBoundaryCondition.cxx
   BoundaryConditionFactory.cxx
   AbstractLoadingEvolution.cxx
+  ConstantLoadingEvolution.cxx
   FunctionLoadingEvolution.cxx
   LoadingEvolutionFactory.cxx
   LoadingEvolutionHandle.cxx
@@ -51,6 +52,8 @@ list(APPEND MFEMMGIS_SOURCES
   AbstractNonLinearEvolutionProblemPostProcessing.cxx
   NonLinearEvolutionProblemPostProcessingBase.cxx
   PostProcessingFactory.cxx
+  ExportedFields.cxx
+  ParaviewCollection.cxx
   ParaviewExportIntegrationPointResultsAtNodes.cxx
   ComputeResultantForceOnBoundary.cxx
   AbstractNonLinearEvolutionProblem.cxx
@@ -99,6 +102,7 @@ list(APPEND MFEMMGIS_SOURCES
   TransientHeatTransferBehaviourIntegrator.cxx
   Faltus2026RegularizedBehaviourIntegrators.cxx
   L2Projection.cxx
+  VTKExport.cxx
   AbstractTimeStepValidator.cxx
   TimeStepValidatorBase.cxx
   DefaultTimeStepValidator.cxx

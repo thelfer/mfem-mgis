@@ -1,0 +1,60 @@
+@DSL DefaultGenericBehaviour{
+ automatic_declaration_of_the_temperature_as_first_external_state_variable: false
+};
+
+@Behaviour MicromorphicDamage;
+@Author Thomas Helfer;
+@Date 13 / 01 / 2025;
+
+@Gradient real dχ;
+dχ.setEntryName("MicromorphicDamage");
+@ThermodynamicForce real a;
+a.setEntryName("MicromorphicDamageDualForce");
+
+@Gradient TVector ∇dχ;
+∇dχ.setEntryName("MicromorphicDamageGradient");
+@ThermodynamicForce TVector b;
+b.setEntryName("MicromorphicDamageGradientDualForce");
+
+@TangentOperatorBlocks{∂a∕∂Δdχ, ∂b∕∂Δ∇dχ};
+
+@MaterialProperty real l;
+l.setEntryName("CharacteristicLength");
+@MaterialProperty real beta;
+beta.setEntryName("PenalisationFactor");
+
+@StateVariable real d;
+d.setGlossaryName("Damage");
+
+@LocalVariable real Aχ;
+@LocalVariable real Hχ;
+@LocalVariable real dd_ddχ;
+
+@InitLocalVariables {
+  Aχ = 2 * l * l;
+  Hχ = beta;
+}
+
+@Integrator {
+  // estimate of the damage
+  const auto d_tr = (Hχ * (dχ + ddχ) - 1) / Hχ;
+  if (d_tr > d) {
+    if (d_tr > 1) {
+      d = 1;
+      dd_ddχ = real{};
+    } else {
+      d = d_tr;
+      dd_ddχ = 1;
+    }
+  } else {
+    dd_ddχ = real{};
+  }
+  a = -Hχ * (d - dχ - Δdχ);
+  b = Aχ * (∇dχ + Δ∇dχ);
+}
+
+@TangentOperator {
+  static_cast<void>(smt);
+  ∂a∕∂Δdχ = Hχ * (1 - dd_ddχ);
+  ∂b∕∂Δ∇dχ = Aχ * tmatrix<N, N, real>::Id();
+}

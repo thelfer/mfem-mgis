@@ -18,6 +18,7 @@
 namespace mfem_mgis {
 
   // forward declarations
+  struct Parameter;
   struct Parameters;
 
   //! \brief interface class for generators of loading evolutions
@@ -104,6 +105,25 @@ namespace mfem_mgis {
              std::less<>>
         generators;
   };  // end of struct LoadingEvolutionFactory
+
+  /*!
+   * \brief builds a loading evolution from its specification
+   * \param[in, out] ctx: execution context
+   * \param[in] spec: specification of the loading evolution. It is either a
+   * raw number, which is converted to a `ConstantLoadingEvolution`, or a
+   * dictionary with a unique entry, associating the type of the loading
+   * evolution, as declared in the `LoadingEvolutionFactory`, to its
+   * parameters
+   * \return the loading evolution, null on failure
+   * \note the `FormulaLoadingEvolution` accepts a single string: the
+   * specification {"Formula": "t"} is a shorthand for {"Formula":
+   * {"Formula": "t"}}. The `ConstantLoadingEvolution` is built from a raw
+   * number and from the specification {"Constant": value}, where "value"
+   * is a number
+   * \see LoadingEvolutionFactory
+   */
+  MFEM_MGIS_EXPORT std::shared_ptr<AbstractLoadingEvolution>
+  makeLoadingEvolution(Context& ctx, const Parameter& spec) noexcept;
 
 }  // end of namespace mfem_mgis
 

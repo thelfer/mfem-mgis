@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <stdexcept>
@@ -17,7 +18,9 @@
 #include "TFEL/Tests/TestCase.hxx"
 #include "TFEL/Tests/TestProxy.hxx"
 #include "TFEL/Tests/TestManager.hxx"
+#include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/Parameters.hxx"
+#include "MFEMMGIS/Loading/ConstantLoadingEvolution.hxx"
 #include "MFEMMGIS/Loading/LoadingEvolutionFactory.hxx"
 #include "MFEMMGIS/Loading/LoadingEvolutionManager.hxx"
 #include "MFEMMGIS/Loading/FunctionLoadingEvolution.hxx"
@@ -30,13 +33,16 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
   tfel::tests::TestResult execute() override {
     this->testFactory();
     this->testManager();
+    this->testConstant();
     this->testFunction();
     this->testLinearInterpolation();
     this->testLinearExtrapolation();
+    this->testTimeValueLists();
     this->testCubicSpline();
     this->testCubicSplineExtrapolation();
     this->testDataErrors();
     this->testFormula();
+    this->testFormulaShorthand();
     this->testFormulaErrors();
     return this->result;
   }
@@ -138,6 +144,40 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
         std::string::npos);
   }  // end of testManager
 
+  void testConstant() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    // a raw number is converted to a ConstantLoadingEvolution
+    auto loading = makeLoadingEvolution(ctx, Parameter(5.0));
+    TFEL_TESTS_ASSERT(isValid(loading));
+    TFEL_TESTS_CHECK(dynamic_cast<ConstantLoadingEvolution*>(loading.get()) !=
+                     nullptr);
+    this->checkValue(*loading, -10.0, 5.0);
+    this->checkValue(*loading, 10.0, 5.0);
+    // integers are accepted as well
+    auto loading2 = makeLoadingEvolution(ctx, Parameter(2));
+    TFEL_TESTS_ASSERT(isValid(loading2));
+    this->checkValue(*loading2, 3.0, 2.0);
+    // {"Constant": value} is equivalent to a raw number
+    auto loading3 = makeLoadingEvolution(ctx, Parameters{{"Constant", 5.0}});
+    TFEL_TESTS_ASSERT(isValid(loading3));
+    TFEL_TESTS_CHECK(dynamic_cast<ConstantLoadingEvolution*>(loading3.get()) !=
+                     nullptr);
+    this->checkValue(*loading3, 0.0, 5.0);
+    // a boolean is not a number
+    auto ctx2 = Context{};
+    TFEL_TESTS_CHECK(isInvalid(makeLoadingEvolution(ctx2, Parameter(true))));
+    // a string is not a specification: names are resolved by the manager
+    auto ctx3 = Context{};
+    TFEL_TESTS_CHECK(isInvalid(makeLoadingEvolution(ctx3, Parameter("ramp"))));
+    // the manager registers a loading evolution built from a raw number
+    auto manager = LoadingEvolutionManager{};
+    TFEL_TESTS_CHECK(manager.add(ctx, "constant", 5.0));
+    const auto oloading = manager.get(ctx, "constant");
+    TFEL_TESTS_ASSERT(isValid(oloading));
+    this->checkValue(*oloading, 7.0, 5.0);
+  }  // end of testConstant
+
   void testFunction() {
     using namespace mfem_mgis;
     auto ctx = Context{};
@@ -206,6 +246,55 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
     this->checkValue(*loading3, 10.0, 1.0);
   }  // end of testLinearExtrapolation
 
+  void testTimeValueLists() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    // the times and the values are provided as two lists: they do not need
+    // to be provided in ascending order
+    auto params =
+        Parameters{{"Times", std::vector<Parameter>{10.0, 2.0, 0.0}},
+                   {"Values", std::vector<Parameter>{-1.0, 1.5, 0.0}}};
+    auto loading = LoadingEvolutionFactory::get().generate(ctx, "Data", params);
+    TFEL_TESTS_ASSERT(isValid(loading));
+    this->checkValue(*loading, 0.0, 0.0);
+    this->checkValue(*loading, 1.0, 0.75);
+    this->checkValue(*loading, 2.0, 1.5);
+    this->checkValue(*loading, 10.0, -1.0);
+    // the times and the values shall have the same size
+    this->checkInvalid("Data",
+                       Parameters{{"Times", std::vector<Parameter>{0.0, 1.0}},
+                                  {"Values", std::vector<Parameter>{0.0}}},
+                       "same size");
+    // the times and the values shall be real numbers
+    this->checkInvalid("Data",
+                       Parameters{{"Times", std::vector<Parameter>{0.0}},
+                                  {"Values", std::vector<Parameter>{"a"}}},
+                       "index 0");
+    // the times and the values shall be finite
+    for (const auto v : {std::numeric_limits<double>::infinity(),
+                         std::numeric_limits<double>::quiet_NaN()}) {
+      this->checkInvalid("Data",
+                         Parameters{{"Times", std::vector<Parameter>{0.0, v}},
+                                    {"Values", std::vector<Parameter>{0., 1.}}},
+                         "must be finite");
+      this->checkInvalid("Data",
+                         Parameters{{"Times", std::vector<Parameter>{0., 1.}},
+                                    {"Values", std::vector<Parameter>{0.0, v}}},
+                         "must be finite");
+    }
+    // a list of values requires the times, which exclude a dictionary
+    this->checkInvalid("Data",
+                       Parameters{{"Values", std::vector<Parameter>{0.0}}},
+                       "must be a list if parameter 'Times' is given");
+    this->checkInvalid("Data",
+                       Parameters{{"Times", std::vector<Parameter>{0.0}},
+                                  {"Values", Parameters{{"0.0", 0.0}}}},
+                       "must be a list if parameter 'Times' is given");
+    // the 'Values' parameter is still required when 'Times' is set
+    this->checkInvalid(
+        "Data", Parameters{{"Times", std::vector<Parameter>{0.0}}}, "Values");
+  }  // end of testTimeValueLists
+
   void testCubicSpline() {
     using namespace mfem_mgis;
     auto ctx = Context{};
@@ -264,9 +353,10 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
     // missing Values
     this->checkInvalid("Data", Parameters{{"Interpolation", "Linear"}},
                        "required parameter 'Values' is missing");
-    // Values is not a dictionary
+    // Values is not a dictionary or a list
     this->checkInvalid("Data", Parameters{{"Values", 1}},
-                       "parameter 'Values' does not hold the expected type");
+                       "parameter 'Values' does not hold any of the expected "
+                       "types");
     // invalid time
     this->checkInvalid("Data",
                        Parameters{{"Values", Parameters{{"toto", 1.0}}}},
@@ -356,6 +446,49 @@ struct LoadingEvolutionTest final : public tfel::tests::TestCase {
     TFEL_TESTS_ASSERT(isValid(loading7));
     this->checkValue(*loading7, 2.5, 2.5);
   }  // end of testFormula
+
+  void testFormulaShorthand() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    // the FormulaLoadingEvolution accepts a single string: the specification
+    // {"Formula": "t"} is a shorthand for {"Formula": {"Formula": "t"}}
+    auto loading = makeLoadingEvolution(ctx, Parameters{{"Formula", "t"}});
+    TFEL_TESTS_ASSERT(isValid(loading));
+    this->checkValue(*loading, 3.0, 3.0);
+    // the two forms are equivalent
+    auto ctx2 = Context{};
+    auto loading2 = makeLoadingEvolution(
+        ctx2, Parameters{{"Formula", Parameters{{"Formula", "t"}}}});
+    TFEL_TESTS_ASSERT(isValid(loading2));
+    this->checkValue(*loading2, 3.0, 3.0);
+    // the shorthand is accepted by the manager
+    auto manager = LoadingEvolutionManager{};
+    TFEL_TESTS_CHECK(manager.add(ctx, "ramp", Parameters{{"Formula", "2*t"}}));
+    const auto oloading = manager.get(ctx, "ramp");
+    TFEL_TESTS_ASSERT(isValid(oloading));
+    this->checkValue(*oloading, 2.0, 4.0);
+    // an invalid formula written in the shorthand form is reported
+    auto ctx3 = Context{};
+    TFEL_TESTS_CHECK(
+        isInvalid(makeLoadingEvolution(ctx3, Parameters{{"Formula", "t +"}})));
+    TFEL_TESTS_CHECK(
+        ctx3.getRawErrorMessage().find("analysis of formula 't +' failed") !=
+        std::string::npos);
+    // the shorthand is specific to the Formula type
+    auto ctx4 = Context{};
+    TFEL_TESTS_CHECK(
+        isInvalid(makeLoadingEvolution(ctx4, Parameters{{"Data", "t"}})));
+    TFEL_TESTS_CHECK(ctx4.getRawErrorMessage().find(
+                         "expected a dictionary to define the parameter of "
+                         "the 'Data' object") != std::string::npos);
+    // a value which is not a string is parsed as usual
+    auto ctx5 = Context{};
+    TFEL_TESTS_CHECK(
+        isInvalid(makeLoadingEvolution(ctx5, Parameters{{"Formula", 1}})));
+    TFEL_TESTS_CHECK(ctx5.getRawErrorMessage().find(
+                         "expected a dictionary to define the parameter of "
+                         "the 'Formula' object") != std::string::npos);
+  }  // end of testFormulaShorthand
 
   void testFormulaErrors() {
     using namespace mfem_mgis;

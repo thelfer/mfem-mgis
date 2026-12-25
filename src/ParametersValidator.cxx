@@ -146,6 +146,18 @@ namespace mfem_mgis {
     return this->addIncompatibleParametersList(keys, opts);
   }  // end of addIncompatibleParametersList
 
+  ParametersValidator& ParametersValidator::addRequirements(
+      const std::string& k, const std::vector<std::string>& keys) noexcept {
+    this->addKey(k, {});
+    for (const auto& key : keys) {
+      this->addKey(key, {});
+    }
+    if (!keys.empty()) {
+      this->requirements.emplace_back(k, keys);
+    }
+    return *this;
+  }  // end of addRequirements
+
   void ParametersValidator::addKey(const std::string& k,
                                    const AddArguments& opts) noexcept {
     const auto p = this->allowed_keys.find(k);
@@ -207,6 +219,17 @@ namespace mfem_mgis {
           first = false;
         }
         return ctx.registerErrorMessage(msg);
+      }
+    }
+    for (const auto& [k, keys] : this->requirements) {
+      if (!m.contains(k)) {
+        continue;
+      }
+      for (const auto& r : keys) {
+        if (!m.contains(r)) {
+          return ctx.registerErrorMessage("parameter '" + k +
+                                          "' requires parameter '" + r + "'");
+        }
       }
     }
     for (const auto& [k, v] : m) {

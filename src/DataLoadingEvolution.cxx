@@ -26,11 +26,17 @@ namespace mfem_mgis {
     auto or_raise = ctx.getThrowingFailureHandler();
     const auto validator =
         ParametersValidator{}
-            .add<Parameters>("Values",
-                             "dictionary associating times, written as "
-                             "strings, to the value "
-                             "of the loading at this time",
-                             {.required = true})
+            .add<Parameters, std::vector<Parameter>>(
+                "Values",
+                "dictionary associating times, written as strings, to the "
+                "value of the loading at this time, or list of values "
+                "associated with the times given by the 'Times' parameter",
+                {.required = true})
+            .add<std::vector<Parameter>>(
+                "Times",
+                "times at which the value of the loading is given. When this "
+                "parameter is set, the 'Values' parameter shall be a list of "
+                "values associated with these times")
             .add<std::string>(
                 "Interpolation",
                 "interpolation scheme used between two consecutive times: "
@@ -41,24 +47,62 @@ namespace mfem_mgis {
                 "times: 'Bounded' (default), 'Constant' or 'Linear'");
     validator.validate(ctx, params) | or_raise;
     // parsing the time/value pairs
-    const auto& values_dict = get<Parameters>(may_throw, params, "Values");
     std::vector<std::pair<real, real>> data;
-    data.reserve(values_dict.size());
-    for (const auto& [time_as_string, value] : values_dict) {
-      auto t = real{};
-      const auto* const first = time_as_string.data();
-      const auto* const last = first + time_as_string.size();
-      const auto [ptr, ec] = std::from_chars(first, last, t);
-      if ((ec != std::errc{}) || (ptr != last) || (!std::isfinite(t))) {
-        raise("DataLoadingEvolution::DataLoadingEvolution: invalid time '" +
-              time_as_string + "' in parameter 'Values'");
+    const auto has_times = contains(params, "Times");
+    if (has_times != is<std::vector<Parameter>>(may_throw, params, "Values")) {
+      raise(
+          "DataLoadingEvolution::DataLoadingEvolution: parameter 'Values' "
+          "must be a list if parameter 'Times' is given, and a dictionary "
+          "otherwise");
+    }
+    if (has_times) {
+      const auto& times =
+          get<std::vector<Parameter>>(may_throw, params, "Times");
+      const auto& values =
+          get<std::vector<Parameter>>(may_throw, params, "Values");
+      if (times.size() != values.size()) {
+        raise(
+            "DataLoadingEvolution::DataLoadingEvolution: parameters 'Times' "
+            "and 'Values' must have the same size");
       }
-      data.emplace_back(t, get<real>(may_throw, value));
+      data.reserve(times.size());
+      for (std::size_t i = 0u; i != times.size(); ++i) {
+        if ((!is<real>(times[i])) || (!is<real>(values[i]))) {
+          raise(
+              "DataLoadingEvolution::DataLoadingEvolution: parameters "
+              "'Times' and 'Values' must hold real values: the value at "
+              "index " +
+              std::to_string(i) + " is invalid");
+        }
+        data.emplace_back(get<real>(may_throw, times[i]),
+                          get<real>(may_throw, values[i]));
+      }
+    } else {
+      const auto& values_dict = get<Parameters>(may_throw, params, "Values");
+      data.reserve(values_dict.size());
+      for (const auto& [time_as_string, value] : values_dict) {
+        auto t = real{};
+        const auto* const first = time_as_string.data();
+        const auto* const last = first + time_as_string.size();
+        const auto [ptr, ec] = std::from_chars(first, last, t);
+        if ((ec != std::errc{}) || (ptr != last) || (!std::isfinite(t))) {
+          raise("DataLoadingEvolution::DataLoadingEvolution: invalid time '" +
+                time_as_string + "' in parameter 'Values'");
+        }
+        data.emplace_back(t, get<real>(may_throw, value));
+      }
     }
     if (data.empty()) {
       raise(
           "DataLoadingEvolution::DataLoadingEvolution: parameter 'Values' "
           "must not be empty");
+    }
+    for (const auto& [t, v] : data) {
+      if ((!std::isfinite(t)) || (!std::isfinite(v))) {
+        raise(
+            "DataLoadingEvolution::DataLoadingEvolution: the times and the "
+            "values must be finite");
+      }
     }
     std::sort(data.begin(), data.end());
     for (std::size_t i = 1u; i != data.size(); ++i) {

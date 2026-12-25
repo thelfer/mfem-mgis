@@ -574,6 +574,20 @@ These post-processings are called using the ``executePostProcessings``
 method at runtime using the state at the end of the time step. The
 user may also plug in their own post-processing.
 
+The ``ParaviewExportIntegrationPointResultsAtNodes`` post-processing
+maps the integration point results onto the nodes of the mesh with
+the strategy given by the ``Method`` parameter: ``AveragingAtNodes``
+(the default), which interpolates the results at the nodes of each
+element, or ``L2Projection``, which projects them onto the nodes of
+the mesh through a continuous L2 projection solved with the linear
+solver given by the ``LinearSolver`` and ``LinearSolverParameters``
+parameters. This post-processing is limited by design to the
+quantities provided by the behaviour integrators, that is gradients,
+thermodynamic forces and internal state variables: arbitrary partial
+quadrature functions, including functions computed outside the
+problem, are exported with the :ref:`exportToVTK
+<mfem_mgis_pqf_vtk_export>` function.
+
 Resolution
 ----------
 

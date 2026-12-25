@@ -94,6 +94,9 @@ if(MFEM_MGIS_HAVE_TFEL)
     MicromorphicDamageII
     StationaryNonLinearHeatTransfer
     UO2Shrinkage_RAPHAEL2008)
+  # the behaviour library is consumed by the C++ tests and by the python
+  # tests: it must be built with the test executables
+  add_dependencies(build-tests BehaviourTest)
 
   # TwoLayerCube executable
   add_test_executable(TwoLayerCube)
@@ -343,12 +346,16 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Helper function for AddBehaviourIntegratorTest cases
   function(add_add_behaviour_integrator_test)
     set(test "AddBehaviourIntegratorTest")
-    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube.mesh")
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube.mesh"
+             "--library" "$<TARGET_FILE:BehaviourTest>"
+             "--behaviour" "IsotropicLinearElasticity")
     add_test(NAME ${test}
              COMMAND ./AddBehaviourIntegratorTest ${params} "--parallel" 0)
+    set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
     if(MFEM_USE_MPI)
       add_test(NAME Parallel${test}
                COMMAND mpirun -n 2 ./AddBehaviourIntegratorTest ${params} "--parallel" 1)
+      set_property(TEST Parallel${test} PROPERTY DEPENDS BehaviourTest)
     endif(MFEM_USE_MPI)
   endfunction()
 
@@ -373,6 +380,48 @@ if(MFEM_MGIS_HAVE_TFEL)
   endfunction()
 
   add_material_quantity_provider_search_test()
+
+  # ParaviewExportSubMeshTest executable
+  add_tfel_test_executable(ParaviewExportSubMeshTest)
+
+  # Helper function for ParaviewExportSubMeshTest cases
+  function(add_paraview_export_submesh_test)
+    set(test "ParaviewExportSubMeshTest")
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube_2mat_per.mesh"
+               "--library" "$<TARGET_FILE:BehaviourTest>")
+    add_test(NAME ${test}
+             COMMAND ./ParaviewExportSubMeshTest ${params} "--parallel" 0)
+    set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
+    if(MFEM_USE_MPI)
+      add_test(NAME Parallel${test}
+               COMMAND mpirun -n 2 ./ParaviewExportSubMeshTest ${params}
+                       "--parallel" 1)
+      set_property(TEST Parallel${test} PROPERTY DEPENDS BehaviourTest)
+    endif(MFEM_USE_MPI)
+  endfunction()
+
+  add_paraview_export_submesh_test()
+
+  # ParaviewExportL2ProjectionTest executable
+  add_tfel_test_executable(ParaviewExportL2ProjectionTest)
+
+  # Helper function for ParaviewExportL2ProjectionTest cases
+  function(add_paraview_export_l2_projection_test)
+    set(test "ParaviewExportL2ProjectionTest")
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube.mesh"
+               "--library" "$<TARGET_FILE:BehaviourTest>")
+    add_test(NAME ${test}
+             COMMAND ./ParaviewExportL2ProjectionTest ${params} "--parallel" 0)
+    set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
+    if(MFEM_USE_MPI)
+      add_test(NAME Parallel${test}
+               COMMAND mpirun -n 2 ./ParaviewExportL2ProjectionTest ${params}
+                       "--parallel" 1)
+      set_property(TEST Parallel${test} PROPERTY DEPENDS BehaviourTest)
+    endif(MFEM_USE_MPI)
+  endfunction()
+
+  add_paraview_export_l2_projection_test()
 
   # BehaviourIntegratorBaseTest executable
   add_tfel_test_executable(BehaviourIntegratorBaseTest)
@@ -415,6 +464,28 @@ if(MFEM_MGIS_HAVE_TFEL)
   endfunction()
 
   add_behaviour_integrators_selection_test()
+
+  # MissingLinearSolverTest executable
+  add_test_executable(MissingLinearSolverTest)
+
+  # Helper function for MissingLinearSolverTest
+  function(add_missing_linear_solver_test)
+    set(test "MissingLinearSolverTest")
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube.mesh"
+               "--library" "$<TARGET_FILE:BehaviourTest>"
+               "--behaviour" "OrthotropicElasticity")
+    add_test(NAME ${test} COMMAND ./MissingLinearSolverTest ${params}
+                       "--parallel" "0")
+    set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
+    if(MFEM_USE_MPI)
+      add_test(NAME ${test}P
+               COMMAND mpirun -n 2 ./MissingLinearSolverTest ${params}
+                       "--parallel" "1")
+      set_property(TEST ${test}P PROPERTY DEPENDS BehaviourTest)
+    endif(MFEM_USE_MPI)
+  endfunction()
+
+  add_missing_linear_solver_test()
 
   # ElementaryResidualConvergenceCriterionTest executable
   add_tfel_test_executable(ElementaryResidualConvergenceCriterionTest)
