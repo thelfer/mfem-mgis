@@ -84,16 +84,23 @@ namespace mfem_mgis {
    * multiplier of an active row, the contact force on the node is
    * `h_i lambda_i`.
    *
-   * \warning the contact normal is frozen at its initial evaluation, which
+   * \warning the contact normal is frozen: it is evaluated once, at the
+   * reference position of each node and at the initial time, whatever the
+   * strain hypothesis, which only sets where the gap is measured. This
    * corresponds to a small sliding linearization: the motion of the rigid
    * body enters through the time dependent gap, which is refreshed at the
    * beginning of each time step with the time at the end of the time step,
-   * and through the deformed position at which the gap is measured. The frozen
-   * normal is exact for a flat punch translating without rotating
+   * and through the deformed position at which the gap is measured, but not
+   * through the direction of the normal. The frozen normal is exact for a
+   * flat punch translating without rotating. If the rigid body starts far
+   * from its final position, e.g. if it translates or rotates toward the
+   * structure, the frozen normal can differ from the normal of the outer
+   * surface at the contact point and the result can be significantly wrong
    * \note the motion of the rigid body can be added after the rigid body has
    * been given to the constraint, with the addMotion method of any handle
-   * sharing the body: the frozen normal is then refreshed at the beginning
-   * of the next time step
+   * sharing the body: the normal is then evaluated again, still at the
+   * reference position of the nodes and at the initial time, at the
+   * beginning of the next time step
    * \warning the contacted boundary shall be a true boundary whose normals
    * point outward, as the orientation of the rigid body normal presumes that
    * the boundary normals are oriented outward; an exception is thrown otherwise

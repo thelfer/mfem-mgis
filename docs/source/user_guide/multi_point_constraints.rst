@@ -584,13 +584,18 @@ set with the :cxx:`setSmallStrainHypothesis` method.
 
 .. warning::
 
-   The contact normal is frozen at its initial evaluation, which
-   corresponds to a small sliding linearization: the motion of the rigid
-   body enters through the time dependent gap, which is refreshed at the
-   beginning of each time step with the time at the end of the time
-   step, and through the deformed position at which the gap is measured.
-   The frozen normal is exact for a flat punch translating without
-   rotating.
+   The contact normal is frozen: it is evaluated once, at the reference
+   position of each node and at the initial time, whatever the strain
+   hypothesis, which only sets where the gap is measured. This corresponds
+   to a small sliding linearization: the motion of the rigid body enters
+   through the time dependent gap, which is refreshed at the beginning of
+   each time step with the time at the end of the time step, and through
+   the deformed position at which the gap is measured, but not through the
+   direction of the normal. The frozen normal is exact for a flat punch
+   translating without rotating. If the rigid body starts far from its
+   final position, e.g. if it translates or rotates toward the structure,
+   the frozen normal can differ from the normal of the outer surface at
+   the contact point and the result can be significantly wrong.
 
 .. note::
 
@@ -598,8 +603,9 @@ set with the :cxx:`setSmallStrainHypothesis` method.
    has been given to the constraint, with the :cxx:`addMotion` method of
    any handle sharing the body, e.g. a handle retrieved with
    :cxx:`MeshDiscretization::getRigidBody`. As the motion changes the
-   initial normal, the contact normal is then refreshed at the beginning
-   of the next time step.
+   initial normal, the normal is then evaluated again, still at the
+   reference position of the nodes and at the initial time, at the
+   beginning of the next time step.
 
 The contacted boundary shall be a true boundary whose normals point
 outward, as for the :cxx:`FractureSurfaceConstraint`.
