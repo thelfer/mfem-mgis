@@ -45,10 +45,20 @@ namespace mfem_mgis {
     return false;
   }  // end of ConstraintBase::updateActiveSet
 
+  bool ConstraintBase::refreshConstraintRows(Context&,
+                                             const mfem::Vector&) noexcept {
+    return true;
+  }  // end of ConstraintBase::refreshConstraintRows
+
   std::optional<bool> ConstraintBase::releaseTensileRows(
       Context&, const mfem::Vector&, const real) noexcept {
     return false;
   }  // end of ConstraintBase::releaseTensileRows
+
+  void ConstraintBase::accumulateCurvatureHessian(
+      mfem::SparseMatrix&, const mfem::Vector&, const mfem::Vector&)
+      const noexcept {
+  }  // end of ConstraintBase::accumulateCurvatureHessian
 
   void ConstraintBase::revert() {
   }  // end of ConstraintBase::revert

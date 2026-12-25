@@ -9,6 +9,8 @@
 #ifndef LIB_MFEM_MGIS_CONSTRAINTS_RIGIDBODY_ABSTRACTRIGIDBODY2D_HXX
 #define LIB_MFEM_MGIS_CONSTRAINTS_RIGIDBODY_ABSTRACTRIGIDBODY2D_HXX
 
+#include <optional>
+#include "TFEL/Math/tmatrix.hxx"
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Geometry.hxx"  // Point<2>
 
@@ -40,6 +42,22 @@ namespace mfem_mgis {
     //! `x`, at time `t`
     [[nodiscard]] virtual Point<2> normal(const Point<2>& x,
                                           real t) const noexcept = 0;
+    //! \brief Hessian of the signed distance to the outer surface at the point
+    //! `x`, at time `t`: the linearization of the outward unit normal with
+    //! respect to `x`, which drives the curvature term of the consistent
+    //! linearization of the contact constraint, see
+    //! RigidBodyUnilateralContact. An empty optional is returned when the
+    //! curvature is not available — general bodies defined by an implicit
+    //! surface — or vanishes — flat bodies. In both cases the linearization of
+    //! the contact constraint is incomplete (quasi-Newton): the contact normal
+    //! still follows the deformed position of the nodes, see the warning of
+    //! RigidBodyUnilateralContact
+    [[nodiscard]] virtual std::optional<tfel::math::tmatrix<2, 2, real>>
+    distanceHessian(const Point<2>& x, real t) const noexcept {
+      (void)x;
+      (void)t;
+      return std::nullopt;
+    }
     //! \brief velocity of the body material point at the contact, at time `t`
     [[nodiscard]] virtual Point<2> velocity(const Point<2>& x,
                                             real t) const noexcept = 0;

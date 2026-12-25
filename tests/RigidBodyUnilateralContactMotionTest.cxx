@@ -45,6 +45,7 @@
  * \date   19/12/2026
  */
 
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -58,6 +59,8 @@
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/CircleRigidBody2D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/EllipseRigidBody2D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/EllipsoidRigidBody3D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/LineRigidBody2D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/PlaneRigidBody3D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyMotion2D.hxx"
@@ -155,6 +158,104 @@ namespace {
     check(std::abs(cv[0] - expected_cv[0]) < tol &&
               std::abs(cv[1] - expected_cv[1]) < tol,
           "invalid velocity of the translating circle");
+    // the Hessian of the signed distance is the gradient of the outward unit
+    // normal: check distanceHessian against a central difference of the normal
+    // along two independent directions. The circle is curved, so the Hessian
+    // is available and reads (I - n ⊗ n) / |x_l - center|
+    const auto hess = circle.distanceHessian(xc, tc);
+    check(hess.has_value(), "the circle Hessian should be available");
+    if (hess.has_value()) {
+      const auto eps = 1e-6;
+      const auto ht = 1e-6;
+      for (const auto& v : {makeTVector2D(1.0, 0.0), makeTVector2D(0.0, 1.0)}) {
+        const auto n_p = circle.normal(xc + eps * v, tc);
+        const auto n_m = circle.normal(xc - eps * v, tc);
+        const auto fd = (n_p - n_m) / (2.0 * eps);
+        const auto hd = (*hess) * v;
+        check(std::abs(hd[0] - fd[0]) < ht && std::abs(hd[1] - fd[1]) < ht,
+              "invalid circle distance Hessian");
+      }
+    }
+    // the ellipse: the Hessian of the signed distance is the shape operator
+    // of the parallel surface at distance d, kappa / (1 + d kappa) e ⊗ e,
+    // mapped to the global frame; it is checked against a central difference
+    // of the normal, as for the circle. The ellipse has semi-axes (1.5, 0.7),
+    // is rotated by 0.4 rad in the body frame, translates downward with the
+    // velocity (0, -0.1) and rotates with 0.3 rad/s
+    const auto alpha = 0.4;
+    const mfem_mgis::RigidBodyOrientation2D ellipse_axes{
+        {std::cos(alpha), -std::sin(alpha)},
+        {std::sin(alpha), std::cos(alpha)}};
+    const mfem_mgis::RigidBodyMotion2D ellipse_motion(
+        makeTVector2D(0.0, 2.0), makeTVector2D(0.0, -0.1), 0.0, 0.3);
+    const mfem_mgis::EllipseRigidBody2D ellipse(
+        makeTVector2D(0.3, 0.2), std::array<real, 2>{1.5, 0.7}, ellipse_axes,
+        ellipse_motion);
+    check(ellipse.hasMotion(), "the ellipse should carry a motion");
+    // at t = 1.5 the ellipse has descended by 0.15: the query point lies
+    // well below the ellipse, outside
+    const auto te = 1.5;
+    const auto xe = makeTVector2D(0.5, 0.2);
+    const auto ehess = ellipse.distanceHessian(xe, te);
+    check(ehess.has_value(), "the ellipse Hessian should be available");
+    if (ehess.has_value()) {
+      const auto eps_e = 1e-6;
+      const auto ht_e = 1e-6;
+      for (const auto& v :
+           {makeTVector2D(1.0, 0.0), makeTVector2D(0.3, 1.0)}) {
+        const auto n_p = ellipse.normal(xe + eps_e * v, te);
+        const auto n_m = ellipse.normal(xe - eps_e * v, te);
+        const auto fd = (n_p - n_m) / (2.0 * eps_e);
+        const auto hd = (*ehess) * v;
+        check(std::abs(hd[0] - fd[0]) < ht_e && std::abs(hd[1] - fd[1]) < ht_e,
+              "invalid ellipse distance Hessian");
+      }
+      check(std::abs((*ehess)(0, 1) - (*ehess)(1, 0)) < 1e-14,
+            "the ellipse distance Hessian should be symmetric");
+    }
+    // the ellipsoid: same check, along three independent directions, which
+    // pin down the full symmetric matrix. The ellipsoid has semi-axes
+    // (1.6, 1.1, 0.5), translates downward and does not rotate
+    const tfel::math::tmatrix<3, 3, real> id3{
+        {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+    const mfem_mgis::RigidBodyMotion3D ellipsoid_motion(
+        makeTVector3D(0.0, 0.0, 0.0), makeTVector3D(0.0, 0.0, -0.1), id3,
+        makeTVector3D(0.0, 0.0, 0.0));
+    const mfem_mgis::EllipsoidRigidBody3D ellipsoid(
+        makeTVector3D(0.1, 0.2, 0.3), std::array<real, 3>{1.6, 1.1, 0.5}, id3,
+        ellipsoid_motion);
+    check(ellipsoid.hasMotion(), "the ellipsoid should carry a motion");
+    // at t = 1 the ellipsoid has descended by 0.1: the query point lies below
+    // the ellipsoid, outside
+    const auto tz = 1.0;
+    const auto xz = makeTVector3D(0.3, 0.4, -1.2);
+    const auto zhess = ellipsoid.distanceHessian(xz, tz);
+    check(zhess.has_value(), "the ellipsoid Hessian should be available");
+    if (zhess.has_value()) {
+      const auto eps_z = 1e-6;
+      const auto ht_z = 1e-6;
+      for (const auto& v : {makeTVector3D(1.0, 0.0, 0.0),
+                           makeTVector3D(0.2, 1.0, 0.3),
+                           makeTVector3D(0.1, 0.2, 1.0)}) {
+        const auto n_p = ellipsoid.normal(xz + eps_z * v, tz);
+        const auto n_m = ellipsoid.normal(xz - eps_z * v, tz);
+        const auto fd = (n_p - n_m) / (2.0 * eps_z);
+        const auto hd = (*zhess) * v;
+        check(std::abs(hd[0] - fd[0]) < ht_z &&
+                  std::abs(hd[1] - fd[1]) < ht_z &&
+                  std::abs(hd[2] - fd[2]) < ht_z,
+              "invalid ellipsoid distance Hessian");
+      }
+      auto asymmetry = real{};
+      for (auto i = 0; i != 3; ++i) {
+        for (auto j = 0; j != 3; ++j) {
+          asymmetry = std::max(asymmetry,
+                               std::abs((*zhess)(i, j) - (*zhess)(j, i)));
+        }
+      }
+      check(asymmetry < 1e-14,
+            "the ellipsoid distance Hessian should be symmetric");
+    }
     // a fixed circle carries no motion and its velocity vanishes
     const mfem_mgis::CircleRigidBody2D fixed_circle(makeTVector2D(0.5, 0.0),
                                                     2.0, std::nullopt);

@@ -112,6 +112,22 @@ namespace mfem_mgis {
      */
     [[nodiscard]] Point<3> normal(const Point<3>& x, real t) const noexcept;
     /*!
+     * \brief Hessian of the signed distance to the outer surface at time `t`
+     * \note when the handle wraps a body of the other family, the overload
+     * cannot be dispatched: an empty optional is returned, meaning that the
+     * curvature is not available, see the M7 audit finding
+     */
+    [[nodiscard]] std::optional<tfel::math::tmatrix<2, 2, real>>
+    distanceHessian(const Point<2>& x, real t) const noexcept;
+    /*!
+     * \brief Hessian of the signed distance to the outer surface at time `t`
+     * \note when the handle wraps a body of the other family, the overload
+     * cannot be dispatched: an empty optional is returned, meaning that the
+     * curvature is not available, see the M7 audit finding
+     */
+    [[nodiscard]] std::optional<tfel::math::tmatrix<3, 3, real>>
+    distanceHessian(const Point<3>& x, real t) const noexcept;
+    /*!
      * \brief velocity of the body material point at the contact at time `t`
      * \note when the handle wraps a body of the other family, the overload
      * cannot be dispatched: a null vector is returned, meaning that the body

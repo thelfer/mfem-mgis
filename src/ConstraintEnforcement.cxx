@@ -1693,6 +1693,41 @@ namespace mfem_mgis {
         }
       }
     }
+    // (1, 1) block: += P^T H P, H the curvature term of the consistent
+    // linearization of the constraints enforced by Lagrange multipliers, see
+    // assembleCoupledSystem and assembleCurvatureHessian. The term is
+    // processor-local: the rows of the constraints which provide it act on
+    // the degrees of freedom of this process, hence the local projection
+    // operator of the elimination reduces it. The degrees of freedom slaved
+    // by a coarse coupling are excluded: their rows of the reduced jacobian
+    // are identity rows, see EliminateZeroRows, and the curvature term would
+    // spoil them, quasi-Newton fallback for these degrees of freedom
+    if (const auto H = this->assembleCurvatureHessian(u)) {
+      auto slaved = std::set<int>{};
+      for (const auto& coupling : this->coarse_couplings) {
+        if (coupling.slaved_dof != -1) {
+          slaved.insert(coupling.slaved_dof);
+        }
+      }
+      auto* P = this->projector->AssembleExact();
+      auto* PtH = mfem::TransposeMult(*P, *H);
+      auto* Hr = mfem::Mult(*PtH, *P);
+      delete PtH;
+      delete P;
+      for (int i = 0; i != N; ++i) {
+        if (slaved.count(i) != 0) {
+          continue;
+        }
+        for (int j = 0; j != Hr->RowSize(i); ++j) {
+          const auto col = Hr->GetRowColumns(i)[j];
+          if (slaved.count(col) != 0) {
+            continue;
+          }
+          D.Add(i, col, Hr->GetRowEntries(i)[j]);
+        }
+      }
+      delete Hr;
+    }
     D.Finalize();
 
     // the local off-diagonal block: the off-diagonal entries of the reduced
@@ -2143,6 +2178,160 @@ namespace mfem_mgis {
     return true;
   }  // end of synthesiseExtraRows
 
+  bool ConstraintEnforcement::refreshMultiplierRows(Context& ctx) noexcept {
+    // the rows of the constraints enforced by Lagrange multipliers have been
+    // refreshed at the current estimate of the unknowns, e.g. by
+    // RigidBodyUnilateralContact::refreshConstraintRows: the multiplier
+    // matrix and the right-hand sides derived from it are synced with them,
+    // so that the residual driven to zero by the Newton iteration is the
+    // residual of the continuous constraint, whose tangent contains the
+    // curvature term assembled by assembleCurvatureHessian. The method is
+    // called by all the processes, identically: the extra rows path performs
+    // collectives
+    auto matrix = mfem::SparseMatrix{this->multiplier_matrix.Height(),
+                                     this->N};
+    // the records are validated first: the method leaves the enforcement
+    // unchanged on failure
+    for (const auto& record : this->multiplier_records) {
+      // the record describes the rows of the constraint matrix followed by
+      // the extra rows owned by this process: the rows of the constraint
+      // matrix cannot span the record, else the constraint data would be
+      // stale, see ConstrainedNewtonSolver::isConstraintDataUpToDate
+      if (record.constraint->getConstraintMatrix().Height() >
+          record.number_of_rows) {
+        return ctx.registerErrorMessage(
+            "ConstraintEnforcement::refreshMultiplierRows: the number of "
+            "rows of a constraint enforced by Lagrange multipliers is larger "
+            "than the record built from it; the constraint data must be "
+            "rebuilt");
+      }
+    }
+    for (const auto& record : this->multiplier_records) {
+      const auto* const c = record.constraint;
+      const auto& B = c->getConstraintMatrix();
+      const auto n_rows = B.Height();
+      // the entries are divided by the stored scales: the norm of a refreshed
+      // row is the row scale times the norm of the unit normal of the row,
+      // hence invariant under a geometry refresh, up to the dropped
+      // components of the normal: the equilibration of build is kept and the
+      // multipliers stay conjugate to the equilibrated rows
+      for (int r = 0; r != n_rows; ++r) {
+        const auto row = record.row_offset + r;
+        const auto scale = this->multiplier_row_scales[row];
+        for (int j = 0; j != B.RowSize(r); ++j) {
+          matrix.Add(row, B.GetRowColumns(r)[j], B.GetRowEntries(r)[j] / scale);
+        }
+        // the right-hand side, equilibrated as in particularSolution
+        this->multiplier_rhs[row] = c->getConstraintRHS()[r] / scale;
+      }
+    }
+    // the extra rows are geometry-independent: tie rows and global rows are
+    // re-copied unchanged, divided by the stored scales, as in build
+    for (const auto& extra : this->extra_rows) {
+      if (extra.row == -1) {
+        continue;
+      }
+      const auto scale = this->multiplier_row_scales[extra.row];
+      for (int j = 0; j != extra.local_columns.Size(); ++j) {
+        matrix.Add(extra.row, extra.local_columns[j],
+                   extra.local_entries[j] / scale);
+      }
+    }
+    matrix.Finalize();
+    this->multiplier_matrix = matrix;
+    // lifted right-hand side `d~ = d_M − M g` of the refreshed main rows: the
+    // particular solution `g` is left unchanged by the refresh of the
+    // constraints enforced by Lagrange multipliers, and the main rows carry
+    // local columns: the product is local, no collective is needed. The
+    // entries of the extra rows are untouched: their rows and right-hand
+    // sides are unchanged
+    for (const auto& record : this->multiplier_records) {
+      const auto n_rows = record.constraint->getConstraintMatrix().Height();
+      for (int r = 0; r != n_rows; ++r) {
+        const auto row = record.row_offset + r;
+        auto mg = real{};
+        for (int j = 0; j != this->multiplier_matrix.RowSize(row); ++j) {
+          mg += this->multiplier_matrix.GetRowEntries(row)[j] *
+                this->particular_solution[
+                    this->multiplier_matrix.GetRowColumns(row)[j]];
+        }
+        this->lifted_multiplier_rhs[row] = this->multiplier_rhs[row] - mg;
+      }
+    }
+    if (!this->parallel) {
+      // lifted rows `B = M T`, as in build: they follow the refreshed rows
+      this->lifted_multiplier_matrix.reset(
+          mfem::Mult(this->multiplier_matrix, *this->lifting_map));
+    }
+#ifdef MFEM_USE_MPI
+    if (this->parallel && this->has_remote_columns) {
+      // the parallel multiplier matrix is used by the multiplier actions
+      // until the next assembly: it is rebuilt collectively from the
+      // refreshed rows. The scaled and weighted matrices are invalidated and
+      // rebuilt by the next collective assembly, see
+      // assembleCoupledSystemParallel
+      this->multiplier_matrix_parallel.reset();
+      this->scaled_rows.reset();
+      this->scaled_rows_transpose.reset();
+      this->weighted_square.reset();
+      this->scaled_stiffnesses.SetSize(0);
+      this->coupled_matrices_built = false;
+      if (!this->buildTieMatrices(this->tie_comm)) {
+        return ctx.registerErrorMessage(
+            "ConstraintEnforcement::refreshMultiplierRows: the parallel "
+            "multiplier matrix could not be rebuilt");
+      }
+    }
+#endif /* MFEM_USE_MPI */
+    return true;
+  }  // end of refreshMultiplierRows
+
+  std::unique_ptr<mfem::SparseMatrix>
+  ConstraintEnforcement::assembleCurvatureHessian(
+      const mfem::Vector& u) const noexcept {
+    // the curvature term is assembled from the rows of the constraints
+    // enforced by Lagrange multipliers: the records describe them in
+    // constraint order, the rows of the constraint matrix coming first in
+    // each record, the extra rows, tie rows and global rows, following them:
+    // their multipliers are not exposed, see issue #572. The hook is called
+    // on all the processes: the rows it acts on are the ones owned by the
+    // process, hence the term is processor-local
+    auto hessian = mfem::SparseMatrix{this->N, this->N};
+    for (const auto& record : this->multiplier_records) {
+      const auto* const c = record.constraint;
+      const auto n_rows = c->getConstraintMatrix().Height();
+      // the record describes the rows of the constraint matrix followed by
+      // the extra rows owned by this process: the rows of the constraint
+      // matrix cannot span the record, else the enforcement data would be
+      // stale, see ConstrainedNewtonSolver::isConstraintDataUpToDate
+      if ((n_rows == 0) || (n_rows > record.number_of_rows)) {
+        continue;
+      }
+      auto weights = mfem::Vector(n_rows);
+      for (int r = 0; r != n_rows; ++r) {
+        const auto row = record.row_offset + r;
+        // the multipliers are conjugate to the equilibrated rows: they are
+        // divided by the stored norms, as in
+        // ConstrainedNewtonSolver::getLagrangeMultipliers, so that the term
+        // is assembled from the physical multipliers of the raw rows
+        weights[r] =
+            this->multipliers[row] / this->multiplier_row_scales[row];
+      }
+      c->accumulateCurvatureHessian(hessian, weights, u);
+    }
+    // the matrix is finalized: the sparse products which reduce it require
+    // the compressed format, see mfem::Mult
+    hessian.Finalize();
+    // a constraint which does not provide the curvature of its rows leaves
+    // the matrix empty: no curvature term is then assembled, which is the
+    // quasi-Newton fallback, the rows of the constraint being refreshed at
+    // each active-set iteration
+    if (hessian.MaxNorm() == real{}) {
+      return nullptr;
+    }
+    return std::make_unique<mfem::SparseMatrix>(std::move(hessian));
+  }  // end of assembleCurvatureHessian
+
   void ConstraintEnforcement::assembleCoupledSystem(
       const mfem::SparseMatrix& reduced,
       const mfem::Vector& r_p,
@@ -2181,6 +2370,23 @@ namespace mfem_mgis {
         }
         A.ClearColPtr();
       }
+    }
+    // (1, 1) block: += T^T H T, H the curvature term of the consistent
+    // linearization of the constraints enforced by Lagrange multipliers, see
+    // assembleCurvatureHessian: it makes the Newton iteration on the coupled
+    // system consistent with the dependence of the constraint rows on the
+    // unknowns. The term is optional: it vanishes when no constraint provides
+    // the curvature of its rows, quasi-Newton fallback
+    if (const auto H = this->assembleCurvatureHessian(u)) {
+      auto* TtH = mfem::TransposeMult(*this->lifting_map, *H);
+      auto* Hr = mfem::Mult(*TtH, *this->lifting_map);
+      delete TtH;
+      for (int i = 0; i != Np; ++i) {
+        for (int j = 0; j != Hr->RowSize(i); ++j) {
+          A.Add(i, Hr->GetRowColumns(i)[j], Hr->GetRowEntries(i)[j]);
+        }
+      }
+      delete Hr;
     }
     A.Finalize();
     // right-hand side [-r_p; S (d~ - B u_p)]

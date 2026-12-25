@@ -92,14 +92,25 @@ namespace mfem_mgis {
    * hypothesis: under the small strain hypothesis, it is frozen: it is
    * evaluated once, at the reference position of each node and at the
    * initial time. Under the finite strain hypothesis, which is the default,
-   * it follows the motion of the rigid body: it is evaluated again at the
-   * beginning of each resolution, at the reference position of the nodes and
-   * at the time at the end of the time step, as the gap. In both cases the
-   * normal corresponds to a small sliding linearization: it is not evaluated
-   * at the deformed position of the contact, which is however taken into
-   * account by the gap. The normal is exact for a flat punch translating
-   * without rotating. Under the small strain hypothesis, if the rigid body
-   * starts far from its final position, e.g. if it translates or rotates
+   * it follows the motion of the rigid body and the deformation of the
+   * structure: it is evaluated again at the beginning of each resolution, at
+   * the reference position of the nodes and at the time at the end of the
+   * time step, as the gap, then refreshed at the deformed position of the
+   * contact at each active-set iteration and, when the constraint is
+   * enforced by Lagrange multipliers, at each Newton iteration, until the
+   * direction of the constraint is consistent with the position of the
+   * contact point (consistent linearization, issue #582): the residual
+   * driven to zero by the Newton iteration is then the residual of the
+   * continuous constraint, whose tangent contains the curvature term
+   * assembled by the enforcement, see
+   * `AbstractConstraint::accumulateCurvatureHessian`. The normal is then
+   * exact for a flat punch
+   * translating without rotating, for which the deformed and reference
+   * normals coincide, and the evolution of the normal within the time step
+   * remains a small sliding linearization: the body configuration is
+   * evaluated at the time at the end of the time step. Under the small strain
+   * hypothesis, if the rigid body starts far from its final position, e.g. if
+   * it translates or rotates
    * toward the structure, the frozen normal can differ from the normal of
    * the outer surface at the contact point and the result can be
    * significantly wrong
@@ -290,9 +301,54 @@ namespace mfem_mgis {
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
     std::optional<bool> updateActiveSet(
         Context& ctx, const mfem::Vector& u) noexcept override;
+    /*!
+     * \brief refresh the rows of the constraint at the current estimate of
+     * the unknowns, without changing the active set
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the unknowns
+     * \return true on success
+     * \note under the finite strain hypothesis, the contact normal and the
+     * gap are refreshed at the deformed position of the nodes, so that the
+     * residual of the exposed rows is the residual of the continuous
+     * constraint: the Newton iteration on the coupled system is then
+     * consistent with the dependence of the rows on the unknowns, and the
+     * curvature term assembled by the enforcement is its exact tangent. This
+     * method is called at each Newton iteration by
+     * `ConstrainedNewtonSolver`, for the constraints enforced by Lagrange
+     * multipliers; the active set is left untouched: it is decided by
+     * `updateActiveSet` at the active-set iterations. Under the small strain
+     * hypothesis the rows are constant with respect to the unknowns and this
+     * method does nothing.
+     * \see AbstractConstraint::refreshConstraintRows
+     */
+    bool refreshConstraintRows(Context& ctx,
+                               const mfem::Vector& u) noexcept override;
     std::optional<bool> releaseTensileRows(Context& ctx,
                                            const mfem::Vector& row_multipliers,
                                            const real tolerance) noexcept override;
+    /*!
+     * \brief accumulate the curvature term of the consistent linearization of
+     * the active contact rows into a matrix
+     * \param[in, out] hessian: the matrix is accumulated as
+     * `hessian += sum_i lambda_i h_i sigma_i Hess d(x_i + u_i, t)`, where
+     * `d(x, t)` is the signed distance to the rigid body outer surface,
+     * `lambda_i` the multiplier of the `i`-th active row, `h_i` its scale and
+     * `sigma_i` its orientation factor, see the class documentation
+     * \param[in] row_multipliers: Lagrange multipliers of the active rows, in
+     * the order of the rows of `getConstraintMatrix`
+     * \param[in] u: current estimate of the unknowns
+     * \note the term vanishes under the small strain hypothesis, the gap
+     * being measured at the reference position of the nodes, and for the
+     * bodies which do not provide the curvature of the signed distance, such
+     * as the flat bodies and the general bodies: the linearization is then
+     * incomplete (quasi-Newton), the contact normal still following the
+     * deformed position of the nodes, see the class documentation and
+     * AbstractRigidBody2D::distanceHessian
+     */
+    void accumulateCurvatureHessian(mfem::SparseMatrix& hessian,
+                                    const mfem::Vector& row_multipliers,
+                                    const mfem::Vector& u)
+        const noexcept override;
     /*!
      * \brief restore the active set of the beginning of the time step and
      * discard the row gaps and the cached time, which are recomputed during
@@ -347,6 +403,28 @@ namespace mfem_mgis {
      * nodes
      */
     bool refreshContactNormals(Context& ctx);
+    /*!
+     * \brief re-evaluate the distances and the contact normals at the
+     * deformed position of the nodes, rebuild the candidate rows with them
+     * and refresh the row gaps: the geometry part shared by `updateActiveSet`
+     * and `refreshConstraintRows`, under the finite strain hypothesis
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the unknowns
+     * \param[out] distances: signed distance to the rigid body outer surface
+     * at the deformed position of the nodes, one entry per candidate row
+     * \param[out] normal_change: largest change of the contact normal since
+     * the previous refresh
+     * \return true on success, false on failure
+     * \note the candidate rows, the stored normals and the row gaps are
+     * committed on success only, so that a failure leaves the constraint
+     * unchanged, as in `updateActiveSet`, see the A33 audit finding
+     * \warning it fails and a message is registered in the context if the
+     * signed distance to the rigid body outer surface is not finite at one of
+     * the contacted boundary nodes
+     */
+    bool refreshRowGeometry(Context& ctx, const mfem::Vector& u,
+                            std::vector<real>& distances,
+                            real& normal_change) noexcept;
     /*!
      * \brief compute the scaled gap `-h_i sigma_i d(x_i, t)` of each candidate
      * row, at the reference position of the boundary nodes
@@ -408,6 +486,14 @@ namespace mfem_mgis {
     std::vector<real> row_gaps;
     //! \brief orientation factor `sigma_i` of each candidate row
     std::vector<real> row_sigmas;
+    //! \brief contact normal `n_r,i = sigma_i n / |n|` of each candidate row,
+    //! dense and unit, as stored in the rows of `candidate_matrix` (whose
+    //! entries are `row_scales` times these values). Under the small strain
+    //! hypothesis it is the normal at the reference position of the nodes;
+    //! under the finite strain hypothesis `updateActiveSet` refreshes it with
+    //! the normal at the deformed position of the nodes, and the previous
+    //! value is kept to detect that the refresh has settled
+    std::vector<mfem::Vector> row_normals;
     //! \brief the active set, one boolean per candidate row
     std::vector<char> active_rows;
     //! \brief the active set at the beginning of the time step
@@ -442,6 +528,12 @@ namespace mfem_mgis {
     //! if it can not be compared to the one of the current iteration, i.e. at
     //! the first iteration or if the active set has changed in between
     real previous_gap_error = std::numeric_limits<real>::infinity();
+    //! \brief largest change of the contact normal between two consecutive
+    //! active-set iterations, infinite if it can not be compared to the one of
+    //! the current iteration, i.e. at the first iteration or if the active set
+    //! has changed in between; it drives the convergence of the normal
+    //! iteration, see `updateActiveSet`
+    real previous_normal_change = std::numeric_limits<real>::infinity();
     //! \brief if rows have been released since the last call to
     //! `updateActiveSet`
     bool has_released_rows = false;

@@ -1652,6 +1652,134 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # RigidBodyUnilateralContactConsistentLinearizationTest executable:
+  # verifies the consistent linearization of the unilateral contact constraint
+  # with an analytic rigid body (issue #582). A circular indenter descends on
+  # the top boundary of the square under the finite strain hypothesis: the
+  # indentation is computed with a fine and a coarse time discretization and
+  # the two solutions must agree, which only holds when the contact normal is
+  # evaluated at the deformed position of the nodes and refreshed at each
+  # active-set iteration. The parallel variant is omitted: the check compares
+  # the whole solution field, which is already covered in parallel by the
+  # MotionTest and HertzTest variants.
+  add_test_executable(RigidBodyUnilateralContactConsistentLinearizationTest)
+  set(RigidBodyUnilateralContactConsistentLinearizationTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME
+           RigidBodyUnilateralContactConsistentLinearizationTest
+           COMMAND
+           ./RigidBodyUnilateralContactConsistentLinearizationTest
+           ${RigidBodyUnilateralContactConsistentLinearizationTestParameters}
+           "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactConsistentLinearizationTest
+               PROPERTY DEPENDS BehaviourTest)
+
+  # RigidBodyUnilateralContactLargeRotationTest executable: verifies the
+  # consistent linearization of the unilateral contact constraint under a
+  # large rotation of the indenter (issue #582, phase 3). An elliptical
+  # indenter rotates about its centre while descending on the top boundary of
+  # the square under the finite strain hypothesis: the contact rows must be
+  # aligned with the normal at the deformed position of the nodes, with a
+  # guard on the rotation of the body configuration, and the coarse and fine
+  # time discretizations must agree. The parallel variant is omitted: the
+  # check compares the whole solution field, which is already covered in
+  # parallel by the MotionTest and HertzTest variants.
+  add_test_executable(RigidBodyUnilateralContactLargeRotationTest)
+  set(RigidBodyUnilateralContactLargeRotationTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME
+           RigidBodyUnilateralContactLargeRotationTest
+           COMMAND
+           ./RigidBodyUnilateralContactLargeRotationTest
+           ${RigidBodyUnilateralContactLargeRotationTestParameters}
+           "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactLargeRotationTest
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactLargeRotationTestLM: same test, with the contact
+  # enforced by Lagrange multipliers: the curvature term of the ellipse is
+  # assembled into the coupled KKT system.
+  add_test(NAME
+           RigidBodyUnilateralContactLargeRotationTestLM
+           COMMAND
+           ./RigidBodyUnilateralContactLargeRotationTest
+           ${RigidBodyUnilateralContactLargeRotationTestParameters}
+           "--parallel" "0" "--linearsolver" "2" "--constraint-strategy"
+           "LagrangeMultipliers")
+  set_property(TEST RigidBodyUnilateralContactLargeRotationTestLM
+               PROPERTY DEPENDS BehaviourTest)
+
+  # RigidBodyUnilateralContactCurvatureTest executable: verifies the curvature
+  # term of the KKT tangent of the unilateral contact constraint with an
+  # analytic rigid body (issue #582): the hook accumulateCurvatureHessian is
+  # checked against a finite difference Hessian of the normal of the indenter,
+  # the weights passed by the enforcement are checked against the converged
+  # multipliers under the Lagrange multipliers strategy, and the assembled
+  # term must leave the coarse and fine indentation solutions in agreement.
+  # The parallel variant compares the local unknowns: the partitioning is the
+  # same in the two resolutions.
+  add_test_executable(RigidBodyUnilateralContactCurvatureTest)
+  set(RigidBodyUnilateralContactCurvatureTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME
+           RigidBodyUnilateralContactCurvatureTest
+           COMMAND
+           ./RigidBodyUnilateralContactCurvatureTest
+           ${RigidBodyUnilateralContactCurvatureTestParameters}
+           "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactCurvatureTest
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactCurvatureTestLM: same test, with the contact
+  # enforced by Lagrange multipliers: the curvature term is assembled into the
+  # coupled KKT system. The coupled system is indefinite, hence the direct
+  # UMFPack solver is used.
+  add_test(NAME
+           RigidBodyUnilateralContactCurvatureTestLM
+           COMMAND
+           ./RigidBodyUnilateralContactCurvatureTest
+           ${RigidBodyUnilateralContactCurvatureTestParameters}
+           "--parallel" "0" "--linearsolver" "2" "--constraint-strategy"
+           "LagrangeMultipliers")
+  set_property(TEST RigidBodyUnilateralContactCurvatureTestLM
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    # RigidBodyUnilateralContactCurvatureTestP: parallel variant of
+    # RigidBodyUnilateralContactCurvatureTest.
+    add_test(NAME
+             RigidBodyUnilateralContactCurvatureTestP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2
+                     ./RigidBodyUnilateralContactCurvatureTest
+                     ${RigidBodyUnilateralContactCurvatureTestParameters}
+                     "--parallel" "1" "--linearsolver" "3")
+    set_tests_properties(RigidBodyUnilateralContactCurvatureTestP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+    # RigidBodyUnilateralContactCurvatureTestLMP: parallel variant of
+    # RigidBodyUnilateralContactCurvatureTestLM.
+    add_test(NAME
+             RigidBodyUnilateralContactCurvatureTestLMP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2
+                     ./RigidBodyUnilateralContactCurvatureTest
+                     ${RigidBodyUnilateralContactCurvatureTestParameters}
+                     "--parallel" "1" "--linearsolver" "3"
+                     "--constraint-strategy" "LagrangeMultipliers")
+    set_tests_properties(RigidBodyUnilateralContactCurvatureTestLMP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+  endif(MFEM_USE_MPI)
+
   # RigidBodyFactoryTest executable: checks the rigid body factory and the
   # Parameters constructors of the bodies, the motion of the rigid bodies
   # built by an implicit surface, the definition of the rigid bodies at the

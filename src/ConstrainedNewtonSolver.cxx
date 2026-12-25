@@ -142,6 +142,50 @@ namespace mfem_mgis {
     return true;
   }  // end of buildConstraintData
 
+  bool ConstrainedNewtonSolver::refreshConstraintRows(
+      const mfem::Vector& u) const noexcept {
+    // the enforcement registers its errors in an execution context; `Mult`
+    // may be called without one, so a fallback context is created when needed
+    // (same pattern as buildConstraintData)
+    auto fallback_ctx = std::unique_ptr<Context>{};
+    auto& ctx = this->ctx_ptr != nullptr
+                    ? *(this->ctx_ptr)
+                    : *(fallback_ctx = std::make_unique<Context>());
+    const auto& constraints = this->problem_ptr->getConstraints();
+    // the rows of the constraints enforced by Lagrange multipliers are
+    // refreshed at the current estimate of the unknowns, without changing
+    // the active set: the Newton iteration then drives the residual of the
+    // continuous constraint to zero, and the consistent tangent assembled by
+    // the enforcement, curvature term included, is its exact tangent. The
+    // rows of the constraints enforced by elimination are left untouched:
+    // they enter the lifting map, which is rebuilt only at the active-set
+    // iterations
+    auto ok = true;
+    for (const auto& c : constraints) {
+      if (c->getStrategy() != Strategy::LagrangeMultipliers) {
+        continue;
+      }
+      // the non short-circuit update refreshes as many constraints as
+      // possible: the enforcement sync below mirrors what has been refreshed,
+      // a failed refresh leaving its constraint unchanged
+      ok &= c->refreshConstraintRows(ctx, u);
+    }
+    // the enforcement data are synced with the refreshed rows: multiplier
+    // matrix, right-hand sides and lifted quantities
+    ok &= this->enforcement.refreshMultiplierRows(ctx);
+    // the records of the solver are re-snapshotted: the enforcement data are
+    // synced with the refreshed rows, so the records must not report a change
+    // and trigger a full rebuild at the next `Mult`
+    for (std::size_t k = 0; k != this->constraint_records.size(); ++k) {
+      const auto* const c = this->constraint_records[k].constraint_ptr;
+      if (c->getStrategy() != Strategy::LagrangeMultipliers) {
+        continue;
+      }
+      this->constraint_records[k].rows = c->getConstraintMatrix();
+    }
+    return ok;
+  }  // end of refreshConstraintRows
+
   void ConstrainedNewtonSolver::resizeWorkVectors() const noexcept {
     const auto n = this->is_parallel_computation
                        ? this->Height()
@@ -792,6 +836,15 @@ namespace mfem_mgis {
 
   void ConstrainedNewtonSolver::computeResidual(mfem::Vector& r,
                                                 const mfem::Vector& u) const {
+    // the rows of the constraints enforced by Lagrange multipliers are
+    // refreshed at the current estimate of the unknowns, so that the
+    // residual is the residual of the continuous constraint: the Newton
+    // iteration on the coupled system is consistent with the dependence of
+    // the rows on the unknowns, the curvature term assembled by the
+    // enforcement being its exact tangent, issue #582. The failures are
+    // registered in the context: the enforcement data are left in a state
+    // consistent with the last successful refresh
+    std::ignore = this->refreshConstraintRows(u);
     NonLinearSolverBase::computeResidual(r, u);
     // r <- r + M^T (lambda + (M u - d_M)), the augmented multiplier part of
     // the KKT residual: it prevents the residual monitored by the Newton

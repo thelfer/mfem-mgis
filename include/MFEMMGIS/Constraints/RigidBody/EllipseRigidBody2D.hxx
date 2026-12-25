@@ -85,6 +85,17 @@ namespace mfem_mgis {
     real distance(const Point<2>& x, const real t) const noexcept override;
     //! \brief outward unit normal of the ellipse at time `t`
     Point<2> normal(const Point<2>& x, const real t) const noexcept override;
+    //! \brief Hessian of the signed distance to the ellipse at time `t`:
+    //! `kappa / (1 + d kappa) e ⊗ e`, mapped to the global frame, where
+    //! `kappa` is the curvature of the ellipse at the point `q` closest to
+    //! `x`, `e` the unit tangent there and `d` the signed distance. This is
+    //! the shape operator of the parallel surface at distance `d`: it is
+    //! exact for the points lying outside the ellipse and, for the interior
+    //! points, as long as `x` does not reach the centre of curvature along
+    //! the normal, an empty optional being returned otherwise. See
+    //! AbstractRigidBody2D::distanceHessian
+    std::optional<tfel::math::tmatrix<2, 2, real>> distanceHessian(
+        const Point<2>& x, const real t) const noexcept override;
     //! \brief velocity of the body material point at the contact at time `t`
     Point<2> velocity(const Point<2>& x, const real t) const noexcept override;
     //! \brief reports whether the ellipse carries a rigid-body motion
