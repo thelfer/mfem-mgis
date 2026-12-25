@@ -325,10 +325,18 @@ namespace mfem_mgis {
             "right-hand side does not match the number of constraint rows");
       }
       if (c->getStrategy() == Strategy::LagrangeMultipliers) {
-        // the entries of the rows may be proportional to the area of the
-        // faces
-        const auto minimal_entry = 1.0e-12 * B.MaxNorm();
         for (int r = 0; r != B.Height(); ++r) {
+          // the entries of the rows may be proportional to the area of the
+          // faces: a row is tested against its own norm, so that the check
+          // does not depend on the units and on the size of the elements
+          // neighbouring the largest faces, see the review of PR 546. A null
+          // row yields a null norm and is rejected
+          auto row_norm = real{};
+          for (int j = 0; j != B.RowSize(r); ++j) {
+            const auto v = B.GetRowEntries(r)[j];
+            row_norm += v * v;
+          }
+          const auto minimal_entry = 1.0e-12 * std::sqrt(row_norm);
           auto has_nonzero = false;
           for (int j = 0; j != B.RowSize(r); ++j) {
             const auto col = B.GetRowColumns(r)[j];
@@ -2010,14 +2018,22 @@ namespace mfem_mgis {
         if (dg.Size() != G->Height()) {
           error_size = true;
         } else {
-          // the entries of the rows may be proportional to the area of the
-          // faces
-          const auto minimal_entry = 1.0e-12 * G->MaxNorm();
           for (int r = 0; r != G->Height(); ++r) {
             ExtraRow extra{.constraint = c.get(),
                            .root = rank,
                            .row = row + B.Height() + n_owned,
                            .source_row = r};
+            // the entries of the rows may be proportional to the area of the
+            // faces: a row is tested against its own norm, so that the check
+            // does not depend on the units and on the size of the elements
+            // neighbouring the largest faces, see the review of PR 546. A
+            // null row yields a null norm and is rejected
+            auto row_norm = real{};
+            for (int j = 0; j != G->RowSize(r); ++j) {
+              const auto v = G->GetRowEntries(r)[j];
+              row_norm += v * v;
+            }
+            const auto minimal_entry = 1.0e-12 * std::sqrt(row_norm);
             auto has_nonzero = false;
             for (int j = 0; j != G->RowSize(r); ++j) {
               const auto col = G->GetRowColumns(r)[j];

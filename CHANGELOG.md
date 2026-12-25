@@ -139,6 +139,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   step, as the gap. It is frozen at its initial evaluation under the small
   strain hypothesis only: the results of the contact computations with a
   moving body and the finite strain hypothesis change
+- the degeneracy check of the rows of the constraints enforced by Lagrange
+  multipliers compares the entries of each row to the norm of the row: the
+  entries are proportional to the area of the faces, hence very small meshes
+  were rejected by the previous absolute or matrix-wide thresholds
 
 ### Fixed
 

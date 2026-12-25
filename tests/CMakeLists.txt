@@ -1606,6 +1606,20 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST LagrangeMultipliersStrategyTest
                PROPERTY DEPENDS BehaviourTest)
 
+  # SmallMeshConstraintTest executable: regression test for the degeneracy
+  # check of the constraint rows, see the review of PR 546: the entries of the
+  # rows are proportional to the area of the faces, hence they are compared to
+  # the norm of the row. A cube whose side is one micrometre, with four
+  # elements per side, is accepted by both strategies, and a unit cube whose
+  # corner elements are a million times smaller than the others is accepted by
+  # the Lagrange multipliers strategy.
+  add_test_executable(SmallMeshConstraintTest)
+  add_test(NAME SmallMeshConstraintTest
+           COMMAND ./SmallMeshConstraintTest "--library"
+                   "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+                   IsotropicLinearElasticity "--parallel" "0")
+  set_property(TEST SmallMeshConstraintTest PROPERTY DEPENDS BehaviourTest)
+
   # RigidBodyUnilateralContactMotionTest executable: checks the unilateral
   # contact with a rigid body carrying a prescribed motion. The kinematics of
   # the moving bodies is checked against hand-made values; a flat punch
