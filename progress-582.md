@@ -17,18 +17,22 @@
 >   term (`accumulateCurvatureHessian` hook on the constraints, assembled into
 >   the (1, 1) block of the coupled system, sequential + parallel) + the
 >   circle/sphere contribution + `RigidBodyUnilateralContactCurvatureTest`
->   (sequential, LM, P, LMP variants). Full suite 233/233. All five commits
->   are pushed.
+>   (sequential, LM, P, LMP variants). Full suite 233/233.
+> - `5c63fe3999` — Phase 2 fast follow: the signed-distance Hessian of the
+>   ellipse/ellipsoid (parallel-surface shape operator, checked by finite
+>   differences of the normal in the kinematics test). Full suite 233/233.
+>   All six commits are pushed.
 >
 > **Next step:** Phase 3 — the large-rotation / large-slide contact case
 > against a fine-step or analytical reference (the plane and line cases as
-> regression checks); then the ellipse/ellipsoid Hessian fast follow (the
-> closest-point map `ClosestPointOnEllipsoid.hxx`). See the "Phase 2 — FIRM
-> requirements" and "Phase 2 — progress log" sections below. The firm
-> quasi-Newton requirement is met: the curvature term is strictly optional —
-> the hook is a no-op for bodies without curvature, under the small strain
-> hypothesis, and for every constraint but `RigidBodyUnilateralContact`, so
-> bodies without curvature keep the deformed-position normal refresh
+> regression checks). Everything else of the issue is landed: contributions 1
+> and 2, the KKT plumbing, the circle/sphere and ellipse/ellipsoid Hessians
+> (line/plane are zero by default, general bodies quasi-Newton). See the
+> "Phase 2 — FIRM requirements" and "Phase 2 — progress log" sections below.
+> The firm quasi-Newton requirement is met: the curvature term is strictly
+> optional — the hook is a no-op for bodies without curvature, under the small
+> strain hypothesis, and for every constraint but `RigidBodyUnilateralContact`,
+> so bodies without curvature keep the deformed-position normal refresh
 > (contribution 1).
 >
 > Build/test commands: section 8. **Use at most 8 cores (`-j8`).** Rebuild the
@@ -233,8 +237,9 @@ of the normal → monotonicity preserved.
       tests pass) — on the old base.
 - [x] Phase 1: deformed-position normal (`d1df1677de` + verification test).
 - [x] Phase 2: curvature term + interface extension (`2edc8f0962`,
-      `ca6ba83e09`, `5318060c6b`): circle/sphere Hessian, handle dispatch,
-      KKT plumbing, verification test. Ellipse/ellipsoid Hessian: fast follow.
+      `ca6ba83e09`, `5318060c6b`, `5c63fe3999`): circle/sphere and
+      ellipse/ellipsoid Hessians, handle dispatch, KKT plumbing,
+      verification tests.
 - [ ] Phase 3: large-rotation / large-slide tests (not started).
 
 ### 2026-12-25 — restart
@@ -472,7 +477,35 @@ Open decision points to confirm before implementing:
     alone cannot verify the term; checks 1 and 3 are the positive verifications
     of the term itself, and check 4 plus the full suite guard the assembly.
 - Full suite after the increment: **233/233** (~75 s, `-j8`).
-- [fast follow] Ellipse/ellipsoid Hessian via the closest-point map.
+- [committed `5c63fe3999`] Fast follow: ellipse/ellipsoid Hessian. The
+  Hessian of the signed distance is the shape operator of the parallel
+  surface at distance `d`: `sum_i kappa_i / (1 + d kappa_i) e_i e_i`, the
+  principal curvatures/directions being taken at the closest point `q` (the
+  bisection solve of `ClosestPointOnEllipsoid.hxx`, reused), mapped to the
+  global frame (`axes h axes^T`, then `O h_b O^T` — note the gradient
+  transforms by `O`, the Hessian by `O O^T`; the first version of the code
+  had the gradient rule). Exact for exterior points (the normal-ray
+  structure `d(x(s,nu)) = nu` holds for all exterior points of a convex
+  body — the metric projection is unique); for interior points it holds
+  only until a centre of curvature along the normal is crossed, i.e. while
+  `1 + d kappa_i > 0`: an empty optional is returned otherwise (quasi-Newton
+  fallback). Ellipse: closed form from `q` (`|q'|^2 = (a0 q1/a1)^2 +
+  (a1 q0/a0)^2`, `kappa = a0 a1 / |q'|^3`, tangent `(-u, v)`). Ellipsoid:
+  the Weingarten map `diag(1/a_i^2) / |grad F|` projected onto an
+  orthonormal tangent basis (least-aligned coordinate axis crossed with the
+  normal), diagonalized in closed form (2x2), eigenvector fallback when the
+  map is diagonal. Both reduce to `(I - n n) / rho` for equal semi-axes
+  (checked by hand against the circle/sphere implementations).
+  Verification: `checkKinematics` in the MotionTest checks both Hessians
+  against central differences of the normal (the Hessian of `d` is the
+  gradient of the normal field), along enough independent directions to pin
+  down the full symmetric matrix (3 directions in 3D: 2 leave the third
+  diagonal entry unconstrained). The checks were verified to FAIL when the
+  parallel-surface factor is dropped (not vacuous). Full suite 233/233.
+  Optional remaining: an ellipse-indentation end-to-end case through the KKT
+  plumbing (the path is body-independent and covered by the circle; the
+  bodies are only exercised at `d = 0` in contact, where the factor reduces
+  to `kappa`).
 - [Phase 3] Large-rotation / large-slide contact case: see the plan note in
   section 6 — the tangential contact motion case is non-trivial; the mechanism
   checks above are the landing verification of contributions 1 and 2.
