@@ -28,19 +28,30 @@ The bindings are compiled when the ``enable-python-bindings`` option is set:
 .. code-block:: bash
 
    cmake ../mfem-mgis/ -Denable-python-bindings=ON ...
-   make _core
+   make _mfem_mgis
 
 The resulting python package is ``mfem_mgis``. In the build tree it lives in
-``build/bindings/python/mfem_mgis`` and it can be imported by adding that
-directory to ``PYTHONPATH``. The extension module is named ``_core``; the
-package ``__init__.py`` re-exports its content.
+``build/bindings/python/mfem_mgis`` and it can be imported by adding
+``build/bindings/python`` to ``PYTHONPATH``. The extension module is named
+``_mfem_mgis``; the package ``__init__.py`` re-exports its content.
+
+The python bindings of MGIS are required: the ``mfem_mgis`` package imports the
+``mgis`` one, which shall expose the ``Context`` class, and both modules shall
+be built with the same version of ``pybind11``.
+
+The library is initialized when the module is imported:
+``mfem_mgis::initialize`` is called with the arguments of the python
+interpreter, so that ``MPI_Init`` is called in parallel builds. The
+arguments are consumed by ``MPI_Init`` as they are in a C++ program, but
+the python list ``sys.argv`` is left unchanged. ``mfem_mgis::finalize`` is
+called when the process exits.
 
 The ``Context`` class
 ---------------------
 
-``mgis::Context`` (aliased as ``mfem_mgis::Context``) is exposed as
-``mfem_mgis.Context``. It provides access to the verbosity level, the profiling
-and the error messages:
+``mgis::Context`` (aliased as ``mfem_mgis::Context``) is exposed by the ``mgis``
+module and imported in the ``mfem_mgis`` one. It provides access to the
+verbosity level, the profiling and the error messages:
 
 .. code-block:: python
 
@@ -51,7 +62,7 @@ and the error messages:
    ctx.enableProfiling(True)
 
 The ``VerbosityLevel`` enumeration and the ``getDefaultVerbosityLevel`` /
-``setDefaultVerbosityLevel`` functions are also exposed.
+``setDefaultVerbosityLevel`` functions are imported the same way.
 
 Exposing a Function
 -------------------
@@ -65,7 +76,7 @@ for functions whose **first argument** is a ``Context&``:
    using namespace mfem_mgis::python;
 
    // exposed in the module `m`
-   def(m, "convertToVerbosityLevel", &mgis::convertToVerbosityLevel);
+   def(m, "exportToVTK", &exportToVTK, py::arg("functions"), py::arg("params"));
 
 The ``def`` functions detect whether the result type of the exposed function is
 *monadic*, i.e. whether it carries the information stating whether the call
@@ -87,6 +98,12 @@ i.e. the value it holds is returned to python:
 - ``ExitStatus``: the status is returned to python. A ``recoverableError`` raises
   a ``RecoverableError`` and an ``unrecoverableError`` raises an
   ``UnrecoverableError``;
+- ``std::pair<ExitStatus, T>``: the exit status is checked as for ``ExitStatus``:
+  a ``recoverableError`` raises a ``RecoverableError`` and an ``unrecoverableError``
+  raises an ``UnrecoverableError``. Otherwise, the pair is returned to python as a
+  tuple, the exit status being ``success`` or ``unreliableResults``. This result
+  type is used by ``Simulation::run``, whose ``SimulationOutput`` structure, which
+  derives from ``Parameters``, is converted to a python dictionary;
 - ``std::optional<T>``, ``std::unique_ptr<T>`` and ``std::shared_ptr<T>``: the
   held value is returned, an exception is raised if the result is invalid. The
   smart pointers are returned **unchanged**, so that they can be passed back to
@@ -119,11 +136,11 @@ origin of the context:
 .. code-block:: python
 
    # without context: a temporary context is created
-   level = mfem_mgis.convertToVerbosityLevel("debug")
+   stress = mfem_mgis.computeCauchyStress(material, mfem_mgis.ets)
 
    # with context: the context is provided by the caller
    ctx = mfem_mgis.Context()
-   level = mfem_mgis.convertToVerbosityLevel(ctx, "debug")
+   stress = mfem_mgis.computeCauchyStress(ctx, material, mfem_mgis.ets)
 
 Exposing the version with context is useful when the caller wants to control the
 verbosity level, the profiling or the log stream, or to inspect the context after
@@ -153,7 +170,7 @@ its name: a ``Parameter`` argument accepts an integer or a string:
 
    # the material is described by its name or by its index
    identifier = problem.getMaterialIdentifier("steel")
-   identifier = problem.getMaterialIdentifier(0)
+   identifier = problem.getMaterialIdentifier(1)
 
 In addition, a function or a constructor whose **last** argument is a
 ``Parameters`` gets a **keyword-argument overload**: instead of passing a
@@ -162,14 +179,14 @@ dictionary, the parameters can be passed as keyword arguments:
 .. code-block:: python
 
    # dictionary form
-   problem.setSolverParameters({"MaxIterations": 100})
+   problem.setSolverParameters({"MaximumNumberOfIterations": 100})
 
    # keyword-argument form
-   problem.setSolverParameters(MaxIterations=100)
+   problem.setSolverParameters(MaximumNumberOfIterations=100)
 
    # constructors are exposed the same way
    problem = mfem_mgis.NonLinearEvolutionProblem(
-       MeshFileName="mesh.sym", Hypothesis="PlaneStrain")
+       MeshFileName="mesh.msh", Hypothesis="PlaneStrain", UnknownsSize=2)
 
 The keyword-argument overload is generated automatically by the ``def``
 machinery, for the version without context as well as for the version with
@@ -196,6 +213,10 @@ Most functions of the MGIS and MFEM/MGIS libraries are marked ``noexcept``. The
 signatures used by the ``def`` machinery do not mention ``noexcept``; a
 non-``noexcept`` function pointer template parameter still matches a ``noexcept``
 function, so no extra overloads are needed.
+
+This does not hold for the ``def`` method of ``pybind11::class_``: many versions
+of ``pybind11`` do not handle ``noexcept`` methods inherited from a class which
+is not exposed. Those methods must be bound through a lambda function.
 
 Adding a New Binding
 --------------------
@@ -225,10 +246,9 @@ Non-monadic Functions
 
 Some functions take a ``Context&`` as first argument but return a plain type
 (``void``, a container, a concrete object, ...). These functions carry no
-invalid/valid state, so the rule above does not apply to them. They are listed in
-the ``context.md`` file at the root of the repository. Their binding strategy is
-still to be decided; until then they are bound as they are, with the context
-passed explicitly.
+invalid/valid state, so the rule above does not apply to them. Their binding
+strategy is still to be decided; until then they are bound as they are, with
+the context passed explicitly.
 
 .. note::
 
@@ -237,36 +257,3 @@ passed explicitly.
    like ``NonLinearResolutionOutput`` and ``LinearSolverHandler``. It shall thus
    be treated as a monadic result type with no unwrapping. It is not handled yet
    because it is nested in the heavy ``MeshDiscretization`` header.
-
-High-Level API Used by the Demos
---------------------------------
-
-The python bindings expose the subset of the library required to run the demos
-installed in ``share/mfem-mgis/test-suite``:
-
-- ``NonLinearEvolutionProblem``: the constructors, ``setSolverParameters``,
-  ``setLinearSolver``, ``addBehaviourIntegrator``, ``getMaterial``,
-  ``addBoundaryCondition``, ``addPostProcessing``, ``setPredictionPolicy``,
-  ``executeInitialPostProcessings``, ``solve``, ``executePostProcessings``,
-  ``update``, ``getFiniteElementDiscretization`` and ``getUnknowns``;
-- ``Material``: the ``s0`` and ``s1`` members give access to the states of the
-  material at the beginning and at the end of the time step. Material
-  properties and external state variables are set with the
-  ``setMaterialProperty`` and ``setExternalStateVariable`` functions;
-- the boundary conditions: ``UniformDirichletBoundaryCondition`` and
-  ``UniformImposedPressureBoundaryCondition``, whose loading evolutions are
-  passed as python callables;
-- the prediction policy: ``PredictionPolicy``, ``PredictionStrategy``,
-  ``PredictionOperator`` and ``IntegrationOperator``;
-- ``TimeStepStage``, used to select the state at which the unknowns are read.
-
-Two pybind11 details are worth noting:
-
-- docstrings of enumerations cannot be assigned with ``doc() = ...`` because
-  pybind11 installs a read-only ``__doc__`` property on enumerations when the
-  documentation of the members is displayed. The docstring shall thus be passed
-  to the constructor of the ``py::enum_`` object;
-- classes whose instances are passed to C++ functions taking
-  ``std::unique_ptr`` arguments, typically the boundary conditions passed to
-  ``addBoundaryCondition``, shall be registered with the ``py::smart_holder``
-  holder.

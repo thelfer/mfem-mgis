@@ -94,6 +94,8 @@ namespace mfem_mgis {
      * forming the fracture surface. Integers are interpreted as boundary
      * identifiers and strings as regular expressions selecting boundaries by
      * names. Both parameters are mutually exclusive.
+     * - `Strategy`: enforcement strategy, `Elimination` (the default) or
+     * `LagrangeMultipliers`, see `AbstractConstraint::getStrategy`.
      * \warning an exception is thrown if no boundary is selected or if one of
      * the selected boundaries does not correspond to any boundary element of
      * the mesh
@@ -103,29 +105,35 @@ namespace mfem_mgis {
                               const Parameters& params);
     /*!
      * \brief set the admissible maximal normal displacement in 2D
+     * \param[in, out] ctx: execution context
      * \param[in] gap: function returning the admissible maximal normal
      * displacement `gap(x, y, t)` at the time `t`, where `(x, y)` are the
      * coordinates of the boundary node associated with each constrained row
      * \note a gap which does not depend on the time is obtained by ignoring
      * the time argument
-     * \warning an exception is thrown if the mesh is not two dimensional
-     * \throws std::runtime_error if the evaluation of the gap at the time zero
+     * \return true on success, false on failure
+     * \warning it fails and a message is registered in the context if the mesh
+     * is not two dimensional or if the evaluation of the gap at the time zero
      * fails
      */
-    void addGap(std::function<real(real, real, real)> gap);
+    bool addGap(Context& ctx,
+                std::function<real(real, real, real)> gap) noexcept;
     /*!
      * \brief set the admissible maximal normal displacement in 3D
+     * \param[in, out] ctx: execution context
      * \param[in] gap: function returning the admissible maximal normal
      * displacement `gap(x, y, z, t)` at the time `t`, where `(x, y, z)` are
      * the coordinates of the boundary node associated with each constrained
      * row
      * \note a gap which does not depend on the time is obtained by ignoring
      * the time argument
-     * \warning an exception is thrown if the mesh is not three dimensional
-     * \throws std::runtime_error if the evaluation of the gap at the time zero
-     * fails
+     * \return true on success, false on failure
+     * \warning it fails and a message is registered in the context if the mesh
+     * is not three dimensional or if the evaluation of the gap at the time
+     * zero fails
      */
-    void addGap(std::function<real(real, real, real, real)> gap);
+    bool addGap(Context& ctx,
+                std::function<real(real, real, real, real)> gap) noexcept;
     //! \brief deleted copy constructor
     FractureSurfaceConstraint(const FractureSurfaceConstraint&) = delete;
     //! \brief deleted copy assignment operator

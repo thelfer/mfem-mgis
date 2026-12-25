@@ -5,6 +5,7 @@
  * \date   18/03/2021
  */
 
+#include <string>
 #include "mfem/general/array.hpp"
 #include "mfem/mesh/mesh.hpp"
 #include "mfem/fem/fespace.hpp"
@@ -13,7 +14,7 @@
 #endif /* MFEM_USE_MPI */
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
-#include "MFEMMGIS/DirichletBoundaryConditionBase.hxx"
+#include "MFEMMGIS/BoundaryConditions/DirichletBoundaryConditionBase.hxx"
 
 namespace mfem_mgis {
 
@@ -22,6 +23,15 @@ namespace mfem_mgis {
       const FiniteElementDiscretization& fed,
       const std::vector<size_type>& bids,
       const size_type c) {
+    // a negative value selects all the components, as in `MFEM`
+    const auto nc = fed.getFiniteElementSpace<parallel>().GetVDim();
+    if (c >= nc) {
+      raise(
+          "DirichletBoundaryConditionBase::DirichletBoundaryConditionBase: "
+          "invalid component '" +
+          std::to_string(c) + "', the unknowns have " + std::to_string(nc) +
+          " component(s)");
+    }
     auto& m = fed.getMesh<parallel>();
     auto boundaries_markers =
         mfem::Array<mfem_mgis::size_type>(m.bdr_attributes.Max());
@@ -36,6 +46,7 @@ namespace mfem_mgis {
   }  // end of buildDegreesOfFreedomList
 
   static std::vector<size_type> buildDegreesOfFreedomListDispatch(
+      attributes::MayThrow,
       const FiniteElementDiscretization& fed,
       const std::vector<size_type>& bids,
       const size_type c) {
@@ -55,13 +66,18 @@ namespace mfem_mgis {
       const FiniteElementDiscretization& fed,
       const std::vector<size_type>& bid,
       const size_type c)
-      : dofs(buildDegreesOfFreedomListDispatch(fed, bid, c)) {
+      : dofs(buildDegreesOfFreedomListDispatch(may_throw, fed, bid, c)) {
   }  // end of DirichletBoundaryConditionBase::DirichletBoundaryConditionBase
 
   std::vector<size_type>
   DirichletBoundaryConditionBase::getHandledDegreesOfFreedom() const {
     return this->dofs;
   }  // end of getHandledDegreesOfFreedom
+
+  const LoadingEvolutionManager*
+  DirichletBoundaryConditionBase::getLoadingEvolutionManager() const noexcept {
+    return nullptr;
+  }  // end of getLoadingEvolutionManager
 
   DirichletBoundaryConditionBase::~DirichletBoundaryConditionBase() = default;
 

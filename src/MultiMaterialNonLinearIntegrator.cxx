@@ -5,6 +5,9 @@
  * \date   8/06/2020
  */
 
+#include <algorithm>
+#include <string>
+#include <tuple>
 #include <utility>
 #include "MGIS/Raise.hxx"
 #include "mfem/fem/linearform.hpp"
@@ -22,35 +25,94 @@
 namespace mfem_mgis {
 
   /*!
-   * \brief a simple test
+   * \brief check that the given material has at least one valid behaviour
+   * integrator
    * \param[in] bis: behaviour integrators per material
+   * \param[in] m: material id
+   * \return true if the check succeeded
+   */
+  static bool behaviourIntegratorsAreDefined(
+      const std::vector<
+          std::vector<std::unique_ptr<AbstractBehaviourIntegrator>>>& bis,
+      const size_type m) {
+    if ((bis.empty()) || (m >= static_cast<size_type>(bis.size()))) {
+      return false;
+    }
+    const auto& integrators = bis.at(m);
+    if (integrators.empty()) {
+      return false;
+    }
+    // ok this is paranoïac, but does not hurt
+    return std::all_of(integrators.begin(), integrators.end(),
+                       [](const auto& bi) { return bi.get() != nullptr; });
+  }  // end of behaviourIntegratorsAreDefined
+
+  /*!
+   * \brief report that no behaviour integrator is associated with the given
+   * material
+   *
+   * The coverage of the materials of the mesh by the behaviour integrators is
+   * checked in `MultiMaterialNonLinearIntegrator::setup`: reaching this
+   * reporting means that the check has been bypassed. The error is reported by
+   * throwing an exception: aborting the process would prevent the caller from
+   * handling the error, e.g. by reporting a clean error to python.
    * \param[in] n: name of the calling method
    * \param[in] m: material id
    */
-  static void checkIfBehaviourIntegratorsAreDefined(
+  [[noreturn]] static void reportMissingBehaviourIntegrators(
+      const char* const n, const size_type m) {
+    raise("MultiMaterialNonLinearIntegrator::" + std::string(n) +
+          ": no behaviour integrator associated with material '" +
+          std::to_string(m) + "'");
+  }  // end of reportMissingBehaviourIntegrators
+
+  /*!
+   * \brief check that every material of the mesh has at least one behaviour
+   * integrator
+   *
+   * The errors are registered in the given context. Synchronization among MPI
+   * processes is done by the caller.
+   * \param[in, out] ctx: execution context
+   * \param[in] fed: finite element discretization
+   * \param[in] bis: behaviour integrators per material
+   * \return true on success
+   */
+  static bool checkIfMaterialsAreCoveredByBehaviourIntegrators(
+      Context& ctx,
+      const FiniteElementDiscretization& fed,
       const std::vector<
-          std::vector<std::unique_ptr<AbstractBehaviourIntegrator>>>& bis,
-      const char* const n,
-      const size_type m) {
-    if ((bis.empty()) || (m >= static_cast<size_type>(bis.size()))) {
-      abort("MultiMaterialNonLinearIntegrator::" + std::string(n) +
-            ": no behaviour integrator associated with material '" +
-            std::to_string(m) + "'");
-    }
-    if (bis.at(m).empty()) {
-      abort("MultiMaterialNonLinearIntegrator::" + std::string(n) +
-            ": no behaviour integrator associated with material '" +
-            std::to_string(m) + "'");
-    }
-    // ok this is paranoïac, but does not hurt
-    for (const auto& bi : bis.at(m)) {
-      if (bi.get() == nullptr) {
-        abort("MultiMaterialNonLinearIntegrator::" + std::string(n) +
-              ": invalid behaviour integrator associated with material '" +
-              std::to_string(m) + "'");
+          std::vector<std::unique_ptr<AbstractBehaviourIntegrator>>>& bis) {
+    const auto check = [&ctx, &bis](const mfem::Array<int>& attributes) {
+      auto success = true;
+      // markers[m] is true iff material m is present in the mesh
+      auto markers = std::vector<bool>(
+          static_cast<std::size_t>(attributes.Max()) + 1, false);
+      for (int i = 0; i != attributes.Size(); ++i) {
+        const auto m = attributes[i];
+        if ((m >= 0) && (m < static_cast<int>(markers.size()))) {
+          markers[static_cast<std::size_t>(m)] = true;
+        }
       }
+      for (size_type m = 1; m != static_cast<size_type>(markers.size()); ++m) {
+        if (markers[static_cast<std::size_t>(m)] &&
+            !behaviourIntegratorsAreDefined(bis, m)) {
+          std::ignore = ctx.registerErrorMessage(
+              "no behaviour integrator associated with material '" +
+              std::to_string(m) + "'");
+          success = false;
+        }
+      }
+      return success;
+    };
+    if (fed.describesAParallelComputation()) {
+#ifdef MFEM_USE_MPI
+      return check(fed.getMesh<true>().attributes);
+#else  /* MFEM_USE_MPI */
+      reportUnsupportedParallelComputations();
+#endif /* MFEM_USE_MPI */
     }
-  }  // end if checkIfBehaviourIntegratorsAreDefined
+    return check(fed.getMesh<false>().attributes);
+  }  // end of checkIfMaterialsAreCoveredByBehaviourIntegrators
 
   struct InternalForcesIntegrator final : public LinearFormIntegrator {
 #ifdef MFEM_USE_MPI
@@ -84,8 +146,9 @@ namespace mfem_mgis {
                                 mfem::ElementTransformation& tr,
                                 mfem::Vector& F) override {
       const auto m = tr.Attribute;
-      checkIfBehaviourIntegratorsAreDefined(this->behaviour_integrators,
-                                            "AssembleElementVector", m);
+      if (!behaviourIntegratorsAreDefined(this->behaviour_integrators, m)) {
+        reportMissingBehaviourIntegrators("AssembleElementVector", m);
+      }
       auto update = [this, &e, &tr](mfem::Vector& Fe,
                                     AbstractBehaviourIntegrator& bi) {
         if (bi.requiresCurrentSolutionForResidualAssembly()) {
@@ -177,8 +240,9 @@ namespace mfem_mgis {
                                mfem::ElementTransformation& tr,
                                mfem::DenseMatrix& K) override {
       const auto m = tr.Attribute;
-      checkIfBehaviourIntegratorsAreDefined(this->behaviour_integrators,
-                                            "AssembleElementGrad", m);
+      if (!behaviourIntegratorsAreDefined(this->behaviour_integrators, m)) {
+        reportMissingBehaviourIntegrators("AssembleElementGrad", m);
+      }
       auto update = [this, &e, &tr](mfem::DenseMatrix& Ke,
                                     AbstractBehaviourIntegrator& bi) {
         if (bi.requiresCurrentSolutionForJacobianAssembly()) {
@@ -266,8 +330,13 @@ namespace mfem_mgis {
       const mfem::Vector& U,
       const IntegrationType it) {
     const auto m = tr.Attribute;
-    checkIfBehaviourIntegratorsAreDefined(this->behaviour_integrators,
-                                          "integrate", m);
+    if (!behaviourIntegratorsAreDefined(this->behaviour_integrators, m)) {
+      // the coverage of the materials by the behaviour integrators is checked
+      // in the setup method: returning false allows the caller to handle the
+      // failure and keeps the MPI processes consistent, as the result is
+      // synchronized by the caller
+      return false;
+    }
     for (const auto& bi : this->behaviour_integrators.at(m)) {
       if (!bi->integrate(e, tr, U, it)) {
         return false;
@@ -282,8 +351,9 @@ namespace mfem_mgis {
       const mfem::Vector& U,
       mfem::Vector& F) {
     const auto m = tr.Attribute;
-    checkIfBehaviourIntegratorsAreDefined(this->behaviour_integrators,
-                                          "AssembleElementVector", m);
+    if (!behaviourIntegratorsAreDefined(this->behaviour_integrators, m)) {
+      reportMissingBehaviourIntegrators("AssembleElementVector", m);
+    }
     const auto& integrators = this->behaviour_integrators.at(m);
     if (integrators.size() == 1) {
       if (usePETSc()) {
@@ -325,8 +395,9 @@ namespace mfem_mgis {
       const mfem::Vector& U,
       mfem::DenseMatrix& K) {
     const auto m = tr.Attribute;
-    checkIfBehaviourIntegratorsAreDefined(this->behaviour_integrators,
-                                          "AssembleElementGrad", m);
+    if (!behaviourIntegratorsAreDefined(this->behaviour_integrators, m)) {
+      reportMissingBehaviourIntegrators("AssembleElementGrad", m);
+    }
     const auto& integrators = this->behaviour_integrators.at(m);
     if (integrators.size() == 1) {
       integrators.front()->updateJacobian(K, e, tr, U);
@@ -480,6 +551,10 @@ namespace mfem_mgis {
                                                const real dt) noexcept {
     // note: synchronization among MPI processes is done later
     // in the calling nonlinear evolution problem
+    if (!checkIfMaterialsAreCoveredByBehaviourIntegrators(
+            ctx, this->fe_discretization, this->behaviour_integrators)) {
+      return false;
+    }
     for (auto& bis : this->behaviour_integrators) {
       for (auto& bi : bis) {
         if (!bi->setup(ctx, t, dt)) {

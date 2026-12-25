@@ -478,7 +478,10 @@ displacement is not specified (using the ``LoadingEvolution``
 parameter), the selected component is set to zero. The
 ``LoadingEvolution`` parameter allows specifying the evolution of the
 imposed displacement using a function of time (defined here using a
-``C++`` lambda expression).
+``C++`` lambda expression). It also accepts the name of a loading
+evolution registered in the problem with the ``addLoadingEvolution``
+method, in which case the loading evolution is looked up the first time
+it is required.
 
 Non linear solver parameters.
 -----------------------------
@@ -570,6 +573,20 @@ is written in ``force.txt``, or in ``force-fbar.txt`` with FBar:
 These post-processings are called using the ``executePostProcessings``
 method at runtime using the state at the end of the time step. The
 user may also plug in their own post-processing.
+
+The ``ParaviewExportIntegrationPointResultsAtNodes`` post-processing
+maps the integration point results onto the nodes of the mesh with
+the strategy given by the ``Method`` parameter: ``AveragingAtNodes``
+(the default), which interpolates the results at the nodes of each
+element, or ``L2Projection``, which projects them onto the nodes of
+the mesh through a continuous L2 projection solved with the linear
+solver given by the ``LinearSolver`` and ``LinearSolverParameters``
+parameters. This post-processing is limited by design to the
+quantities provided by the behaviour integrators, that is gradients,
+thermodynamic forces and internal state variables: arbitrary partial
+quadrature functions, including functions computed outside the
+problem, are exported with the :ref:`exportToVTK
+<mfem_mgis_pqf_vtk_export>` function.
 
 Resolution
 ----------

@@ -16,6 +16,7 @@
 #include <optional>
 #include <functional>
 #include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/BehaviourIntegratorIdentifier.hxx"
 #include "MFEMMGIS/TimeStepStage.hxx"
 #include "MFEMMGIS/LinearSolverHandler.hxx"
 #include "MFEMMGIS/NonLinearResolutionOutput.hxx"
@@ -32,6 +33,8 @@ namespace mfem_mgis {
   struct Material;
   struct AbstractBoundaryCondition;
   struct AbstractNonLinearSolverConvergenceCriterion;
+  struct AbstractLoadingEvolution;
+  struct LoadingEvolutionManager;
   enum struct IntegrationType;
 
   /*!
@@ -386,15 +389,15 @@ namespace mfem_mgis {
         Context &ctx, const real t, const real dt) noexcept = 0;
     /*!
      * \brief add a new behaviour integrator
-     * \return a mapping between the material id and the identifier of the
-     * behaviour integrator
+     * \return the identifiers of the behaviour integrators added for each
+     * material described by the given parameter
      * \param[in, out] ctx: execution context
      * \param[in] n: name of the behaviour integrator
      * \param[in] m: material ids
      * \param[in] l: library name
      * \param[in] b: behaviour name
      */
-    virtual std::optional<std::map<size_type, size_type>>
+    virtual std::optional<std::vector<BehaviourIntegratorIdentifier>>
     addBehaviourIntegrator(Context &ctx,
                            const std::string &n,
                            const Parameter &m,
@@ -402,8 +405,8 @@ namespace mfem_mgis {
                            const std::string &b) noexcept = 0;
     /*!
      * \brief add a new behaviour integrator
-     * \return a mapping between the material id and the identifier of the
-     * behaviour integrator
+     * \return the identifiers of the behaviour integrators added for each
+     * material described by the given parameter
      * \param[in, out] ctx: execution context
      * \param[in] n: name of the behaviour integrator
      * \param[in] m: material ids
@@ -411,12 +414,26 @@ namespace mfem_mgis {
      * \param[in] b: behaviour name
      * \param[in] params: additional parameters
      */
-    virtual std::optional<std::map<size_type, size_type>>
+    virtual std::optional<std::vector<BehaviourIntegratorIdentifier>>
     addBehaviourIntegrator(Context &ctx,
                            const std::string &n,
                            const Parameter &m,
                            const std::string &l,
                            const std::string &b,
+                           const Parameters &params) noexcept = 0;
+    /*!
+     * \brief add a new behaviour integrator
+     * \return the identifiers of the behaviour integrators added for each
+     * material described by the `Material` parameter
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the behaviour integrator
+     * \param[in] params: parameters describing the behaviour integrator. The
+     * `Material`, `Library` and `Behaviour` parameters are required; any
+     * other parameter is passed to the behaviour integrator.
+     */
+    virtual std::optional<std::vector<BehaviourIntegratorIdentifier>>
+    addBehaviourIntegrator(Context &ctx,
+                           const std::string &n,
                            const Parameters &params) noexcept = 0;
     /*!
      * \return the list of material identifiers for which a behaviour
@@ -542,6 +559,26 @@ namespace mfem_mgis {
                            const Parameter &m,
                            const size_type b) noexcept = 0;
     /*!
+     * \brief get a behaviour integrator
+     * \return the behaviour integrator with the given identifier
+     * \param[in, out] ctx: execution context
+     * \param[in] obi: behaviour integrator identifier
+     */
+    virtual OptionalReference<const AbstractBehaviourIntegrator>
+    getBehaviourIntegrator(Context &ctx,
+                           const BehaviourIntegratorIdentifier &obi)
+        const noexcept = 0;
+    /*!
+     * \brief get a behaviour integrator
+     * \return the behaviour integrator with the given identifier
+     * \param[in, out] ctx: execution context
+     * \param[in] obi: behaviour integrator identifier
+     */
+    virtual OptionalReference<AbstractBehaviourIntegrator>
+    getBehaviourIntegrator(Context &ctx,
+                           const BehaviourIntegratorIdentifier &obi)
+        noexcept = 0;
+    /*!
      * \brief add a boundary condition
      * \param[in, out] ctx: execution context
      * \param[in] f: boundary condition
@@ -555,6 +592,9 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] bc: boundary condition
      * \return true on success
+     * \note the degrees of freedom handled by an essential boundary condition
+     * must not be involved in a multi-point constraint, else an error is
+     * registered
      */
     [[nodiscard]] virtual bool addBoundaryCondition(
         Context &ctx,
@@ -568,15 +608,15 @@ namespace mfem_mgis {
      * boundary conditions, although their internal treatment is totally
      * different: boundary conditions contribute to the weak form of the
      * problem, while multi-point constraints are enforced by elimination
-     * in the `ConstrainedNewtonSolver` nonlinear solver. The default
-     * implementation reports an error, as multi-point constraints are not
-     * supported by all the implementations of this interface. See
-     * `AbstractConstraint` for more details on multi-point constraints.
-     * Degrees of freedom must not be shared by distinct constraints, as
-     * required by the elimination strategy, see `ConstrainedNewtonSolver`.
+     * in the `ConstrainedNewtonSolver` nonlinear solver. Multi-point
+     * constraints are not supported by all the implementations of this
+     * interface. See `AbstractConstraint` for more details on multi-point
+     * constraints. Degrees of freedom must not be shared by distinct
+     * constraints, as required by the elimination strategy, see
+     * `ConstrainedNewtonSolver`.
      */
     [[nodiscard]] virtual bool addBoundaryCondition(
-        Context &ctx, std::unique_ptr<AbstractConstraint> c) noexcept;
+        Context &ctx, std::unique_ptr<AbstractConstraint> c) noexcept = 0;
     /*!
      * \brief add a boundary condition or a multi-point constraint from its
      * name and parameters
@@ -588,15 +628,12 @@ namespace mfem_mgis {
      * \return true on success
      * \note the method checks whether the name refers to a multi-point
      * constraint or to a boundary condition: the name is looked up in the
-     * `ConstraintFactory`; boundary conditions cannot yet be built from
-     * parameters, as there is no `BoundaryConditionFactory`, and a name
-     * which is neither a declared constraint nor a boundary condition yields
-     * an error. See `AbstractConstraint` for more details on multi-point
-     * constraints.
+     * `ConstraintFactory` and in the `BoundaryConditionFactory`. See
+     * `AbstractConstraint` for more details on multi-point constraints.
      * \see addBoundaryCondition(Context&, std::unique_ptr<AbstractConstraint>)
      */
     [[nodiscard]] virtual bool addBoundaryCondition(
-        Context &ctx, std::string_view n, const Parameters &p) noexcept;
+        Context &ctx, std::string_view n, const Parameters &p) noexcept = 0;
     /*!
      * \brief get the Lagrange multipliers associated with the multi-point
      * constraints
@@ -606,13 +643,76 @@ namespace mfem_mgis {
      * \return true on success
      * \note the multipliers are recovered from the solution of the last
      * resolution. They represent the forces required to enforce the
-     * constraints. The default implementation reports an error, as
-     * multipliers are only available when the constraints are enforced by
-     * the :cxx:`ConstrainedNewtonSolver` nonlinear solver.
+     * constraints. They are only available when the constraints are enforced
+     * by the :cxx:`ConstrainedNewtonSolver` nonlinear solver.
+     * \note in parallel computations, this method must be called by all the
+     * processes
      * \see AbstractConstraint
      */
     [[nodiscard]] virtual bool getConstraintMultipliers(
-        Context &ctx, mfem::Vector &lambda) noexcept;
+        Context &ctx, mfem::Vector &lambda) noexcept = 0;
+    /*!
+     * \brief register a loading evolution
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the loading evolution
+     * \param[in] p: specification of the loading evolution: a raw number,
+     * which is converted to a `ConstantLoadingEvolution`, or a dictionary
+     * with a unique entry, associating the type of the loading evolution, as
+     * declared in the `LoadingEvolutionFactory`, to its parameters, e.g.
+     * `{{"Formula", Parameters{{"Formula", "2 * t"}}}}`
+     * \return true on success
+     * \see LoadingEvolutionManager::add
+     */
+    [[nodiscard]] virtual bool addLoadingEvolution(
+        Context &ctx, std::string_view n, const Parameter &p) noexcept = 0;
+    /*!
+     * \brief register a loading evolution
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the loading evolution
+     * \param[in] loading: loading evolution
+     * \return true on success
+     * \note the loading evolution is kept alive by the problem
+     * \see LoadingEvolutionManager::add
+     */
+    [[nodiscard]] virtual bool addLoadingEvolution(
+        Context &ctx,
+        std::string_view n,
+        std::shared_ptr<AbstractLoadingEvolution> loading) noexcept = 0;
+    /*!
+     * \brief check whether a loading evolution with the given name is
+     * registered
+     * \param[in] n: name of the loading evolution
+     * \return true if a loading evolution with this name is registered
+     * \see LoadingEvolutionManager::contains
+     */
+    [[nodiscard]] virtual bool containsLoadingEvolution(
+        std::string_view n) const noexcept = 0;
+    /*!
+     * \brief get a registered loading evolution
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the loading evolution
+     * \return a shared pointer to the registered loading evolution, null on
+     * failure
+     * \see LoadingEvolutionManager::get
+     */
+    [[nodiscard]] virtual std::shared_ptr<AbstractLoadingEvolution>
+    getLoadingEvolution(Context &ctx, std::string_view n) const noexcept = 0;
+    /*!
+     * \brief get the manager handling the loading evolutions registered in
+     * the problem
+     * \return the loading evolution manager
+     * \see LoadingEvolutionManager
+     */
+    [[nodiscard]] virtual LoadingEvolutionManager &
+    getLoadingEvolutionManager() noexcept = 0;
+    /*!
+     * \brief get the manager handling the loading evolutions registered in
+     * the problem
+     * \return the loading evolution manager
+     * \see LoadingEvolutionManager
+     */
+    [[nodiscard]] virtual const LoadingEvolutionManager &
+    getLoadingEvolutionManager() const noexcept = 0;
     /*!
      * \brief add a new post-processing
      * \param[in, out] ctx: execution context

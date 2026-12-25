@@ -149,8 +149,8 @@ This formulation is enabled by passing an additional parameter to the
 .. code:: c++
 
   const auto fbar_parameters = mfem_mgis::dict{
-      {"Regularization", mfem_mgis::dict{{"FBar", mfem_mgis::list{}}}}};
-  mechanics.addBehaviourIntegrator(ctx, "Mechanics", library,
+      {"Regularization", mfem_mgis::dict{{"FBar", mfem_mgis::Parameters{}}}}};
+  mechanics.addBehaviourIntegrator(ctx, "Mechanics", "beam", library,
                                    behaviour, fbar_parameters) | or_die;
 
 Faltus 2026 regularization

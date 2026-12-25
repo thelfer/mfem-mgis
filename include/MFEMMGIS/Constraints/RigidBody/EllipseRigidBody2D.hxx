@@ -73,13 +73,14 @@ namespace mfem_mgis {
                        std::optional<RigidBodyMotion2D> m);
     /*!
      * \brief constructor from parameters
+     * \param[in, out] ctx: execution context
      * \param[in] params: parameters of the body; the required keys are
      * `Center` and `SemiAxes` and the optional key `Motion` holds the
      * parameters of the rigid body motion; the semi-axes orientation defaults
      * to the identity
      * \warning an exception is thrown if a parameter is invalid
      */
-    EllipseRigidBody2D(const Parameters& params);
+    EllipseRigidBody2D(Context& ctx, const Parameters& params);
     //! \brief signed distance from `x` to the ellipse at time `t`
     real distance(const Point<2>& x, const real t) const noexcept override;
     //! \brief outward unit normal of the ellipse at time `t`

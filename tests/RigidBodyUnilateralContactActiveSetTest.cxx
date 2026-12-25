@@ -73,6 +73,8 @@ namespace mfem_mgis::unit_tests {
     //! \brief if true, `f` is positive outside the rigid body, which is given
     //! by the `defineRigidBody` method. Otherwise, the sign of `f` is free
     bool is_outward = false;
+    //! \brief if true, the rigid body is defined again before each time step
+    bool is_redefined = false;
   };
 
   /*!
@@ -116,16 +118,26 @@ namespace mfem_mgis::unit_tests {
     }
     auto contact =
         std::make_unique<RigidBodyUnilateralContact>(fed, c.contact_boundaries);
-    if (c.is_outward) {
-      contact->defineRigidBody(std::make_unique<GeneralRigidBody2D>(
-          [&c](const Point<2>& x, const real t) { return c.f(x[0], x[1], t); },
-          [&c](const Point<2>& x, const real t) {
-            return makePoint<2>(c.df_dx(x[0], x[1], t), c.df_dy(x[0], x[1], t));
-          }));
-    } else {
-      contact->defineRigidBodyOuterSurface(c.f, c.df_dx, c.df_dy);
-    }
-    const auto& active_rows = *contact;
+    contact->setStrategy(constraintStrategy(parameters));
+    auto& active_rows = *contact;
+    const auto define_body = [&ctx, &or_die, &c, &active_rows] {
+      if (c.is_outward) {
+        active_rows.defineRigidBody(
+            ctx, std::make_unique<GeneralRigidBody2D>(
+                    [&c](const Point<2>& x, const real t) {
+                      return c.f(x[0], x[1], t);
+                    },
+                    [&c](const Point<2>& x, const real t) {
+                      return makePoint<2>(c.df_dx(x[0], x[1], t),
+                                          c.df_dy(x[0], x[1], t));
+                    })) |
+            or_die;
+      } else {
+        active_rows.defineRigidBodyOuterSurface(ctx, c.f, c.df_dx, c.df_dy) |
+            or_die;
+      }
+    };
+    define_body();
     p.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     setLinearSolver(may_abort, ctx, p, parameters);
     // the absolute tolerance does not depend on the elastic moduli
@@ -137,6 +149,16 @@ namespace mfem_mgis::unit_tests {
     auto first_solution = mfem::Vector{};
     const auto n_steps = c.number_of_contacts.size();
     for (std::size_t i = 0; i != n_steps; ++i) {
+      if (c.is_redefined) {
+        define_body();
+        // the multipliers of the previous rigid body are not valid any more
+        if ((i != 0) && (c.number_of_contacts[i - 1] != 0)) {
+          auto lambda = mfem::Vector{};
+          check(!p.getConstraintMultipliers(ctx, lambda),
+                "the multipliers must not be available");
+          ctx.clearErrorMessages();
+        }
+      }
       const auto solved = p.solve(ctx, static_cast<real>(i), 1);
       if (c.number_of_contacts[i] < 0) {
         check(!solved, "the resolution must fail");
@@ -209,6 +231,21 @@ namespace mfem_mgis::unit_tests {
          .df_dy = [](const real, const real,
                      const real) noexcept { return -1; },
          .number_of_contacts = {0, 9, 0}});
+    // a flat punch defined again before each time step
+    checkContact<parallel>(
+        ctx, parameters,
+        {.moduli = 1,
+         .clamped_boundary = 1,
+         .contact_boundaries = {3},
+         .f =
+             [h](const real, const real y, const real t) noexcept {
+               return 1 + h(t, {-0.02, 0.01, -0.02}) - y;
+             },
+         .df_dx = [](const real, const real, const real) noexcept { return 0; },
+         .df_dy = [](const real, const real,
+                     const real) noexcept { return -1; },
+         .number_of_contacts = {9, 0, 9},
+         .is_redefined = true});
     // a cylinder of radius 2, with a partial contact
     const auto yc = [h](const real t) {
       return 3 + h(t, {-0.02, -0.1, -0.02});
@@ -231,7 +268,8 @@ namespace mfem_mgis::unit_tests {
                return (y - yc(t)) / std::hypot(x - 0.5, y - yc(t));
              },
          .number_of_contacts = {3, 7, 3}});
-    // a plane in contact with a corner, which belongs to two boundaries
+    // a plane in contact with a corner, which belongs to two boundaries. The
+    // clamped boundary shares a corner node with a contacted boundary
     checkContact<parallel>(
         ctx, parameters,
         {.moduli = 1,

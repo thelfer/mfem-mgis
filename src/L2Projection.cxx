@@ -262,6 +262,54 @@ namespace mfem_mgis {
     return createL2ProjectionResult_impl<false>(ctx, fcts);
   }  // end of createL2ProjectionResult
 
+  template <bool parallel>
+  [[nodiscard]] static std::optional<L2ProjectionResult<parallel>>
+  createL2ProjectionResult_on_submesh_impl(
+      Context& ctx,
+      const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
+      const std::shared_ptr<SubMesh<parallel>>& submesh) noexcept {
+    if (fcts.empty()) {
+      return ctx.registerErrorMessage(
+          "empty list of partial quadrature functions given");
+    }
+    if (!checkConsistency<parallel>(ctx, fcts)) {
+      return {};
+    }
+    const auto& fed =
+        fcts.at(0).getPartialQuadratureSpace().getFiniteElementDiscretization();
+    auto r = L2ProjectionResult<parallel>{};
+    r.submesh = submesh;
+    auto oresult = submesh
+                       ? makeGridFunction<parallel>(ctx, fcts, *(r.submesh))
+                       : makeGridFunction<parallel>(
+                             ctx, fcts, fed.getMesh<parallel>());
+    if (isInvalid(oresult)) {
+      return {};
+    }
+    r.result.swap(oresult);
+    return r;
+  }  // end of createL2ProjectionResult_on_submesh_impl
+
+  template <>
+  std::optional<L2ProjectionResult<true>> createL2ProjectionResult<true>(
+      Context& ctx,
+      const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
+      const std::shared_ptr<SubMesh<true>>& submesh) noexcept {
+#ifdef MFEM_USE_MPI
+    return createL2ProjectionResult_on_submesh_impl<true>(ctx, fcts, submesh);
+#else  /* MFEM_USE_MPI */
+    reportUnsupportedParallelComputations();
+#endif /* MFEM_USE_MPI */
+  }    // end of createL2ProjectionResult
+
+  template <>
+  std::optional<L2ProjectionResult<false>> createL2ProjectionResult<false>(
+      Context& ctx,
+      const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
+      const std::shared_ptr<SubMesh<false>>& submesh) noexcept {
+    return createL2ProjectionResult_on_submesh_impl<false>(ctx, fcts, submesh);
+  }  // end of createL2ProjectionResult
+
   struct L2ProjectionFormIntegratorBase {
     L2ProjectionFormIntegratorBase(
         const std::vector<ImmutablePartialQuadratureFunctionView>& fcts)

@@ -41,4 +41,17 @@ if (NOT TARGET mgis::MFrontGenericInterface)
                HINTS "${CMAKE_CURRENT_LIST_DIR}" "${_MGIS_MODULE_PATH}")
 endif(NOT TARGET mgis::MFrontGenericInterface)
 
+# Require the TFEL math libraries if MFEMMGIS has been built with TFEL
+# support, as they are part of the link interface of the MFEMMGIS target
+if(@MGIS_HAVE_TFEL@)
+  if (NOT TARGET tfel::TFELMathParser)
+    find_package(TFELMathParser REQUIRED
+      HINTS "@TFELMath_DIR@" "@TFEL_DIR@" "$ENV{TFEL_DIR}")
+  endif()
+  if (NOT TARGET tfel::TFELMathCubicSpline)
+    find_package(TFELMathCubicSpline REQUIRED
+      HINTS "@TFELMath_DIR@" "@TFEL_DIR@" "$ENV{TFEL_DIR}")
+  endif()
+endif()
+
 include("${CMAKE_CURRENT_LIST_DIR}/MFEMMGISTargets.cmake")

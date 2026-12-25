@@ -30,8 +30,8 @@ used to enforce the constraints, see
 
 Some multi-point constraints are unilateral, i.e. they read
 :math:`\mathbb{C}\,\mathbb{u} \leq \mathbb{d}`. They are handled by an
-active-set method implemented in the :cxx:`ConstrainedNewtonSolver`
-nonlinear solver, see `Fracture surface` and
+active-set method implemented in the constrained Newton solvers of the
+library, see `Fracture surface` and
 `Rigid body unilateral contact`.
 
 From the user point of view, multi-point constraints are boundary
@@ -47,12 +47,32 @@ are added to a nonlinear evolution problem with the
                 std::vector<mfem_mgis::size_type>{1, 4})) |
        or_die;
 
+Each constraint accepts a ``Strategy`` parameter, whose value is
+``Elimination`` (the default) or ``LagrangeMultipliers``, which
+determines how the constraint is enforced by the
+:cxx:`ConstrainedNewtonSolver` nonlinear solver, see
+:ref:`mfem_mgis_nonlinear_algorithms`. It is accepted by the parameters
+constructor of every constraint, hence by the
+:cxx:`ConstraintFactory` and by the :cxx:`addBoundaryCondition` overload
+taking the name of the constraint and its parameters:
+
+.. code-block:: c++
+
+   problem.addBoundaryCondition(
+       ctx, "ImposedNormalDisplacement",
+       mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}},
+                             {"Strategy", "LagrangeMultipliers"}}) |
+       or_die;
+
 Unlike Dirichlet boundary conditions, which prescribe the value of some
 degrees of freedom, multi-point constraints relate several degrees of
 freedom to each other. They are enforced by the
-:cxx:`ConstrainedNewtonSolver` nonlinear solver, see
-:ref:`mfem_mgis_nonlinear_algorithms`, and are not supported by the other
-nonlinear solvers.
+:cxx:`ConstrainedNewtonSolver` nonlinear solver, the unique constrained
+solver of the library, see :ref:`mfem_mgis_nonlinear_algorithms`, and
+are not supported by the other nonlinear solvers: the constraints whose
+strategy is ``Elimination`` are enforced by elimination and the
+constraints whose strategy is ``LagrangeMultipliers`` are enforced by
+Lagrange multipliers, in a single Newton solve.
 
 .. warning::
 
@@ -60,8 +80,10 @@ nonlinear solvers.
    the solution, except for the gap of the rigid body unilateral contact,
    which is measured at the deformed position of the nodes, see
    `Rigid body unilateral contact`. The degrees of freedom involved in a
-   constraint must not be handled by Dirichlet boundary conditions. An
-   error is reported when this is not the case.
+   constraint must not be handled by Dirichlet boundary conditions or by
+   another multi-point constraint. An error is reported when this is not
+   the case. A unilateral constraint may however share nodes with a Dirichlet
+   boundary condition, as long as these nodes do not come into contact.
 
 The :cxx:`ImposedNormalDisplacementConstraint` class
 ----------------------------------------------------
@@ -281,7 +303,7 @@ along its normal would interpenetrate the opposite face and is forbidden,
 while motion against the normal opens the crack and is free.
 
 The constraint is handled by an active-set method implemented in the
-:cxx:`ConstrainedNewtonSolver` nonlinear solver: the candidate rows (one
+constrained Newton solvers of the library: the candidate rows (one
 row per constrained node, built as in
 :cxx:`ImposedNormalDisplacementConstraint`) are stored internally, and
 the rows of the active set are exposed to the solver as equalities. After
@@ -293,6 +315,11 @@ estimate, until it stabilises:
 - the nodes in traction, i.e. whose Lagrange multiplier is negative, are
   released. Traction forces smaller than the tolerances on the residual are
   ignored.
+
+The maximum number of active-set iterations is set with the
+``MaximumActiveSetIterations`` parameter of :cxx:`ConstrainedNewtonSolver`.
+This parameter is optional, defaults to 100 and must be a strictly positive
+integer, see :ref:`mfem_mgis_nonlinear_algorithms`.
 
 The Lagrange multipliers associated with the active rows, recovered with the
 :cxx:`getConstraintMultipliers` method, are the nodal contact forces divided
@@ -344,10 +371,11 @@ following snippet:
            std::vector<mfem_mgis::size_type>{4}) |
        or_die;
    fracture_surface->addGap(
-       [](const mfem_mgis::real x, const mfem_mgis::real y,
-          const mfem_mgis::real t) noexcept {
+       ctx, [](const mfem_mgis::real x, const mfem_mgis::real y,
+               const mfem_mgis::real t) noexcept {
          return 1e-2 - 1e-3 * t;
-       });
+       }) |
+       or_die;
    problem.addBoundaryCondition(ctx, std::move(fracture_surface)) | or_die;
 
 The right-hand side of the active rows is refreshed at the beginning of
@@ -526,11 +554,14 @@ modelled by a line whose outward normal, pointing away from the body, is
            ctx, problem.getFiniteElementDiscretization(),
            std::vector<mfem_mgis::size_type>{4}) |
        or_die;
-   contact->defineRigidBody(std::make_unique<mfem_mgis::LineRigidBody2D>(
-       mfem_mgis::makePoint<2>(0.0, 0.0), mfem_mgis::makeVector<2>(0.0, -1.0),
-       mfem_mgis::RigidBodyMotion2D(mfem_mgis::makePoint<2>(0.0, 1.0 + g0),
-                                    mfem_mgis::makeVector<2>(0.0, -v), 0.0,
-                                    0.0)));
+   contact->defineRigidBody(
+       ctx, std::make_unique<mfem_mgis::LineRigidBody2D>(
+               mfem_mgis::makePoint<2>(0.0, 0.0),
+               mfem_mgis::makeVector<2>(0.0, -1.0),
+               mfem_mgis::RigidBodyMotion2D(
+                   mfem_mgis::makePoint<2>(0.0, 1.0 + g0),
+                   mfem_mgis::makeVector<2>(0.0, -v), 0.0, 0.0))) |
+       or_die;
    problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
 
 The same punch is obtained with an implicit surface, with the
@@ -539,6 +570,7 @@ The same punch is obtained with an implicit surface, with the
 .. code-block:: c++
 
    contact->defineRigidBodyOuterSurface(
+       ctx,
        [g0, v](const mfem_mgis::real, const mfem_mgis::real y,
                const mfem_mgis::real t) noexcept {
          return 1.0 + g0 - v * t - y;
@@ -550,7 +582,8 @@ The same punch is obtained with an implicit surface, with the
        [](const mfem_mgis::real, const mfem_mgis::real,
           const mfem_mgis::real) noexcept {
          return -1.0;
-       });
+       }) |
+       or_die;
    problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
 
 The same punch is obtained by letting the :cxx:`ConstraintFactory` build
@@ -610,8 +643,8 @@ relations of the Hertz theory, with a 5% relative tolerance. See the
 Lagrange multipliers
 --------------------
 
-When the constraints are enforced by the :cxx:`ConstrainedNewtonSolver`
-nonlinear solver, the Lagrange multipliers associated with the
+When the constraints are enforced by the constrained Newton solvers of
+the library, the Lagrange multipliers associated with the
 constraints can be recovered after a resolution with the
 :cxx:`getConstraintMultipliers` method. They represent the forces required
 to enforce the constraints, in the convention
@@ -621,9 +654,13 @@ to enforce the constraints, in the convention
    \mathbb{A}\,\mathbb{u}+\mathbb{C}^{T}\,\boldsymbol{\lambda}=\mathbb{f}
 
 where :math:`\mathbb{A}` and :math:`\mathbb{f}` are the stiffness matrix
-and the right-hand side of the problem. In parallel computations, the
-multipliers are stored on the processes owning the associated constraint
-rows.
+and the right-hand side of the problem. The multipliers of the
+constraints enforced by Lagrange multipliers are the unknowns of the
+coupled system, they are returned as stored in the solver; the
+multipliers of the constraints enforced by elimination are recovered
+from the residual. In parallel computations, only the elimination
+strategy is supported and the multipliers are stored on the processes
+owning the associated constraint rows.
 
 .. code-block:: c++
 
@@ -649,23 +686,26 @@ Limitations
 
 - Distinct constraints must not share degrees of freedom. This is checked
   when a constraint is added to a problem, and by the
-  :cxx:`ConstrainedNewtonSolver` nonlinear solver, which also requires that
-  each block of constraints has enough degrees of freedom which are not
-  shared with the other blocks, i.e. one per row.
+  :cxx:`ConstrainedNewtonSolver` nonlinear solver for the constraints enforced
+  by elimination, which also requires that each block of constraints has enough
+  degrees of freedom which are not shared with the other blocks, i.e. one per
+  row.
 - The constrained degrees of freedom must not be handled by Dirichlet
   boundary conditions.
 - Multi-point constraints are enforced only by the
-  :cxx:`ConstrainedNewtonSolver` nonlinear solver, which is selected through
-  the ``NonLinearSolver`` parameter of the problem. An error is reported
+  :cxx:`ConstrainedNewtonSolver` nonlinear solver, which is used by the
+  default solver (``Newton``) as soon as the problem has constraints, or
+  selected explicitly by the ``ConstrainedNewton`` name. An error is reported
   when constraints are registered while another nonlinear solver is used.
-- When the linear solver of the problem is iterative, the linear solver used
-  for the reduced system must be set with the
-  :cxx:`setEliminationLinearSolver` method of the problem, which takes the
-  same arguments as :cxx:`setLinearSolver`. An error is reported otherwise.
+- When the linear solver of the problem is iterative and at least one
+  constraint is enforced by elimination, the linear solver used for the reduced
+  system must be set with the :cxx:`setEliminationLinearSolver` method of the
+  problem, which takes the same arguments as :cxx:`setLinearSolver`. An error
+  is reported otherwise.
 - Multi-point constraints are not supported when |MFEM|'s PETSc interface
   is used, since :cxx:`mfem::PetscNonlinearSolver` bypasses the nonlinear
   solvers of the library.
-- The constraints are enforced by elimination only. The other constraint
-  enforcement strategies provided by |MFEM|, in particular the Schur
-  complement and the penalty methods, are not supported for the moment, see
-  Issue 543.
+- The constraints are enforced by elimination or, in sequential computations,
+  by Lagrange multipliers. The other constraint enforcement strategies provided
+  by |MFEM|, in particular the Schur complement and the penalty methods, are
+  not supported for the moment, see Issue 543.

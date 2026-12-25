@@ -142,9 +142,9 @@ namespace {
   }  // end of prescribedIndentation
 
   /*!
-   * \brief build a non linear evolution problem solved with the
-   * ConstrainedNewtonSolver: a linear elastic material with lambda = 3 and
-   * mu = 2 (nu = 0.3) in three dimensions
+   * \brief build a non linear evolution problem solved with the constrained
+   * Newton solver selected by the test parameters: a linear elastic material
+   * with lambda = 3 and mu = 2 (nu = 0.3) in three dimensions
    */
   mfem_mgis::NonLinearEvolutionProblem buildProblem(
       mgis::Context& ctx,
@@ -161,7 +161,7 @@ namespace {
                            {"NumberOfUniformRefinements", 0},
                            {"Hypothesis", "Tridimensional"},
                            {"NonLinearSolver",
-                            mfem_mgis::Parameters{{"ConstrainedNewton",
+                            mfem_mgis::Parameters{{parameters.nonlinear_solver,
                                                    mfem_mgis::Parameters{}}}},
                            {"Parallel", bool(parameters.parallel)}}) |
                    or_die;
@@ -403,7 +403,7 @@ namespace {
               << ctx.getErrorMessage() << "\n";
           return false;
         }
-        contact->defineRigidBody(*body);
+        contact->defineRigidBody(ctx, *body) | or_die;
         break;
       }
       case Indenter::general: {
@@ -421,6 +421,7 @@ namespace {
               return std::hypot(std::hypot(x - cx, y - cy), z - cz(t));
             };
         contact->defineRigidBodyOuterSurface(
+            ctx,
             [dist](const mfem_mgis::real x, const mfem_mgis::real y,
                    const mfem_mgis::real z,
                    const mfem_mgis::real t) noexcept {
@@ -438,13 +439,15 @@ namespace {
                        const mfem_mgis::real z,
                        const mfem_mgis::real t) noexcept {
               return (z - cz(t)) / dist(x, y, z, t);
-            });
+            }) |
+            or_die;
         break;
       }
     }
     // the small strain hypothesis is consistent with the linear elasticity
     // assumptions of the Hertz theory
     contact->setSmallStrainHypothesis(true);
+    contact->setStrategy(mfem_mgis::unit_tests::constraintStrategy(parameters));
     auto* contact_ptr = contact.get();
     problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     // linear solver and solver parameters. The elimination linear solver is

@@ -125,7 +125,9 @@ namespace mfem_mgis {
    * \param[in, out] argc: number of arguments
    * \param[in, out] argv: arguments
    *
-   * In parallel, this function calls the `MPI_Init` function.
+   * In parallel, this function calls the `MPI_Init` function, unless MPI has
+   * already been initialized, e.g. by another component of an embedded
+   * application. `mfem::Hypre::Init` is also called, but it is idempotent.
    * It is safe to call this function multiple times.
    */
   MFEM_MGIS_EXPORT void initialize(int& argc, MainFunctionArguments& argv);

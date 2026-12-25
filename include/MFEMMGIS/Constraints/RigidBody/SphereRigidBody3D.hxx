@@ -62,12 +62,13 @@ namespace mfem_mgis {
     SphereRigidBody3D(Point<3> c, real r, std::optional<RigidBodyMotion3D> m);
     /*!
      * \brief constructor from parameters
+     * \param[in, out] ctx: execution context
      * \param[in] params: parameters of the body; the required keys are
      * `Center` and `Radius`; the optional key `Motion` holds the parameters
      * of the rigid body motion
      * \warning an exception is thrown if a parameter is invalid
      */
-    SphereRigidBody3D(const Parameters& params);
+    SphereRigidBody3D(Context& ctx, const Parameters& params);
     //! \brief signed distance from `x` to the sphere at time `t`
     real distance(const Point<3>& x, const real t) const noexcept override;
     //! \brief outward unit normal of the sphere at time `t`

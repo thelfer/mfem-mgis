@@ -66,23 +66,55 @@ namespace mfem_mgis::python::detail {
 
 namespace pybind11::detail {
 
+//! \brief type caster of the `Parameter` class
 template <>
 struct type_caster<mfem_mgis::Parameter> {
+  //! \cond
   PYBIND11_TYPE_CASTER(mfem_mgis::Parameter, const_name("Parameter"));
+  //! \endcond
 
+  /*!
+   * \brief convert a python object
+   * \param[in] src: python object
+   * \param[in] convert: whether implicit conversions are allowed
+   * \return true on success
+   */
   bool load(handle src, bool convert);
 
+  /*!
+   * \brief convert to a python object
+   * \param[in] src: object to be converted
+   * \param[in] policy: return value policy, unused
+   * \param[in] parent: parent object, unused
+   * \return the python object
+   */
   static handle cast(const mfem_mgis::Parameter& src,
                      return_value_policy policy,
                      handle parent);
 };
 
+//! \brief type caster of the `Parameters` class
 template <>
 struct type_caster<mfem_mgis::Parameters> {
+  //! \cond
   PYBIND11_TYPE_CASTER(mfem_mgis::Parameters, const_name("Parameters"));
+  //! \endcond
 
+  /*!
+   * \brief convert a python object
+   * \param[in] src: python object
+   * \param[in] convert: whether implicit conversions are allowed
+   * \return true on success
+   */
   bool load(handle src, bool convert);
 
+  /*!
+   * \brief convert to a python object
+   * \param[in] src: object to be converted
+   * \param[in] policy: return value policy, unused
+   * \param[in] parent: parent object, unused
+   * \return the python object
+   */
   static handle cast(const mfem_mgis::Parameters& src,
                      return_value_policy policy,
                      handle parent);

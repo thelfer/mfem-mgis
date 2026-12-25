@@ -11,6 +11,7 @@
 #include <set>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 #include <functional>
 #include "MFEMMGIS/Config.hxx"
@@ -272,6 +273,18 @@ namespace mfem_mgis {
         const std::map<std::string, std::string>& m,
         const AddArguments& opts = not_required) noexcept;
     /*!
+     * \brief declare that the presence of the given key requires the presence
+     * of all the given keys
+     * \param[in] k: key
+     * \param[in] keys: keys which must be present when the given key is
+     * present
+     * \return the modified validator
+     * \note the given keys are automatically added to the allowed keys if they
+     * are not already declared
+     */
+    ParametersValidator& addRequirements(
+        const std::string& k, const std::vector<std::string>& keys) noexcept;
+    /*!
      * \brief validate a dictionary of parameters
      * \param[in] throwing: dummy attribute to indicate that this function may
      * throw an exception
@@ -325,6 +338,10 @@ namespace mfem_mgis {
     void addKey(const std::string& k, const AddArguments& opts) noexcept;
     //! \brief list of incompatible keys
     std::vector<std::vector<std::string>> incompatibilities;
+    /*!
+     * \brief list of pairs (key, keys required when the key is present)
+     */
+    std::vector<std::pair<std::string, std::vector<std::string>>> requirements;
     //! \brief dictionary associating a valid key and its description
     std::map<std::string, std::string, std::less<>> allowed_keys;
     //! \brief list of required keys

@@ -77,6 +77,18 @@ The project uses a **dual error handling model** (see `MGIS error handling docum
 1. **Non-throwing mode**: For functions that accept a ``Context``.
 2. **Throwing mode**: For constructors or functions marked with ``attributes::Throwing``.
 
+Aborting the Process
+~~~~~~~~~~~~~~~~~~~~
+
+- **Every abort from python is a bug and shall be fixed.** A function that can
+  be called from python shall never abort the process: errors shall be reported
+  using the ``Context`` or by throwing exceptions, so that python can handle
+  them.
+- Errors caused by a misconfigured problem, e.g. a material of the mesh without
+  behaviour integrator, shall be reported cleanly: they shall be checked as
+  early as possible, e.g. in a method taking a ``Context`` before starting the
+  computation, instead of interrupting the process.
+
 Non-throwing Mode
 ~~~~~~~~~~~~~~~~~
 
@@ -109,6 +121,18 @@ Non-throwing Mode
   - ``OptionalReference<T>``: For functions that may return a reference or nothing.
   - ``InvalidResult``: A special type representing an invalid result.
 
+- **Do not create a local ``Context``** inside a function. The context must be
+  supplied by the caller. A non-throwing function takes it as its first
+  argument. A constructor obtains it through ``make_unique`` or ``construct``,
+  which forward it automatically when the constructor takes ``Context&`` as its
+  first parameter:
+
+  .. code-block:: c++
+
+      // EllipseRigidBody2D has a Context& first constructor, so make_unique
+      // forwards the context to it
+      auto body = make_unique<EllipseRigidBody2D>(ctx, params);
+
 - When calling an ``MGIS`` function, always use the non-throwing overload,
   i.e. the one that takes a ``Context``, whenever it is available:
 
@@ -122,7 +146,8 @@ Non-throwing Mode
 Throwing Mode
 ~~~~~~~~~~~~~
 
-- Reserved for **constructors** or functions marked with ``attributes::Throwing``.
+- Reserved for **constructors** or functions marked with ``attributes::Throwing``
+  (or its synonym ``attributes::MayThrow``).
 - Use the ``raise`` function to throw exceptions:
 
   .. code-block:: c++
@@ -138,6 +163,14 @@ Throwing Mode
   .. code-block:: c++
 
      const auto value = get<int>(throwing, params, "ParameterName");
+
+- When a throwing helper also needs an execution context, the context is passed
+  **after** the attribute:
+
+  .. code-block:: c++
+
+      RigidBodyHandle getRigidBodyHandle(attributes::Throwing may_throw,
+                                         Context& ctx, ...);
 
 Error Propagation
 ~~~~~~~~~~~~~~~~~
@@ -374,3 +407,8 @@ Miscellaneous
    of ``tfel::math::makeTVector2D``/``tfel::math::makeTVector3D``); to build from
    ``Parameters`` use the ``makePoint``/``makeVector`` overload taking a ``Parameter``,
    which returns a ``std::optional`` to be validated.
+
+9. **Python Naming**: the camelCase convention also applies to the python bindings:
+   methods are written in camelCase, as they are in C++ and in the ``mgis`` module,
+   e.g. ``getValues``, while attributes are written in snake_case, e.g.
+   ``n_components``.

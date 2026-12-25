@@ -21,8 +21,9 @@
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/AbstractBehaviourIntegrator.hxx"
-#include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/VTKExport.hxx"
 #include "UnitTestingUtilities.hxx"
 
 auto parameters = mfem_mgis::unit_tests::TestParameters{};
@@ -37,6 +38,8 @@ struct PartialQuadratureFunctionTest final : public tfel::tests::TestCase {
     this->test1<true>();
     this->test1<false>();
     this->test2();
+    this->test3();
+    this->test4();
     return this->result;
   }
 
@@ -147,6 +150,88 @@ struct PartialQuadratureFunctionTest final : public tfel::tests::TestCase {
           {.data_begin = 0, .data_size = 1, .data_stride = 2})));
     }
   }  // end of test2
+
+  //! \brief the name held by the partial quadrature functions
+  void test3() {
+    using namespace mfem_mgis;
+    if (isInvalid(problem)) {
+      return;
+    }
+    auto or_raise = ctx.getThrowingFailureHandler();
+    auto& b = this->problem->getBehaviourIntegrator(ctx, 1, 0) | or_raise;
+    auto& m1 = b.getMaterial(ctx) | or_raise;
+    // the getters returning a partial quadrature function set the name of the
+    // returned function
+    auto strain = getGradient(ctx, m1, "Strain") | or_raise;
+    TFEL_TESTS_ASSERT(strain.getName(ctx).has_value());
+    TFEL_TESTS_CHECK((*strain.getName(ctx)) == "Strain");
+    // a copy preserves the name
+    auto cp = PartialQuadratureFunction::copy(ctx, strain.view()) | or_raise;
+    TFEL_TESTS_CHECK((*cp.getName(ctx)) == "Strain");
+    // a move preserves the name
+    auto mv = std::move(cp);
+    TFEL_TESTS_CHECK((*mv.getName(ctx)) == "Strain");
+    // a function created from scratch has no name
+    const auto& qspace = b.getPartialQuadratureSpace();
+    auto f = PartialQuadratureFunction(qspace, 1);
+    auto ctx2 = Context{};
+    TFEL_TESTS_CHECK(isInvalid(f.getName(ctx2)));
+    // a named function can be renamed
+    TFEL_TESTS_CHECK(f.setName(ctx, "ValidName"));
+    auto ctx3 = Context{};
+    TFEL_TESTS_CHECK(f.setName(ctx3, "OtherName"));
+    TFEL_TESTS_CHECK((*f.getName(ctx3)) == "OtherName");
+    // an invalid name is rejected
+    auto ctx4 = Context{};
+    TFEL_TESTS_CHECK(isInvalid(f.setName(ctx4, "invalid name")));
+    TFEL_TESTS_CHECK(isInvalid(f.setName(ctx4, "1invalid")));
+    // the rejected names do not modify the name of the function
+    TFEL_TESTS_CHECK((*f.getName(ctx3)) == "OtherName");
+    // the validation of the names is constexpr
+    static_assert(isValidPartialQuadratureFunctionName("CauchyStress"));
+    static_assert(isValidPartialQuadratureFunctionName("_valid_1"));
+    static_assert(isValidPartialQuadratureFunctionName("ViscoplasticSlip[10]"));
+    static_assert(!isValidPartialQuadratureFunctionName("ViscoplasticSlip[]"));
+    static_assert(!isValidPartialQuadratureFunctionName("ViscoplasticSlip[i]"));
+    static_assert(!isValidPartialQuadratureFunctionName("ViscoplasticSlip[0"));
+    static_assert(!isValidPartialQuadratureFunctionName("ViscoplasticSlip0]"));
+    static_assert(!isValidPartialQuadratureFunctionName("[0]"));
+    static_assert(!isValidPartialQuadratureFunctionName("]"));
+    static_assert(!isValidPartialQuadratureFunctionName(""));
+    static_assert(!isValidPartialQuadratureFunctionName("1st"));
+    static_assert(!isValidPartialQuadratureFunctionName("invalid name"));
+  }  // end of test3
+
+  //! \brief exporting a named partial quadrature function to VTK
+  void test4() {
+    using namespace mfem_mgis;
+    if (isInvalid(problem)) {
+      return;
+    }
+    auto or_raise = ctx.getThrowingFailureHandler();
+    auto& b = this->problem->getBehaviourIntegrator(ctx, 1, 0) | or_raise;
+    auto& m1 = b.getMaterial(ctx) | or_raise;
+    auto strain = getGradient(ctx, m1, "Strain") | or_raise;
+    const std::vector<ImmutablePartialQuadratureFunctionView> fcts{
+        strain.view()};
+    const auto ok =
+        exportToVTK(ctx, fcts,
+                    Parameters{{"OutputDirectory",
+                                "PartialQuadratureFunctionTest-VTK-Output"}});
+    TFEL_TESTS_ASSERT(ok);
+    // a function without a name cannot be exported
+    const auto& qspace = b.getPartialQuadratureSpace();
+    const auto unnamed = PartialQuadratureFunction(qspace, 1);
+    const std::vector<ImmutablePartialQuadratureFunctionView> bad_fcts{
+        unnamed.view()};
+    auto ctx2 = Context{};
+    TFEL_TESTS_CHECK(
+        !exportToVTK(ctx2, bad_fcts,
+                     Parameters{{"OutputDirectory",
+                                 "PartialQuadratureFunctionTest-VTK-Bad"}}));
+    TFEL_TESTS_CHECK(ctx2.getRawErrorMessage().find("has no name") !=
+                     std::string::npos);
+  }  // end of test4
   //
   std::unique_ptr<mfem_mgis::NonLinearEvolutionProblem> problem;
 };

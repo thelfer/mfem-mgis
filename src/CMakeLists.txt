@@ -38,12 +38,21 @@ list(APPEND MFEMMGIS_SOURCES
   FractureSurfaceConstraint.cxx
   ConstraintFactory.cxx
   AbstractBoundaryCondition.cxx
+  BoundaryConditionFactory.cxx
+  AbstractLoadingEvolution.cxx
+  ConstantLoadingEvolution.cxx
+  FunctionLoadingEvolution.cxx
+  LoadingEvolutionFactory.cxx
+  LoadingEvolutionHandle.cxx
+  LoadingEvolutionManager.cxx
   UniformHeatSourceBoundaryCondition.cxx
   UniformImposedPressureBoundaryCondition.cxx
   ImposedDirichletBoundaryConditionAtClosestNode.cxx
   AbstractNonLinearEvolutionProblemPostProcessing.cxx
   NonLinearEvolutionProblemPostProcessingBase.cxx
   PostProcessingFactory.cxx
+  ExportedFields.cxx
+  ParaviewCollection.cxx
   ParaviewExportIntegrationPointResultsAtNodes.cxx
   ComputeResultantForceOnBoundary.cxx
   AbstractNonLinearEvolutionProblem.cxx
@@ -57,13 +66,16 @@ list(APPEND MFEMMGIS_SOURCES
   LinearSolverFactory.cxx
   AbstractNonLinearSolver.cxx
   AbstractNonLinearSolverConvergenceCriterion.cxx
+  NonLinearSolverConvergenceCriterionBase.cxx
   ElementaryResidualConvergenceCriterion.cxx
   L2ConvergenceCriterion.cxx
   NonLinearSolverBase.cxx
   NonLinearSolverFactory.cxx
   NonLinearSolverConvergenceCriterionFactory.cxx
-  NewtonSolver.cxx
+  NewtonSolverBase.cxx
+  UnconstrainedNewtonSolver.cxx
   ConstrainedNewtonSolver.cxx
+  NewtonSolver.cxx
   AnalyticalTests.cxx
   IsotropicTridimensionalStandardFiniteStrainMechanicsBehaviourIntegrator.cxx
   IsotropicTridimensionalStandardSmallStrainMechanicsBehaviourIntegrator.cxx
@@ -89,6 +101,7 @@ list(APPEND MFEMMGIS_SOURCES
   TransientHeatTransferBehaviourIntegrator.cxx
   Faltus2026RegularizedBehaviourIntegrators.cxx
   L2Projection.cxx
+  VTKExport.cxx
   AbstractTimeStepValidator.cxx
   TimeStepValidatorBase.cxx
   DefaultTimeStepValidator.cxx
@@ -152,7 +165,9 @@ if(MGIS_HAVE_TFEL)
        Constraints/RigidBody/GeneralRigidBody2D.cxx
        Constraints/RigidBody/RigidBodyHandle.cxx
        Constraints/RigidBody/RigidBodyFactory.cxx
-       RigidBodyUnilateralContact.cxx)
+       RigidBodyUnilateralContact.cxx
+       DataLoadingEvolution.cxx
+       FormulaLoadingEvolution.cxx)
 endif(MGIS_HAVE_TFEL)
 
 if(MFEM_USE_GSLIB AND MGIS_HAVE_TFEL)
@@ -168,6 +183,16 @@ if(MGIS_FUNCTION_SUPPORT AND MGIS_HAVE_TFEL)
 endif(MGIS_FUNCTION_SUPPORT AND MGIS_HAVE_TFEL)
 
 mfem_mgis_library(MFEMMGIS ${MFEMMGIS_SOURCES})
+if(MGIS_HAVE_TFEL)
+  # tfel::math::Evaluator and tfel::math::CubicSpline are implemented in
+  # separate libraries
+  find_package(TFELMathParser REQUIRED
+    HINTS "${TFELMath_DIR}" "${TFEL_DIR}" "$ENV{TFEL_DIR}")
+  find_package(TFELMathCubicSpline REQUIRED
+    HINTS "${TFELMath_DIR}" "${TFEL_DIR}" "$ENV{TFEL_DIR}")
+  target_link_libraries(MFEMMGIS
+    PUBLIC tfel::TFELMathParser tfel::TFELMathCubicSpline)
+endif(MGIS_HAVE_TFEL)
 if(MFEM_USE_GSLIB AND MGIS_HAVE_TFEL)
  target_compile_definitions(MFEMMGIS PUBLIC 
    MFEMMGIS_HAVE_GSLIBGRIDFUNCTIONINTERPOLATOR)

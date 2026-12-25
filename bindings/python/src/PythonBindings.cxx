@@ -27,6 +27,7 @@ namespace mfem_mgis::python {
     static_assert(isMonadicResult<mfem_mgis::NonLinearResolutionOutput>());
     static_assert(isMonadicResult<mfem_mgis::LinearSolverHandler>());
     static_assert(isMonadicResult<mfem_mgis::ExitStatus>());
+    static_assert(isMonadicResult<std::pair<mfem_mgis::ExitStatus, int>>());
     static_assert(isMonadicResult<std::optional<int>>());
     static_assert(isMonadicResult<mgis::OptionalReference<int>>());
     static_assert(isMonadicResult<std::unique_ptr<int>>());
@@ -42,6 +43,9 @@ namespace mfem_mgis::python {
         std::is_void_v<MonadicResult<mfem_mgis::LinearSolverHandler>>);
     static_assert(std::is_same_v<MonadicResult<mfem_mgis::ExitStatus>,
                                  mfem_mgis::ExitStatus>);
+    static_assert(
+        std::is_same_v<MonadicResult<std::pair<mfem_mgis::ExitStatus, int>>,
+                       std::pair<mfem_mgis::ExitStatus, int>>);
     static_assert(std::is_same_v<MonadicResult<std::optional<int>>, int>);
     static_assert(
         std::is_same_v<MonadicResult<mgis::OptionalReference<int>>, int&>);
@@ -62,6 +66,9 @@ namespace mfem_mgis::python {
         mgis::Context&, mfem_mgis::LinearSolverHandler);
     template mfem_mgis::ExitStatus checkContext<mfem_mgis::ExitStatus>(
         mgis::Context&, mfem_mgis::ExitStatus);
+    template std::pair<mfem_mgis::ExitStatus, int>
+    checkContext<std::pair<mfem_mgis::ExitStatus, int>>(
+        mgis::Context&, std::pair<mfem_mgis::ExitStatus, int>);
     template int checkContext<std::optional<int>>(mgis::Context&,
                                                   std::optional<int>);
     template int& checkContext<mgis::OptionalReference<int>>(

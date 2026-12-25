@@ -2,17 +2,24 @@
 
 find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
 
-# pybind11 is looked for in the python installation. Pip installed pybind11
-# packages provide a cmake directory that can be obtained by querying the
-# python interpreter.
+# pybind11 must be the one used to build the python bindings of the MGIS
+# library: python types are only interoperable across modules built with the
+# same pybind11 major version. The MGIS package records the pybind11 directory
+# it used, which is preferred by default. Otherwise, pybind11 is looked for in
+# the python installation: pip installed pybind11 packages provide a cmake
+# directory that can be obtained by querying the python interpreter.
 if(NOT pybind11_DIR)
-  execute_process(
-    COMMAND "${Python_EXECUTABLE}" -m pybind11 --cmakedir
-    OUTPUT_VARIABLE pybind11_CMakedir
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    ERROR_QUIET)
-  if(pybind11_CMakedir)
-    set(pybind11_DIR "${pybind11_CMakedir}")
+  if(MGIS_PYTHON_BINDINGS AND MGIS_PYBIND11_DIR)
+    set(pybind11_DIR "${MGIS_PYBIND11_DIR}")
+  else()
+    execute_process(
+      COMMAND "${Python_EXECUTABLE}" -m pybind11 --cmakedir
+      OUTPUT_VARIABLE pybind11_CMakedir
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+      ERROR_QUIET)
+    if(pybind11_CMakedir)
+      set(pybind11_DIR "${pybind11_CMakedir}")
+    endif()
   endif()
 endif()
 find_package(pybind11 CONFIG REQUIRED)
@@ -25,21 +32,24 @@ message(STATUS "pybind11 location    ${pybind11_DIR}")
 # position independent
 set_target_properties(MFEMMGIS PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-pybind11_add_module(_core
+pybind11_add_module(_mfem_mgis
   src/PythonBindings.cxx
   src/ParameterCasters.cxx
-  src/Context.cxx
+  src/AbstractBehaviourIntegrator.cxx
+  src/Coupling.cxx
   src/ExitStatus.cxx
-  src/VerbosityLevel.cxx
-  src/Material.cxx
-  src/BoundaryConditions.cxx
+  src/TimeStepStage.cxx
+  src/MechanicalPostProcessings.cxx
   src/NonLinearEvolutionProblem.cxx
-  src/Core.cxx)
+  src/PartialQuadratureFunction.cxx
+  src/PeriodicNonLinearEvolutionProblem.cxx
+  src/Simulation.cxx
+  src/_mfem_mgis.cxx)
 
-target_link_libraries(_core PRIVATE MFEMMGIS)
+target_link_libraries(_mfem_mgis PRIVATE MFEMMGIS)
 
 # the bindings headers live in include/MFEMMGIS
-target_include_directories(_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_include_directories(_mfem_mgis PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 # in the build tree, the python modules must be placed next to the
 # __init__.py script of their package, which imports them. Multi-configuration
@@ -47,7 +57,7 @@ target_include_directories(_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # unless it holds a generator expression.
 set(MFEM_MGIS_PYTHON_MODULES_BUILD_DIR
     "${CMAKE_CURRENT_BINARY_DIR}/mfem_mgis")
-set_target_properties(_core PROPERTIES
+set_target_properties(_mfem_mgis PROPERTIES
   LIBRARY_OUTPUT_DIRECTORY "$<1:${MFEM_MGIS_PYTHON_MODULES_BUILD_DIR}>"
   CXX_VISIBILITY_PRESET hidden)
 
@@ -58,7 +68,7 @@ configure_file(${CMAKE_CURRENT_SOURCE_DIR}/mfem_mgis/__init__.py
                COPYONLY)
 
 # the installed modules must find the shared libraries of MGIS and MFEM
-set_target_properties(_core PROPERTIES INSTALL_RPATH_USE_LINK_PATH ON)
+set_target_properties(_mfem_mgis PROPERTIES INSTALL_RPATH_USE_LINK_PATH ON)
 
 # installation
 if(NOT DEFINED MFEM_MGIS_PYTHON_MODULES_INSTALL_DIRECTORY)
@@ -74,28 +84,70 @@ set(MFEM_MGIS_PYTHON_MODULES_INSTALL_DIRECTORY
     "${MFEM_MGIS_PYTHON_MODULES_INSTALL_DIRECTORY}"
     CACHE STRING "Relative installation directory of the python modules")
 
-install(TARGETS _core
+install(TARGETS _mfem_mgis
   LIBRARY DESTINATION "${MFEM_MGIS_PYTHON_MODULES_INSTALL_DIRECTORY}")
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/mfem_mgis/__init__.py
   DESTINATION "${MFEM_MGIS_PYTHON_MODULES_INSTALL_DIRECTORY}")
 
 # tests
-add_test(NAME python_core
-  COMMAND "${Python_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_core.py")
-set_tests_properties(python_core PROPERTIES
-  ENVIRONMENT "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR};PYTHONDONTWRITEBYTECODE=1")
+
+# The `mfem_mgis` package imports the `mgis` module, which is installed in the
+# site-packages directory of the MGIS installation. This directory is derived
+# from the directory containing the MGIS cmake configuration and added to the
+# PYTHONPATH of the tests so that `import mgis` succeeds.
+set(_mgis_python_path "")
+if(MFrontGenericInterface_DIR)
+  get_filename_component(_mgis_prefix "${MFrontGenericInterface_DIR}" DIRECTORY)
+  get_filename_component(_mgis_prefix "${_mgis_prefix}" DIRECTORY)
+  get_filename_component(_mgis_prefix "${_mgis_prefix}" DIRECTORY)
+  set(_mgis_site_packages
+      "${_mgis_prefix}/lib/python${Python_VERSION_MAJOR}.${Python_VERSION_MINOR}/site-packages")
+  if(IS_DIRECTORY "${_mgis_site_packages}/mgis")
+    set(_mgis_python_path "${_mgis_site_packages}")
+  else()
+    message(WARNING "the python module of MGIS was not found in '${_mgis_site_packages}': the python tests might not be able to import it")
+  endif()
+endif()
+
+set(_tests_pythonpath "${CMAKE_CURRENT_BINARY_DIR}")
+if(_mgis_python_path)
+  string(APPEND _tests_pythonpath ":${_mgis_python_path}")
+endif()
+
+add_test(NAME python_mfem_mgis
+  COMMAND "${Python_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mfem_mgis.py")
+set_tests_properties(python_mfem_mgis PROPERTIES
+  ENVIRONMENT "PYTHONPATH=${_tests_pythonpath};PYTHONDONTWRITEBYTECODE=1")
 
 add_test(NAME python_non_linear_evolution_problem
   COMMAND "${Python_EXECUTABLE}"
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_non_linear_evolution_problem.py")
 set_tests_properties(python_non_linear_evolution_problem PROPERTIES
-  ENVIRONMENT "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR};PYTHONDONTWRITEBYTECODE=1")
+  ENVIRONMENT "PYTHONPATH=${_tests_pythonpath};PYTHONDONTWRITEBYTECODE=1")
 
-add_test(NAME python_extended_api
+add_test(NAME python_simulation
   COMMAND "${Python_EXECUTABLE}"
-          "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_extended_api.py")
-set_tests_properties(python_extended_api PROPERTIES
-  ENVIRONMENT "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR};PYTHONDONTWRITEBYTECODE=1")
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulation.py")
+set_tests_properties(python_simulation PROPERTIES
+  ENVIRONMENT "PYTHONPATH=${_tests_pythonpath};PYTHONDONTWRITEBYTECODE=1")
+
+add_test(NAME python_coupling
+  COMMAND "${Python_EXECUTABLE}"
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_coupling.py")
+set_tests_properties(python_coupling PROPERTIES
+  ENVIRONMENT "PYTHONPATH=${_tests_pythonpath};PYTHONDONTWRITEBYTECODE=1")
+
+# those tests require a real behaviour library, built by the BehaviourTest target
+# of the C++ test suite, which is only defined if TFEL is available
+if(TARGET BehaviourTest)
+  foreach(_test uniaxial_tensile partial_quadrature_functions periodic)
+    add_test(NAME python_${_test}
+      COMMAND "${Python_EXECUTABLE}"
+              "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_${_test}.py")
+    set_tests_properties(python_${_test} PROPERTIES
+      ENVIRONMENT "PYTHONPATH=${_tests_pythonpath};PYTHONDONTWRITEBYTECODE=1;BEHAVIOUR_LIBRARY=$<TARGET_FILE:BehaviourTest>;MESHES_DIRECTORY=${PROJECT_SOURCE_DIR}/tests")
+  endforeach()
+endif()
 
 # the python modules must be built before running the test suite
-add_dependencies(build-tests _core)
+add_dependencies(build-tests _mfem_mgis)

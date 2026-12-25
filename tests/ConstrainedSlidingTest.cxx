@@ -13,11 +13,12 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <string_view>
 #include <vector>
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
-#include "MFEMMGIS/UniformImposedPressureBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/UniformImposedPressureBoundaryCondition.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "UnitTestingUtilities.hxx"
 
@@ -64,7 +65,8 @@ int main(int argc, char** argv) {
                 {"Hypothesis", "PlaneStrain"},
                 {"NonLinearSolver",
                  mfem_mgis::Parameters{
-                     {"ConstrainedNewton", mfem_mgis::Parameters{}}}},
+                     {parameters.nonlinear_solver,
+                      mfem_mgis::Parameters{}}}},
                 {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     // materials: linear elasticity with lambda = mu = 1, as in MFEM Example
@@ -107,7 +109,8 @@ int main(int argc, char** argv) {
     // the tangential displacement is free, as in MFEM Example 28
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}}}) |
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}},
+                              {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
@@ -136,23 +139,29 @@ int main(int argc, char** argv) {
           << ctx.getErrorMessage() << "\n";
       return EXIT_FAILURE;
     }
-    // the reported linear iterations are those of the elimination linear solver
-    for (const auto& i : r.iterations_information) {
-      const auto& iteration =
-          mfem_mgis::get<mfem_mgis::Parameters>(mfem_mgis::throwing, i);
-      if (!mfem_mgis::contains(iteration, "LinearSolver")) {
-        mfem_mgis::getErrorStream()
-            << "the iterations of the elimination linear solver are missing\n";
-        return EXIT_FAILURE;
-      }
-      const auto& ls = mfem_mgis::get<mfem_mgis::Parameters>(
-          mfem_mgis::throwing, iteration, "LinearSolver");
-      if (mfem_mgis::get<int>(mfem_mgis::throwing, ls, "NumberOfIterations") <=
-          0) {
-        mfem_mgis::getErrorStream()
-            << "invalid number of iterations of the elimination linear "
-            << "solver\n";
-        return EXIT_FAILURE;
+    // the reported linear iterations are those of the elimination linear
+    // solver. This does not apply when the constraints are enforced by
+    // Lagrange multipliers, since the coupled KKT system is then solved with
+    // the main linear solver
+    if (std::string_view(parameters.constraint_strategy) !=
+        "LagrangeMultipliers") {
+      for (const auto& i : r.iterations_information) {
+        const auto& iteration =
+            mfem_mgis::get<mfem_mgis::Parameters>(mfem_mgis::throwing, i);
+        if (!mfem_mgis::contains(iteration, "LinearSolver")) {
+          mfem_mgis::getErrorStream()
+              << "the iterations of the elimination linear solver are missing\n";
+          return EXIT_FAILURE;
+        }
+        const auto& ls = mfem_mgis::get<mfem_mgis::Parameters>(
+            mfem_mgis::throwing, iteration, "LinearSolver");
+        if (mfem_mgis::get<int>(mfem_mgis::throwing, ls, "NumberOfIterations") <=
+            0) {
+          mfem_mgis::getErrorStream()
+              << "invalid number of iterations of the elimination linear "
+              << "solver\n";
+          return EXIT_FAILURE;
+        }
       }
     }
     // comparing the solution with the reference values obtained with MFEM

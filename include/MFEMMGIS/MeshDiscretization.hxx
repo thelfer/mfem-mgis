@@ -168,6 +168,8 @@ namespace mfem_mgis {
     static const char* const Parallel;
     //! \brief string associated to the `MeshFileName` parameter
     static const char* const MeshFileName;
+    //! \brief string associated to the `MeshGenerator` parameter
+    static const char* const MeshGenerator;
     //! \brief string associated to the `MeshReadMode` parameter
     static const char* const MeshReadMode;
     //! \brief string associated to the `Materials` parameter
@@ -182,20 +184,6 @@ namespace mfem_mgis {
     static const char* const NumberOfUniformRefinements;
     //! \brief string associated to the `GeneralVerbosityLevel` parameter
     static const char* const GeneralVerbosityLevel;
-    //! \brief string associated to the `MeshGenerator` parameter
-    static const char* const MeshGenerator;
-    //! \brief string associated to the `SpaceDimension` parameter
-    static const char* const SpaceDimension;
-    //! \brief string associated to the `Lengths` parameter
-    static const char* const Lengths;
-    //! \brief string associated to the `Length` parameter
-    static const char* const Length;
-    //! \brief string associated to the `NumberOfElements` parameter
-    static const char* const NumberOfElements;
-    //! \brief string associated to the `NumberOfElement` parameter
-    static const char* const NumberOfElement;
-    //! \brief string associated to the `CenterPosition` parameter
-    static const char* const CenterPosition;
     //! \return the list of valid parameters
     [[nodiscard]] static std::vector<std::string> getParametersList() noexcept;
     /*!
@@ -207,31 +195,30 @@ namespace mfem_mgis {
      *
      * - `Parallel` (boolean): if true, a parallel computation is to be
      *    performed. This value is assumed to be false by default.
-     * - `MeshFileName` (string): mesh file. Either `MeshFileName` or
-     *    `MeshGenerator` must be provided.
-     * - `MeshGenerator` (string): name of the mesh generator used to build the
-     *    mesh instead of reading it from a file. The only supported value is
-     *    "Grid", which generates a Cartesian grid mesh, mimicking the `Grid`
-     *    generator of the `manta` frontend. When a mesh generator is used,
-     *    `MeshFileName` must not be provided and `MeshReadMode` must be
-     *    "FromScratch".
-     * - `SpaceDimension` (int): space dimension of the generated grid. The
-     *    supported values are 1 and 2. It is required when `MeshGenerator` is
-     *    used.
-     * - `Lengths` (list): lengths of the generated grid along each axis. It
-     *    must contain `SpaceDimension` positive values and can only be used in
-     *    2D.
-     * - `Length` (real): length of the generated grid. It can only be used in
-     *    1D.
-     * - `NumberOfElements` (list): number of elements along each axis. It must
-     *    contain `SpaceDimension` values greater than or equal to 1 and can
-     *    only be used in 2D.
-     * - `NumberOfElement` (int): number of elements along the grid. It can
-     *    only be used in 1D.
-     * - `CenterPosition` (real or list): position of the center of the
-     *    generated grid. It defaults to 0 in 1D and to [0, 0] in 2D.
+     * - `MeshFileName` (string): mesh file.
+     * - `MeshGenerator` (dictionary): parameters of the generator used to
+     *    build the mesh. This parameter is incompatible with `MeshFileName`.
+     *    The only supported generator is `CartesianMesh`, which expects the
+     *    following parameters:
+     *    - `SpaceDimension` (int): spatial dimension of the mesh. Allowed
+     *      values are 1, 2 and 3.
+     *    - `Lengths` (array): lengths of the mesh along each axis. This array
+     *      shall have `SpaceDimension` values, each one being strictly
+     *      positive.
+     *    - `CenterPosition` (array): position of the center of the mesh. This
+     *      array shall have `SpaceDimension` values.
+     *    - `NumberOfElements` (array): number of elements along each axis.
+     *      This array shall have `SpaceDimension` values, each one being a
+     *      strictly positive integer.
+     *    - `Material` (string): name of the material filling the mesh. The
+     *      default name is `line` in 1D, `square` in 2D and `cube` in 3D.
+     *    - `Boundaries` (map): mapping between the default names of the
+     *      boundaries and their new names. The default names are `left`,
+     *      `right`, `bottom`, `top`, `front` and `rear` (the latter two being
+     *      only available in 3D). The names shall be valid and unique.
      * - `MeshReadMode` (string): how to read the mesh. Supported values are
      *   "FromScratch" and "Restart". The default value is "FromScratch".
+     *   This parameter requires `MeshFileName` to be defined.
      * - `NumberOfUniformRefinements` (int): number of uniform refinements
      *   applied to the mesh
      * - `Materials` (map): mapping between material names and identifiers
@@ -240,15 +227,6 @@ namespace mfem_mgis {
      * - `PointsSets` (map): points sets to be added to the mesh
      * - `GeneralVerbosityLevel` (int): with large positive numbers, expect more
      * verbosity
-     *
-     * When the `Grid` generator is used, the elements of the generated mesh
-     * belong to the material whose identifier is 1 and the boundaries are
-     * numbered as follows: in 1D, 1 denotes the left boundary (smallest
-     * abscissa) and 2 the right boundary (largest abscissa); in 2D, 1 denotes
-     * the bottom boundary (smallest ordinate), 2 the right boundary (largest
-     * abscissa), 3 the top boundary (largest ordinate) and 4 the left boundary
-     * (smallest ordinate). Names can be affected to the material and to the
-     * boundaries using the `Materials` and `Boundaries` parameters.
      */
     MeshDiscretization(mgis::Context& ctx, const Parameters& params);
     /*!

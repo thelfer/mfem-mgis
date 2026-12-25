@@ -6,11 +6,17 @@
  */
 
 #include <array>
+#include <memory>
+#include <tuple>
+#include <vector>
+#include "MGIS/ErrorBacktrace.hxx"
 #include "MGIS/Raise.hxx"
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
-#include "MFEMMGIS/AbstractBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx"
+#include "MFEMMGIS/Loading/LoadingEvolutionFactory.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
+#include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/PeriodicNonLinearEvolutionProblem.hxx"
 
 namespace mfem_mgis {
@@ -190,7 +196,7 @@ namespace mfem_mgis {
     MFEM_VERIFY(found == 1,
                 "Not able to define proper periodic boundary conditions");
     p.SetEssentialTrueDofs(ess_tdof_list);
-  }    // end of setPeriodicBoundaryConditions
+  }  // end of setPeriodicBoundaryConditions
 #endif /* MFEM_USE_MPI */
 
   void setPeriodicBoundaryConditions(
@@ -350,16 +356,61 @@ namespace mfem_mgis {
   void PeriodicNonLinearEvolutionProblem::setMacroscopicGradientsEvolution(
       const std::function<std::vector<real>(const real)>& ev) {
     this->macroscopic_gradients_evolution = ev;
+    this->macroscopic_gradients_evolutions.clear();
   }  // end of setMacroscopicGradientsEvolution
 
-  std::vector<real> PeriodicNonLinearEvolutionProblem::getMacroscopicGradients(
-      const real t, const real dt) const {
-    if (!this->macroscopic_gradients_evolution) {
-      raise(
+  bool PeriodicNonLinearEvolutionProblem::setMacroscopicGradientsEvolution(
+      Context& ctx, const std::vector<Parameter>& evolutions) noexcept {
+    if (evolutions.empty()) {
+      return ctx.registerErrorMessage(
+          "PeriodicNonLinearEvolutionProblem::"
+          "setMacroscopicGradientsEvolution: the list of loading evolutions "
+          "shall not be empty");
+    }
+    auto parsed = std::vector<std::shared_ptr<AbstractLoadingEvolution>>{};
+    parsed.reserve(evolutions.size());
+    for (const auto& p : evolutions) {
+      // each entry is parsed as a loading evolution
+      auto loading = makeLoadingEvolution(ctx, p);
+      if (isInvalid(loading)) {
+        return false;
+      }
+      parsed.push_back(std::move(loading));
+    }
+    this->macroscopic_gradients_evolutions = std::move(parsed);
+    this->macroscopic_gradients_evolution = {};
+    return true;
+  }  // end of setMacroscopicGradientsEvolution
+
+  std::optional<std::vector<real>>
+  PeriodicNonLinearEvolutionProblem::getMacroscopicGradients(
+      Context& ctx, const real t, const real dt) const noexcept {
+    if (this->macroscopic_gradients_evolution) {
+      // the evolution is a user provided function: it may throw, in which
+      // case the exception is registered in the context
+      try {
+        return this->macroscopic_gradients_evolution(t + dt);
+      } catch (...) {
+        std::ignore = registerExceptionInErrorBacktrace(ctx);
+        return {};
+      }
+    }
+    if (this->macroscopic_gradients_evolutions.empty()) {
+      return ctx.registerErrorMessage(
           "PeriodicNonLinearEvolutionProblem::getMacroscopicGradients: "
           "the evolution of the macroscopic gradients has not been set");
     }
-    return this->macroscopic_gradients_evolution(t + dt);
+    auto values = std::vector<real>{};
+    values.reserve(this->macroscopic_gradients_evolutions.size());
+    for (const auto& loading : this->macroscopic_gradients_evolutions) {
+      // the errors are registered in the context by getValue
+      const auto ovalue = loading->getValue(ctx, t + dt);
+      if (isInvalid(ovalue)) {
+        return {};
+      }
+      values.push_back(*ovalue);
+    }
+    return values;
   }  // end of getMacroscopicGradients
 
   bool PeriodicNonLinearEvolutionProblem::setup(Context& ctx,
@@ -370,7 +421,11 @@ namespace mfem_mgis {
     }
     auto& impl = dynamic_cast<NonLinearEvolutionProblemImplementationBase&>(
         *(this->pimpl));
-    impl.setMacroscopicGradients(this->getMacroscopicGradients(t, dt));
+    const auto ovalues = this->getMacroscopicGradients(ctx, t, dt);
+    if (isInvalid(ovalues)) {
+      return false;
+    }
+    impl.setMacroscopicGradients(*ovalues);
     return true;
   }  // end of setup
 

@@ -9,6 +9,7 @@
 #define LIB_MFEMMGIS_NONLINEAREVOLUTIONPROBLEM_HXX
 
 #include <vector>
+#include <memory>
 #include <utility>
 
 #include "MFEMMGIS/Config.hxx"
@@ -20,6 +21,10 @@ namespace mfem_mgis {
 
   // forward declaration
   struct FiniteElementDiscretization;
+  // forward declaration
+  struct AbstractLoadingEvolution;
+  // forward declaration
+  struct LoadingEvolutionManager;
   // forward declaration
   template <bool parallel>
   struct NonLinearEvolutionProblemImplementation;
@@ -178,6 +183,22 @@ namespace mfem_mgis {
     [[nodiscard]] bool areStiffnessOperatorsFromLastIterationAvailable()
         const noexcept override;
     void setPredictionPolicy(const PredictionPolicy &p) noexcept override;
+    /*!
+     * \brief set the prediction policy
+     * \param[in, out] ctx: execution context
+     * \param[in] params: dictionary with two required string parameters:
+     * `Strategy`, the prediction strategy, and `Operator`, the prediction
+     * operator. The strings are converted to the `PredictionStrategy` and
+     * `PredictionOperator` enumerations: an error is registered in the
+     * context if a parameter is missing or if its value does not name a
+     * valid strategy or operator
+     * \return true on success
+     * \note the `integration_operator` and `null_time_increment` fields of
+     * the policy keep their default values
+     * \see PredictionPolicy
+     */
+    [[nodiscard]] bool setPredictionPolicy(Context &ctx,
+                                           const Parameters &params) noexcept;
     [[nodiscard]] PredictionPolicy getPredictionPolicy()
         const noexcept override;
     [[nodiscard]] bool addBoundaryCondition(
@@ -199,6 +220,23 @@ namespace mfem_mgis {
     [[nodiscard]] bool addBoundaryCondition(
         Context &ctx, std::unique_ptr<AbstractConstraint> c) noexcept override;
     /*!
+     * \brief add a boundary condition or a multi-point constraint from its
+     * name and parameters
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the boundary condition or of the multi-point
+     * constraint
+     * \param[in] p: parameters of the boundary condition or of the
+     * multi-point constraint
+     * \return true on success
+     * \note the name is looked up in the `ConstraintFactory` and in the
+     * `BoundaryConditionFactory`
+     * \see AbstractNonLinearEvolutionProblem::addBoundaryCondition
+     */
+    [[nodiscard]] bool addBoundaryCondition(
+        Context &ctx,
+        std::string_view n,
+        const Parameters &p) noexcept override;
+    /*!
      * \brief get the Lagrange multipliers associated with the multi-point
      * constraints
      * \param[in, out] ctx: execution context
@@ -209,6 +247,38 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool getConstraintMultipliers(
         Context &ctx, mfem::Vector &lambda) noexcept override;
+    [[nodiscard]] bool addLoadingEvolution(
+        Context &ctx,
+        std::string_view n,
+        const Parameter &p) noexcept override;
+    [[nodiscard]] bool addLoadingEvolution(
+        Context &ctx,
+        std::string_view n,
+        std::shared_ptr<AbstractLoadingEvolution> loading) noexcept override;
+    /*!
+     * \brief register a loading evolution defined by a function
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the loading evolution
+     * \param[in] f: function returning the value of the loading as a
+     * function of time. An error is registered in the context if the
+     * function is empty
+     * \return true on success
+     * \note a `FunctionLoadingEvolution` holding a copy of the function is
+     * built internally and registered under the name `n`: this implementation
+     * is not declared in the `LoadingEvolutionFactory`, because it cannot be
+     * built from parameters
+     * \see FunctionLoadingEvolution
+     */
+    [[nodiscard]] bool addLoadingEvolution(
+        Context &ctx, std::string_view n,
+        const std::function<real(const real)> &f) noexcept;
+    [[nodiscard]] bool containsLoadingEvolution(
+        std::string_view n) const noexcept override;
+    [[nodiscard]] std::shared_ptr<AbstractLoadingEvolution> getLoadingEvolution(
+        Context &ctx, std::string_view n) const noexcept override;
+    LoadingEvolutionManager &getLoadingEvolutionManager() noexcept override;
+    const LoadingEvolutionManager &getLoadingEvolutionManager()
+        const noexcept override;
     /*!
      * \brief add a uniform Dirichlet boundary condition
      * \param[in, out] ctx: execution context
@@ -228,19 +298,23 @@ namespace mfem_mgis {
     [[nodiscard]] bool executePostProcessings(Context &ctx,
                                               const real t,
                                               const real dt) noexcept override;
-    std::optional<std::map<size_type, size_type>> addBehaviourIntegrator(
-        Context &ctx,
-        const std::string &n,
-        const Parameter &m,
-        const std::string &l,
-        const std::string &b) noexcept override;
-    std::optional<std::map<size_type, size_type>> addBehaviourIntegrator(
-        Context &ctx,
-        const std::string &n,
-        const Parameter &m,
-        const std::string &l,
-        const std::string &b,
-        const Parameters &params) noexcept override;
+    std::optional<std::vector<BehaviourIntegratorIdentifier>>
+    addBehaviourIntegrator(Context &ctx,
+                           const std::string &n,
+                           const Parameter &m,
+                           const std::string &l,
+                           const std::string &b) noexcept override;
+    std::optional<std::vector<BehaviourIntegratorIdentifier>>
+    addBehaviourIntegrator(Context &ctx,
+                           const std::string &n,
+                           const Parameter &m,
+                           const std::string &l,
+                           const std::string &b,
+                           const Parameters &params) noexcept override;
+    std::optional<std::vector<BehaviourIntegratorIdentifier>>
+    addBehaviourIntegrator(Context &ctx,
+                           const std::string &n,
+                           const Parameters &params) noexcept override;
     [[nodiscard]] std::vector<size_type> getAssignedMaterialsIdentifiers()
         const noexcept override;
     [[nodiscard]] std::optional<size_type> getMaterialIdentifier(
@@ -258,6 +332,17 @@ namespace mfem_mgis {
         const size_type b) const noexcept override;
     OptionalReference<Material> getMaterial(
         Context &ctx, const Parameter &m, const size_type b) noexcept override;
+    /*!
+     * \brief returns the material of the behaviour integrator with the given
+     * identifier
+     * \param[in, out] ctx: execution context
+     * \param[in] obi: behaviour integrator identifier, as returned by
+     * addBehaviourIntegrator
+     */
+    OptionalReference<const Material> getMaterial(
+        Context &ctx, const BehaviourIntegratorIdentifier &obi) const noexcept;
+    OptionalReference<Material> getMaterial(
+        Context &ctx, const BehaviourIntegratorIdentifier &obi) noexcept;
     [[nodiscard]] std::optional<size_type> getNumberOfBehaviourIntegrators(
         Context &ctx, const Parameter &m) const noexcept override;
     OptionalReference<const AbstractBehaviourIntegrator> getBehaviourIntegrator(
@@ -266,6 +351,13 @@ namespace mfem_mgis {
         const size_type b) const noexcept override;
     OptionalReference<AbstractBehaviourIntegrator> getBehaviourIntegrator(
         Context &ctx, const Parameter &m, const size_type b) noexcept override;
+    OptionalReference<const AbstractBehaviourIntegrator>
+    getBehaviourIntegrator(Context &ctx,
+                           const BehaviourIntegratorIdentifier &obi)
+        const noexcept override;
+    OptionalReference<AbstractBehaviourIntegrator> getBehaviourIntegrator(
+        Context &ctx, const BehaviourIntegratorIdentifier &obi)
+        noexcept override;
     std::vector<size_type> getEssentialDegreesOfFreedom() const override;
     [[nodiscard]] bool integrate(const mfem::Vector &u,
                                  const IntegrationType it,

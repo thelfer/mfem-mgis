@@ -65,12 +65,13 @@ namespace mfem_mgis {
     RigidBodyMotion2D(Point<2> o, Point<2> v, const real a0, const real w);
     /*!
      * \brief constructor from parameters
+     * \param[in, out] ctx: execution context
      * \param[in] params: parameters of the motion; the accepted keys are
      * `Origin`, `Velocity`, `Angle` and `AngularVelocity`; a missing key
      * defaults to the origin or to zero
      * \warning an exception is thrown if a parameter is invalid
      */
-    RigidBodyMotion2D(const Parameters& params);
+    RigidBodyMotion2D(Context& ctx, const Parameters& params);
     //! \brief position of the body origin at time `t`
     [[nodiscard]] Point<2> position(const real t) const noexcept;
     //! \brief rotation matrix of the body at time `t`

@@ -13,31 +13,34 @@
 
 #include "MFEMMGIS/PythonBindings.hxx"
 
-#include <map>
-#include <memory>
 #include <pybind11/functional.h>
+#include <pybind11/operators.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <functional>
+#include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
-#include "MFEMMGIS/AbstractBoundaryCondition.hxx"
-#include "MFEMMGIS/AbstractDirichletBoundaryCondition.hxx"
-#include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
-#include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/AbstractBehaviourIntegrator.hxx"
+#include "MFEMMGIS/BehaviourIntegratorIdentifier.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
-#include "MFEMMGIS/TimeStepStage.hxx"
 
 namespace py = pybind11;
 
 namespace mfem_mgis::python {
 
   void declareNonLinearEvolutionProblem(py::module_& m) {
-    py::class_<NonLinearEvolutionProblem> cls{m, "NonLinearEvolutionProblem"};
+    // the shared pointer holder is required so that python instances can be
+    // passed to the C++ functions taking shared pointers, e.g.
+    // `AbstractCouplingScheme::addModel`
+    py::class_<NonLinearEvolutionProblem,
+               std::shared_ptr<NonLinearEvolutionProblem>>
+        cls{m, "NonLinearEvolutionProblem"};
     cls.doc() =
         "class for solving non linear evolution problems.\n"
         "\n"
@@ -60,15 +63,6 @@ namespace mfem_mgis::python {
             py::arg("params"),
             "initializes the problem from a dictionary of parameters");
 
-    // constructor without context: the parameters are passed as keyword
-    // arguments
-    cls.def(py::init([](py::kwargs kwargs) -> NonLinearEvolutionProblem* {
-              auto p = detail::convertKwargsToParameters(kwargs);
-              mgis::Context ctx;
-              return new NonLinearEvolutionProblem(ctx, p);
-            }),
-            "initializes the problem from keyword arguments");
-
     // constructor with context: the context is passed explicitly and the
     // parameters are passed as a dictionary
     cls.def(py::init([](mgis::Context& ctx,
@@ -79,18 +73,304 @@ namespace mfem_mgis::python {
             "initializes the problem from a dictionary of parameters and an "
             "explicit context");
 
+    // the constructors taking keyword arguments accept any name: they are
+    // registered last, so that the names of the arguments of the other
+    // constructors are recognised
+
+    // constructor without context: the parameters are passed as keyword
+    // arguments
+    cls.def(py::init([](py::kwargs kwargs) -> NonLinearEvolutionProblem* {
+              auto p = detail::convertKwargsToParameters(kwargs);
+              mgis::Context ctx;
+              return new NonLinearEvolutionProblem(ctx, p);
+            }),
+            "initializes the problem from keyword arguments");
+
+    // constructor with context: the context is passed explicitly and the
+    // parameters are passed as keyword arguments
+    cls.def(py::init([](mgis::Context& ctx,
+                        py::kwargs kwargs) -> NonLinearEvolutionProblem* {
+              auto p = detail::convertKwargsToParameters(kwargs);
+              return new NonLinearEvolutionProblem(ctx, p);
+            }),
+            py::arg("ctx"),
+            "initializes the problem from keyword arguments and an explicit "
+            "context");
+
     // sets the parameters of the non linear solver
     def(cls, "setSolverParameters",
         &NonLinearEvolutionProblem::setSolverParameters, py::arg("params"),
         "sets the parameters of the non linear solver");
 
-    // adds a uniform Dirichlet boundary condition defined by parameters. This
-    // is the parameter-based alternative to the addBoundaryCondition methods,
-    // which take a boundary condition object and are not exposed.
-    def(cls, "addUniformDirichletBoundaryCondition",
-        &NonLinearEvolutionProblem::addUniformDirichletBoundaryCondition,
+    // adds a boundary condition or a multi-point constraint from its name and
+    // parameters: the name is looked up in the `BoundaryConditionFactory` and
+    // in the `ConstraintFactory`. The addBoundaryCondition overloads taking a
+    // boundary condition object are not exposed
+    def(cls, "addBoundaryCondition",
+        static_cast<bool (NonLinearEvolutionProblem::*)(
+            mgis::Context&, std::string_view, const Parameters&)>(
+            &NonLinearEvolutionProblem::addBoundaryCondition),
+        py::arg("name"), py::arg("params"),
+        "adds a boundary condition or a multi-point constraint from its name "
+        "and parameters.\n"
+        "\n"
+        "The name is looked up in the `BoundaryConditionFactory` and in the "
+        "`ConstraintFactory`. The declared boundary conditions are "
+        "`UniformDirichlet`, `UniformImposedPressure` and "
+        "`UniformHeatSource`.");
+
+    // registers a loading evolution, i.e. a time-dependent load, from its name
+    // and parameters: the parameters are a dictionary with a unique entry
+    // mapping the type of the loading evolution, as declared in the
+    // `LoadingEvolutionFactory`, to its parameters. The addLoadingEvolution
+    // overload taking a loading evolution object is not exposed
+    def(cls, "addLoadingEvolution",
+        static_cast<bool (NonLinearEvolutionProblem::*)(
+            mgis::Context&, std::string_view, const Parameter&)>(
+            &NonLinearEvolutionProblem::addLoadingEvolution),
+        py::arg("name"), py::arg("params"),
+        "registers a loading evolution, a time-dependent load, from its name "
+        "and parameters.\n"
+        "\n"
+        "The parameters are either a raw number, which is converted to a "
+        "constant loading evolution, or a dictionary with a unique entry "
+        "mapping the type "
+        "of the loading evolution, as declared in the "
+        "`LoadingEvolutionFactory` "
+        "(`Data` or `Formula`), to its parameters, for instance "
+        "{'Data': {'Values': {'0.0': 0.0, '1.0': 1.0}}} or "
+        "{'Formula': {'Formula': '2*t'}}. The `Data` type also accepts the "
+        "'Times' and 'Values' lists, which are easier to build from numpy "
+        "arrays: {'Data': {'Times': [0.0, 1.0], 'Values': [0.0, 1.0]}}. For "
+        "the `Formula` type, a plain string is accepted as a shorthand: "
+        "{'Formula': '2*t'} is equivalent to "
+        "{'Formula': {'Formula': '2*t'}}. A constant "
+        "evolution can also be written {'Constant': 0.0}. The "
+        "registered loading evolution can be referenced by name through the "
+        "`LoadingEvolution` parameter of the boundary conditions.");
+
+    // same method, with a python callable: a FunctionLoadingEvolution is
+    // built internally from the callable. This implementation is not declared
+    // in the `LoadingEvolutionFactory`, because it cannot be built from
+    // parameters
+    def(cls, "addLoadingEvolution",
+        static_cast<bool (NonLinearEvolutionProblem::*)(
+            mgis::Context&, std::string_view,
+            const std::function<real(const real)>&)>(
+            &NonLinearEvolutionProblem::addLoadingEvolution),
+        py::arg("name"), py::arg("loading"),
+        "registers a loading evolution, a time-dependent load, defined by a "
+        "python callable.\n"
+        "\n"
+        "The callable takes the time and returns the value of the loading, "
+        "e.g. `lambda t: 2*t`. A `FunctionLoadingEvolution` holding a copy "
+        "of the callable is built internally and registered under the given "
+        "name: this implementation is not declared in the "
+        "`LoadingEvolutionFactory`, because it cannot be built from "
+        "parameters. An exception is raised if the argument is not "
+        "callable. If the callable raises, the error is reported when the "
+        "loading evolution is evaluated.");
+
+    // adds a post-processing from its name and parameters: the name is looked
+    // up in the `PostProcessingFactory`. The addPostProcessing overload taking
+    // a post-processing callback is not exposed: the Simulation class provides
+    // addPostProcessingTask for this purpose
+    def(cls, "addPostProcessing",
+        static_cast<bool (NonLinearEvolutionProblem::*)(
+            mgis::Context&, std::string_view, const Parameters&)>(
+            &NonLinearEvolutionProblem::addPostProcessing),
+        py::arg("name"), py::arg("params"),
+        "adds a post-processing from its name and parameters.\n"
+        "\n"
+        "The name is looked up in the post-processing factory: the available "
+        "post-processings export the results to VTK or compute quantities "
+        "integrated over the domain, e.g. the resultant forces on a boundary, "
+        "the mean thermodynamic forces or the stored and dissipated energies. "
+        "The post-processings registered on the problem are executed by the "
+        "simulation at each time step and write their results to the files "
+        "given by their parameters, e.g. `OutputFileName`. An exception is "
+        "raised if the name is not registered or if the parameters are not "
+        "suitable.");
+
+    // executes the initial post-processings: they are executed before the
+    // first time step. The post-processings registered with addPostProcessing
+    // are executed automatically by the simulation; these methods are useful
+    // when the time loop is driven manually
+    def(cls, "executeInitialPostProcessings",
+        &NonLinearEvolutionProblem::executeInitialPostProcessings, py::arg("t"),
+        "executes the initial post-processings.\n"
+        "\n"
+        "The initial post-processings are executed before the first time "
+        "step, at time `t`. Nothing is returned: an exception is raised if "
+        "the execution failed.");
+
+    def(cls, "executePostProcessings",
+        &NonLinearEvolutionProblem::executePostProcessings, py::arg("t"),
+        py::arg("dt"),
+        "executes the registered post-processings.\n"
+        "\n"
+        "The post-processings registered with addPostProcessing are executed "
+        "at the end of the time step spanning from `t` to `t + dt`. Nothing "
+        "is returned: an exception is raised if the execution failed. The "
+        "simulation executes the post-processings automatically: this method "
+        "is useful when the time loop is driven manually.");
+
+    // sets the prediction policy from parameters: the `Strategy` and
+    // `Operator` parameters are strings naming the prediction strategy and
+    // the prediction operator. The overload taking a `PredictionPolicy`
+    // object is not exposed
+    def(cls, "setPredictionPolicy",
+        static_cast<bool (NonLinearEvolutionProblem::*)(mgis::Context&,
+                                                        const Parameters&)>(
+            &NonLinearEvolutionProblem::setPredictionPolicy),
         py::arg("params"),
-        "adds a uniform Dirichlet boundary condition defined by parameters");
+        "sets the prediction policy.\n"
+        "\n"
+        "The policy is described by two string parameters: `Strategy`, the "
+        "prediction strategy, and `Operator`, the prediction operator. The "
+        "valid strategies are `DEFAULT_PREDICTION`, "
+        "`BEGINNING_OF_TIME_STEP_PREDICTION` and "
+        "`CONSTANT_GRADIENTS_INTEGRATION_PREDICTION`; the valid operators "
+        "are `ELASTIC`, `SECANT`, `TANGENT` and `LAST_ITERATE_OPERATOR`. "
+        "The default strategy uses the solution at the beginning of the "
+        "time step, modified by applying the Dirichlet boundary conditions, "
+        "as the initial guess of the solution at the end of the time step. "
+        "An exception is raised if a parameter is missing or if its value "
+        "does not name a valid strategy or operator.");
+
+    // the identifier of a behaviour integrator, as returned by the
+    // addBehaviourIntegrator method
+    py::class_<BehaviourIntegratorIdentifier> obi{
+        m, "BehaviourIntegratorIdentifier"};
+    obi.doc() =
+        "identifier of a behaviour integrator, made of the identifier "
+        "of the material the behaviour integrator belongs to and the "
+        "identifier of the behaviour integrator";
+    obi.def(py::init<size_type, size_type>(), py::arg("material"),
+            py::arg("id"))
+        .def_readwrite("material", &BehaviourIntegratorIdentifier::material)
+        .def_readwrite("id", &BehaviourIntegratorIdentifier::id)
+        .def(py::self == py::self)
+        .def(py::self != py::self);
+
+    // adds a behaviour integrator. The material is described by the given
+    // parameter, i.e. by its index or by its name, and the behaviour is loaded
+    // from the given library. The method returns the list of identifiers of
+    // the associated behaviour integrators, one per material.
+    def(cls, "addBehaviourIntegrator",
+        static_cast<std::optional<std::vector<BehaviourIntegratorIdentifier>> (
+            NonLinearEvolutionProblem::*)(mgis::Context&, const std::string&,
+                                          const Parameter&, const std::string&,
+                                          const std::string&)>(
+            &NonLinearEvolutionProblem::addBehaviourIntegrator),
+        py::arg("name"), py::arg("material"), py::arg("library"),
+        py::arg("behaviour"),
+        "adds a behaviour integrator for the materials described by the given "
+        "parameter, i.e. by its index or by its name.\n"
+        "\n"
+        "The behaviour is loaded from the library named `library` and the "
+        "behaviour named `behaviour`. The method returns the list of "
+        "identifiers of the associated behaviour integrators, one per "
+        "material.");
+
+    // same as the overload above, with additional parameters passed to the
+    // behaviour integrator
+    def(cls, "addBehaviourIntegrator",
+        static_cast<std::optional<std::vector<BehaviourIntegratorIdentifier>> (
+            NonLinearEvolutionProblem::*)(
+            mgis::Context&, const std::string&, const Parameter&,
+            const std::string&, const std::string&, const Parameters&)>(
+            &NonLinearEvolutionProblem::addBehaviourIntegrator),
+        py::arg("name"), py::arg("material"), py::arg("library"),
+        py::arg("behaviour"), py::arg("params"),
+        "adds a behaviour integrator for the materials described by the given "
+        "parameter, i.e. by its index or by its name.\n"
+        "\n"
+        "The behaviour is loaded from the library named `library` and the "
+        "behaviour named `behaviour`. The additional parameters are passed to "
+        "the behaviour integrator. The method returns the list of identifiers "
+        "of the associated behaviour integrators, one per material.");
+
+    // same method, with a dictionary of parameters: the `Material`, `Library`
+    // and `Behaviour` parameters are required. The dictionary can be passed
+    // as a python dictionary or as keyword arguments.
+    def(cls, "addBehaviourIntegrator",
+        static_cast<std::optional<std::vector<BehaviourIntegratorIdentifier>> (
+            NonLinearEvolutionProblem::*)(mgis::Context&, const std::string&,
+                                          const Parameters&)>(
+            &NonLinearEvolutionProblem::addBehaviourIntegrator),
+        py::arg("name"), py::arg("params"),
+        "adds a behaviour integrator described by a dictionary of "
+        "parameters.\n"
+        "\n"
+        "Three parameters are required: `Material` describes the materials "
+        "the behaviour integrator is assigned to, i.e. by their index or by "
+        "their name; `Library` is the name of the library holding the "
+        "behaviour and `Behaviour` is the name of the behaviour. Any other "
+        "parameter is passed to the behaviour integrator. The method returns "
+        "the list of identifiers of the associated behaviour integrators, "
+        "one per material.\n"
+        "\n"
+        "The parameters can be passed as a dictionary or as keyword "
+        "arguments.");
+
+    // sets the linear solver, given by its name and parameters. The overload
+    // taking a linear solver object is not exposed.
+    def(cls, "setLinearSolver",
+        static_cast<bool (NonLinearEvolutionProblem::*)(
+            mgis::Context&, std::string_view, const Parameters&)>(
+            &NonLinearEvolutionProblem::setLinearSolver),
+        py::arg("name"), py::arg("params"),
+        "sets the linear solver, given by its name and parameters.\n"
+        "\n"
+        "An exception is raised if no linear solver is declared with the "
+        "given name.");
+
+    // sets the linear solver used for the elimination of the degrees of
+    // freedom associated with the multi-point constraints
+    def(cls, "setEliminationLinearSolver",
+        static_cast<bool (NonLinearEvolutionProblem::*)(
+            mgis::Context&, std::string_view, const Parameters&)>(
+            &NonLinearEvolutionProblem::setEliminationLinearSolver),
+        py::arg("name"), py::arg("params"),
+        "sets the linear solver used for the elimination of the degrees of "
+        "freedom associated with the multi-point constraints, given by its "
+        "name and parameters.\n"
+        "\n"
+        "An exception is raised if no linear solver is declared with the "
+        "given name.");
+
+    // solves the non linear problem over the given time step. Nothing is
+    // returned: an exception is raised if the resolution failed.
+    def(cls, "solve", &NonLinearEvolutionProblem::solve, py::arg("t"),
+        py::arg("dt"),
+        "solves the non linear problem over the given time step.\n"
+        "\n"
+        "The time step spans from `t` to `t + dt`. Nothing is returned: an "
+        "exception is raised if the resolution failed.");
+
+    // reverts the state of the problem to the state at the beginning of the
+    // time step: the unknowns and the state of the materials are restored.
+    // This is used to discard a time step, e.g. after a convergence failure
+    def(cls, "revert", &NonLinearEvolutionProblem::revert,
+        "reverts the state of the problem to the state at the beginning of "
+        "the time step.\n"
+        "\n"
+        "The unknowns at the end of the time step are replaced by the "
+        "unknowns at the beginning of the time step and the state of the "
+        "materials is rolled back. This is used to discard a time step, "
+        "e.g. after a convergence failure.");
+
+    // updates the state of the problem to the state at the end of the time
+    // step: the unknowns and the state of the materials are committed. This
+    // is used to validate a time step
+    def(cls, "update", &NonLinearEvolutionProblem::update,
+        "updates the state of the problem to the state at the end of the "
+        "time step.\n"
+        "\n"
+        "The unknowns at the beginning of the time step are replaced by the "
+        "unknowns at the end of the time step and the state of the materials "
+        "is updated. This is used to commit a time step.");
 
     // returns the identifier of the material described by the given parameter,
     // i.e. by its index or by its name. The material descriptor is transparent
@@ -130,202 +410,58 @@ namespace mfem_mgis::python {
         "returns the number of behaviour integrators assigned to the material "
         "described by the given parameter, i.e. by its index or by its name");
 
-    // the time step stage enumeration, needed to access the unknowns. The
-    // docstring is passed to the constructor: assigning to doc() would fail
-    // because pybind11 installs a read-only __doc__ property on enumerations
-    py::enum_<TimeStepStage> ts{
-        m, "TimeStepStage",
-        "enumeration stating whether the state of a material or the value of "
-        "the unknowns concerns the beginning or the end of the time step"};
-    ts.value("BEGINNING_OF_TIME_STEP",
-             TimeStepStage::BEGINNING_OF_TIME_STEP);
-    ts.value("END_OF_TIME_STEP", TimeStepStage::END_OF_TIME_STEP);
-
-    // the prediction policy types. As for the enumerations above, the
-    // docstring is passed to the constructor
-    py::enum_<PredictionStrategy> ps{
-        m, "PredictionStrategy",
-        "enumeration of the prediction strategies available to make a guess "
-        "of the solution at the end of the time step"};
-    ps.value("DEFAULT_PREDICTION", PredictionStrategy::DEFAULT_PREDICTION);
-    ps.value("BEGINNING_OF_TIME_STEP_PREDICTION",
-             PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION);
-    ps.value("CONSTANT_GRADIENTS_INTEGRATION_PREDICTION",
-             PredictionStrategy::CONSTANT_GRADIENTS_INTEGRATION_PREDICTION);
-
-    py::enum_<PredictionOperator> po{
-        m, "PredictionOperator",
-        "enumeration of the prediction operators available to build the "
-        "linear system solved by the BEGINNING_OF_TIME_STEP_PREDICTION "
-        "strategy"};
-    po.value("ELASTIC", PredictionOperator::ELASTIC);
-    po.value("SECANT", PredictionOperator::SECANT);
-    po.value("TANGENT", PredictionOperator::TANGENT);
-    po.value("LAST_ITERATE_OPERATOR",
-             PredictionOperator::LAST_ITERATE_OPERATOR);
-
-    py::enum_<IntegrationOperator> io{
-        m, "IntegrationOperator",
-        "enumeration of the integration operators available to build the "
-        "linear system solved by the CONSTANT_GRADIENTS_INTEGRATION_PREDICTION "
-        "strategy"};
-    io.value("ELASTIC", IntegrationOperator::ELASTIC);
-    io.value("SECANT", IntegrationOperator::SECANT);
-    io.value("TANGENT", IntegrationOperator::TANGENT);
-    io.value("CONSISTENT_TANGENT",
-             IntegrationOperator::CONSISTENT_TANGENT);
-
-    py::class_<PredictionPolicy> policy{m, "PredictionPolicy"};
-    policy.doc() =
-        "structure describing the prediction policy used to make a guess of "
-        "the solution at the end of the time step.\n"
+    // returns the behaviour integrator assigned to the material described by
+    // the given parameter with the given identifier
+    def(cls, "getBehaviourIntegrator",
+        static_cast<OptionalReference<AbstractBehaviourIntegrator> (
+            NonLinearEvolutionProblem::*)(mgis::Context&, const Parameter&,
+                                          size_type)>(
+            &NonLinearEvolutionProblem::getBehaviourIntegrator),
+        py::arg("material"), py::arg("id"),
+        "returns the behaviour integrator assigned to the material described "
+        "by the given parameter, i.e. by its index or by its name, with the "
+        "given identifier.\n"
         "\n"
-        "The DEFAULT_PREDICTION strategy applies the Dirichlet boundary "
-        "conditions to the solution at the beginning of the time step; when "
-        "the imposed values evolve in time, this may lead to very high "
-        "increments of the deformation gradients in the elements close to the "
-        "boundaries where the evolving unknowns are imposed. The "
-        "BEGINNING_OF_TIME_STEP_PREDICTION strategy avoids this drawback by "
-        "solving a linear system";
-    policy.def(py::init<>());
-    policy.def_readwrite("strategy", &PredictionPolicy::strategy);
-    policy.def_readwrite("prediction_operator",
-                         &PredictionPolicy::prediction_operator);
-    policy.def_readwrite("integration_operator",
-                         &PredictionPolicy::integration_operator);
-    policy.def_readwrite("null_time_increment",
-                         &PredictionPolicy::null_time_increment);
+        "An exception is raised if no such behaviour integrator exists.");
 
-    // sets the prediction policy. This method does not take a context
-    cls.def("setPredictionPolicy",
-            &NonLinearEvolutionProblem::setPredictionPolicy,
-            py::arg("policy"),
-            "sets the prediction policy used to make a guess of the solution "
-            "at the end of the time step");
+    // same as the overload above, the behaviour integrator being described by
+    // the identifier returned by the addBehaviourIntegrator method
+    def(cls, "getBehaviourIntegrator",
+        static_cast<OptionalReference<AbstractBehaviourIntegrator> (
+            NonLinearEvolutionProblem::*)(
+            mgis::Context&, const BehaviourIntegratorIdentifier&)>(
+            &NonLinearEvolutionProblem::getBehaviourIntegrator),
+        py::arg("identifier"),
+        "returns the behaviour integrator with the given identifier, as "
+        "returned by the addBehaviourIntegrator method.\n"
+        "\n"
+        "An exception is raised if no such behaviour integrator exists.");
 
-    // returns the finite element discretization of the problem. This method
-    // does not take a context and returns a concrete object: it is bound as
-    // it is
-    cls.def("getFiniteElementDiscretization",
-            &NonLinearEvolutionProblem::getFiniteElementDiscretization,
-            "returns the finite element discretization of the problem, which "
-            "is needed to build the boundary conditions");
-
-    // returns the values of the unknowns at the given time step stage. This
-    // method does not take a context and returns a reference to an mfem vector:
-    // a copy of the values is returned to python as a list
-    cls.def("getUnknowns",
-            [](NonLinearEvolutionProblem& self, TimeStepStage stage) {
-              const auto& u = self.getUnknowns(stage);
-              return std::vector<real>(u.begin(), u.end());
-            },
-            py::arg("time_step_stage"),
-            "returns the values of the unknowns at the given time step stage, "
-            "as a list");
-
-    // adds a behaviour integrator describing the behaviour of the material
-    // described by the given parameter. The library and the behaviour names
-    // are the names of the shared library generated by mfront and of the
-    // behaviour it contains
-    def(cls, "addBehaviourIntegrator",
-        static_cast<std::optional<std::map<size_type, size_type>>
-        (NonLinearEvolutionProblem::*)(mgis::Context&, const std::string&,
-                                       const Parameter&, const std::string&,
-                                       const std::string&)>(
-            &NonLinearEvolutionProblem::addBehaviourIntegrator),
-        py::arg("name"), py::arg("material"), py::arg("library"),
-        py::arg("behaviour"),
-        "adds a behaviour integrator to the problem. The first argument is the "
-        "name of the behaviour generator, e.g. 'Mechanics' or "
-        "'MicromorphicDamage', the second one describes the material the "
-        "behaviour is assigned to, i.e. by its index or by its name, the third "
-        "one is the name of the shared library generated by mfront and the "
-        "last one is the name of the behaviour");
-    def(cls, "addBehaviourIntegrator",
-        static_cast<std::optional<std::map<size_type, size_type>>
-        (NonLinearEvolutionProblem::*)(mgis::Context&, const std::string&,
-                                       const Parameter&, const std::string&,
-                                       const std::string&,
-                                       const Parameters&)>(
-            &NonLinearEvolutionProblem::addBehaviourIntegrator),
-        py::arg("name"), py::arg("material"), py::arg("library"),
-        py::arg("behaviour"), py::arg("params"),
-        "same as the overload above, with additional parameters");
-
-    // returns the material associated with the given behaviour integrator
-    // index. Only the non const overload is exposed: setting material
-    // properties and external state variables requires a mutable access
+    // returns the material of the behaviour integrator assigned to the
+    // material described by the given parameter with the given identifier
     def(cls, "getMaterial",
         static_cast<OptionalReference<Material> (NonLinearEvolutionProblem::*)(
-            mgis::Context&, const Parameter&, const size_type)>(
+            mgis::Context&, const Parameter&, size_type)>(
             &NonLinearEvolutionProblem::getMaterial),
-        py::arg("material"), py::arg("behaviour_integrator"),
-        "returns the material associated with the material described by the "
-        "given parameter and the given behaviour integrator index, i.e. 0 for "
-        "the state at the beginning of the time step and 1 for the state at "
-        "the end of the time step");
+        py::arg("material"), py::arg("id"),
+        "returns the material of the behaviour integrator assigned to the "
+        "material described by the given parameter, i.e. by its index or by "
+        "its name, with the given identifier.\n"
+        "\n"
+        "An exception is raised if no such behaviour integrator exists.");
 
-    // adds a boundary condition. The object taking overloads are exposed for
-    // the boundary conditions, because the loading evolutions cannot be
-    // passed through the parameters
-    def(cls, "addBoundaryCondition",
-        static_cast<bool (NonLinearEvolutionProblem::*)(
-            mgis::Context&,
-            std::unique_ptr<AbstractDirichletBoundaryCondition>)>(
-            &NonLinearEvolutionProblem::addBoundaryCondition),
-        py::arg("boundary_condition"),
-        "adds the given Dirichlet boundary condition to the problem. The "
-        "ownership of the boundary condition is transferred to the problem");
-    def(cls, "addBoundaryCondition",
-        static_cast<bool (NonLinearEvolutionProblem::*)(
-            mgis::Context&, std::unique_ptr<AbstractBoundaryCondition>)>(
-            &NonLinearEvolutionProblem::addBoundaryCondition),
-        py::arg("boundary_condition"),
-        "adds the given boundary condition to the problem. The ownership of "
-        "the boundary condition is transferred to the problem");
-
-    // sets the linear solver used by the non linear solver. The overload
-    // taking a LinearSolverHandler is not exposed
-    def(cls, "setLinearSolver",
-        static_cast<bool (NonLinearEvolutionProblem::*)(
-            mgis::Context&, std::string_view, const Parameters&)>(
-            &NonLinearEvolutionProblem::setLinearSolver),
-        py::arg("name"), py::arg("params"),
-        "sets the linear solver named `name`, with the given parameters. The "
-        "supported names depend on the configuration of the library, e.g. "
-        "'CGSolver', 'GMRESSolver' or 'UMFPackSolver'");
-
-    // adds a post-processing described by parameters. The overload taking a
-    // std::function is not exposed
-    def(cls, "addPostProcessing",
-        static_cast<bool (NonLinearEvolutionProblem::*)(
-            mgis::Context&, std::string_view, const Parameters&)>(
-            &NonLinearEvolutionProblem::addPostProcessing),
-        py::arg("name"), py::arg("params"),
-        "adds the post-processing described by the given name and parameters");
-
-    // solves the problem over the given time step. The result is not returned:
-    // an exception is raised if the resolution failed
-    def(cls, "solve", &NonLinearEvolutionProblem::solve, py::arg("t"),
-        py::arg("dt"),
-        "solves the problem over the time step starting at time `t` with the "
-        "increment `dt`. An exception is raised if the resolution failed");
-
-    // commits the time step, i.e. the state at the end of the time step becomes
-    // the state at the beginning of the next time step
-    def(cls, "update", &NonLinearEvolutionProblem::update,
-        "commits the current time step, i.e. the state at the end of the time "
-        "step becomes the state at the beginning of the next time step");
-
-    // executes the post-processings
-    def(cls, "executePostProcessings",
-        &NonLinearEvolutionProblem::executePostProcessings, py::arg("t"),
-        py::arg("dt"),
-        "executes the post-processings at the end of the time step starting at "
-        "time `t` with the increment `dt`");
-    def(cls, "executeInitialPostProcessings",
-        &NonLinearEvolutionProblem::executeInitialPostProcessings, py::arg("t"),
-        "executes the initial post-processings at time `t`");
+    // same as the overload above, the material being retrieved from the
+    // behaviour integrator identifier returned by the addBehaviourIntegrator
+    // method
+    def(cls, "getMaterial",
+        static_cast<OptionalReference<Material> (NonLinearEvolutionProblem::*)(
+            mgis::Context&, const BehaviourIntegratorIdentifier&)>(
+            &NonLinearEvolutionProblem::getMaterial),
+        py::arg("identifier"),
+        "returns the material of the behaviour integrator with the given "
+        "identifier, as returned by the addBehaviourIntegrator method.\n"
+        "\n"
+        "An exception is raised if no such behaviour integrator exists.");
 
   }  // end of declareNonLinearEvolutionProblem
 
