@@ -1484,17 +1484,19 @@ if(MFEM_MGIS_HAVE_TFEL)
   # friction of the RigidBodyUnilateralContact constraint, and the forces
   # given by an independent solver, see issue #547.
   #
-  # DISABLED (work in progress): the augmented Lagrangian fixed-point
-  # iteration coupled with the contact active-set method cycles on the deep
-  # shear load case (the load sits exactly at the Coulomb saturation bound):
-  # the contact status of the shear-edge node flips between release and
-  # reactivation, fed back by the normal-force estimate. This is the cycling
-  # phenomenon handled by the Code_Aster reference R5.03.52 with a dedicated
-  # detection + generalized-Jacobian/penalty-switching + augmentation-coefficient
-  # adaptation machinery, which is not implemented yet. The test source is
-  # kept in tests/RigidBodyCoulombFrictionTest.cxx and compiles; re-enable the
-  # registration below once the cycling treatment lands. See
-  # progress-friction-impl.md.
+  # DISABLED (work in progress): on the deep shear load case (the load sits
+  # exactly at the Coulomb saturation bound), the friction semi-multipliers
+  # converge — the outer Uzawa iteration is accelerated by the UAnderson
+  # algorithm and stops moving — but the contact active set cycles: a marginal
+  # shear-edge node is alternately released (its normal multiplier goes
+  # tensile under the saturated friction traction) and reactivated (it
+  # penetrates again), an order-2 cycle of the contact status. This cycle is
+  # in the normal contact active set, not in the friction fixed point, so the
+  # acceleration of the lagged semi-multipliers does not remove it. It needs
+  # either a stabilization of the contact active set at marginal nodes or a
+  # normal contact treatment closer to the nested augmented Lagrangian of the
+  # 558 branch (penetration + multiplier, no release/reactivation). The test
+  # source is kept and compiles. See progress-friction-impl.md.
   # add_test_executable(RigidBodyCoulombFrictionTest)
   # set(RigidBodyCoulombFrictionTestParameters "--library"
   #     "$<TARGET_FILE:BehaviourTest>" "--behaviour" IsotropicLinearElasticity)

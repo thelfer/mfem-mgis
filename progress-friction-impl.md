@@ -224,3 +224,172 @@ layer is to be dropped entirely.
   cycling note. 238/238 pass.
 - Diagnosed but not fixed: section 4.1 (coupled cycling) and section 4.2
   (normal-force recovery inconsistency on inclined planes).
+
+## 8. Option 2 — coupled semismooth Newton (direction chosen 2026-12-26)
+
+The lagged fixed-point layer (`Lambda` frozen during the internal solve,
+updated between solves) is the root cause of the cycling: the contact status,
+`Lambda` and the displacement are updated one after the other, and the
+order-2 cycle of section 4.1 is not damped. R5.03.52 solves the same problem
+by the **generalized Newton** mode (GNM): no parameter is fixed, all the
+nonlinearities are treated in the same Newton iteration, on the coupled
+system of the displacements `u`, the contact pressure `lambda_n` and the
+friction semi-multiplier `Lambda` (equation 217, Jacobian blocks of Annex A/C).
+
+### 8.1 Formulation
+
+The friction law is a **radial return mapping** on the unit ball, exactly as
+plasticity is on the yield surface. Per contact node, given the normal force
+`P >= 0` and the slip `s(u) = P^tau (u - u_ref)`:
+
+- elastic (stick) predictor: `h_trial = Lambda_old + rho_t_bar s`;
+- yield check: `||h_trial|| <= 1` (the unit ball is the yield surface, the
+  friction bound being `mu P`);
+- if elastic: `Lambda = h_trial` (no slip increment, `s = 0` at the solution);
+- if plastic (slip): `Lambda = h_trial / ||h_trial||` and the slip accumulates
+  along `Lambda`, the friction force saturating at `mu P` opposite to the slip.
+
+The non-smooth equation is the return map fixed point
+`F_Lambda(Lambda, u) = Lambda - Proj_{B(0,1)}(Lambda + rho_t_bar s(u)) = 0`,
+coupled with the equilibrium `F_u(u, Lambda) = 0`. The generalized Jacobian of
+the projection (R5.03.52 equation 135) is
+
+```
+D Proj_{B(0,1)}(x) = I                if ||x|| < 1   (stick)
+                   = (I - tau (x) tau) / ||x||      (slip),  tau = x / ||x||
+```
+
+so the coupled Jacobian blocks (Annex A, variant 5: the friction direction
+`tau` and the friction law residual do not depend on `lambda_n` in the
+linearization, but the friction force magnitude does) are, per contact node,
+with `Q = D Proj_{B(0,1)}(h)` and `P^tau = I - n_r (x) n_r^T`:
+
+- `J_uu` = elastic tangent + `mu P rho_t_bar` terms (stick: `P^tau`; slip:
+  `P^tau Q P^tau`) + the contact curvature term (Route A);
+- `J_uLambda` = `mu P [I or Q] rho_t_bar P^tau` (the friction force variation
+  with `Lambda`, through `h`);
+- `J_LambdaLambda` = `I - Q` (the return map residual variation with `Lambda`;
+  `0` in stick, `I - Q` in slip);
+- `J_Lambdau` = `-Q rho_t_bar P^tau` (the return map residual variation with
+  the displacement);
+- the `lambda_n` couplings `J_uc`, `J_cu` (the friction force magnitude depends
+  on `P`: `J_uc^f = -mu [I or Q] h_conj P^tau`, equation 337) enter the contact
+  block when `lambda_n` is an unknown (Lagrange multipliers strategy).
+
+### 8.2 Integration in mfem-mgis — design decisions to settle
+
+1. **Where `Lambda` lives.** Two options:
+   (a) `Lambda` as additional coupled unknowns, interleaved with the
+       displacement dofs of the contact nodes (the coupled KKT unknowns of the
+       Lagrange multipliers strategy already show this pattern:
+       `ConstraintEnforcement::assembleCoupledSystem`, interleaved ordering);
+   (b) `Lambda` condensed out node by node (static condensation): the local
+       return map is solved for `Lambda` given `(u, P)`, and its generalized
+       Jacobian is contributed to the displacement system. This keeps the
+       unknown vector = displacements, but the consistent tangent must then
+       include the condensation term.
+   Decision: (b) is less invasive (no new global unknowns, the existing
+   residual/jacobian hooks carry it) but (a) is the faithful GNM. Start with
+   (b): the friction law residual and its generalized Jacobian are contributed
+   by the constraint through the existing `addFrictionContribution` hook, with
+   the condensation `J_uu += J_Lambdau^T ... ` term; revisit (a) if the
+   condensation is not robust enough.
+2. **The contact status** (active set) stays an outer-loop decision (it is
+   combinatorial): `updateActiveSet` / `releaseTensileRows` are unchanged. The
+   semismooth Newton replaces the *friction* fixed-point layer only.
+3. **The normal force `P`**: Lagrange multipliers strategy — the row multiplier
+   (unknown of the coupled system, equation 217 `J_uc`); elimination — the
+   estimate, with the section 4.2 recovery fix (include the friction forces in
+   the recovery residual) so that `P` is consistent.
+4. **Route A** is preserved: the rows are refreshed at each Newton iteration;
+   the friction generalized Jacobian is reduced by the same operator as the
+   problem jacobian (`addToReducedJacobian` / `reducedJacobianParallel`).
+
+### 8.3 Increments
+
+- [ ] 2a. section 4.2 fix: `getLagrangeMultipliers` recovers the multipliers
+      from the residual plus the friction forces (consistent with
+      `updateMultiplierEstimate`). Independent of the semismooth Newton;
+      validated by the turning-plane cases.
+- [ ] 2b. the return-map residual `F_Lambda` and its generalized Jacobian `Q`
+      contributed by the constraint; the condensation term in `J_uu`; the
+      friction layer becomes a Newton solve instead of a fixed-point update.
+- [ ] 2c. validate against `RigidBodyCoulombFrictionTest` (re-enable the
+      registration): the deep-shear saturation case must converge; the
+      per-node laws and the independent-solver forces must match.
+- [ ] 2d. the `lambda_n` couplings `J_uc`/`J_cu` (Lagrange multipliers
+      strategy), if 2b-2c are not sufficient on the LM cases.
+
+## 9. Anderson acceleration of the outer iteration (direction chosen 2026-12-26)
+
+The user pointed to the acceleration work: branch
+`origin/558-accelerate-convergence-of-augmented-lagrangian-friction` carries a
+**generic fixed-point acceleration module** (commit `583f3d3d6b`:
+`AccelerationAlgorithm` base + factory `make_acceleration_algorithm` and the
+algorithms `UAnderson` (Anderson), `CrossSecant`, `Steffensen`, `Secant`,
+`AlternateSecant`, `Alternate2Delta`, `AlternateDelta2`, `CrossedDelta2`,
+`Crossed2Delta`, `IronsTuck`, `Castem`) and commit `9f95558b9f` accelerates the
+augmented Lagrangian friction outer Uzawa iteration with `UAnderson` by default
+("the Coulomb3D benchmark converges with 526 internal solves instead of 1249,
+roughly twice as fast, with identical physics").
+
+Ported and integrated (this increment):
+
+- the acceleration module is ported verbatim (it is self-contained: standard
+  library + `mfem::Vector` only) and registered in the CMake lists;
+- the `FrictionModel` grammar gains the branch 558 keys: `Acceleration`
+  (`UAnderson` by default, `None` disables), `AndersonMethodOrder`,
+  `AndersonAlternance`, `AccelerationTrigger`, `AccelerationPeriod`,
+  `AccelerationEpsilon`, `UzawaTolerance` (1e-9 by default), with the same
+  cross-validation; the algorithm is created by `parseFrictionModel` and reads
+  its own keys from the model dictionary;
+- `updateFrictionState` accelerates the outer iteration: the lagged
+  semi-multipliers `Lambda` and the return-mapped `Lambda_new = Proj(Lambda +
+  rho_t_bar s)` are flattened over the candidate rows (layout stable under
+  active-set changes), the motion of `Lambda` is detected against
+  `UzawaTolerance`, and when an acceleration is selected and the iteration
+  still moves, `acceleration->execute(Lambda, Lambda_new, Lambda_acc, iter)`
+  stores the accelerated iterate (a pure iteration device, projected back by
+  the next return mapping); the settled `Lambda_new` (within the Coulomb ball)
+  is stored otherwise; `initializeFrictionState` resets the counter and the
+  acceleration history per resolution.
+
+### 9.1 Refined diagnosis of the deep-shear cycling
+
+With the acceleration active (`UAnderson` created and applied), instrumented
+runs on the failing case (`step_2d`, step 2, the load exactly at the Coulomb
+saturation bound) show:
+
+- the friction semi-multipliers **converge**: `moved = 0` at the outer
+  iterations (the acceleration does its job on `Lambda`);
+- the **contact active set cycles**: the number of exposed rows alternates
+  8/9/8/9 — a marginal shear-edge node is alternately released (its normal
+  multiplier goes tensile under the saturated friction traction) and
+  reactivated (it penetrates again), an order-2 cycle of the contact status;
+- the inner Newton solves always converge (2 iterations, quadratic): the law,
+  the tangent and the Route A linearization are correct.
+
+So the cycle is in the **normal contact active set**, not in the friction fixed
+point: accelerating `Lambda` cannot remove it. This differs from branch 558,
+whose augmented Lagrangian iteration converges geometrically (slowly) and which
+`UAnderson` accelerates; there the normal contact is part of the nested
+augmented Lagrangian (penetration + multiplier), not an active-set row
+release/reactivation, so the contact-status cycle does not arise the same way.
+
+### 9.2 Options for the contact-status cycle (pending direction)
+
+1. **Stabilize the contact active set** at marginal nodes (hysteresis between
+   the release and the reactivation criteria, or freezing the status of a node
+   released during a resolution): touches the shared contact machinery
+   (`releaseTensileRows`/`updateActiveSet`), therefore all unilateral
+   constraints; must be verified against the frictionless contact tests.
+2. **Normal contact as a nested augmented Lagrangian** (branch 558 style:
+   penetration + multiplier + sign field, no release/reactivation): removes the
+   active-set degree of freedom that cycles, at the cost of reformulating the
+   normal contact, which currently works for the frictionless cases.
+3. **Scope down**: the friction law is exact and the acceleration works; the
+   exact-saturation marginal-node cycle is documented as requiring option 1 or
+   2, and the acceptance test is limited to the load paths that converge.
+
+State: 238/238 tests pass (`RigidBodyFrictionModelTest` sequential + parallel;
+`RigidBodyCoulombFrictionTest` registration disabled with the refined note).

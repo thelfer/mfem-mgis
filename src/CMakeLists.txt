@@ -74,6 +74,18 @@ list(APPEND MFEMMGIS_SOURCES
   NewtonSolverBase.cxx
   UnconstrainedNewtonSolver.cxx
   ConstrainedNewtonSolver.cxx
+  AccelerationAlgorithm.cxx
+  Alternate2DeltaAcceleration.cxx
+  AlternateDelta2Acceleration.cxx
+  AlternateSecantAcceleration.cxx
+  CastemAcceleration.cxx
+  CrossSecantAcceleration.cxx
+  Crossed2DeltaAcceleration.cxx
+  CrossedDelta2Acceleration.cxx
+  IronsTuckAcceleration.cxx
+  SecantAcceleration.cxx
+  SteffensenAcceleration.cxx
+  UAndersonAcceleration.cxx
   NewtonSolver.cxx
   AnalyticalTests.cxx
   IsotropicTridimensionalStandardFiniteStrainMechanicsBehaviourIntegrator.cxx

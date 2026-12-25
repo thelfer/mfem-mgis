@@ -711,8 +711,14 @@ namespace mfem_mgis {
     auto method = std::string{"AugmentedLagrangian"};
     auto coefficient = real{};
     auto augmentation = real{};
+    auto friction_acceleration = std::string{"UAnderson"};
+    auto uzawa_tolerance = real{1e-9};
     auto coefficient_found = false;
     auto augmentation_found = false;
+    auto acceleration_found = false;
+    auto anderson_found = false;
+    auto acceleration_params_found = false;
+    auto uzawa_tolerance_found = false;
     for (const auto& [name, value] : model_parameters) {
       if (name == "Method") {
         if (!is<std::string>(value)) {
@@ -746,10 +752,105 @@ namespace mfem_mgis {
               "the AugmentationParameter parameter must be strictly positive");
         }
         augmentation_found = true;
+      } else if (name == "Acceleration") {
+        // the fixed-point acceleration of the outer Uzawa iteration resolving
+        // the lagged semi-multipliers: UAnderson by default, None disables it
+        if (!is<std::string>(value)) {
+          raise("the Acceleration parameter of the friction model '" + model +
+                "' must be a string");
+        }
+        friction_acceleration =
+            get<std::string>(throwing, model_parameters, "Acceleration");
+        // the valid acceleration algorithms: the factory returns a null
+        // pointer for any other value, i.e. no acceleration
+        static const std::vector<std::string> valid_accelerations{
+            "None",   "CrossSecant", "UAnderson",    "Steffensen",
+            "Secant", "AlternateSecant", "Alternate2Delta", "AlternateDelta2",
+            "CrossedDelta2", "Crossed2Delta", "IronsTuck", "Castem"};
+        if (std::find(valid_accelerations.begin(), valid_accelerations.end(),
+                      friction_acceleration) == valid_accelerations.end()) {
+          raise("invalid Acceleration parameter '" + friction_acceleration +
+                "': expected 'None' or one of the acceleration algorithms");
+        }
+        acceleration_found = true;
+      } else if (name == "AndersonMethodOrder" ||
+                 name == "AndersonAlternance") {
+        // the Anderson method order (the number of stored iterates combined)
+        // and the alternance order (the mixing period) tune the UAnderson
+        // acceleration; they are positive integers, read leniently (int or
+        // double), and are only meaningful for the UAnderson acceleration,
+        // checked below. They are read by the algorithm from the model
+        // parameters
+        if (!is<real>(value)) {
+          raise("the " + name +
+                " parameter of the friction model '" + model +
+                "' must be an integer");
+        }
+        const auto n = get<real>(throwing, model_parameters, name);
+        if (n < 1.0 || n != std::floor(n)) {
+          raise("the " + name +
+                " parameter of the friction model '" + model +
+                "' must be an integer greater than or equal to one");
+        }
+        anderson_found = true;
+      } else if (name == "AccelerationTrigger" ||
+                 name == "AccelerationPeriod") {
+        // the trigger and the period tune the acceleration algorithms applying
+        // them; they are positive integers, read leniently (int or double), the
+        // per-algorithm minimum being enforced by the algorithm itself, and are
+        // only meaningful when an acceleration algorithm is selected, checked
+        // below. They are read by the selected algorithm from the model
+        // parameters
+        if (!is<real>(value)) {
+          raise("the " + name +
+                " parameter of the friction model '" + model +
+                "' must be an integer");
+        }
+        const auto n = get<real>(throwing, model_parameters, name);
+        if (n < 1.0 || n != std::floor(n)) {
+          raise("the " + name +
+                " parameter of the friction model '" + model +
+                "' must be an integer greater than or equal to one");
+        }
+        acceleration_params_found = true;
+      } else if (name == "AccelerationEpsilon") {
+        // the scale of the underlying iteration tolerance entering the
+        // degeneracy guards of the extrapolation formulas; it is a strictly
+        // positive real, read by the selected algorithm from the model
+        // parameters, and is only meaningful when an acceleration algorithm is
+        // selected, checked below
+        if (!is<real>(value)) {
+          raise("the AccelerationEpsilon parameter of the friction model '" +
+                model + "' must be a real");
+        }
+        const auto e =
+            get<real>(throwing, model_parameters, "AccelerationEpsilon");
+        if (e <= 0.0) {
+          raise(
+              "the AccelerationEpsilon parameter must be strictly positive");
+        }
+        acceleration_params_found = true;
+      } else if (name == "UzawaTolerance") {
+        // the relative tolerance on the motion of the lagged semi-multipliers
+        // of the outer Uzawa iteration of the augmented Lagrangian method: it
+        // is a strictly positive real
+        if (!is<real>(value)) {
+          raise("the UzawaTolerance parameter of the friction model '" +
+                model + "' must be a real");
+        }
+        const auto t = get<real>(throwing, model_parameters, "UzawaTolerance");
+        if (t <= 0.0) {
+          raise("the UzawaTolerance parameter must be strictly positive");
+        }
+        uzawa_tolerance = t;
+        uzawa_tolerance_found = true;
       } else {
         raise("unknown parameter '" + name + "' of the friction model '" +
-              model + "': expected 'Method', 'FrictionCoefficient' or "
-              "'AugmentationParameter'");
+              model + "': expected 'Method', 'FrictionCoefficient', "
+              "'AugmentationParameter', 'Acceleration', 'AndersonMethodOrder', "
+              "'AndersonAlternance', 'AccelerationTrigger', "
+              "'AccelerationPeriod', 'AccelerationEpsilon' or 'UzawaTolerance'"
+        );
       }
     }
     if (!coefficient_found) {
@@ -765,10 +866,43 @@ namespace mfem_mgis {
           "the AugmentedLagrangian friction resolution method requires the "
           "AugmentationParameter parameter");
     }
+    // the Anderson parameters tune the UAnderson acceleration: they are only
+    // meaningful when it is selected
+    if (anderson_found && friction_acceleration != "UAnderson") {
+      raise(
+          "the AndersonMethodOrder and AndersonAlternance parameters of the "
+          "friction model are only meaningful for the UAnderson acceleration "
+          "of the AugmentedLagrangian friction resolution method");
+    }
+    // the trigger, the period and the degeneracy scale tune the acceleration
+    // algorithms: they are only meaningful when an acceleration is selected
+    if (acceleration_params_found && friction_acceleration == "None") {
+      raise(
+          "the AccelerationTrigger, AccelerationPeriod and "
+          "AccelerationEpsilon parameters of the friction model are only "
+          "meaningful for the acceleration algorithms of the AugmentedLagrangian "
+          "friction resolution method");
+    }
+    // commit on success: the members are assigned and the acceleration
+    // algorithm created only when the whole dictionary is valid
     this->friction_model = model;
     this->friction_coefficient = coefficient;
     this->friction_method = method;
     this->augmentation_parameter = augmentation;
+    this->friction_acceleration = friction_acceleration;
+    this->uzawa_tolerance = uzawa_tolerance;
+    // the fixed-point acceleration algorithm is created when an acceleration
+    // is selected; it reads its own parameters from the friction model
+    // dictionary. Note that uzawa_tolerance_found is only meaningful with an
+    // acceleration: it sets the convergence criterion of the accelerated outer
+    // iteration
+    static_cast<void>(uzawa_tolerance_found);
+    if (friction_acceleration != "None") {
+      this->acceleration =
+          make_acceleration_algorithm(friction_acceleration, model_parameters);
+    } else {
+      this->acceleration.reset();
+    }
   }  // end of RigidBodyUnilateralContact::parseFrictionModel
 
   bool RigidBodyUnilateralContact::setFrictionModel(
@@ -1793,6 +1927,14 @@ namespace mfem_mgis {
           this->row_semi_multipliers[r] = 0.0;
         }
       }
+      // the outer iteration counter and the fixed-point acceleration history
+      // are reset at the beginning of the resolution: the outer iteration of
+      // the augmented Lagrangian friction method is restarted from the warm
+      // started semi-multipliers
+      this->al_outer_iteration = 0;
+      if (this->acceleration) {
+        this->acceleration->reset();
+      }
       return true;
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
@@ -1821,11 +1963,38 @@ namespace mfem_mgis {
         return true;
       }
       const auto rho = this->augmentation_parameter;
-      for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+      const auto n_rows = this->candidate_matrix->Height();
+      const auto dim = this->mesh_dimension;
+      // relative tolerance on the motion of the semi-multipliers: the outer
+      // iteration converges when they stop moving, within this tolerance
+      const auto multiplier_tolerance = this->uzawa_tolerance;
+      // the outer update counter drives the acceleration trigger and is reset
+      // at the beginning of each resolution, see initializeFrictionState
+      ++this->al_outer_iteration;
+      // the lagged semi-multipliers and the return-mapped semi-multipliers,
+      // flattened over the candidate rows: the fixed-point acceleration
+      // operates on the whole state, with a layout stable under active-set
+      // changes. The acceleration is the UAnderson algorithm by default: the
+      // outer Uzawa iteration converges geometrically and slowly at the
+      // marginal friction front, and extrapolates the sequence of lagged
+      // semi-multipliers toward its fixed point, cutting the number of external
+      // solves, see the class documentation and R5.03.52
+      mfem::Vector al_lambda(n_rows * dim);
+      mfem::Vector al_lambda_new(n_rows * dim);
+      auto moved = false;
+      for (int r = 0; r != n_rows; ++r) {
+        auto& lambda = this->row_semi_multipliers[r];
+        for (int d = 0; d != dim; ++d) {
+          al_lambda[r * dim + d] = lambda[d];
+        }
         if (!this->active_rows[r]) {
+          // a node which is not in contact supports no friction: its
+          // semi-multiplier is a fixed point of the map
+          for (int d = 0; d != dim; ++d) {
+            al_lambda_new[r * dim + d] = lambda[d];
+          }
           continue;
         }
-        auto& lambda = this->row_semi_multipliers[r];
         const auto s = this->computeSlip(r, u);
         // the augmented tangential semi-multiplier reads h = Lambda +
         // rho_t_bar s and the semi-multiplier is updated by its projection
@@ -1857,13 +2026,48 @@ namespace mfem_mgis {
         if (h_norm > 1.0) {
           h *= 1.0 / h_norm;
         }
-        lambda = h;
+        // detect the motion of the semi-multipliers across the updates
+        auto max_diff = real{};
+        auto max_abs = real{1.0};
+        for (int d = 0; d != dim; ++d) {
+          max_diff = std::max(max_diff, std::abs(h[d] - lambda[d]));
+          max_abs = std::max(max_abs, std::abs(h[d]));
+          al_lambda_new[r * dim + d] = h[d];
+        }
+        if (max_diff > multiplier_tolerance * max_abs) {
+          moved = true;
+        }
         // the stick state is decided here, at the active-set iteration: the
         // node sticks when |h| <= 1, where h is the augmented semi-multiplier
         // of the solution provided by the last internal solve. The state is
         // frozen during the next internal solve, where the friction force is
         // a smooth function of the unknowns
         this->sticking_rows[r] = sticks ? 1 : 0;
+      }
+      // the lagged semi-multipliers of the next internal solve: the
+      // accelerated semi-multipliers when an acceleration is selected and the
+      // iteration still moves, the return-mapped semi-multipliers otherwise.
+      // The return-mapped semi-multipliers lie within the Coulomb ball by
+      // construction, while the accelerated semi-multipliers are an affine
+      // combination and may lie outside it: they are a pure iteration device,
+      // projected back by the return mapping of the next update. When the
+      // iteration has settled, the return-mapped semi-multipliers are stored,
+      // so that the friction force read by the user lies within the bound
+      if (this->acceleration && moved) {
+        mfem::Vector al_lambda_acc(n_rows * dim);
+        this->acceleration->execute(al_lambda, al_lambda_new, al_lambda_acc,
+                                    this->al_outer_iteration);
+        for (int r = 0; r != n_rows; ++r) {
+          for (int d = 0; d != dim; ++d) {
+            this->row_semi_multipliers[r][d] = al_lambda_acc[r * dim + d];
+          }
+        }
+      } else {
+        for (int r = 0; r != n_rows; ++r) {
+          for (int d = 0; d != dim; ++d) {
+            this->row_semi_multipliers[r][d] = al_lambda_new[r * dim + d];
+          }
+        }
       }
       return true;
     } catch (...) {

@@ -19,6 +19,7 @@
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Constraints/ContactConstraintBase.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyHandle.hxx"
+#include "MFEMMGIS/NonLinearSolvers/AccelerationAlgorithms/AccelerationAlgorithm.hxx"
 
 namespace mfem_mgis {
 
@@ -460,6 +461,29 @@ namespace mfem_mgis {
       return this->augmentation_parameter;
     }
     /*!
+     * \brief get the fixed-point acceleration of the outer iteration of the
+     * augmented Lagrangian friction method
+     * \return the acceleration selected by the `Acceleration` parameter of
+     * the Coulomb friction model, `UAnderson` by default: `UAnderson` and
+     * `CrossSecant` extrapolate the sequence of lagged semi-multipliers toward
+     * the fixed point of the outer Uzawa iteration, `None` disables it
+     * \see getFrictionMethod
+     */
+    [[nodiscard]] const std::string& getAcceleration() const noexcept {
+      return this->friction_acceleration;
+    }
+    /*!
+     * \brief get the relative tolerance of the outer Uzawa iteration
+     * \return the tolerance selected by the `UzawaTolerance` parameter of the
+     * Coulomb friction model, 1e-9 by default: the outer iteration of the
+     * augmented Lagrangian friction method converges when the lagged
+     * semi-multipliers stop moving, within this relative tolerance
+     * \see getFrictionMethod
+     */
+    [[nodiscard]] real getUzawaTolerance() const noexcept {
+      return this->uzawa_tolerance;
+    }
+    /*!
      * \brief add the friction contribution of the contact to the residual and
      * to the jacobian
      * \param[in, out] ctx: execution context
@@ -749,6 +773,24 @@ namespace mfem_mgis {
     //! \brief augmentation parameter `rho_t_bar` of the augmented Lagrangian
     //! friction law, zero when the contact is frictionless
     real augmentation_parameter = 0.0;
+    //! \brief fixed-point acceleration of the outer Uzawa iteration resolving
+    //! the lagged semi-multipliers of the augmented Lagrangian friction
+    //! method, created by parseFrictionModel when an acceleration is selected:
+    //! `UAnderson` by default, null when no acceleration is selected
+    std::unique_ptr<AccelerationAlgorithm> acceleration;
+    //! \brief name of the fixed-point acceleration of the outer iteration of
+    //! the augmented Lagrangian friction method, selected by the Acceleration
+    //! parameter of the Coulomb friction model, `UAnderson` by default
+    std::string friction_acceleration = "UAnderson";
+    //! \brief counter of the outer updates of the augmented Lagrangian
+    //! friction method: it drives the acceleration trigger and is reset at
+    //! the beginning of each resolution, see initializeFrictionState
+    size_type al_outer_iteration = 0;
+    //! \brief relative tolerance on the motion of the lagged semi-multipliers
+    //! of the outer Uzawa iteration of the augmented Lagrangian friction
+    //! method, selected by the UzawaTolerance parameter of the Coulomb
+    //! friction model, 1e-9 by default
+    real uzawa_tolerance = 1e-9;
     //! \brief displacement of the boundary node associated with each candidate
     //! row at the beginning of the time step, set by `initializeFrictionState`
     std::vector<mfem::Vector> row_reference_displacements;
