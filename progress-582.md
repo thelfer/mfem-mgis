@@ -4,7 +4,7 @@
 > consistently for the analytic rigid bodies`), on branch
 > `582-mechanics-consistent-linearization-contact-constraint`.
 >
-> **Current state (2026-12-25).** Three commits are on the branch, all pushed:
+> **Current state (2026-12-25).** Five commits are on the branch:
 > - `d1df1677de` — Phase 1 / contribution 1: the contact normal is evaluated
 >   at the deformed position of the nodes and refreshed at each active-set
 >   iteration (finite-strain hypothesis). Full suite 229/229.
@@ -12,13 +12,24 @@
 >   circle/sphere closed-form Hessian `(I - n ⊗ n) / ρ`, verified by finite
 >   difference in `RigidBodyUnilateralContactMotionTest`.
 > - `ca6ba83e09` — Phase 2: `RigidBodyHandle` dispatch for `distanceHessian`.
+> - `b2c7f0ea64` — progress and design notes.
+> - `5318060c6b` — Phase 2 / contribution 2: the KKT plumbing of the curvature
+>   term (`accumulateCurvatureHessian` hook on the constraints, assembled into
+>   the (1, 1) block of the coupled system, sequential + parallel) + the
+>   circle/sphere contribution + `RigidBodyUnilateralContactCurvatureTest`
+>   (sequential, LM, P, LMP variants). Full suite 233/233. All five commits
+>   are pushed.
 >
-> **Next step:** the KKT plumbing of the curvature term (contribution 2) — the
-> invasive part, in the shared `ConstraintEnforcement` KKT assembly. See the
-> "Phase 2 — design exploration", "Phase 2 — FIRM requirements" and "Phase 2 —
-> progress log" sections below. The firm quasi-Newton requirement: bodies
-> without curvature (general/flat) must keep the deformed-position normal
-> refresh (contribution 1); the curvature term is strictly optional.
+> **Next step:** Phase 3 — the large-rotation / large-slide contact case
+> against a fine-step or analytical reference (the plane and line cases as
+> regression checks); then the ellipse/ellipsoid Hessian fast follow (the
+> closest-point map `ClosestPointOnEllipsoid.hxx`). See the "Phase 2 — FIRM
+> requirements" and "Phase 2 — progress log" sections below. The firm
+> quasi-Newton requirement is met: the curvature term is strictly optional —
+> the hook is a no-op for bodies without curvature, under the small strain
+> hypothesis, and for every constraint but `RigidBodyUnilateralContact`, so
+> bodies without curvature keep the deformed-position normal refresh
+> (contribution 1).
 >
 > Build/test commands: section 8. **Use at most 8 cores (`-j8`).** Rebuild the
 > library *and* `make build-tests` before running tests (stale test binaries
@@ -220,9 +231,11 @@ of the normal → monotonicity preserved.
 - [x] Created feature branch `582-mechanics-consistent-linearization-contact-constraint`.
 - [x] Verified build (`MFEMMGIS`, `build-tests`) and baseline (18/18 RigidBody
       tests pass) — on the old base.
-- [ ] Phase 1: deformed-position normal (not started).
-- [ ] Phase 2: curvature term + interface extension (not started).
-- [ ] Phase 3: tests (not started).
+- [x] Phase 1: deformed-position normal (`d1df1677de` + verification test).
+- [x] Phase 2: curvature term + interface extension (`2edc8f0962`,
+      `ca6ba83e09`, `5318060c6b`): circle/sphere Hessian, handle dispatch,
+      KKT plumbing, verification test. Ellipse/ellipsoid Hessian: fast follow.
+- [ ] Phase 3: large-rotation / large-slide tests (not started).
 
 ### 2026-12-25 — restart
 
@@ -384,25 +397,85 @@ Open decision points to confirm before implementing:
 - [committed `ca6ba83e09`] `RigidBodyHandle` dispatch for `distanceHessian`
   (Point<2>/Point<3> overloads, `nullopt` for the wrong family), so the
   constraint can reach the curvature. Library builds clean; additive.
-- [next — the invasive part] KKT plumbing. Design questions to resolve by
-  reading `ConstraintEnforcement` (`reducedJacobian`, `lifted_multiplier_matrix`,
-  the lifting/projection convention, `assembleCoupledSystem` /
-  `...Parallel`):
-  1. Constraint hook shape: a new `AbstractConstraint` virtual that the
-     enforcement calls with the row multipliers + current `u`, returning the
-     full-space curvature matrix `Σ λᵢ ∇²cᵢ` (or accumulating into a matrix).
-     Default (ConstraintBase): no-op, so non-contact constraints are untouched.
-  2. Reduction: the (1,1) block lives in the primary (reduced) space, so the
-     curvature matrix must be reduced by the lifting `T^T (…) T`. Need to check
-     whether `reducedJacobian` can reduce an arbitrary matrix or only the
-     elasticity jacobian, and how `lifted_multiplier_matrix = M·P` is built.
-  3. The term must be optional: general/flat bodies (empty `distanceHessian`)
-     contribute nothing → quasi-Newton, normal refresh (contribution 1) intact.
-  4. Sequential + parallel assembly must stay consistent; multiplier rows are
-     processor-local in parallel (see issue #572 machinery).
-- [next] Integration test exercising the curvature term (the Hertz circle/sphere
-  contact cases are the natural candidates) + full-suite re-run; commit.
+- [committed `5318060c6b`] KKT plumbing of the curvature term (the invasive
+  part), as designed:
+  - **Hook**: new virtual `AbstractConstraint::accumulateCurvatureHessian(
+    hessian, row_multipliers, u)` — accumulates `Σ λᵢ ∇²cᵢ` into a
+    full-space sparse matrix; pure virtual, default no-op in `ConstraintBase`
+    (quasi-Newton). The hook shall not perform collective operations: it is
+    called by all the processes, which may not own the same rows.
+  - **Enforcement**: private `ConstraintEnforcement::assembleCurvatureHessian(
+    u)` loops over `multiplier_records` (LM constraints only), converts the
+    stored multipliers to physical units (`multipliers[row] /
+    multiplier_row_scales[row]`, exactly as
+    `ConstrainedNewtonSolver::getLagrangeMultipliers`), and calls the hook
+    with the rows of the constraint matrix only (extra rows — tie/global —
+    have no exposed multiplier and are skipped). Returns `nullptr` when no
+    constraint contributes. The matrix is `Finalize`d before reduction:
+    mfem's free-function `Mult`/`TransposeMult` require the CSR format (the
+    matrix-vector `AddMult` handles the LIL format, the products do not —
+    this cost a segfault found by the new test).
+  - **Sequential assembly** (`assembleCoupledSystem`): (1,1) block `+= T^T H T`
+    via the lifting map (same reduction as `reducedJacobian`).
+  - **Parallel assembly** (`assembleCoupledSystemParallel`): (1,1) block
+    `+= P^T H P` with the local projection operator (`AssembleExact`, same as
+    the fast path of `B = M P`); the term is processor-local because the rows
+    of the constraints which provide it act on local degrees of freedom.
+    Degrees of freedom slaved by a coarse coupling are excluded (their rows of
+    the reduced jacobian are identity rows — `EliminateZeroRows` — which the
+    curvature term would spoil): quasi-Newton fallback for those dofs.
+  - **Contact contribution**: `RigidBodyUnilateralContact` overrides the hook:
+    finite-strain hypothesis only (small strain: rows constant in u, zero
+    curvature); per active row, `λᵢ hᵢ σᵢ Hess d(xᵢ + uᵢ, t)` added to the
+    node dof block, `Hess d` from `RigidBodyHandle::distanceHessian` (circle/
+    sphere contribute; flat/general bodies and the centre of a circle return
+    `nullopt` → no contribution).
+  - Weights are the plain multipliers `λᵢ` (issue wording), not the augmented
+    values `λᵢ + Wᵢ fᵢ` of the augmented residual: the coupled system is the
+    KKT saddle-point system, whose (1,1) block is the Lagrangian Hessian
+    `J + Σ λᵢ ∇²cᵢ`; the `B^T W B` term is the existing augmentation.
+  - **Sign/definiteness check** (worked out during the design): for a convex
+    body (circle/sphere) `Hess d = (I - n ⊗ n)/ρ` is positive semidefinite,
+    `σ = -1` and the compressive multipliers are negative, so
+    `λᵢ hᵢ σᵢ Hess d` is positive semidefinite: the term hardens the (1,1)
+    block, as it must for hard contact.
+- [committed `5318060c6b`] Verification test
+  `RigidBodyUnilateralContactCurvatureTest` (sequential, LM, P, LMP variants,
+  registered in `tests/CMakeLists.txt`; circle indentation as in the Phase 1
+  test, finite strain):
+  1. **Hook vs finite differences**: the hook is called with unit weights on
+     the active rows; the accumulated matrix is compared with
+     `Σ hᵢ σᵢ ∇²d(xᵢ + uᵢ, t)`, `∇²d` recovered by central differences of the
+     normal of an independently rebuilt circle (independent of the body
+     implementation). Checks the dof blocks, the row scale `hᵢ` (row norm),
+     the orientation factor `σᵢ` (row direction vs body normal), the deformed
+     position, the global frame, the symmetry and the sparsity (no entries
+     outside the active node blocks). Result: relative error ~2e-11.
+  2. **Small strain**: the hook contributes nothing (rows constant in u).
+  3. **Enforcement weights** (LM strategy only): a `RecordingContact`
+     subclass records the weights passed by the enforcement; the last call
+     matches `getConstraintMultipliers` (the physical multipliers) at the
+     solver tolerance — this validates the `multipliers[row] /
+     multiplier_row_scales[row]` conversion and the row ordering. Result:
+     max difference ~2e-9. NOTE: the recording must be read before the test's
+     own unit-weight call (the first version of the test compared against its
+     own call — the recorded weights were all 1).
+  4. **End-to-end**: coarse (1 step) vs fine (16 steps) indentation agrees
+     (relative ~3e-15 under LM): the assembled term leaves the solution
+     untouched, as it must (the active-set fixed point is linearization-
+     independent). The LM variants exercise the sequential `T^T H T` and the
+     parallel `P^T H P` reductions with a non-empty `H`; the Hertz tests run
+     under the small strain hypothesis and the ActiveSet tests on a general
+     body, so neither exercised the term before this test.
+  - Note on verification limits: a Newton tangent error does not move the
+    converged solution (fixed-point independence), so reference comparisons
+    alone cannot verify the term; checks 1 and 3 are the positive verifications
+    of the term itself, and check 4 plus the full suite guard the assembly.
+- Full suite after the increment: **233/233** (~75 s, `-j8`).
 - [fast follow] Ellipse/ellipsoid Hessian via the closest-point map.
+- [Phase 3] Large-rotation / large-slide contact case: see the plan note in
+  section 6 — the tangential contact motion case is non-trivial; the mechanism
+  checks above are the landing verification of contributions 1 and 2.
 
 ## 8. Build / test commands
 
