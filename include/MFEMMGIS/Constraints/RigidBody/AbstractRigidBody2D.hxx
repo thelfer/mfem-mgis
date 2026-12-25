@@ -34,12 +34,15 @@ namespace mfem_mgis {
     virtual ~AbstractRigidBody2D() noexcept = default;
     //! \brief signed distance from the point `x` to the outer surface at time
     //! `t`; positive as long as `x` does not penetrate the body
-    virtual real distance(const Point<2>& x, real t) const noexcept = 0;
+    [[nodiscard]] virtual real distance(const Point<2>& x,
+                                        real t) const noexcept = 0;
     //! \brief outward unit normal of the outer surface at the point closest to
     //! `x`, at time `t`
-    virtual Point<2> normal(const Point<2>& x, real t) const noexcept = 0;
+    [[nodiscard]] virtual Point<2> normal(const Point<2>& x,
+                                          real t) const noexcept = 0;
     //! \brief velocity of the body material point at the contact, at time `t`
-    virtual Point<2> velocity(const Point<2>& x, real t) const noexcept = 0;
+    [[nodiscard]] virtual Point<2> velocity(const Point<2>& x,
+                                            real t) const noexcept = 0;
     //! \brief declares whether the body carries a prescribed rigid-body
     //! motion; the friction models rely on it to skip the rigid-body velocity
     //! when there is none

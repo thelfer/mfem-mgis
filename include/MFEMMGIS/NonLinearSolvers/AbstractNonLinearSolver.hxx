@@ -103,7 +103,10 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      *
      * \note called once the non-linear solver has computed a prediction,
-     * see `NonLinearEvolutionProblemImplementationBase::solve`
+     * see `NonLinearEvolutionProblemImplementationBase::solve`. All the
+     * criteria receive this hook: the configured ones, which drive the
+     * convergence of the solver, and the additional ones, which complement
+     * it, see the M9 audit finding
      */
     virtual void processAdditionalConvergenceCriterionAfterPrediction(
         Context& ctx) noexcept = 0;
@@ -113,7 +116,9 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      *
      * \note called when the non-linear solver is setting up, see
-     * `NonLinearEvolutionProblemImplementationBase::setup`
+     * `NonLinearEvolutionProblemImplementationBase::setup`. All the criteria
+     * receive this hook, see
+     * `processAdditionalConvergenceCriterionAfterPrediction`
      */
     virtual void processAdditionalConvergenceCriterionPrepareStep(
         Context& ctx) noexcept = 0;

@@ -336,13 +336,15 @@ namespace mfem_mgis {
       cv = cv && satisfied;
     }
 #ifdef MFEM_USE_MPI
-    if (!this->additional_convergence_criteria.empty() &&
-        (this->comm != MPI_COMM_NULL)) {
+    if (this->comm != MPI_COMM_NULL) {
       // the convergence state must be the same on all processes, since the
       // solver decides from it whether to iterate again (see the contract of
       // `AbstractNonLinearSolverConvergenceCriterion::isSatisfied`). The
       // results are therefore synchronized: convergence requires that all
-      // processes agree
+      // processes agree. The synchronization covers the configured criteria
+      // as well as the additional ones: their verdicts are folded into `cv`
+      // above, and a configured criterion whose verdict may differ across
+      // processes would otherwise fork the solver, see the A4 audit finding
       cv = isTrueOnAllProcesses(this->comm, cv);
     }
 #endif /* MFEM_USE_MPI */
@@ -352,6 +354,12 @@ namespace mfem_mgis {
   void
   NonLinearSolverBase::processAdditionalConvergenceCriterionAfterPrediction(
       Context& ctx) noexcept {
+    // the lifecycle hooks are received by all the criteria: the configured
+    // ones, which drive the convergence of the solver, and the additional
+    // ones, which complement it, see the M9 audit finding
+    for (auto& criterion : this->convergence_criteria) {
+      criterion->afterPrediction(ctx);
+    }
     for (auto& criterion : this->additional_convergence_criteria) {
       criterion->afterPrediction(ctx);
     }
@@ -359,6 +367,10 @@ namespace mfem_mgis {
 
   void NonLinearSolverBase::processAdditionalConvergenceCriterionPrepareStep(
       Context& ctx) noexcept {
+    // see processAdditionalConvergenceCriterionAfterPrediction
+    for (auto& criterion : this->convergence_criteria) {
+      criterion->prepareStep(ctx);
+    }
     for (auto& criterion : this->additional_convergence_criteria) {
       criterion->prepareStep(ctx);
     }

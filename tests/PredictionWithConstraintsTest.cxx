@@ -22,12 +22,14 @@
  * elimination, the constraint imposing the evolving normal displacement is
  * enforced by Lagrange multipliers while the other constraints are enforced
  * by elimination, and all the constraints are enforced by Lagrange
- * multipliers. The three cases also run in parallel computations, where the
- * per-node comparison is skipped, as the dof numbering differs from the
- * sequential one. In sequential computations, the solution is compared with
- * the analytical solution of the associated linear elasticity problem at
- * every step, and the test checks that the Newton iterations converge at the
- * first iteration.
+ * multipliers. The three cases also run in parallel computations. The solution
+ * is compared with the analytical solution of the associated linear elasticity
+ * problem at every step, and the test checks that the Newton iterations
+ * converge at the first iteration.
+ *
+ * The test also checks that the reduced system arising from the elimination
+ * of the constraints is solved with the elimination linear solver of the
+ * problem, as in the constrained Newton solver.
  * \author Thomas Helfer
  * \date   11/12/2026
  */
@@ -35,6 +37,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <vector>
 #include "MFEMMGIS/Config.hxx"
@@ -168,13 +171,12 @@ namespace {
                                       {"AbsoluteTolerance", 1e-14},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
-    // mesh, used to evaluate the analytical solution in sequential
-    // computations. The finite element order shall be 1, so that each node
-    // carries one degree of freedom per component
+    // nodes owned by the process, used to evaluate the analytical solution.
+    // The finite element order shall be 1, so that each node carries one
+    // degree of freedom per component
     auto fed = problem.getFiniteElementDiscretization();
-    const bool sequential = parameters.parallel == 0;
-    const auto* mesh = sequential ? &fed.getMesh<false>() : nullptr;
-    const auto nvs = sequential ? mesh->GetNV() : 0;
+    const auto nodes = mfem_mgis::unit_tests::getOwnedNodes(problem);
+    const auto nvs = static_cast<mfem_mgis::size_type>(nodes.size());
     // reference norm of the residual at the first time step
     auto first_norm = mfem_mgis::real{};
     // time loop
@@ -195,7 +197,7 @@ namespace {
       // predicted state vanishes and the Newton iterations converge at the
       // first iteration; a prediction ignoring the constraints would need
       // one iteration
-      if (sequential && r.iterations != 0) {
+      if (r.iterations != 0) {
         mfem_mgis::getErrorStream()
             << "the prediction should take the constraints into account "
                "(number of Newton iterations: "
@@ -219,9 +221,6 @@ namespace {
       }
       problem.update(ctx) | or_die;
       t += dt;
-      if (!sequential) {
-        continue;
-      }
       // comparing the solution with the analytical solution
       const auto& u = problem.getUnknowns(mfem_mgis::ets);
       if (u.Size() != 2 * nvs) {
@@ -234,7 +233,7 @@ namespace {
       mfem_mgis::real err = 0.0;
       mfem_mgis::real ref_norm = 0.0;
       for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
-        const auto* vertex = mesh->GetVertex(node);
+        const auto& vertex = nodes[node];
         const auto x = vertex[0];
         const auto y = vertex[1];
         // analytical solution for lambda = mu = 1: the vertical strain is g
@@ -251,8 +250,7 @@ namespace {
         err += diff_x * diff_x + diff_y * diff_y;
         ref_norm += expected_x * expected_x + expected_y * expected_y;
       }
-      err = std::sqrt(err);
-      ref_norm = std::sqrt(ref_norm);
+      mfem_mgis::unit_tests::computeNorms(problem, err, ref_norm);
       mfem_mgis::getOutputStream()
           << "bottom strategy: " << bottom_strategy
           << ", top strategy: " << top_strategy << ", modulus: " << modulus
@@ -431,53 +429,6 @@ namespace {
     }
   }  // end of checkReferenceNorms
 
-#ifdef MFEM_USE_MPI
-
-  /*!
-   * \brief check that the constraints enforced by Lagrange multipliers are
-   * rejected in parallel computations, on all the processes: a process owning
-   * no constrained degree of freedom must not wait for the other ones
-   * \param[in, out] ctx: execution context
-   * \param[in] parameters: test parameters
-   * \param[in, out] success: state of the test
-   */
-  void checkMultipliersAreRejected(
-      mgis::Context& ctx,
-      const mfem_mgis::unit_tests::TestParameters& parameters,
-      bool& success) {
-    auto or_die = ctx.getFatalFailureHandler();
-    auto problem =
-        mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
-            ctx, mfem_mgis::Parameters{{"MeshFileName", parameters.mesh_file},
-                                       {"FiniteElementFamily", "H1"},
-                                       {"FiniteElementOrder", parameters.order},
-                                       {"UnknownsSize", 2},
-                                       {"NumberOfUniformRefinements", 0},
-                                       {"Hypothesis", "PlaneStrain"},
-                                       {"Parallel", true}}) |
-        or_die;
-    addMaterial(ctx, problem, parameters) | or_die;
-    problem.addBoundaryCondition(
-        ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4}},
-                              {"Strategy", "LagrangeMultipliers"}}) |
-        or_die;
-    problem.setPredictionPolicy(
-        {.strategy =
-             mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
-    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
-                                           parameters);
-    if (problem.solve(ctx, 0, 1)) {
-      mfem_mgis::getErrorStream()
-          << "the constraints enforced by Lagrange multipliers should be "
-             "rejected in parallel computations\n";
-      success = false;
-    }
-    std::ignore = ctx.getErrorMessage();
-  }  // end of checkMultipliersAreRejected
-
-#endif /* MFEM_USE_MPI */
-
   //! \brief linear solver that never converges, used to check that the
   //! prediction solves the reduced system arising from the elimination of the
   //! constraints with the elimination linear solver of the problem
@@ -611,6 +562,76 @@ int main(int argc, char** argv) {
         success = false;
       }
     }
+  }
+  {
+    // the reduced system arising from the elimination of the multi-point
+    // constraints is solved with the elimination linear solver of the problem,
+    // as in the constrained Newton solver: the main linear solver never
+    // converges, hence the resolution succeeds only if the prediction uses the
+    // elimination linear solver
+    auto or_die = ctx.getFatalFailureHandler();
+    constexpr const auto dim = mfem_mgis::size_type{2};
+    constexpr const auto g_final = mfem_mgis::real(1e-2);
+    auto problem =
+        mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+            ctx,
+            mfem_mgis::Parameters{
+                {"MeshFileName", parameters.mesh_file},
+                {"FiniteElementFamily", "H1"},
+                {"FiniteElementOrder", parameters.order},
+                {"UnknownsSize", dim},
+                {"NumberOfUniformRefinements", 0},  // faster for testing
+                {"Hypothesis", "PlaneStrain"},
+                {"NonLinearSolver",
+                 mfem_mgis::Parameters{
+                     {parameters.nonlinear_solver, mfem_mgis::Parameters{}}}},
+                {"Parallel", bool(parameters.parallel)}}) |
+        or_die;
+    addMaterial(ctx, problem, parameters) | or_die;
+    // the normal displacement is constrained on the bottom (attribute 1) and
+    // on the left (attribute 4) boundaries, while the tangential displacement
+    // is free
+    problem.addBoundaryCondition(
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}}}) |
+        or_die;
+    // an evolving normal displacement is imposed on the top boundary
+    // (attribute 3)
+    problem.addBoundaryCondition(
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}},
+                              {"NormalDisplacement",
+                               [g_final](const mfem_mgis::real t) noexcept {
+                                 return g_final * t;
+                               }}}) |
+        or_die;
+    problem.setPredictionPolicy(
+        {.strategy =
+             mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
+    // the main linear solver never converges
+    auto never_converging = mfem_mgis::LinearSolverHandler{};
+    never_converging.linear_solver =
+        std::make_unique<NeverConvergingLinearSolver>();
+    problem.setLinearSolver(ctx, std::move(never_converging)) | or_die;
+    // the elimination linear solver, used for the reduced system arising from
+    // the elimination of the constraints, converges
+    mfem_mgis::unit_tests::setEliminationLinearSolver(mfem_mgis::may_abort, ctx,
+                                                      problem, parameters);
+    problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                      {"RelativeTolerance", 1e-10},
+                                      {"AbsoluteTolerance", 1e-14},
+                                      {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+    const auto r = problem.solve(ctx, 0, 1);
+    if (!r) {
+      mfem_mgis::getErrorStream()
+          << "Non convergence of the nonlinear algorithm: the prediction "
+          << "should solve the reduced system arising from the elimination of "
+          << "the constraints with the elimination linear solver\n"
+          << ctx.getErrorMessage() << "\n";
+      return EXIT_FAILURE;
+    }
+    problem.update(ctx) | or_die;
   }
   if (!success) {
     mfem_mgis::getErrorStream() << "test failed\n";

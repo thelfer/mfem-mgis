@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <string>
 #include <vector>
@@ -43,6 +44,18 @@ namespace mfem_mgis {
      * whether a node of the contacted boundary belongs to the active set
      */
     constexpr const auto gap_tolerance = real{1e-10};
+
+    /*!
+     * \brief tolerance under which the distance of the nodes of the active
+     * set to the rigid body outer surface is accepted once it no longer
+     * decreases: it is then a round-off error, e.g. if the radius of the body
+     * is large compared to the displacements. The first one is relative to the
+     * largest displacement, the second one to the coordinates of the nodes: the
+     * displacements may be of the order of the round-off errors, e.g. if the
+     * body only touches the boundary
+     */
+    constexpr const auto stagnation_tolerance = real{1e-6};
+    constexpr const auto stagnation_position_tolerance = real{1e-9};
 
     template <bool parallel>
     void checkBoundaryAttributes(attributes::MayThrow,
@@ -579,6 +592,7 @@ namespace mfem_mgis {
     // there is a single candidate row per node, as the normal of the rigid
     // body is unique. The normals of a node which belongs to several
     // boundaries are summed
+    auto is_degenerate = false;
     for (int k = 0; k + 1 < blocks.Size(); ++k) {
       if (blocks[k] == blocks[k + 1]) {
         continue;
@@ -596,14 +610,25 @@ namespace mfem_mgis {
       }
       const auto scale = static_cast<real>(n_b.Norml2());
       if (tfel::math::ieee754::fpclassify(scale) == FP_ZERO) {
-        raise(
-            "RigidBodyUnilateralContact::"
-            "RigidBodyUnilateralContact: degenerate boundary "
-            "element");
+        is_degenerate = true;
+        break;
       }
       n_b /= scale;
       this->row_scales.push_back(scale);
       this->row_boundary_normals.push_back(n_b);
+    }
+#ifdef MFEM_USE_MPI
+    // the exception must be thrown by all the processes, else the computation
+    // would be desynchronized
+    if (this->comm != MPI_COMM_NULL) {
+      is_degenerate = isTrueOnAnyProcess(this->comm, is_degenerate);
+    }
+#endif /* MFEM_USE_MPI */
+    if (is_degenerate) {
+      raise(
+          "RigidBodyUnilateralContact::"
+          "RigidBodyUnilateralContact: degenerate boundary "
+          "element");
     }
     // the candidate matrix is empty until the rigid body is defined with
     // `defineRigidBody` or `defineRigidBodyOuterSurface`
@@ -659,6 +684,10 @@ namespace mfem_mgis {
 
   bool RigidBodyUnilateralContact::defineRigidBody(
       Context& ctx, std::unique_ptr<AbstractRigidBody2D> b) noexcept {
+    if (b.get() == nullptr) {
+      return ctx.registerErrorMessage(
+          "RigidBodyUnilateralContact::defineRigidBody: invalid rigid body");
+    }
     if (this->mesh_dimension != 2) {
       std::ignore = ctx.registerErrorMessage(
           "RigidBodyUnilateralContact::defineRigidBody: the rigid body is "
@@ -671,6 +700,10 @@ namespace mfem_mgis {
 
   bool RigidBodyUnilateralContact::defineRigidBody(
       Context& ctx, std::unique_ptr<AbstractRigidBody3D> b) noexcept {
+    if (b.get() == nullptr) {
+      return ctx.registerErrorMessage(
+          "RigidBodyUnilateralContact::defineRigidBody: invalid rigid body");
+    }
     if (this->mesh_dimension != 3) {
       std::ignore = ctx.registerErrorMessage(
           "RigidBodyUnilateralContact::defineRigidBody: the rigid body is "
@@ -696,20 +729,63 @@ namespace mfem_mgis {
 
   bool RigidBodyUnilateralContact::setRigidBody(Context& ctx,
                                                 RigidBodyHandle b,
-                                                const bool orient) noexcept {
+                                                const bool orient) {
     // keep the previous state so that a failure leaves the constraint
     // unchanged: `buildCandidateRows` commits the candidate data only on
-    // success, but the rigid body and the orientation flag are assigned here
-    auto previous_rigid_body = this->rigid_body;
-    const auto previous_orient_normals = this->orient_normals;
-    this->rigid_body = std::move(b);
-    this->orient_normals = orient;
-    if (!this->buildCandidateRows(ctx, orient)) {
-      this->rigid_body = std::move(previous_rigid_body);
-      this->orient_normals = previous_orient_normals;
+    // success, but the rigid body and the orientation flag are assigned here.
+    // buildCandidateRows is not noexcept: it allocates, so an allocation
+    // failure is caught here and reported instead of terminating the process,
+    // see the A34 audit finding
+    try {
+      auto previous_rigid_body = this->rigid_body;
+      const auto previous_orient_normals = this->orient_normals;
+      auto previous_candidate_matrix =
+          std::make_unique<mfem::SparseMatrix>(*(this->candidate_matrix));
+      auto previous_row_sigmas = this->row_sigmas;
+      auto previous_row_gaps = this->row_gaps;
+      auto previous_active_rows = this->active_rows;
+      auto previous_saved_active_rows = this->saved_active_rows;
+      const auto previous_motion_version = this->motion_version;
+      this->rigid_body = std::move(b);
+      this->orient_normals = orient;
+      auto success = false;
+      try {
+        success = this->buildCandidateRows(ctx, orient);
+      } catch (...) {
+        std::ignore = registerExceptionInErrorBacktrace(ctx);
+      }
+#ifdef MFEM_USE_MPI
+      // the candidate rows may be impossible to build on some processes only,
+      // e.g. if the normal of the rigid body vanishes at a node: the status
+      // must be the same on all the processes, else the constraint would be
+      // added to the problem by some of them only, which would wait for the
+      // others forever
+      if (this->comm != MPI_COMM_NULL) {
+        const auto global_success = isTrueOnAllProcesses(this->comm, success);
+        if (success && !global_success) {
+          std::ignore = ctx.registerErrorMessage(
+              "RigidBodyUnilateralContact::setRigidBody: the candidate rows "
+              "could not be built on one of the MPI processes");
+        }
+        success = global_success;
+      }
+#endif /* MFEM_USE_MPI */
+      if (!success) {
+        this->rigid_body = std::move(previous_rigid_body);
+        this->orient_normals = previous_orient_normals;
+        this->candidate_matrix = std::move(previous_candidate_matrix);
+        this->row_sigmas = std::move(previous_row_sigmas);
+        this->row_gaps = std::move(previous_row_gaps);
+        this->active_rows = std::move(previous_active_rows);
+        this->saved_active_rows = std::move(previous_saved_active_rows);
+        this->motion_version = previous_motion_version;
+        this->rebuildExposedData();
+      }
+      return success;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
       return false;
     }
-    return true;
   }  // end of setRigidBody
 
   void RigidBodyUnilateralContact::setSmallStrainHypothesis(const bool b) {
@@ -721,6 +797,14 @@ namespace mfem_mgis {
       std::function<real(real, real, real)> f,
       std::function<real(real, real, real)> df_dx,
       std::function<real(real, real, real)> df_dy) noexcept {
+    // an empty user function would only fail at evaluation time, with a
+    // misleading error about a vanishing normal: it is rejected here, see
+    // the A28 audit finding
+    if ((!f) || (!df_dx) || (!df_dy)) {
+      return ctx.registerErrorMessage(
+          "RigidBodyUnilateralContact::defineRigidBodyOuterSurface: the "
+          "surface functions must not be empty");
+    }
     if (this->mesh_dimension != 2) {
       std::ignore = ctx.registerErrorMessage(
           "RigidBodyUnilateralContact::defineRigidBodyOuterSurface: the "
@@ -730,16 +814,23 @@ namespace mfem_mgis {
           std::to_string(this->mesh_dimension));
       return false;
     }
-    auto b = std::make_unique<GeneralRigidBody2D>(
-        [f = std::move(f)](const Point<2>& x, const real t) {
-          return f(x[0], x[1], t);
-        },
-        [df_dx = std::move(df_dx), df_dy = std::move(df_dy)](const Point<2>& x,
-                                                             const real t) {
-          return tfel::math::makeTVector2D(df_dx(x[0], x[1], t),
-                                           df_dy(x[0], x[1], t));
-        });
-    return this->setRigidBody(ctx, RigidBodyHandle(std::move(b)), true);
+    // building the rigid body allocates: an allocation failure is reported
+    // here instead of terminating the process, see the A34 audit finding
+    try {
+      auto b = std::make_unique<GeneralRigidBody2D>(
+          [f = std::move(f)](const Point<2>& x, const real t) {
+            return f(x[0], x[1], t);
+          },
+          [df_dx = std::move(df_dx), df_dy = std::move(df_dy)](
+              const Point<2>& x, const real t) {
+            return tfel::math::makeTVector2D(df_dx(x[0], x[1], t),
+                                             df_dy(x[0], x[1], t));
+          });
+      return this->setRigidBody(ctx, RigidBodyHandle(std::move(b)), true);
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
   }  // end of defineRigidBodyOuterSurface
 
   bool RigidBodyUnilateralContact::defineRigidBodyOuterSurface(
@@ -748,6 +839,14 @@ namespace mfem_mgis {
       std::function<real(real, real, real, real)> df_dx,
       std::function<real(real, real, real, real)> df_dy,
       std::function<real(real, real, real, real)> df_dz) noexcept {
+    // an empty user function would only fail at evaluation time, with a
+    // misleading error about a vanishing normal: it is rejected here, see
+    // the A28 audit finding
+    if ((!f) || (!df_dx) || (!df_dy) || (!df_dz)) {
+      return ctx.registerErrorMessage(
+          "RigidBodyUnilateralContact::defineRigidBodyOuterSurface: the "
+          "surface functions must not be empty");
+    }
     if (this->mesh_dimension != 3) {
       std::ignore = ctx.registerErrorMessage(
           "RigidBodyUnilateralContact::defineRigidBodyOuterSurface: the "
@@ -757,21 +856,28 @@ namespace mfem_mgis {
           std::to_string(this->mesh_dimension));
       return false;
     }
-    auto b = std::make_unique<GeneralRigidBody3D>(
-        [f = std::move(f)](const Point<3>& x, const real t) {
-          return f(x[0], x[1], x[2], t);
-        },
-        [df_dx = std::move(df_dx), df_dy = std::move(df_dy),
-         df_dz = std::move(df_dz)](const Point<3>& x, const real t) {
-          return tfel::math::makeTVector3D(df_dx(x[0], x[1], x[2], t),
-                                           df_dy(x[0], x[1], x[2], t),
-                                           df_dz(x[0], x[1], x[2], t));
-        });
-    return this->setRigidBody(ctx, RigidBodyHandle(std::move(b)), true);
+    // building the rigid body allocates: an allocation failure is reported
+    // here instead of terminating the process, see the A34 audit finding
+    try {
+      auto b = std::make_unique<GeneralRigidBody3D>(
+          [f = std::move(f)](const Point<3>& x, const real t) {
+            return f(x[0], x[1], x[2], t);
+          },
+          [df_dx = std::move(df_dx), df_dy = std::move(df_dy),
+           df_dz = std::move(df_dz)](const Point<3>& x, const real t) {
+            return tfel::math::makeTVector3D(df_dx(x[0], x[1], x[2], t),
+                                             df_dy(x[0], x[1], x[2], t),
+                                             df_dz(x[0], x[1], x[2], t));
+          });
+      return this->setRigidBody(ctx, RigidBodyHandle(std::move(b)), true);
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
   }  // end of defineRigidBodyOuterSurface
 
   bool RigidBodyUnilateralContact::buildCandidateRows(
-      Context& ctx, const bool orient) noexcept {
+      Context& ctx, const bool orient) {
     const auto getOrientation =
         [&ctx, orient](const real dot) -> std::optional<real> {
       if (!orient) {
@@ -856,40 +962,112 @@ namespace mfem_mgis {
       }
       new_row_sigmas[r] = sigma;
       for (int d = 0; d != this->mesh_dimension; ++d) {
-        if (tfel::math::ieee754::fpclassify(n_r[d]) != FP_ZERO) {
+        // the components of the unit normal which are only round-off errors
+        // are dropped, see `buildNormalConstraints`
+        if (std::abs(n_r[d]) > 1e-10) {
           new_candidate_matrix->Add(r, this->row_dofs[r][d],
                                     this->row_scales[r] * n_r[d]);
         }
       }
     }
     new_candidate_matrix->Finalize();
+    // the gaps are computed into a local vector: the members are committed
+    // only once the whole build succeeded, so that a failure leaves the
+    // constraint unchanged, see the A33 audit finding
+    auto new_row_gaps = std::vector<real>(n_rows);
+    if (!this->computeRowGaps(ctx, 0.0, new_row_sigmas, new_row_gaps)) {
+      return false;
+    }
     // the build succeeded: commit the locals to the members, so that
     // `candidate_matrix`, `row_sigmas`, `row_gaps` and `active_rows` are
-    // always consistent
+    // always consistent. rebuildExposedData may still throw on an allocation
+    // failure: the exception is caught by setRigidBody, see the A34 audit
+    // finding
     this->candidate_matrix = std::move(new_candidate_matrix);
     this->row_sigmas = std::move(new_row_sigmas);
+    this->row_gaps = std::move(new_row_gaps);
     // the active set is initially empty: the constraint is activated by the
     // active-set method implemented in `ConstrainedNewtonSolver`, starting
     // from an unconstrained trial solve
-    this->row_gaps.assign(n_rows, 0.0);
     this->active_rows.assign(n_rows, 0);
+    this->saved_active_rows = this->active_rows;
     // remember the motion version to detect that a motion is added after the
     // rigid body has been given to the constraint (see
     // `updateConstraintValue`)
     this->motion_version = this->rigid_body->motionVersion();
-    if (!this->computeRowGaps(ctx, 0.0)) {
-      return false;
-    }
     this->rebuildExposedData();
     return true;
   }  // end of buildCandidateRows
 
-  bool RigidBodyUnilateralContact::computeRowGaps(Context& ctx,
-                                                  const real t) noexcept {
+  bool RigidBodyUnilateralContact::refreshContactNormals(Context& ctx) {
+    // the normal of the rigid body outer surface is evaluated again at the
+    // reference position of each node and at the current time, as the gap:
+    // the contact normal follows the motion of the rigid body under the
+    // finite strain hypothesis, see updateConstraintValue. The sigmas and
+    // the row scales are kept: they are fixed by the initial evaluation of
+    // the normals, see buildCandidateRows
+    const auto n_rows = this->candidate_matrix->Height();
+    // the matrix is built into a local and committed on success, so that a
+    // failure leaves the constraint unchanged, see the A33 audit finding
+    auto new_candidate_matrix = std::make_unique<mfem::SparseMatrix>(
+        n_rows, this->candidate_matrix->Width());
+    for (int r = 0; r != n_rows; ++r) {
+      const auto& x = this->row_coordinates[r];
+      auto n_r = mfem::Vector(this->mesh_dimension);
+      if (this->mesh_dimension == 2) {
+        const Point<2> x2 = tfel::math::makeTVector2D(x[0], x[1]);
+        const Point<2> n = this->rigid_body->normal(x2, this->current_time);
+        const auto n_norm = tfel::math::norm(n);
+        if (!std::isfinite(n_norm) ||
+            (tfel::math::ieee754::fpclassify(n_norm) == FP_ZERO)) {
+          std::ignore = ctx.registerErrorMessage(
+              "RigidBodyUnilateralContact::refreshContactNormals: the normal "
+              "of the rigid body outer surface vanishes at one of the "
+              "contacted boundary nodes");
+          return false;
+        }
+        const Point<2> nr = this->row_sigmas[r] * n / n_norm;
+        for (int d = 0; d != 2; ++d) {
+          n_r[d] = nr[d];
+        }
+      } else {
+        const Point<3> x3 = tfel::math::makeTVector3D(x[0], x[1], x[2]);
+        const Point<3> n = this->rigid_body->normal(x3, this->current_time);
+        const auto n_norm = tfel::math::norm(n);
+        if (!std::isfinite(n_norm) ||
+            (tfel::math::ieee754::fpclassify(n_norm) == FP_ZERO)) {
+          std::ignore = ctx.registerErrorMessage(
+              "RigidBodyUnilateralContact::refreshContactNormals: the normal "
+              "of the rigid body outer surface vanishes at one of the "
+              "contacted boundary nodes");
+          return false;
+        }
+        const Point<3> nr = this->row_sigmas[r] * n / n_norm;
+        for (int d = 0; d != 3; ++d) {
+          n_r[d] = nr[d];
+        }
+      }
+      for (int d = 0; d != this->mesh_dimension; ++d) {
+        // the components of the unit normal which are only round-off errors
+        // are dropped, as in buildCandidateRows
+        if (std::abs(n_r[d]) > 1e-10) {
+          new_candidate_matrix->Add(r, this->row_dofs[r][d],
+                                    this->row_scales[r] * n_r[d]);
+        }
+      }
+    }
+    new_candidate_matrix->Finalize();
+    this->candidate_matrix = std::move(new_candidate_matrix);
+    return true;
+  }  // end of refreshContactNormals
+
+  bool RigidBodyUnilateralContact::computeRowGaps(
+      Context& ctx, const real t, const std::vector<real>& row_sigmas,
+      std::vector<real>& row_gaps_out) noexcept {
     if (!this->rigid_body) {
       return true;
     }
-    for (std::size_t r = 0; r != this->row_gaps.size(); ++r) {
+    for (std::size_t r = 0; r != row_gaps_out.size(); ++r) {
       const auto& x = this->row_coordinates[r];
       // signed distance between the reference position of the node and the
       // rigid body outer surface at time `t`, positive as long as the node
@@ -909,7 +1087,7 @@ namespace mfem_mgis {
             "contacted boundary nodes");
         return false;
       }
-      this->row_gaps[r] = -this->row_scales[r] * this->row_sigmas[r] * d;
+      row_gaps_out[r] = -this->row_scales[r] * row_sigmas[r] * d;
     }
     return true;
   }  // end of computeRowGaps
@@ -933,12 +1111,39 @@ namespace mfem_mgis {
           return false;
         }
       }
-      // the gap may depend on the time at the end of the time step
+      // the gap may depend on the time at the end of the time step: the gaps
+      // are computed into a local vector and committed on success, so that a
+      // failure leaves the previous gaps intact, see the A33 audit finding
       this->current_time = t;
-      if (!this->computeRowGaps(ctx, t)) {
+      this->previous_gap_error = std::numeric_limits<real>::infinity();
+      this->has_released_rows = false;
+      // the contact normal follows the motion of the rigid body under the
+      // finite strain hypothesis: it is evaluated again at the reference
+      // position of the nodes and at the time at the end of the time step,
+      // as the gap. Under the small strain hypothesis, it is frozen at its
+      // initial evaluation, see the class documentation
+      auto contact_normals_refreshed = false;
+      if (!this->small_strain) {
+        if (!this->refreshContactNormals(ctx)) {
+          return false;
+        }
+        contact_normals_refreshed = true;
+      }
+      // the gap may depend on the time at the end of the time step: the gaps
+      // are computed into a local vector and committed on success, so that a
+      // failure leaves the previous gaps intact, see the A33 audit finding
+      auto new_row_gaps = this->row_gaps;
+      if (!this->computeRowGaps(ctx, t, this->row_sigmas, new_row_gaps)) {
         return false;
       }
-      this->fillExposedRHS();
+      this->row_gaps = std::move(new_row_gaps);
+      if (contact_normals_refreshed) {
+        // the candidate rows have been rebuilt: the exposed rows are rebuilt
+        // with them, see rebuildExposedData
+        this->rebuildExposedData();
+      } else {
+        this->fillExposedRHS();
+      }
       return true;
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
@@ -959,6 +1164,11 @@ namespace mfem_mgis {
       if (this->comm != MPI_COMM_NULL) {
         MPI_Allreduce(MPI_IN_PLACE, &umax, 1, mfem::MPITypeMap<real>::mpi_type,
                       MPI_MAX, this->comm);
+        // the active set may have changed on another process
+        if (isTrueOnAnyProcess(this->comm,
+                               std::isinf(this->previous_gap_error))) {
+          this->previous_gap_error = std::numeric_limits<real>::infinity();
+        }
       }
 #endif /* MFEM_USE_MPI */
       auto changed = false;
@@ -982,6 +1192,8 @@ namespace mfem_mgis {
         // distance is taken in the convention of the constraint, where it is
         // positive as long as the node does not penetrate the body
         auto gap_settled = true;
+        auto gap_error = real{};
+        auto max_position = real{};
         // the distances are computed first, so that the active set is left
         // unchanged on failure
         auto distances = std::vector<real>{};
@@ -1017,7 +1229,19 @@ namespace mfem_mgis {
           // signed distance in the convention of the constraint, at the
           // deformed position of the node
           const auto gap = -this->row_sigmas[r] * distances[r];
-          const auto tolerance = gap_tolerance * umax;
+          // the distance is computed from the deformed position of the node:
+          // it can not be more accurate than the round-off errors on its
+          // coordinates, which are larger than the tolerance on the
+          // displacements if those are small compared to the coordinates
+          auto position = real{};
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            position = std::max(position, std::abs(this->row_coordinates[r][d] +
+                                                   u[this->row_dofs[r][d]]));
+          }
+          max_position = std::max(max_position, position);
+          const auto tolerance =
+              std::max(gap_tolerance * umax,
+                       100 * std::numeric_limits<real>::epsilon() * position);
           if ((!this->active_rows[r]) && (gap < -tolerance)) {
             this->active_rows[r] = 1;
             changed = true;
@@ -1032,7 +1256,21 @@ namespace mfem_mgis {
             // rigid body outer surface
             gap_settled = false;
           }
+          if (this->active_rows[r]) {
+            gap_error = std::max(gap_error, std::abs(gap));
+          }
         }
+        // the error on the distances decreases at each iteration until it
+        // reaches the level of the round-off errors
+        gap_settled = gap_settled ||
+                      ((gap_error <= std::max(stagnation_tolerance * umax,
+                                              stagnation_position_tolerance *
+                                                  max_position)) &&
+                       (gap_error >= this->previous_gap_error));
+        this->previous_gap_error = (changed || this->has_released_rows)
+                                       ? std::numeric_limits<real>::infinity()
+                                       : gap_error;
+        this->has_released_rows = false;
         changed |= !gap_settled;
       }
       if (changed) {
@@ -1062,6 +1300,7 @@ namespace mfem_mgis {
         }
         ++j;
       }
+      this->has_released_rows = changed;
       if (changed) {
         this->rebuildExposedData();
       }
@@ -1100,22 +1339,25 @@ namespace mfem_mgis {
     this->fillExposedRHS();
   }  // end of rebuildExposedData
 
-  void RigidBodyUnilateralContact::revert() noexcept {
+  void RigidBodyUnilateralContact::revert() {
     // the active set, the row gaps and the cached time computed during the
     // discarded resolution are dropped: updateActiveSet is monotone and would
     // otherwise carry the rows activated by an overshoot into the retry. The
-    // exposed data are rebuilt from the emptied active set. They are
-    // recomputed by updateConstraintValue and updateActiveSet during the next
-    // resolution, see the H3 audit finding
-    for (auto& a : this->active_rows) {
-      a = 0;
-    }
+    // active set of the beginning of the time step is restored, as the
+    // structure may not be in equilibrium without the contact. The row gaps
+    // are recomputed by updateConstraintValue during the next resolution, see
+    // the H3 audit finding
+    this->active_rows = this->saved_active_rows;
     for (auto& g : this->row_gaps) {
       g = 0.0;
     }
     this->current_time = 0.0;
     this->rebuildExposedData();
   }  // end of revert
+
+  void RigidBodyUnilateralContact::update() {
+    this->saved_active_rows = this->active_rows;
+  }  // end of update
 
   void RigidBodyUnilateralContact::fillExposedRHS() noexcept {
     auto j = 0;

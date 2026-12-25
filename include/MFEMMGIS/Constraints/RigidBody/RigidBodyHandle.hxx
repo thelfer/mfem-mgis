@@ -81,18 +81,50 @@ namespace mfem_mgis {
      * \see AbstractRigidBody2D::motionVersion
      */
     [[nodiscard]] size_type motionVersion() const noexcept;
-    //! \brief signed distance from `x` to the outer surface at time `t`
-    real distance(const Point<2>& x, real t) const noexcept;
-    //! \brief signed distance from `x` to the outer surface at time `t`
-    real distance(const Point<3>& x, real t) const noexcept;
-    //! \brief outward unit normal at time `t`
-    Point<2> normal(const Point<2>& x, real t) const noexcept;
-    //! \brief outward unit normal at time `t`
-    Point<3> normal(const Point<3>& x, real t) const noexcept;
-    //! \brief velocity of the body material point at the contact at time `t`
-    Point<2> velocity(const Point<2>& x, real t) const noexcept;
-    //! \brief velocity of the body material point at the contact at time `t`
-    Point<3> velocity(const Point<3>& x, real t) const noexcept;
+    /*!
+     * \brief signed distance from `x` to the outer surface at time `t`
+     * \note when the handle wraps a body of the other family, the overload
+     * cannot be dispatched: an infinite distance is returned, meaning that
+     * the point is infinitely far from the outer surface, see the M7 audit
+     * finding
+     */
+    [[nodiscard]] real distance(const Point<2>& x, real t) const noexcept;
+    /*!
+     * \brief signed distance from `x` to the outer surface at time `t`
+     * \note when the handle wraps a body of the other family, the overload
+     * cannot be dispatched: an infinite distance is returned, meaning that
+     * the point is infinitely far from the outer surface, see the M7 audit
+     * finding
+     */
+    [[nodiscard]] real distance(const Point<3>& x, real t) const noexcept;
+    /*!
+     * \brief outward unit normal at time `t`
+     * \note when the handle wraps a body of the other family, the overload
+     * cannot be dispatched: a null vector is returned, which the consumers
+     * of this method detect, see the M7 audit finding
+     */
+    [[nodiscard]] Point<2> normal(const Point<2>& x, real t) const noexcept;
+    /*!
+     * \brief outward unit normal at time `t`
+     * \note when the handle wraps a body of the other family, the overload
+     * cannot be dispatched: a null vector is returned, which the consumers
+     * of this method detect, see the M7 audit finding
+     */
+    [[nodiscard]] Point<3> normal(const Point<3>& x, real t) const noexcept;
+    /*!
+     * \brief velocity of the body material point at the contact at time `t`
+     * \note when the handle wraps a body of the other family, the overload
+     * cannot be dispatched: a null vector is returned, meaning that the body
+     * material point does not move, see the M7 audit finding
+     */
+    [[nodiscard]] Point<2> velocity(const Point<2>& x, real t) const noexcept;
+    /*!
+     * \brief velocity of the body material point at the contact at time `t`
+     * \note when the handle wraps a body of the other family, the overload
+     * cannot be dispatched: a null vector is returned, meaning that the body
+     * material point does not move, see the M7 audit finding
+     */
+    [[nodiscard]] Point<3> velocity(const Point<3>& x, real t) const noexcept;
 
    private:
     //! the wrapped body, of the family selected at construction

@@ -8,6 +8,7 @@
 #ifndef LIB_MFEM_MGIS_CONSTRAINTS_CONSTRAINTENFORCEMENT_HXX
 #define LIB_MFEM_MGIS_CONSTRAINTS_CONSTRAINTENFORCEMENT_HXX
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <optional>
@@ -156,6 +157,16 @@ namespace mfem_mgis {
     //! \return true if the computation is parallel
     [[nodiscard]] bool isParallel() const noexcept { return parallel; }
     /*!
+     * \return true if the enforcement data have been built with the given
+     * degrees of freedom handled by the Dirichlet boundary conditions
+     * \param[in] dofs: degrees of freedom
+     */
+    [[nodiscard]] bool hasEssentialDegreesOfFreedom(
+        const std::vector<size_type>& dofs) const noexcept {
+      return std::equal(this->essential_dofs.begin(),
+                        this->essential_dofs.end(), dofs.begin(), dofs.end());
+    }
+    /*!
      * \brief mark the enforcement data as not built, so that they are rebuilt
      * from scratch during the next resolution
      * \note this method is called by
@@ -261,8 +272,9 @@ namespace mfem_mgis {
     //! constraint order: the tie rows and the global rows, see `ExtraRow`
     std::vector<ExtraRow> extra_rows;
     //! \brief true if at least one process owns an extra row with a remote
-    //! column: the multiplier products are carried by the parallel multiplier
-    //! matrix
+    //! column, or a row which involves a degree of freedom slaved by a coarse
+    //! coupling, see `buildProlongation`: the multiplier products are carried
+    //! by the parallel multiplier matrix
     bool has_remote_columns = false;
     /*!
      * \brief assign the extra rows of the constraints enforced by Lagrange
@@ -303,9 +315,9 @@ namespace mfem_mgis {
      * \return true on success
      * \note the matrices depend on the characteristic stiffnesses of the
      * multiplier rows: they are rebuilt only when these stiffnesses differ
-     * from the ones they were built with. In parallel computations the
-     * stiffnesses are identical on all the processes, as they derive from a
-     * maximum reduction
+     * from the ones they were built with. The stiffnesses are the ones of the
+     * rows owned by this process, hence the decision to rebuild is reduced
+     * over the processes: this method is collective
      */
     [[nodiscard]] bool buildWeightedCoupledMatrices(
         MPI_Comm comm) const noexcept;
@@ -420,9 +432,12 @@ namespace mfem_mgis {
      * \param[in, out] u: unknowns
      * \note the values of the degrees of freedom handled by the Dirichlet
      * boundary conditions are preserved: they are fixed by the essential
-     * boundary conditions, lie outside the feasible set of the constraints
-     * and are excluded from the primary degrees of freedom, hence from the
-     * lifting map
+     * boundary conditions and lie outside the feasible set of the constraints.
+     * In sequential computations they are excluded from the primary degrees
+     * of freedom, hence from the lifting map; in parallel computations they
+     * are primary degrees of freedom and the projection may touch them through
+     * a coarse coupling: their values are saved and restored around the
+     * projection, see the A3 audit finding
      */
     void project(mfem::Vector& u) const noexcept;
     /*!
@@ -504,6 +519,26 @@ namespace mfem_mgis {
      */
     void computeMultiplierRowStiffnesses(
         const mfem::Vector& diagonal) const noexcept;
+#ifdef MFEM_USE_MPI
+    /*!
+     * \brief compute the characteristic stiffness of each row of
+     * `multiplier_matrix` in parallel computations
+     * \param[in] comm: communicator
+     * \param[in] J: jacobian of the problem, a hypre parallel matrix
+     * \note this method must be called by all the processes, even the ones
+     * owning no multiplier row, else the collective calls would not be
+     * synchronized
+     * \note the characteristic stiffness of a row is the largest diagonal term
+     * of the jacobian among the degrees of freedom of the row, as in the
+     * sequential overload. The columns of the rows of the constraints are
+     * processor-local, whereas the remote columns of an extra row are numbered
+     * in the global true dof numbering: the diagonal of the jacobian is
+     * gathered with an allgatherv under the same partitioning assumption as
+     * `true_dof_offsets`, and only when an extra row has a remote column
+     */
+    void computeMultiplierRowStiffnesses(
+        MPI_Comm comm, const mfem::HypreParMatrix& J) const noexcept;
+#endif /* MFEM_USE_MPI */
     /*!
      * \brief save the Lagrange multipliers. This method must be called at the
      * end of each converged resolution

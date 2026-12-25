@@ -101,9 +101,16 @@ namespace mfem_mgis {
      * the time step
      * \note the default implementation does nothing, the exposed data of a
      * bilateral constraint not depending on the solution. Unilateral
-     * constraints override it to discard the active set and the row gaps
+     * constraints override it to restore the active set and discard the row
+     * gaps
      */
-    void revert() noexcept override;
+    void revert() override;
+    /*!
+     * \brief save the internal state of the constraint at the end of a time
+     * step which is accepted
+     * \note the default implementation does nothing
+     */
+    void update() override;
     /*!
      * \brief get the strategy used to enforce the constraint
      * \return the strategy

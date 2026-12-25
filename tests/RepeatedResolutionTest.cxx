@@ -96,11 +96,9 @@ namespace {
               or_die) |
           or_die;
     }
-    // the pulling displacement vanishes at t = 0: the state at the beginning
-    // of the first time step (u0 = 0) must be consistent with the imposed
-    // values, else the prediction of the first resolution leaves the Dirichlet
-    // degrees of freedom of u1 off by the imposed value at t = 0 and the
-    // setup of the next resolution alters u1, destroying the warm start
+    // the pulling displacement vanishes at t = 0. The case of an imposed
+    // displacement which is not consistent with the unknowns at the beginning
+    // of the time step is treated by ConstraintNonRegressionTest
     problem.addBoundaryCondition(
         ctx,
         make_unique<UniformDirichletBoundaryCondition>(

@@ -116,7 +116,7 @@ namespace mfem_mgis {
      * is not two dimensional or if the evaluation of the gap at the time zero
      * fails
      */
-    bool addGap(Context& ctx,
+    [[nodiscard]] bool addGap(Context& ctx,
                 std::function<real(real, real, real)> gap) noexcept;
     /*!
      * \brief set the admissible maximal normal displacement in 3D
@@ -132,7 +132,7 @@ namespace mfem_mgis {
      * is not three dimensional or if the evaluation of the gap at the time
      * zero fails
      */
-    bool addGap(Context& ctx,
+    [[nodiscard]] bool addGap(Context& ctx,
                 std::function<real(real, real, real, real)> gap) noexcept;
     //! \brief deleted copy constructor
     FractureSurfaceConstraint(const FractureSurfaceConstraint&) = delete;
@@ -156,10 +156,13 @@ namespace mfem_mgis {
                                            const mfem::Vector& row_multipliers,
                                            const real tolerance) noexcept override;
     /*!
-     * \brief discard the active set and the row gaps so that they are
-     * recomputed during the next resolution, see `AbstractConstraint::revert`
+     * \brief restore the active set of the beginning of the time step and
+     * discard the row gaps, which are recomputed during the next resolution,
+     * see `AbstractConstraint::revert`
      */
-    void revert() noexcept override;
+    void revert() override;
+    //! \brief save the active set, which is restored by `revert`
+    void update() override;
     //! \brief destructor
     ~FractureSurfaceConstraint() override;
 
@@ -209,6 +212,8 @@ namespace mfem_mgis {
     std::vector<real> row_gaps;
     //! \brief the active set, one boolean per candidate row
     std::vector<char> active_rows;
+    //! \brief the active set at the beginning of the time step
+    std::vector<char> saved_active_rows;
     //! \brief admissible maximal normal displacement, as a function of the
     //! coordinates of the boundary node and of the time, if any
     std::function<real(const mfem::Vector&, const real)> gap_function;
