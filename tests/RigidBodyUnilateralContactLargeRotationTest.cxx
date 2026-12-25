@@ -198,22 +198,21 @@ namespace {
     problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
                                            parameters);
-    // the iteration cap is raised above the value used by
-    // RigidBodyUnilateralContactConsistentLinearizationTest: the consistent
-    // curvature term of the KKT tangent is the tangent of the continuous
-    // constraint, while the rows of the constraint are rebuilt only at the
-    // active-set iterations: within a non linear solve, the residual is the
-    // augmented residual of the linearized rows, whose tangent does not
-    // contain the curvature term. The Newton iteration on the coupled system
-    // therefore converges linearly (ratio ~ 0.15) rather than quadratically
-    // within the aggressive transients of the rotating indenter, where the
-    // curvature term is comparable to the elastic tangent: the root of the
-    // residual, hence the solution, is unaffected, but the transients need
-    // more iterations. See the progress notes of issue #582.
+    // the rows of the contact constraint are refreshed at each Newton
+    // iteration (`ConstrainedNewtonSolver::refreshConstraintRows`, issue
+    // #582): the residual driven to zero is the residual of the continuous
+    // constraint, whose tangent contains the curvature term assembled by the
+    // enforcement, so that the Newton iteration on the coupled system is
+    // consistent and converges quadratically, as in
+    // RigidBodyUnilateralContactConsistentLinearizationTest. The iteration
+    // cap is the one of that test: without the per-iteration refresh, the
+    // aggressive transients of the rotating indenter converged linearly
+    // (ratio ~ 0.15) and needed more iterations; see the progress notes of
+    // issue #582.
     problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
                                       {"RelativeTolerance", 1e-10},
                                       {"AbsoluteTolerance", 1e-14},
-                                      {"MaximumNumberOfIterations", 50}}) |
+                                      {"MaximumNumberOfIterations", 10}}) |
         or_die;
     auto t = mfem_mgis::real{};
     const auto dt = T / static_cast<mfem_mgis::real>(nbsteps);
@@ -263,6 +262,109 @@ namespace {
     }
     // the indenter, rebuilt with the same geometry and motion
     const mfem_mgis::EllipseRigidBody2D indenter = buildIndenter();
+    // direct check of the refresh contract: the rows must follow an arbitrary
+    // estimate of the unknowns, not only the solution of the last active-set
+    // iteration. The estimate is perturbed at one of the contacted nodes,
+    // the rows are refreshed and their alignment with the normal at the
+    // perturbed deformed position is checked; the refresh is then restored
+    // at the solution, so that the checks below read the rows at the
+    // solution. NOTE: the refresh rebuilds the candidate matrix: the pointer
+    // used below to select the perturbed node is re-acquired inside the
+    // block, and the pointer read by the main checks is acquired after it
+    {
+      auto u_pert = u;
+      auto pert_node = -1;
+      const auto* const cand0 = contact_ptr->getCandidateConstraintMatrix();
+      for (int r = 0; r != cand0->Height(); ++r) {
+        if (cand0->RowSize(r) != 0) {
+          pert_node = cand0->GetRowColumns(r)[0] % n_per_comp;
+          break;
+        }
+      }
+      if (pert_node == -1) {
+        mfem_mgis::getErrorStream()
+            << "no candidate row: the refresh check would be vacuous\n";
+        mech_ok = false;
+      } else {
+        // the horizontal component of the node is moved by 1e-2: the normal
+        // at the perturbed deformed position differs from the normal at the
+        // solution by much more than the alignment tolerance below. A
+        // vertical perturbation would be vacuous for a node lying on the
+        // axis of the indenter, where the normal is vertical: the horizontal
+        // perturbation rotates it everywhere, at worst by the local curvature
+        u_pert[pert_node] += mfem_mgis::real(1e-2);
+        if (!contact_ptr->refreshConstraintRows(ctx, u_pert)) {
+          mfem_mgis::getErrorStream()
+              << "refreshConstraintRows failed at the perturbed estimate\n";
+          mech_ok = false;
+        } else {
+          const auto& exposed = contact_ptr->getConstraintMatrix();
+          auto worst = mfem_mgis::real{};
+          auto perturbed_rotation = mfem_mgis::real{};
+          for (int k = 0; k != exposed.Height(); ++k) {
+            if (exposed.RowSize(k) == 0) {
+              continue;
+            }
+            const auto node = exposed.GetRowColumns(k)[0] % n_per_comp;
+            const auto x_ref =
+                makeTVector2D(coords[0][node], coords[1][node]);
+            const auto x_pert = makeTVector2D(
+                x_ref[0] + u_pert[node],
+                x_ref[1] + u_pert[node + n_per_comp]);
+            const auto x_sol = makeTVector2D(
+                x_ref[0] + u[node], x_ref[1] + u[node + n_per_comp]);
+            const auto n_pert = indenter.normal(x_pert, T);
+            const auto n_sol = indenter.normal(x_sol, T);
+            const auto n_pert_norm =
+                std::sqrt(n_pert[0] * n_pert[0] + n_pert[1] * n_pert[1]);
+            const auto n_sol_norm =
+                std::sqrt(n_sol[0] * n_sol[0] + n_sol[1] * n_sol[1]);
+            if ((n_pert_norm == 0.0) || (n_sol_norm == 0.0)) {
+              continue;
+            }
+            perturbed_rotation = std::max(
+                perturbed_rotation,
+                1.0 - (n_pert[0] * n_sol[0] + n_pert[1] * n_sol[1]) /
+                          (n_pert_norm * n_sol_norm));
+            auto n_row = std::array<mfem_mgis::real, 2>{0.0, 0.0};
+            auto row_norm_sq = mfem_mgis::real{};
+            for (int j = 0; j != exposed.RowSize(k); ++j) {
+              const auto comp = exposed.GetRowColumns(k)[j] / n_per_comp;
+              const auto e = exposed.GetRowEntries(k)[j];
+              n_row[comp] += e;
+              row_norm_sq += e * e;
+            }
+            const auto row_norm = std::sqrt(row_norm_sq);
+            auto dot = mfem_mgis::real{};
+            for (auto c = 0; c != 2; ++c) {
+              dot += (n_row[c] / row_norm) * (n_pert[c] / n_pert_norm);
+            }
+            worst = std::max(worst, std::abs(1.0 - std::abs(dot)));
+          }
+          if (worst > 1e-8) {
+            mfem_mgis::getErrorStream()
+                << "the refreshed rows do not follow the perturbed estimate "
+                << "(deviation: " << worst << ")\n";
+            mech_ok = false;
+          }
+          if (perturbed_rotation < 1e-5) {
+            mfem_mgis::getErrorStream()
+                << "the perturbation does not move the normal (rotation: "
+                << perturbed_rotation
+                << "): the refresh check would be vacuous\n";
+            mech_ok = false;
+          }
+        }
+        // the refresh is restored at the solution
+        if (!contact_ptr->refreshConstraintRows(ctx, u)) {
+          mfem_mgis::getErrorStream()
+              << "refreshConstraintRows failed at the solution\n";
+          mech_ok = false;
+        }
+      }
+    }
+    // the candidate matrix, re-acquired after the refreshes: the main checks
+    // read the rows at the solution
     const auto* candidates = contact_ptr->getCandidateConstraintMatrix();
     // largest deviation from the unit normal at the deformed position,
     // largest rotation of the normal between the reference and deformed

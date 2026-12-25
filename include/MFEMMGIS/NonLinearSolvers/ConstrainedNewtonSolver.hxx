@@ -75,7 +75,14 @@ namespace mfem_mgis {
    * each iteration. The residual monitored by the Newton iterations is
    * the projected augmented residual `T^T ( R(u) + M^T lambda + M^T W (M u -
    * d_M) )`, which vanishes only at a solution satisfying both the
-   * equilibrium equations and the multiplier constraints. `W` is a diagonal
+   * equilibrium equations and the multiplier constraints. The rows `M` of
+   * the multiplier constraints may depend on the unknowns, e.g. the contact
+   * normal of a unilateral contact evaluated at the deformed position of
+   * the nodes: they are refreshed at the current estimate at each Newton
+   * iteration, see `refreshConstraintRows`, so that the monitored residual
+   * is the residual of the continuous constraint and the tangent assembled
+   * for the coupled system, curvature term included, is its exact tangent.
+   * `W` is a diagonal
    * matrix built from the diagonal terms of `J` associated with each row of `M`
    * and from the norms of these rows: the residual of the constraints is then a
    * force, which can be compared to `R(u)` whatever the units. The rows `B` of
@@ -113,9 +120,13 @@ namespace mfem_mgis {
    *
    * \warning the right-hand side `d` of the constraints may depend on the
    * time at the end of the time step, through the `updateConstraintValue`
-   * method, but must not depend on the solution; the exception is made for
+   * method, but must not depend on the solution; the exceptions are the
    * unilateral constraints, whose active-set rows are refreshed by
-   * `updateActiveSet` between the active-set iterations
+   * `updateActiveSet` between the active-set iterations, and the rows of
+   * the constraints enforced by Lagrange multipliers whose geometry
+   * depends on the unknowns, which are refreshed at each Newton iteration
+   * by `refreshConstraintRows`, see
+   * `AbstractConstraint::refreshConstraintRows`
    * \warning the constrained degrees of freedom must not be handled by
    * Dirichlet boundary conditions
    * \see AbstractConstraint
@@ -247,6 +258,27 @@ namespace mfem_mgis {
      * yet or is not up to date, see `isConstraintDataUpToDate`
      */
     [[nodiscard]] bool buildConstraintData() const noexcept;
+    /*!
+     * \brief refresh the rows of the constraints enforced by Lagrange
+     * multipliers at the current estimate of the unknowns, and sync the
+     * enforcement data and the records with them
+     * \param[in] u: current estimate of the unknowns
+     * \return true on success
+     * \note this method is called at each Newton iteration by
+     * `computeResidual`: the residual driven to zero is then the residual of
+     * the continuous constraint, whose tangent contains the curvature term
+     * assembled by the enforcement, so that the Newton iteration on the
+     * coupled system is consistent, issue #582. The rows of the constraints
+     * enforced by elimination are left untouched: they enter the lifting
+     * map, which is rebuilt only at the active-set iterations, see
+     * `buildConstraintData`. The records are re-snapshotted, so that
+     * `isConstraintDataUpToDate` keeps reporting that the constraint data is
+     * up to date: the enforcement data are synced with the refreshed rows
+     * \see AbstractConstraint::refreshConstraintRows,
+     * ConstraintEnforcement::refreshMultiplierRows
+     */
+    [[nodiscard]] bool refreshConstraintRows(
+        const mfem::Vector& u) const noexcept;
     //! \brief set the sizes of the work vectors from the enforcement data
     void resizeWorkVectors() const noexcept;
     /*!

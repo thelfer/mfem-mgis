@@ -23,8 +23,8 @@ namespace mfem_mgis {
    * coupling, i.e. `getCoarseRow` returns `nullptr`, the constraint is not
    * unilateral, i.e. `isUnilateral` returns false,
    * `getCandidateConstraintMatrix` returns `nullptr`, `updateActiveSet` and
-   * `releaseTensileRows` return false, `accumulateCurvatureHessian` does
-   * nothing, and the enforcement strategy is
+   * `releaseTensileRows` return false, `accumulateCurvatureHessian` and
+   * `refreshConstraintRows` do nothing, and the enforcement strategy is
    * `Strategy::Elimination` with its default method, which can be changed
    * with `setStrategy` or `setStrategySpecifications`. Constraints whose
    * value depends on the time shall override `updateConstraintValue`.
@@ -85,6 +85,17 @@ namespace mfem_mgis {
      */
     [[nodiscard]] std::optional<bool> updateActiveSet(
         Context& ctx, const mfem::Vector& u) noexcept override;
+    /*!
+     * \brief refresh the rows of the constraint at the current estimate of
+     * the unknowns, without changing the active set
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the unknowns
+     * \return true, the rows of the constraint not depending on the unknowns
+     * \note the rows being fixed, there is nothing to refresh, see
+     * `AbstractConstraint::refreshConstraintRows`
+     */
+    bool refreshConstraintRows(Context& ctx,
+                               const mfem::Vector& u) noexcept override;
     /*!
      * \brief release the active rows of a unilateral constraint which are in
      * traction

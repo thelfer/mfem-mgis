@@ -45,6 +45,11 @@ namespace mfem_mgis {
     return false;
   }  // end of ConstraintBase::updateActiveSet
 
+  bool ConstraintBase::refreshConstraintRows(Context&,
+                                             const mfem::Vector&) noexcept {
+    return true;
+  }  // end of ConstraintBase::refreshConstraintRows
+
   std::optional<bool> ConstraintBase::releaseTensileRows(
       Context&, const mfem::Vector&, const real) noexcept {
     return false;

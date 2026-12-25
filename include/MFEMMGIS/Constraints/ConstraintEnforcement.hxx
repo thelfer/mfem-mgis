@@ -576,6 +576,34 @@ namespace mfem_mgis {
       return multiplier_row_stiffnesses[row] / multiplier_row_norms[row];
     }
     /*!
+     * \brief sync the multiplier matrix and the right-hand sides derived
+     * from it with the rows of the constraints enforced by Lagrange
+     * multipliers, after their geometry has been refreshed at the current
+     * estimate of the unknowns, see
+     * `AbstractConstraint::refreshConstraintRows`
+     * \param[in, out] ctx: execution context
+     * \return true on success
+     * \note the rows of the constraint matrices are re-copied into the
+     * multiplier matrix, divided by the stored equilibration scales: the
+     * norm of a refreshed row is the row scale times the norm of the unit
+     * normal of the row, hence invariant under a geometry refresh, up to the
+     * dropped components of the normal: the equilibration of `build` is kept
+     * and the multipliers stay conjugate to the equilibrated rows. The
+     * lifted right-hand side `d~ = d_M − M g` of the refreshed rows is
+     * recomputed, the particular solution `g` being left unchanged by the
+     * refresh of the constraints enforced by Lagrange multipliers, and the
+     * lifted rows `B = M T` are recomputed in sequential computations. In
+     * parallel computations, the cached parallel matrix of the extra rows
+     * path is rebuilt collectively, since the multiplier actions use it
+     * until the next assembly; the scaled and weighted matrices are rebuilt
+     * by the next collective assembly, see
+     * `assembleCoupledSystemParallel`. The method shall be called
+     * identically on all the processes: it is called at each Newton
+     * iteration by `ConstrainedNewtonSolver`, from `computeResidual`
+     * \see AbstractConstraint::refreshConstraintRows
+     */
+    [[nodiscard]] bool refreshMultiplierRows(Context& ctx) noexcept;
+    /*!
      * \brief assemble the coupled KKT system
      * \param[in] reduced: reduced jacobian `T^T J T`, sequential computations
      * \param[in] r_p: projected residual, including the contribution of the

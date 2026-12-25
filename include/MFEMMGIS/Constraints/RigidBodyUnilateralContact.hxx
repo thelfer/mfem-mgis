@@ -96,9 +96,15 @@ namespace mfem_mgis {
    * structure: it is evaluated again at the beginning of each resolution, at
    * the reference position of the nodes and at the time at the end of the
    * time step, as the gap, then refreshed at the deformed position of the
-   * contact at each active-set iteration, until the direction of the
-   * constraint is consistent with the position of the contact point
-   * (consistent linearization). The normal is then exact for a flat punch
+   * contact at each active-set iteration and, when the constraint is
+   * enforced by Lagrange multipliers, at each Newton iteration, until the
+   * direction of the constraint is consistent with the position of the
+   * contact point (consistent linearization, issue #582): the residual
+   * driven to zero by the Newton iteration is then the residual of the
+   * continuous constraint, whose tangent contains the curvature term
+   * assembled by the enforcement, see
+   * `AbstractConstraint::accumulateCurvatureHessian`. The normal is then
+   * exact for a flat punch
    * translating without rotating, for which the deformed and reference
    * normals coincide, and the evolution of the normal within the time step
    * remains a small sliding linearization: the body configuration is
@@ -295,6 +301,28 @@ namespace mfem_mgis {
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
     std::optional<bool> updateActiveSet(
         Context& ctx, const mfem::Vector& u) noexcept override;
+    /*!
+     * \brief refresh the rows of the constraint at the current estimate of
+     * the unknowns, without changing the active set
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the unknowns
+     * \return true on success
+     * \note under the finite strain hypothesis, the contact normal and the
+     * gap are refreshed at the deformed position of the nodes, so that the
+     * residual of the exposed rows is the residual of the continuous
+     * constraint: the Newton iteration on the coupled system is then
+     * consistent with the dependence of the rows on the unknowns, and the
+     * curvature term assembled by the enforcement is its exact tangent. This
+     * method is called at each Newton iteration by
+     * `ConstrainedNewtonSolver`, for the constraints enforced by Lagrange
+     * multipliers; the active set is left untouched: it is decided by
+     * `updateActiveSet` at the active-set iterations. Under the small strain
+     * hypothesis the rows are constant with respect to the unknowns and this
+     * method does nothing.
+     * \see AbstractConstraint::refreshConstraintRows
+     */
+    bool refreshConstraintRows(Context& ctx,
+                               const mfem::Vector& u) noexcept override;
     std::optional<bool> releaseTensileRows(Context& ctx,
                                            const mfem::Vector& row_multipliers,
                                            const real tolerance) noexcept override;
@@ -375,6 +403,28 @@ namespace mfem_mgis {
      * nodes
      */
     bool refreshContactNormals(Context& ctx);
+    /*!
+     * \brief re-evaluate the distances and the contact normals at the
+     * deformed position of the nodes, rebuild the candidate rows with them
+     * and refresh the row gaps: the geometry part shared by `updateActiveSet`
+     * and `refreshConstraintRows`, under the finite strain hypothesis
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the unknowns
+     * \param[out] distances: signed distance to the rigid body outer surface
+     * at the deformed position of the nodes, one entry per candidate row
+     * \param[out] normal_change: largest change of the contact normal since
+     * the previous refresh
+     * \return true on success, false on failure
+     * \note the candidate rows, the stored normals and the row gaps are
+     * committed on success only, so that a failure leaves the constraint
+     * unchanged, as in `updateActiveSet`, see the A33 audit finding
+     * \warning it fails and a message is registered in the context if the
+     * signed distance to the rigid body outer surface is not finite at one of
+     * the contacted boundary nodes
+     */
+    bool refreshRowGeometry(Context& ctx, const mfem::Vector& u,
+                            std::vector<real>& distances,
+                            real& normal_change) noexcept;
     /*!
      * \brief compute the scaled gap `-h_i sigma_i d(x_i, t)` of each candidate
      * row, at the reference position of the boundary nodes

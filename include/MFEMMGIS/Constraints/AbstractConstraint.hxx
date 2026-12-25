@@ -218,6 +218,29 @@ namespace mfem_mgis {
     [[nodiscard]] virtual std::optional<bool> updateActiveSet(
         Context& ctx, const mfem::Vector& u) noexcept = 0;
     /*!
+     * \brief refresh the rows of the constraint at the current estimate of
+     * the unknowns, without changing the active set
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the unknowns
+     * \return true on success
+     * \note for a unilateral constraint whose rows depend on the unknowns,
+     * e.g. a contact normal evaluated at the deformed position of the nodes:
+     * the rows and the right-hand side are re-evaluated at `u`, so that the
+     * residual driven to zero by the Newton iteration is the residual of the
+     * continuous constraint and the consistent tangent assembled by the
+     * enforcement, see `accumulateCurvatureHessian`, is its exact tangent.
+     * The active set is left untouched: it is decided by `updateActiveSet`
+     * at the active-set iterations. This method is called at each Newton
+     * iteration by `ConstrainedNewtonSolver`, for the constraints enforced by
+     * Lagrange multipliers. The default implementation provided by
+     * `ConstraintBase` does nothing, which suits the constraints whose rows
+     * do not depend on the unknowns
+     * \see updateActiveSet, accumulateCurvatureHessian
+     */
+    [[nodiscard]] virtual bool refreshConstraintRows(Context& ctx,
+                                                     const mfem::Vector& u)
+        noexcept = 0;
+    /*!
      * \brief release the active rows of a unilateral constraint which are in
      * traction
      * \param[in, out] ctx: execution context
