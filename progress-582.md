@@ -21,14 +21,36 @@
 > - `5c63fe3999` — Phase 2 fast follow: the signed-distance Hessian of the
 >   ellipse/ellipsoid (parallel-surface shape operator, checked by finite
 >   differences of the normal in the kinematics test). Full suite 233/233.
->   All six commits are pushed.
+> - `91b38c1653` — Phase 3: the large-rotation test (`RigidBodyUnilateralContact
+>   LargeRotationTest`, sequential + LM variants): a rotating, descending
+>   elliptical indenter. Full suite 235/235.
 >
-> **Next step:** Phase 3 — the large-rotation / large-slide contact case
-> against a fine-step or analytical reference (the plane and line cases as
-> regression checks). Everything else of the issue is landed: contributions 1
-> and 2, the KKT plumbing, the circle/sphere and ellipse/ellipsoid Hessians
-> (line/plane are zero by default, general bodies quasi-Newton). See the
-> "Phase 2 — FIRM requirements" and "Phase 2 — progress log" sections below.
+>   **Review flag — inner Newton convergence in aggressive transients.** With
+>   the curvature term assembled, the inner Newton iteration of the rotating
+>   ellipse case converges linearly (ratio ~ 0.15) rather than quadratically
+>   within the transient steps, where the term is comparable to the elastic
+>   tangent: the rows are rebuilt only at the active-set iterations, so within
+>   a solve the residual is the augmented residual of the linearized rows,
+>   whose tangent does not contain the curvature term (the root of the
+>   residual, hence the solution, is unaffected: coarse and fine agree to
+>   1e-9). Sign flips and the augmented weight `lambda + W f` were tested and
+>   do not remove the slowdown — it is the magnitude of the consistent term
+>   versus the frozen-row residual map, inherent to the two-level
+>   architecture. The test raises `MaximumNumberOfIterations` to 50 (from 10)
+>   to absorb it. Options for the maintainer: accept the iteration cost, or
+>   refresh the rows at each inner iteration (then the exact tangent of the
+>   residual contains the term and quadratic convergence is restored). The
+>   gentle cases (circle indentation, Hertz) keep their quadratic behaviour.
+>
+> **Next step:** the issue work is complete — contributions 1 and 2, the KKT
+> plumbing, the circle/sphere and ellipse/ellipsoid Hessians (line/plane are
+> zero by default, general bodies quasi-Newton) and the three phases of tests
+> are landed; full suite 235/235. What remains is the maintainer review, with
+> the inner-Newton convergence flag above, and the optional items: the
+> ellipse-indentation end-to-end through the KKT plumbing (the path is
+> body-independent and covered by the circle; the bodies are only exercised
+> at `d = 0` in contact, where the parallel-surface factor reduces to
+> `kappa`), and a documentation pass if the curvature term is kept as is.
 > The firm quasi-Newton requirement is met: the curvature term is strictly
 > optional — the hook is a no-op for bodies without curvature, under the small
 > strain hypothesis, and for every constraint but `RigidBodyUnilateralContact`,
@@ -240,7 +262,12 @@ of the normal → monotonicity preserved.
       `ca6ba83e09`, `5318060c6b`, `5c63fe3999`): circle/sphere and
       ellipse/ellipsoid Hessians, handle dispatch, KKT plumbing,
       verification tests.
-- [ ] Phase 3: large-rotation / large-slide tests (not started).
+- [x] Phase 3: large-rotation test (`RigidBodyUnilateralContactLargeRotation
+      Test`, sequential + LM): rotating, descending elliptical indenter;
+      mechanism check (row alignment at the deformed position, guards on the
+      normal and configuration rotation) + coarse/fine path independence.
+      The flat-punch regression cases are the MotionTest/HertzTest analytical
+      solutions, untouched (full suite 235/235).
 
 ### 2026-12-25 — restart
 
@@ -506,9 +533,49 @@ Open decision points to confirm before implementing:
   plumbing (the path is body-independent and covered by the circle; the
   bodies are only exercised at `d = 0` in contact, where the factor reduces
   to `kappa`).
-- [Phase 3] Large-rotation / large-slide contact case: see the plan note in
-  section 6 — the tangential contact motion case is non-trivial; the mechanism
-  checks above are the landing verification of contributions 1 and 2.
+- [committed `91b38c1653`] Phase 3 — large-rotation case:
+  `RigidBodyUnilateralContactLargeRotationTest` (sequential + LM variants;
+  CMake comment: the parallel variant is omitted, as in the Phase 1 test).
+  Geometry: elliptical indenter (semi-axes 1.6 / 1.0, centre at the origin of
+  the body frame so that the rotation is about the centre), descending with
+  (0, -0.0375) and rotating with 0.1 rad/s: 0.4 rad of body rotation and
+  0.15 of descent over T = 4, indentation ~ 0.21, 13 active rows (the whole
+  contacted boundary). The eccentricity makes the normal rotate at the
+  contact, unlike the near-axisymmetric vertical circle of the Phase 1 test.
+  Checks (both discretizations):
+  1. mechanism: every candidate row aligned with the normal at the deformed
+     position of the node (tolerance 1e-8; measured deviation 2.2e-16 —
+     machine precision) with two non-vacuity guards: normal rotation between
+     the reference and deformed positions > 1e-5 (measured 2.2e-4) and body
+     configuration rotation between t = 0 and t = T > 1e-3 (measured 0.0325);
+  2. path independence: coarse (1 step) vs fine (16 steps) agreement
+     (measured 4.5e-9 relative, elimination; 8.6e-10, LM — the LM run
+     assembles the ellipse curvature term into the coupled system and still
+     reproduces the reference).
+  The flat-punch regression cases (line/plane: zero curvature, normal
+  constant in space) are the MotionTest/HertzTest analytical solutions,
+  untouched by the term (full suite 235/235).
+  **Finding (review flag, see the header):** within this two-level
+  architecture — rows rebuilt only at the active-set iterations — the
+  consistent curvature term makes the inner Newton iteration of the
+  transient steps converge linearly (ratio ~ 0.15) instead of quadratically:
+  the residual driven to zero within a solve is the augmented residual of
+  the linearized (affine) rows, whose tangent does not contain the term,
+  while the term is the tangent of the continuous constraint and is
+  comparable to the elastic tangent here (~17 rows in contact, term /
+  stiffness ~ 0.15). The root is unaffected (coarse/fine agree to 1e-9);
+  the test raises `MaximumNumberOfIterations` to 50 (from 10). Experiments
+  run to characterise it: disabling the term → quadratic, test passes at cap
+  10; sign flip → a different transient step fails (not a sign error);
+  instrumented hook dumps → the Hessian is bounded (0.37–0.53) and the
+  distances are benign (min d = -0.021, no evolute blow-up); the augmented
+  weight `lambda + W f` is numerically identical here (W f ~ 1e-6 ≪ lambda
+  ~ 0.3). The slowdown is the magnitude of the consistent term versus the
+  frozen-row residual map, inherent to the architecture: either accept the
+  iteration cost, or refresh the rows at each inner iteration (then the term
+  belongs to the residual tangent and quadratic convergence is restored).
+  The gentle cases (circle indentation, Hertz) keep their quadratic
+  behaviour with the term.
 
 ## 8. Build / test commands
 
