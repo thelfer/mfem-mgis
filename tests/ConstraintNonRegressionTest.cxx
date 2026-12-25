@@ -35,6 +35,7 @@
 #include "MFEMMGIS/Constraints/FractureSurfaceConstraint.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/CircleRigidBody2D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/LineRigidBody2D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyMotion2D.hxx"
 
 namespace mfem_mgis::unit_tests {
@@ -1082,6 +1083,109 @@ namespace mfem_mgis::unit_tests {
   }  // end of checkContactWithALargeBody
 
   /*!
+   * \brief the contact normal follows the motion of the rigid body under
+   * the finite strain hypothesis, which is the default: a flat punch
+   * rotating about a point of the contacted boundary tilts during the time
+   * step, and the exposed rows must carry the normal at the end of the time
+   * step, not the normal at the initial time. Under the small strain
+   * hypothesis, the normal is frozen at its initial evaluation
+   */
+  template <bool parallel>
+  static bool checkContactNormalFollowsMotion(Context& ctx,
+                                              const std::string& library) {
+    // the punch turns by pi/8 about the point (0.5, 1) during the time step
+    // [0, 1]: its normal turns from (0, -1) to (sin(pi/8), -cos(pi/8))
+    constexpr auto w = M_PI / 8;
+    auto success = true;
+    for (const auto small_strain : {false, true}) {
+      auto p = Problem<parallel>{ctx, library, "IsotropicLinearElasticity"};
+      p.impose(bottom, 0);
+      p.impose(bottom, 1);
+      auto c = std::make_unique<RigidBodyUnilateralContact>(
+          p.fed, std::vector<size_type>{top});
+      c->setSmallStrainHypothesis(small_strain);
+      auto* const raw = c.get();
+      c->defineRigidBody(
+          ctx, std::make_unique<LineRigidBody2D>(
+                   makePoint<2>(0., 0.), makePoint<2>(0., -1.),
+                   RigidBodyMotion2D(makePoint<2>(0.5, 1.), makePoint<2>(0., 0.),
+                                     0., w))) |
+          p.or_die;
+      p.problem.addBoundaryCondition(ctx, std::move(c)) | p.or_die;
+      if (!p.problem.solve(ctx, 0, 1)) {
+        return failure(ctx, small_strain
+                                  ? "frozen contact normal: no convergence"
+                                  : "rotating punch: no convergence");
+      }
+      // the expected direction of the rows: the normal at the end of the
+      // time step under the finite strain hypothesis, the normal at the
+      // initial time under the small strain hypothesis
+      const auto angle = small_strain ? 0.0 : w;
+      const auto nx = std::sin(angle);
+      const auto ny = -std::cos(angle);
+      // each process checks the rows it owns: a row spans the two degrees of
+      // freedom of one node of the top boundary and must be parallel to the
+      // expected normal
+      const auto& M = raw->getConstraintMatrix();
+      auto checked = 0;
+      for (const auto xn : {0., 0.25, 0.5, 0.75, 1.}) {
+        const auto dx = p.getDegreeOfFreedom(xn, 1., 0);
+        const auto dy = p.getDegreeOfFreedom(xn, 1., 1);
+        if ((dx < 0) || (dy < 0)) {
+          // the node is not owned by this process
+          continue;
+        }
+        for (int r = 0; r != M.Height(); ++r) {
+          auto vx = real{};
+          auto vy = real{};
+          auto found = false;
+          for (int j = 0; j != M.RowSize(r); ++j) {
+            const auto col = M.GetRowColumns(r)[j];
+            const auto v = M.GetRowEntries(r)[j];
+            if (col == dx) {
+              vx = v;
+              found = true;
+            } else if (col == dy) {
+              vy = v;
+              found = true;
+            }
+          }
+          if (!found) {
+            continue;  // the row belongs to another node
+          }
+          const auto norm = std::hypot(vx, vy);
+          // the row must be parallel to the expected normal: the components
+          // of the normal which are only round-off errors are dropped, so a
+          // missing component is a zero component
+          if (!(std::abs(vx * ny - vy * nx) < 1e-8 * norm)) {
+            success = failure(
+                ctx, small_strain
+                           ? "frozen contact normal: the row does not carry "
+                             "the initial normal"
+                           : "rotating punch: the row does not carry the "
+                             "normal at the end of the time step");
+            continue;
+          }
+          ++checked;
+        }
+      }
+      // at least one row must have been checked: with the partition of the
+      // test mesh, the left nodes of the top boundary penetrate the tilted
+      // punch ... the decision must be the same on all the processes
+      auto any_checked = checked != 0;
+#ifdef MFEM_USE_MPI
+      if constexpr (parallel) {
+        any_checked = isTrueOnAnyProcess(MPI_COMM_WORLD, any_checked);
+      }
+#endif /* MFEM_USE_MPI */
+      if (!any_checked) {
+        success = failure(ctx, "rotating punch: no active row");
+      }
+    }
+    return success;
+  }  // end of checkContactNormalFollowsMotion
+
+  /*!
    * \brief the coordinates of the nodes of a plane boundary are subject to
    * round-off errors, as in the meshes generated by the usual tools: the
    * constraint used to be coupled to the tangential displacements, and to be
@@ -1181,6 +1285,8 @@ namespace mfem_mgis::unit_tests {
           checkInvalidRigidBodyDefinition<parallel>(ctx, library));
     check("contact with a large body",
           checkContactWithALargeBody<parallel>(ctx, library));
+    check("contact normal follows the motion",
+          checkContactNormalFollowsMotion<parallel>(ctx, library));
     check("round-off errors on the normals",
           checkRoundOffErrorsOnTheNormals<parallel>(ctx, library));
     check("inconsistent orientations",

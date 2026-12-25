@@ -999,6 +999,68 @@ namespace mfem_mgis {
     return true;
   }  // end of buildCandidateRows
 
+  bool RigidBodyUnilateralContact::refreshContactNormals(Context& ctx) {
+    // the normal of the rigid body outer surface is evaluated again at the
+    // reference position of each node and at the current time, as the gap:
+    // the contact normal follows the motion of the rigid body under the
+    // finite strain hypothesis, see updateConstraintValue. The sigmas and
+    // the row scales are kept: they are fixed by the initial evaluation of
+    // the normals, see buildCandidateRows
+    const auto n_rows = this->candidate_matrix->Height();
+    // the matrix is built into a local and committed on success, so that a
+    // failure leaves the constraint unchanged, see the A33 audit finding
+    auto new_candidate_matrix = std::make_unique<mfem::SparseMatrix>(
+        n_rows, this->candidate_matrix->Width());
+    for (int r = 0; r != n_rows; ++r) {
+      const auto& x = this->row_coordinates[r];
+      auto n_r = mfem::Vector(this->mesh_dimension);
+      if (this->mesh_dimension == 2) {
+        const Point<2> x2 = tfel::math::makeTVector2D(x[0], x[1]);
+        const Point<2> n = this->rigid_body->normal(x2, this->current_time);
+        const auto n_norm = tfel::math::norm(n);
+        if (!std::isfinite(n_norm) ||
+            (tfel::math::ieee754::fpclassify(n_norm) == FP_ZERO)) {
+          std::ignore = ctx.registerErrorMessage(
+              "RigidBodyUnilateralContact::refreshContactNormals: the normal "
+              "of the rigid body outer surface vanishes at one of the "
+              "contacted boundary nodes");
+          return false;
+        }
+        const Point<2> nr = this->row_sigmas[r] * n / n_norm;
+        for (int d = 0; d != 2; ++d) {
+          n_r[d] = nr[d];
+        }
+      } else {
+        const Point<3> x3 = tfel::math::makeTVector3D(x[0], x[1], x[2]);
+        const Point<3> n = this->rigid_body->normal(x3, this->current_time);
+        const auto n_norm = tfel::math::norm(n);
+        if (!std::isfinite(n_norm) ||
+            (tfel::math::ieee754::fpclassify(n_norm) == FP_ZERO)) {
+          std::ignore = ctx.registerErrorMessage(
+              "RigidBodyUnilateralContact::refreshContactNormals: the normal "
+              "of the rigid body outer surface vanishes at one of the "
+              "contacted boundary nodes");
+          return false;
+        }
+        const Point<3> nr = this->row_sigmas[r] * n / n_norm;
+        for (int d = 0; d != 3; ++d) {
+          n_r[d] = nr[d];
+        }
+      }
+      for (int d = 0; d != this->mesh_dimension; ++d) {
+        // the components of the unit normal which are only round-off errors
+        // are dropped, as in buildCandidateRows
+        if (std::abs(n_r[d]) > 1e-10) {
+          new_candidate_matrix->Add(r, this->row_dofs[r][d],
+                                    this->row_scales[r] * n_r[d]);
+        }
+      }
+    }
+    new_candidate_matrix->Finalize();
+    this->candidate_matrix = std::move(new_candidate_matrix);
+    return true;
+  }  // end of refreshContactNormals
+
   bool RigidBodyUnilateralContact::computeRowGaps(
       Context& ctx, const real t, const std::vector<real>& row_sigmas,
       std::vector<real>& row_gaps_out) noexcept {
@@ -1055,12 +1117,33 @@ namespace mfem_mgis {
       this->current_time = t;
       this->previous_gap_error = std::numeric_limits<real>::infinity();
       this->has_released_rows = false;
+      // the contact normal follows the motion of the rigid body under the
+      // finite strain hypothesis: it is evaluated again at the reference
+      // position of the nodes and at the time at the end of the time step,
+      // as the gap. Under the small strain hypothesis, it is frozen at its
+      // initial evaluation, see the class documentation
+      auto contact_normals_refreshed = false;
+      if (!this->small_strain) {
+        if (!this->refreshContactNormals(ctx)) {
+          return false;
+        }
+        contact_normals_refreshed = true;
+      }
+      // the gap may depend on the time at the end of the time step: the gaps
+      // are computed into a local vector and committed on success, so that a
+      // failure leaves the previous gaps intact, see the A33 audit finding
       auto new_row_gaps = this->row_gaps;
       if (!this->computeRowGaps(ctx, t, this->row_sigmas, new_row_gaps)) {
         return false;
       }
       this->row_gaps = std::move(new_row_gaps);
-      this->fillExposedRHS();
+      if (contact_normals_refreshed) {
+        // the candidate rows have been rebuilt: the exposed rows are rebuilt
+        // with them, see rebuildExposedData
+        this->rebuildExposedData();
+      } else {
+        this->fillExposedRHS();
+      }
       return true;
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);

@@ -536,11 +536,15 @@ the reference position of the node, the contact normal is
 
 .. math::
 
-   \vec{n}_{r,i} = \sigma_i \vec{n}(\vec{x}_i, 0)
+   \vec{n}_{r,i} = \sigma_i \vec{n}(\vec{x}_i, t_n)
 
-where :math:`\sigma_i = -1`, as the normal of a body points outward. The sign
-of the function given to :cxx:`defineRigidBodyOuterSurface` is free. In this
-case, :math:`\sigma_i` is the sign of :math:`\vec{n}(\vec{x}_i, 0) \cdot
+where :math:`\sigma_i = -1`, as the normal of a body points outward, and
+:math:`t_n` is the initial time under the small strain hypothesis and the
+time at the end of the time step under the finite strain hypothesis, which
+is the default: the normal is then evaluated again at the beginning of each
+resolution, as the gap, see the warning below. The sign of the function
+given to :cxx:`defineRigidBodyOuterSurface` is free. In this case,
+:math:`\sigma_i` is the sign of :math:`\vec{n}(\vec{x}_i, 0) \cdot
 \vec{n}_{b,i}`, where :math:`\vec{n}_{b,i}` is the outward unit normal of the
 elastic boundary: the contacted boundary must then face the rigid body. The
 gap between the node and the rigid body outer surface at time :math:`t` reads
@@ -584,18 +588,20 @@ set with the :cxx:`setSmallStrainHypothesis` method.
 
 .. warning::
 
-   The contact normal is frozen: it is evaluated once, at the reference
-   position of each node and at the initial time, whatever the strain
-   hypothesis, which only sets where the gap is measured. This corresponds
-   to a small sliding linearization: the motion of the rigid body enters
-   through the time dependent gap, which is refreshed at the beginning of
-   each time step with the time at the end of the time step, and through
-   the deformed position at which the gap is measured, but not through the
-   direction of the normal. The frozen normal is exact for a flat punch
-   translating without rotating. If the rigid body starts far from its
-   final position, e.g. if it translates or rotates toward the structure,
-   the frozen normal can differ from the normal of the outer surface at
-   the contact point and the result can be significantly wrong.
+   The direction of the contact normal depends on the strain hypothesis:
+   under the small strain hypothesis, it is frozen: it is evaluated once,
+   at the reference position of each node and at the initial time. Under
+   the finite strain hypothesis, which is the default, it follows the
+   motion of the rigid body: it is evaluated again at the beginning of each
+   resolution, at the reference position of the nodes and at the time at
+   the end of the time step, as the gap. In both cases the normal
+   corresponds to a small sliding linearization: it is not evaluated at the
+   deformed position of the contact, which is however taken into account by
+   the gap. The normal is exact for a flat punch translating without
+   rotating. Under the small strain hypothesis, if the rigid body starts
+   far from its final position, e.g. if it translates or rotates toward
+   the structure, the frozen normal can differ from the normal of the outer
+   surface at the contact point and the result can be significantly wrong.
 
 .. note::
 

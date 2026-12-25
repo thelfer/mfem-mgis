@@ -132,6 +132,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   dependent, which makes the coupled system singular: the error message names
   the constraints involved in the dependence instead of only reporting the
   non convergence
+- the contact normal of `RigidBodyUnilateralContact` follows the motion of
+  the rigid body under the finite strain hypothesis, which is the default:
+  it is evaluated again at the beginning of each resolution, at the
+  reference position of the nodes and at the time at the end of the time
+  step, as the gap. It is frozen at its initial evaluation under the small
+  strain hypothesis only: the results of the contact computations with a
+  moving body and the finite strain hypothesis change
 
 ### Fixed
 

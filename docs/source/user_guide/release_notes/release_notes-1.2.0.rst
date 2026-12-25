@@ -266,15 +266,17 @@ contact condition reads
 :math:`\vec{n}_{r,i}\,\cdot\,\mathbb{u}_i \leq g_i(t, \mathbb{u}_i)`, where
 :math:`g_i(t, \mathbb{u}_i)` is the distance between the boundary node, at
 its deformed position, and the rigid body outer surface. The constraint is
-handled by the same active-set method as :cxx:`FractureSurfaceConstraint`,
-the contact normal being frozen at its evaluation at the reference position
-of the nodes and at the initial time (small sliding linearization), the
-right-hand side of the active rows being refreshed at
+handled by the same active-set method as :cxx:`FractureSurfaceConstraint`.
+Under the finite strain hypothesis, which is the default, the contact
+normal follows the motion of the rigid body: it is evaluated at the
+beginning of each resolution at the reference position of the nodes and at
+the time at the end of the time step; under the small strain hypothesis,
+where the gap is measured at the reference position of the nodes, an option
+set with the :cxx:`setSmallStrainHypothesis` method, the normal is frozen
+at this evaluation. In both cases the normal corresponds to a small sliding
+linearization, the right-hand side of the active rows being refreshed at
 each active-set iteration so that the nodes lie on the rigid body outer
-surface, which is consistent with finite strains, and the small strain
-hypothesis, under which the gap is measured at the reference position of
-the nodes, being an option set with the :cxx:`setSmallStrainHypothesis`
-method.
+surface.
 
 The rigid bodies can be built from parameters by the
 :cxx:`RigidBodyFactory`, and a rigid-body motion can be provided at
