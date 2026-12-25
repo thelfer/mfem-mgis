@@ -103,6 +103,24 @@ namespace mfem_mgis {
     return Point<3>{};
   }
 
+  std::optional<tfel::math::tmatrix<2, 2, real>>
+  RigidBodyHandle::distanceHessian(const Point<2>& x, real t) const noexcept {
+    if (const auto* const b =
+            std::get_if<std::shared_ptr<AbstractRigidBody2D>>(&body)) {
+      return (*b)->distanceHessian(x, t);
+    }
+    return std::nullopt;
+  }
+
+  std::optional<tfel::math::tmatrix<3, 3, real>>
+  RigidBodyHandle::distanceHessian(const Point<3>& x, real t) const noexcept {
+    if (const auto* const b =
+            std::get_if<std::shared_ptr<AbstractRigidBody3D>>(&body)) {
+      return (*b)->distanceHessian(x, t);
+    }
+    return std::nullopt;
+  }
+
   Point<2> RigidBodyHandle::velocity(const Point<2>& x,
                                      real t) const noexcept {
     if (const auto* const b =
