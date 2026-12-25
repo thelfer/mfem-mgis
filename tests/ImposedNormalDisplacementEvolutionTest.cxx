@@ -36,11 +36,6 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
   auto success = true;
-  if (parameters.parallel != 0) {
-    mfem_mgis::getErrorStream()
-        << "parallel computations are not supported for the moment\n";
-    return EXIT_FAILURE;
-  }
   // the case is treated with unit elastic moduli and with elastic moduli
   // given in Pa, for which the absolute tolerance, which is a force, is much
   // larger than the imposed displacements
@@ -65,7 +60,7 @@ int main(int argc, char** argv) {
                  mfem_mgis::Parameters{
                      {parameters.nonlinear_solver,
                       mfem_mgis::Parameters{}}}},
-                {"Parallel", false}}) |
+                {"Parallel", bool(parameters.parallel)}}) |
         or_die;
     // materials: linear elasticity with lambda = mu
     problem.addBehaviourIntegrator(ctx, "Mechanics", 1, parameters.library,
@@ -124,12 +119,11 @@ int main(int argc, char** argv) {
                                       {"AbsoluteTolerance", abs_tol},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
-    // mesh, used to evaluate the analytical solution. The finite element
-    // order shall be 1, so that each node carries one degree of freedom per
-    // component
-    auto fed = problem.getFiniteElementDiscretization();
-    auto& mesh = fed.getMesh<false>();
-    const auto nvs = mesh.GetNV();
+    // nodes owned by the process, used to evaluate the analytical solution.
+    // The finite element order shall be 1, so that each node carries one
+    // degree of freedom per component
+    const auto nodes = mfem_mgis::unit_tests::getOwnedNodes(problem);
+    const auto nvs = static_cast<mfem_mgis::size_type>(nodes.size());
     // reference norm of the residual at the first time step
     auto first_norm = mfem_mgis::real{};
     // time loop
@@ -169,7 +163,7 @@ int main(int argc, char** argv) {
       mfem_mgis::real err = 0.0;
       mfem_mgis::real ref_norm = 0.0;
       for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
-        const auto* vertex = mesh.GetVertex(node);
+        const auto& vertex = nodes[node];
         const auto x = vertex[0];
         const auto y = vertex[1];
         // analytical solution for lambda = mu: the vertical strain is
@@ -186,8 +180,7 @@ int main(int argc, char** argv) {
         err += diff_x * diff_x + diff_y * diff_y;
         ref_norm += expected_x * expected_x + expected_y * expected_y;
       }
-      err = std::sqrt(err);
-      ref_norm = std::sqrt(ref_norm);
+      mfem_mgis::unit_tests::computeNorms(problem, err, ref_norm);
       mfem_mgis::getOutputStream()
           << "step " << i + 1 << ": g = " << g
           << ", L2 error on the displacement: " << err

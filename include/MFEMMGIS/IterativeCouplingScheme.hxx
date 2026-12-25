@@ -116,4 +116,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_LOOP_COUPLING_SCHEME_HXX */
+#endif /* LIB_MFEM_MGIS_ITERATIVE_COUPLING_SCHEME_HXX */

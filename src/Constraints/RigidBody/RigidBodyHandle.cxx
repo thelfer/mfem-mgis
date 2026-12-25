@@ -5,6 +5,7 @@
  * \date   18/12/2026
  */
 
+#include <limits>
 #include <variant>
 
 #include "MGIS/Raise.hxx"
@@ -64,28 +65,60 @@ namespace mfem_mgis {
                       body);
   }
 
+  // when the handle wraps a body of the other family, the overload cannot be
+  // dispatched: std::get would throw std::bad_variant_access out of a noexcept
+  // function, terminating the program (M7 audit finding). Neutral values are
+  // returned instead: an infinite distance (the point is infinitely far from
+  // the outer surface), a null normal (which the consumers of this method
+  // detect) and a null velocity (the body material point does not move)
   real RigidBodyHandle::distance(const Point<2>& x, real t) const noexcept {
-    return std::get<std::shared_ptr<AbstractRigidBody2D>>(body)->distance(x, t);
+    if (const auto* const b =
+            std::get_if<std::shared_ptr<AbstractRigidBody2D>>(&body)) {
+      return (*b)->distance(x, t);
+    }
+    return std::numeric_limits<real>::infinity();
   }
 
   real RigidBodyHandle::distance(const Point<3>& x, real t) const noexcept {
-    return std::get<std::shared_ptr<AbstractRigidBody3D>>(body)->distance(x, t);
+    if (const auto* const b =
+            std::get_if<std::shared_ptr<AbstractRigidBody3D>>(&body)) {
+      return (*b)->distance(x, t);
+    }
+    return std::numeric_limits<real>::infinity();
   }
 
   Point<2> RigidBodyHandle::normal(const Point<2>& x, real t) const noexcept {
-    return std::get<std::shared_ptr<AbstractRigidBody2D>>(body)->normal(x, t);
+    if (const auto* const b =
+            std::get_if<std::shared_ptr<AbstractRigidBody2D>>(&body)) {
+      return (*b)->normal(x, t);
+    }
+    return Point<2>{};
   }
 
   Point<3> RigidBodyHandle::normal(const Point<3>& x, real t) const noexcept {
-    return std::get<std::shared_ptr<AbstractRigidBody3D>>(body)->normal(x, t);
+    if (const auto* const b =
+            std::get_if<std::shared_ptr<AbstractRigidBody3D>>(&body)) {
+      return (*b)->normal(x, t);
+    }
+    return Point<3>{};
   }
 
-  Point<2> RigidBodyHandle::velocity(const Point<2>& x, real t) const noexcept {
-    return std::get<std::shared_ptr<AbstractRigidBody2D>>(body)->velocity(x, t);
+  Point<2> RigidBodyHandle::velocity(const Point<2>& x,
+                                     real t) const noexcept {
+    if (const auto* const b =
+            std::get_if<std::shared_ptr<AbstractRigidBody2D>>(&body)) {
+      return (*b)->velocity(x, t);
+    }
+    return Point<2>{};
   }
 
-  Point<3> RigidBodyHandle::velocity(const Point<3>& x, real t) const noexcept {
-    return std::get<std::shared_ptr<AbstractRigidBody3D>>(body)->velocity(x, t);
+  Point<3> RigidBodyHandle::velocity(const Point<3>& x,
+                                     real t) const noexcept {
+    if (const auto* const b =
+            std::get_if<std::shared_ptr<AbstractRigidBody3D>>(&body)) {
+      return (*b)->velocity(x, t);
+    }
+    return Point<3>{};
   }
 
 }  // end of namespace mfem_mgis

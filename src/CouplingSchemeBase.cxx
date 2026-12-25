@@ -15,12 +15,6 @@ namespace mfem_mgis {
   std::map<std::string, std::string>
   CouplingSchemeBase::getParametersDescription() noexcept {
     return getCouplingItemParametersDescription();
-    //     d.insert(
-    //         {"PrintResourcesUsage",
-    //          "boolean stating if a coarse grain profiling of resources usage
-    //          shall " "be displayed on the standard output at each iteration
-    //          (false by " "default)"});
-    //     d.insert({"CouplingItems", "list of coupling items"});
   }  // end of getParametersDescription
 
   CouplingSchemeBase::ContextState CouplingSchemeBase::update(
@@ -75,7 +69,7 @@ namespace mfem_mgis {
   }  // end of getMeshSetsNames
 
   VerbosityLevel CouplingSchemeBase::getVerbosityLevel() const noexcept {
-    if (this->verbosity_level.has_value()) {
+    if (isValid(this->verbosity_level)) {
       return *(this->verbosity_level);
     }
     return ::mfem_mgis::getDefaultVerbosityLevel();
@@ -110,47 +104,6 @@ namespace mfem_mgis {
     return providers;
   }  // end of getProviders
 
-  //   bool CouplingSchemeBase::add(Context &ctx,
-  //                                const Parameters &parameters) noexcept {
-  //     if (parameters.size() != 1) {
-  //       return ctx.registerErrorMessage(
-  //           "expecting a dictionary with one element");
-  //     }
-  //     const auto &ci = *(parameters.begin());
-  //     const auto &t = ci.first;
-  //     // description of the coupling item
-  //     const auto &ocid = get<Parameters>(ctx, ci.second);
-  //     if (ocid->size() != 1) {
-  //       return ctx.registerErrorMessage(
-  //           "expecting a dictionary with one element to define a '" + t +
-  //           "'");
-  //     }
-  //     const auto &d = *(ocid->begin());
-  //     const auto &n = d.first;
-  //     if (!is<Parameters>(d.second)) {
-  //       return ctx.registerErrorMessage("expecting a dictionary to define the
-  //       '" +
-  //                                       t + "' name '" + n + "'");
-  //     }
-  //     const auto olparams = get<Parameters>(ctx, d.second);
-  //     if (isInvalid(olparams)) {
-  //       return {};
-  //     }
-  //     return this->addCouplingItem(ctx, t, n, *olparams);
-  //   }  // end of add
-
-  //   bool CouplingSchemeBase::addCouplingItem(
-  //       Context &ctx,
-  //       std::string_view t,
-  //       std::string_view n,
-  //       const Parameters &parameters) noexcept {
-  //     if ((t == "Model") || (t == "model")) {
-  //       return this->addModel(ctx, n, parameters);
-  //     }
-  //     return ctx.registerErrorMessage("unsupported type '" + std::string{t} +
-  //                                     "'");
-  //   }  // end of addCouplingItem
-
   bool CouplingSchemeBase::addCouplingItem(
       Context &ctx, std::shared_ptr<AbstractCouplingItem> i) noexcept {
     if (i.get() == nullptr) {
@@ -162,16 +115,6 @@ namespace mfem_mgis {
     this->items.push_back(i);
     return true;
   }
-
-  //   bool CouplingSchemeBase::addModel(Context &ctx,
-  //                                     std::string_view n,
-  //                                     const Parameters &parameters) noexcept
-  //                                     {
-  //     const auto &f = ModelFactory::get();
-  //     return this->addModel(
-  //         ctx, f.create(ctx, std::string{n}, this->physicalSystem_,
-  //         parameters));
-  //   }  // end of addModel
 
   bool CouplingSchemeBase::addModel(Context &ctx,
                                     std::shared_ptr<AbstractModel> m) noexcept {
@@ -189,21 +132,6 @@ namespace mfem_mgis {
     auto wrapper = make_shared<NonLinearModel>(ctx, m);
     return this->addCouplingItem(ctx, wrapper);
   }  // end of addModel
-
-  //   bool CouplingSchemeBase::declareDependencies(
-  //       Context &ctx, DependenciesManager &dm) const noexcept {
-  //     for (const auto &i : this->items) {
-  //       auto cs = update(ctx, *i);
-  //       const auto s = i->declareDependencies(ctx, dm);
-  //       restore(ctx, cs);
-  //       if (!s) {
-  //         ctx.debug("* declareDependencies failed for '" +
-  //                   getShortDescription(*i) + "'");
-  //         return false;
-  //       }
-  //     }
-  //     return true;
-  //   }  // end of declareDependencies
 
   bool CouplingSchemeBase::performInitializationTaksAtTheBeginningOfTheTimeStep(
       Context &ctx, const TimeStep &ts) noexcept {
@@ -233,6 +161,7 @@ namespace mfem_mgis {
 
   bool CouplingSchemeBase::executeInitialPostProcessingTasks(
       Context &ctx, const real t) noexcept {
+    auto success = true;
     for (const auto &i : this->items) {
       auto cs = update(ctx, *i);
       ctx.log(verboseLevel2,
@@ -243,10 +172,10 @@ namespace mfem_mgis {
       if (!r) {
         ctx.debug("* executeInitialPostProcessingTasks failed for '" +
                   getShortDescription(*i) + "'");
-        return false;
+        success = false;
       }
     }
-    return true;
+    return success;
   }  // end of executeInitialPostProcessingTasks
 
   std::optional<real> CouplingSchemeBase::getNextTimeIncrement(

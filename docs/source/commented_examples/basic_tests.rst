@@ -1,3 +1,5 @@
+.. _mfem_mgis_basic_tests:
+
 Basic Tests
 ===========
 
@@ -1057,10 +1059,11 @@ the top boundary is equal to the gap and the solution is
 
 where :math:`h(t) = 1 + g_0 - v\, t` is the height of the punch. The
 recovered Lagrange multipliers are the positive contact pressures
-:math:`p_c = 8\, (v\, t - g_0) / 3`. The contact normal is frozen at its
-initial evaluation, which corresponds to a small sliding linearization;
-for this rigid body translating without rotating the frozen normal is
-exact.
+:math:`p_c = 8\, (v\, t - g_0) / 3`. The contact normal is evaluated at the
+beginning of each resolution at the reference position of the nodes and at
+the time at the end of the time step, which corresponds to a small sliding
+linearization; for this rigid body translating without rotating the normal
+does not change.
 
 .. figure:: img/RigidBodyUnilateralContactScheme.png
     :alt: Scheme of the descending rigid punch.
@@ -1195,6 +1198,7 @@ Run the simulation
        --behaviour IsotropicLinearElasticity \
        --parallel 0 --linearsolver 2
 
-The options are the same as for ``ConstrainedSlidingTest``. Only
-sequential computations are supported, as constraints enforced by
-Lagrange multipliers are sequential-only.
+The options are the same as for ``ConstrainedSlidingTest``. A parallel
+variant of the test is registered: in parallel computations, the per-node
+comparison is skipped, as the dof numbering differs from the sequential
+one.

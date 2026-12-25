@@ -33,9 +33,7 @@
  * at their deformed position, which is guaranteed by default, where the gap
  * is measured at the deformed position. Under the small strain hypothesis,
  * where the gap is measured at the reference position of the nodes, the
- * solution differs from the default one, because the body is curved. In
- * parallel computations, the dof numbering differs from the sequential one,
- * hence the per-node comparison is skipped.
+ * solution differs from the default one, because the body is curved.
  *
  * 3. the motion of a rigid body can be added after the constraint has been
  * added to the problem: the LineRigidBody2D of the flat punch is built
@@ -286,13 +284,11 @@ int main(int argc, char** argv) {
                                       {"AbsoluteTolerance", 1e-14},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
-    // mesh, used to evaluate the analytical solution in sequential
-    // computations. The finite element order shall be 1, so that each node
-    // carries one degree of freedom per component
-    auto fed = problem.getFiniteElementDiscretization();
-    const bool sequential = parameters.parallel == 0;
-    const auto* mesh = sequential ? &fed.getMesh<false>() : nullptr;
-    const auto nvs = sequential ? mesh->GetNV() : 0;
+    // nodes owned by the process, used to evaluate the analytical solution.
+    // The finite element order shall be 1, so that each node carries one
+    // degree of freedom per component
+    const auto nodes = mfem_mgis::unit_tests::getOwnedNodes(problem);
+    const auto nvs = static_cast<mfem_mgis::size_type>(nodes.size());
     const auto n_candidates =
         contact_ptr->getCandidateConstraintMatrix()->Height();
     // time loop
@@ -310,7 +306,7 @@ int main(int argc, char** argv) {
       t += dt;
       // comparing the solution with the analytical solution
       const auto& u = problem.getUnknowns(mfem_mgis::ets);
-      if (sequential && u.Size() != 2 * nvs) {
+      if (u.Size() != 2 * nvs) {
         mfem_mgis::getErrorStream()
             << "the test requires a finite element order of 1\n";
         return EXIT_FAILURE;
@@ -321,31 +317,28 @@ int main(int argc, char** argv) {
       const auto is_active = h < 1.0;
       mfem_mgis::real err = 0.0;
       mfem_mgis::real ref_norm = 0.0;
-      if (sequential) {
-        for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
-          const auto* vertex = mesh->GetVertex(node);
-          const auto x = vertex[0];
-          const auto y = vertex[1];
-          // analytical solution for lambda = mu = 1: before the contact the
-          // solution vanishes; once the contact is active, the normal
-          // displacement on the top boundary is equal to the gap h - 1, the
-          // horizontal stress vanishes on the right boundary, hence the
-          // horizontal strain is -(h - 1) / 3 and the vertical strain is
-          // h - 1
-          const auto expected_x = is_active ? -(h - 1.0) * x / 3.0 : 0.0;
-          const auto expected_y = is_active ? (h - 1.0) * y : 0.0;
-          // NOTE: the true degrees of freedom are numbered component by
-          // component, hence the degree of freedom associated with the x
-          // component of node `node` is `node` and the one associated with
-          // the y component is `nvs + node`
-          const auto diff_x = u(node) - expected_x;
-          const auto diff_y = u(nvs + node) - expected_y;
-          err += diff_x * diff_x + diff_y * diff_y;
-          ref_norm += expected_x * expected_x + expected_y * expected_y;
-        }
-        err = std::sqrt(err);
-        ref_norm = std::sqrt(ref_norm);
+      for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
+        const auto& vertex = nodes[node];
+        const auto x = vertex[0];
+        const auto y = vertex[1];
+        // analytical solution for lambda = mu = 1: before the contact the
+        // solution vanishes; once the contact is active, the normal
+        // displacement on the top boundary is equal to the gap h - 1, the
+        // horizontal stress vanishes on the right boundary, hence the
+        // horizontal strain is -(h - 1) / 3 and the vertical strain is
+        // h - 1
+        const auto expected_x = is_active ? -(h - 1.0) * x / 3.0 : 0.0;
+        const auto expected_y = is_active ? (h - 1.0) * y : 0.0;
+        // NOTE: the true degrees of freedom are numbered component by
+        // component, hence the degree of freedom associated with the x
+        // component of node `node` is `node` and the one associated with
+        // the y component is `nvs + node`
+        const auto diff_x = u(node) - expected_x;
+        const auto diff_y = u(nvs + node) - expected_y;
+        err += diff_x * diff_x + diff_y * diff_y;
+        ref_norm += expected_x * expected_x + expected_y * expected_y;
       }
+      mfem_mgis::unit_tests::computeNorms(problem, err, ref_norm);
       // recovering the Lagrange multipliers associated with the multi-point
       // constraints. The contact constraint has been added last, hence its
       // multipliers are the last entries of the vector. They are the nodal
@@ -364,7 +357,7 @@ int main(int argc, char** argv) {
           << "the displacement: " << err << " (analytical norm: " << ref_norm
           << "), active rows: " << n_active
           << " (expected: " << expected_n_active << ")\n";
-      if (sequential && err > 1e-8 * ref_norm + 1e-14) {
+      if (err > 1e-8 * ref_norm + 1e-14) {
         success = false;
       }
       if (n_active != expected_n_active) {
@@ -466,11 +459,9 @@ int main(int argc, char** argv) {
                               {"MaximumNumberOfIterations", 10}};
     problem_fs.setSolverParameters(ctx, solver_parameters) | or_die;
     problem_ss.setSolverParameters(ctx, solver_parameters) | or_die;
-    // mesh, used to check the penetration in sequential computations
-    auto fed = problem_fs.getFiniteElementDiscretization();
-    const bool sequential = parameters.parallel == 0;
-    const auto* mesh = sequential ? &fed.getMesh<false>() : nullptr;
-    const auto nvs = sequential ? mesh->GetNV() : 0;
+    // nodes owned by the process, used to check the penetration
+    const auto nodes = mfem_mgis::unit_tests::getOwnedNodes(problem_fs);
+    const auto nvs = static_cast<mfem_mgis::size_type>(nodes.size());
     // the circle, used to evaluate the signed distance at the deformed
     // position of the nodes
     const mfem_mgis::CircleRigidBody2D circle(
@@ -500,7 +491,7 @@ int main(int argc, char** argv) {
       problem_ss.update(ctx) | or_die;
       const auto& u_fs = problem_fs.getUnknowns(mfem_mgis::ets);
       const auto& u_ss = problem_ss.getUnknowns(mfem_mgis::ets);
-      if (sequential && u_fs.Size() != 2 * nvs) {
+      if (u_fs.Size() != 2 * nvs) {
         mfem_mgis::getErrorStream()
             << "the test requires a finite element order of 1\n";
         return EXIT_FAILURE;
@@ -537,21 +528,19 @@ int main(int argc, char** argv) {
       // no node penetrates the body. This check requires a finite element
       // order of 1, so that the degrees of freedom are numbered component by
       // component
-      if (sequential) {
-        const auto umax = static_cast<mfem_mgis::real>(u_fs.Normlinf());
-        const auto penetration_tol = 1e-8 * (1.0 + umax);
-        for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
-          const auto* vertex = mesh->GetVertex(node);
-          const auto x_def = makeTVector2D(vertex[0] + u_fs(node),
-                                           vertex[1] + u_fs(nvs + node));
-          const auto d = circle.distance(x_def, t);
-          if (d < -penetration_tol) {
-            mfem_mgis::getErrorStream()
-                << "the node " << node << " penetrates the body at its "
-                << "deformed position (signed distance: " << d << ")\n";
-            success = false;
-            break;
-          }
+      const auto umax = static_cast<mfem_mgis::real>(u_fs.Normlinf());
+      const auto penetration_tol = 1e-8 * (1.0 + umax);
+      for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
+        const auto& vertex = nodes[node];
+        const auto x_def = makeTVector2D(vertex[0] + u_fs(node),
+                                         vertex[1] + u_fs(nvs + node));
+        const auto d = circle.distance(x_def, t);
+        if (d < -penetration_tol) {
+          mfem_mgis::getErrorStream()
+              << "the node " << node << " penetrates the body at its "
+              << "deformed position (signed distance: " << d << ")\n";
+          success = false;
+          break;
         }
       }
       // the active constraints must be satisfied
@@ -648,10 +637,8 @@ int main(int argc, char** argv) {
                                       {"AbsoluteTolerance", 1e-14},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
-    auto fed = problem.getFiniteElementDiscretization();
-    const bool sequential = parameters.parallel == 0;
-    const auto* mesh = sequential ? &fed.getMesh<false>() : nullptr;
-    const auto nvs = sequential ? mesh->GetNV() : 0;
+    const auto nodes = mfem_mgis::unit_tests::getOwnedNodes(problem);
+    const auto nvs = static_cast<mfem_mgis::size_type>(nodes.size());
     const auto n_candidates =
         contact_ptr->getCandidateConstraintMatrix()->Height();
     // time loop
@@ -667,7 +654,7 @@ int main(int argc, char** argv) {
       problem.update(ctx) | or_die;
       t += dt;
       const auto& u = problem.getUnknowns(mfem_mgis::ets);
-      if (sequential && u.Size() != 2 * nvs) {
+      if (u.Size() != 2 * nvs) {
         mfem_mgis::getErrorStream()
             << "the test requires a finite element order of 1\n";
         return EXIT_FAILURE;
@@ -678,22 +665,19 @@ int main(int argc, char** argv) {
       const auto is_active = h < 1.0;
       mfem_mgis::real err = 0.0;
       mfem_mgis::real ref_norm = 0.0;
-      if (sequential) {
-        for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
-          const auto* vertex = mesh->GetVertex(node);
-          const auto x = vertex[0];
-          const auto y = vertex[1];
-          // analytical solution, as in the first test
-          const auto expected_x = is_active ? -(h - 1.0) * x / 3.0 : 0.0;
-          const auto expected_y = is_active ? (h - 1.0) * y : 0.0;
-          const auto diff_x = u(node) - expected_x;
-          const auto diff_y = u(nvs + node) - expected_y;
-          err += diff_x * diff_x + diff_y * diff_y;
-          ref_norm += expected_x * expected_x + expected_y * expected_y;
-        }
-        err = std::sqrt(err);
-        ref_norm = std::sqrt(ref_norm);
+      for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
+        const auto& vertex = nodes[node];
+        const auto x = vertex[0];
+        const auto y = vertex[1];
+        // analytical solution, as in the first test
+        const auto expected_x = is_active ? -(h - 1.0) * x / 3.0 : 0.0;
+        const auto expected_y = is_active ? (h - 1.0) * y : 0.0;
+        const auto diff_x = u(node) - expected_x;
+        const auto diff_y = u(nvs + node) - expected_y;
+        err += diff_x * diff_x + diff_y * diff_y;
+        ref_norm += expected_x * expected_x + expected_y * expected_y;
       }
+      mfem_mgis::unit_tests::computeNorms(problem, err, ref_norm);
       // the contact constraint has been added last, hence its multipliers are
       // the last entries of the vector: they are the nodal contact forces and
       // must be positive
@@ -711,7 +695,7 @@ int main(int argc, char** argv) {
           << i + 1 << ": h = " << h << ", L2 error on the displacement: " << err
           << " (analytical norm: " << ref_norm << "), active rows: " << n_active
           << " (expected: " << expected_n_active << ")\n";
-      if (sequential && err > 1e-8 * ref_norm + 1e-14) {
+      if (err > 1e-8 * ref_norm + 1e-14) {
         mfem_mgis::getErrorStream()
             << "the solution does not match the analytical solution\n";
         success = false;

@@ -469,12 +469,17 @@ namespace mfem_mgis {
      * \brief the number of time steps between two post-processings marked
      *  as 'explicitly requested by the user'.
      *
-     * Every time a post-processing is called, it receives a boolean
-     * stating if the post-processing time has been
+     * Every time a post-processing task of a `PhysicalSystem` is called, it
+     * receives a boolean stating if the post-processing time has been
      * explicitly requested by the user. Lightweight post-processings
      * may ignore this boolean. This boolean is mostly important for heavy
      *  post-processings in terms of memory, disk usage
-     * or computations, such as the `ParaviewExport` post-processing.
+     * or computations.
+     * \note the post-processings of a `NonLinearEvolutionProblem`, such as
+     * the `ParaviewExport` post-processing, do not receive this boolean:
+     * they are run at every accepted time step, independently of the
+     * `numberOfTimeStepsBetweenPostProcessings` and
+     * `timeBetweenPostProcessings` parameters, see the A11 audit finding
      *
      * \note each end of a temporal sequence is always flagged as
      * 'explicitly requested by the user', independently of the
@@ -489,12 +494,17 @@ namespace mfem_mgis {
      * \brief the time between two post-processings marked as 'explicitly
      *     requested by the user'.
      *
-     * Every time a post-processing is called, it receives a boolean
-     * stating if the post-processing time has been
+     * Every time a post-processing task of a `PhysicalSystem` is called, it
+     * receives a boolean stating if the post-processing time has been
      * explicitly requested by the user. Lightweight post-processings
      * may ignore this boolean. This boolean is mostly important for heavy
      * post-processings in terms of memory, disk usage
-     * or computations, such as the `ParaviewExport` post-processing.
+     * or computations.
+     * \note the post-processings of a `NonLinearEvolutionProblem`, such as
+     * the `ParaviewExport` post-processing, do not receive this boolean:
+     * they are run at every accepted time step, independently of the
+     * `numberOfTimeStepsBetweenPostProcessings` and
+     * `timeBetweenPostProcessings` parameters, see the A11 audit finding
      *
      * \note each end of a temporal sequence is always flagged as
      * 'explicitly requested by the user', independently of the

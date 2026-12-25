@@ -36,6 +36,13 @@ namespace mfem_mgis {
     real final_residual_norm = std::numeric_limits<real>::quiet_NaN();
     //! \brief number of iterations
     size_type iterations = size_type{};
+    /*!
+     * \brief number of active-set iterations carried out to stabilise the
+     * active sets of the unilateral constraints
+     * \note this is zero for the solvers which do not enforce unilateral
+     * constraints, e.g. the PETSc-based ones
+     */
+    size_type active_set_iterations = size_type{};
     //! \brief information collected during the iterations
     std::vector<Parameter> iterations_information;
     /*!
