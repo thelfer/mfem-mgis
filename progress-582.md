@@ -4,65 +4,78 @@
 > consistently for the analytic rigid bodies`), on branch
 > `582-mechanics-consistent-linearization-contact-constraint`.
 >
-> **Current state (2026-12-25).** Five commits are on the branch:
-> - `d1df1677de` — Phase 1 / contribution 1: the contact normal is evaluated
+> **Current state (2026-12-25).** The branch was re-based on the current
+> `origin/master` (`ca12e3c620`, which includes PR #583, the constraint row
+> norm check): the re-base is clean and the full suite passes, **236/236**
+> (235 + the new `SmallMeshConstraintTest` of master). The branch carries,
+> in order (the progress-notes commits are not listed):
+> - `0246d90ebc` — Phase 1 / contribution 1: the contact normal is evaluated
 >   at the deformed position of the nodes and refreshed at each active-set
 >   iteration (finite-strain hypothesis). Full suite 229/229.
-> - `2edc8f0962` — Phase 2: `distanceHessian` interface on the rigid bodies +
+> - `9ce5c61704` — Phase 2: `distanceHessian` interface on the rigid bodies +
 >   circle/sphere closed-form Hessian `(I - n ⊗ n) / ρ`, verified by finite
 >   difference in `RigidBodyUnilateralContactMotionTest`.
-> - `ca6ba83e09` — Phase 2: `RigidBodyHandle` dispatch for `distanceHessian`.
-> - `b2c7f0ea64` — progress and design notes.
-> - `5318060c6b` — Phase 2 / contribution 2: the KKT plumbing of the curvature
+> - `f14a68b222` — Phase 2: `RigidBodyHandle` dispatch for `distanceHessian`.
+> - `88e905c9d5` — progress and design notes.
+> - `b2d776a3e6` — Phase 2 / contribution 2: the KKT plumbing of the curvature
 >   term (`accumulateCurvatureHessian` hook on the constraints, assembled into
 >   the (1, 1) block of the coupled system, sequential + parallel) + the
 >   circle/sphere contribution + `RigidBodyUnilateralContactCurvatureTest`
 >   (sequential, LM, P, LMP variants). Full suite 233/233.
-> - `5c63fe3999` — Phase 2 fast follow: the signed-distance Hessian of the
+> - `c945e99ec5` — Phase 2 fast follow: the signed-distance Hessian of the
 >   ellipse/ellipsoid (parallel-surface shape operator, checked by finite
 >   differences of the normal in the kinematics test). Full suite 233/233.
-> - `91b38c1653` — Phase 3: the large-rotation test (`RigidBodyUnilateralContact
+> - `4df92b1dfc` — Phase 3: the large-rotation test (`RigidBodyUnilateralContact
 >   LargeRotationTest`, sequential + LM variants): a rotating, descending
 >   elliptical indenter. Full suite 235/235.
+> - `0c172f765d` — **Route A**: the multiplier constraint rows are
+>   refreshed at the current estimate at each Newton iteration
+>   (`AbstractConstraint::refreshConstraintRows` +
+>   `ConstraintEnforcement::refreshMultiplierRows` +
+>   `ConstrainedNewtonSolver::refreshConstraintRows`): the residual
+>   driven to zero is the residual of the continuous constraint, so the
+>   assembled tangent, curvature term included, is its exact tangent and
+>   the Newton iteration on the coupled system converges quadratically
+>   again. The large-rotation test absorbs it: cap restored to 10, coarse
+>   and fine agree to 1.3e-15 (8.6e-10 before), plus a perturbed-estimate
+>   check of the refresh contract. Full suite 235/235.
 >
->   **Review flag — inner Newton convergence in aggressive transients.** With
->   the curvature term assembled, the inner Newton iteration converges
->   linearly rather than quadratically within the transient steps, where the
->   term is comparable to the elastic tangent: the rows are rebuilt only at
->   the active-set iterations, so within a solve the residual is the
->   augmented residual of the linearized rows, whose tangent does not contain
->   the curvature term (the root of the residual, hence the solution, is
->   unaffected: coarse and fine agree to 1e-9). Control: ActiveSetTestLM
->   (general body, term not assembled, same LM machinery) converges in 2
->   iterations quadratically — the term is the cause. The effect is NOT
->   specific to the ellipse: the circle indentation test (CurvatureTestLM)
->   shows the same linear behaviour with rates 0.005–0.03 (worst block: the
->   coarse 1-step run, 0.245, ~10 iterations — at the edge of a cap of 10),
->   while the rotating ellipse reaches 0.11–0.19 and breaks the cap: the rate
->   scales with the term magnitude over the elastic tangent in the transient
->   state (lambda, rows in contact, curvature), and a circle/sphere case with
->   transients as aggressive as the rotating ellipse — e.g. a long tangential
->   slide at fixed indentation; a sphere/circle spinning about its centre is
->   axisymmetric and produces no normal rotation — would behave likewise. The
->   Hertz circle/sphere tests are unaffected by construction (small strain:
->   the term is not assembled). Sign flips and the augmented weight
->   `lambda + W f` were tested and do not remove the slowdown — it is the
->   magnitude of the consistent term versus the frozen-row residual map,
->   inherent to the two-level architecture. The test raises
->   `MaximumNumberOfIterations` to 50 (from 10) to absorb it. Options for the
->   maintainer: accept the iteration cost, or refresh the rows at each inner
->   iteration (then the exact tangent of the residual contains the term and
->   quadratic convergence is restored).
+>   **Review flag — inner Newton convergence: RESOLVED by Route A.** The
+>   consistent curvature term had made the inner Newton iteration converge
+>   linearly (ratio ~ 0.15 in the aggressive transients, 0.005–0.245 in the
+>   circle case) instead of quadratically: the rows were rebuilt only at
+>   the active-set iterations, so within a solve the residual was the
+>   augmented residual of the linearized (affine) rows, whose tangent does
+>   not contain the term — a staggered iteration. Control: ActiveSetTestLM
+>   (term not assembled) converged quadratically in 2 iterations — the term
+>   was the cause; the effect was body-independent (the circle case was at
+>   the edge of a cap of 10; a sphere/circle spinning about its centre is
+>   axisymmetric and produces no normal rotation, so aggressive circle/sphere
+>   transients would need a tangential slide). Route A makes the residual
+>   monolithic: the rows are refreshed at each Newton iteration, the term
+>   belongs to the residual tangent and quadratic convergence is restored
+>   (large-rotation cap back to 10; coarse/fine agreement 1.3e-15). The
+>   active-set outer loop is unchanged (membership decisions, tensile
+>   release). Notes: the curvature weight remains the plain multiplier
+>   `lambda` (root-consistent: the exact augmented weight `lambda + W f`
+>   differs by `W f ~ 1e-6 << lambda ~ 0.3` and vanishes at the root); the
+>   per-iteration enforcement sync (row re-copy, `d~`, lifted rows) costs a
+>   few seconds over the LM test suite — a dirty flag on the refresh would
+>   remove it when no constraint geometry changed (e.g. small strain).
 >
 > **Next step:** the issue work is complete — contributions 1 and 2, the KKT
 > plumbing, the circle/sphere and ellipse/ellipsoid Hessians (line/plane are
-> zero by default, general bodies quasi-Newton) and the three phases of tests
-> are landed; full suite 235/235. What remains is the maintainer review, with
-> the inner-Newton convergence flag above, and the optional items: the
-> ellipse-indentation end-to-end through the KKT plumbing (the path is
-> body-independent and covered by the circle; the bodies are only exercised
-> at `d = 0` in contact, where the parallel-surface factor reduces to
-> `kappa`), and a documentation pass if the curvature term is kept as is.
+> zero by default, general bodies quasi-Newton), Route A (monolithic
+> residual, quadratic convergence) and the three phases of tests are landed;
+> full suite 235/235. What remains is the maintainer review, and the
+> optional items: the ellipse-indentation end-to-end through the KKT
+> plumbing (the path is body-independent and covered by the circle; the
+> bodies are only exercised at `d = 0` in contact, where the parallel-surface
+> factor reduces to `kappa`), a dirty flag on the row refresh to skip the
+> enforcement sync when no geometry changed, and the friction roadmap item —
+> Route A is the prerequisite discussed with the maintainer: a future
+> friction constraint will plug into `refreshConstraintRows` and
+> `accumulateCurvatureHessian` the same way the contact does.
 > The firm quasi-Newton requirement is met: the curvature term is strictly
 > optional — the hook is a no-op for bodies without curvature, under the small
 > strain hypothesis, and for every constraint but `RigidBodyUnilateralContact`,
@@ -269,9 +282,9 @@ of the normal → monotonicity preserved.
 - [x] Created feature branch `582-mechanics-consistent-linearization-contact-constraint`.
 - [x] Verified build (`MFEMMGIS`, `build-tests`) and baseline (18/18 RigidBody
       tests pass) — on the old base.
-- [x] Phase 1: deformed-position normal (`d1df1677de` + verification test).
-- [x] Phase 2: curvature term + interface extension (`2edc8f0962`,
-      `ca6ba83e09`, `5318060c6b`, `5c63fe3999`): circle/sphere and
+- [x] Phase 1: deformed-position normal (`0246d90ebc` + verification test).
+- [x] Phase 2: curvature term + interface extension (`9ce5c61704`,
+      `f14a68b222`, `b2d776a3e6`, `c945e99ec5`): circle/sphere and
       ellipse/ellipsoid Hessians, handle dispatch, KKT plumbing,
       verification tests.
 - [x] Phase 3: large-rotation test (`RigidBodyUnilateralContactLargeRotation
@@ -420,12 +433,12 @@ Open decision points to confirm before implementing:
 - Agreed sequencing (staged): design the KKT plumbing generically, add the
   curvature interface, implement circle/sphere (+ line/plane zero) and wire the
   plumbing with tests; ellipse/ellipsoid curvature is a fast follow.
-- Phase 1 is committed: `d1df1677de` "Evaluate the contact normal at the
+- Phase 1 is committed: `0246d90ebc` "Evaluate the contact normal at the
   deformed position of the nodes" (full suite 229/229).
 
 ### Phase 2 — progress log
 
-- [committed `2edc8f0962`] Curvature interface + circle/sphere Hessian:
+- [committed `9ce5c61704`] Curvature interface + circle/sphere Hessian:
   `virtual std::optional<tmatrix<N,N,real>> distanceHessian(x, t)` added to
   `AbstractRigidBody2D/3D` (default `std::nullopt` = curvature not available /
   vanishing → quasi-Newton, normal refresh untouched). `CircleRigidBody2D` and
@@ -438,10 +451,10 @@ Open decision points to confirm before implementing:
   tests are unaffected — a full-suite re-run will accompany the next increment.
   TFEL `tmatrix` API confirmed: element access `m(i, j)`, `m * tvector` product,
   value-init `tmatrix<N,N,real>{}`.
-- [committed `ca6ba83e09`] `RigidBodyHandle` dispatch for `distanceHessian`
+- [committed `f14a68b222`] `RigidBodyHandle` dispatch for `distanceHessian`
   (Point<2>/Point<3> overloads, `nullopt` for the wrong family), so the
   constraint can reach the curvature. Library builds clean; additive.
-- [committed `5318060c6b`] KKT plumbing of the curvature term (the invasive
+- [committed `b2d776a3e6`] KKT plumbing of the curvature term (the invasive
   part), as designed:
   - **Hook**: new virtual `AbstractConstraint::accumulateCurvatureHessian(
     hessian, row_multipliers, u)` — accumulates `Σ λᵢ ∇²cᵢ` into a
@@ -483,7 +496,7 @@ Open decision points to confirm before implementing:
     `σ = -1` and the compressive multipliers are negative, so
     `λᵢ hᵢ σᵢ Hess d` is positive semidefinite: the term hardens the (1,1)
     block, as it must for hard contact.
-- [committed `5318060c6b`] Verification test
+- [committed `b2d776a3e6`] Verification test
   `RigidBodyUnilateralContactCurvatureTest` (sequential, LM, P, LMP variants,
   registered in `tests/CMakeLists.txt`; circle indentation as in the Phase 1
   test, finite strain):
@@ -516,7 +529,7 @@ Open decision points to confirm before implementing:
     alone cannot verify the term; checks 1 and 3 are the positive verifications
     of the term itself, and check 4 plus the full suite guard the assembly.
 - Full suite after the increment: **233/233** (~75 s, `-j8`).
-- [committed `5c63fe3999`] Fast follow: ellipse/ellipsoid Hessian. The
+- [committed `c945e99ec5`] Fast follow: ellipse/ellipsoid Hessian. The
   Hessian of the signed distance is the shape operator of the parallel
   surface at distance `d`: `sum_i kappa_i / (1 + d kappa_i) e_i e_i`, the
   principal curvatures/directions being taken at the closest point `q` (the
@@ -545,7 +558,7 @@ Open decision points to confirm before implementing:
   plumbing (the path is body-independent and covered by the circle; the
   bodies are only exercised at `d = 0` in contact, where the factor reduces
   to `kappa`).
-- [committed `91b38c1653`] Phase 3 — large-rotation case:
+- [committed `4df92b1dfc`] Phase 3 — large-rotation case:
   `RigidBodyUnilateralContactLargeRotationTest` (sequential + LM variants;
   CMake comment: the parallel variant is omitted, as in the Phase 1 test).
   Geometry: elliptical indenter (semi-axes 1.6 / 1.0, centre at the origin of
@@ -596,6 +609,97 @@ Open decision points to confirm before implementing:
   at each inner iteration (then the term belongs to the residual tangent
   and quadratic convergence is restored). The Hertz circle/sphere tests are
   unaffected by construction (small strain: the term is not assembled).
+
+### Route A — monolithic residual (committed `0c172f765d`)
+
+The maintainer chose the second option: refresh the rows at each inner
+iteration, so that the term belongs to the residual tangent and quadratic
+convergence is restored. Implementation:
+
+- **`AbstractConstraint::refreshConstraintRows(ctx, u)`** — new pure
+  virtual: geometry-only refresh of the exposed rows at `u`, the active
+  set being left untouched (membership stays an outer-loop decision).
+  Default no-op in `ConstraintBase` (returns true).
+- **`RigidBodyUnilateralContact`** — the finite-strain geometry of
+  `updateActiveSet` (distances and normals at the deformed position,
+  candidate matrix rebuild, `row_normals`, `gap_work`/`row_gaps`) is
+  factored into a private helper `refreshRowGeometry`, committed on
+  success only (A33 pattern); `updateActiveSet` keeps the membership
+  decision and the settling bookkeeping on top of it. The override
+  `refreshConstraintRows` = helper + `rebuildExposedData`; small strain
+  or no rigid body → no-op (rows constant w.r.t. the unknowns). The
+  residual of an exposed row becomes `h_i sigma_i d(x_i + u_i, t)`, the
+  residual of the continuous constraint.
+- **`ConstraintEnforcement::refreshMultiplierRows(ctx)`** — sync of the
+  enforcement with the refreshed rows: the main rows of each
+  `multiplier_records` entry are re-copied into a fresh multiplier
+  matrix, divided by the *stored* equilibration scales — the norm of a
+  refreshed row is the row scale times the norm of the unit normal,
+  hence invariant (up to the dropped components ~1e-10), so the
+  multipliers stay conjugate to the equilibrated rows and no
+  re-equilibration is needed; `multiplier_rhs` re-copied (rhs/scale);
+  `lifted_multiplier_rhs` recomputed for the main rows
+  (`d~ = d_M − M g`, `g` unchanged by the LM refresh, main rows carry
+  local columns → local product, no collective);
+  `lifted_multiplier_matrix = M T` recomputed (sequential); extra rows
+  re-copied unchanged; in parallel with remote columns the cached
+  parallel matrix is rebuilt collectively (`buildTieMatrices`) because
+  the multiplier actions use it until the next assembly, and the
+  scaled/weighted caches are invalidated. Records are validated first:
+  the method leaves the enforcement unchanged on failure.
+- **`ConstrainedNewtonSolver::refreshConstraintRows(u)`** —
+  orchestration at the top of `computeResidual` (called at each Newton
+  iteration): refresh of the LM constraints (non short-circuit: a failed
+  refresh leaves its constraint unchanged, the sync mirrors what has
+  been refreshed), enforcement sync, and re-snapshot of the solver
+  `constraint_records` so that `isConstraintDataUpToDate` keeps
+  reporting that the data is up to date (no spurious full rebuild at
+  the next `Mult`). Elimination-strategy constraints are skipped: their
+  rows enter the lifting map, rebuilt only at the active-set iterations.
+  Prediction is untouched: it assembles from the built state, internally
+  consistent.
+- **Documentation** — `ConstrainedNewtonSolver` class doc (monolithic
+  residual, `refreshConstraintRows`), its `\warning` on the solution
+  dependence of `d` (exception for the refreshed rows),
+  `RigidBodyUnilateralContact` class warning (refresh at each Newton
+  iteration when enforced by multipliers).
+
+Results:
+
+- LargeRotationTest: iteration cap restored 50 → 10 (the transients
+  converge quadratically again); coarse vs fine agreement 1.3e-15
+  (8.6e-10 with the frozen rows); mechanism checks unchanged
+  (deviation 2.2e-16).
+- New perturbed-estimate check in LargeRotationTest: the estimate is
+  perturbed horizontally by 1e-2 at one contacted node, the rows are
+  refreshed and must align with the normal at the perturbed deformed
+  position (tolerance 1e-8), with a non-vacuity guard on the rotation
+  of the normal caused by the perturbation (> 1e-5; a *vertical*
+  perturbation is vacuous for a node on the axis of the indenter, where
+  the normal is vertical — measured 4.7e-11, the guard caught it). The
+  candidate matrix pointer is re-acquired after the refreshes: the
+  refresh rebuilds it (dangling pointer bug caught while writing the
+  test). The refresh is restored at the solution before the main checks.
+- Full suite: **235/235**. ActiveSetTestLM (general body, finite
+  strain) exercises the refresh path end to end and passes.
+- Overhead: the per-iteration enforcement sync (row re-copy, `d~`,
+  lifted rows) runs even when no constraint geometry changed (e.g.
+  small strain: the contact refresh is a no-op but the sync still
+  re-copies identical rows — numerically identical, bit for bit). Cost
+  measured over the suite: a few seconds (~+4s on 235 tests, -j8).
+  Optional optimisation: a dirty flag on the refresh virtual to skip
+  the sync when nothing changed.
+- Weight choice: the curvature term keeps the plain multiplier `lambda`
+  (not the augmented `lambda + W f`): the mismatch `Σ W f ∇²c` vanishes
+  at the root (f → 0), so the iteration is locally quadratic; `W f ~
+  1e-6 ≪ lambda ~ 0.3` numerically. The hook contract and the
+  CurvatureTest weight check are unchanged.
+- Friction roadmap: Route A is the prerequisite discussed with the
+  maintainer — a future friction constraint plugs into
+  `refreshConstraintRows` (normal, tangent, slip state at the current
+  `u`) and `accumulateCurvatureHessian` (geometric terms of the
+  tangential rows) the same way the contact does; the stick/slip regime
+  assignment stays an outer-loop decision, like the contact membership.
 
 ## 8. Build / test commands
 
