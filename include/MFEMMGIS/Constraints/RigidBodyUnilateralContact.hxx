@@ -285,6 +285,25 @@ namespace mfem_mgis {
      */
     void setSmallStrainHypothesis(const bool b);
     /*!
+     * \brief set the friction model of the contact
+     * \param[in, out] ctx: execution context
+     * \param[in] fm: the friction model, a dictionary with a single entry,
+     * the name of the model, associated with a dictionary of the parameters
+     * of the model, e.g. `{"Coulomb", {{"FrictionCoefficient", 0.7},
+     * {"AugmentationParameter", 10.0}}}`. This is the value of the
+     * `FrictionModel` parameter of the constructor taking the parameters of
+     * the constraint; it shall be called before the constraint is added to
+     * the problem
+     * \return true on success
+     * \warning an exception is registered in the context if the model name is
+     * not `Coulomb`, if the `FrictionCoefficient` or `AugmentationParameter`
+     * parameter is missing or not strictly positive, or if the dictionary has
+     * an unexpected shape
+     * \see hasFriction, getFrictionModel
+     */
+    [[nodiscard]] bool setFrictionModel(Context& ctx,
+                                        const Parameters& fm) noexcept;
+    /*!
      * \brief define the outer surface of the rigid body in 2D
      * \param[in, out] ctx: execution context
      * \param[in] f: function defining the outer surface of the rigid body:
@@ -530,6 +549,18 @@ namespace mfem_mgis {
                       RigidBodyHandle b,
                       const bool orient_normals);
     /*!
+     * \brief parse and validate the friction model dictionary, and store it
+     * \param[in] throwing: throwing attribute
+     * \param[in] fm: the friction model dictionary, value of the
+     * `FrictionModel` parameter
+     * \throws std::runtime_error if the dictionary is invalid
+     * \note the members are committed on success only: a failure leaves the
+     * constraint unchanged
+     * \see setFrictionModel
+     */
+    void parseFrictionModel(attributes::Throwing throwing,
+                            const Parameters& fm);
+    /*!
      * \brief build the candidate rows from the rigid body: the normal of each
      * row is the normal of the rigid body outer surface at the associated
      * node, at the initial time, oriented as documented and scaled by the
@@ -728,6 +759,23 @@ namespace mfem_mgis {
     //! projection onto the unit ball of the augmented semi-multiplier, see
     //! `updateFrictionState`
     std::vector<mfem::Vector> row_semi_multipliers;
+    //! \brief stick state of each candidate row: 1 if the node sticks, i.e. if
+    //! the norm of the augmented tangential semi-multiplier is smaller than
+    //! or equal to one. The state is decided at the active-set iterations,
+    //! like the contact membership: it is frozen during an internal solve,
+    //! where the friction force must be a smooth function of the unknowns,
+    //! and updated by `updateFrictionState` from the solution provided by the
+    //! last internal solve
+    std::vector<char> sticking_rows;
+    //! \brief slip direction of each candidate row, unit and tangential: it is
+    //! the direction of the augmented tangential semi-multiplier when the node
+    //! slips, frozen during the internal solve where the friction force reads
+    //! mu P tau: in two space dimensions the tangent plane is spanned by the
+    //! slip direction, so that the saturated friction force is a constant
+    //! load whose direction does not depend on the unknowns, and evaluating
+    //! it at each Newton iteration would make the force discontinuous when
+    //! the augmented semi-multiplier crosses zero, see `updateFrictionState`
+    std::vector<mfem::Vector> row_slip_directions;
     //! \brief index of the exposed row of each candidate row, or -1 if the
     //! candidate row is not active; the exposed rows are the active rows, one
     //! normal row per active node, ordered as the candidate rows

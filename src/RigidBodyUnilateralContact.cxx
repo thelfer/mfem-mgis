@@ -678,76 +678,10 @@ namespace mfem_mgis {
         extractStrategySpecifications(may_throw, params));
     // the friction model is selected by the FrictionModel parameter, whose
     // value is a dictionary with a single entry, the name of the friction
-    // model, associated with a dictionary of the parameters of the model, as
-    // extracted by extractFactoryArgument
+    // model, associated with a dictionary of the parameters of the model
     if (contains(params, "FrictionModel")) {
-      const auto& fm = get<Parameters>(may_throw, params, "FrictionModel");
-      const auto [model, model_parameters] =
-          extractFactoryArgument(may_throw, fm);
-      if (model != "Coulomb") {
-        raise("invalid friction model '" + model + "': expected 'Coulomb'");
-      }
-      // the friction resolution method is selected by the optional Method
-      // parameter of the model dictionary, AugmentedLagrangian by default
-      auto method = std::string{"AugmentedLagrangian"};
-      auto coefficient_found = false;
-      auto augmentation_found = false;
-      for (const auto& [name, value] : model_parameters) {
-        if (name == "Method") {
-          if (!is<std::string>(value)) {
-            raise("the Method parameter of the friction model '" + model +
-                  "' must be a string");
-          }
-          method = get<std::string>(may_throw, model_parameters, "Method");
-          if (method != "AugmentedLagrangian") {
-            raise("invalid friction method '" + method +
-                  "': expected 'AugmentedLagrangian'");
-          }
-        } else if (name == "FrictionCoefficient") {
-          if (!is<real>(value)) {
-            raise("the FrictionCoefficient parameter must be a real");
-          }
-          const auto c =
-              get<real>(may_throw, model_parameters, "FrictionCoefficient");
-          if (c <= 0.0) {
-            raise(
-                "the FrictionCoefficient parameter must be strictly positive");
-          }
-          this->friction_coefficient = c;
-          coefficient_found = true;
-        } else if (name == "AugmentationParameter") {
-          if (!is<real>(value)) {
-            raise("the AugmentationParameter parameter must be a real");
-          }
-          const auto a =
-              get<real>(may_throw, model_parameters, "AugmentationParameter");
-          if (a <= 0.0) {
-            raise(
-                "the AugmentationParameter parameter must be strictly positive");
-          }
-          this->augmentation_parameter = a;
-          augmentation_found = true;
-        } else {
-          raise("unknown parameter '" + name + "' of the friction model '" +
-                model + "': expected 'Method', 'FrictionCoefficient' or "
-                "'AugmentationParameter'");
-        }
-      }
-      if (!coefficient_found) {
-        raise(
-            "the Coulomb friction model requires the FrictionCoefficient "
-            "parameter");
-      }
-      // the augmented Lagrangian friction law requires the augmentation
-      // parameter, which sets the rate of the fixed-point iteration on the
-      // friction semi-multiplier, see the class documentation
-      if (!augmentation_found) {
-        raise(
-            "the AugmentedLagrangian friction resolution method requires the "
-            "AugmentationParameter parameter");
-      }
-      this->friction_model = model;
-      this->friction_method = method;
+      this->parseFrictionModel(
+          may_throw, get<Parameters>(may_throw, params, "FrictionModel"));
     }
     // the rigid body is built from the Body parameter, either by the
     // RigidBodyFactory or retrieved from the mesh discretization
@@ -759,6 +693,93 @@ namespace mfem_mgis {
     this->defineRigidBody(ctx, std::move(handle)) | or_raise;
   }  // end of
      // RigidBodyUnilateralContact::RigidBodyUnilateralContact
+
+  void RigidBodyUnilateralContact::parseFrictionModel(
+      attributes::Throwing throwing, const Parameters& fm) {
+    // the FrictionModel parameter is a dictionary with a single entry, the
+    // name of the friction model, associated with a dictionary of the
+    // parameters of the model, as extracted by extractFactoryArgument. The
+    // members are committed on success only, so that a failure leaves the
+    // constraint unchanged, as in setRigidBody
+    const auto [model, model_parameters] =
+        extractFactoryArgument(throwing, fm);
+    if (model != "Coulomb") {
+      raise("invalid friction model '" + model + "': expected 'Coulomb'");
+    }
+    // the friction resolution method is selected by the optional Method
+    // parameter of the model dictionary, AugmentedLagrangian by default
+    auto method = std::string{"AugmentedLagrangian"};
+    auto coefficient = real{};
+    auto augmentation = real{};
+    auto coefficient_found = false;
+    auto augmentation_found = false;
+    for (const auto& [name, value] : model_parameters) {
+      if (name == "Method") {
+        if (!is<std::string>(value)) {
+          raise("the Method parameter of the friction model '" + model +
+                "' must be a string");
+        }
+        method = get<std::string>(throwing, model_parameters, "Method");
+        if (method != "AugmentedLagrangian") {
+          raise("invalid friction method '" + method +
+                "': expected 'AugmentedLagrangian'");
+        }
+      } else if (name == "FrictionCoefficient") {
+        if (!is<real>(value)) {
+          raise("the FrictionCoefficient parameter must be a real");
+        }
+        coefficient =
+            get<real>(throwing, model_parameters, "FrictionCoefficient");
+        if (coefficient <= 0.0) {
+          raise(
+              "the FrictionCoefficient parameter must be strictly positive");
+        }
+        coefficient_found = true;
+      } else if (name == "AugmentationParameter") {
+        if (!is<real>(value)) {
+          raise("the AugmentationParameter parameter must be a real");
+        }
+        augmentation =
+            get<real>(throwing, model_parameters, "AugmentationParameter");
+        if (augmentation <= 0.0) {
+          raise(
+              "the AugmentationParameter parameter must be strictly positive");
+        }
+        augmentation_found = true;
+      } else {
+        raise("unknown parameter '" + name + "' of the friction model '" +
+              model + "': expected 'Method', 'FrictionCoefficient' or "
+              "'AugmentationParameter'");
+      }
+    }
+    if (!coefficient_found) {
+      raise(
+          "the Coulomb friction model requires the FrictionCoefficient "
+          "parameter");
+    }
+    // the augmented Lagrangian friction law requires the augmentation
+    // parameter, which sets the rate of the fixed-point iteration on the
+    // friction semi-multiplier, see the class documentation
+    if (!augmentation_found) {
+      raise(
+          "the AugmentedLagrangian friction resolution method requires the "
+          "AugmentationParameter parameter");
+    }
+    this->friction_model = model;
+    this->friction_coefficient = coefficient;
+    this->friction_method = method;
+    this->augmentation_parameter = augmentation;
+  }  // end of RigidBodyUnilateralContact::parseFrictionModel
+
+  bool RigidBodyUnilateralContact::setFrictionModel(
+      Context& ctx, const Parameters& fm) noexcept {
+    try {
+      this->parseFrictionModel(attributes::Throwing{}, fm);
+      return true;
+    } catch (...) {
+      return mgis::registerExceptionInErrorBacktrace(ctx);
+    }
+  }  // end of RigidBodyUnilateralContact::setFrictionModel
 
   bool RigidBodyUnilateralContact::defineRigidBody(
       Context& ctx, std::unique_ptr<AbstractRigidBody2D> b) noexcept {
@@ -1369,12 +1390,14 @@ namespace mfem_mgis {
               (this->gap_work[r] - this->row_gaps[r]) / this->row_scales[r];
           if ((!this->active_rows[r]) && (penetration > gap_tolerance * umax)) {
             this->active_rows[r] = 1;
-            // a node which enters the contact has no friction history: its
-            // semi-multiplier is reset, see initializeFrictionState
-            if (this->row_semi_multipliers.size() ==
-                this->candidate_matrix->Height()) {
-              this->row_semi_multipliers[r] = 0.0;
-            }
+            // the friction state of the node is kept: a node which leaves
+            // the contact and comes back during the same time step has just
+            // been in contact, and resetting its semi-multiplier would break
+            // the continuity of the friction force and the contact iteration
+            // would chatter between the release and the reactivation. The
+            // friction state of the nodes which are not in contact at the
+            // beginning of the resolution is reset, see
+            // initializeFrictionState
             changed = true;
           }
         }
@@ -1422,12 +1445,14 @@ namespace mfem_mgis {
                        100 * std::numeric_limits<real>::epsilon() * position);
           if ((!this->active_rows[r]) && (gap < -tolerance)) {
             this->active_rows[r] = 1;
-            // a node which enters the contact has no friction history: its
-            // semi-multiplier is reset, see initializeFrictionState
-            if (this->row_semi_multipliers.size() ==
-                this->candidate_matrix->Height()) {
-              this->row_semi_multipliers[r] = 0.0;
-            }
+            // the friction state of the node is kept: a node which leaves
+            // the contact and comes back during the same time step has just
+            // been in contact, and resetting its semi-multiplier would break
+            // the continuity of the friction force and the contact iteration
+            // would chatter between the release and the reactivation. The
+            // friction state of the nodes which are not in contact at the
+            // beginning of the resolution is reset, see
+            // initializeFrictionState
             changed = true;
           }
           if (this->active_rows[r] && (std::abs(gap) > tolerance)) {
@@ -1747,9 +1772,13 @@ namespace mfem_mgis {
       const auto n_rows = this->candidate_matrix->Height();
       this->row_reference_displacements.resize(n_rows);
       this->row_semi_multipliers.resize(n_rows);
+      this->row_slip_directions.resize(n_rows);
+      this->sticking_rows.assign(n_rows, 1);
       for (int r = 0; r != n_rows; ++r) {
         this->row_reference_displacements[r].SetSize(this->mesh_dimension);
         this->row_semi_multipliers[r].SetSize(this->mesh_dimension);
+        this->row_slip_directions[r].SetSize(this->mesh_dimension);
+        this->row_slip_directions[r] = 0.0;
         const auto& dofs = this->row_dofs[r];
         for (int d = 0; d != this->mesh_dimension; ++d) {
           this->row_reference_displacements[r][d] = u0[dofs[d]];
@@ -1810,10 +1839,31 @@ namespace mfem_mgis {
         h *= rho;
         h += lambda;
         const auto h_norm = h.Norml2();
+        const auto sticks = h_norm <= 1.0;
+        if (!sticks) {
+          // the node slips: the slip direction tau = h / |h| is recorded and
+          // frozen during the next internal solve, where the friction force
+          // reads mu P tau: in two space dimensions the tangent plane is
+          // spanned by the slip direction, so that the saturated friction
+          // force is a constant load whose direction does not depend on the
+          // unknowns; evaluating it at each Newton iteration would make the
+          // force discontinuous when the augmented semi-multiplier crosses
+          // zero and the Newton iteration would chatter between the stick and
+          // the slip state, see the class documentation
+          auto& tau = this->row_slip_directions[r];
+          tau = h;
+          tau *= 1.0 / h_norm;
+        }
         if (h_norm > 1.0) {
           h *= 1.0 / h_norm;
         }
         lambda = h;
+        // the stick state is decided here, at the active-set iteration: the
+        // node sticks when |h| <= 1, where h is the augmented semi-multiplier
+        // of the solution provided by the last internal solve. The state is
+        // frozen during the next internal solve, where the friction force is
+        // a smooth function of the unknowns
+        this->sticking_rows[r] = sticks ? 1 : 0;
       }
       return true;
     } catch (...) {
@@ -1856,41 +1906,50 @@ namespace mfem_mgis {
         const auto& lambda = this->row_semi_multipliers[r];
         const auto& n_r = this->row_normals[r];
         const auto& dofs = this->row_dofs[r];
-        // the slip and the augmented tangential semi-multiplier h = Lambda +
-        // rho_t_bar s, see the class documentation and R5.03.52
-        const auto s = this->computeSlip(r, u);
-        auto h = s;
-        h *= rho;
-        h += lambda;
-        const auto h_norm = h.Norml2();
-        // the node sticks when |h| <= 1: the friction force reads
-        // mu P h, which converges to the stick force mu P Lambda. It slips
-        // otherwise: the friction force reads mu P h / |h|, it saturates at
-        // the Coulomb bound and opposes the slip
-        auto f = h;
-        if (h_norm > 1.0) {
-          f *= 1.0 / h_norm;
+        // the stick state is frozen for the whole internal solve, see
+        // updateFrictionState: a sticking node exposes the friction force
+        // mu P h, h = Lambda + rho_t_bar s the augmented tangential
+        // semi-multiplier at the current estimate of the unknowns, which is
+        // an affine function of the unknowns and converges to the stick force
+        // mu P Lambda; a slipping node exposes mu P tau, tau the slip
+        // direction frozen at the last active-set iteration: the force is a
+        // constant load during the internal solve, which saturates at the
+        // Coulomb bound and opposes the slip, see the class documentation and
+        // R5.03.52
+        const auto sticks = this->sticking_rows[r] != 0;
+        auto f = mfem::Vector(this->mesh_dimension);
+        if (sticks) {
+          const auto s = this->computeSlip(r, u);
+          f = s;
+          f *= rho;
+          f += lambda;
+        } else {
+          const auto& tau = this->row_slip_directions[r];
+          if (tau.Norml2() == real{}) {
+            // the slip direction is not known yet: the node has just entered
+            // the slip state and the friction force is set to zero for one
+            // internal solve
+            continue;
+          }
+          f = tau;
         }
         for (int d = 0; d != this->mesh_dimension; ++d) {
           residual[dofs[d]] += bound * f[d];
         }
-        // the consistent tangent of the friction force, see R5.03.52: in
-        // stick it reads mu P rho_t_bar P^tau, P^tau = I - n_r (x) n_r the
-        // tangent plane projector, in slip mu P rho_t_bar (P^tau - tau (x)
-        // tau) / |h|, tau = h / |h|. Both terms are positive semi-definite.
-        // The rotation of the tangent plane with the displacement is
-        // neglected, as in R5.03.52
-        const auto slip = h_norm > 1.0;
-        for (int d1 = 0; d1 != this->mesh_dimension; ++d1) {
-          for (int d2 = 0; d2 != this->mesh_dimension; ++d2) {
-            auto t = (d1 == d2 ? real{1.0} : real{}) - n_r[d1] * n_r[d2];
-            if (slip) {
-              // (P^tau - tau (x) tau) / |h|, tau = h / |h|
-              t = t / h_norm -
-                  (h[d1] * h[d2]) / (h_norm * h_norm * h_norm);
-            }
-            if (t != real{}) {
-              jacobian.Add(dofs[d1], dofs[d2], bound * rho * t);
+        // the consistent tangent of the friction force, see R5.03.52: a
+        // sticking node exposes mu P rho_t_bar P^tau, P^tau = I - n_r (x)
+        // n_r the tangent plane projector, which is positive semi-definite.
+        // The tangent of a slipping node vanishes: the friction force is a
+        // constant load during the internal solve. The rotation of the
+        // tangent plane with the displacement is neglected, as in R5.03.52
+        if (sticks) {
+          for (int d1 = 0; d1 != this->mesh_dimension; ++d1) {
+            for (int d2 = 0; d2 != this->mesh_dimension; ++d2) {
+              const auto t =
+                  (d1 == d2 ? real{1.0} : real{}) - n_r[d1] * n_r[d2];
+              if (t != real{}) {
+                jacobian.Add(dofs[d1], dofs[d2], bound * rho * t);
+              }
             }
           }
         }

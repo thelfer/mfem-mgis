@@ -671,12 +671,17 @@ namespace mfem_mgis {
       auto* const contact = dynamic_cast<ContactConstraintBase*>(c.get());
       if ((contact != nullptr) && contact->hasFriction()) {
         // normal forces supported by the contacted nodes, conjugate to the
-        // exposed rows: the multipliers are physical, the rows are scaled
+        // exposed rows: the multipliers are physical, the rows are scaled.
+        // The active set may have grown since the multipliers were recovered:
+        // the rows which are not covered see a zero force, which is not used
+        // by the augmented Lagrangian law
         auto forces = mfem::Vector(n_rows);
         for (int r = 0; r != n_rows; ++r) {
           const auto row = mfem::Vector(const_cast<real*>(B.GetRowEntries(r)),
                                         B.RowSize(r));
-          forces[r] = lambda[row_offset + r] * row.Norml2();
+          forces[r] = row_offset + r < lambda.Size()
+                          ? lambda[row_offset + r] * row.Norml2()
+                          : real{0.0};
         }
         auto contact_changed = false;
         success = contact->updateFrictionState(ctx, u, forces, tolerance,
@@ -1125,12 +1130,18 @@ namespace mfem_mgis {
         failed = isTrueOnAnyProcess(this->comm, failed);
       }
 #endif /* MFEM_USE_MPI */
-      // updating the friction states. This is only done when the active sets
-      // are stable, as the multipliers are associated with the rows of the
-      // last internal solve
+      // updating the friction states: the friction state of a contact
+      // constraint is indexed by the candidate rows, which are stable when
+      // the active set changes, so the state is updated at each active-set
+      // iteration, like the contact membership. The estimate of the normal
+      // multipliers, which feeds the friction bound of the contact constraints
+      // enforced by elimination, is refreshed here too: it is sized and filled
+      // from the current constraint data, and the rows which are not yet
+      // covered see a zero bound, which keeps the friction force inactive for
+      // one internal solve
       auto friction_changed = false;
       auto friction_moved = false;
-      if (!changed && this->hasFrictionContacts()) {
+      if (this->hasFrictionContacts()) {
         if (!this->updateFrictionStates(ctx, x, lambda, tolerance,
                                         friction_changed, friction_moved)) {
           this->markResolutionFailure();
