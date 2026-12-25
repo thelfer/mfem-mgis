@@ -20,6 +20,7 @@
 #include <mfem/fem/pfespace.hpp>
 #include <mpi.h>
 #endif /* MFEM_USE_MPI */
+#include <TFEL/Math/General/IEEE754.hxx>
 #include "MGIS/Raise.hxx"
 #include "MGIS/ErrorBacktrace.hxx"
 #include "MFEMMGIS/MPI.hxx"
@@ -430,6 +431,14 @@ namespace mfem_mgis {
       for (int j = 0; j != this->constraint_matrix->RowSize(r); ++j) {
         const auto v = this->constraint_matrix->GetRowEntries(r)[j];
         norm += v * v;
+      }
+      // a zero row would yield a singular pivot for the elimination strategy
+      // and a singular KKT row for the Lagrange multipliers one: check it as
+      // the sibling constraints do
+      if (tfel::math::ieee754::fpclassify(norm) == FP_ZERO) {
+        raise(
+            "ImposedNormalDisplacementConstraint: degenerate boundary "
+            "element");
       }
       this->row_scales[r] = std::sqrt(norm);
     }

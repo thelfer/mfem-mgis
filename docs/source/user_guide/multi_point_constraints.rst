@@ -328,7 +328,10 @@ with a non-balanced load.
    therefore provides a coarse row through which the
    :cxx:`ConstrainedNewtonSolver` nonlinear solver ties together the values
    taken by the normal displacement at the reference nodes of the different
-   processes.
+   processes. This stage does not exist when constraints are enforced by
+   Lagrange multipliers: on several processes, this constraint cannot be
+   used with the ``LagrangeMultipliers`` strategy, nor with other
+   constraints using this strategy.
 
 The following snippet imposes a uniform normal displacement on the boundary
 whose attribute is ``4``:

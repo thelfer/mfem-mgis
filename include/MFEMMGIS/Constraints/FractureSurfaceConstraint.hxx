@@ -152,9 +152,14 @@ namespace mfem_mgis {
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
     std::optional<bool> updateActiveSet(
         Context& ctx, const mfem::Vector& u) noexcept override;
-    bool releaseTensileRows(Context& ctx,
-                            const mfem::Vector& row_multipliers,
-                            const real tolerance) noexcept override;
+    std::optional<bool> releaseTensileRows(Context& ctx,
+                                           const mfem::Vector& row_multipliers,
+                                           const real tolerance) noexcept override;
+    /*!
+     * \brief discard the active set and the row gaps so that they are
+     * recomputed during the next resolution, see `AbstractConstraint::revert`
+     */
+    void revert() noexcept override;
     //! \brief destructor
     ~FractureSurfaceConstraint() override;
 
@@ -162,8 +167,11 @@ namespace mfem_mgis {
     /*!
      * \brief rebuild the exposed constraint data (matrix, row starts and
      * right-hand side) from the active set
+     * \note this method allocates: it is not marked `noexcept` so that an
+     * allocation failure is reported by the `catch (...)` handlers of the
+     * callers instead of terminating the process
      */
-    void rebuildExposedData() noexcept;
+    void rebuildExposedData();
     /*!
      * \brief compute the scaled admissible maximal normal displacement
      * `h_i gap_i(t)` of each candidate row

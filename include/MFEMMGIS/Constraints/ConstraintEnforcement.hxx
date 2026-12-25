@@ -22,10 +22,7 @@
 #include "MFEMMGIS/LinearSolverHandler.hxx"
 
 #ifdef MFEM_USE_MPI
-namespace mfem {
-  // forward declaration
-  class HypreParMatrix;
-}  // namespace mfem
+#include <mfem/linalg/hypre.hpp>
 #endif /* MFEM_USE_MPI */
 
 namespace mfem_mgis {
@@ -55,8 +52,19 @@ namespace mfem_mgis {
    * - the constraints whose strategy is `Strategy::LagrangeMultipliers` are
    *   enforced by Lagrange multipliers: their rows form the constraint matrix
    *   `M` of the coupled KKT system. The multipliers are first-class
-   *   unknowns, which can be warm started. They are sequential-only, as for
-   *   the constrained Newton solver.
+   *   unknowns, which can be warm started. In parallel computations, the
+   *   multiplier rows are processor-local: the rows of the constraint
+   *   matrices are distributed over the processes, each process owning the
+   *   rows associated with the degrees of freedom it owns, and the columns
+   *   of a row are numbered in the true degrees of freedom of the process
+   *   owning the row. The exceptions are the extra rows, the tie rows and
+   *   the global rows supplied by `AbstractConstraint::getGlobalRows`, whose
+   *   columns span several processes: their local part is appended to the
+   *   multiplier matrix and their remote part is carried by the parallel
+   *   multiplier matrix, see `ExtraRow`. The coupled system is assembled in
+   *   an interleaved ordering, where the degrees of freedom of a process and
+   *   its multiplier rows form a contiguous global range owned by the
+   *   process, see `assembleCoupledSystemParallel`.
    *
    * The class provides the particular solution of the constraints, the
    * projection of the unknowns onto the feasible set and of the residual onto
@@ -147,6 +155,20 @@ namespace mfem_mgis {
     [[nodiscard]] bool isBuilt() const noexcept { return built; }
     //! \return true if the computation is parallel
     [[nodiscard]] bool isParallel() const noexcept { return parallel; }
+    /*!
+     * \brief mark the enforcement data as not built, so that they are rebuilt
+     * from scratch during the next resolution
+     * \note this method is called by
+     * `NonLinearEvolutionProblemImplementationBase::revert` when a time step
+     * is discarded, e.g. by substepping. It invalidates the data built from
+     * the active sets of the discarded resolution, which `build` would
+     * otherwise reuse because `ConstrainedNewtonSolver::isConstraintDataUpToDate`
+     * only compares constraint pointers, strategies and row counts. `build`
+     * clears and rebuilds all the built data, hence marking them as not built
+     * is sufficient; the multiplier records are cleared explicitly so that a
+     * stale record cannot be used by `restoreMultipliers` before the rebuild.
+     */
+    void reset() noexcept;
 
     //! \brief blocks of constraints
     std::vector<Block> blocks;
@@ -189,6 +211,167 @@ namespace mfem_mgis {
     //! including the coarse couplings; it is built by `buildProlongation`
     std::unique_ptr<mfem::HypreParMatrix> prolongation;
 #endif /* MFEM_USE_MPI */
+    /*!
+     * \brief an extra row of the multiplier matrix, see issue #572
+     *
+     * An extra row is a row of `multiplier_matrix` which is not a row of a
+     * constraint matrix: a tie row, synthesised from the coarse coupling of
+     * a constraint enforced by Lagrange multipliers, or a global row supplied
+     * by `AbstractConstraint::getGlobalRows`. Its columns span several
+     * processes: the local part, whose columns are numbered in the local true
+     * dof numbering, is stored in `multiplier_matrix` by `build`, and the
+     * remote part, whose columns are numbered in the global true dof
+     * numbering, is stored here. The extra rows are assembled as the
+     * off-diagonal entries of the coupled system, see
+     * `assembleCoupledSystemParallel`. In sequential computations, a global
+     * row has no remote column: its columns are numbered in the true dof
+     * numbering of the unique process.
+     */
+    struct ExtraRow {
+      //! \brief the constraint owning the row
+      const AbstractConstraint* constraint;
+      //! \brief reference process of a tie row: the first one with
+      //! constrained degrees of freedom; owning process of a global row
+      int root;
+      //! \brief row of the extra row in `multiplier_matrix`, -1 if this
+      //! process does not own one: the reference process and the unconcerned
+      //! processes do not own a tie row
+      int row = -1;
+      //! \brief columns of the local part, in the local true dof numbering
+      mfem::Array<int> local_columns;
+      //! \brief entries of the local part
+      mfem::Array<real> local_entries;
+#ifdef MFEM_USE_MPI
+      //! \brief global true dof numbers of the remote columns
+      mfem::Array<HYPRE_BigInt> remote_columns;
+#else
+      //! \brief unused: a sequential computation has a single process, hence
+      //! all the columns of a global row are local
+      mfem::Array<int> remote_columns;
+#endif /* MFEM_USE_MPI */
+      //! \brief entries of the remote columns: the opposite of the coarse row
+      //! of the reference process for a tie row, the entries of the global row
+      //! for a global row
+      mfem::Array<real> remote_entries;
+      //! \brief index of the row in `AbstractConstraint::getGlobalRows`, -1
+      //! for a tie row
+      int source_row = -1;
+    };
+    //! \brief extra rows owned by this process and by the other ones, in
+    //! constraint order: the tie rows and the global rows, see `ExtraRow`
+    std::vector<ExtraRow> extra_rows;
+    //! \brief true if at least one process owns an extra row with a remote
+    //! column: the multiplier products are carried by the parallel multiplier
+    //! matrix
+    bool has_remote_columns = false;
+    /*!
+     * \brief assign the extra rows of the constraints enforced by Lagrange
+     * multipliers: the tie rows, synthesised from the coarse couplings in
+     * parallel computations, and the global rows supplied by the constraints,
+     * split into their local and remote parts
+     * \param[in, out] ctx: execution context
+     * \param[in] constraints: multi-point constraints
+     * \return true on success
+     * \note this method is called by `build` before the checking of the
+     * constraint matrices: all the collective calls are performed even when a
+     * local check fails, so that the processes which fail do not skip the
+     * collectives of the other ones. The rows owned by this process are
+     * appended to `multiplier_matrix` by `build`, see `ExtraRow`.
+     */
+    [[nodiscard]] bool synthesiseExtraRows(
+        Context& ctx,
+        const std::vector<std::unique_ptr<AbstractConstraint>>& constraints)
+        noexcept;
+#ifdef MFEM_USE_MPI
+    /*!
+     * \brief build the cached parallel matrices of the extra rows path, see
+     * `assembleCoupledSystemParallel`
+     * \param[in] comm: communicator
+     * \return true on success
+     * \note the matrices do not depend on the current estimate of the
+     * unknowns: they are built once per enforcement, the flag
+     * `coupled_matrices_built` is reset by `build` and `buildProlongation`
+     */
+    [[nodiscard]] bool buildTieMatrices(MPI_Comm comm) const noexcept;
+    /*!
+     * \brief (re)build the scaled and weighted lifted matrices of the extra
+     * rows path: the coupling rows `S B` and their transpose, feeding the
+     * off-diagonal blocks of the coupled KKT system, and the weighted square
+     * `B^T W B`, feeding its (1, 1) block, see `assembleCoupledSystemParallel`
+     * and issue #577
+     * \param[in] comm: communicator
+     * \return true on success
+     * \note the matrices depend on the characteristic stiffnesses of the
+     * multiplier rows: they are rebuilt only when these stiffnesses differ
+     * from the ones they were built with. In parallel computations the
+     * stiffnesses are identical on all the processes, as they derive from a
+     * maximum reduction
+     */
+    [[nodiscard]] bool buildWeightedCoupledMatrices(
+        MPI_Comm comm) const noexcept;
+    //! \brief communicator used by the extra rows, set by `build`
+    MPI_Comm tie_comm = MPI_COMM_NULL;
+    //! \brief column map of the parallel multiplier matrix: the remote
+    //! columns are borrowed by it and must outlive it
+    mutable std::vector<HYPRE_BigInt> tie_col_map;
+    //! \brief multiplier matrix as a parallel matrix, extra rows path: its
+    //! rows are the multiplier rows of the global multiplier row numbering
+    //! and its columns the global true degrees of freedom. It is built by
+    //! `buildTieMatrices` and does not depend on the current estimate of the
+    //! unknowns
+    mutable std::unique_ptr<mfem::HypreParMatrix> multiplier_matrix_parallel;
+    //! \brief scaled lifted rows \f$ S B \f$, extra rows path: the coupling
+    //! rows of the coupled KKT system, each row being scaled by its row scale
+    //! factor, see `buildWeightedCoupledMatrices`
+    mutable std::unique_ptr<mfem::HypreParMatrix> scaled_rows;
+    //! \brief transpose of the scaled lifted rows, extra rows path
+    mutable std::unique_ptr<mfem::HypreParMatrix> scaled_rows_transpose;
+    //! \brief weighted square \f$ B^T W B \f$, extra rows path, feeding the
+    //! (1, 1) block of the coupled KKT system, see
+    //! `buildWeightedCoupledMatrices`
+    mutable std::unique_ptr<mfem::HypreParMatrix> weighted_square;
+    //! \brief characteristic stiffnesses of the multiplier rows the scaled
+    //! and weighted matrices were built with: the matrices are rebuilt when
+    //! these stiffnesses change
+    mutable mfem::Vector scaled_stiffnesses;
+    //! \brief true if the cached parallel matrices of the extra rows path
+    //! have been built
+    mutable bool coupled_matrices_built = false;
+#endif /* MFEM_USE_MPI */
+    /*!
+     * \brief compute the multiplier action of the rows owned by this process
+     * \param[in] u: current estimate of the unknowns, sized as the local true
+     * size
+     * \param[out] out: the product of the multiplier matrix by u, for the
+     * rows owned by this process, sized as `multiplier_matrix.Height()`
+     * \note When at least one process owns a row with remote columns, the
+     * product is carried by the parallel multiplier matrix
+     * `multiplier_matrix_parallel`, whose columns are the global true degrees
+     * of freedom: hypre gathers the remote columns, so the rows acting on
+     * degrees of freedom owned by other processes are accounted for, whatever
+     * the distribution of those columns. Otherwise the product is the local
+     * product with `multiplier_matrix`. This is a collective method in the
+     * first case, see issue #572.
+     */
+    void multiplierAction(const mfem::Vector& u,
+                          mfem::Vector& out) const noexcept;
+    /*!
+     * \brief add the transpose multiplier action of the rows owned by this
+     * process to a residual
+     * \param[in] v: values of the multiplier rows, sized as
+     * `multiplier_matrix.Height()`
+     * \param[in, out] r: local residual, sized as the local true size
+     * \note When at least one process owns a row with remote columns, the
+     * product is carried by the parallel multiplier matrix
+     * `multiplier_matrix_parallel`: hypre routes the contributions of the
+     * rows owned by the other processes to the degrees of freedom they act
+     * on, so a row acting on degrees of freedom owned by other processes is
+     * accounted for, whatever the distribution of its columns. Otherwise the
+     * product is the local transpose product with `multiplier_matrix`. This
+     * is a collective method in the first case, see issue #572.
+     */
+    void multiplierTransposeAction(const mfem::Vector& v,
+                                   mfem::Vector& r) const noexcept;
     //! \brief right-hand side of the constraints enforced by Lagrange
     //! multipliers, set by `particularSolution`, ordered as
     //! `multiplier_matrix`
@@ -216,10 +399,18 @@ namespace mfem_mgis {
      * block with `mfem::Eliminator::LagrangeSecondary`
      * \param[in] rhs: right-hand side of each constraint, in constraint
      * order
+     * \param[in] global_rhs: right-hand side of the global rows of each
+     * constraint, in constraint order, see
+     * `AbstractConstraint::getGlobalRowsRHS`; a null or empty pointer when
+     * the constraint has no global row. The right-hand sides passed here
+     * follow the convention of the caller: the absolute right-hand sides in
+     * the nonlinear solver, the increments of the imposed values in the
+     * prediction
      * \param[out] g: particular solution, sized as the true vsize of the
      * finite element space; it is stored internally and used by `project`
      */
     void particularSolution(const std::vector<const mfem::Vector*>& rhs,
+                            const std::vector<const mfem::Vector*>& global_rhs,
                             mfem::Vector& g) const noexcept;
     /*!
      * \brief project the unknowns onto the feasible set defined by the
@@ -361,6 +552,52 @@ namespace mfem_mgis {
                                const mfem::Vector& u,
                                mfem::SparseMatrix& A,
                                mfem::Vector& b) const noexcept;
+#ifdef MFEM_USE_MPI
+    /*!
+     * \brief assemble the coupled KKT system of parallel computations
+     *
+     * The multiplier unknowns are interleaved with the degrees of freedom of
+     * the process owning their constraint rows: the global row and column
+     * space of the coupled system is ordered as
+     * `[process 0 degrees of freedom][process 0 multiplier rows]
+     * [process 1 degrees of freedom][process 1 multiplier rows] ...`, so
+     * that each process owns a contiguous range of the coupled system, as
+     * required by `mfem::HypreParMatrix`. The coupled system reads
+     *
+     * ```
+     * [ P^T J P + B^T W B    S B^T ] [ du_p ]   [ -r_p          ]
+     * [ S B                  0     ] [ dlambda] = [ S (d_M - M u) ]
+     * ```
+     *
+     * where `P` is the projection operator of the elimination, `B = M P`,
+     * `r_p` the projected residual and `d_M - M u` the violation of the
+     * multiplier constraints, all processor-local. `W` and `S` are the
+     * diagonal matrices of the characteristic stiffnesses of the multiplier
+     * rows divided by the squared and by the single row norms, so that the
+     * rows of the coupled system are weighted and scaled exactly as in the
+     * sequential assembly, see issue #577
+     * \param[in] reduced: reduced jacobian `P^T J P`, hypre parallel matrix
+     * in the true degrees of freedom
+     * \param[in] r_p: projected residual, local vector
+     * \param[in] u: current estimate of the unknowns, local vector; the
+     * multiplier right-hand side is `d_M - M u`, hence the prediction passes
+     * the particular solution, so that the right-hand side reduces to the
+     * lifted right-hand side `d~`
+     * \param[out] b: right-hand side of the coupled system, local vector
+     * sized as the local degrees of freedom plus the local multiplier rows
+     * \return the coupled operator, owned by the enforcement
+     * \note the coupled operator depends on the current estimate of the
+     * unknowns and is assembled again at each call. The scaled and weighted
+     * matrices of the extra rows path are rebuilt when the characteristic
+     * stiffnesses of the multiplier rows change, see
+     * `buildWeightedCoupledMatrices`
+     */
+    [[nodiscard]] mfem::HypreParMatrix* assembleCoupledSystemParallel(
+        const mfem::HypreParMatrix& reduced,
+        const mfem::Vector& r_p,
+        const mfem::Vector& u,
+        mfem::Vector& b) const noexcept;
+#endif /* MFEM_USE_MPI */
     /*!
      * \brief get the linear solver of the constrained resolution
      * \param[in] ls: linear solver of the problem
@@ -419,9 +656,20 @@ namespace mfem_mgis {
     //! computations
     mutable std::unique_ptr<mfem::SparseMatrix> reduced_jacobian;
 #ifdef MFEM_USE_MPI
+    //! \brief true dof partitioning of the finite element space, parallel
+    //! computations: the coupled KKT system interleaves the multiplier rows
+    //! with the degrees of freedom of the process owning them, see
+    //! `assembleCoupledSystemParallel`
+    std::vector<HYPRE_BigInt> true_dof_offsets;
     //! \brief storage for the last computed reduced jacobian, parallel
     //! computations
     mutable std::unique_ptr<mfem::HypreParMatrix> reduced_jacobian_parallel;
+    //! \brief storage for the last assembled coupled KKT system, parallel
+    //! computations
+    mutable std::unique_ptr<mfem::HypreParMatrix> coupled_operator_parallel;
+    //! \brief column map of the coupled KKT system: the column map is
+    //! borrowed by the coupled operator and must outlive it
+    mutable std::vector<HYPRE_BigInt> coupled_cmap;
 #endif /* MFEM_USE_MPI */
     //! \brief lifted rows of the multiplier constraints, `B = M T`, sequential
     //! computations

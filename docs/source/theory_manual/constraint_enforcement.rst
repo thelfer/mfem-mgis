@@ -113,6 +113,80 @@ with a meaningful error message. Unknown strategy names, unknown methods
 and unknown method parameters are rejected when the constraint is
 created.
 
+The elimination strategy reuses the constraint operators of MFEM —
+:cxx:`mfem::Eliminator` for the elimination map of each block and
+:cxx:`mfem::EliminationProjection` for the parallel projection — but it
+does not wrap the constraint solvers of MFEM: the
+:cxx:`ConstrainedNewtonSolver` nonlinear solver owns the Newton iteration
+and injects the linear solver of the problem into the system assembled by
+the enforcement, whereas the constraint solvers of MFEM own the Krylov
+iteration and assemble their operator at construction — the elimination
+solvers forbid resetting it. The parallel elimination scheme is therefore
+the one of MFEM's :cxx:`mfem::EliminationSolver`, assembled by the
+library: :math:`\mathbb{P}^{T}\,\mathbb{J}\,\mathbb{P}` with identity
+rows in place of the slaved rows.
+
+The remaining constraint mechanisms of MFEM are not interfaced yet, see
+issue #543: the Schur complement formulation
+(:cxx:`mfem::SchurConstrainedSolver` and
+:cxx:`mfem::SchurConstrainedHypreSolver`), which the ``SchurComplement``
+method of the elimination strategy will implement by handling the
+constraint block at the linear-solve level; the penalty formulation
+(:cxx:`mfem::PenaltyConstrainedSolver` and its solvers); and the choice
+of the Krylov solver of the elimination formulation
+(:cxx:`mfem::EliminationCGSolver` and :cxx:`mfem::EliminationGMRESSolver`).
+The coupled KKT system of the ``LagrangeMultipliers`` strategy is the
+mixed system these Schur solvers target: the library assembles it itself
+and solves it with the linear solver of the problem, whereas the Schur
+solvers of MFEM solve it by a preconditioned Krylov method with a
+block-diagonal preconditioner approximating
+:math:`\mathrm{diag}(\mathbb{A}^{-1},\, (\mathbb{B}\,\mathbb{A}^{-1}\,
+\mathbb{B}^{T})^{-1})`. ``SchurComplement`` therefore targets the same
+mixed system as the ``LagrangeMultipliers`` strategy rather than the
+parameterization of the ``LiftingMap`` method: the strategy names the
+treatment of the constraint with respect to the nonlinear unknowns, and
+the method names the linear algebra route used within the strategy.
+
+Both strategies are the two routes of :cite:`ainsworth_essential_2001`:
+the paper characterizes the solution of the constrained problem by the
+Karush Kuhn Tucker conditions, which the ``LagrangeMultipliers``
+strategy solves, and reduces them to the elimination of the constrained
+degrees of freedom, which the ``LiftingMap`` method performs. The
+decomposition :math:`\mathbb{u} = \mathbb{g} + \mathbb{T}\,\mathbb{u}_p`
+is the lifting of the paper, the columns of the lifting map spanning the
+null space of the constraint matrix onto which the projector of the
+paper projects; the blocks of the constraint matrix reflect the
+conditions under which the paper applies the constraints sequentially;
+and the multipliers recovered from the residual for the eliminated
+constraints play the role of the reactions of the paper. The paper
+bounds the condition number of the reduced system by those of the
+stiffness matrix and of the constraint matrix, which underlines the
+sensitivity of the constrained system to the scaling of the rows of the
+constraints.
+
+Building the prolongation matrix of the constraints outside of the
+enforcement — a rectangular map of the independent degrees of freedom to
+the true ones, composed with the prolongation matrix of the finite
+element space — and reducing the assembled system by a triple product
+was considered as an alternative and was not followed. The prolongation
+matrix of an MFEM finite element space carries the constraints which are
+inherent to the space — the shared degrees of freedom, the hanging nodes
+of the adaptive refinements and the periodicities — and the space has no
+interface for user-defined constraints: the constraints of MFEM are
+handled at the solver level, by the framework cited above. The algebra
+of the triple product route is the one of the ``LiftingMap`` method,
+which the library assembles at the enforcement level; composing the
+operators there rather than at the space level keeps the Newton
+iteration, the active set which changes during the resolution, the
+time-dependent right-hand side of the constraints, the warm started
+multipliers and the per-constraint strategies under the control of the
+solver, none of which a one-shot reduction of an assembled system can
+accommodate. For a linear problem with a fixed constraint set the
+reduction is exact and both routes give the same solution; the cost of
+the choice is a linear algebra which the library maintains itself,
+checked against the analytical solutions of the associated linear
+problems.
+
 The constraints enforced by elimination
 =======================================
 
@@ -196,6 +270,18 @@ the blocks; the reduced jacobian is
 place of the zero rows associated with the slaved degrees of freedom, so
 that the system remains square and nonsingular
 (:cxx:`ConstraintEnforcement::reducedJacobianParallel`).
+
+The slaved degrees of freedom are not removed from the linear system in
+parallel computations: the solve runs over all the local degrees of
+freedom and the elimination is carried by the projection operator, the
+correction being lifted back to the full space; this is the scheme of
+MFEM's :cxx:`mfem::EliminationSolver`. The strategy name ``Elimination``
+denotes that the constraints are eliminated from the nonlinear unknowns:
+in sequential computations the slaved degrees of freedom are literally
+removed from the system, which is solved in the primary degrees of
+freedom, and in parallel computations the same algebra is carried by the
+projection. In both routes the constraints are satisfied exactly, for any
+value of the remaining unknowns.
 
 Some constraints tie degrees of freedom which span several MPI
 processes, so that their block structure is not processor-local: the
@@ -295,8 +381,9 @@ per block, :math:`\boldsymbol{\lambda}_k =
 :cxx:`ConstrainedNewtonSolver::getLagrangeMultipliers`, exposed by
 :cxx:`AbstractNonLinearEvolutionProblem::getConstraintMultipliers`.
 
-Constraints enforced by Lagrange multipliers are sequential only:
-:cxx:`ConstraintEnforcement::build` rejects them in parallel computations.
+Constraints enforced by Lagrange multipliers are supported in parallel
+computations, subject to the restrictions described in the parallel
+computations subsection of this section.
 
 The lifted right-hand side of the multiplier constraints
 --------------------------------------------------------
@@ -310,6 +397,125 @@ constraints and :math:`\mathbb{g}` the particular solution of the
 elimination constraints. It expresses the constraint on the primary
 degrees of freedom: the multiplier constraints read
 :math:`\mathbb{B}\,\mathbb{u}_p = \tilde{\mathbb{d}}`.
+
+Parallel computations
+---------------------
+
+In parallel computations the coupled KKT system is assembled by
+:cxx:`ConstraintEnforcement::assembleCoupledSystemParallel` as a
+``mfem::HypreParMatrix`` in an interleaved ordering: the global row and
+column space is ``[process 0 degrees of freedom][process 0 multiplier
+rows][process 1 degrees of freedom][process 1 multiplier rows] ...``, so
+that each process owns one contiguous range, as required by
+``mfem::HypreParMatrix``. The system is the sequential one with the
+lifting map replaced by the projection operator of the elimination
+constraints, :math:`\mathbb{B} = \mathbb{M}\,\mathbb{P}`, and the same
+weights and scale factors :math:`\mathbb{W}` and :math:`\mathbb{S}`: the
+multiplier rows are scaled by the process owning them, so that the rows
+with remote columns carry the scale of their owner, see issue #577:
+
+.. math::
+
+   \begin{bmatrix}
+   \mathbb{P}^{T}\,\mathbb{J}\,\mathbb{P}
+   + \mathbb{B}^{T}\,\mathbb{W}\,\mathbb{B} & \mathbb{B}^{T}\,\mathbb{S} \\
+   \mathbb{S}\,\mathbb{B} & 0
+   \end{bmatrix}
+   \begin{bmatrix}
+   \Delta\mathbb{u}_p \\
+   \mathbb{S}^{-1}\,\Delta\boldsymbol{\lambda}
+   \end{bmatrix}
+   =
+   \begin{bmatrix}
+   -\mathbb{P}^{T}\,\mathbb{r} \\
+   \mathbb{S}\left(\mathbb{d}_M - \mathbb{M}\,\mathbb{u}\right)
+   \end{bmatrix}
+
+The right-hand side of the multiplier block is the violation
+:math:`\mathbb{d}_M - \mathbb{M}\,\mathbb{u}` at the current estimate of
+the unknowns, scaled by :math:`\mathbb{S}`. It reduces to the lifted
+right-hand side :math:`\mathbb{d}\!\!~` when the particular solution is
+passed as current estimate, as in the prediction. The first block
+right-hand side :math:`-\mathbb{P}^{T}\,\mathbb{r}` is the raw projected
+residual: the contribution of the multipliers to the projected residual
+is processor-local, and a process owning no multiplier row would solve a
+different system if it entered it, see the prediction section below. In
+the prediction, the multipliers are recovered from the solution of the
+coupled system as :math:`\mathbb{W}\,\tilde{\mathbb{d}} +
+\mathbb{S}\,\Delta\boldsymbol{\lambda}`, which makes the constrained
+Newton residual vanish at the predicted unknowns; in the non linear
+solver, the multipliers are updated by
+:math:`\mathbb{S}\,\Delta\boldsymbol{\lambda}`.
+
+The multiplier rows of a constraint are distributed over the processes:
+each process owns the rows associated with the constrained degrees of
+freedom it owns, and the columns of a row are numbered in the local true
+degrees of freedom of the process owning the row. The rows of the
+constraints provided by the library fulfil this requirement by
+construction, being built with ``mfem::ParBuildNormalConstraints``; a
+custom constraint enforced by Lagrange multipliers in parallel
+computations shall follow the same rule, see
+:ref:`mfem_mgis_developer_guide_guidelines`.
+:cxx:`ConstraintEnforcement::build` checks the requirement and rejects
+the enforcement otherwise.
+
+A constraint tying degrees of freedom owned by different processes, such
+as the uniform normal displacement, is enforced by tie rows, see issue
+#572: the enforcement synthesises, on each concerned non-reference
+process, one multiplier row per coarse-row constraint, owned by that
+process. The local part of the row is the coarse row of the process and
+the remote part is the opposite of the coarse row of the reference
+process, the first one with constrained degrees of freedom, broadcast
+with global true dof numbers as the coarse couplings of the elimination
+strategy. The tie rows are equilibrated with their local part, the norm
+of a row spanning both parts. The coupling rows and the square of the
+coupled KKT system are built from the multiplier matrix scaled by the
+row scale factors and by the square roots of the characteristic
+stiffnesses divided by the row norms, with the global prolongation, the
+same operator as the reduced Jacobian, with ``mfem::ParMult``; the
+scaled matrices are rebuilt when the characteristic stiffnesses change,
+since they do depend on them, see
+:cxx:`ConstraintEnforcement::buildWeightedCoupledMatrices`, and the
+off-diagonal entries feed the coupled system through the interleaved
+column and row numberings.
+The right-hand side :math:`\mathbb{d}_M - \mathbb{M}\,\mathbb{u}` of the
+tie rows and the augmented residual of the non linear solver are
+completed with the tied quantities on the reference process, broadcast
+and reduced with one collective per tie constraint. When no multiplier
+row has a remote column — all the constraints of the library — the
+assembly takes the local code path, there being no gather/scatter of
+rows, right-hand sides or solution, only because the multiplier rows of a
+process couple exclusively to the degrees of freedom of that process.
+
+A custom constraint may go beyond the coarse-row mechanism, which is
+restricted to a single scalar quantity tied across the processes, and
+supply rows with global columns through
+:cxx:`AbstractConstraint::getGlobalRows`, see issue #572: a global row is
+a constraint row whose columns are numbered in the global true degrees of
+freedom, emitted on the process owning it, and whose right-hand side is
+provided by :cxx:`AbstractConstraint::getGlobalRowsRHS`. The enforcement
+splits each global row into its local part, whose columns belong to the
+owning process and are appended to the multiplier matrix, and its remote
+part, which feeds the off-diagonal block of the parallel multiplier
+matrix, so that a global row may act on degrees of freedom owned by
+several processes. The extra rows — the tie rows and the global rows —
+are equilibrated with their two parts, their right-hand sides are carried
+through the lifted right-hand side, and, in the prediction, through the
+increment of the imposed values, and their multipliers are preserved and
+warm started, but not exposed by
+:cxx:`NonLinearEvolutionProblem::getConstraintMultipliers`, like the
+multipliers of the tie rows. In sequential computations a global row has
+no remote column: its columns are numbered in the true degrees of
+freedom of the unique process. ``GlobalRowsTest`` checks the enforcement
+of a global row whose columns span two processes, against the analytical
+solution of the associated linear elasticity problem and, in the active
+case, directly.
+
+The branches of the solver which depend on the presence of multiplier
+rows are decided by a global reduction, since a process may own no
+multiplier row while another process does, e.g. when the rows of a
+constraint are distributed over the processes and a process owns no
+constrained degree of freedom.
 
 The prediction
 ==============
@@ -325,7 +531,12 @@ loads at its end), :math:`\mathbb{A}` the tangent stiffness and
 :math:`\mathbb{g}` the particular solution associated with the increments
 of the imposed values; the constraints enforced by Lagrange multipliers
 enter the coupled KKT system of the prediction, whose solution yields
-the predicted Lagrange multipliers, which warm start the resolution.
+the predicted Lagrange multipliers, which warm start the resolution. In
+parallel computations the first block right-hand side of the coupled
+system is the raw projected residual and the predicted multipliers are
+recovered as :math:`\mathbb{W}\,\tilde{\mathbb{d}} +
+\mathbb{S}\,\Delta\boldsymbol{\lambda}`, so that all the processes solve
+the same system, see the parallel computations section.
 For a linear problem the constrained prediction is the exact solution
 of the constrained linear problem, multipliers included: the Newton
 iterations then converge at the first iteration, which is checked by
@@ -401,7 +612,7 @@ stabilizes:
    whose multiplier is a traction larger than the tolerance on the
    residual, and :cxx:`AbstractConstraint::updateActiveSet` activates the
    rows whose gap is violated; both methods return whether the exposed
-   constraint data changed;
+   constraint data changed, or an empty optional on failure;
 3. in parallel computations the stability of the iteration is
    synchronized across the processes, else the nonlinear solves would
    not be synchronized;
@@ -473,7 +684,13 @@ Guards and limitations
   boundary conditions, as checked by the guards of
   :cxx:`AbstractNonLinearEvolutionProblem::addBoundaryCondition` and by
   :cxx:`ConstraintEnforcement::build`;
-- the constraints enforced by Lagrange multipliers are sequential only;
+- the rows of the constraints enforced by Lagrange multipliers must be
+  processor-local in parallel computations: a constraint tying degrees of
+  freedom of several processes is enforced by tie rows with global
+  columns, assembled as the off-diagonal entries of the coupled system,
+  and a custom constraint may supply rows with global columns through
+  :cxx:`AbstractConstraint::getGlobalRows`, see the parallel computations
+  subsection of the section devoted to these constraints;
 - the coarse couplings of the elimination strategy are part of the
   elimination operator built by
   :cxx:`ConstraintEnforcement::buildProlongation`, which is used by the

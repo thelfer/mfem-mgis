@@ -60,14 +60,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   in 3D, or any implicit surface), which may carry a rigid-body motion.
   They are built by the `RigidBodyFactory` or by hand and can be registered
   in the mesh discretization with `MeshDiscretization::addRigidBody`
-- the multi-point constraints can be enforced by Lagrange multipliers, in
-  sequential computations only. The strategy of each constraint is selected
-  with its `Strategy` parameter or with the `setStrategy` method:
-  `Elimination` (the default) or `LagrangeMultipliers` (see Issues 528
-  and 530)
+- the multi-point constraints can be enforced by Lagrange multipliers: the
+  strategy of each constraint is selected with its `Strategy` parameter or
+  with the `setStrategy` method: `Elimination` (the default) or
+  `LagrangeMultipliers` (see Issues 528 and 530). The constraints enforced
+  by Lagrange multipliers are now supported in parallel computations, for
+  both the resolution and the prediction: the coupled KKT system is
+  assembled as a `mfem::HypreParMatrix` in an interleaved ordering where
+  the degrees of freedom of a process and the multiplier rows it owns form
+  a contiguous global range, see
+  `ConstraintEnforcement::assembleCoupledSystemParallel`. The rows of the
+  constraint matrices must be processor-local, i.e. their columns must be
+  numbered in the true degrees of freedom of the process owning the row.
+  Constraints tying degrees of freedom of several processes, such as
+  `UniformNormalDisplacement`, are rejected with this strategy in parallel
+  computations (see Issue 557)
 - the `MaximumActiveSetIterations` parameter of `ConstrainedNewtonSolver`,
   which sets the maximum number of active-set iterations performed for the
   unilateral constraints
+- parallel variants of the tests exercising the constraints enforced by
+  Lagrange multipliers: `ConstrainedSlidingTestLMP`,
+  `ImposedNormalDisplacementEvolutionTestLMP`,
+  `UniformNormalDisplacementTestLMP`, `FractureSurfaceTestLMP`,
+  `RigidBodyUnilateralContactTestLMP` and
+  `NonZeroDirichletWithConstraintTestP` are registered, and
+  `HybridConstraintStrategyTestP` and `PredictionWithConstraintsTestP` run
+  the Lagrange multiplier cases in parallel computations too; in parallel
+  computations the per-node comparisons are skipped, as the dof numbering
+  differs from the sequential one (see Issue 557)
 
 ### Changed
 

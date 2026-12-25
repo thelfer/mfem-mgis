@@ -315,7 +315,11 @@ namespace mfem_mgis {
       ctx.log(verboseLevel2,
               "* calling executePostProcessingTasks on post-processing '" +
                   p->getName() + "'");
-      if (!p->hasExecuteInitialPostProcessingTasksAlreadyBeenCalled()) {
+      // the per-time-step tasks run once the initial tasks have been called:
+      // the guard used to be inverted, which silently disabled every
+      // per-time-step post-processing, since the initial tasks are always
+      // called before the time loop
+      if (p->hasExecuteInitialPostProcessingTasksAlreadyBeenCalled()) {
         auto r = p->executePostProcessingTasks(ctx, ts, b);
         if (!r) {
           ctx.debug(
