@@ -98,6 +98,67 @@ namespace mfem_mgis {
     return n_b;
   }
 
+  std::optional<tfel::math::tmatrix<2, 2, real>>
+  EllipseRigidBody2D::distanceHessian(const Point<2>& x,
+                                      const real t) const noexcept {
+    const Point<2> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
+    const Point<2> p = transpose(axes) * (x_l - center);
+    const Point<2> q = computeClosestPointOnEllipsoid<2>(p, semi_axes);
+    // signed distance, as in distance
+    const auto outside = (p[0] * p[0]) / (semi_axes[0] * semi_axes[0]) +
+                         (p[1] * p[1]) / (semi_axes[1] * semi_axes[1]);
+    const Point<2> y = center + axes * q;
+    const auto d = outside >= 1.0 ? norm(x_l - y) : -norm(x_l - y);
+    // curvature and unit tangent at the closest point q, principal frame:
+    // q(theta) = (a0 cos(theta), a1 sin(theta)), q'(theta) = (-a0 sin, a1
+    // cos), hence |q'|^2 = (a0 q1 / a1)^2 + (a1 q0 / a0)^2 and the curvature
+    // reads kappa = a0 a1 / |q'|^3, the cross product of q' and q'' being a0
+    // a1
+    const auto a0 = semi_axes[0];
+    const auto a1 = semi_axes[1];
+    const auto u = a0 * q[1] / a1;
+    const auto v = a1 * q[0] / a0;
+    const auto tangent_sq = u * u + v * v;
+    if (!(tangent_sq > 0.0)) {
+      // q vanishes: the closest point is undefined, as for the centre of the
+      // circle
+      return std::nullopt;
+    }
+    const auto tangent_norm = std::sqrt(tangent_sq);
+    const auto kappa = a0 * a1 / (tangent_sq * tangent_norm);
+    // the Hessian of the signed distance is the shape operator of the
+    // parallel surface at distance d: kappa / (1 + d kappa) times the
+    // projector onto the tangent line. It is exact for the points lying
+    // outside the ellipse; for the interior points, the signed distance is
+    // no longer the distance to the closest point once the centre of
+    // curvature along the normal is crossed: an empty optional is returned
+    // then, and the linearization of the contact constraint falls back on
+    // the deformed-position normal, quasi-Newton
+    const auto denominator = 1.0 + d * kappa;
+    if (!(denominator > 0.0)) {
+      return std::nullopt;
+    }
+    const auto factor = kappa / denominator;
+    // unit tangent, principal frame: q' is proportional to (-u, v)
+    const Point<2> e = tfel::math::makeTVector2D(-u, v) / tangent_norm;
+    auto h = tfel::math::tmatrix<2, 2, real>{};
+    for (auto i = 0; i != 2; ++i) {
+      for (auto j = 0; j != 2; ++j) {
+        h(i, j) = factor * e[i] * e[j];
+      }
+    }
+    // principal frame -> body frame -> global frame: p = axes^T (x_l -
+    // center), hence the Hessian in the body frame reads axes h axes^T, and
+    // x_l = toLocal(x, t) = orientation(t)^T (x - position(t)) rotates it:
+    // the Hessian in the global frame reads O h_b O^T
+    auto h_b = axes * h * transpose(axes);
+    if (isValid(motion)) {
+      const auto O = motion->orientation(t);
+      return O * h_b * transpose(O);
+    }
+    return h_b;
+  }  // end of EllipseRigidBody2D::distanceHessian
+
   Point<2> EllipseRigidBody2D::velocity(const Point<2>& x,
                                         const real t) const noexcept {
     if (isValid(motion)) {
