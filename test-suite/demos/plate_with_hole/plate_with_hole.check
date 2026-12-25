@@ -1,0 +1,9 @@
+@Command "@mfront@ --obuild --interface=generic Elasticity.mfront";
+@Command "@python@ plate_with_hole.py";
+
+// the reaction at the right boundary must balance the imposed pressure:
+// the first column is the time, the second and third columns are the x and y
+// components of the resultant of the internal forces on the right boundary
+@TestType Relative;
+@Precision 1.e-6;
+@Test "reference/force-right.res" "force-right.res" 1 2 3;

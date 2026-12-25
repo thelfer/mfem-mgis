@@ -14,8 +14,10 @@ is *monadic*. For those, the context is hidden and the single rule applies:
 > unwrapped.
 
 The monadic result types are: `bool`, `InvalidResult`, `ExitStatus`,
-`std::optional<T>`, `mgis::OptionalReference<T>`, `std::unique_ptr<T>` and
-`std::shared_ptr<T>`.
+`std::optional<T>`, `mgis::OptionalReference<T>`, `std::unique_ptr<T>`,
+`std::shared_ptr<T>`, `NonLinearResolutionOutput` and `LinearSolverHandler`.
+The last two are handled as monadic results without unwrapping: nothing is
+returned to python and an exception is raised if the result is invalid.
 
 The functions listed below return a plain type (`void`, a concrete object, a
 container, …). They carry **no invalid/valid state**, so the rule above does
@@ -25,9 +27,6 @@ not apply to them and their binding strategy is still to be decided.
 
 | Return type | Function | Header |
 |---|---|---|
-| `NonLinearResolutionOutput` | `solve(Context&, real, real)` *(pure virtual)* | `AbstractNonLinearEvolutionProblem.hxx` |
-| `NonLinearResolutionOutput` | `solve(Context&, real, real)` *(override)* | `NonLinearEvolutionProblem.hxx` |
-| `NonLinearResolutionOutput` | `solve(Context&, real, real)` *(override)* | `NonLinearEvolutionProblemImplementationBase.hxx` |
 | `LinearSolverHandler` | `generate(Context&, std::string_view, FiniteElementSpace<true>&, const Parameters&)` | `LinearSolverFactory.hxx` |
 | `LinearSolverHandler` | `generate(Context&, std::string_view, FiniteElementSpace<false>&, const Parameters&)` | `LinearSolverFactory.hxx` |
 | `ContextState` | `update(Context&, AbstractCouplingItem&)` *(static)* | `CouplingSchemeBase.hxx` |

@@ -31,6 +31,8 @@ pybind11_add_module(_core
   src/Context.cxx
   src/ExitStatus.cxx
   src/VerbosityLevel.cxx
+  src/Material.cxx
+  src/BoundaryConditions.cxx
   src/NonLinearEvolutionProblem.cxx
   src/Core.cxx)
 
@@ -87,6 +89,12 @@ add_test(NAME python_non_linear_evolution_problem
   COMMAND "${Python_EXECUTABLE}"
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_non_linear_evolution_problem.py")
 set_tests_properties(python_non_linear_evolution_problem PROPERTIES
+  ENVIRONMENT "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR};PYTHONDONTWRITEBYTECODE=1")
+
+add_test(NAME python_extended_api
+  COMMAND "${Python_EXECUTABLE}"
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_extended_api.py")
+set_tests_properties(python_extended_api PROPERTIES
   ENVIRONMENT "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR};PYTHONDONTWRITEBYTECODE=1")
 
 # the python modules must be built before running the test suite

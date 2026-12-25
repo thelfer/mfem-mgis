@@ -353,6 +353,169 @@ namespace mfem_mgis {
       "NumberOfUniformRefinements";
   const char* const MeshDiscretization::GeneralVerbosityLevel =
       "GeneralVerbosityLevel";
+  const char* const MeshDiscretization::MeshGenerator = "MeshGenerator";
+  const char* const MeshDiscretization::SpaceDimension = "SpaceDimension";
+  const char* const MeshDiscretization::Lengths = "Lengths";
+  const char* const MeshDiscretization::Length = "Length";
+  const char* const MeshDiscretization::NumberOfElements =
+      "NumberOfElements";
+  const char* const MeshDiscretization::NumberOfElement = "NumberOfElement";
+  const char* const MeshDiscretization::CenterPosition = "CenterPosition";
+
+  /*!
+   * \brief a simple mesh exposing the Cartesian mesh generators of the MFEM
+   * library, which are protected members of the `mfem::Mesh` class
+   */
+  struct CartesianMeshGenerator : public Mesh<false> {
+    /*!
+     * \brief generates a 1D Cartesian grid
+     * \param[in] n: number of elements
+     * \param[in] sx: length of the grid
+     */
+    void make1D(int n, real sx) { Make1D(n, sx); }
+    /*!
+     * \brief generates a 2D Cartesian grid of quadrilaterals
+     * \param[in] nx: number of elements along the x direction
+     * \param[in] ny: number of elements along the y direction
+     * \param[in] sx: length of the grid along the x direction
+     * \param[in] sy: length of the grid along the y direction
+     */
+    void make2D(int nx, int ny, real sx, real sy) {
+      Make2D(nx, ny, mfem::Element::QUADRILATERAL, sx, sy,
+             /*generate_edges=*/1, /*sfc_ordering=*/false);
+    }
+  };  // end of struct CartesianMeshGenerator
+
+  /*!
+   * \brief generates a Cartesian grid mesh filling the box centred on
+   * `CenterPosition` whose extents along each axis are given by `Lengths`
+   * (or `Length` in 1D) and divided into `NumberOfElements` (or
+   * `NumberOfElement` in 1D) uniform elements.
+   *
+   * This generator mimics the `Grid` generator of the `manta` frontend. The
+   * generated mesh is a first order mesh: the polynomial approximation order
+   * is handled by the finite element discretization. The attributes of the
+   * generated mesh are follows:
+   *
+   * - in 1D, the elements belong to the material whose identifier is 1 and
+   *   the boundaries are numbered as follows: 1 denotes the left boundary
+   *   (smallest abscissa) and 2 the right boundary (largest abscissa);
+   * - in 2D, the elements belong to the material whose identifier is 1 and
+   *   the boundaries are numbered as follows: 1 denotes the bottom boundary
+   *   (smallest ordinate), 2 the right boundary (largest abscissa), 3 the top
+   *   boundary (largest ordinate) and 4 the left boundary (smallest
+   *   ordinate).
+   *
+   * Names can be affected to the material and to the boundaries using the
+   * `Materials` and `Boundaries` parameters, as described in the documentation
+   * of the `MeshDiscretization` class.
+   * \param[in, out] ctx: execution context
+   * \param[in] params: parameters describing the grid
+   * \return the generated mesh
+   */
+  [[nodiscard]] static std::shared_ptr<Mesh<false>> generateGrid(
+      Context& ctx, const Parameters& params) {
+    const auto space_dimension =
+        get<size_type>(throwing, params, MeshDiscretization::SpaceDimension);
+    if ((space_dimension != 1) && (space_dimension != 2)) {
+      raise("MeshDiscretization: unsupported space dimension '" +
+            std::to_string(space_dimension) +
+            "'. The supported values are 1 and 2");
+    }
+    auto lengths = std::vector<real>{};
+    auto number_of_elements = std::vector<int>{};
+    auto center_position = std::vector<real>{};
+    if (space_dimension == 1) {
+      if (contains(params, MeshDiscretization::Lengths) ||
+          contains(params, MeshDiscretization::NumberOfElements)) {
+        raise("MeshDiscretization: Lengths and NumberOfElements can only be "
+              "used in 2D. Use Length and NumberOfElement in 1D");
+      }
+      lengths = {get<real>(throwing, params, MeshDiscretization::Length)};
+      number_of_elements =
+          {get<int>(throwing, params, MeshDiscretization::NumberOfElement)};
+      if (contains(params, MeshDiscretization::CenterPosition)) {
+        center_position = {get<real>(
+            throwing, params, MeshDiscretization::CenterPosition)};
+      } else {
+        center_position = {0.};
+      }
+    } else {
+      if (contains(params, MeshDiscretization::Length) ||
+          contains(params, MeshDiscretization::NumberOfElement)) {
+        raise("MeshDiscretization: Length and NumberOfElement can only be "
+              "used in 1D. Use Lengths and NumberOfElements in 2D");
+      }
+      if (!contains(params, MeshDiscretization::Lengths)) {
+        raise("MeshDiscretization: missing Lengths parameter");
+      }
+      const auto olengths = convert<std::vector<real>>(
+          ctx, params.get(throwing, MeshDiscretization::Lengths));
+      if (isInvalid(olengths)) {
+        raise(ctx.getErrorMessage());
+      }
+      lengths = *olengths;
+      if (!contains(params, MeshDiscretization::NumberOfElements)) {
+        raise("MeshDiscretization: missing NumberOfElements parameter");
+      }
+      const auto onumber_of_elements = convert<std::vector<int>>(
+          ctx, params.get(throwing, MeshDiscretization::NumberOfElements));
+      if (isInvalid(onumber_of_elements)) {
+        raise(ctx.getErrorMessage());
+      }
+      number_of_elements = *onumber_of_elements;
+      if (contains(params, MeshDiscretization::CenterPosition)) {
+        const auto ocenter_position = convert<std::vector<real>>(
+            ctx, params.get(throwing, MeshDiscretization::CenterPosition));
+        if (isInvalid(ocenter_position)) {
+          raise(ctx.getErrorMessage());
+        }
+        center_position = *ocenter_position;
+      } else {
+        center_position = std::vector<real>(2, 0.);
+      }
+    }
+    const auto d = static_cast<int>(space_dimension);
+    if (static_cast<int>(lengths.size()) != d) {
+      raise("MeshDiscretization: invalid number of lengths");
+    }
+    for (const auto& l : lengths) {
+      if (!(l > 0.)) {
+        raise("MeshDiscretization: invalid length '" + std::to_string(l) + "'");
+      }
+    }
+    if (static_cast<int>(number_of_elements.size()) != d) {
+      raise("MeshDiscretization: invalid number of elements");
+    }
+    for (const auto& n : number_of_elements) {
+      if (n < 1) {
+        raise("MeshDiscretization: invalid number of elements '" +
+              std::to_string(n) + "'");
+      }
+    }
+    if (static_cast<int>(center_position.size()) != d) {
+      raise("MeshDiscretization: invalid number of coordinates for the position"
+            " of the center");
+    }
+    // generating the mesh
+    auto mesh = std::make_shared<CartesianMeshGenerator>();
+    if (space_dimension == 1) {
+      mesh->make1D(number_of_elements[0], lengths[0]);
+    } else {
+      mesh->make2D(number_of_elements[0], number_of_elements[1], lengths[0],
+                   lengths[1]);
+    }
+    // moving the grid so that it is centred on center_position, as done by the
+    // Grid generator of manta
+    for (int i = 0; i < mesh->GetNV(); ++i) {
+      auto* vertex = mesh->GetVertex(i);
+      for (int k = 0; k != d; ++k) {
+        vertex[k] += center_position[k] - lengths[k] / 2.;
+      }
+    }
+    mesh->FinalizeTopology();
+    return mesh;
+  }  // end of generateGrid
 
   [[nodiscard]] static std::optional<std::vector<size_type>>
   selectMeshObjectsIdentifiers(Context& ctx,
@@ -602,7 +765,29 @@ namespace mfem_mgis {
      *
      * - `Parallel` (boolean): if true, a parallel computation is to be
      * performed. This value is assumed to be false by default.
-     * - `MeshFileName` (string): mesh file.
+     * - `MeshFileName` (string): mesh file. Either `MeshFileName` or
+     *   `MeshGenerator` must be provided.
+     * - `MeshGenerator` (string): name of the mesh generator used to build the
+     *   mesh instead of reading it from a file. The only supported value is
+     *   "Grid", which generates a Cartesian grid mesh, mimicking the `Grid`
+     *   generator of the `manta` frontend. When a mesh generator is used,
+     *   `MeshFileName` must not be provided and `MeshReadMode` must be
+     *   "FromScratch".
+     * - `SpaceDimension` (int): space dimension of the generated grid. The
+     *   supported values are 1 and 2. It is required when `MeshGenerator` is
+     *   used.
+     * - `Lengths` (list): lengths of the generated grid along each axis. It
+     *   must contain `SpaceDimension` positive values and can only be used in
+     *   2D.
+     * - `Length` (real): length of the generated grid. It can only be used in
+     *   1D.
+     * - `NumberOfElements` (list): number of elements along each axis. It must
+     *   contain `SpaceDimension` values greater than or equal to 1 and can
+     *   only be used in 2D.
+     * - `NumberOfElement` (int): number of elements along the grid. It can
+     *   only be used in 1D.
+     * - `CenterPosition` (real or list): position of the center of the
+     *   generated grid. It defaults to 0 in 1D and to [0, 0] in 2D.
      * - `NumberOfUniformRefinements` (int): number of uniform refinements
      *   applied to the mesh
      * - `MeshReadMode` (string): how to read the mesh. Supported values are
@@ -628,17 +813,47 @@ namespace mfem_mgis {
                       MeshDiscretization::getParametersList());
       const auto parallel =
           get_if<bool>(throwing, params, MeshDiscretization::Parallel, false);
-      const auto& mesh_file =
-          get<std::string>(throwing, params, MeshDiscretization::MeshFileName);
+      const auto mesh_generator = get_if<std::string>(
+          throwing, params, MeshDiscretization::MeshGenerator, "");
+      std::optional<std::string> mesh_file;
+      if (params.contains(MeshDiscretization::MeshFileName)) {
+        mesh_file =
+            get<std::string>(throwing, params, MeshDiscretization::MeshFileName);
+      }
       const auto nrefinement = get_if<int>(
           throwing, params, MeshDiscretization::NumberOfUniformRefinements, 0);
       const auto mesh_mode = get_if<std::string>(
           throwing, params, MeshDiscretization::MeshReadMode, "FromScratch");
+      if (!mesh_generator.empty()) {
+        if (mesh_generator != "Grid") {
+          raise("MeshDiscretization: unsupported mesh generator '" +
+                mesh_generator + "'. The only supported value is 'Grid'");
+        }
+        if (mesh_file.has_value()) {
+          raise("MeshDiscretization: MeshFileName cannot be used along with "
+                "MeshGenerator");
+        }
+        if (mesh_mode != "FromScratch") {
+          raise("MeshDiscretization: MeshReadMode must be FromScratch when "
+                "MeshGenerator is used");
+        }
+      } else if (!mesh_file.has_value()) {
+        raise("MeshDiscretization: either MeshFileName or MeshGenerator must "
+              "be provided");
+      }
+      auto load_mesh =
+          [&ctx, &params, &mesh_generator,
+           &mesh_file]() -> std::shared_ptr<Mesh<false>> {
+        if (mesh_generator.empty()) {
+          return loadMeshSequential(ctx, *mesh_file, 0, 1, true);
+        }
+        return generateGrid(ctx, params);
+      };
       if (parallel) {
 #ifdef MFEM_USE_MPI
         size_type ref_level = 0;
         if (mesh_mode == "FromScratch") {
-          auto smesh = loadMeshSequential(ctx, mesh_file, 0, 1, true);
+          auto smesh = load_mesh();
           // Perform a uniform refinement on the sequential mesh if it doesn't
           // have enough elements. Assume that each subdomain should have at
           // leat 8 elements Not superior to nrefinement
@@ -653,7 +868,7 @@ namespace mfem_mgis {
           this->parallel_mesh =
               std::make_shared<Mesh<true>>(MPI_COMM_WORLD, *smesh);
         } else if (mesh_mode == "Restart") {
-          this->parallel_mesh = loadMeshParallel(ctx, mesh_file);
+          this->parallel_mesh = loadMeshParallel(ctx, *mesh_file);
         } else {
           raise("Wrong MeshReadMode value");
         }
@@ -670,7 +885,7 @@ namespace mfem_mgis {
               "Aborting. The option 'Restart' is not handled while running a "
               "sequential program");
         }
-        this->sequential_mesh = loadMeshSequential(ctx, mesh_file, 0, 1, true);
+        this->sequential_mesh = load_mesh();
         for (size_type i = 0; i < nrefinement; ++i) {
           CatchTimeSection(ctx, "Mesh::Run_SeqUniformRefinement");
           this->sequential_mesh->UniformRefinement();
@@ -2307,6 +2522,13 @@ namespace mfem_mgis {
   std::vector<std::string> MeshDiscretization::getParametersList() noexcept {
     return {MeshDiscretization::Parallel,
             MeshDiscretization::MeshFileName,
+            MeshDiscretization::MeshGenerator,
+            MeshDiscretization::SpaceDimension,
+            MeshDiscretization::Lengths,
+            MeshDiscretization::Length,
+            MeshDiscretization::NumberOfElements,
+            MeshDiscretization::NumberOfElement,
+            MeshDiscretization::CenterPosition,
             MeshDiscretization::MeshReadMode,
             MeshDiscretization::NumberOfUniformRefinements,
             MeshDiscretization::Materials,

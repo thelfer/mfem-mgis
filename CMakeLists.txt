@@ -142,3 +142,14 @@ install(FILES
    ${PROJECT_SOURCE_DIR}/cmake/modules/FindMFEM.cmake
    ${PROJECT_SOURCE_DIR}/cmake/modules/ParELAGCMakeUtilities.cmake
    DESTINATION share/mfem-mgis/cmake)
+
+# install the demo test-suite, which is run with tfel-check. The src, include
+# and results directories are generated when a demo is run and are not
+# installed
+if(enable-python-bindings)
+  install(DIRECTORY test-suite
+    DESTINATION share/mfem-mgis
+    PATTERN "src" EXCLUDE
+    PATTERN "include" EXCLUDE
+    PATTERN "*results*" EXCLUDE)
+endif(enable-python-bindings)

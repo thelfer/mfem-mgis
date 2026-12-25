@@ -237,3 +237,36 @@ passed explicitly.
    like ``NonLinearResolutionOutput`` and ``LinearSolverHandler``. It shall thus
    be treated as a monadic result type with no unwrapping. It is not handled yet
    because it is nested in the heavy ``MeshDiscretization`` header.
+
+High-Level API Used by the Demos
+--------------------------------
+
+The python bindings expose the subset of the library required to run the demos
+installed in ``share/mfem-mgis/test-suite``:
+
+- ``NonLinearEvolutionProblem``: the constructors, ``setSolverParameters``,
+  ``setLinearSolver``, ``addBehaviourIntegrator``, ``getMaterial``,
+  ``addBoundaryCondition``, ``addPostProcessing``, ``setPredictionPolicy``,
+  ``executeInitialPostProcessings``, ``solve``, ``executePostProcessings``,
+  ``update``, ``getFiniteElementDiscretization`` and ``getUnknowns``;
+- ``Material``: the ``s0`` and ``s1`` members give access to the states of the
+  material at the beginning and at the end of the time step. Material
+  properties and external state variables are set with the
+  ``setMaterialProperty`` and ``setExternalStateVariable`` functions;
+- the boundary conditions: ``UniformDirichletBoundaryCondition`` and
+  ``UniformImposedPressureBoundaryCondition``, whose loading evolutions are
+  passed as python callables;
+- the prediction policy: ``PredictionPolicy``, ``PredictionStrategy``,
+  ``PredictionOperator`` and ``IntegrationOperator``;
+- ``TimeStepStage``, used to select the state at which the unknowns are read.
+
+Two pybind11 details are worth noting:
+
+- docstrings of enumerations cannot be assigned with ``doc() = ...`` because
+  pybind11 installs a read-only ``__doc__`` property on enumerations when the
+  documentation of the members is displayed. The docstring shall thus be passed
+  to the constructor of the ``py::enum_`` object;
+- classes whose instances are passed to C++ functions taking
+  ``std::unique_ptr`` arguments, typically the boundary conditions passed to
+  ``addBoundaryCondition``, shall be registered with the ``py::smart_holder``
+  holder.

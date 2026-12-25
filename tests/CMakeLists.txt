@@ -43,6 +43,7 @@ endfunction()
 
 # Simple test case (no TFEL dependency)
 add_simple_test(UnitTestParameters)
+add_simple_test(GridMeshGeneratorTest)
 add_simple_tfel_test(ParametersValidatorTest)
 add_simple_tfel_test(TimeDiscretizationTest)
 add_tfel_test_executable(MaximumNumberOfTimeStepsTest)

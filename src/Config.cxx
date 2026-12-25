@@ -132,14 +132,21 @@ namespace mfem_mgis {
   void Finalizer::finalize() {
     if (!this->pendingExit) {
 #ifdef MFEM_USE_MPI
+      // MPI_Finalize shall not be called if MPI has not been initialized,
+      // which is the case when the library is used without calling the
+      // initialize function, e.g. from the python bindings
+      int mpi_initialized = 0;
+      MPI_Initialized(&mpi_initialized);
+      if (mpi_initialized != 0) {
 #ifdef MFEM_USE_PETSC
-      if (this->use_petsc) {
-        mfem::MFEMFinalizePetsc();
-      }
+        if (this->use_petsc) {
+          mfem::MFEMFinalizePetsc();
+        }
 #endif /* MFEM_USE_PETSC */
-      mfem::Hypre::Finalize();
-      MPI_Finalize();
-      this->pendingExit = true;
+        mfem::Hypre::Finalize();
+        MPI_Finalize();
+        this->pendingExit = true;
+      }
 #endif /* MFEM_USE_MPI */
     }
   }  // end of finalize
