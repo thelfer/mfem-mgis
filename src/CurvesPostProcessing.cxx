@@ -55,13 +55,17 @@ namespace mfem_mgis {
     if (this->hasExecuteInitialPostProcessingTasksAlreadyBeenCalled()) {
       return true;
     }
-    if (!PostProcessingBase::executeInitialPostProcessingTasks(ctx, t)) {
-      return false;
-    }
+    // the fallible work is done first: the base class call, which marks the
+    // initial post-processing as already called, is the last step, so that a
+    // failure leaves the post-processing to be retried on a restart, see the
+    // A24 audit finding
     if (!this->writer.writeFileHeader(ctx)) {
       return false;
     }
-    return this->writer.writeValues(ctx, {.begin = t, .end = t, .dt = 0}, bts);
+    if (!this->writer.writeValues(ctx, {.begin = t, .end = t, .dt = 0}, bts)) {
+      return false;
+    }
+    return PostProcessingBase::executeInitialPostProcessingTasks(ctx, t);
   }  // end of executeInitialPostProcessingTasks
 
   bool CurvesPostProcessing::executePostProcessingTasks(
@@ -74,27 +78,11 @@ namespace mfem_mgis {
     return true;
   }  // end of executePostProcessingTasks
 
-#pragma message("HERE")
-  //   bool CurvesPostProcessing::add(Context &ctx,
-  //                                  std::string_view n,
-  //                                  const Parameters &params) noexcept {
-  //     auto c = this->physicalSystem.addCurve(ctx, n, params);
-  //     if (c.get() == nullptr) {
-  //       return ctx.registerErrorMessage("invalid curve");
-  //     }
-  //     this->writer.push_back(c);
-  //     return true;
-  //   }  // end of add
-
   bool CurvesPostProcessing::add(Context &ctx,
                                  std::shared_ptr<AbstractCurve> c) noexcept {
     if (c.get() == nullptr) {
       return ctx.registerErrorMessage("invalid curve");
     }
-#pragma message("HERE")
-    //     if (!this->physicalSystem->addCurve(ctx, c)) {
-    //       return false;
-    //     }
     return this->writer.addCurve(ctx, c);
   }  // end of add
 

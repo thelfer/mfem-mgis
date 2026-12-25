@@ -250,8 +250,58 @@ namespace mfem_mgis::unit_tests {
     }
   }  // end of checkPartialContact
 
+  /*!
+   * \brief the resolution must fail if the active set does not stabilize
+   * within the allowed number of iterations, whose value is given by the
+   * strategy of the constraint: a single iteration is not enough, since the
+   * contact is closed by the first resolution
+   */
+  template <bool parallel>
+  static void checkIterationLimit(Context& ctx,
+                                  const TestParameters& parameters) {
+    auto or_die = ctx.getFatalFailureHandler();
+    for (const size_type n : {1, 10}) {
+      auto p = buildProblem<parallel>(ctx, parameters, {{0.1, 0}}, true);
+      p.addBoundaryCondition(
+          ctx, "FractureSurface",
+          Parameters{
+              {"Boundary", 2},
+              {"Strategy",
+               Parameters{{parameters.constraint_strategy,
+                           Parameters{{"MaximumActiveSetIterations", n}}}}}}) |
+          or_die;
+      check(static_cast<bool>(p.solve(ctx, 0, 1)) == (n != 1),
+            "the maximum number of active-set iterations is not honoured");
+    }
+  }  // end of checkIterationLimit
+
+  /*!
+   * \brief the resolution must fail if a node whose displacement is imposed by
+   * a Dirichlet boundary condition comes into contact
+   */
+  template <bool parallel>
+  static void checkImposedDisplacementInContact(
+      Context& ctx, const TestParameters& parameters) {
+    auto or_die = ctx.getFatalFailureHandler();
+    auto p = buildProblem<parallel>(ctx, parameters, {{0.1, 0}}, true);
+    // the top boundary shares a node with the clamped one
+    auto c = std::make_unique<FractureSurfaceConstraint>(
+        p.getFiniteElementDiscretization(), std::vector<size_type>{3});
+    c->setStrategy(constraintStrategy(parameters));
+    c->addGap(ctx, [](const real, const real, const real) noexcept -> real {
+      return -1e-3;
+    }) | or_die;
+    p.addBoundaryCondition(ctx, std::move(c)) | or_die;
+    check(!p.solve(ctx, 0, 1) && !isTrueOnAllProcesses(
+              p.getFiniteElementDiscretization(),
+              ctx.getErrorMessage().find("Dirichlet") == std::string::npos),
+          "a contact on a node whose displacement is imposed must be rejected");
+  }  // end of checkImposedDisplacementInContact
+
   template <bool parallel>
   static void execute(Context& ctx, const TestParameters& parameters) {
+    checkIterationLimit<parallel>(ctx, parameters);
+    checkImposedDisplacementInContact<parallel>(ctx, parameters);
     checkUniformLoadings<parallel>(ctx, parameters, 0.1);
     checkUniformLoadings<parallel>(ctx, parameters, 1e-10);
     checkPartialContact<parallel>(ctx, parameters);

@@ -32,11 +32,9 @@
  *   nodal contact forces and must be positive.
  *
  * The normal displacement is constrained on the left and bottom boundaries,
- * which removes the rigid body modes and makes the problems well posed. In
- * parallel computations, the dof numbering differs from the sequential one,
- * hence the per-node comparison is skipped and the test only checks that the
- * resolution converges and that the multipliers associated with the fracture
- * surface are the positive nodal contact forces.
+ * which removes the rigid body modes and makes the problems well posed. The
+ * multipliers associated with the fracture surface must be the positive nodal
+ * contact forces.
  *
  * The prediction for the state at the beginning of the time step is enabled:
  * it takes the multi-point constraints into account, with the strategies of
@@ -194,13 +192,11 @@ int main(int argc, char** argv) {
     problem.setPredictionPolicy(
         {.strategy =
              mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
-    // mesh, used to evaluate the analytical solution in sequential
-    // computations. The finite element order shall be 1, so that each node
-    // carries one degree of freedom per component
-    auto fed = problem.getFiniteElementDiscretization();
-    const bool sequential = parameters.parallel == 0;
-    const auto* mesh = sequential ? &fed.getMesh<false>() : nullptr;
-    const auto nvs = sequential ? mesh->GetNV() : 0;
+    // nodes owned by the process, used to evaluate the analytical solution.
+    // The finite element order shall be 1, so that each node carries one
+    // degree of freedom per component
+    const auto nodes = mfem_mgis::unit_tests::getOwnedNodes(problem);
+    const auto nvs = static_cast<mfem_mgis::size_type>(nodes.size());
     // time loop
     auto t = 0.0;
     const auto dt = 1.0 / nbsteps;
@@ -229,7 +225,7 @@ int main(int argc, char** argv) {
       t += dt;
       // comparing the solution with the analytical solution
       const auto& u = problem.getUnknowns(mfem_mgis::ets);
-      if (sequential && u.Size() != 2 * nvs) {
+      if (u.Size() != 2 * nvs) {
         mfem_mgis::getErrorStream()
             << "the test requires a finite element order of 1\n";
         return EXIT_FAILURE;
@@ -237,29 +233,26 @@ int main(int argc, char** argv) {
       const auto p = p_final * t;
       mfem_mgis::real err = 0.0;
       mfem_mgis::real ref_norm = 0.0;
-      if (sequential) {
-        for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
-          const auto* vertex = mesh->GetVertex(node);
-          const auto x = vertex[0];
-          const auto y = vertex[1];
-          // analytical solution for lambda = mu = 1: the horizontal stress on
-          // the right boundary is -p, the vertical stress vanishes everywhere,
-          // hence the horizontal strain is -3 p / 8 and the vertical strain
-          // is p / 8
-          const auto expected_x = -(3.0 * p / 8.0) * x;
-          const auto expected_y = (p / 8.0) * y;
-          // NOTE: the true degrees of freedom are numbered component by
-          // component, hence the degree of freedom associated with the x
-          // component of node `node` is `node` and the one associated with
-          // the y component is `nvs + node`
-          const auto diff_x = u(node) - expected_x;
-          const auto diff_y = u(nvs + node) - expected_y;
-          err += diff_x * diff_x + diff_y * diff_y;
-          ref_norm += expected_x * expected_x + expected_y * expected_y;
-        }
-        err = std::sqrt(err);
-        ref_norm = std::sqrt(ref_norm);
+      for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
+        const auto& vertex = nodes[node];
+        const auto x = vertex[0];
+        const auto y = vertex[1];
+        // analytical solution for lambda = mu = 1: the horizontal stress on
+        // the right boundary is -p, the vertical stress vanishes everywhere,
+        // hence the horizontal strain is -3 p / 8 and the vertical strain
+        // is p / 8
+        const auto expected_x = -(3.0 * p / 8.0) * x;
+        const auto expected_y = (p / 8.0) * y;
+        // NOTE: the true degrees of freedom are numbered component by
+        // component, hence the degree of freedom associated with the x
+        // component of node `node` is `node` and the one associated with
+        // the y component is `nvs + node`
+        const auto diff_x = u(node) - expected_x;
+        const auto diff_y = u(nvs + node) - expected_y;
+        err += diff_x * diff_x + diff_y * diff_y;
+        ref_norm += expected_x * expected_x + expected_y * expected_y;
       }
+      mfem_mgis::unit_tests::computeNorms(problem, err, ref_norm);
       // the constraint must be inactive: the gap is negative everywhere, hence
       // no row belongs to the active set
       const auto n_active = fs_ptr->getConstraintMatrix().Height();
@@ -268,7 +261,7 @@ int main(int argc, char** argv) {
           << ", L2 error on the displacement: " << err
           << " (analytical norm: " << ref_norm << "), active rows: " << n_active
           << '\n';
-      if (sequential && err > 1e-8 * ref_norm + 1e-14) {
+      if (err > 1e-8 * ref_norm + 1e-14) {
         success = false;
       }
       if (n_active != 0) {
@@ -337,10 +330,8 @@ int main(int argc, char** argv) {
     problem.setPredictionPolicy(
         {.strategy =
              mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
-    auto fed = problem.getFiniteElementDiscretization();
-    const bool sequential = parameters.parallel == 0;
-    const auto* mesh = sequential ? &fed.getMesh<false>() : nullptr;
-    const auto nvs = sequential ? mesh->GetNV() : 0;
+    const auto nodes = mfem_mgis::unit_tests::getOwnedNodes(problem);
+    const auto nvs = static_cast<mfem_mgis::size_type>(nodes.size());
     // time loop
     auto t = 0.0;
     const auto dt = 1.0 / nbsteps;
@@ -356,7 +347,7 @@ int main(int argc, char** argv) {
       t += dt;
       // comparing the solution with the analytical solution
       const auto& u = problem.getUnknowns(mfem_mgis::ets);
-      if (sequential && u.Size() != 2 * nvs) {
+      if (u.Size() != 2 * nvs) {
         mfem_mgis::getErrorStream()
             << "the test requires a finite element order of 1\n";
         return EXIT_FAILURE;
@@ -364,23 +355,20 @@ int main(int argc, char** argv) {
       const auto p = p_final * t;
       mfem_mgis::real err = 0.0;
       mfem_mgis::real ref_norm = 0.0;
-      if (sequential) {
-        for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
-          const auto* vertex = mesh->GetVertex(node);
-          const auto y = vertex[1];
-          // analytical solution for lambda = mu = 1: the normal displacement
-          // vanishes on the left and right boundaries, hence the horizontal
-          // strain vanishes and the vertical strain is -p / 3
-          const auto expected_x = 0.0;
-          const auto expected_y = -(p / 3.0) * y;
-          const auto diff_x = u(node) - expected_x;
-          const auto diff_y = u(nvs + node) - expected_y;
-          err += diff_x * diff_x + diff_y * diff_y;
-          ref_norm += expected_x * expected_x + expected_y * expected_y;
-        }
-        err = std::sqrt(err);
-        ref_norm = std::sqrt(ref_norm);
+      for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
+        const auto& vertex = nodes[node];
+        const auto y = vertex[1];
+        // analytical solution for lambda = mu = 1: the normal displacement
+        // vanishes on the left and right boundaries, hence the horizontal
+        // strain vanishes and the vertical strain is -p / 3
+        const auto expected_x = 0.0;
+        const auto expected_y = -(p / 3.0) * y;
+        const auto diff_x = u(node) - expected_x;
+        const auto diff_y = u(nvs + node) - expected_y;
+        err += diff_x * diff_x + diff_y * diff_y;
+        ref_norm += expected_x * expected_x + expected_y * expected_y;
       }
+      mfem_mgis::unit_tests::computeNorms(problem, err, ref_norm);
       // recovering the Lagrange multipliers associated with the multi-point
       // constraints. The fracture surface constraint has been added last, hence
       // its multipliers are the last entries of the vector. They are the
@@ -398,7 +386,7 @@ int main(int argc, char** argv) {
           << ", L2 error on the displacement: " << err
           << " (analytical norm: " << ref_norm << "), active rows: " << n_active
           << '\n';
-      if (sequential && err > 1e-8 * ref_norm + 1e-14) {
+      if (err > 1e-8 * ref_norm + 1e-14) {
         success = false;
       }
       // in the active case, the trial solution penetrates everywhere on the
@@ -499,10 +487,8 @@ int main(int argc, char** argv) {
     problem.setPredictionPolicy(
         {.strategy =
              mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
-    auto fed = problem.getFiniteElementDiscretization();
-    const bool sequential = parameters.parallel == 0;
-    const auto* mesh = sequential ? &fed.getMesh<false>() : nullptr;
-    const auto nvs = sequential ? mesh->GetNV() : 0;
+    const auto nodes = mfem_mgis::unit_tests::getOwnedNodes(problem);
+    const auto nvs = static_cast<mfem_mgis::size_type>(nodes.size());
     const auto n_candidates = fs_ptr->getCandidateConstraintMatrix()->Height();
     // time loop
     auto t = 0.0;
@@ -518,7 +504,7 @@ int main(int argc, char** argv) {
       problem.update(ctx) | or_die;
       t += dt;
       const auto& u = problem.getUnknowns(mfem_mgis::ets);
-      if (sequential && u.Size() != 2 * nvs) {
+      if (u.Size() != 2 * nvs) {
         mfem_mgis::getErrorStream()
             << "the test requires a finite element order of 1\n";
         return EXIT_FAILURE;
@@ -530,27 +516,24 @@ int main(int argc, char** argv) {
       const auto is_active = p / 8.0 > gap_value;
       mfem_mgis::real err = 0.0;
       mfem_mgis::real ref_norm = 0.0;
-      if (sequential) {
-        for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
-          const auto* vertex = mesh->GetVertex(node);
-          const auto x = vertex[0];
-          const auto y = vertex[1];
-          // analytical solution for lambda = mu = 1: when the constraint is
-          // inactive the horizontal strain is p / 8 and the vertical strain is
-          // -3 p / 8; when it is active the normal displacement on the right
-          // boundary is equal to the gap, hence the horizontal strain is
-          // gap_value and the vertical strain is -(p + gap_value) / 3
-          const auto expected_x = is_active ? gap_value * x : (p / 8.0) * x;
-          const auto expected_y =
-              is_active ? -(p + gap_value) * y / 3.0 : -(3.0 * p / 8.0) * y;
-          const auto diff_x = u(node) - expected_x;
-          const auto diff_y = u(nvs + node) - expected_y;
-          err += diff_x * diff_x + diff_y * diff_y;
-          ref_norm += expected_x * expected_x + expected_y * expected_y;
-        }
-        err = std::sqrt(err);
-        ref_norm = std::sqrt(ref_norm);
+      for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
+        const auto& vertex = nodes[node];
+        const auto x = vertex[0];
+        const auto y = vertex[1];
+        // analytical solution for lambda = mu = 1: when the constraint is
+        // inactive the horizontal strain is p / 8 and the vertical strain is
+        // -3 p / 8; when it is active the normal displacement on the right
+        // boundary is equal to the gap, hence the horizontal strain is
+        // gap_value and the vertical strain is -(p + gap_value) / 3
+        const auto expected_x = is_active ? gap_value * x : (p / 8.0) * x;
+        const auto expected_y =
+            is_active ? -(p + gap_value) * y / 3.0 : -(3.0 * p / 8.0) * y;
+        const auto diff_x = u(node) - expected_x;
+        const auto diff_y = u(nvs + node) - expected_y;
+        err += diff_x * diff_x + diff_y * diff_y;
+        ref_norm += expected_x * expected_x + expected_y * expected_y;
       }
+      mfem_mgis::unit_tests::computeNorms(problem, err, ref_norm);
       mfem::Vector lambda;
       if (!problem.getConstraintMultipliers(ctx, lambda)) {
         mfem_mgis::getErrorStream()
@@ -565,7 +548,7 @@ int main(int argc, char** argv) {
           << ", L2 error on the displacement: " << err
           << " (analytical norm: " << ref_norm << "), active rows: " << n_active
           << " (expected: " << expected_n_active << ")\n";
-      if (sequential && err > 1e-8 * ref_norm + 1e-14) {
+      if (err > 1e-8 * ref_norm + 1e-14) {
         success = false;
       }
       if (n_active != expected_n_active) {
@@ -658,10 +641,8 @@ int main(int argc, char** argv) {
     problem.setPredictionPolicy(
         {.strategy =
              mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
-    auto fed = problem.getFiniteElementDiscretization();
-    const bool sequential = parameters.parallel == 0;
-    const auto* mesh = sequential ? &fed.getMesh<false>() : nullptr;
-    const auto nvs = sequential ? mesh->GetNV() : 0;
+    const auto nodes = mfem_mgis::unit_tests::getOwnedNodes(problem);
+    const auto nvs = static_cast<mfem_mgis::size_type>(nodes.size());
     // time loop
     auto t = 0.0;
     const auto dt = 1.0 / nbsteps;
@@ -676,7 +657,7 @@ int main(int argc, char** argv) {
       problem.update(ctx) | or_die;
       t += dt;
       const auto& u = problem.getUnknowns(mfem_mgis::ets);
-      if (sequential && u.Size() != 2 * nvs) {
+      if (u.Size() != 2 * nvs) {
         mfem_mgis::getErrorStream()
             << "the test requires a finite element order of 1\n";
         return EXIT_FAILURE;
@@ -685,25 +666,22 @@ int main(int argc, char** argv) {
       const auto gap = gap_rate * t;
       mfem_mgis::real err = 0.0;
       mfem_mgis::real ref_norm = 0.0;
-      if (sequential) {
-        for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
-          const auto* vertex = mesh->GetVertex(node);
-          const auto x = vertex[0];
-          const auto y = vertex[1];
-          // analytical solution for lambda = mu = 1: the normal displacement
-          // on the right boundary is equal to the gap, hence the horizontal
-          // strain is equal to the gap (the horizontal displacement vanishing
-          // on the left boundary) and the vertical strain is -(p + gap) / 3
-          const auto expected_x = gap * x;
-          const auto expected_y = -(p + gap) * y / 3.0;
-          const auto diff_x = u(node) - expected_x;
-          const auto diff_y = u(nvs + node) - expected_y;
-          err += diff_x * diff_x + diff_y * diff_y;
-          ref_norm += expected_x * expected_x + expected_y * expected_y;
-        }
-        err = std::sqrt(err);
-        ref_norm = std::sqrt(ref_norm);
+      for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
+        const auto& vertex = nodes[node];
+        const auto x = vertex[0];
+        const auto y = vertex[1];
+        // analytical solution for lambda = mu = 1: the normal displacement
+        // on the right boundary is equal to the gap, hence the horizontal
+        // strain is equal to the gap (the horizontal displacement vanishing
+        // on the left boundary) and the vertical strain is -(p + gap) / 3
+        const auto expected_x = gap * x;
+        const auto expected_y = -(p + gap) * y / 3.0;
+        const auto diff_x = u(node) - expected_x;
+        const auto diff_y = u(nvs + node) - expected_y;
+        err += diff_x * diff_x + diff_y * diff_y;
+        ref_norm += expected_x * expected_x + expected_y * expected_y;
       }
+      mfem_mgis::unit_tests::computeNorms(problem, err, ref_norm);
       mfem::Vector lambda;
       if (!problem.getConstraintMultipliers(ctx, lambda)) {
         mfem_mgis::getErrorStream()
@@ -719,10 +697,10 @@ int main(int argc, char** argv) {
           << ", gap = " << gap << ", L2 error on the displacement: " << err
           << " (analytical norm: " << ref_norm << "), active rows: " << n_active
           << '\n';
-      if (sequential && err > 1e-8 * ref_norm + 1e-14) {
+      if (err > 1e-8 * ref_norm + 1e-14) {
         success = false;
       }
-      if (sequential && n_active != n_candidates) {
+      if (n_active != n_candidates) {
         mfem_mgis::getErrorStream()
             << "the fracture surface constraint should be active\n";
         success = false;

@@ -15,9 +15,10 @@
  * vertical displacement `delta` on its top edge (attribute 3), imposed by a
  * Dirichlet boundary condition, while the normal displacement is prescribed
  * to zero on its bottom edge (attribute 1) by the `ImposedNormalDisplacement`
- * multi-point constraint enforced by Lagrange multipliers and the horizontal
- * displacement is prescribed to zero on its left edge (attribute 2), which
- * prevents the rigid horizontal translation.
+ * multi-point constraint, enforced by Lagrange multipliers or by elimination,
+ * and the horizontal displacement is prescribed to zero on its left edge
+ * (attribute 2), which prevents the rigid horizontal translation. The
+ * resolutions are made with and without prediction.
  *
  * The solution is the uniaxial stress state `sigma_yy = E delta /
  * ((1 - nu^2) H)`, where `H` is the height of the plate: in the
@@ -30,8 +31,7 @@
  *
  * which are checked at every node. Without the preservation of the essential
  * values by the projection, the vertical displacement of the top edge would
- * be erased and the test would fail. The test is sequential-only, as the
- * constraints enforced by Lagrange multipliers are sequential-only.
+ * be erased and the test would fail.
  * \author Thomas Helfer
  * \date   14/12/2026
  */
@@ -40,6 +40,7 @@
 #include <cmath>
 #include <iostream>
 #include <string>
+#include <utility>
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
@@ -57,7 +58,10 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
   auto success = true;
-  {
+  for (const auto& [strategy, prediction] :
+       {std::pair{"LagrangeMultipliers", false},
+        std::pair{"LagrangeMultipliers", true}, std::pair{"Elimination", false},
+        std::pair{"Elimination", true}}) {
     // material: the linear elasticity of steel (E = 1.3e11, nu = 0.2)
     constexpr const auto young = mfem_mgis::real(1.3e11);
     constexpr const auto poisson = mfem_mgis::real(0.2);
@@ -134,12 +138,11 @@ int main(int argc, char** argv) {
                  or_die) |
         or_die;
     // - the normal displacement is prescribed to zero on the bottom edge
-    //   (attribute 1) by a multi-point constraint enforced by Lagrange
-    //   multipliers
+    //   (attribute 1) by a multi-point constraint
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1}},
-                              {"Strategy", "LagrangeMultipliers"}}) |
+                              {"Strategy", strategy}}) |
         or_die;
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
@@ -150,11 +153,14 @@ int main(int argc, char** argv) {
                                       {"AbsoluteTolerance", 1e-14},
                                       {"MaximumNumberOfIterations", 50}}) |
         or_die;
-    // mesh, used to locate the nodes in the sequential comparison
-    const bool sequential = parameters.parallel == 0;
-    auto fed_copy = problem.getFiniteElementDiscretization();
-    const auto* mesh = sequential ? &fed_copy.getMesh<false>() : nullptr;
-    const auto nvs = sequential ? mesh->GetNV() : 0;
+    if (prediction) {
+      problem.setPredictionPolicy(
+          {.strategy = mfem_mgis::PredictionStrategy::
+               BEGINNING_OF_TIME_STEP_PREDICTION});
+    }
+    // nodes owned by the process, used to evaluate the analytical solution
+    const auto nodes = mfem_mgis::unit_tests::getOwnedNodes(problem);
+    const auto nvs = static_cast<mfem_mgis::size_type>(nodes.size());
     if (parameters.order != 1) {
       mfem_mgis::getErrorStream()
           << "the test requires a finite element order of 1\n";
@@ -178,45 +184,52 @@ int main(int argc, char** argv) {
     // the uniaxial stress state. The true degrees of freedom are numbered
     // component by component, hence the degree of freedom associated with
     // the c component of node `node` is `c * nvs + node`
-    if (sequential) {
-      const auto& u = problem.getUnknowns(mfem_mgis::ets);
-      if (u.Size() != dim * nvs) {
-        mfem_mgis::getErrorStream()
-            << "invalid number of unknowns: " << u.Size() << " instead of "
-            << dim * nvs << "\n";
-        return EXIT_FAILURE;
+    const auto& u = problem.getUnknowns(mfem_mgis::ets);
+    if (u.Size() != dim * nvs) {
+      mfem_mgis::getErrorStream()
+          << "invalid number of unknowns: " << u.Size() << " instead of "
+          << dim * nvs << "\n";
+      return EXIT_FAILURE;
+    }
+    // maximum absolute analytical displacement: max |u_y| = delta
+    auto u_max = mfem_mgis::real{0.0};
+    auto err_max = mfem_mgis::real{0.0};
+    for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
+      const auto& vertex = nodes[node];
+      const auto x = vertex[0];
+      const auto y = vertex[1];
+      const std::array<mfem_mgis::real, 2> u_analytic = {
+          -(poisson / (1.0 - poisson)) * (delta / height) * x,
+          (delta / height) * y};
+      for (std::size_t c = 0; c != dim; ++c) {
+        u_max = std::max(u_max, std::abs(u_analytic[c]));
+        err_max = std::max(err_max,
+                           std::abs(u_analytic[c] - u[c * nvs + node]));
       }
-      // maximum absolute analytical displacement: max |u_y| = delta
-      auto u_max = mfem_mgis::real{0.0};
-      auto err_max = mfem_mgis::real{0.0};
-      for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
-        const auto* vertex = mesh->GetVertex(node);
-        const auto x = vertex[0];
-        const auto y = vertex[1];
-        const std::array<mfem_mgis::real, 2> u_analytic = {
-            -(poisson / (1.0 - poisson)) * (delta / height) * x,
-            (delta / height) * y};
-        for (std::size_t c = 0; c != dim; ++c) {
-          u_max = std::max(u_max, std::abs(u_analytic[c]));
-          err_max = std::max(err_max,
-                             std::abs(u_analytic[c] - u[c * nvs + node]));
-        }
+    }
+#ifdef MFEM_USE_MPI
+    if (parameters.parallel != 0) {
+      for (auto* v : {&u_max, &err_max}) {
+        MPI_Allreduce(MPI_IN_PLACE, v, 1,
+                      mfem::MPITypeMap<mfem_mgis::real>::mpi_type, MPI_MAX,
+                      mfem_mgis::getMPICommunicator(problem));
       }
-      const auto relative_error = err_max / u_max;
-      mfem_mgis::getOutputStream()
-          << "maximum absolute displacement error: " << err_max
-          << ", maximum relative displacement error: " << relative_error
-          << "\n";
-      // the problem is linear and the analytical field is the exact solution
-      // of the discrete problem, hence the error is only due to the linear
-      // and nonlinear solver tolerances
-      constexpr const auto tolerance = mfem_mgis::real(1.0e-8);
-      if (relative_error > tolerance) {
-        mfem_mgis::getErrorStream()
-            << "the relative displacement error " << relative_error
-            << " exceeds the tolerance " << tolerance << "\n";
-        success = false;
-      }
+    }
+#endif /* MFEM_USE_MPI */
+    const auto relative_error = err_max / u_max;
+    mfem_mgis::getOutputStream()
+        << "maximum absolute displacement error: " << err_max
+        << ", maximum relative displacement error: " << relative_error
+        << "\n";
+    // the problem is linear and the analytical field is the exact solution
+    // of the discrete problem, hence the error is only due to the linear
+    // and nonlinear solver tolerances
+    constexpr const auto tolerance = mfem_mgis::real(1.0e-8);
+    if (relative_error > tolerance) {
+      mfem_mgis::getErrorStream()
+          << "the relative displacement error " << relative_error
+          << " exceeds the tolerance " << tolerance << "\n";
+      success = false;
     }
   }
   mfem_mgis::Profiler::OutputManager::printTimeTable(ctx);

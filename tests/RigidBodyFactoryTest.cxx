@@ -561,6 +561,33 @@ namespace {
       }
       check(caught, "a null 3D rigid body shall be refused");
     }
+    // the overload of the other spatial family cannot be dispatched: a neutral
+    // value is returned instead of throwing std::bad_variant_access out of a
+    // noexcept function, see the M7 audit finding. The neutral values are an
+    // infinite distance (the point is infinitely far from the outer surface),
+    // a null normal (which the consumers of these methods detect) and a null
+    // velocity (the body material point does not move)
+    {
+      mfem_mgis::RigidBodyHandle h2(
+          std::make_unique<mfem_mgis::CircleRigidBody2D>(
+              makeTVector2D(0.0, 0.0), 1.0, std::nullopt));
+      const auto d23 = h2.distance(makeTVector3D(0.5, 0.0, 0.0), 0.0);
+      check(std::isinf(d23) && (d23 > 0.0),
+            "the 3D distance of a 2D handle shall be infinite");
+      check(tfel::math::norm(h2.normal(makeTVector3D(0.5, 0.0, 0.0), 0.0)) == 0.0,
+            "the 3D normal of a 2D handle shall be null");
+      check(tfel::math::norm(h2.velocity(makeTVector3D(0.5, 0.0, 0.0), 0.0)) == 0.0,
+            "the 3D velocity of a 2D handle shall be null");
+      mfem_mgis::RigidBodyHandle h3(
+          std::make_unique<mfem_mgis::SphereRigidBody3D>(
+              makeTVector3D(0.0, 0.0, 0.0), 1.0, std::nullopt));
+      check(std::isinf(h3.distance(makeTVector2D(0.5, 0.0), 0.0)),
+            "the 2D distance of a 3D handle shall be infinite");
+      check(tfel::math::norm(h3.normal(makeTVector2D(0.5, 0.0), 0.0)) == 0.0,
+            "the 2D normal of a 3D handle shall be null");
+      check(tfel::math::norm(h3.velocity(makeTVector2D(0.5, 0.0), 0.0)) == 0.0,
+            "the 2D velocity of a 3D handle shall be null");
+    }
     // the motion is forwarded to the wrapped body and copies of the handle
     // share the body
     {

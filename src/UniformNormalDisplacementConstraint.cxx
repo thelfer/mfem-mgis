@@ -6,6 +6,7 @@
  */
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <string>
@@ -22,6 +23,7 @@
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Constraints/NormalConstraints.hxx"
 #include "MFEMMGIS/Constraints/UniformNormalDisplacementConstraint.hxx"
 
@@ -122,9 +124,9 @@ namespace mfem_mgis {
         attributes::Throwing may_throw,
         const FiniteElementDiscretization& fed,
         const Parameters& params) {
-      checkParameters(may_throw, params,
-                      std::vector<std::string>{"Boundary", "Boundaries",
-                                               "Strategy"});
+      checkParameters(
+          may_throw, params,
+          std::vector<std::string>{"Boundary", "Boundaries", "Strategy"});
       if (contains(params, "Boundary") && contains(params, "Boundaries")) {
         raise(
             "UniformNormalDisplacementConstraint: both Boundary and "
@@ -188,6 +190,7 @@ namespace mfem_mgis {
     // computing the norms of the normal constraint rows, i.e. the local
     // scaling factors h_i
     auto row_scales = std::vector<real>(n_rows);
+    auto degenerate = false;
     for (int r = 0; r != n_rows; ++r) {
       auto norm = real{};
       for (int j = 0; j != normal_constraints->RowSize(r); ++j) {
@@ -195,13 +198,16 @@ namespace mfem_mgis {
         norm += v * v;
       }
       if (tfel::math::ieee754::fpclassify(norm) == FP_ZERO) {
-        raise(
-            "UniformNormalDisplacementConstraint::"
-            "UniformNormalDisplacementConstraint: degenerate boundary "
-            "element");
+        degenerate = true;
       }
       row_scales[r] = std::sqrt(norm);
     }
+    // the degenerate row may belong to one process only: every process shall
+    // raise
+    raise_if(!isTrueOnAllProcesses(fed, !degenerate),
+             "UniformNormalDisplacementConstraint::"
+             "UniformNormalDisplacementConstraint: degenerate boundary "
+             "element");
     // NOTE: in parallel computations, a process may have no constrained node
     const auto n_nodes = std::max(normal_row_starts.Size() - 1, 0);
     // The reference node is the first one which has a single normal. A node
@@ -280,7 +286,7 @@ namespace mfem_mgis {
       const FiniteElementDiscretization& fed, const Parameters& params)
       : UniformNormalDisplacementConstraint(
             fed, getBoundaryIdentifiers(may_throw, fed, params)) {
-    this->setStrategy(extractStrategy(may_throw, params));
+    this->setStrategySpecifications(extractStrategySpecifications(may_throw, params));
   }  // end of
      // UniformNormalDisplacementConstraint::UniformNormalDisplacementConstraint
 
@@ -306,11 +312,13 @@ namespace mfem_mgis {
 #ifdef MFEM_USE_MPI
     if (this->comm != MPI_COMM_NULL) {
       // mean value over the processes which have constrained nodes
-      real sums[2] = {value[0],
-                      this->reference_row.RowSize(0) == 0 ? real{0} : real{1}};
-      MPI_Allreduce(MPI_IN_PLACE, sums, 2, mfem::MPITypeMap<real>::mpi_type,
-                    MPI_SUM, this->comm);
-      return sums[0] / sums[1];
+      std::array<real, 2> sums = {
+          value[0], this->reference_row.RowSize(0) == 0 ? real{0} : real{1}};
+      MPI_Allreduce(MPI_IN_PLACE, sums.data(), 2,
+                    mfem::MPITypeMap<real>::mpi_type, MPI_SUM, this->comm);
+      // the count may vanish if no process has constrained nodes: the uniform
+      // normal displacement is then undefined and zero is returned
+      return sums[1] == real{} ? real{} : sums[0] / sums[1];
     }
 #endif /* MFEM_USE_MPI */
     return value[0];

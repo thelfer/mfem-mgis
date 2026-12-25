@@ -116,7 +116,7 @@ namespace mfem_mgis {
      * is not two dimensional or if the evaluation of the gap at the time zero
      * fails
      */
-    bool addGap(Context& ctx,
+    [[nodiscard]] bool addGap(Context& ctx,
                 std::function<real(real, real, real)> gap) noexcept;
     /*!
      * \brief set the admissible maximal normal displacement in 3D
@@ -132,7 +132,7 @@ namespace mfem_mgis {
      * is not three dimensional or if the evaluation of the gap at the time
      * zero fails
      */
-    bool addGap(Context& ctx,
+    [[nodiscard]] bool addGap(Context& ctx,
                 std::function<real(real, real, real, real)> gap) noexcept;
     //! \brief deleted copy constructor
     FractureSurfaceConstraint(const FractureSurfaceConstraint&) = delete;
@@ -152,9 +152,17 @@ namespace mfem_mgis {
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
     std::optional<bool> updateActiveSet(
         Context& ctx, const mfem::Vector& u) noexcept override;
-    bool releaseTensileRows(Context& ctx,
-                            const mfem::Vector& row_multipliers,
-                            const real tolerance) noexcept override;
+    std::optional<bool> releaseTensileRows(Context& ctx,
+                                           const mfem::Vector& row_multipliers,
+                                           const real tolerance) noexcept override;
+    /*!
+     * \brief restore the active set of the beginning of the time step and
+     * discard the row gaps, which are recomputed during the next resolution,
+     * see `AbstractConstraint::revert`
+     */
+    void revert() override;
+    //! \brief save the active set, which is restored by `revert`
+    void update() override;
     //! \brief destructor
     ~FractureSurfaceConstraint() override;
 
@@ -162,8 +170,11 @@ namespace mfem_mgis {
     /*!
      * \brief rebuild the exposed constraint data (matrix, row starts and
      * right-hand side) from the active set
+     * \note this method allocates: it is not marked `noexcept` so that an
+     * allocation failure is reported by the `catch (...)` handlers of the
+     * callers instead of terminating the process
      */
-    void rebuildExposedData() noexcept;
+    void rebuildExposedData();
     /*!
      * \brief compute the scaled admissible maximal normal displacement
      * `h_i gap_i(t)` of each candidate row
@@ -201,6 +212,8 @@ namespace mfem_mgis {
     std::vector<real> row_gaps;
     //! \brief the active set, one boolean per candidate row
     std::vector<char> active_rows;
+    //! \brief the active set at the beginning of the time step
+    std::vector<char> saved_active_rows;
     //! \brief admissible maximal normal displacement, as a function of the
     //! coordinates of the boundary node and of the time, if any
     std::function<real(const mfem::Vector&, const real)> gap_function;

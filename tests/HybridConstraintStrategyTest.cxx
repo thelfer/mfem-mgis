@@ -37,15 +37,15 @@
  * The test also checks that a constraint can be added, and that the strategy
  * of a constraint can be changed, between two time steps.
  *
- * Only sequential computations are supported, as constraints enforced by
- * Lagrange multipliers are sequential-only. In parallel computations, the test
- * checks that such a constraint is rejected, even if it is not active.
+ * The solution is compared with the analytical one in sequential and in
+ * parallel computations.
  * \author Thomas Helfer
  * \date   11/12/2026
  */
 
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <tuple>
@@ -199,38 +199,75 @@ namespace {
   }  // end of checkModifiedConstraints
 
   /*!
-   * \brief check that a constraint enforced by Lagrange multipliers is rejected
-   * in parallel computations, even if it is not active
+   * \return the L2 norm of the difference between the displacement and the
+   * analytical solution, over all the processes
+   * \param[in] problem: non linear evolution problem
+   * \param[in] parameters: test parameters
+   * \param[in] solution: analytical solution
+   */
+  mfem_mgis::real computeL2Error(
+      mfem_mgis::NonLinearEvolutionProblem& problem,
+      const mfem_mgis::unit_tests::TestParameters& parameters,
+      std::function<void(const mfem::Vector&, mfem::Vector&)> solution) {
+    auto coefficient = mfem::VectorFunctionCoefficient(2, std::move(solution));
+    const auto& u = problem.getUnknowns(mfem_mgis::ets);
+    auto fed = problem.getFiniteElementDiscretization();
+#ifdef MFEM_USE_MPI
+    if (parameters.parallel) {
+      auto uh = mfem::ParGridFunction(&(fed.getFiniteElementSpace<true>()));
+      uh.SetFromTrueDofs(u);
+      return uh.ComputeL2Error(coefficient);
+    }
+#endif /* MFEM_USE_MPI */
+    auto uh = mfem::GridFunction(&(fed.getFiniteElementSpace<false>()));
+    uh.SetFromTrueDofs(u);
+    return uh.ComputeL2Error(coefficient);
+  }  // end of computeL2Error
+
+  /*!
+   * \brief check that the constraints enforced by Lagrange multipliers are
+   * satisfied up to the MultiplierResidualTolerance parameter, even if the
+   * tolerance on the residual accepts any estimate of the solution
    * \return true on success
    * \param[in, out] ctx: execution context
    * \param[in] parameters: test parameters
    */
-  bool checkRejectionInParallel(
+  bool checkMultiplierResidualTolerance(
       mgis::Context& ctx,
       const mfem_mgis::unit_tests::TestParameters& parameters) {
     auto or_die = ctx.getFatalFailureHandler();
     auto problem = makeProblem(ctx, parameters);
-    // the top boundary is pulled: the right boundary moves inward
+    problem.setSolverParameters(ctx, {{"AbsoluteTolerance", 1e3}}) | or_die;
     problem.addBoundaryCondition(
-        ctx, make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
-                 ctx, problem.getFiniteElementDiscretization(), 4,
-                 [](const mfem_mgis::real) noexcept { return -0.1; }) |
-                 or_die) |
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{
+            {"Boundaries", mfem_mgis::list{4}},
+            {"Strategy",
+             mfem_mgis::Parameters{
+                 {"LagrangeMultipliers",
+                  mfem_mgis::Parameters{
+                      {"MultiplierResidualTolerance", 1e-10}}}}},
+            {"NormalDisplacement",
+             [](const mfem_mgis::real t) noexcept { return t; }}}) |
         or_die;
-    problem.addBoundaryCondition(
-        ctx, "FractureSurface",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}},
-                              {"Strategy", "LagrangeMultipliers"}}) |
-        or_die;
-    if (problem.solve(ctx, 0, 1)) {
-      mfem_mgis::getErrorStream()
-          << "a constraint enforced by Lagrange multipliers should be rejected "
-             "in parallel computations\n";
+    if (!problem.solve(ctx, 0, 1)) {
+      mfem_mgis::getErrorStream() << ctx.getErrorMessage() << "\n";
       return false;
     }
-    std::ignore = ctx.getErrorMessage();
+    const auto err =
+        computeL2Error(problem, parameters,
+                       [](const mfem::Vector& x, mfem::Vector& v) noexcept {
+                         v[0] = -x[0] / 3;
+                         v[1] = x[1];
+                       });
+    if (err > 1e-8) {
+      mfem_mgis::getErrorStream()
+          << "the constraint is not satisfied, L2 error on the displacement: "
+          << err << "\n";
+      return false;
+    }
     return true;
-  }  // end of checkRejectionInParallel
+  }  // end of checkMultiplierResidualTolerance
 
 }  // end of anonymous namespace
 
@@ -243,12 +280,11 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
   auto success = true;
-  if (parameters.parallel != 0) {
-    success = checkRejectionInParallel(ctx, parameters);
-    mfem_mgis::finalize();
-    return success ? EXIT_SUCCESS : EXIT_FAILURE;
+  const bool sequential = parameters.parallel == 0;
+  if (sequential) {
+    success = checkModifiedConstraints(ctx, parameters);
   }
-  success = checkModifiedConstraints(ctx, parameters);
+  success = checkMultiplierResidualTolerance(ctx, parameters) && success;
   // elastic moduli and absolute tolerances. In the second case, the absolute
   // tolerance, which is a force, is much larger than the displacements
   const auto cases =
@@ -316,12 +352,6 @@ int main(int argc, char** argv) {
                                       {"AbsoluteTolerance", abs_tol},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
-    // mesh, used to evaluate the analytical solution. The finite element
-    // order shall be 1, so that each node carries one degree of freedom per
-    // component
-    auto fed = problem.getFiniteElementDiscretization();
-    const auto* mesh = &fed.getMesh<false>();
-    const auto nvs = mesh->GetNV();
     // time loop
     auto t = 0.0;
     const auto dt = 1.0 / nbsteps;
@@ -335,42 +365,21 @@ int main(int argc, char** argv) {
       }
       problem.update(ctx) | or_die;
       t += dt;
-      // comparing the solution with the analytical solution
-      const auto& u = problem.getUnknowns(mfem_mgis::ets);
-      if (u.Size() != 2 * nvs) {
-        mfem_mgis::getErrorStream()
-            << "the test requires a finite element order of 1\n";
-        return EXIT_FAILURE;
-      }
       const auto g = g_final * t;
-      mfem_mgis::real err = 0.0;
-      mfem_mgis::real ref_norm = 0.0;
-      for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
-        const auto* vertex = mesh->GetVertex(node);
-        const auto x = vertex[0];
-        const auto y = vertex[1];
-        // analytical solution for lambda = mu: the normal displacement is
-        // imposed on the top boundary, hence the vertical strain is g and the
-        // horizontal strain is -g / 3, as the horizontal stress vanishes on
-        // the left and right boundaries
-        const auto expected_x = -(g / 3.0) * x;
-        const auto expected_y = g * y;
-        // NOTE: the true degrees of freedom are numbered component by
-        // component, hence the degree of freedom associated with the x
-        // component of node `node` is `node` and the one associated with
-        // the y component is `nvs + node`
-        const auto diff_x = u(node) - expected_x;
-        const auto diff_y = u(nvs + node) - expected_y;
-        err += diff_x * diff_x + diff_y * diff_y;
-        ref_norm += expected_x * expected_x + expected_y * expected_y;
-      }
-      err = std::sqrt(err);
-      ref_norm = std::sqrt(ref_norm);
+      // analytical solution for lambda = mu = 1: the normal displacement is
+      // imposed on the top boundary, hence the vertical strain is g and the
+      // horizontal strain is -g / 3, as the horizontal stress vanishes on
+      // the left and right boundaries
+      const auto err =
+          computeL2Error(problem, parameters,
+                         [g](const mfem::Vector& x, mfem::Vector& v) noexcept {
+                           v[0] = -(g / 3.0) * x[0];
+                           v[1] = g * x[1];
+                         });
       mfem_mgis::getOutputStream()
           << "equality case, step " << i + 1 << ": g = " << g
-          << ", L2 error on the displacement: " << err
-          << " (analytical norm: " << ref_norm << ")\n";
-      if (err > 1e-8 * ref_norm + 1e-14) {
+          << ", L2 error on the displacement: " << err << "\n";
+      if (err > 1e-8 * g) {
         success = false;
       }
     }
@@ -444,9 +453,6 @@ int main(int argc, char** argv) {
                                       {"AbsoluteTolerance", abs_tol},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
-    auto fed = problem.getFiniteElementDiscretization();
-    const auto* mesh = &fed.getMesh<false>();
-    const auto nvs = mesh->GetNV();
     // time loop
     auto t = 0.0;
     const auto dt = 1.0 / nbsteps;
@@ -460,31 +466,16 @@ int main(int argc, char** argv) {
       }
       problem.update(ctx) | or_die;
       t += dt;
-      // comparing the solution with the analytical solution
-      const auto& u = problem.getUnknowns(mfem_mgis::ets);
-      if (u.Size() != 2 * nvs) {
-        mfem_mgis::getErrorStream()
-            << "the test requires a finite element order of 1\n";
-        return EXIT_FAILURE;
-      }
       const auto p = p_final * t;
-      mfem_mgis::real err = 0.0;
-      mfem_mgis::real ref_norm = 0.0;
-      for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
-        const auto* vertex = mesh->GetVertex(node);
-        const auto y = vertex[1];
-        // analytical solution for lambda = mu: the normal displacement
-        // vanishes on the left and right boundaries, hence the horizontal
-        // strain vanishes and the vertical strain is -p / 3
-        const auto expected_x = 0.0;
-        const auto expected_y = -(p / 3.0) * y;
-        const auto diff_x = u(node) - expected_x;
-        const auto diff_y = u(nvs + node) - expected_y;
-        err += diff_x * diff_x + diff_y * diff_y;
-        ref_norm += expected_x * expected_x + expected_y * expected_y;
-      }
-      err = std::sqrt(err);
-      ref_norm = std::sqrt(ref_norm);
+      // analytical solution for lambda = mu = 1: the normal displacement
+      // vanishes on the left and right boundaries, hence the horizontal
+      // strain vanishes and the vertical strain is -p / 3
+      const auto err =
+          computeL2Error(problem, parameters,
+                         [p](const mfem::Vector& x, mfem::Vector& v) noexcept {
+                           v[0] = 0;
+                           v[1] = -(p / 3.0) * x[1];
+                         });
       // recovering the Lagrange multipliers associated with the multi-point
       // constraints. The fracture surface constraint has been added last, hence
       // its multipliers are the last entries of the vector. They are the
@@ -500,14 +491,13 @@ int main(int argc, char** argv) {
       mfem_mgis::getOutputStream()
           << "active case, step " << i + 1 << ": p = " << p
           << ", L2 error on the displacement: " << err
-          << " (analytical norm: " << ref_norm << "), active rows: " << n_active
-          << '\n';
-      if (err > 1e-8 * ref_norm + 1e-14) {
+          << ", active rows: " << n_active << '\n';
+      if (err > 1e-8 * p) {
         success = false;
       }
       // in the active case, the trial solution penetrates everywhere on the
-      // constrained boundary, hence all the candidate rows must belong to the
-      // active set
+      // constrained boundary, hence all the candidate rows owned by the
+      // process must belong to the active set
       const auto n_candidates =
           fs_ptr->getCandidateConstraintMatrix()->Height();
       if (n_active != n_candidates) {
@@ -517,6 +507,8 @@ int main(int argc, char** argv) {
         success = false;
       }
       if (n_active != 0) {
+        // NOTE: in parallel computations, a process may own no constrained
+        // degree of freedom, hence no multiplier to check
         auto lam_min = std::numeric_limits<mfem_mgis::real>::max();
         auto lam_max = std::numeric_limits<mfem_mgis::real>::lowest();
         for (auto k = lambda.Size() - n_active; k != lambda.Size(); ++k) {

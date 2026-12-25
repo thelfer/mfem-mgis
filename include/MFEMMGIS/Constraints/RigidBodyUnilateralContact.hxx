@@ -9,6 +9,7 @@
 #define LIB_MFEM_MGIS_CONSTRAINTS_RIGIDBODYUNILATERALCONTACT_HXX
 
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -46,15 +47,19 @@ namespace mfem_mgis {
    * position of the node, the contact normal is
    *
    * ```
-   * n_r,i = sigma_i n(x_i, 0)
+   * n_r,i = sigma_i n(x_i, t_n)
    * ```
    *
-   * where `sigma_i` is -1, as the normal of a body points outward. The sign of
-   * the function given to `defineRigidBodyOuterSurface` is free. In this case,
-   * `sigma_i` is the sign of `n(x_i, 0) . n_b,i`, with `n_b,i` the outward
-   * unit normal of the elastic boundary: the contacted boundary must then face
-   * the rigid body. The gap between the node
-   * and the rigid body outer surface at time `t` is
+   * where `sigma_i` is -1, as the normal of a body points outward, and `t_n`
+   * is the initial time under the small strain hypothesis and the time at
+   * the end of the time step under the finite strain hypothesis, which is
+   * the default: the normal is then evaluated again at the beginning of each
+   * resolution, as the gap, see the warning below. The sign of the function
+   * given to `defineRigidBodyOuterSurface` is free. In this case, `sigma_i`
+   * is the sign of `n(x_i, 0) . n_b,i`, with `n_b,i` the outward unit normal
+   * of the elastic boundary: the contacted boundary must then face the rigid
+   * body. The gap between the node and the rigid body outer surface at time
+   * `t` is
    *
    * ```
    * g_i(t) = -sigma_i d(x_i, t)
@@ -83,16 +88,26 @@ namespace mfem_mgis {
    * multiplier of an active row, the contact force on the node is
    * `h_i lambda_i`.
    *
-   * \warning the contact normal is frozen at its initial evaluation, which
-   * corresponds to a small sliding linearization: the motion of the rigid
-   * body enters through the time dependent gap, which is refreshed at the
-   * beginning of each time step with the time at the end of the time step,
-   * and through the deformed position at which the gap is measured. The frozen
-   * normal is exact for a flat punch translating without rotating
+   * \warning the direction of the contact normal depends on the strain
+   * hypothesis: under the small strain hypothesis, it is frozen: it is
+   * evaluated once, at the reference position of each node and at the
+   * initial time. Under the finite strain hypothesis, which is the default,
+   * it follows the motion of the rigid body: it is evaluated again at the
+   * beginning of each resolution, at the reference position of the nodes and
+   * at the time at the end of the time step, as the gap. In both cases the
+   * normal corresponds to a small sliding linearization: it is not evaluated
+   * at the deformed position of the contact, which is however taken into
+   * account by the gap. The normal is exact for a flat punch translating
+   * without rotating. Under the small strain hypothesis, if the rigid body
+   * starts far from its final position, e.g. if it translates or rotates
+   * toward the structure, the frozen normal can differ from the normal of
+   * the outer surface at the contact point and the result can be
+   * significantly wrong
    * \note the motion of the rigid body can be added after the rigid body has
    * been given to the constraint, with the addMotion method of any handle
-   * sharing the body: the frozen normal is then refreshed at the beginning
-   * of the next time step
+   * sharing the body: the normal is then evaluated again, still at the
+   * reference position of the nodes and at the initial time, at the
+   * beginning of the next time step
    * \warning the contacted boundary shall be a true boundary whose normals
    * point outward, as the orientation of the rigid body normal presumes that
    * the boundary normals are oriented outward; an exception is thrown otherwise
@@ -141,8 +156,11 @@ namespace mfem_mgis {
      * interpreted as boundary identifiers and strings as regular expressions
      * selecting boundaries by names. Both parameters are mutually exclusive.
      * - `SmallStrainHypothesis` (optional, boolean): if true, the gap is
-     * measured at the reference position of the boundary nodes; if false,
+     * measured at the reference position of the boundary nodes and the
+     * contact normal is frozen at its initial evaluation; if false,
      * the default, the gap is measured at the deformed position of the nodes
+     * and the contact normal follows the motion of the rigid body, see the
+     * class documentation
      * - `Strategy`: enforcement strategy, `Elimination` (the default) or
      * `LagrangeMultipliers`, see `AbstractConstraint::getStrategy`.
      * \warning an exception is thrown if the `Body` parameter is missing, if
@@ -168,7 +186,7 @@ namespace mfem_mgis {
      * is not two dimensional, if the normal of the rigid body vanishes or if
      * it is orthogonal to the boundary normal at one of the constrained nodes
      */
-    bool defineRigidBody(Context& ctx,
+    [[nodiscard]] bool defineRigidBody(Context& ctx,
                          std::unique_ptr<AbstractRigidBody2D> b) noexcept;
     /*!
      * \brief define the rigid body on which the contact is prescribed, in 3D
@@ -180,7 +198,7 @@ namespace mfem_mgis {
      * if it is orthogonal to the boundary normal at one of the constrained
      * nodes
      */
-    bool defineRigidBody(Context& ctx,
+    [[nodiscard]] bool defineRigidBody(Context& ctx,
                          std::unique_ptr<AbstractRigidBody3D> b) noexcept;
     /*!
      * \brief define the rigid body on which the contact is prescribed, from a
@@ -192,12 +210,14 @@ namespace mfem_mgis {
      * dimension of the rigid body differs from the spatial dimension of the
      * mesh
      */
-    bool defineRigidBody(Context& ctx, RigidBodyHandle b) noexcept;
+    [[nodiscard]] bool defineRigidBody(Context& ctx, RigidBodyHandle b) noexcept;
     /*!
      * \brief set the small strain hypothesis
      * \param[in] b: if true, the gap is measured at the reference position of
-     * the boundary nodes; if false, the default, the gap is measured at the
-     * deformed position of the nodes, which is consistent with finite strains
+     * the boundary nodes and the contact normal is frozen at its initial
+     * evaluation; if false, the default, the gap is measured at the
+     * deformed position of the nodes, which is consistent with finite
+     * strains, and the contact normal follows the motion of the rigid body
      * \note this method shall be called before the constraint is added to the
      * problem
      */
@@ -220,7 +240,7 @@ namespace mfem_mgis {
      * constrained nodes or if it is orthogonal to the boundary normal at one
      * of the constrained nodes
      */
-    bool defineRigidBodyOuterSurface(
+    [[nodiscard]] bool defineRigidBodyOuterSurface(
         Context& ctx,
         std::function<real(real, real, real)> f,
         std::function<real(real, real, real)> df_dx,
@@ -245,7 +265,7 @@ namespace mfem_mgis {
      * constrained nodes or if it is orthogonal to the boundary normal at one
      * of the constrained nodes
      */
-    bool defineRigidBodyOuterSurface(
+    [[nodiscard]] bool defineRigidBodyOuterSurface(
         Context& ctx,
         std::function<real(real, real, real, real)> f,
         std::function<real(real, real, real, real)> df_dx,
@@ -270,9 +290,17 @@ namespace mfem_mgis {
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
     std::optional<bool> updateActiveSet(
         Context& ctx, const mfem::Vector& u) noexcept override;
-    bool releaseTensileRows(Context& ctx,
-                            const mfem::Vector& row_multipliers,
-                            const real tolerance) noexcept override;
+    std::optional<bool> releaseTensileRows(Context& ctx,
+                                           const mfem::Vector& row_multipliers,
+                                           const real tolerance) noexcept override;
+    /*!
+     * \brief restore the active set of the beginning of the time step and
+     * discard the row gaps and the cached time, which are recomputed during
+     * the next resolution, see `AbstractConstraint::revert`
+     */
+    void revert() override;
+    //! \brief save the active set, which is restored by `revert`
+    void update() override;
     //! \brief destructor
     ~RigidBodyUnilateralContact() override;
 
@@ -286,7 +314,7 @@ namespace mfem_mgis {
      */
     bool setRigidBody(Context& ctx,
                       RigidBodyHandle b,
-                      const bool orient_normals) noexcept;
+                      const bool orient_normals);
     /*!
      * \brief build the candidate rows from the rigid body: the normal of each
      * row is the normal of the rigid body outer surface at the associated
@@ -301,7 +329,24 @@ namespace mfem_mgis {
      * normal of the rigid body vanishes or if it is orthogonal to the boundary
      * normal at one of the constrained nodes while being oriented
      */
-    bool buildCandidateRows(Context& ctx, const bool orient_normals) noexcept;
+    bool buildCandidateRows(Context& ctx, const bool orient_normals);
+    /*!
+     * \brief re-evaluate the normal of the rigid body outer surface at the
+     * reference position of the nodes and at the current time, and rebuild
+     * the candidate rows with it: the contact normal follows the motion of
+     * the rigid body
+     * \param[in, out] ctx: execution context
+     * \return true on success, false on failure
+     * \note this method is called by `updateConstraintValue` under the finite
+     * strain hypothesis only: under the small strain hypothesis, the contact
+     * normal is frozen at its initial evaluation. The sigmas and the row
+     * scales are kept: they are fixed by the initial evaluation of the
+     * normals, see `buildCandidateRows`
+     * \warning it fails and a message is registered in the context if the
+     * normal of the rigid body vanishes at one of the contacted boundary
+     * nodes
+     */
+    bool refreshContactNormals(Context& ctx);
     /*!
      * \brief compute the scaled gap `-h_i sigma_i d(x_i, t)` of each candidate
      * row, at the reference position of the boundary nodes
@@ -312,12 +357,17 @@ namespace mfem_mgis {
      * signed distance to the rigid body outer surface is not finite at one of
      * the contacted boundary nodes
      */
-    bool computeRowGaps(Context& ctx, const real t) noexcept;
+    bool computeRowGaps(Context& ctx, const real t,
+                        const std::vector<real>& row_sigmas,
+                        std::vector<real>& row_gaps_out) noexcept;
     /*!
      * \brief rebuild the exposed constraint data (matrix, row starts and
      * right-hand side) from the active set
+     * \note this method allocates: it is not marked `noexcept` so that an
+     * allocation failure is reported by the `catch (...)` handlers of the
+     * callers instead of terminating the process
      */
-    void rebuildExposedData() noexcept;
+    void rebuildExposedData();
     /*!
      * \brief refresh the right-hand side of the exposed constraints from the
      * gaps of the active rows
@@ -360,6 +410,8 @@ namespace mfem_mgis {
     std::vector<real> row_sigmas;
     //! \brief the active set, one boolean per candidate row
     std::vector<char> active_rows;
+    //! \brief the active set at the beginning of the time step
+    std::vector<char> saved_active_rows;
     //! \brief the rigid body on which the contact is prescribed, if defined
     std::optional<RigidBodyHandle> rigid_body;
     //! \brief motion version of the rigid body when the candidate rows were
@@ -385,6 +437,14 @@ namespace mfem_mgis {
     mfem::Array<int> row_starts;
     //! \brief right-hand side of the exposed constraints
     mfem::Vector constraint_rhs;
+    //! \brief largest distance between the nodes of the active set and the
+    //! rigid body outer surface at the previous active-set iteration, infinite
+    //! if it can not be compared to the one of the current iteration, i.e. at
+    //! the first iteration or if the active set has changed in between
+    real previous_gap_error = std::numeric_limits<real>::infinity();
+    //! \brief if rows have been released since the last call to
+    //! `updateActiveSet`
+    bool has_released_rows = false;
     //! \brief work vector used to compute the gaps `h_i n_r,i . u_i`
     mutable mfem::Vector gap_work;
   };  // end of struct RigidBodyUnilateralContact
