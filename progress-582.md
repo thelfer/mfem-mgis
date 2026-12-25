@@ -26,21 +26,33 @@
 >   elliptical indenter. Full suite 235/235.
 >
 >   **Review flag — inner Newton convergence in aggressive transients.** With
->   the curvature term assembled, the inner Newton iteration of the rotating
->   ellipse case converges linearly (ratio ~ 0.15) rather than quadratically
->   within the transient steps, where the term is comparable to the elastic
->   tangent: the rows are rebuilt only at the active-set iterations, so within
->   a solve the residual is the augmented residual of the linearized rows,
->   whose tangent does not contain the curvature term (the root of the
->   residual, hence the solution, is unaffected: coarse and fine agree to
->   1e-9). Sign flips and the augmented weight `lambda + W f` were tested and
->   do not remove the slowdown — it is the magnitude of the consistent term
->   versus the frozen-row residual map, inherent to the two-level
->   architecture. The test raises `MaximumNumberOfIterations` to 50 (from 10)
->   to absorb it. Options for the maintainer: accept the iteration cost, or
->   refresh the rows at each inner iteration (then the exact tangent of the
->   residual contains the term and quadratic convergence is restored). The
->   gentle cases (circle indentation, Hertz) keep their quadratic behaviour.
+>   the curvature term assembled, the inner Newton iteration converges
+>   linearly rather than quadratically within the transient steps, where the
+>   term is comparable to the elastic tangent: the rows are rebuilt only at
+>   the active-set iterations, so within a solve the residual is the
+>   augmented residual of the linearized rows, whose tangent does not contain
+>   the curvature term (the root of the residual, hence the solution, is
+>   unaffected: coarse and fine agree to 1e-9). Control: ActiveSetTestLM
+>   (general body, term not assembled, same LM machinery) converges in 2
+>   iterations quadratically — the term is the cause. The effect is NOT
+>   specific to the ellipse: the circle indentation test (CurvatureTestLM)
+>   shows the same linear behaviour with rates 0.005–0.03 (worst block: the
+>   coarse 1-step run, 0.245, ~10 iterations — at the edge of a cap of 10),
+>   while the rotating ellipse reaches 0.11–0.19 and breaks the cap: the rate
+>   scales with the term magnitude over the elastic tangent in the transient
+>   state (lambda, rows in contact, curvature), and a circle/sphere case with
+>   transients as aggressive as the rotating ellipse — e.g. a long tangential
+>   slide at fixed indentation; a sphere/circle spinning about its centre is
+>   axisymmetric and produces no normal rotation — would behave likewise. The
+>   Hertz circle/sphere tests are unaffected by construction (small strain:
+>   the term is not assembled). Sign flips and the augmented weight
+>   `lambda + W f` were tested and do not remove the slowdown — it is the
+>   magnitude of the consistent term versus the frozen-row residual map,
+>   inherent to the two-level architecture. The test raises
+>   `MaximumNumberOfIterations` to 50 (from 10) to absorb it. Options for the
+>   maintainer: accept the iteration cost, or refresh the rows at each inner
+>   iteration (then the exact tangent of the residual contains the term and
+>   quadratic convergence is restored).
 >
 > **Next step:** the issue work is complete — contributions 1 and 2, the KKT
 > plumbing, the circle/sphere and ellipse/ellipsoid Hessians (line/plane are
@@ -558,24 +570,32 @@ Open decision points to confirm before implementing:
   **Finding (review flag, see the header):** within this two-level
   architecture — rows rebuilt only at the active-set iterations — the
   consistent curvature term makes the inner Newton iteration of the
-  transient steps converge linearly (ratio ~ 0.15) instead of quadratically:
-  the residual driven to zero within a solve is the augmented residual of
-  the linearized (affine) rows, whose tangent does not contain the term,
-  while the term is the tangent of the continuous constraint and is
-  comparable to the elastic tangent here (~17 rows in contact, term /
-  stiffness ~ 0.15). The root is unaffected (coarse/fine agree to 1e-9);
-  the test raises `MaximumNumberOfIterations` to 50 (from 10). Experiments
-  run to characterise it: disabling the term → quadratic, test passes at cap
-  10; sign flip → a different transient step fails (not a sign error);
-  instrumented hook dumps → the Hessian is bounded (0.37–0.53) and the
-  distances are benign (min d = -0.021, no evolute blow-up); the augmented
-  weight `lambda + W f` is numerically identical here (W f ~ 1e-6 ≪ lambda
-  ~ 0.3). The slowdown is the magnitude of the consistent term versus the
-  frozen-row residual map, inherent to the architecture: either accept the
-  iteration cost, or refresh the rows at each inner iteration (then the term
-  belongs to the residual tangent and quadratic convergence is restored).
-  The gentle cases (circle indentation, Hertz) keep their quadratic
-  behaviour with the term.
+  transient steps converge linearly instead of quadratically. Control
+  experiment: ActiveSetTestLM (general body, term not assembled, same LM
+  machinery) converges in 2 iterations quadratically — the term is the
+  cause. The effect is body-independent: the circle indentation test
+  (CurvatureTestLM) shows linear rates 0.005–0.03 (worst block: the coarse
+  1-step run, 0.245, ~10 iterations — at the edge of a cap of 10), the
+  rotating ellipse 0.11–0.19, which breaks the cap. The reason: the
+  residual driven to zero within a solve is the augmented residual of the
+  linearized (affine) rows, whose tangent does not contain the term, while
+  the term is the tangent of the continuous constraint and is comparable to
+  the elastic tangent in the transient state (~17 rows in contact, term /
+  stiffness ~ 0.15 for the ellipse, ~ 0.02 for the circle indentation) —
+  the iteration matrix is then `I - K_true^{-1} K_solver`, whose spectral
+  radius is the measured rate. The root is unaffected (coarse/fine agree to
+  1e-9); the test raises `MaximumNumberOfIterations` to 50 (from 10).
+  Experiments run to characterise it: disabling the term → 2 iterations
+  quadratically, test passes at cap 10; sign flip → a different transient
+  step fails (not a sign error); instrumented hook dumps → the Hessian is
+  bounded (0.37–0.53) and the distances are benign (min d = -0.021, no
+  evolute blow-up); the augmented weight `lambda + W f` is numerically
+  identical here (W f ~ 1e-6 ≪ lambda ~ 0.3). The slowdown is the magnitude
+  of the consistent term versus the frozen-row residual map, inherent to
+  the architecture: either accept the iteration cost, or refresh the rows
+  at each inner iteration (then the term belongs to the residual tangent
+  and quadratic convergence is restored). The Hertz circle/sphere tests are
+  unaffected by construction (small strain: the term is not assembled).
 
 ## 8. Build / test commands
 
