@@ -224,6 +224,51 @@ namespace {
     return uh.ComputeL2Error(coefficient);
   }  // end of computeL2Error
 
+  /*!
+   * \brief check that the constraints enforced by Lagrange multipliers are
+   * satisfied up to the MultiplierResidualTolerance parameter, even if the
+   * tolerance on the residual accepts any estimate of the solution
+   * \return true on success
+   * \param[in, out] ctx: execution context
+   * \param[in] parameters: test parameters
+   */
+  bool checkMultiplierResidualTolerance(
+      mgis::Context& ctx,
+      const mfem_mgis::unit_tests::TestParameters& parameters) {
+    auto or_die = ctx.getFatalFailureHandler();
+    auto problem = makeProblem(ctx, parameters);
+    problem.setSolverParameters(ctx, {{"AbsoluteTolerance", 1e3}}) | or_die;
+    problem.addBoundaryCondition(
+        ctx, "ImposedNormalDisplacement",
+        mfem_mgis::Parameters{
+            {"Boundaries", mfem_mgis::list{4}},
+            {"Strategy",
+             mfem_mgis::Parameters{
+                 {"LagrangeMultipliers",
+                  mfem_mgis::Parameters{
+                      {"MultiplierResidualTolerance", 1e-10}}}}},
+            {"NormalDisplacement",
+             [](const mfem_mgis::real t) noexcept { return t; }}}) |
+        or_die;
+    if (!problem.solve(ctx, 0, 1)) {
+      mfem_mgis::getErrorStream() << ctx.getErrorMessage() << "\n";
+      return false;
+    }
+    const auto err =
+        computeL2Error(problem, parameters,
+                       [](const mfem::Vector& x, mfem::Vector& v) noexcept {
+                         v[0] = -x[0] / 3;
+                         v[1] = x[1];
+                       });
+    if (err > 1e-8) {
+      mfem_mgis::getErrorStream()
+          << "the constraint is not satisfied, L2 error on the displacement: "
+          << err << "\n";
+      return false;
+    }
+    return true;
+  }  // end of checkMultiplierResidualTolerance
+
 }  // end of anonymous namespace
 
 int main(int argc, char** argv) {
@@ -239,6 +284,7 @@ int main(int argc, char** argv) {
   if (sequential) {
     success = checkModifiedConstraints(ctx, parameters);
   }
+  success = checkMultiplierResidualTolerance(ctx, parameters) && success;
   // elastic moduli and absolute tolerances. In the second case, the absolute
   // tolerance, which is a force, is much larger than the displacements
   const auto cases =

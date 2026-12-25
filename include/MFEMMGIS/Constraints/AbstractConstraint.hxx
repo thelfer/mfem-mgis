@@ -140,6 +140,10 @@ namespace mfem_mgis {
      * by the quantity `b u` on the different processes. See
      * `UniformNormalDisplacementConstraint`. The default implementation
      * provided by `ConstraintBase` returns `nullptr`.
+     * \warning in parallel computations, this method must return a non-null
+     * row on all the processes or on none of them: the enforcement runs
+     * collective operations conditionally on its presence, and a process
+     * dependent presence would desynchronise them, see the A18 audit finding
      */
     [[nodiscard]] virtual const mfem::SparseMatrix* getCoarseRow()
         const noexcept = 0;
@@ -149,9 +153,7 @@ namespace mfem_mgis {
      * global true degrees of freedom of the finite element space, or
      * `nullptr` if the constraint has no such row. Each row must be emitted
      * on exactly one process, the process owning it: a process shall return
-     * here the rows it owns and `nullptr` otherwise, as
-     * ``mfem::ParBuildNormalConstraints`` emits one row per boundary element
-     * it owns
+     * here the rows it owns and `nullptr` otherwise
      * \note a global row may act on degrees of freedom owned by other
      * processes. When the constraint is enforced by Lagrange multipliers in
      * parallel computations, such a row is assembled as the off-diagonal
@@ -242,13 +244,26 @@ namespace mfem_mgis {
      * is discarded, e.g. by substepping. The default implementation provided
      * by `ConstraintBase` does nothing, which suits the constraints whose
      * exposed data do not depend on the solution. Unilateral constraints
-     * override it to discard the active set, the row gaps and the cached time
-     * so that they are recomputed from scratch during the next resolution.
-     * Without this reset, the active set computed during the discarded
-     * resolution would survive into the retry, because `updateActiveSet` is
-     * monotone and only adds rows.
+     * override it to restore the active set saved by the last call to
+     * `update`, so that the retry starts from the state of the beginning of
+     * the time step, and to discard the row gaps and the cached time, which
+     * are recomputed during the next resolution. The active set computed
+     * during the discarded resolution must not survive into the retry.
+     * \note this method is not marked `noexcept`: the unilateral overrides
+     * rebuild the exposed data, which allocates, and an allocation failure
+     * shall be reported by the `catch (...)` handler of the caller instead of
+     * terminating the process, see the A34 audit finding
      */
-    virtual void revert() noexcept = 0;
+    virtual void revert() = 0;
+    /*!
+     * \brief save the internal state of the constraint at the end of a time
+     * step which is accepted
+     * \note this method is called by
+     * `NonLinearEvolutionProblemImplementationBase::update`. The default
+     * implementation provided by `ConstraintBase` does nothing. Unilateral
+     * constraints override it to save their active set, see `revert`
+     */
+    virtual void update() = 0;
     /*!
      * \brief get the strategy used to enforce the constraint
      * \return the strategy

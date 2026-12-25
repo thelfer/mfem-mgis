@@ -285,6 +285,10 @@ namespace mfem_mgis {
     if (isInvalid(this->coupling_scheme)) {
       return ctx.registerErrorMessage("no coupling scheme defined");
     }
+    // all the post-processings are called, even if one of them failed, as in
+    // executePostProcessingTasks: a failure may be local to a process and the
+    // next post-processings may be collective
+    auto success = true;
     for (const auto &p : this->post_processings) {
       ctx.log(
           verboseLevel2,
@@ -297,11 +301,14 @@ namespace mfem_mgis {
               "* executeInitialPostProcessingTasks failed for post-processing "
               "'" +
               p->getName() + "'");
-          return false;
+          success = false;
         }
       }
     }
-    return this->coupling_scheme->executeInitialPostProcessingTasks(ctx, t);
+    if (!this->coupling_scheme->executeInitialPostProcessingTasks(ctx, t)) {
+      success = false;
+    }
+    return success;
   }  // end of executeInitialPostProcessingTasks
 
   bool PhysicalSystem::executePostProcessingTasks(Context &ctx,

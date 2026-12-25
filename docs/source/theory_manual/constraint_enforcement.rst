@@ -70,7 +70,7 @@ dictionary of the method parameters of the strategy, for instance
 
    {"Strategy", mfem_mgis::Parameters{
                     {"Elimination",
-                     mfem_mgis::Parameters{{"Method", "SchurComplement"}}}}}
+                     mfem_mgis::Parameters{{"Tolerance", 1e-8}}}}}
 
 The strategy is the algebra used to enforce the constraint; the method is
 the linear algebra route used within the strategy. The method of the
@@ -99,9 +99,10 @@ Lagrange multipliers) and the common parameters.
 The common parameters, which must be given by the first constraint of the
 problem, are: ``MaximumActiveSetIterations`` (integer greater than or
 equal to one, 100 by default, maximum number of active-set iterations of
-the unilateral constraints) and ``LinearSolver`` (non-empty string, the
-linear solver of the problem by default, name of the linear solver
-registered in the :cxx:`LinearSolverFactory` factory, which overrides the
+the unilateral constraints) and ``LinearSolver`` (the linear solver of the
+problem by default, name of a linear solver registered in the
+:cxx:`LinearSolverFactory` factory or dictionary whose single key is this
+name and whose value is a dictionary of options, which overrides the
 linear solver of the problem for the constrained resolution, i.e. for
 the reduced system of the elimination strategy and for the coupled KKT
 system of the Lagrange multipliers strategy).
@@ -362,7 +363,8 @@ meshes. The multipliers of the coupled system are conjugate to the
 equilibrated rows: they are stored and updated in the equilibrated
 convention and divided by the stored norms when the multipliers are
 returned by :cxx:`AbstractNonLinearEvolutionProblem::getConstraintMultipliers`,
-so that they keep their physical units, the contact pressures. The
+so that they are conjugate to the rows provided by the constraint: the
+nodal forces divided by the scale factors of the rows. The
 norms of the rows of :math:`\mathbb{M}` being equal to one, the weights
 and the scale factors :math:`\mathbb{W}` and :math:`\mathbb{S}` reduce
 to the diagonal matrix of the characteristic stiffnesses of the rows. No
@@ -427,7 +429,9 @@ with remote columns carry the scale of their owner, see issue #577:
    \end{bmatrix}
    =
    \begin{bmatrix}
-   -\mathbb{P}^{T}\,\mathbb{r} \\
+   -\mathbb{P}^{T}\left(\mathbb{r} +
+   \mathbb{M}^{T}\left(\boldsymbol{\lambda} +
+   \mathbb{W}\left(\mathbb{M}\,\mathbb{u} - \mathbb{d}_{M}\right)\right)\right) \\
    \mathbb{S}\left(\mathbb{d}_M - \mathbb{M}\,\mathbb{u}\right)
    \end{bmatrix}
 
@@ -435,12 +439,12 @@ The right-hand side of the multiplier block is the violation
 :math:`\mathbb{d}_M - \mathbb{M}\,\mathbb{u}` at the current estimate of
 the unknowns, scaled by :math:`\mathbb{S}`. It reduces to the lifted
 right-hand side :math:`\mathbb{d}\!\!~` when the particular solution is
-passed as current estimate, as in the prediction. The first block
-right-hand side :math:`-\mathbb{P}^{T}\,\mathbb{r}` is the raw projected
-residual: the contribution of the multipliers to the projected residual
-is processor-local, and a process owning no multiplier row would solve a
-different system if it entered it, see the prediction section below. In
-the prediction, the multipliers are recovered from the solution of the
+passed as current estimate, as in the prediction. In the non linear
+solver, the first block right-hand side is the projection of the augmented
+residual, as in sequential computations. In the prediction, it is the raw
+projected residual :math:`-\mathbb{P}^{T}\,\mathbb{r}`, without the
+contribution of the multipliers, see the prediction section below: the
+multipliers are then recovered from the solution of the
 coupled system as :math:`\mathbb{W}\,\tilde{\mathbb{d}} +
 \mathbb{S}\,\Delta\boldsymbol{\lambda}`, which makes the constrained
 Newton residual vanish at the predicted unknowns; in the non linear
@@ -452,7 +456,7 @@ each process owns the rows associated with the constrained degrees of
 freedom it owns, and the columns of a row are numbered in the local true
 degrees of freedom of the process owning the row. The rows of the
 constraints provided by the library fulfil this requirement by
-construction, being built with ``mfem::ParBuildNormalConstraints``; a
+construction, being built with :cxx:`buildNormalConstraints`; a
 custom constraint enforced by Lagrange multipliers in parallel
 computations shall follow the same rule, see
 :ref:`mfem_mgis_developer_guide_guidelines`.
@@ -467,8 +471,8 @@ process. The local part of the row is the coarse row of the process and
 the remote part is the opposite of the coarse row of the reference
 process, the first one with constrained degrees of freedom, broadcast
 with global true dof numbers as the coarse couplings of the elimination
-strategy. The tie rows are equilibrated with their local part, the norm
-of a row spanning both parts. The coupling rows and the square of the
+strategy. The tie rows are equilibrated with the norm of the whole row,
+local and remote parts. The coupling rows and the square of the
 coupled KKT system are built from the multiplier matrix scaled by the
 row scale factors and by the square roots of the characteristic
 stiffnesses divided by the row norms, with the global prolongation, the
@@ -479,11 +483,10 @@ since they do depend on them, see
 off-diagonal entries feed the coupled system through the interleaved
 column and row numberings.
 The right-hand side :math:`\mathbb{d}_M - \mathbb{M}\,\mathbb{u}` of the
-tie rows and the augmented residual of the non linear solver are
-completed with the tied quantities on the reference process, broadcast
-and reduced with one collective per tie constraint. When no multiplier
-row has a remote column — all the constraints of the library — the
-assembly takes the local code path, there being no gather/scatter of
+tie rows and the augmented residual of the non linear solver are computed
+with the parallel multiplier matrix, which holds the remote columns. When
+no multiplier row has a remote column — all the constraints of the library
+except the uniform normal displacement — the assembly takes the local code path, there being no gather/scatter of
 rows, right-hand sides or solution, only because the multiplier rows of a
 process couple exclusively to the degrees of freedom of that process.
 
@@ -619,7 +622,7 @@ stabilizes:
 4. if the active set changed, the enforcement data are rebuilt
    (:cxx:`ConstraintEnforcement::build`) and the iteration restarts at
    step 1, at most
-   :cxx:`ConstrainedNewtonSolver::maximum_active_set_iterations` times;
+   ``MaximumActiveSetIterations`` times;
    otherwise the iteration stops.
 
 An empty active set is valid: it corresponds to a constraint which is
@@ -638,10 +641,11 @@ which is inactive (positive gap) carries no pressure. The last KKT
 condition, i.e. a non-negative multiplier (the contact pressure cannot
 pull), is satisfied up to the tolerance on the residual, as the tensile
 rows are released. The multipliers of the
-active rows are the contact pressures; they are returned by
+active rows are the nodal contact forces divided by the scale factors of
+the rows; they are returned by
 :cxx:`AbstractNonLinearEvolutionProblem::getConstraintMultipliers` and
 checked against the analytical solutions by
-``FractureSurfaceTest`` (the pressure is :math:`p/3` in the interior
+``FractureSurfaceTest`` (the multiplier is :math:`p/3` in the interior
 of the contact boundary and :math:`p/6` at the corners for the pressure
 :math:`p` of the active load case) and by
 ``RigidBodyUnilateralContactTest``.
@@ -676,14 +680,15 @@ set is stable).
 Guards and limitations
 ======================
 
-- a degree of freedom must be handled by at most one essential boundary
-  condition or by one multi-point constraint; the check, done when a
-  boundary condition or a constraint is added to the problem, uses the
-  candidate rows of the unilateral constraints;
+- a degree of freedom must be handled by at most one multi-point
+  constraint; the check, done when a constraint is added to the problem,
+  uses the candidate rows of the unilateral constraints;
 - the constrained degrees of freedom must not be handled by Dirichlet
   boundary conditions, as checked by the guards of
   :cxx:`AbstractNonLinearEvolutionProblem::addBoundaryCondition` and by
-  :cxx:`ConstraintEnforcement::build`;
+  :cxx:`ConstraintEnforcement::build`. A candidate row of a unilateral
+  constraint may act on such a degree of freedom: an error is only
+  reported if this row becomes active;
 - the rows of the constraints enforced by Lagrange multipliers must be
   processor-local in parallel computations: a constraint tying degrees of
   freedom of several processes is enforced by tie rows with global

@@ -133,6 +133,8 @@ namespace mfem_mgis {
      * \note `u` shall be sized as the width of the constraint matrix
      * \note in parallel computations, this method must be called by all the
      * processes, which all get the common value
+     * \note zero is returned if no process has constrained nodes: the uniform
+     * normal displacement is then undefined
      */
     [[nodiscard]] real getUniformNormalDisplacement(
         const mfem::Vector& u) const noexcept;

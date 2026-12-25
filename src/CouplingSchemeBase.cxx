@@ -161,6 +161,7 @@ namespace mfem_mgis {
 
   bool CouplingSchemeBase::executeInitialPostProcessingTasks(
       Context &ctx, const real t) noexcept {
+    auto success = true;
     for (const auto &i : this->items) {
       auto cs = update(ctx, *i);
       ctx.log(verboseLevel2,
@@ -171,10 +172,10 @@ namespace mfem_mgis {
       if (!r) {
         ctx.debug("* executeInitialPostProcessingTasks failed for '" +
                   getShortDescription(*i) + "'");
-        return false;
+        success = false;
       }
     }
-    return true;
+    return success;
   }  // end of executeInitialPostProcessingTasks
 
   std::optional<real> CouplingSchemeBase::getNextTimeIncrement(

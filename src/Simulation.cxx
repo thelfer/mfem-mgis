@@ -6,6 +6,8 @@
 
 #include <cmath>
 #include <limits>
+#include <type_traits>
+#include <mfem/general/communication.hpp>
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/TimeStep.hxx"
 #include "MFEMMGIS/PhysicalSystem.hxx"
@@ -81,7 +83,9 @@ namespace mfem_mgis {
   Simulation::getParametersDescription() noexcept {
     auto d = std::map<std::string, std::string>{};
     d.insert({"Times", "list of times defining the temporal sequences"});
-    d.insert({"Monitors", "list of monitors (vector of parameters)"});
+    d.insert({"Monitors",
+              "monitors are not supported yet: passing this parameter raises "
+              "an error"});
     d.insert({"KeepOutputs", "keep the simulation outputs for all time steps"});
     d.insert({"AllowSubStepping",
               "boolean stating if sub stepping in case of convergence failure "
@@ -101,9 +105,12 @@ namespace mfem_mgis {
     d.insert({"MaximumNumberOfFailuresPerTemporalSequence",
               "maximum number of failures or time step rejections allowed "
               "within each temporal sequence"});
-    d.insert({"TimeStepValidator", "strategy used to validate the time step"});
+    d.insert({"TimeStepValidator",
+              "time step validation strategy: only the default validator is "
+              "currently supported"});
     d.insert({"TimeIncrementComputer",
-              "strategy used to determine the next time step"});
+              "time increment strategy: only the default time increment "
+              "computer is currently supported"});
     d.insert(
         {"LimitTimeIncrementIncrease",
          "boolean stating if the current estimate of the next time step can "
@@ -131,8 +138,8 @@ namespace mfem_mgis {
               "small time increments "
               "at the end of the temporal sequence"});
     d.insert({"ConvergenceFailureHandler",
-              "strategy used to determine how a divergence of "
-              "the resolution shall be handled"});
+              "convergence failure handling strategy: only the default "
+              "handler is currently supported"});
     d.insert({"MaximumNumberOfTimeSteps",
               "the maximum number of time steps allowed per call to the run "
               "method"});
@@ -552,7 +559,6 @@ namespace mfem_mgis {
           "invalid number of times defined for running a simulation");
       return {ExitStatus::unrecoverableError, {}};
     }
-    //
     auto s = ExitStatus{};
     auto state = SimulationRunState{};
     //
@@ -568,6 +574,45 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
     };
     //
+    // see the synchronizeVerdict lambda of simulateOverATemporalSequence: a
+    // verdict taken by a user callback may differ across processes and must
+    // be reduced on every process before the branch is taken, else the
+    // failing process desynchronises the collective sequence, see the A2
+    // audit finding
+    auto synchronizeVerdict = [this](auto& value) {
+#ifdef MFEM_USE_MPI
+      MPI_Comm comm = MPI_COMM_NULL;
+      if (isValid(this->nonlinearEvolutionProblem)) {
+        comm = getMPICommunicator(*(this->nonlinearEvolutionProblem));
+      } else {
+        comm = getMPICommunicator(*(this->physicalSystem));
+      }
+      if constexpr (std::is_same_v<std::decay_t<decltype(value)>, bool>) {
+        value = isTrueOnAllProcesses(comm, value);
+      } else {
+        MPI_Allreduce(MPI_IN_PLACE, &value, 1,
+                      mfem::MPITypeMap<real>::mpi_type, MPI_MIN, comm);
+      }
+#endif /* MFEM_USE_MPI */
+    };
+    // the time increment computers are initialized before the start of the
+    // simulation, as documented by AbstractTimeIncrementComputer::initialize:
+    // this hook was dead, see the A27 audit finding. All the computers are
+    // initialized, even if one of them failed, and the verdict is synchronized
+    // before the branch is taken: the failure may be local to a process
+    auto initialized = true;
+    for (auto& c : this->timeIncrementComputers) {
+      if (!c->initialize(ctx)) {
+        std::ignore = ctx.registerErrorMessage(
+            "the initialization of a time increment computer failed");
+        initialized = false;
+      }
+    }
+    synchronizeVerdict(initialized);
+    if (!initialized) {
+      return {ExitStatus::unrecoverableError, {}};
+    }
+    //
     auto p_bts = this->timesDescription.begin();
     auto p_ets = std::next(p_bts);
     //
@@ -579,17 +624,27 @@ namespace mfem_mgis {
         return {s, {}};
       }
     }
+    // the initial post-processings may fail on some processes only: the
+    // failure is reduced on every process before the branch is taken, else
+    // the failing process would desynchronise the collective sequence of the
+    // time loop, see the A2 audit finding
+    auto initialPostProcessingsSucceeded = true;
     if (isValid(this->nonlinearEvolutionProblem)) {
       if (!this->nonlinearEvolutionProblem->executeInitialPostProcessings(
               ctx, *p_bts)) {
-        return {ExitStatus::unrecoverableError, {}};
+        initialPostProcessingsSucceeded = false;
       }
     }
     if (isValid(this->physicalSystem)) {
       if (!this->physicalSystem->executeInitialPostProcessingTasks(ctx,
                                                                    *p_bts)) {
-        return {ExitStatus::unrecoverableError, {}};
+        initialPostProcessingsSucceeded = false;
       }
+    }
+    synchronizeVerdict(initialPostProcessingsSucceeded);
+    if (!initialPostProcessingsSucceeded) {
+      s = ExitStatus::unrecoverableError;
+      return {s, {}};
     }
     // loop over the time sequences
     auto pdt = std::optional<real>{};
@@ -658,33 +713,55 @@ namespace mfem_mgis {
       const real se,
       const real t,
       const std::optional<real> pdt) noexcept {
-    const auto odt1 = [this, &ctx, se, t]() -> std::optional<real> {
-      auto odt = std::optional<real>{};
-      for (auto &c : this->timeIncrementComputers) {
-        const auto nodt = c->getNextTimeIncrement(ctx, t, se);
-        if (isInvalid(nodt)) {
-          return {};
-        }
-        if (isValid(odt)) {
-          odt = std::min(*odt, *nodt);
-        } else {
-          odt = *nodt;
-        }
+    // the time increment computers and the physical system are user callbacks:
+    // they are run on every process, whatever the outcome, and their combined
+    // status is synchronized, else a failing process would return while the
+    // others continue into the collective reduction of the time increment,
+    // see the A5 audit finding
+    auto computersSucceeded = true;
+    auto odt = std::optional<real>{};
+    for (auto &c : this->timeIncrementComputers) {
+      const auto nodt = c->getNextTimeIncrement(ctx, t, se);
+      if (isInvalid(nodt)) {
+        computersSucceeded = false;
+        continue;
       }
-      return odt;
-    }();
-    if (isInvalid(odt1)) {
-      return {};
+      odt = isValid(odt) ? std::min(*odt, *nodt) : nodt;
     }
-    const auto dt_max = se - t;
-    auto dt = std::min(*odt1, dt_max);
+    auto physicalSystemSucceeded = true;
     if (isValid(this->physicalSystem)) {
       const auto odt2 = this->physicalSystem->getNextTimeIncrement(ctx, t, se);
       if (isInvalid(odt2)) {
-        return {};
+        physicalSystemSucceeded = false;
+      } else {
+        odt = isValid(odt) ? std::min(*odt, *odt2) : odt2;
       }
-      dt = std::min(std::min(*odt1, *odt2), dt_max);
     }
+#ifdef MFEM_USE_MPI
+    MPI_Comm comm = MPI_COMM_NULL;
+    if (isValid(this->nonlinearEvolutionProblem)) {
+      comm = getMPICommunicator(*(this->nonlinearEvolutionProblem));
+    } else {
+      comm = getMPICommunicator(*(this->physicalSystem));
+    }
+    computersSucceeded = isTrueOnAllProcesses(comm, computersSucceeded);
+    physicalSystemSucceeded =
+        isTrueOnAllProcesses(comm, physicalSystemSucceeded);
+    if (computersSucceeded && physicalSystemSucceeded && isValid(odt)) {
+      // the proposals may differ across processes, whereas the time step shall
+      // be the same everywhere: the most conservative proposal is retained,
+      // see the A5 audit finding
+      auto dt = *odt;
+      MPI_Allreduce(MPI_IN_PLACE, &dt, 1, mfem::MPITypeMap<real>::mpi_type,
+                    MPI_MIN, comm);
+      odt = dt;
+    }
+#endif /* MFEM_USE_MPI */
+    if ((!computersSucceeded) || (!physicalSystemSucceeded) || isInvalid(odt)) {
+      return {};
+    }
+    const auto dt_max = se - t;
+    auto dt = std::min(*odt, dt_max);
     //
     if (isValid(pdt)) {
       if (this->limitTimeIncrementIncrease) {
@@ -727,6 +804,18 @@ namespace mfem_mgis {
           // the proposed time increment by dt_max / q
           if (q > std::numeric_limits<real>::min()) {
             dt = dt_max / q;
+            // the maximal time increment shall not be exceeded, see the A12
+            // audit finding: an additional time step is then used. An excess
+            // due to round-off errors is accepted: truncating the time
+            // increment would leave a spurious time step, whose size is a
+            // round-off error, at the end of the temporal sequence
+            const auto round_off = 10 * std::numeric_limits<real>::epsilon() *
+                                   std::max(std::abs(t), std::abs(se));
+            if (isValid(this->maximalTimeIncrement) &&
+                (dt > *(this->maximalTimeIncrement) * (1 + real{1e-8}) +
+                          round_off)) {
+              dt = dt_max / (q + 1);
+            }
           }
         } else if (r < this->maximalRelativeRemainder) {
           // we choose to balance the time increment
@@ -736,6 +825,14 @@ namespace mfem_mgis {
           // the last time step would be ok
         }
       }
+    }
+    // balancing may produce an increment lower than the bound applied above:
+    // it is applied again, the user limits taking precedence over the
+    // balancing, see the A12 audit finding
+    if (isValid(pdt) && this->limitTimeIncrementDecrease && (dt < *pdt)) {
+      const auto bound =
+          (this->maximalTimeIncrementRelativeDecrease) * (*pdt);
+      dt = std::min(std::max(dt, bound), dt_max);
     }
     if (std::fpclassify((t + dt) - t) == FP_ZERO) {
       return ctx.registerErrorMessage("proposed time increment is so small (" +
@@ -776,6 +873,31 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
     };
     //
+    // the time step validator calls user lambdas, which may return different
+    // verdicts on different processes, and the post-processing tasks may fail
+    // on some processes only: these verdicts must be synchronized, else a
+    // process rejecting the time step or failing to post-process would substep,
+    // abort or warn while the others continue into collective solver calls,
+    // see the M3 and M4 audit findings. Boolean values are reduced with a
+    // logical and, real values with a minimum, so that the most conservative
+    // recommendation is retained
+    auto synchronizeVerdict = [this](auto& value) {
+#ifdef MFEM_USE_MPI
+      MPI_Comm comm = MPI_COMM_NULL;
+      if (isValid(this->nonlinearEvolutionProblem)) {
+        comm = getMPICommunicator(*(this->nonlinearEvolutionProblem));
+      } else {
+        comm = getMPICommunicator(*(this->physicalSystem));
+      }
+      if constexpr (std::is_same_v<std::decay_t<decltype(value)>, bool>) {
+        value = isTrueOnAllProcesses(comm, value);
+      } else {
+        MPI_Allreduce(MPI_IN_PLACE, &value, 1,
+                      mfem::MPITypeMap<real>::mpi_type, MPI_MIN, comm);
+      }
+#endif /* MFEM_USE_MPI */
+    };
+    //
     if (ctx.getVerbosityLevel() >= VerbosityLevel::verboseLevel1) {
       ctx.log() << "Computing time sequence from " << sb << " to " << se
                 << std::endl;
@@ -788,7 +910,12 @@ namespace mfem_mgis {
     t = sb;
     // end of the current time step
     auto ote = this->getEndOfNextTimeStep(ctx, sb, se, t, pdt);
-    if (isInvalid(ote)) {
+    // the time increment computers are user callbacks: the failure is reduced
+    // on every process before the branch is taken, else the failing process
+    // would desynchronise the collective sequence, see the A2 audit finding
+    auto oteIsValid = isValid(ote);
+    synchronizeVerdict(oteIsValid);
+    if (!oteIsValid) {
       s = ExitStatus::unrecoverableError;
       return;
     }
@@ -826,17 +953,22 @@ namespace mfem_mgis {
             std::to_string(dte) + " vs " + std::to_string(*ote - t) + ")");
       }
       //
-      auto dt = std::max(
-          dte, (this->maximalTimeIncrementRelativeDecrease) * (*ote - t));
+      // the sub-step is floored at the relative-decrease bound only when the
+      // bound is active, as in getEndOfNextTimeStep: flooring it unconditionally
+      // could force a sub-step larger than the (synchronized) recommendation,
+      // see the A22 audit finding
+      auto dt = dte;
+      if (this->limitTimeIncrementDecrease) {
+        dt = std::max(dt,
+                      (this->maximalTimeIncrementRelativeDecrease) * (*ote - t));
+      }
       //
       if (isValid(this->minimalTimeIncrement)) {
         if (*(this->minimalTimeIncrement) > dt) {
           s = ExitStatus::recoverableError;
           return ctx.registerErrorMessage(
-              "new time increment proposal is greater than the minimal "
-              "time "
-              "increment (" +
-              std::to_string(dt) + " vs " +
+              "proposed time increment is lower than the minimal one (" +
+              std::to_string(dt) + " < " +
               std::to_string(*(this->minimalTimeIncrement)) + ")");
         }
       }
@@ -906,7 +1038,13 @@ namespace mfem_mgis {
         const auto failed_time_step = getTimeStepDescription();
         auto odt =
             this->convergenceFailureHandler->getNewTimeIncrement(ctx, *ote - t);
-        if (isInvalid(odt)) {
+        // the convergence failure handler is a user callback: its failure is
+        // reduced on every process before the branch is taken, else the
+        // failing process would desynchronise the collective sequence, see
+        // the A2 audit finding
+        auto odtIsValid = isValid(odt);
+        synchronizeVerdict(odtIsValid);
+        if (!odtIsValid) {
           s = ctx.registerErrorMessage(
               "computation of the new time increment by the convergence "
               "failure handler failed");
@@ -928,13 +1066,22 @@ namespace mfem_mgis {
         s = previousStatus;
         continue;
       }
-      // validate the time step
-      const auto r = this->timeStepValidator->validate(ctx);
-      if (isInvalid(r)) {
+      // validate the time step: the verdicts of the external validators are
+      // user callbacks and may differ across processes, see
+      // synchronizeVerdict
+      auto r = this->timeStepValidator->validate(ctx);
+      auto validCall = isValid(r);
+      synchronizeVerdict(validCall);
+      if (!validCall) {
         s = ctx.registerErrorMessage("The time step validator failed for the " +
                                      getTimeStepDescription());
         return;
       }
+      // the validity of the time step and its recommended increment are
+      // synchronized: a time step rejected on one process shall be rejected
+      // everywhere, with the most conservative recommended increment
+      synchronizeVerdict(r->isValid);
+      synchronizeVerdict(r->recommendedTimeIncrement);
       if (!r->isValid) {
         ++nFailures;
         if (nFailures == this->maximumNumberOfFailuresPerTemporalSequence) {
@@ -958,7 +1105,15 @@ namespace mfem_mgis {
           }
           ctx.log() << std::endl;
         }
-        if (!prepareSubStepping(r->recommendedTimeIncrement)) {
+        // an external validator may reject the time step without recommending
+        // a time increment: the default value (real::max()) is ignored, as
+        // well as a recommendation greater than the failed time step, and the
+        // time step is halved, see the M5 audit finding
+        auto dte = r->recommendedTimeIncrement;
+        if ((!(dte > real{})) || (dte >= *ote - t)) {
+          dte = (*ote - t) / real{2};
+        }
+        if (!prepareSubStepping(dte)) {
           return;
         }
         // restoring the previous status
@@ -1003,6 +1158,10 @@ namespace mfem_mgis {
           postProcessingsSucceeded = false;
         }
       }
+      // the post-processing tasks may fail on some processes only, e.g. on an
+      // I/O failure: the verdict is synchronized, else the failing process
+      // would stop or warn while the others continue, see the M4 audit finding
+      synchronizeVerdict(postProcessingsSucceeded);
       if (!postProcessingsSucceeded) {
         if (this->stopOnPostProcessingFailure) {
           s = ctx.registerErrorMessage(
@@ -1053,7 +1212,12 @@ namespace mfem_mgis {
       }
       if (!stop) {
         ote = this->getEndOfNextTimeStep(ctx, sb, se, t, pdt);
-        if (isInvalid(ote)) {
+        // see the first call to getEndOfNextTimeStep above: the failure is
+        // reduced on every process before the branch is taken, see the A2
+        // audit finding
+        auto oteIsValid = isValid(ote);
+        synchronizeVerdict(oteIsValid);
+        if (!oteIsValid) {
           s = ExitStatus::unrecoverableError;
           return;
         }

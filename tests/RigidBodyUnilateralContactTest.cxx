@@ -19,10 +19,7 @@
  * ```
  *
  * The Lagrange multipliers associated with the contact rows are the nodal
- * contact forces and must be positive. In parallel computations, the dof
- * numbering differs from the sequential one, hence the per-node comparison
- * is skipped and the test only checks that the resolution converges and that
- * the multipliers associated with the contact are positive.
+ * contact forces and must be positive.
  * \author Thomas Helfer
  * \date   11/12/2026
  */
@@ -144,13 +141,11 @@ int main(int argc, char** argv) {
                                       {"AbsoluteTolerance", abs_tol},
                                       {"MaximumNumberOfIterations", 10}}) |
         or_die;
-    // mesh, used to evaluate the analytical solution in sequential
-    // computations. The finite element order shall be 1, so that each node
-    // carries one degree of freedom per component
-    auto fed = problem.getFiniteElementDiscretization();
-    const bool sequential = parameters.parallel == 0;
-    const auto* mesh = sequential ? &fed.getMesh<false>() : nullptr;
-    const auto nvs = sequential ? mesh->GetNV() : 0;
+    // nodes owned by the process, used to evaluate the analytical solution.
+    // The finite element order shall be 1, so that each node carries one
+    // degree of freedom per component
+    const auto nodes = mfem_mgis::unit_tests::getOwnedNodes(problem);
+    const auto nvs = static_cast<mfem_mgis::size_type>(nodes.size());
     const auto n_candidates =
         contact_ptr->getCandidateConstraintMatrix()->Height();
     // time loop
@@ -168,7 +163,7 @@ int main(int argc, char** argv) {
       t += dt;
       // comparing the solution with the analytical solution
       const auto& u = problem.getUnknowns(mfem_mgis::ets);
-      if (sequential && u.Size() != 2 * nvs) {
+      if (u.Size() != 2 * nvs) {
         mfem_mgis::getErrorStream()
             << "the test requires a finite element order of 1\n";
         return EXIT_FAILURE;
@@ -179,31 +174,28 @@ int main(int argc, char** argv) {
       const auto is_active = h < 1.0;
       mfem_mgis::real err = 0.0;
       mfem_mgis::real ref_norm = 0.0;
-      if (sequential) {
-        for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
-          const auto* vertex = mesh->GetVertex(node);
-          const auto x = vertex[0];
-          const auto y = vertex[1];
-          // analytical solution for lambda = mu: before the contact the
-          // solution vanishes; once the contact is active, the normal
-          // displacement on the top boundary is equal to the gap h - 1, the
-          // horizontal stress vanishes on the right boundary, hence the
-          // horizontal strain is -(h - 1) / 3 and the vertical strain is
-          // h - 1
-          const auto expected_x = is_active ? -(h - 1.0) * x / 3.0 : 0.0;
-          const auto expected_y = is_active ? (h - 1.0) * y : 0.0;
-          // NOTE: the true degrees of freedom are numbered component by
-          // component, hence the degree of freedom associated with the x
-          // component of node `node` is `node` and the one associated with
-          // the y component is `nvs + node`
-          const auto diff_x = u(node) - expected_x;
-          const auto diff_y = u(nvs + node) - expected_y;
-          err += diff_x * diff_x + diff_y * diff_y;
-          ref_norm += expected_x * expected_x + expected_y * expected_y;
-        }
-        err = std::sqrt(err);
-        ref_norm = std::sqrt(ref_norm);
+      for (mfem_mgis::size_type node = 0; node != nvs; ++node) {
+        const auto& vertex = nodes[node];
+        const auto x = vertex[0];
+        const auto y = vertex[1];
+        // analytical solution for lambda = mu: before the contact the
+        // solution vanishes; once the contact is active, the normal
+        // displacement on the top boundary is equal to the gap h - 1, the
+        // horizontal stress vanishes on the right boundary, hence the
+        // horizontal strain is -(h - 1) / 3 and the vertical strain is
+        // h - 1
+        const auto expected_x = is_active ? -(h - 1.0) * x / 3.0 : 0.0;
+        const auto expected_y = is_active ? (h - 1.0) * y : 0.0;
+        // NOTE: the true degrees of freedom are numbered component by
+        // component, hence the degree of freedom associated with the x
+        // component of node `node` is `node` and the one associated with
+        // the y component is `nvs + node`
+        const auto diff_x = u(node) - expected_x;
+        const auto diff_y = u(nvs + node) - expected_y;
+        err += diff_x * diff_x + diff_y * diff_y;
+        ref_norm += expected_x * expected_x + expected_y * expected_y;
       }
+      mfem_mgis::unit_tests::computeNorms(problem, err, ref_norm);
       // recovering the Lagrange multipliers associated with the multi-point
       // constraints. The contact constraint has been added last, hence its
       // multipliers are the last entries of the vector. They are the nodal
@@ -222,7 +214,7 @@ int main(int argc, char** argv) {
           << "displacement: " << err << " (analytical norm: " << ref_norm
           << "), active rows: " << n_active
           << " (expected: " << expected_n_active << ")\n";
-      if (sequential && err > 1e-8 * ref_norm + 1e-14) {
+      if (err > 1e-8 * ref_norm + 1e-14) {
         success = false;
       }
       if (n_active != expected_n_active) {

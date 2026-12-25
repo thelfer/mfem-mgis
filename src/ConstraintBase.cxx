@@ -50,8 +50,10 @@ namespace mfem_mgis {
     return false;
   }  // end of ConstraintBase::releaseTensileRows
 
-  void ConstraintBase::revert() noexcept {
+  void ConstraintBase::revert() {
   }  // end of ConstraintBase::revert
+
+  void ConstraintBase::update() {}  // end of ConstraintBase::update
 
   Strategy ConstraintBase::getStrategy() const noexcept {
     return this->strategy;
