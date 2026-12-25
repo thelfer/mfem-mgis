@@ -1679,6 +1679,68 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST RigidBodyUnilateralContactConsistentLinearizationTest
                PROPERTY DEPENDS BehaviourTest)
 
+  # RigidBodyUnilateralContactCurvatureTest executable: verifies the curvature
+  # term of the KKT tangent of the unilateral contact constraint with an
+  # analytic rigid body (issue #582): the hook accumulateCurvatureHessian is
+  # checked against a finite difference Hessian of the normal of the indenter,
+  # the weights passed by the enforcement are checked against the converged
+  # multipliers under the Lagrange multipliers strategy, and the assembled
+  # term must leave the coarse and fine indentation solutions in agreement.
+  # The parallel variant compares the local unknowns: the partitioning is the
+  # same in the two resolutions.
+  add_test_executable(RigidBodyUnilateralContactCurvatureTest)
+  set(RigidBodyUnilateralContactCurvatureTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME
+           RigidBodyUnilateralContactCurvatureTest
+           COMMAND
+           ./RigidBodyUnilateralContactCurvatureTest
+           ${RigidBodyUnilateralContactCurvatureTestParameters}
+           "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactCurvatureTest
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactCurvatureTestLM: same test, with the contact
+  # enforced by Lagrange multipliers: the curvature term is assembled into the
+  # coupled KKT system. The coupled system is indefinite, hence the direct
+  # UMFPack solver is used.
+  add_test(NAME
+           RigidBodyUnilateralContactCurvatureTestLM
+           COMMAND
+           ./RigidBodyUnilateralContactCurvatureTest
+           ${RigidBodyUnilateralContactCurvatureTestParameters}
+           "--parallel" "0" "--linearsolver" "2" "--constraint-strategy"
+           "LagrangeMultipliers")
+  set_property(TEST RigidBodyUnilateralContactCurvatureTestLM
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    # RigidBodyUnilateralContactCurvatureTestP: parallel variant of
+    # RigidBodyUnilateralContactCurvatureTest.
+    add_test(NAME
+             RigidBodyUnilateralContactCurvatureTestP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2
+                     ./RigidBodyUnilateralContactCurvatureTest
+                     ${RigidBodyUnilateralContactCurvatureTestParameters}
+                     "--parallel" "1" "--linearsolver" "3")
+    set_tests_properties(RigidBodyUnilateralContactCurvatureTestP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+    # RigidBodyUnilateralContactCurvatureTestLMP: parallel variant of
+    # RigidBodyUnilateralContactCurvatureTestLM.
+    add_test(NAME
+             RigidBodyUnilateralContactCurvatureTestLMP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2
+                     ./RigidBodyUnilateralContactCurvatureTest
+                     ${RigidBodyUnilateralContactCurvatureTestParameters}
+                     "--parallel" "1" "--linearsolver" "3"
+                     "--constraint-strategy" "LagrangeMultipliers")
+    set_tests_properties(RigidBodyUnilateralContactCurvatureTestLMP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+  endif(MFEM_USE_MPI)
+
   # RigidBodyFactoryTest executable: checks the rigid body factory and the
   # Parameters constructors of the bodies, the motion of the rigid bodies
   # built by an implicit surface, the definition of the rigid bodies at the

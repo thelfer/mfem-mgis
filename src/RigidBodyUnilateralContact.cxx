@@ -1408,6 +1408,80 @@ namespace mfem_mgis {
     }
   }  // end of RigidBodyUnilateralContact::releaseTensileRows
 
+  void RigidBodyUnilateralContact::accumulateCurvatureHessian(
+      mfem::SparseMatrix& hessian, const mfem::Vector& row_multipliers,
+      const mfem::Vector& u) const noexcept {
+    // the curvature term is a feature of the finite strain hypothesis: under
+    // the small strain hypothesis the gap is measured at the reference
+    // position of the nodes, the rows of the constraint are constant with
+    // respect to the unknowns and their curvature vanishes
+    if (this->small_strain || !this->rigid_body.has_value()) {
+      return;
+    }
+    const auto n_rows = this->constraint_matrix->Height();
+    // the multipliers are given in the order of the exposed rows, which the
+    // active rows describe in the candidate row order, see rebuildExposedData
+    if ((n_rows == 0) || (row_multipliers.Size() != n_rows)) {
+      return;
+    }
+    auto j = 0;
+    for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+      if (!this->active_rows[r]) {
+        continue;
+      }
+      const auto lambda = row_multipliers[j];
+      ++j;
+      // the residual of the row reads c_r(u) = h_r sigma_r d(x_r + u_r, t):
+      // its Hessian with respect to the unknowns is h_r sigma_r Hess d(x_r +
+      // u_r, t), the curvature of the outer surface at the deformed position
+      // of the node, weighted by the scale, the orientation factor and the
+      // multiplier of the row
+      const auto weight = lambda * this->row_scales[r] * this->row_sigmas[r];
+      if (weight == real{}) {
+        continue;
+      }
+      const auto& dofs = this->row_dofs[r];
+      const auto& x = this->row_coordinates[r];
+      if (this->mesh_dimension == 2) {
+        const auto x2 = tfel::math::makeTVector2D(
+            x[0] + u[dofs[0]], x[1] + u[dofs[1]]);
+        const auto hess =
+            this->rigid_body->distanceHessian(x2, this->current_time);
+        // the bodies which do not provide the curvature of the signed
+        // distance contribute nothing: the linearization is then incomplete,
+        // quasi-Newton, the contact normal still following the deformed
+        // position of the nodes
+        if (!hess.has_value()) {
+          continue;
+        }
+        for (int k = 0; k != 2; ++k) {
+          for (int l = 0; l != 2; ++l) {
+            const auto v = weight * (*hess)(k, l);
+            if (v != real{}) {
+              hessian.Add(dofs[k], dofs[l], v);
+            }
+          }
+        }
+      } else {
+        const auto x3 = tfel::math::makeTVector3D(
+            x[0] + u[dofs[0]], x[1] + u[dofs[1]], x[2] + u[dofs[2]]);
+        const auto hess =
+            this->rigid_body->distanceHessian(x3, this->current_time);
+        if (!hess.has_value()) {
+          continue;
+        }
+        for (int k = 0; k != 3; ++k) {
+          for (int l = 0; l != 3; ++l) {
+            const auto v = weight * (*hess)(k, l);
+            if (v != real{}) {
+              hessian.Add(dofs[k], dofs[l], v);
+            }
+          }
+        }
+      }
+    }
+  }  // end of RigidBodyUnilateralContact::accumulateCurvatureHessian
+
   void RigidBodyUnilateralContact::rebuildExposedData() {
     const auto width = this->candidate_matrix->Width();
     auto n_active = 0;

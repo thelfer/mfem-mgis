@@ -299,6 +299,29 @@ namespace mfem_mgis {
                                            const mfem::Vector& row_multipliers,
                                            const real tolerance) noexcept override;
     /*!
+     * \brief accumulate the curvature term of the consistent linearization of
+     * the active contact rows into a matrix
+     * \param[in, out] hessian: the matrix is accumulated as
+     * `hessian += sum_i lambda_i h_i sigma_i Hess d(x_i + u_i, t)`, where
+     * `d(x, t)` is the signed distance to the rigid body outer surface,
+     * `lambda_i` the multiplier of the `i`-th active row, `h_i` its scale and
+     * `sigma_i` its orientation factor, see the class documentation
+     * \param[in] row_multipliers: Lagrange multipliers of the active rows, in
+     * the order of the rows of `getConstraintMatrix`
+     * \param[in] u: current estimate of the unknowns
+     * \note the term vanishes under the small strain hypothesis, the gap
+     * being measured at the reference position of the nodes, and for the
+     * bodies which do not provide the curvature of the signed distance, such
+     * as the flat bodies and the general bodies: the linearization is then
+     * incomplete (quasi-Newton), the contact normal still following the
+     * deformed position of the nodes, see the class documentation and
+     * AbstractRigidBody2D::distanceHessian
+     */
+    void accumulateCurvatureHessian(mfem::SparseMatrix& hessian,
+                                    const mfem::Vector& row_multipliers,
+                                    const mfem::Vector& u)
+        const noexcept override;
+    /*!
      * \brief restore the active set of the beginning of the time step and
      * discard the row gaps and the cached time, which are recomputed during
      * the next resolution, see `AbstractConstraint::revert`

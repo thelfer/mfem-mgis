@@ -237,6 +237,34 @@ namespace mfem_mgis {
         const mfem::Vector& row_multipliers,
         const real tolerance) noexcept = 0;
     /*!
+     * \brief accumulate the curvature term of the consistent linearization of
+     * the rows of the constraint into a matrix
+     * \param[in, out] hessian: the matrix is accumulated as
+     * `hessian += sum_i lambda_i grad^2 c_i`, where `c_i(u)` is the residual
+     * of the `i`-th row of `getConstraintMatrix` as a function of the
+     * unknowns `u`, `lambda_i` the Lagrange multiplier of the row and
+     * `grad^2 c_i` its Hessian with respect to `u`
+     * \param[in] row_multipliers: Lagrange multipliers of the rows of
+     * `getConstraintMatrix`, in the order of the rows, in physical units, as
+     * returned by `ConstrainedNewtonSolver::getLagrangeMultipliers`
+     * \param[in] u: current estimate of the unknowns
+     * \note this term makes the Newton iteration on the coupled KKT system
+     * consistent with the dependence of the constraint rows on the unknowns:
+     * it is the Hessian of the Lagrangian of the constraint part. The term is
+     * optional: the default implementation provided by `ConstraintBase` does
+     * nothing, so that the linearization is then incomplete (quasi-Newton)
+     * and the enforcement falls back on the rows of the constraint matrix,
+     * which are refreshed at each active-set iteration by unilateral
+     * constraints, see `updateActiveSet`. The implementation shall not
+     * perform collective operations: it is called by all the processes, which
+     * may not own the same rows
+     * \see ConstraintEnforcement::assembleCoupledSystem
+     */
+    virtual void accumulateCurvatureHessian(mfem::SparseMatrix& hessian,
+                                            const mfem::Vector& row_multipliers,
+                                            const mfem::Vector& u)
+        const noexcept = 0;
+    /*!
      * \brief revert the internal state of the constraint to the beginning of
      * the time step
      * \note this method is called by

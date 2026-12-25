@@ -23,7 +23,8 @@ namespace mfem_mgis {
    * coupling, i.e. `getCoarseRow` returns `nullptr`, the constraint is not
    * unilateral, i.e. `isUnilateral` returns false,
    * `getCandidateConstraintMatrix` returns `nullptr`, `updateActiveSet` and
-   * `releaseTensileRows` return false, and the enforcement strategy is
+   * `releaseTensileRows` return false, `accumulateCurvatureHessian` does
+   * nothing, and the enforcement strategy is
    * `Strategy::Elimination` with its default method, which can be changed
    * with `setStrategy` or `setStrategySpecifications`. Constraints whose
    * value depends on the time shall override `updateConstraintValue`.
@@ -96,6 +97,21 @@ namespace mfem_mgis {
         Context& ctx,
         const mfem::Vector& row_multipliers,
         const real tolerance) noexcept override;
+    /*!
+     * \brief accumulate the curvature term of the consistent linearization of
+     * the rows of the constraint into a matrix
+     * \param[in, out] hessian: left unchanged, the constraint not providing
+     * the curvature of its rows
+     * \param[in] row_multipliers: Lagrange multipliers of the rows of
+     * `getConstraintMatrix`
+     * \param[in] u: current estimate of the unknowns
+     * \note the linearization is then incomplete (quasi-Newton), see
+     * `AbstractConstraint::accumulateCurvatureHessian`
+     */
+    void accumulateCurvatureHessian(mfem::SparseMatrix& hessian,
+                                    const mfem::Vector& row_multipliers,
+                                    const mfem::Vector& u)
+        const noexcept override;
     /*!
      * \brief revert the internal state of the constraint to the beginning of
      * the time step
