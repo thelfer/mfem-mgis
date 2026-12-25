@@ -20,6 +20,7 @@
 #include <mfem/fem/pfespace.hpp>
 #include <mpi.h>
 #endif /* MFEM_USE_MPI */
+#include <TFEL/Math/General/IEEE754.hxx>
 #include "MGIS/Raise.hxx"
 #include "MGIS/ErrorBacktrace.hxx"
 #include "MFEMMGIS/MPI.hxx"
@@ -425,14 +426,26 @@ namespace mfem_mgis {
     // the scale factor of each constraint row is the norm of the row, i.e.
     // the local boundary element size times the norm of the unit normal
     this->row_scales.resize(this->constraint_matrix->Height());
+    auto degenerate = false;
     for (int r = 0; r != this->constraint_matrix->Height(); ++r) {
       auto norm = real{};
       for (int j = 0; j != this->constraint_matrix->RowSize(r); ++j) {
         const auto v = this->constraint_matrix->GetRowEntries(r)[j];
         norm += v * v;
       }
+      // a zero row would yield a singular pivot for the elimination strategy
+      // and a singular KKT row for the Lagrange multipliers one: check it as
+      // the sibling constraints do
+      if (tfel::math::ieee754::fpclassify(norm) == FP_ZERO) {
+        degenerate = true;
+      }
       this->row_scales[r] = std::sqrt(norm);
     }
+    // the degenerate row may belong to one process only, whereas the next
+    // steps are collective: every process shall raise
+    raise_if(!isTrueOnAllProcesses(fed, !degenerate),
+             "ImposedNormalDisplacementConstraint: degenerate boundary "
+             "element");
   }  // end of
      // ImposedNormalDisplacementConstraint::ImposedNormalDisplacementConstraint
 
@@ -441,6 +454,13 @@ namespace mfem_mgis {
       std::vector<size_type> atts,
       std::function<real(const real)> nd)
       : ImposedNormalDisplacementConstraint(fed, std::move(atts)) {
+    // an empty imposed normal displacement would silently prescribe a null
+    // normal displacement: it is rejected here, the two-arguments constructor
+    // being the way to constrain the normal displacement to zero, see the A36
+    // audit finding
+    raise_if(!nd,
+             "ImposedNormalDisplacementConstraint: the imposed normal "
+             "displacement function must not be empty");
     this->normal_displacement = std::move(nd);
     // a non-null imposed normal displacement requires the normal to be
     // oriented outward, which presupposes that the constrained boundary is a

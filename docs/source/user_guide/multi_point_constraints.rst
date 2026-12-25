@@ -81,6 +81,9 @@ for the constrained resolution:
                                  {"LinearSolver", "UMFPackSolver"}}}}}) |
        or_die;
 
+``UMFPackSolver`` is only available in sequential computations:
+``MUMPSSolver`` can be used in parallel ones.
+
 The method of the elimination strategy is selected by the ``Method``
 parameter of the method dictionary; it defaults to ``LiftingMap`` when
 the ``Strategy`` parameter is a plain string or when the method
@@ -328,7 +331,9 @@ with a non-balanced load.
    therefore provides a coarse row through which the
    :cxx:`ConstrainedNewtonSolver` nonlinear solver ties together the values
    taken by the normal displacement at the reference nodes of the different
-   processes.
+   processes. With the ``LagrangeMultipliers`` strategy, the same coarse
+   rows are turned into additional multiplier rows, the tie rows, whose
+   multipliers are not returned by :cxx:`getConstraintMultipliers`.
 
 The following snippet imposes a uniform normal displacement on the boundary
 whose attribute is ``4``:
@@ -531,11 +536,15 @@ the reference position of the node, the contact normal is
 
 .. math::
 
-   \vec{n}_{r,i} = \sigma_i \vec{n}(\vec{x}_i, 0)
+   \vec{n}_{r,i} = \sigma_i \vec{n}(\vec{x}_i, t_n)
 
-where :math:`\sigma_i = -1`, as the normal of a body points outward. The sign
-of the function given to :cxx:`defineRigidBodyOuterSurface` is free. In this
-case, :math:`\sigma_i` is the sign of :math:`\vec{n}(\vec{x}_i, 0) \cdot
+where :math:`\sigma_i = -1`, as the normal of a body points outward, and
+:math:`t_n` is the initial time under the small strain hypothesis and the
+time at the end of the time step under the finite strain hypothesis, which
+is the default: the normal is then evaluated again at the beginning of each
+resolution, as the gap, see the warning below. The sign of the function
+given to :cxx:`defineRigidBodyOuterSurface` is free. In this case,
+:math:`\sigma_i` is the sign of :math:`\vec{n}(\vec{x}_i, 0) \cdot
 \vec{n}_{b,i}`, where :math:`\vec{n}_{b,i}` is the outward unit normal of the
 elastic boundary: the contacted boundary must then face the rigid body. The
 gap between the node and the rigid body outer surface at time :math:`t` reads
@@ -579,13 +588,20 @@ set with the :cxx:`setSmallStrainHypothesis` method.
 
 .. warning::
 
-   The contact normal is frozen at its initial evaluation, which
-   corresponds to a small sliding linearization: the motion of the rigid
-   body enters through the time dependent gap, which is refreshed at the
-   beginning of each time step with the time at the end of the time
-   step, and through the deformed position at which the gap is measured.
-   The frozen normal is exact for a flat punch translating without
-   rotating.
+   The direction of the contact normal depends on the strain hypothesis:
+   under the small strain hypothesis, it is frozen: it is evaluated once,
+   at the reference position of each node and at the initial time. Under
+   the finite strain hypothesis, which is the default, it follows the
+   motion of the rigid body: it is evaluated again at the beginning of each
+   resolution, at the reference position of the nodes and at the time at
+   the end of the time step, as the gap. In both cases the normal
+   corresponds to a small sliding linearization: it is not evaluated at the
+   deformed position of the contact, which is however taken into account by
+   the gap. The normal is exact for a flat punch translating without
+   rotating. Under the small strain hypothesis, if the rigid body starts
+   far from its final position, e.g. if it translates or rotates toward
+   the structure, the frozen normal can differ from the normal of the outer
+   surface at the contact point and the result can be significantly wrong.
 
 .. note::
 
@@ -593,8 +609,9 @@ set with the :cxx:`setSmallStrainHypothesis` method.
    has been given to the constraint, with the :cxx:`addMotion` method of
    any handle sharing the body, e.g. a handle retrieved with
    :cxx:`MeshDiscretization::getRigidBody`. As the motion changes the
-   initial normal, the contact normal is then refreshed at the beginning
-   of the next time step.
+   initial normal, the normal is then evaluated again, still at the
+   reference position of the nodes and at the initial time, at the
+   beginning of the next time step.
 
 The contacted boundary shall be a true boundary whose normals point
 outward, as for the :cxx:`FractureSurfaceConstraint`.
@@ -718,9 +735,8 @@ and the right-hand side of the problem. The multipliers of the
 constraints enforced by Lagrange multipliers are the unknowns of the
 coupled system, they are returned as stored in the solver; the
 multipliers of the constraints enforced by elimination are recovered
-from the residual. In parallel computations, only the elimination
-strategy is supported and the multipliers are stored on the processes
-owning the associated constraint rows.
+from the residual. In parallel computations, the multipliers are stored
+on the processes owning the associated constraint rows.
 
 .. code-block:: c++
 
@@ -765,7 +781,7 @@ Limitations
 - Multi-point constraints are not supported when |MFEM|'s PETSc interface
   is used, since :cxx:`mfem::PetscNonlinearSolver` bypasses the nonlinear
   solvers of the library.
-- The constraints are enforced by elimination or, in sequential computations,
-  by Lagrange multipliers. The other constraint enforcement strategies provided
+- The constraints are enforced by elimination or by Lagrange multipliers. The
+  other constraint enforcement strategies provided
   by |MFEM|, in particular the Schur complement and the penalty methods, are
   not supported for the moment, see Issue 543.

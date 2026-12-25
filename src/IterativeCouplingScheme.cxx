@@ -20,12 +20,6 @@ namespace mfem_mgis {
   std::map<std::string, std::string>
   IterativeCouplingScheme::getParametersDescription() noexcept {
     auto d = CouplingSchemeBase::getParametersDescription();
-    //     d.insert(
-    //         {"MaximumNumberOfIterations", "number of iterations of the
-    //         scheme"});
-    //     d.insert({"ConvergenceCriteria",
-    //               "list of convergence criteria (array of Parameters)"});
-    //     return d;
     return {};
   }  // end of getParametersDescription
 
@@ -41,14 +35,6 @@ namespace mfem_mgis {
     this->maximum_number_of_iterations = n;
     return true;
   }  // end of setMaximumNumberOfIterations
-
-  //   bool IterativeCouplingScheme::addConvergenceCriterion(
-  //       Context &ctx, std::string_view n, const Parameters &parameters)
-  //       noexcept {
-  //     auto &f = CouplingSchemeConvergenceCriterionFactory::get();
-  //     auto c = f.create(ctx, std::string{n}, this->physicalSystem_,
-  //     parameters); return this->addConvergenceCriterion(ctx, c);
-  //   }
 
   bool IterativeCouplingScheme::addConvergenceCriterion(
       Context &ctx,
@@ -195,11 +181,6 @@ namespace mfem_mgis {
         ctx.log(verboseLevel2, "* iterative coupling scheme '" +
                                    this->getName() + "' converged after " +
                                    std::to_string(i + 1) + " iterations");
-        //    if ((this->printResourcesUsage_) ||  //
-        //             (ctx.getVerbosityLevel() >=
-        //             VerbosityLevel::verboseDebug)) {
-        //           print(reportResourcesUsage(profiler, true));
-        //         }
         return {status, output};
       }
     }
@@ -208,10 +189,6 @@ namespace mfem_mgis {
                 "' did not converge after " +
                 std::to_string(this->maximum_number_of_iterations) +
                 " iterations");
-    //     if ((this->printResourcesUsage_) ||  //
-    //         (ctx.getVerbosityLevel() >= VerbosityLevel::verboseDebug)) {
-    //       print(reportResourcesUsage(profiler, false));
-    //     }
     return {ExitStatus::recoverableError, {}};
   }  // end of computeNextState
 
