@@ -120,6 +120,15 @@ Multi-point constraints
   disc in contact with a node of a symmetry plane enforced by elimination. It
   also checks that redundant constraints are rejected and that very small
   elements are accepted.
+- `SmallMeshConstraintTest`: this test is the regression test of the
+  degeneracy check of the constraint rows, see the review of PR 546: a cube
+  whose side is one micrometre, discretized with four elements per side, is
+  compressed with the normal displacement being imposed on the top boundary,
+  with both strategies, and a unit cube whose corner elements are a million
+  times smaller than the others is compressed with the Lagrange multipliers
+  strategy. The entries of the constraint rows are proportional to the area of
+  the faces, hence they are compared to the norm of the row and not to an
+  absolute threshold nor to the largest entry of the constraint matrix.
 - `RigidBodyUnilateralContactTest`: this test checks the unilateral
   contact of the top boundary of a unit square in the hypothesis of
   plane strain on a flat rigid punch described by the implicit surface
