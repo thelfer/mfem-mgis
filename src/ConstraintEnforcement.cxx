@@ -1055,6 +1055,25 @@ namespace mfem_mgis {
     return this->reduced_jacobian.get();
   }  // end of reducedJacobian
 
+  void ConstraintEnforcement::addToReducedJacobian(
+      const mfem::SparseMatrix& J) const noexcept {
+    // adding T^T J T to the reduced jacobian owned by the enforcement, in
+    // place, so that contributions which are not part of the problem jacobian,
+    // e.g. the consistent tangent of a friction law, do not require duplicating
+    // the problem jacobian
+    auto* TtJ = mfem::TransposeMult(*this->lifting_map, J);
+    auto* add = mfem::Mult(*TtJ, *this->lifting_map);
+    delete TtJ;
+    for (int i = 0; i != add->Height(); ++i) {
+      for (int j = 0; j != add->RowSize(i); ++j) {
+        this->reduced_jacobian->Add(i, add->GetRowColumns(i)[j],
+                                    add->GetRowEntries(i)[j]);
+      }
+    }
+    this->reduced_jacobian->Finalize();
+    delete add;
+  }  // end of addToReducedJacobian
+
   void ConstraintEnforcement::multiplierAction(const mfem::Vector& u,
                                                mfem::Vector& out) const
       noexcept {
@@ -1092,11 +1111,27 @@ namespace mfem_mgis {
 #ifdef MFEM_USE_MPI
 
   mfem::HypreParMatrix* ConstraintEnforcement::reducedJacobianParallel(
-      const mfem::HypreParMatrix& J) const noexcept {
+      const mfem::HypreParMatrix& J,
+      mfem::SparseMatrix* J_extra) const noexcept {
     // NOTE: the reduced jacobian is not cached: it depends on the current
     // estimate of the unknowns and is computed again at each Newton
     // iteration
     auto* Jred = mfem::RAP(&J, this->prolongation.get());
+    if (J_extra != nullptr) {
+      // adding the extra jacobian, e.g. the consistent tangent of a friction
+      // law which is not part of the problem jacobian: it is reduced with
+      // the same elimination operator and added to the reduced jacobian. The
+      // extra jacobian is a local sparse matrix sharing the row partitioning
+      // of the problem jacobian and must be finalized
+      mfem::HypreParMatrix J_extra_hypre(J.GetComm(), J.GetGlobalNumRows(),
+                                         J.GetRowStarts(), J_extra);
+      auto* J_extra_red =
+          mfem::RAP(&J_extra_hypre, this->prolongation.get());
+      auto* sum = mfem::ParAdd(Jred, J_extra_red);
+      delete J_extra_red;
+      delete Jred;
+      Jred = sum;
+    }
     // the rows associated with the slaved degrees of freedom are zero
     // rows, replaced by identity rows so that the system remains square
     // and nonsingular
