@@ -1679,6 +1679,45 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST RigidBodyUnilateralContactConsistentLinearizationTest
                PROPERTY DEPENDS BehaviourTest)
 
+  # RigidBodyUnilateralContactLargeRotationTest executable: verifies the
+  # consistent linearization of the unilateral contact constraint under a
+  # large rotation of the indenter (issue #582, phase 3). An elliptical
+  # indenter rotates about its centre while descending on the top boundary of
+  # the square under the finite strain hypothesis: the contact rows must be
+  # aligned with the normal at the deformed position of the nodes, with a
+  # guard on the rotation of the body configuration, and the coarse and fine
+  # time discretizations must agree. The parallel variant is omitted: the
+  # check compares the whole solution field, which is already covered in
+  # parallel by the MotionTest and HertzTest variants.
+  add_test_executable(RigidBodyUnilateralContactLargeRotationTest)
+  set(RigidBodyUnilateralContactLargeRotationTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME
+           RigidBodyUnilateralContactLargeRotationTest
+           COMMAND
+           ./RigidBodyUnilateralContactLargeRotationTest
+           ${RigidBodyUnilateralContactLargeRotationTestParameters}
+           "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactLargeRotationTest
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactLargeRotationTestLM: same test, with the contact
+  # enforced by Lagrange multipliers: the curvature term of the ellipse is
+  # assembled into the coupled KKT system.
+  add_test(NAME
+           RigidBodyUnilateralContactLargeRotationTestLM
+           COMMAND
+           ./RigidBodyUnilateralContactLargeRotationTest
+           ${RigidBodyUnilateralContactLargeRotationTestParameters}
+           "--parallel" "0" "--linearsolver" "2" "--constraint-strategy"
+           "LagrangeMultipliers")
+  set_property(TEST RigidBodyUnilateralContactLargeRotationTestLM
+               PROPERTY DEPENDS BehaviourTest)
+
   # RigidBodyUnilateralContactCurvatureTest executable: verifies the curvature
   # term of the KKT tangent of the unilateral contact constraint with an
   # analytic rigid body (issue #582): the hook accumulateCurvatureHessian is
