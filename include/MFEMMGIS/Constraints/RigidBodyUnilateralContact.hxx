@@ -92,14 +92,19 @@ namespace mfem_mgis {
    * hypothesis: under the small strain hypothesis, it is frozen: it is
    * evaluated once, at the reference position of each node and at the
    * initial time. Under the finite strain hypothesis, which is the default,
-   * it follows the motion of the rigid body: it is evaluated again at the
-   * beginning of each resolution, at the reference position of the nodes and
-   * at the time at the end of the time step, as the gap. In both cases the
-   * normal corresponds to a small sliding linearization: it is not evaluated
-   * at the deformed position of the contact, which is however taken into
-   * account by the gap. The normal is exact for a flat punch translating
-   * without rotating. Under the small strain hypothesis, if the rigid body
-   * starts far from its final position, e.g. if it translates or rotates
+   * it follows the motion of the rigid body and the deformation of the
+   * structure: it is evaluated again at the beginning of each resolution, at
+   * the reference position of the nodes and at the time at the end of the
+   * time step, as the gap, then refreshed at the deformed position of the
+   * contact at each active-set iteration, until the direction of the
+   * constraint is consistent with the position of the contact point
+   * (consistent linearization). The normal is then exact for a flat punch
+   * translating without rotating, for which the deformed and reference
+   * normals coincide, and the evolution of the normal within the time step
+   * remains a small sliding linearization: the body configuration is
+   * evaluated at the time at the end of the time step. Under the small strain
+   * hypothesis, if the rigid body starts far from its final position, e.g. if
+   * it translates or rotates
    * toward the structure, the frozen normal can differ from the normal of
    * the outer surface at the contact point and the result can be
    * significantly wrong
@@ -408,6 +413,14 @@ namespace mfem_mgis {
     std::vector<real> row_gaps;
     //! \brief orientation factor `sigma_i` of each candidate row
     std::vector<real> row_sigmas;
+    //! \brief contact normal `n_r,i = sigma_i n / |n|` of each candidate row,
+    //! dense and unit, as stored in the rows of `candidate_matrix` (whose
+    //! entries are `row_scales` times these values). Under the small strain
+    //! hypothesis it is the normal at the reference position of the nodes;
+    //! under the finite strain hypothesis `updateActiveSet` refreshes it with
+    //! the normal at the deformed position of the nodes, and the previous
+    //! value is kept to detect that the refresh has settled
+    std::vector<mfem::Vector> row_normals;
     //! \brief the active set, one boolean per candidate row
     std::vector<char> active_rows;
     //! \brief the active set at the beginning of the time step
@@ -442,6 +455,12 @@ namespace mfem_mgis {
     //! if it can not be compared to the one of the current iteration, i.e. at
     //! the first iteration or if the active set has changed in between
     real previous_gap_error = std::numeric_limits<real>::infinity();
+    //! \brief largest change of the contact normal between two consecutive
+    //! active-set iterations, infinite if it can not be compared to the one of
+    //! the current iteration, i.e. at the first iteration or if the active set
+    //! has changed in between; it drives the convergence of the normal
+    //! iteration, see `updateActiveSet`
+    real previous_normal_change = std::numeric_limits<real>::infinity();
     //! \brief if rows have been released since the last call to
     //! `updateActiveSet`
     bool has_released_rows = false;

@@ -907,6 +907,8 @@ namespace mfem_mgis {
     auto new_candidate_matrix =
         std::make_unique<mfem::SparseMatrix>(n_rows, this->true_vsize);
     auto new_row_sigmas = std::vector<real>(n_rows);
+    auto new_row_normals =
+        std::vector<mfem::Vector>(n_rows, mfem::Vector(this->mesh_dimension));
     for (int r = 0; r != n_rows; ++r) {
       const auto& x = this->row_coordinates[r];
       const auto& n_b = this->row_boundary_normals[r];
@@ -961,6 +963,7 @@ namespace mfem_mgis {
         }
       }
       new_row_sigmas[r] = sigma;
+      new_row_normals[r] = n_r;
       for (int d = 0; d != this->mesh_dimension; ++d) {
         // the components of the unit normal which are only round-off errors
         // are dropped, see `buildNormalConstraints`
@@ -985,6 +988,7 @@ namespace mfem_mgis {
     // finding
     this->candidate_matrix = std::move(new_candidate_matrix);
     this->row_sigmas = std::move(new_row_sigmas);
+    this->row_normals = std::move(new_row_normals);
     this->row_gaps = std::move(new_row_gaps);
     // the active set is initially empty: the constraint is activated by the
     // active-set method implemented in `ConstrainedNewtonSolver`, starting
@@ -1011,6 +1015,8 @@ namespace mfem_mgis {
     // failure leaves the constraint unchanged, see the A33 audit finding
     auto new_candidate_matrix = std::make_unique<mfem::SparseMatrix>(
         n_rows, this->candidate_matrix->Width());
+    auto new_row_normals =
+        std::vector<mfem::Vector>(n_rows, mfem::Vector(this->mesh_dimension));
     for (int r = 0; r != n_rows; ++r) {
       const auto& x = this->row_coordinates[r];
       auto n_r = mfem::Vector(this->mesh_dimension);
@@ -1047,6 +1053,7 @@ namespace mfem_mgis {
           n_r[d] = nr[d];
         }
       }
+      new_row_normals[r] = n_r;
       for (int d = 0; d != this->mesh_dimension; ++d) {
         // the components of the unit normal which are only round-off errors
         // are dropped, as in buildCandidateRows
@@ -1058,6 +1065,7 @@ namespace mfem_mgis {
     }
     new_candidate_matrix->Finalize();
     this->candidate_matrix = std::move(new_candidate_matrix);
+    this->row_normals = std::move(new_row_normals);
     return true;
   }  // end of refreshContactNormals
 
@@ -1116,6 +1124,7 @@ namespace mfem_mgis {
       // failure leaves the previous gaps intact, see the A33 audit finding
       this->current_time = t;
       this->previous_gap_error = std::numeric_limits<real>::infinity();
+      this->previous_normal_change = std::numeric_limits<real>::infinity();
       this->has_released_rows = false;
       // the contact normal follows the motion of the rigid body under the
       // finite strain hypothesis: it is evaluated again at the reference
@@ -1194,24 +1203,60 @@ namespace mfem_mgis {
         auto gap_settled = true;
         auto gap_error = real{};
         auto max_position = real{};
-        // the distances are computed first, so that the active set is left
-        // unchanged on failure
+        // the distances and the normals at the deformed position of the nodes
+        // are computed first, so that the active set and the candidate rows
+        // are left unchanged on failure
         auto distances = std::vector<real>{};
         distances.reserve(this->row_dofs.size());
+        auto new_normals = std::vector<mfem::Vector>{};
+        new_normals.reserve(this->row_dofs.size());
+        // the largest change of the contact normal since the last active-set
+        // iteration: it drives another iteration, so that the direction of the
+        // constraint follows the deformed position of the contact (consistent
+        // linearization, issue #582). The fixed point of this normal iteration
+        // is the solution of the active-set iteration, the fixed point of
+        // which is independent of the normal, see the class documentation
+        auto normal_change = real{};
         for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
           const auto& dofs = this->row_dofs[r];
           auto d = real{};
+          auto n_r = mfem::Vector(this->mesh_dimension);
           if (this->mesh_dimension == 2) {
             const auto& x = this->row_coordinates[r];
-            d = this->rigid_body->distance(
-                tfel::math::makeTVector2D(x[0] + u[dofs[0]], x[1] + u[dofs[1]]),
-                this->current_time);
+            const auto x2 = tfel::math::makeTVector2D(
+                x[0] + u[dofs[0]], x[1] + u[dofs[1]]);
+            d = this->rigid_body->distance(x2, this->current_time);
+            const Point<2> n =
+                this->rigid_body->normal(x2, this->current_time);
+            const auto n_norm = tfel::math::norm(n);
+            // the normal is undefined at the centre of the body: the stored
+            // normal is kept, which leaves the row unchanged
+            if (std::isfinite(n_norm) &&
+                (tfel::math::ieee754::fpclassify(n_norm) != FP_ZERO)) {
+              const Point<2> nr = this->row_sigmas[r] * n / n_norm;
+              for (int k = 0; k != 2; ++k) {
+                n_r[k] = nr[k];
+              }
+            } else {
+              n_r = this->row_normals[r];
+            }
           } else {
             const auto& x = this->row_coordinates[r];
-            d = this->rigid_body->distance(
-                tfel::math::makeTVector3D(x[0] + u[dofs[0]], x[1] + u[dofs[1]],
-                                          x[2] + u[dofs[2]]),
-                this->current_time);
+            const auto x3 = tfel::math::makeTVector3D(
+                x[0] + u[dofs[0]], x[1] + u[dofs[1]], x[2] + u[dofs[2]]);
+            d = this->rigid_body->distance(x3, this->current_time);
+            const Point<3> n =
+                this->rigid_body->normal(x3, this->current_time);
+            const auto n_norm = tfel::math::norm(n);
+            if (std::isfinite(n_norm) &&
+                (tfel::math::ieee754::fpclassify(n_norm) != FP_ZERO)) {
+              const Point<3> nr = this->row_sigmas[r] * n / n_norm;
+              for (int k = 0; k != 3; ++k) {
+                n_r[k] = nr[k];
+              }
+            } else {
+              n_r = this->row_normals[r];
+            }
           }
           if (!std::isfinite(d)) {
             // this function takes a Context and shall not throw: the failure
@@ -1224,7 +1269,39 @@ namespace mfem_mgis {
             return std::nullopt;
           }
           distances.push_back(d);
+          new_normals.push_back(std::move(n_r));
+          for (int k = 0; k != this->mesh_dimension; ++k) {
+            normal_change = std::max(
+                normal_change,
+                std::abs(new_normals[r][k] - this->row_normals[r][k]));
+          }
         }
+        // the candidate rows are rebuilt with the normals at the deformed
+        // position of the nodes and committed on success, so that a failure
+        // leaves the constraint unchanged, see the A33 audit finding. The
+        // sigmas and the row scales are kept: they are fixed by the initial
+        // evaluation of the normals, see buildCandidateRows
+        auto new_candidate_matrix = std::make_unique<mfem::SparseMatrix>(
+            this->candidate_matrix->Height(), this->candidate_matrix->Width());
+        for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+          for (int k = 0; k != this->mesh_dimension; ++k) {
+            // the components of the unit normal which are only round-off
+            // errors are dropped, as in buildCandidateRows
+            if (std::abs(new_normals[r][k]) > 1e-10) {
+              new_candidate_matrix->Add(
+                  r, this->row_dofs[r][k],
+                  this->row_scales[r] * new_normals[r][k]);
+            }
+          }
+        }
+        new_candidate_matrix->Finalize();
+        this->candidate_matrix = std::move(new_candidate_matrix);
+        this->row_normals = std::move(new_normals);
+        // the gaps `h_i n_r,i . u_i` are recomputed with the refreshed rows,
+        // so that the right-hand side of the exposed rows stays consistent
+        // with the contact normal
+        this->gap_work.SetSize(this->candidate_matrix->Height());
+        this->candidate_matrix->Mult(u, this->gap_work);
         for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
           // signed distance in the convention of the constraint, at the
           // deformed position of the node
@@ -1270,8 +1347,28 @@ namespace mfem_mgis {
         this->previous_gap_error = (changed || this->has_released_rows)
                                        ? std::numeric_limits<real>::infinity()
                                        : gap_error;
+        // the change of the contact normal decreases at each iteration until
+        // it reaches the level of the round-off errors, like the gap error: a
+        // normal which has not settled drives another active-set iteration, so
+        // that the direction of the constraint follows the deformed position
+        // of the contact (consistent linearization, issue #582). The fixed
+        // point of the normal iteration is the solution of the active-set
+        // iteration, whose convergence is left unaffected
+        auto normal_settled =
+            (normal_change <=
+             std::max(gap_tolerance * umax,
+                      stagnation_position_tolerance * max_position));
+        normal_settled =
+            normal_settled ||
+            ((normal_change <= stagnation_tolerance * umax) &&
+             (normal_change >= this->previous_normal_change));
+        this->previous_normal_change =
+            (changed || this->has_released_rows)
+                ? std::numeric_limits<real>::infinity()
+                : normal_change;
         this->has_released_rows = false;
         changed |= !gap_settled;
+        changed |= !normal_settled;
       }
       if (changed) {
         this->rebuildExposedData();

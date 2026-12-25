@@ -1652,6 +1652,33 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # RigidBodyUnilateralContactConsistentLinearizationTest executable:
+  # verifies the consistent linearization of the unilateral contact constraint
+  # with an analytic rigid body (issue #582). A circular indenter descends on
+  # the top boundary of the square under the finite strain hypothesis: the
+  # indentation is computed with a fine and a coarse time discretization and
+  # the two solutions must agree, which only holds when the contact normal is
+  # evaluated at the deformed position of the nodes and refreshed at each
+  # active-set iteration. The parallel variant is omitted: the check compares
+  # the whole solution field, which is already covered in parallel by the
+  # MotionTest and HertzTest variants.
+  add_test_executable(RigidBodyUnilateralContactConsistentLinearizationTest)
+  set(RigidBodyUnilateralContactConsistentLinearizationTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME
+           RigidBodyUnilateralContactConsistentLinearizationTest
+           COMMAND
+           ./RigidBodyUnilateralContactConsistentLinearizationTest
+           ${RigidBodyUnilateralContactConsistentLinearizationTestParameters}
+           "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactConsistentLinearizationTest
+               PROPERTY DEPENDS BehaviourTest)
+
   # RigidBodyFactoryTest executable: checks the rigid body factory and the
   # Parameters constructors of the bodies, the motion of the rigid bodies
   # built by an implicit surface, the definition of the rigid bodies at the
