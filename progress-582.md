@@ -1,0 +1,414 @@
+# Progress — Issue 582: Consistent linearization of the contact constraint for the analytic rigid bodies
+
+> Restart note for GitHub issue **#582** (`Linearize the contact constraint
+> consistently for the analytic rigid bodies`), on branch
+> `582-mechanics-consistent-linearization-contact-constraint`.
+>
+> **Current state (2026-12-25).** Three commits are on the branch, all pushed:
+> - `d1df1677de` — Phase 1 / contribution 1: the contact normal is evaluated
+>   at the deformed position of the nodes and refreshed at each active-set
+>   iteration (finite-strain hypothesis). Full suite 229/229.
+> - `2edc8f0962` — Phase 2: `distanceHessian` interface on the rigid bodies +
+>   circle/sphere closed-form Hessian `(I - n ⊗ n) / ρ`, verified by finite
+>   difference in `RigidBodyUnilateralContactMotionTest`.
+> - `ca6ba83e09` — Phase 2: `RigidBodyHandle` dispatch for `distanceHessian`.
+>
+> **Next step:** the KKT plumbing of the curvature term (contribution 2) — the
+> invasive part, in the shared `ConstraintEnforcement` KKT assembly. See the
+> "Phase 2 — design exploration", "Phase 2 — FIRM requirements" and "Phase 2 —
+> progress log" sections below. The firm quasi-Newton requirement: bodies
+> without curvature (general/flat) must keep the deformed-position normal
+> refresh (contribution 1); the curvature term is strictly optional.
+>
+> Build/test commands: section 8. **Use at most 8 cores (`-j8`).** Rebuild the
+> library *and* `make build-tests` before running tests (stale test binaries
+> mask library changes).
+
+## 1. Goal (from the issue)
+
+`RigidBodyUnilateralContact` enforces non-penetration by an active-set method.
+The contact normal `n_r,i` currently follows the rigid-body motion (PR #581,
+commit `02b624e1a0`) but is evaluated at the **reference** position of the node
+and is **constant during the resolution**. The linearization is therefore
+semi-implicit. The issue asks for the **consistent linearization** of the
+active contact constraint for the analytic rigid bodies, via two contributions:
+
+1. **Normal at the deformed position** — evaluate the normal at `x_i + u_i`
+   at the active-set iteration where the displacement estimate is available
+   (`updateActiveSet` receives `u`), so the constraint direction follows the
+   actual contact point.
+2. **Curvature term of the KKT tangent** — assemble the linearization of the
+   constraint gradient w.r.t. the displacement (the surface curvature weighted
+   by the multiplier) so the Newton iteration on the coupled system is
+   consistent.
+
+Per-body facts stated in the issue:
+
+- `LineRigidBody2D`, `PlaneRigidBody3D`: normal constant in space, zero
+  curvature → consistent linearization reduces to the current scheme (these are
+  the regression reference cases).
+- `CircleRigidBody2D`, `SphereRigidBody3D`: normal at the deformed position is
+  the radial direction; Hessian of the signed distance on the surface is
+  `(I - n ⊗ n) / R`.
+- `EllipseRigidBody2D`, `EllipsoidRigidBody3D`: normal and principal curvatures
+  available in closed form.
+- General bodies (`GeneralRigidBody2D/3D`, implicit surface): contribution 1 is
+  possible via the existing `normal(x, t)` interface, but their curvature is
+  **not** available; contribution 2 would require extending the rigid-body
+  interface. **Decision point** — this issue is scoped to the analytic bodies.
+
+## 2. Environment / setup state (DONE)
+
+- Repo: `/DISK2/tmp/mfem-mgis`, git repo.
+- Base branch used: `fix/constraint-handling-audit` (HEAD `02b624e1a0`, which
+  contains PR #581, the prerequisite for #582). PR #581 is part of open PR
+  #580 (audit2 fixes) and is **not** merged to `master` yet.
+- **Created feature branch:** `582-mechanics-consistent-linearization-contact-constraint`
+  (branched off `fix/constraint-handling-audit`).
+- Untracked files present (not part of the work): `AGENTS.md`, `build/`,
+  `docs/build/`, `install/`.
+- Build dir `build/` is configured (Release, `/usr/bin/c++`, MFEM/TFEL/MGIS
+  from `/home/th202608/codes/...`). 32 cores available.
+- **Build verified:** `make MFEMMGIS -j32` and `make build-tests -j32` succeed.
+- **Baseline verified:** `ctest -R RigidBody` → **18/18 passed** (includes
+  `RigidBodyUnilateralContactTest`, `...ActiveSetTest`, `...MotionTest`,
+  `...HertzTest`, `...HertzTest3D`, `RigidBodyFactoryTest`, plus `P`/`LM`
+  variants). Total ~69 s.
+
+## 3. Key code map
+
+### Constraint
+
+- `include/MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx`
+- `src/RigidBodyUnilateralContact.cxx` (~1397 lines)
+  - `buildCandidateRows` (line ~879): builds the normal rows at the **initial
+    time** at the reference position; sets `row_sigmas`, `row_scales`.
+  - `refreshContactNormals` (line ~1002): re-evaluates normals at the reference
+    position at `current_time` (finite-strain hypothesis), called from
+    `updateConstraintValue`.
+  - `computeRowGaps` (line ~1064): scaled gap `-h_i sigma_i d(x_i, t)`.
+  - `updateConstraintValue` (line ~1095): refreshes normals (finite strain),
+    recomputes gaps.
+  - `updateActiveSet` (line ~1154): **receives `u`**; computes
+    `gap_work = candidate_matrix * u`, distances at the deformed position
+    `x_i + u_i`, updates the active set and `row_gaps`; rebuilds exposed data.
+    ← **contribution 1 goes here.**
+  - `releaseTensileRows` (line ~1286), `rebuildExposedData` (line ~1314),
+    `revert` (line ~1342), `update` (line ~1358), `fillExposedRHS` (line ~1362).
+
+### Rigid bodies
+
+- Abstract interfaces: `AbstractRigidBody2D.hxx`, `AbstractRigidBody3D.hxx`
+  provide `distance(x, t)`, `normal(x, t)`, `velocity(x, t)`, `hasMotion()`,
+  `addMotion()`, `motionVersion()`. **No curvature method yet** ← contribution 2
+  needs one (analytic bodies only).
+- Type-erased handle: `RigidBodyHandle.hxx` (dispatches 2D/3D by overload).
+- Analytic bodies (all in `include|src/.../Constraints/RigidBody/`):
+  - `LineRigidBody2D`, `PlaneRigidBody3D` (flat, zero curvature)
+  - `CircleRigidBody2D`, `SphereRigidBody3D` (radial normal; Hessian `(I-n⊗n)/R`)
+  - `EllipseRigidBody2D`, `EllipsoidRigidBody3D` (closest-point iterative solve;
+    `ClosestPointOnEllipsoid.hxx`)
+  - `GeneralRigidBody2D`, `GeneralRigidBody3D` (implicit surface)
+- Motions: `RigidBodyMotion2D.hxx` / `RigidBodyMotion3D.hxx`
+  (`toLocal`, `toGlobal`, `orientation(t)`, `velocity`).
+
+### Solver / enforcement (where the KKT tangent is assembled)
+
+- `src/ConstrainedNewtonSolver.cxx` (~1169 lines)
+  - `solveConstrainedProblem` (line ~504): the active-set loop; calls
+    `releaseTensileRows` then `updateActiveSet(ctx, x)` per constraint, then
+    `buildConstraintData` if changed.
+  - `computeResidual` (line ~793): augmented residual
+    `r + M^T (lambda + W (M u - d_M))`.
+  - `computeNewtonCorrection` (line ~866): solves the coupled KKT system
+    (sequential `assembleCoupledSystem`, parallel
+    `assembleCoupledSystemParallel`).
+- `src/ConstraintEnforcement.cxx` (~2185 lines)
+  - `assembleCoupledSystem` (line **2128**): (1,1) block `T^T J T + B^T W B`,
+    off-diagonal `B^T S` / `S B`, (2,2) block 0. ← **curvature term would be
+    added to the (1,1) block.**
+  - `assembleCoupledSystemParallel`, `build`, `reducedJacobian`, etc.
+- `include/MFEMMGIS/Constraints/ConstraintEnforcement.hxx`
+
+### Tests
+
+- `tests/RigidBodyUnilateralContactTest.cxx`, `...ActiveSetTest.cxx`,
+  `...MotionTest.cxx`, `...HertzTest.cxx`, `...HertzTest3D.cxx`,
+  `RigidBodyFactoryTest.cxx`. TFEL framework; reference files in
+  `tests/references/`. Parallel tests prefixed `P`; LM variants `LM`.
+
+### Docs
+
+- Theory: `docs/source/theory_manual/constraint_enforcement.rst` (active set,
+  KKT conditions, prediction). Guidelines:
+  `docs/source/developer_guide/guidelines.rst`.
+
+## 4. Formulation worked out
+
+Row of the active set (node `i`, boundary scale `h_i`, `sigma_i = -1` for an
+analytic body with outward normal):
+
+```
+n_r,i = sigma_i * n(x_i, t_n) / |n(x_i, t_n)|        (contact normal)
+g_i(t, u_i) = n_r,i . u_i - sigma_i d(x_i + u_i, t)   (gap)
+row:  h_i n_r,i . u_i = h_i g_i(t, u_i)
+```
+
+Row residual (the normal cancels):
+
+```
+c_i(u) = h_i n_r,i . u_i - h_i g_i(t, u_i) = h_i sigma_i d(x_i + u_i, t)
+```
+
+Exact Jacobian and Hessian of the row residual:
+
+```
+dc_i/du_i  = h_i sigma_i n(x_i + u_i, t)          (contribution 1)
+d2c_i/du_i = h_i sigma_i Hess d(x_i + u_i, t)     (contribution 2, curvature)
+```
+
+For a circle/sphere of radius `R`: `Hess d = (I - n ⊗ n) / R` on the surface.
+The curvature contribution to the KKT (1,1) block is `Σ_i lambda_i d2c_i/du_i`
+(the surface curvature weighted by the multiplier), evaluated at the current
+multiplier estimate.
+
+Fixed point of the active-set iteration is `d(x_i + u_i, t) = 0` (node on the
+surface), **independent of the normal direction** → contribution 1 preserves
+the fixed point. The gap error `max |d|` over active rows is also independent
+of the normal → monotonicity preserved.
+
+## 5. Design decisions / open questions
+
+- **Contribution 1 — where the deformed normal enters.** Chosen direction:
+  rebuild the candidate rows with the normal at `x_i + u_i` inside
+  `updateActiveSet` (finite-strain hypothesis only; small strain keeps the
+  frozen normal). This changes `candidate_matrix`, so `isConstraintDataUpToDate`
+  (entry-by-entry compare in `ConstrainedNewtonSolver`) will report a change and
+  `buildConstraintData` rebuilds the enforcement data — this is the desired
+  behavior. Watch: multiplier warm-start keys on (constraint, columns); a large
+  normal change could lose warm start (acceptable). The active-set "changed"
+  flag currently tracks only active-set changes, not normal changes — need to
+  decide whether normal refresh must also drive re-solve.
+- **Contribution 2 — curvature.** Requires a new rigid-body interface method
+  (Hessian of the signed distance, or principal curvatures), implemented for
+  the analytic bodies. Then assemble `Σ_i lambda_i d2c_i` into the (1,1) block
+  of `assembleCoupledSystem` (and the parallel variant). **Decision point** on
+  the interface shape (second derivative of the implicit surface vs. a
+  curvature method); issue is scoped to analytic bodies.
+- **Time discretization** kept as is: body configuration at `current_time` (end
+  of time step); small-sliding linearization within the step.
+- **Prediction** and the `Elimination` / `LagrangeMultipliers` strategies must
+  remain consistent.
+
+## 6. Plan (phased)
+
+- **Phase 1 — contribution 1 (deformed-position normal).** Modify
+  `RigidBodyUnilateralContact::updateActiveSet` to re-evaluate the normal rows
+  at `x_i + u_i` under the finite-strain hypothesis. Works for all bodies via
+  `normal(x, t)`. Keep small-strain behavior unchanged. Add/adjust tests.
+- **Phase 2 — contribution 2 (curvature term).** Extend the rigid-body
+  interface with a curvature/Hessian method for the analytic bodies; implement
+  for circle/sphere and ellipse/ellipsoid; assemble the curvature term in the
+  KKT tangent (sequential + parallel).
+- **Phase 3 — tests.** Large-displacement / large-rotation contact case
+  (rotating or sliding punch) against a fine-step or analytical reference;
+  plane and line cases as regression checks (results must not change).
+
+## 7. Status
+
+- [x] Read issue, explored codebase, mapped the formulation.
+- [x] Created feature branch `582-mechanics-consistent-linearization-contact-constraint`.
+- [x] Verified build (`MFEMMGIS`, `build-tests`) and baseline (18/18 RigidBody
+      tests pass) — on the old base.
+- [ ] Phase 1: deformed-position normal (not started).
+- [ ] Phase 2: curvature term + interface extension (not started).
+- [ ] Phase 3: tests (not started).
+
+### 2026-12-25 — restart
+
+- The local branch was re-based on top of `origin/master` (`a0663d2ea2`,
+  merge of PR #542), which **includes PR #581 merged** (via #580's branch
+  `fix/constraint-handling-audit`, merge commit `476fe18798`). The prerequisite
+  is now in master; the old base note in section 2 is obsolete.
+- The remote `origin/582-...` branch is 15 commits behind (old base); no
+  implementation commits exist yet — phases 1-3 still not started.
+- Constraint: **use at most 8 cores** (`-j8`).
+- Rebuilt lib + tests on the new base (`-j8`); re-verified the RigidBody
+  baseline: **18/18 pass** (~81 s). Code map in section 3 still accurate (line
+  numbers unchanged).
+- Phase 1 design decision (resolved): the deformed-position normal is rebuilt
+  inside `updateActiveSet` (finite-strain branch only). The fixed point
+  (`d(x_i+u_i,t)=0`) and the gap-error monotonicity are independent of the
+  normal, so the active-set convergence criterion is unchanged; the rebuilt
+  normal must nonetheless reach the enforcement data, so a normal change drives
+  a re-solve. Fixed point of the normal iteration is detected by comparing the
+  rebuilt normal with the previous one within a tolerance (exact comparison
+  would never settle, since `u` keeps changing at the round-off level). For
+  plane/line the deformed normal equals the reference normal, so the comparison
+  reports no change and those results are untouched.
+- Next: implement Phase 1 in `RigidBodyUnilateralContact`, rebuild, run the
+  RigidBody tests, then Phase 2 (curvature) and Phase 3 (tests).
+
+### Phase 1 — DONE (deformed-position normal)
+
+- `RigidBodyUnilateralContact::updateActiveSet` (finite-strain branch only)
+  now evaluates the contact normal at the deformed position `x_i + u_i`,
+  rebuilds `candidate_matrix` with it, recomputes `gap_work`/`row_gaps` and
+  keeps `row_normals` in sync (new member, also set by `buildCandidateRows`
+  and `refreshContactNormals`).
+- The normal refresh drives a re-solve: `changed` now also tracks whether the
+  normal has settled, with a fixed-point + stagnation test mirroring the gap
+  logic (new member `previous_normal_change`, reset in `updateConstraintValue`).
+  Tolerance: `max(gap_tolerance*umax, stagnation_position_tolerance*maxpos)`,
+  stagnation at `stagnation_tolerance*umax`.
+- Small-strain branch untouched (frozen normal, gap at reference position).
+- Verified: lib + tests build clean (`-j8`); **23/23** RigidBody +
+  ConstraintNonRegression tests pass. Temporary instrumentation confirmed:
+  line punch (flat) → `normal_change = 0` (no-op, the regression reference
+  case); circle (curved) → `normal_change` decays geometrically
+  (`2e-3 → 5e-4 → 2e-5 → 4e-8 → 9e-11 settled`), ~5-6 active-set iterations
+  per step, converges. Instrumentation removed afterwards.
+- Class `\warning` documentation updated (the old text claimed the normal is
+  never evaluated at the deformed position, which is no longer true under
+  finite strain).
+
+### Phase 1 verification test — DONE
+
+- New test `tests/RigidBodyUnilateralContactConsistentLinearizationTest.cxx`
+  (registered in `tests/CMakeLists.txt`, sequential only). A circle indents
+  the top boundary of the square under finite strain; the indentation is run
+  with a fine (16 steps) and a coarse (1 step) discretization.
+- Two checks:
+  1. **mechanism** (the discriminator): every candidate row must be aligned
+     with the indenter normal at the *deformed* position of the node. The
+     reference node positions are recovered by projecting the coordinate
+     functions onto the Fespace (Hertz-test technique); the expected normals
+     are recomputed independently from a rebuilt `CircleRigidBody2D`. Tolerance
+     1e-8 on `|1 - |row·n_def||`. A guard checks the deformed and reference
+     normals actually differ (rotation > 1e-7), so the check is not vacuous.
+  2. **path independence** (sanity): the coarse and fine solutions agree
+     (Linf rel. 6.5e-10).
+- Important finding: a pure coarse-vs-fine comparison is NOT a discriminator —
+  the active-set fixed point (nodes-on-surface) is normal-independent, so
+  coarse and fine agree with the frozen normal too (verified by temporarily
+  reverting the refresh: the difference stayed ~1e-12). The deformed normal
+  changes the *row directions / path*, not the converged fixed point. Hence
+  the mechanism check is the real verification.
+- For a vertically indenting circle the contact-node displacements are mostly
+  radial, so the deformed-vs-reference normal rotation is small (2.9e-5); the
+  1e-8 alignment tolerance still cleanly separates the deformed from the
+  reference normal (a frozen-normal regression would show deviation ~2.9e-5).
+- Result: test passes; **45/45** RigidBody/Constraint/LagrangeMultipliers/
+  Fracture/Prediction tests pass (~95 s). Full suite: **229/229** pass
+  (~152 s). Phase 1 committed as a verified increment.
+- Note: the issue also asks for a large-rotation/slide case where the
+  consistent linearization visibly converges to a reference while the frozen
+  scheme drifts. Building such a case (tangential contact motion) is non-trivial
+  and is left to Phase 3; the mechanism check above is the landing verification.
+
+### Phase 2 — design exploration (curvature term of the KKT tangent)
+
+Goal (issue contribution 2): add `Σ_i λ_i ∇²c_i` to the (1,1) block of the
+coupled KKT system, where `c_i(u) = h_i σ_i d(x_i + u_i, t)` is the active-row
+residual, so `∇²c_i = h_i σ_i Hess d(x_i + u_i, t)` (the surface curvature
+weighted by the multiplier). Contribution 1 made the (2,1)/(1,2) blocks exact
+(deformed normal); contribution 2 makes the Newton iteration on the coupled
+system consistent.
+
+Bodies surveyed (all under `src/Constraints/RigidBody/`):
+- `CircleRigidBody2D` / `SphereRigidBody3D`: `d = |x_l - c| - R`, normal radial.
+  `Hess d = (I - n ⊗ n) / ρ` with `ρ = |x_l - c|` (= R on the surface). Under a
+  rigid motion the global Hessian is `Q (I - n_l ⊗ n_l) Q^T / ρ = (I - n ⊗ n)/ρ`
+  with `n` the global normal (the existing `normal(x, t)`).
+- `LineRigidBody2D` / `PlaneRigidBody3D`: flat, `Hess d = 0`.
+- `EllipseRigidBody2D` / `EllipsoidRigidBody3D`: closest point via bisection on
+  `s` (`ClosestPointOnEllipsoid.hxx`); normal in the principal frame is
+  `q_i / a_i²` normalized. The Hessian of `d` requires differentiating the
+  closest-point map — available in closed form but the most involved case.
+- `GeneralRigidBody2D/3D`: implicit surface (only `f`, `df_dx`, … provided);
+  curvature NOT available (issue scopes contribution 2 to the analytic bodies).
+
+Planned interface: a virtual method on `AbstractRigidBody2D/3D` (+ handle)
+returning the Hessian of the signed distance at `x` for time `t` (a
+`tmatrix<N,N,real>`), with a documented "unavailable" signal for the general
+bodies (flat bodies return zero). The exact shape (raw Hessian vs. principal
+curvatures vs. `std::optional`) is an open decision.
+
+Planned plumbing (the invasive part): the (1,1) block is assembled in
+`ConstraintEnforcement::assembleCoupledSystem` / `...Parallel` as `T^T J T +
+B^T W B` (W = conditioning weight, NOT the multiplier). The curvature term
+needs the current multipliers `λ_i` (held by `ConstraintEnforcement`) and the
+constraint's `∇²c_i`, reduced by the lifting `T^T (…) T`. So a new mechanism is
+needed for a constraint to contribute a multiplier-weighted Hessian to the
+(1,1) block, in both the sequential and the parallel assembly. This touches the
+core constrained solver used by every constraint.
+
+Open decision points to confirm before implementing:
+1. Interface shape for the curvature (Hessian matrix vs. principal curvatures
+   vs. optional).
+2. The KKT plumbing mechanism (a new `AbstractConstraint` virtual that
+   `ConstraintEnforcement` calls with the row multipliers).
+3. Scope: do ellipse/ellipsoid now, or land circle/sphere (+ flat zero) first.
+
+### Phase 2 — FIRM requirements (from the maintainer, 2026-12-25)
+
+- **Quasi-Newton fallback for bodies without curvature.** When the curvature
+  cannot be computed (`GeneralRigidBody2D/3D`, and any body for which the
+  curvature is not implemented), the contact normal shall STILL be refreshed
+  at the deformed position at each iteration (contribution 1), even though the
+  linearization is then incomplete (no curvature term): quasi-Newton. The
+  curvature term (contribution 2) is strictly optional and must never disable
+  or bypass the normal refresh. Phase 1 already satisfies this: the deformed
+  normal comes from `rigid_body->normal(x, t)`, implemented by every body.
+- Agreed sequencing (staged): design the KKT plumbing generically, add the
+  curvature interface, implement circle/sphere (+ line/plane zero) and wire the
+  plumbing with tests; ellipse/ellipsoid curvature is a fast follow.
+- Phase 1 is committed: `d1df1677de` "Evaluate the contact normal at the
+  deformed position of the nodes" (full suite 229/229).
+
+### Phase 2 — progress log
+
+- [committed `2edc8f0962`] Curvature interface + circle/sphere Hessian:
+  `virtual std::optional<tmatrix<N,N,real>> distanceHessian(x, t)` added to
+  `AbstractRigidBody2D/3D` (default `std::nullopt` = curvature not available /
+  vanishing → quasi-Newton, normal refresh untouched). `CircleRigidBody2D` and
+  `SphereRigidBody3D` override it with `(I - n ⊗ n) / ρ`, `ρ = |x_l - center|`,
+  `n = normal(x, t)`; `nullopt` at the centre. Line/Plane/General keep the
+  `nullopt` default. The circle Hessian is verified in
+  `RigidBodyUnilateralContactMotionTest::checkKinematics` against a central
+  difference of the normal (exits 0, no failures). Library builds clean; the
+  change is purely additive (nothing calls `distanceHessian` yet), so the other
+  tests are unaffected — a full-suite re-run will accompany the next increment.
+  TFEL `tmatrix` API confirmed: element access `m(i, j)`, `m * tvector` product,
+  value-init `tmatrix<N,N,real>{}`.
+- [committed `ca6ba83e09`] `RigidBodyHandle` dispatch for `distanceHessian`
+  (Point<2>/Point<3> overloads, `nullopt` for the wrong family), so the
+  constraint can reach the curvature. Library builds clean; additive.
+- [next — the invasive part] KKT plumbing. Design questions to resolve by
+  reading `ConstraintEnforcement` (`reducedJacobian`, `lifted_multiplier_matrix`,
+  the lifting/projection convention, `assembleCoupledSystem` /
+  `...Parallel`):
+  1. Constraint hook shape: a new `AbstractConstraint` virtual that the
+     enforcement calls with the row multipliers + current `u`, returning the
+     full-space curvature matrix `Σ λᵢ ∇²cᵢ` (or accumulating into a matrix).
+     Default (ConstraintBase): no-op, so non-contact constraints are untouched.
+  2. Reduction: the (1,1) block lives in the primary (reduced) space, so the
+     curvature matrix must be reduced by the lifting `T^T (…) T`. Need to check
+     whether `reducedJacobian` can reduce an arbitrary matrix or only the
+     elasticity jacobian, and how `lifted_multiplier_matrix = M·P` is built.
+  3. The term must be optional: general/flat bodies (empty `distanceHessian`)
+     contribute nothing → quasi-Newton, normal refresh (contribution 1) intact.
+  4. Sequential + parallel assembly must stay consistent; multiplier rows are
+     processor-local in parallel (see issue #572 machinery).
+- [next] Integration test exercising the curvature term (the Hertz circle/sphere
+  contact cases are the natural candidates) + full-suite re-run; commit.
+- [fast follow] Ellipse/ellipsoid Hessian via the closest-point map.
+
+## 8. Build / test commands
+
+```bash
+cd /DISK2/tmp/mfem-mgis/build
+make MFEMMGIS -j8           # static library only
+make build-tests -j8        # link test executables (MUST run after lib changes)
+ctest -R RigidBody --output-on-failure
+```
