@@ -155,6 +155,24 @@ namespace {
     check(std::abs(cv[0] - expected_cv[0]) < tol &&
               std::abs(cv[1] - expected_cv[1]) < tol,
           "invalid velocity of the translating circle");
+    // the Hessian of the signed distance is the gradient of the outward unit
+    // normal: check distanceHessian against a central difference of the normal
+    // along two independent directions. The circle is curved, so the Hessian
+    // is available and reads (I - n ⊗ n) / |x_l - center|
+    const auto hess = circle.distanceHessian(xc, tc);
+    check(hess.has_value(), "the circle Hessian should be available");
+    if (hess.has_value()) {
+      const auto eps = 1e-6;
+      const auto ht = 1e-6;
+      for (const auto& v : {makeTVector2D(1.0, 0.0), makeTVector2D(0.0, 1.0)}) {
+        const auto n_p = circle.normal(xc + eps * v, tc);
+        const auto n_m = circle.normal(xc - eps * v, tc);
+        const auto fd = (n_p - n_m) / (2.0 * eps);
+        const auto hd = (*hess) * v;
+        check(std::abs(hd[0] - fd[0]) < ht && std::abs(hd[1] - fd[1]) < ht,
+              "invalid circle distance Hessian");
+      }
+    }
     // a fixed circle carries no motion and its velocity vanishes
     const mfem_mgis::CircleRigidBody2D fixed_circle(makeTVector2D(0.5, 0.0),
                                                     2.0, std::nullopt);

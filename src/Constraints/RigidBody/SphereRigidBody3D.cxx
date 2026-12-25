@@ -77,6 +77,35 @@ namespace mfem_mgis {
     return radial;
   }
 
+  std::optional<tfel::math::tmatrix<3, 3, real>>
+  SphereRigidBody3D::distanceHessian(const Point<3>& x,
+                                     const real t) const noexcept {
+    const Point<3> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
+    const auto rho = norm(x_l - center);
+    // the normal and the curvature are undefined at the centre of the sphere:
+    // an empty optional is returned, as for the bodies without curvature
+    if (rho == real{}) {
+      return std::nullopt;
+    }
+    // outward unit normal at x, at time t
+    const Point<3> n = this->normal(x, t);
+    // Hess d = (I - n ⊗ n) / rho: the orthogonal projection onto the tangent
+    // plane of the sphere scaled by the curvature 1 / rho, which is 1 / radius
+    // on the outer surface. The matrix is symmetric
+    auto h = tfel::math::tmatrix<3, 3, real>{};
+    for (auto i = 0; i != 3; ++i) {
+      for (auto j = 0; j != 3; ++j) {
+        h(i, j) = ((i == j) ? 1.0 : 0.0) - n[i] * n[j];
+      }
+    }
+    for (auto i = 0; i != 3; ++i) {
+      for (auto j = 0; j != 3; ++j) {
+        h(i, j) /= rho;
+      }
+    }
+    return h;
+  }
+
   Point<3> SphereRigidBody3D::velocity(const Point<3>& x,
                                        const real t) const noexcept {
     if (isValid(motion)) {
