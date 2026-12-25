@@ -309,6 +309,25 @@ namespace mfem_mgis::unit_tests {
       this->rhs.SetSize(1);
       this->rhs = v;
     }
+    //! \brief define several local rows: columns, coefficients and values
+    void setRows(const std::vector<Row>& rows, const std::vector<real>& v) {
+      this->matrix = mfem::SparseMatrix(rows.size(), this->columns);
+      for (size_t r = 0; r != rows.size(); ++r) {
+        for (const auto& [j, c] : rows[r]) {
+          this->matrix.Add(r, j, c);
+        }
+      }
+      this->matrix.Finalize();
+      this->starts.SetSize(rows.size() + 1);
+      for (size_t r = 0; r != rows.size(); ++r) {
+        this->starts[r] = r;
+      }
+      this->starts[rows.size()] = rows.size();
+      this->rhs.SetSize(rows.size());
+      for (size_t r = 0; r != rows.size(); ++r) {
+        this->rhs[r] = v[r];
+      }
+    }
     /*!
      * \brief define the global rows of the constraint owned by this process
      * \param[in] n: global number of degrees of freedom
@@ -394,6 +413,66 @@ namespace mfem_mgis::unit_tests {
                              owner ? r : RowsConstraint::Row{}, v);
     p.problem.addBoundaryCondition(p.ctx, std::move(constraint)) | p.or_die;
   }  // end of addGlobalRow
+
+  /*!
+   * \brief two identical rows: the multiplier rows are linearly dependent,
+   * the coupled KKT system is singular and the resolution used to fail with
+   * the generic message "did not converge". The failure is now diagnosed:
+   * the error message names the constraint involved in the dependence. In
+   * parallel computations, MUMPS aborts the process when the coupled system
+   * is singular, hence an iterative linear solver is used
+   */
+  template <bool parallel>
+  static bool checkDependentMultiplierRows(Context& ctx,
+                                           const std::string& library) {
+    auto p = Problem<parallel>{ctx, library, "IsotropicLinearElasticity"};
+    p.impose(bottom, 0);
+    p.impose(bottom, 1);
+    p.press(right, [](const real t) noexcept { return 1e3 * t; });
+    auto constraint = std::make_unique<RowsConstraint>(
+        p.getNumberOfUnknowns(), Strategy::LagrangeMultipliers);
+    // each process imposes two identical rows on the first degree of freedom
+    // of the top boundary which it owns: with the partition of the test mesh,
+    // every process owns one
+    auto d = -1;
+    for (auto k = 0; (k != 5) && (d < 0); ++k) {
+      d = p.getDegreeOfFreedom(0.25 * k, 1.0, 1);
+    }
+#ifdef MFEM_USE_MPI
+    if constexpr (parallel) {
+      // the decision to skip the check must be the same on all the processes,
+      // else the collective calls of the resolution would not be synchronized
+      d = isTrueOnAllProcesses(MPI_COMM_WORLD, d >= 0) ? d : -1;
+    }
+#endif /* MFEM_USE_MPI */
+    if (d < 0) {
+      return true;
+    }
+    constraint->setRows({RowsConstraint::Row{{d, 1.0}},
+                         RowsConstraint::Row{{d, 1.0}}},
+                        {0.0, 0.0});
+    if (!p.problem.addBoundaryCondition(p.ctx, std::move(constraint))) {
+      return failure(ctx, "dependent rows: constraint rejected");
+    }
+#ifdef MFEM_USE_MPI
+    if constexpr (parallel) {
+      // MUMPS aborts the process when the coupled system is singular: an
+      // iterative solver is used to reach the failure paths of the solver
+      if (!p.problem.setLinearSolver(p.ctx, "GMRESSolver", {})) {
+        return failure(ctx, "dependent rows: GMRESSolver rejected");
+      }
+    }
+#endif /* MFEM_USE_MPI */
+    if (p.problem.solve(p.ctx, 0, 1)) {
+      return failure(ctx, "dependent rows: resolution succeeded?!");
+    }
+    const auto msg = p.ctx.getErrorMessage();
+    if (msg.find("linearly dependent") == std::string::npos) {
+      return failure(ctx,
+                     "dependent rows: the dependence is not diagnosed: " + msg);
+    }
+    return true;
+  }  // end of checkDependentMultiplierRows
 
   /*!
    * \brief the imposed displacement does not vanish at the beginning of the
@@ -1076,6 +1155,8 @@ namespace mfem_mgis::unit_tests {
     };
     check("constant imposed displacement",
           checkConstantImposedDisplacement<parallel>(ctx, library));
+    check("dependent multiplier rows",
+          checkDependentMultiplierRows<parallel>(ctx, library));
     check("boundary condition added between two steps",
           checkBoundaryConditionAddedBetweenTwoSteps<parallel>(ctx, library));
     check("evolving stiffness", checkEvolvingStiffness<parallel>(ctx, library));

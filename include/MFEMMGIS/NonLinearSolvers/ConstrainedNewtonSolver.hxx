@@ -295,6 +295,29 @@ namespace mfem_mgis {
      * disagree with `GetConverged`
      */
     void markResolutionFailure() const noexcept;
+    /*!
+     * \brief diagnose the failure of a resolution involving constraints
+     * enforced by Lagrange multipliers
+     *
+     * Linearly dependent multiplier rows make the coupled KKT system
+     * singular: the linear solvers produce estimates which are not usable and
+     * the resolution fails with a message about the non convergence, without
+     * indicating the cause. The Gram matrix of the rows owned by each process
+     * is built and its singularity is detected by an LU decomposition without
+     * pivoting: the rows owned by two distinct processes have disjoint
+     * supports, except for the extra rows, whose remote columns may fall into
+     * the subdomain of another process, so a dependence spanning the rows of
+     * several processes through these remote columns is not detected and the
+     * caller keeps its generic message. When a dependence is detected, an
+     * error message naming the constraints involved in it is registered.
+     * \param[in, out] ctx: execution context
+     * \note this method is not marked `noexcept`: the Gram matrix is built in
+     * a dynamic buffer and an allocation failure shall be reported by the
+     * `catch (...)` handler of the caller instead of terminating the process,
+     * see the A34 audit finding. It is called by the failure paths of
+     * `solveConstrainedProblem` only
+     */
+    void diagnoseMultiplierRowDependence(Context& ctx) const;
     //! \brief pointer to the non linear evolution problem
     NonLinearEvolutionProblemImplementationBase* const problem_ptr;
     //! \brief boolean stating if the computations are parallel

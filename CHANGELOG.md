@@ -127,6 +127,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   execution context and return whether the operation succeeded, as for the
   other methods of the library. The errors raised by the loading evolutions
   and by the user-provided functions are reported through the context
+- when a resolution involving constraints enforced by Lagrange multipliers
+  fails, the solver checks whether the multiplier rows are linearly
+  dependent, which makes the coupled system singular: the error message names
+  the constraints involved in the dependence instead of only reporting the
+  non convergence
 
 ### Fixed
 
