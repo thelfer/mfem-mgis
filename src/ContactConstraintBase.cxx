@@ -5,6 +5,7 @@
  * \date   26/12/2026
  */
 
+#include <tuple>
 #include "MFEMMGIS/Constraints/ContactConstraintBase.hxx"
 
 namespace mfem_mgis {
@@ -36,6 +37,13 @@ namespace mfem_mgis {
     changed = false;
     return true;
   }  // end of ContactConstraintBase::updateFrictionState
+
+  void ContactConstraintBase::accumulateFrictionCoupling(
+      mfem::SparseMatrix& coupling,
+      const mfem::Vector& row_multipliers) const noexcept {
+    std::ignore = coupling;
+    std::ignore = row_multipliers;
+  }  // end of ContactConstraintBase::accumulateFrictionCoupling
 
   ContactConstraintBase::~ContactConstraintBase() noexcept = default;
 

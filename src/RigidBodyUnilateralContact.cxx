@@ -2286,6 +2286,49 @@ namespace mfem_mgis {
     }
   }  // end of RigidBodyUnilateralContact::updateFrictionState
 
+  void RigidBodyUnilateralContact::accumulateFrictionCoupling(
+      mfem::SparseMatrix& coupling,
+      const mfem::Vector& row_multipliers) const noexcept {
+    // J_uc^f of the variant 5 linearization of R5.03.52 (eq-337-339): the
+    // friction load mu P tau of a slipping node depends on the normal
+    // multiplier P, and the coupled Newton iteration on the system with the
+    // multipliers as unknowns is consistent only if this dependence is
+    // linearized. The entry is mu tau per degree of freedom of the node, in
+    // the row of the exposed normal row of the node: the caller multiplies
+    // by the row scale. The stick nodes carry their friction force in the
+    // tangential rows, which the enforcement already couples; the open nodes
+    // and the nodes whose load is inactive (non-positive normal force or
+    // unknown slip direction, see addFrictionContribution) carry no
+    // coupling. The slip directions are frozen during the internal solve,
+    // as the friction force itself: the coupling is constant during the
+    // iteration, as in R5.03.52 where the statuses are frozen during a
+    // Newton iteration
+    if (!this->hasFriction()) {
+      return;
+    }
+    const auto mu = this->friction_coefficient;
+    for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+      if ((!this->active_rows[r]) || (this->sticking_rows[r] != 0)) {
+        continue;
+      }
+      const auto exposed = this->exposed_normal_rows[r];
+      if ((exposed < 0) || (exposed >= row_multipliers.Size())) {
+        continue;
+      }
+      if (row_multipliers[exposed] <= real{}) {
+        continue;
+      }
+      const auto& tau = this->row_slip_directions[r];
+      if (tau.Norml2() == real{}) {
+        continue;
+      }
+      const auto& dofs = this->row_dofs[r];
+      for (int d = 0; d != this->mesh_dimension; ++d) {
+        coupling.Add(exposed, dofs[d], mu * tau[d]);
+      }
+    }
+  }  // end of RigidBodyUnilateralContact::accumulateFrictionCoupling
+
   bool RigidBodyUnilateralContact::addFrictionContribution(
       Context& ctx,
       const mfem::Vector& u,

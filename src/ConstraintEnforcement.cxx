@@ -19,6 +19,7 @@
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
+#include "MFEMMGIS/Constraints/ContactConstraintBase.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
@@ -2422,6 +2423,48 @@ namespace mfem_mgis {
         }
       }
       delete Hr;
+    }
+    // (1, 2) block: the coupling of the friction loads to the normal contact
+    // multipliers, J_uc^f of the variant 5 linearization of R5.03.52: a
+    // slipping node carries the load mu P tau, P being the normal multiplier
+    // of its exposed row, and the u-row of the coupled system must see the
+    // dependence of the load on the multiplier, else the inner Newton
+    // iteration converges only linearly at the friction front. The entries
+    // are lifted to the primary space, as the residual r_p, and scaled by
+    // the row scale: dP = S dlambda. Only the sequential coupled system
+    // carries the coupling: the friction path under LagrangeMultipliers is
+    // sequential, and the unsymmetric block requires a direct solver, as the
+    // generalized Newton of R5.03.52 solved by MUMPS
+    for (const auto& record : this->multiplier_records) {
+      const auto* const contact =
+          dynamic_cast<const ContactConstraintBase*>(record.constraint);
+      if ((contact == nullptr) || (!contact->hasFriction())) {
+        continue;
+      }
+      const auto n_rows = record.constraint->getConstraintMatrix().Height();
+      if ((n_rows == 0) || (n_rows > record.number_of_rows)) {
+        continue;
+      }
+      auto forces = mfem::Vector(n_rows);
+      for (int r = 0; r != n_rows; ++r) {
+        forces[r] = this->multipliers[record.row_offset + r];
+      }
+      auto coupling = mfem::SparseMatrix{n_rows, this->N};
+      contact->accumulateFrictionCoupling(coupling, forces);
+      coupling.Finalize();
+      // lift to the primary space: (coupling T)[row, i] is the derivative of
+      // the residual of the primary dof i with respect to the load direction
+      auto* const coupling_p = mfem::Mult(coupling, *this->lifting_map);
+      for (int row = 0; row != n_rows; ++row) {
+        const auto s = this->getMultiplierRowScale(record.row_offset + row);
+        for (int k = 0; k != coupling_p->RowSize(row); ++k) {
+          // (1, 2) only: the law rows do not depend on the friction load
+          A.Add(coupling_p->GetRowColumns(row)[k],
+                Np + record.row_offset + row,
+                s * coupling_p->GetRowEntries(row)[k]);
+        }
+      }
+      delete coupling_p;
     }
     A.Finalize();
     // right-hand side [-r_p; S (d~ - B u_p)]

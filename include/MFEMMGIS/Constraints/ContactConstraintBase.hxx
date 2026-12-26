@@ -107,6 +107,28 @@ namespace mfem_mgis {
         const real force_tolerance,
         const real slip_tolerance,
         bool& changed) noexcept;
+    /*!
+     * \brief accumulate the coupling of the friction loads to the normal
+     * contact multipliers into a sparse matrix
+     * \param[in, out] coupling: the matrix is accumulated as `mu tau` for
+     * the slipping nodes which carry a friction load: one entry per degree
+     * of freedom of the node, in the row of the exposed normal row of the
+     * node, and without the row scale factor: the caller multiplies the
+     * entries by the scale of the row, see
+     * ConstraintEnforcement::assembleCoupledSystem
+     * \param[in] row_multipliers: the physical normal forces conjugate to
+     * the exposed rows, in the exposed-row order
+     * \note the default does nothing; only the contact constraints involving
+     * friction override it, see RigidBodyUnilateralContact. This coupling is
+     * J_uc^f of the variant 5 linearization of R5.03.52: the friction load
+     * mu P tau depends on the normal multiplier P, and the coupled Newton
+     * iteration on the system with the multipliers as unknowns is consistent
+     * only if this dependence is linearized; without it the inner iteration
+     * converges only linearly at the friction front
+     */
+    virtual void accumulateFrictionCoupling(
+        mfem::SparseMatrix& coupling,
+        const mfem::Vector& row_multipliers) const noexcept;
     //! \brief destructor
     ~ContactConstraintBase() override;
   };  // end of struct ContactConstraintBase

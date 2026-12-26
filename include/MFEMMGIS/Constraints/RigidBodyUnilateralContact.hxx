@@ -554,6 +554,24 @@ namespace mfem_mgis {
                              const real slip_tolerance,
                              bool& changed) noexcept override;
     /*!
+     * \brief accumulate the coupling of the friction loads to the normal
+     * contact multipliers, see ContactConstraintBase
+     * \param[in, out] coupling: accumulated as `mu tau` for the slipping
+     * active nodes which carry a friction load, in the row of the exposed
+     * normal row of the node and without the row scale factor
+     * \param[in] row_multipliers: the physical normal forces conjugate to
+     * the exposed rows, in the exposed-row order
+     * \note this is J_uc^f of the variant 5 linearization of R5.03.52: the
+     * friction load mu P tau of a slipping node depends on the normal
+     * multiplier P, and the coupled Newton iteration is consistent only if
+     * this dependence is linearized. The stick nodes carry their friction
+     * force in the tangential rows of the coupled system, which are already
+     * coupled by the enforcement, and the open nodes carry no friction
+     */
+    void accumulateFrictionCoupling(mfem::SparseMatrix& coupling,
+                                    const mfem::Vector& row_multipliers)
+        const noexcept override;
+    /*!
      * \brief restore the active set of the beginning of the time step and
      * discard the row gaps and the cached time, which are recomputed during
      * the next resolution, see `AbstractConstraint::revert`

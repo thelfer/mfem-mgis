@@ -883,3 +883,44 @@ Results (sequential, deep-shear case steps_2d):
 - The `Elimination` strategy under friction keeps the back-computation
   artifacts at marginal nodes (15.2): documented, not fixed — the faithful
   route is `LagrangeMultipliers`.
+
+### 15.5 Stage 3 — the variant-5 coupling J_uc^f (2026-12-26)
+
+The slipping nodes carry the friction load μPτ̂, whose dependence on the
+normal multiplier P was not linearized: the inner Newton was quasi-Newton
+in the multiplier direction and converged LINEARLY at the front (~10x per
+iteration, order ≈ 1.04), missing the 1e-10 tolerance at the test's
+10-iteration cap (4.5e-10 at iteration 10) on the deep-shear step 2.
+
+The coupling is Code_Aster's J_uc^f (eq-337-339, variant 5): ∂(friction
+load)/∂λ_n = μτ̂ per node dof. Implementation:
+
+- `ContactConstraintBase::accumulateFrictionCoupling(coupling,
+  row_multipliers)`: the hook accumulates μτ̂ in the row of the exposed
+  normal row of each slipping node which carries an active load (positive
+  normal force, known slip direction); default no-op;
+- `RigidBodyUnilateralContact` override: the slip directions are frozen
+  during the internal solve, as the load itself, so the coupling is constant
+  during the iteration — the same status freezing as R5.03.52 (eq-282);
+- `ConstraintEnforcement::assembleCoupledSystem` (sequential): the coupling
+  is lifted to the primary space (coupling·T) and entered in the (1, 2)
+  block only, scaled by the row scale (dP = S·δλ_scaled): the (2, 1) block
+  is untouched because the law rows do not depend on the friction load. The
+  block is therefore UNSYMMETRIC, as Code_Aster's generalized Newton solved
+  by MUMPS; the friction path under `LagrangeMultipliers` is sequential and
+  the tests use UMFPack, so the direct-solver requirement is met. The
+  parallel coupled path is unchanged (documented).
+
+Validated: with the coupling the inner solves converge QUADRATICALLY (two
+iterations to machine precision) and the whole 2D deep-shear case passes
+under `LagrangeMultipliers` at the ORIGINAL test parameters (1e-10 relative
+tolerance, 10 iterations): forces to 1e-6 and per-node laws to 1e-7,
+including the exact-saturation step 2. 238/238 tests pass.
+
+Remaining (stage 2): the 3D case (slip direction change) still fails at
+step 0 by outer active-set non-stabilization: the front nodes oscillate
+stick↔slip around ‖h‖ ≈ 1.05–1.22 with identical norms on symmetric nodes,
+and the pinned semi-multiplier does not settle (`moved` stays true). This
+is the marginal-front status cycling the mm_cycl treatment layer exists
+for (spec §4), plus possibly the live-direction couplings J_uf/J_ff (the
+deferred D1).
