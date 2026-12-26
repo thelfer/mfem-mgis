@@ -1313,15 +1313,15 @@ on the way: NO test of 584 exercises the Acceleration parameter (the 558
 grammar battery was not fully ported): a grammar + behavioural test
 (None vs UAnderson: identical final state, fewer solves) is worth adding.
 
-Symmetric multiplier-free variant (discussion): the Elimination + friction
-path ALREADY produces a symmetric positive definite reduced system (the
-slaved rows and the symmetric positive semi-definite slip tangent; the
-friction loads are lagged right-hand sides and J_uc^f belongs to the
-LagrangeMultipliers assembly only) — what is broken there is the marginal
-front (§15.2: the back-computed normal-force estimates cycle at node 0),
-not the symmetry. The HPC-friendly symmetric route is therefore a
-stabilization problem, not a reformulation problem; the alternatives
-(regularized cone, multiplier-free normal AL + return-mapping friction)
-are discussed in the review of the friction work. The exactness reference
-for any such route is the LagrangeMultipliers reproduction + the Cast3M
-reactions.
+Symmetric multiplier-free variant (discussion; tracked as issue #588): the
+Elimination + friction path ALREADY produces a symmetric positive definite
+reduced system (the slaved rows and the symmetric positive semi-definite
+slip tangent; the friction loads are lagged right-hand sides and J_uc^f
+belongs to the LagrangeMultipliers assembly only) — what is broken there is
+the marginal front (§15.2: the back-computed normal-force estimates cycle
+at node 0), not the symmetry. The HPC-friendly symmetric route is therefore
+a stabilization problem, not a reformulation problem; the alternatives
+(regularized cone, multiplier-free normal AL + return-mapping friction) and
+the recommendation (stabilize the Elimination route, #586 as the umbrella
+for the method mechanisms, the LM reproduction + the Cast3M reactions as
+the exactness references) are in issue #588.
