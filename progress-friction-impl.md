@@ -393,3 +393,197 @@ release/reactivation, so the contact-status cycle does not arise the same way.
 
 State: 238/238 tests pass (`RigidBodyFrictionModelTest` sequential + parallel;
 `RigidBodyCoulombFrictionTest` registration disabled with the refined note).
+
+## 10. Decision audit (2026-12-26): which friction formulation, and why
+
+### 10.1 Why this audit
+
+The direction chosen on 2026-12-26 (sections 8-9) was option 2 (nested augmented
+Lagrangian normal contact, branch 558 / Code_Aster R5.03.52 style) plus the port of the
+558 UAnderson acceleration. Before rebuilding, the maintainer asked for a deep audit of
+(a) the findings of PR #548 and PR #550 and (b) the Code_Aster implementation
+(`/DISK2/codes/code_aster/master/src/src`), to guide the choice in this priority order:
+**reliability** (good results when it converges), **robustness**, **parallelization**,
+then **performance**. Solving a symmetric system is desirable for iterative solvers but
+is not the first priority. Development time is not an issue. This section records the
+audit and the decision it forces; the detailed inventory of branch 558 is in
+`inventory-558-on-584.md`.
+
+### 10.2 Branch 558 (the nested-AL reference)
+
+- 558 is an independent friction line (merge-base with 584 `15755b1a4f`). It carries six
+  friction methods (`Regularized`, `FrictionForce`, `FixedMultiplier`, `SemiSmoothNewton`,
+  `PrimalDualActiveSet`, `AugmentedLagrangian`); 584 carries only `AugmentedLagrangian`.
+- Its `AugmentedLagrangian` (commit `02a8d9da5d`) is the standard nested Uzawa AL
+  (Alart-Curnier / Simo-Laursen): a force-based normal clamp (`r_hat_n = lambda_N +
+  eps_n pen`, open when <= 0) + a tangential radial return onto the Coulomb disk, **no
+  constraint rows** (a plain reduced Newton solve with the reaction as an external load),
+  adaptive penalties from compliance sampling, lagged stick/slip partition.
+- Documented limitations: (i) the **shear-phase stick/slip front is NOT resolved**
+  (period-2, "requires an algebraic (pivot / active-set) resolution", issue #552);
+  (ii) sequential-only (issue #552); (iii) slow before acceleration (> 25 min at 1e-10,
+  dropped from the registered tests, commit `342f14a20f`). UAnderson acceleration
+  (commit `9f95558b9f`) brought Coulomb3D from 1249 to 526 internal solves.
+- 558 has **no `AugmentationParameter`**: the penalty knobs are `PenaltyStrategy`
+  (`Adaptive`/`FixedFactor`), `PenaltyFactor`, the compliance sampling and `UzawaTolerance`.
+
+### 10.3 PR #548 / PR #550 findings (the issue #547 stack)
+
+- **PR #548 (grammar), review 1** catalogued the friction bugs, found by comparison with
+  an independent solver: edge nodes never stick; a slipping node can't stick again; the
+  3D friction direction oscillates; friction depended on the total displacement instead
+  of its increment (no sign change on reversal); contact wrong under rigid rotation;
+  Elimination multipliers wrong for non-axis normals (the friction forces were missing
+  from the recovery equilibrium — the deferred `getLagrangeMultipliers` fix); unit-
+  dependent tolerances. A patch fixed all of them, after which **192 cases matched the
+  independent solver**. Review 2: `Regularized` relaxed the friction force each step (the
+  reference displacement of the active rows must be kept); a Dirichlet boundary touching
+  the contact broke parallel friction (the friction contributions must be stripped from
+  the essential rows/columns — the essential-DOF stripping now in 584); 192 + 288 cases
+  (reversals, inclined planes, both strategies, sequential + 3 procs) all match.
+- **PR #550 (semismooth Newton, issue #549), review:** "most of the difficulties come
+  from the friction errors of #548". Method comparison on the 2D shear-and-return case
+  (mu = 0.3, expected -0.00826 then +0.00531): `FrictionForce` + `Elimination` (with
+  #548 fixed) **solves both benchmarks** (Coulomb3D FX = -10.54 vs Cast3M -10.58;
+  SSNV128A 0.3-2.4% for any number of steps from 1 to 40, rate-independent), **works in
+  parallel with identical results**, and gives the **exact discrete Coulomb solution**
+  (480 cases match the independent solver). `SemiSmoothNewton` does not change sign on
+  reversal (wrong force). `PrimalDualActiveSet` is time-step-dependent (91% error at 1
+  step) and fails at RelativeTolerance 1e-9. `AugmentedLagrangian` did **not converge**
+  on the 2D shear case, is **wrong in parallel** (two bugs: the tangential reaction was
+  not initialised for non-contact nodes; the Jacobian diagonal used the global instead of
+  the local numbering), had no test and was undocumented. Reviewer: "AugmentedLagrangian
+  is the closest one: it is exact when it converges."
+- **Semismooth Newton was investigated in depth and found structurally unsound** (theory
+  manual, issue #549): the explicit evaluation of the saturated traction creates a
+  feedback loop that destabilises Newton as soon as the slip is small; the coupled
+  (primal-dual) form exhibits branch chatter; and all three stabilization strategies
+  fail — branch at every iteration (limit cycle), branch frozen (unstable when the normal
+  multiplier crosses zero, the disk inverts and amplifies), branch frozen (the linear
+  solve in the slip regime is **nearly singular**: a slipping row's equation has no
+  displacement increment, so the residual stays tiny while the correction grows
+  geometrically, undetectable by a residual line search). "The exact resolution of the
+  Coulomb law therefore requires a row structure of the coupled system that is different
+  from the replacement of the tangential equality rows."
+
+### 10.4 Code_Aster reference implementation (R5.03.52)
+
+- **Slip direction: live, not frozen.** The production mode (`ALGO_RESO_FROT='NEWTON'`)
+  evaluates the direction and the consistent tangent at every iteration; the direction
+  derivative `P^B = (Id - tau (x) tau)/||h_tau||` is cheap (2x2 in the tangent basis) and
+  is what makes Newton quadratic inside a branch. A frozen direction appears only in the
+  optional symmetric mode (`POINT_FIXE`, the Tresca fixed point), which drops the
+  `dF_f/dlambda_n` coupling. Our 584 frozen `tau` corresponds to that optional mode, not
+  to the default.
+- **Symmetry is a knob, not a constraint.** The default produces an unsymmetric global
+  matrix solved by MUMPS (`TYPE_RESOL=AUTO`); the generalized Newton is "beaucoup plus
+  rapide et moins sensible [a mu]". The symmetric mode is documented as "le plus robuste"
+  and "relativement insensible au choix des parametres d'augmentation".
+- **The normalized multiplier** (`||h_tau|| <= 1`) makes the stick/slip test and the
+  cycling bands unit-independent ("ne depend pas des unites du probleme"). Our 584
+  already uses the normalized ball (`Proj_{B(0,1)}`).
+- **The real robustness asset is the period-2 chatter-treatment layer (`mm_cycl_*`), not
+  the law:** period-2 detection over a 3-iteration window; the marginal stick/slip front
+  as a +-2% band around `||h_tau|| = 1` (0.98/1.02); contact/open (grazing) cycling
+  detection (`mm_cycl_d1`, Signorini zoning); damped blending of the current/previous
+  element matrices and vectors (alpha in {0.1, 0.5, 0.9}); augmentation-coefficient
+  adaptation (COEF_FROT x2 / /2 within [1e-8, 1e8], a 5% front band, zone-wide
+  propagation); an automatic and definitive fallback to penalization with a penetration
+  cap. R5.03.52: "les cycles d'ordre 2 causent souvent la non-convergence". Cautionary
+  tale: one chatter treatment was **deleted** because it backfired (ssnv128p: 10 -> 182
+  iterations).
+- **Monolithic multipliers** (`lambda_n` and `Lambda` as global DOFs, coupled Newton) are
+  recommended over nested solves for reliability — but Code_Aster's coupled form works
+  because of its row structure (eq-217) **plus** the treatment layer; #549's coupled form
+  failed without those.
+- **Parallelization is not a blocker:** pairing + element assembly distribute; only the
+  per-point status/chatter bookkeeping is replicated (cheap).
+
+### 10.5 The decision framework, and where the evidence points
+
+Criteria (in order): reliability > robustness > parallelization > performance; symmetric
+desirable but not first; development time not an issue. Mapping the findings:
+
+- **Reliability:** `FrictionForce` + `Elimination` (with #548 fixed) is empirically the
+  most reliable (480 cases match an independent solver, exact discrete solution). AL is
+  "exact when it converges" but does not converge on the hard marginal cases. Semismooth
+  gives wrong forces.
+- **Robustness:** `FrictionForce` is rate-independent and converges at a loose tolerance
+  (1e-5), but its constants include one that is genuinely problem-dependent
+  (`rest_tolerance = 1e-6`, step-scale-dependent) and it needs a direction under-relaxation
+  (theta = 0.5) to damp the period-2. AL is tolerance-hungry (1e-10) and slow. Code_Aster's
+  robustness comes from the treatment layer, not the law.
+- **Parallelization:** `FrictionForce` + `Elimination` works in parallel (identical
+  results). AL is sequential-only in 558 and was wrong in parallel in PR #550.
+- **Performance:** not first. AL is the slowest. Symmetric is desirable (iterative
+  solvers) but Code_Aster itself defaults to unsymmetric.
+
+**Headline conclusion:** the marginal-front cycling we fight (our deep-shear test) is not
+a defect of any particular law — it is the **absence of a chatter-treatment layer**.
+`FrictionForce`, the nested AL and semismooth Newton will all cycle at the marginal front
+without it. "Which law?" is therefore secondary to "do we build the treatment?".
+
+## 11. Conclusion and plan (2026-12-26)
+
+### 11.1 The first step: the treatment layer on 584
+
+The maintainer's direction: the first step is to implement the treatment layer and test
+it on the current 584 implementation, before any reformulation of the normal contact.
+This is reasonable and is the cheapest, highest-information experiment:
+
+- Our diagnosed cycle (section 9.1) is a **contact-status** cycle: `Lambda` converges
+  (`moved = 0`), but a marginal shear-edge node alternates between release (tensile
+  normal multiplier under the saturated friction traction) and reactivation (it
+  penetrates), exposed rows 8/9/8/9. In Code_Aster terms this is the **grazing-contact
+  cycling** (`mm_cycl_d1`), not the stick/slip-front treatment. So the primary treatment
+  on 584 is a **hysteresis band on the release/reactivation criteria**
+  (`releaseTensileRows` / `updateActiveSet`).
+- The friction-side treatment (the `||h_tau||` +-2% band, the rho-bar adaptation) is a
+  complement (the node also sits at the saturation front) but not the primary lever,
+  since `Lambda` has already converged.
+- What ports cleanly: period-2 detection, the coefficient-adaptation logic (rho-bar <->
+  COEF_FROT), the "push away from the front, don't cross it" principle. What does not
+  port directly: the damped matrix blending and the monolithic<->penalization formulation
+  fallback (they assume the coupled-Newton formulation; 584 is active-set + lagged
+  `Lambda`). 584's normal contact is exact (rows), not penalized, so there is no contact
+  penalty coefficient to adapt — the treatment is hysteresis on the criteria.
+
+### 11.2 Scope of the first increment (low-risk, measurable)
+
+1. **Gate the treatment to friction contacts** (`hasFriction()`), so the 238-test
+   frictionless suite is untouched (this removes the shared-machinery regression risk).
+2. Add a **hysteresis band** on the release/reactivation criteria for the friction rows
+   (the band is the one tunable; validate it is not so wide that it biases the per-node
+   laws).
+3. **Re-enable `RigidBodyCoulombFrictionTest`** and measure the deep-shear case against
+   the per-node laws and the independent-solver forces (`{0.0275886, 0}`,
+   `{0.0275864, -0.00135722}`, `{0.0275466, -0.00826398}`, `{0.0275294, 0.00531239}`).
+4. If the contact-side hysteresis fixes the deep shear: the hypothesis is confirmed (the
+   law is fine, the treatment is the fix), keep the suite green and commit. If not:
+   escalate — the friction-side rho-bar adaptation, or the formulation change (option 2).
+
+### 11.3 Open decisions (deferred, for the endgame formulation)
+
+- **D1 — tangent:** frozen-direction symmetric (current 584) vs live-direction consistent
+  unsymmetric (the Code_Aster default). The audit suggests live/unsymmetric is the
+  standard, but frozen/symmetric is Code_Aster's "most robust" optional mode and keeps
+  iterative solvers viable.
+- **D2 — penalty:** fixed `AugmentationParameter` (current) vs Code_Aster's
+  `PenaltyStrategy` / adaptive compliance sampling.
+- **D3 — parallel:** the rebuilt AL sequential-only (558) vs extended to parallel (584's
+  frictionless path is parallel).
+- **D4 — branch:** rebuild on `584-friction-augmented-lagrangian` vs a fresh branch.
+
+These are the endgame formulation decisions; the treatment-layer first step (section
+11.2) is orthogonal to them and validates the robustness principle on the current
+formulation.
+
+### 11.4 Status
+
+- Audit complete: the 558 inventory (`inventory-558-on-584.md`), the PR #548/#550 +
+  #547 findings, and the Code_Aster R5.03.52 implementation.
+- First step approved: the contact-side chatter treatment (hysteresis on the
+  release/reactivation criteria, gated to the friction rows) on the current 584
+  formulation, measured against `RigidBodyCoulombFrictionTest`.
+- Suite: 238/238 (`RigidBodyCoulombFrictionTest` registration still disabled pending the
+  treatment).
