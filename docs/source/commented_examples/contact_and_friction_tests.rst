@@ -671,6 +671,13 @@ top boundary and opened by a pressure on the fracture surface itself.
 It checks that the nodes in traction are released and that the results
 do not depend on the previous time steps.
 
+.. figure:: img/FractureSurfaceActiveSetScheme.png
+    :alt: Scheme of the unit square: the fracture surface on the right is closed by a pressure on the top and opened by a pressure on the fracture surface.
+
+.. figure:: img/FractureSurfaceActiveSetResult.png
+    :alt: Schematic deformed states: the fracture surface closed and open.
+
+
 Run the simulation
 ~~~~~~~~~~~~~~~~~~
 
@@ -774,6 +781,13 @@ cylinder and a plane in contact with a corner of the square. It also
 checks a side which does not face the rigid body and a surface which is
 not defined everywhere.
 
+.. figure:: img/RigidBodyUnilateralContactActiveSetScheme.png
+    :alt: Scheme of the unit square: the rigid body comes closer and then moves away.
+
+.. figure:: img/RigidBodyUnilateralContactActiveSetResult.png
+    :alt: Schematic deformed states: the contact is active, then the rows are released.
+
+
 Run the simulation
 ~~~~~~~~~~~~~~~~~~
 
@@ -810,6 +824,13 @@ default one. The motion can also be added after the constraint has been
 added to the problem: the contact normal is refreshed and the solution
 still matches the analytical solution.
 
+.. figure:: img/RigidBodyUnilateralContactMotionScheme.png
+    :alt: Scheme of the block with the flat rigid punch carrying a prescribed motion, descending on the top boundary.
+
+.. figure:: img/RigidBodyUnilateralContactMotionResult.png
+    :alt: Deformed mesh of the block under the descending punch.
+
+
 Run the simulation
 ~~~~~~~~~~~~~~~~~~
 
@@ -840,6 +861,13 @@ a rigid body can be registered at the mesh discretization level with
 unilateral contact constraint is built by the ``ConstraintFactory``
 from a ``Body`` parameter, which is either a factory argument or the
 name of a rigid body registered in the mesh discretization.
+
+.. figure:: img/RigidBodyFactoryScheme.png
+    :alt: Scheme of the block with the flat rigid punch built from parameters.
+
+.. figure:: img/RigidBodyFactoryResult.png
+    :alt: Deformed mesh of the block under the flat punch.
+
 
 Run the simulation
 ~~~~~~~~~~~~~~~~~~
@@ -879,6 +907,13 @@ the contacted nodes are compared with the analytical relations, with a
 is skipped and the force-based checks are run on the sums reduced over
 the processes.
 
+.. figure:: img/RigidBodyUnilateralContactHertzScheme.png
+    :alt: Scheme of the half-domain with the circular indenter descending on the top boundary.
+
+.. figure:: img/RigidBodyUnilateralContactHertzResult.png
+    :alt: Schematic indentation profile and contact half-width.
+
+
 Run the simulation
 ~~~~~~~~~~~~~~~~~~
 
@@ -914,6 +949,13 @@ tolerance. The main linear solver is iterative, because the direct
 solvers need too much memory for this mesh; the elimination linear
 solver is therefore set and the nonlinear tolerance is relaxed.
 
+.. figure:: img/RigidBodyUnilateralContactHertz3DScheme.png
+    :alt: Scheme of the quarter-domain with the spherical indenter descending on the top boundary.
+
+.. figure:: img/RigidBodyUnilateralContactHertz3DResult.png
+    :alt: Schematic indentation profile and contact half-width.
+
+
 Run the simulation
 ~~~~~~~~~~~~~~~~~~
 
@@ -941,6 +983,13 @@ hypothesis, with a significant indentation. The contact normal is
 evaluated at the deformed position of the nodes and refreshed at each
 active-set iteration, so that the direction of the constraint follows the
 actual contact point.
+
+.. figure:: img/RigidBodyUnilateralContactConsistentLinearizationScheme.png
+    :alt: Scheme of the block with the circular indenter: the indentation is computed twice with the same total indentation but two different time discretizations.
+
+.. figure:: img/RigidBodyUnilateralContactConsistentLinearizationResult.png
+    :alt: Schematic deformed mesh under the indenter.
+
 
 The final equilibrium state of a quasi-static unilateral contact problem
 with a linear elastic body depends only on the final position of the
@@ -978,6 +1027,13 @@ the same circular indentation as in
 rows being refreshed at the deformed position of the nodes, the rows of
 the constraint depend on the unknowns and the consistent tangent of the
 KKT system contains the term
+
+.. figure:: img/RigidBodyUnilateralContactCurvatureScheme.png
+    :alt: Scheme of the block with the circular indenter: the contact rows are refreshed at the deformed position of the nodes.
+
+.. figure:: img/RigidBodyUnilateralContactCurvatureResult.png
+    :alt: Schematic deformed mesh under the indenter.
+
 
 .. math::
 
@@ -1027,6 +1083,13 @@ linearization refreshes the normal at the deformed position of the nodes
 at each active-set iteration and assembles the curvature term of the KKT
 tangent.
 
+.. figure:: img/RigidBodyUnilateralContactLargeRotationScheme.png
+    :alt: Scheme of the block with the elliptical indenter rotating while descending.
+
+.. figure:: img/RigidBodyUnilateralContactLargeRotationResult.png
+    :alt: Schematic deformed mesh under the rotated indenter.
+
+
 Run the simulation
 ~~~~~~~~~~~~~~~~~~
 
@@ -1049,7 +1112,10 @@ The sources of this test live in mfem-mgis, in
 Description:
 
 .. figure:: img/RigidBodyFrictionScheme.png
-    :alt: Scheme of the block sheared on a rising rigid foundation with friction.
+    :alt: Scheme of the block sheared on a rigid foundation with friction.
+
+.. figure:: img/RigidBodyCoulombFrictionResult.png
+    :alt: Schematic deformed mesh at the end of the shear.
 
 This test checks the contact and the friction laws at each node of the
 contact boundary, in 2D and 3D, of the augmented Lagrangian Coulomb
@@ -1119,6 +1185,10 @@ message fragments; the contact is frictionless when the parameter is
 absent. The parallel variant is registered as
 ``RigidBodyFrictionModelTestP``.
 
+.. figure:: img/RigidBodyFrictionModelScheme.png
+    :alt: Scheme of the block on the rigid foundation with the Coulomb friction model.
+
+
 Cast3MCoulomb3DTest
 -------------------
 
@@ -1139,6 +1209,13 @@ displacement are prescribed on the top face: the vertical displacement
 is ramped to -0.5 over the time interval [0, 1] and held, then the
 horizontal displacement is ramped to +0.6 over [1, 2]. The time loop
 covers [0, 2] with 32 steps.
+
+.. figure:: img/Cast3MCoulomb3DScheme.png
+    :alt: Scheme of the block pressed onto the rigid floor then sheared.
+
+.. figure:: img/Cast3MCoulomb3DResult.png
+    :alt: Schematic deformed mesh at the end of the shear.
+
 
 The invariants checked by the Cast3M test case are checked: the contact
 pressures are non negative, the normalized Coulomb bound excess is below
