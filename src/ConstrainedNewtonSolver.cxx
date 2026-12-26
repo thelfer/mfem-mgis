@@ -1309,7 +1309,26 @@ namespace mfem_mgis {
             this->Height(), this->Height());
         const auto has_friction = this->addFrictionContributions(
             u, this->work_friction_residual, *friction_jacobian_storage);
-        if (has_friction && (friction_jacobian_storage->MaxNorm() != real{})) {
+        // the reduction and the addition of the extra jacobian in
+        // reducedJacobianParallel are collective: the HypreParMatrix built
+        // from the friction tangent creates its matvec communication package
+        // collectively. The decision shall be the same on all the processes:
+        // a process whose friction tangent vanishes, e.g. because all its
+        // contacted nodes stick, used to pass a null pointer and skip them,
+        // while the processes carrying a slipping node entered them: the
+        // collectives mismatched and the processes deadlocked, spinning in
+        // MPI, see progress-friction-impl.md. The decision is now
+        // OR-reduced: when any process carries a friction tangent, all the
+        // processes build and reduce it, the ones without a tangent carrying
+        // an empty matrix, which contributes nothing to the sum
+        auto local_tangent =
+            (has_friction && (friction_jacobian_storage->MaxNorm() != real{}))
+                ? 1
+                : 0;
+        auto any_tangent = 0;
+        MPI_Allreduce(&local_tangent, &any_tangent, 1, MPI_INT, MPI_LOR,
+                      this->comm);
+        if (any_tangent != 0) {
           // the friction tangent has been added to the friction jacobian
           // without finalizing it, see ContactConstraintBase::
           // addFrictionContribution
