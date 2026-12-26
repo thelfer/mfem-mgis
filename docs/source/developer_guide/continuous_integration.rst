@@ -72,6 +72,19 @@ packages. The compilers are restricted to GCC 12.4. TFEL and MGIS are built
 from their ``master`` branches, without Python. The ``Debug`` job also uses a
 debug build of MFEM.
 
+The runners provide two cores. ``OMP_NUM_THREADS`` is set to 1 for every
+step of the workflow: the tests which use MUMPS (``--linearsolver 3``) run
+MUMPS with several MPI processes, and MUMPS spawns internal threads when
+``OMP_NUM_THREADS`` is greater than one, which oversubscribes the two cores
+(see the warning of ``LinearSolverFactory``).
+
+The test suite is split in two tiers: ``make check`` runs the standard tier,
+the fast everyday regression tests, and excludes the tests labeled
+``stress``; ``make check-all`` runs every test. The stress tier gathers the
+slow contact benchmarks -- the two Cast3M Coulomb3D reproductions, which
+account for 94% of the test time (about 13 and 15 minutes on two cores) --
+and is run by the workflow on the ``Release`` build type only.
+
 The ``Coverage`` job uploads its report as the ``code-coverage-report``
 artifact.
 

@@ -350,6 +350,128 @@ namespace mfem_mgis {
      * `solveConstrainedProblem` only
      */
     void diagnoseMultiplierRowDependence(Context& ctx) const;
+    /*!
+     * \brief add the friction contributions of the contact constraints
+     * involving friction to the residual and to the jacobian
+     * \param[in] u: current estimate of the solution
+     * \param[out] residual: residual, to which the friction force is added
+     * \param[out] jacobian: jacobian, to which the consistent friction
+     * tangent is added
+     * \return true on success
+     * \note the normal contact multipliers, which set the friction bound, are
+     * the normal forces supported by the contacted nodes. For the contact
+     * constraints enforced by Lagrange multipliers, they are the multipliers
+     * of the coupled system, stored in `ConstraintEnforcement::multipliers`.
+     * For the contact constraints enforced by elimination, they are read from
+     * the estimate of the multipliers maintained by `updateMultiplierEstimate`
+     * and refreshed at each Newton step or lagged across the internal solves,
+     * see the `MultiplierEstimate` method parameter of the `Elimination`
+     * strategy. A contact constraint enforced by elimination for which no
+     * estimate is available yet sees a zero friction bound.
+     * \note the friction law is added by the constraint itself, see
+     * `ContactConstraintBase::addFrictionContribution`. A failure is registered
+     * in the execution context and surfaced by the non linear solver
+     * convergence failure
+     */
+    [[nodiscard]] bool addFrictionContributions(
+        const mfem::Vector& u, mfem::Vector& residual,
+        mfem::SparseMatrix& jacobian) const noexcept;
+    /*!
+     * \brief check whether at least one contact constraint involves friction
+     * \note this cheap scan allows the solver to skip the friction machinery
+     * entirely when no contact involves friction
+     */
+    [[nodiscard]] bool hasFrictionContacts() const noexcept;
+    /*!
+     * \brief initialize the friction state of the contact constraints at the
+     * beginning of a resolution
+     * \param[in, out] ctx: execution context
+     * \param[in] u0: solution at the beginning of the time step
+     * \return true on success
+     */
+    [[nodiscard]] bool initializeFrictionStates(
+        Context& ctx, const mfem::Vector& u0) const noexcept;
+    /*!
+     * \brief update the friction state of the contact constraints involving
+     * friction from the solution and the multipliers of the last internal
+     * solve
+     * \param[in, out] ctx: execution context
+     * \param[in] u: solution provided by the last internal solve
+     * \param[in] lambda: multipliers provided by the last internal solve
+     * \param[in] tolerance: tolerance on the residual, below which a friction
+     * force is not significant
+     * \param[out] changed: set to true if the exposed constraint data must be
+     * rebuilt
+     * \param[out] moved: set to true if the friction forces moved, so that
+     * the active-set loop must iterate again
+     * \return true on success
+     */
+    [[nodiscard]] bool updateFrictionStates(Context& ctx,
+                                            const mfem::Vector& u,
+                                            const mfem::Vector& lambda,
+                                            const real tolerance,
+                                            bool& changed,
+                                            bool& moved) const noexcept;
+    /*!
+     * \brief compute the friction forces, as added to the residual
+     * \param[in] u: current estimate of the unknowns
+     */
+    [[nodiscard]] mfem::Vector computeFrictionForces(
+        const mfem::Vector& u) const noexcept;
+    /*!
+     * \brief fill the normal contact multipliers of a contact constraint,
+     * which set the friction bound
+     * \param[in] c: contact constraint
+     * \param[in] row_offset: global row offset of the constraint in the
+     * layout of the multiplier estimate
+     * \param[in] multiplier_row_offset: row offset of the constraint in the
+     * multiplier matrix of the constraints enforced by Lagrange multipliers
+     * \param[out] multipliers: normal forces supported by the contacted
+     * nodes, associated with the exposed rows of the constraint
+     */
+    void fillConstraintFrictionMultipliers(
+        const AbstractConstraint& c, int row_offset, int multiplier_row_offset,
+        mfem::Vector& multipliers) const noexcept;
+    /*!
+     * \brief recover the Lagrange multipliers from an estimate of the
+     * solution and of the residual
+     * \param[in] residual: residual associated with the estimate of the
+     * solution
+     * \param[out] lambda: multipliers conjugate to the exposed rows of all
+     * the constraints, ordered as in `getLagrangeMultipliers`
+     * \note for the constraints enforced by elimination, the multipliers are
+     * recovered from the components of the residual associated with the
+     * slaved degrees of freedom of each block, `lambda_k = -B_s^{-T} r_s`.
+     * This recovery is exact at the solution of the constrained problem,
+     * where the residual belongs to the range of `C^T`, and is an estimate
+     * of the multipliers at any other estimate of the solution. The
+     * multipliers of the constraints enforced by Lagrange multipliers are
+     * the multipliers stored in the enforcement, divided by the row norms.
+     */
+    void backComputeMultipliers(const mfem::Vector& residual,
+                                mfem::Vector& lambda) const noexcept;
+    /*!
+     * \brief update the estimate of the Lagrange multipliers from the
+     * solution provided by the last internal solve
+     * \note this method is called after each internal solve of the active-set
+     * loop when the friction bound of the contact constraints enforced by
+     * elimination is estimated by lagging the multipliers, see
+     * `multiplier_estimate`. The estimate is kept across the rebuilds of the
+     * constraint data, as a good initial guess of the friction bound
+     */
+    void updateMultiplierEstimate() const noexcept;
+    /*!
+     * \brief check whether the friction bound of a contact constraint
+     * involving friction and enforced by elimination selects the given
+     * estimate of the normal contact multipliers
+     * \param[in] estimate: name of the estimate, i.e. the value of the
+     * MultiplierEstimate method parameter of the elimination strategy
+     * \note the estimate is a method parameter read from each constraint;
+     * the shared estimate maintained by this solver is refreshed according
+     * to the selection of the contact constraints enforced by elimination
+     */
+    [[nodiscard]] bool usesMultiplierEstimate(
+        const std::string& estimate) const noexcept;
     //! \brief pointer to the non linear evolution problem
     NonLinearEvolutionProblemImplementationBase* const problem_ptr;
     //! \brief boolean stating if the computations are parallel
@@ -410,6 +532,18 @@ namespace mfem_mgis {
     mutable mfem::Vector coupled_solution;
     //! \brief work vector, sized as the number of multiplier constraint rows
     mutable mfem::Vector work_multiplier_rows;
+    //! \brief work vector, sized as the number of true degrees of freedom,
+    //! used to collect the friction forces, which are discarded where only
+    //! the friction tangent matters
+    mutable mfem::Vector work_friction_residual;
+    //! \brief estimate of the Lagrange multipliers associated with the rows
+    //! of all the constraints, ordered as in `getLagrangeMultipliers`. It
+    //! feeds the friction bound of the contact constraints enforced by
+    //! elimination and is refreshed at each Newton step when the
+    //! `NewtonStep` estimate is selected, or lagged across the internal
+    //! solves when the `Lagged` estimate is selected. It is kept across the
+    //! rebuilds of the constraint data
+    mutable mfem::Vector multiplier_estimate;
   };  // end of struct ConstrainedNewtonSolver
 
 }  // end of namespace mfem_mgis

@@ -480,18 +480,34 @@ namespace mfem_mgis {
      */
     [[nodiscard]] mfem::SparseMatrix* reducedJacobian(
         const mfem::SparseMatrix& J) const noexcept;
+    /*!
+     * \brief add a jacobian to the reduced jacobian owned by the enforcement
+     * \param[in] J: jacobian to add, sparse matrix, reduced by `T^T J T`
+     * \note the jacobian is added in place to the reduced jacobian computed
+     * by `reducedJacobian`, so that contributions which are not part of the
+     * problem jacobian, e.g. the consistent tangent of a friction law, do not
+     * require duplicating the problem jacobian. It shall be called after
+     * `reducedJacobian` and the added jacobian shall be finalized
+     */
+    void addToReducedJacobian(const mfem::SparseMatrix& J) const noexcept;
 #ifdef MFEM_USE_MPI
     /*!
      * \brief compute the reduced jacobian `P^T J P` of parallel computations,
      * the zero rows associated with the slaved degrees of freedom being
      * replaced by identity rows
      * \param[in] J: jacobian of the problem, hypre parallel matrix
+     * \param[in] J_extra: additional jacobian, e.g. the consistent tangent of
+     * a friction law which is not part of the problem jacobian: it is reduced
+     * with the same elimination operator and added to the reduced jacobian.
+     * It shall be a processor-local sparse matrix sharing the row partitioning
+     * of the problem jacobian, finalized, or `nullptr`
      * \return the reduced jacobian, owned by the enforcement
      * \note the reduced jacobian depends on the current estimate of the
      * unknowns and is computed again at each call
      */
     [[nodiscard]] mfem::HypreParMatrix* reducedJacobianParallel(
-        const mfem::HypreParMatrix& J) const noexcept;
+        const mfem::HypreParMatrix& J,
+        mfem::SparseMatrix* J_extra = nullptr) const noexcept;
     /*!
      * \brief build the processor-local projection operator associated with
      * the elimination

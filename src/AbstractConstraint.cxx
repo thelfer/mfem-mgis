@@ -171,13 +171,29 @@ namespace mfem_mgis {
             raise("the Tolerance parameter of the strategy '" +
                   strategyNameOf(s) + "' must be greater than zero");
           }
+        } else if (name == "MultiplierEstimate") {
+          if (!is<std::string>(value)) {
+            raise("the MultiplierEstimate parameter of the strategy '" +
+                  strategyNameOf(s) + "' must be a string");
+          }
+          const auto& estimate = get<std::string>(throwing, method_parameters,
+                                                  "MultiplierEstimate");
+          if (estimate != multiplier_estimate_lagged &&
+              estimate != multiplier_estimate_newton_step) {
+            raise("invalid estimate '" + estimate +
+                  "' for the MultiplierEstimate parameter of the strategy '" +
+                  strategyNameOf(s) + "': expected '" +
+                  std::string(multiplier_estimate_lagged) + "' or '" +
+                  std::string(multiplier_estimate_newton_step) + "'");
+          }
         } else if (name == "MaximumActiveSetIterations" ||
                    name == "LinearSolver") {
           // common parameters, validated above
         } else {
           raise("unknown method parameter '" + name + "' of the strategy '" +
                 strategyNameOf(s) + "': expected 'Method', 'Tolerance', "
-                "'MaximumActiveSetIterations' or 'LinearSolver'");
+                "'MultiplierEstimate', 'MaximumActiveSetIterations' or "
+                "'LinearSolver'");
         }
       }
     }
@@ -229,6 +245,16 @@ namespace mfem_mgis {
     auto o = get<real>(ctx, mp, "MultiplierResidualTolerance");
     return isInvalid(o) ? -1.0 : *o;
   }  // end of getMethodMultiplierResidualTolerance
+
+  std::string getMethodMultiplierEstimate(
+      Context& ctx, const AbstractConstraint& c) noexcept {
+    const auto& mp = c.getStrategyMethodParameters();
+    if (!contains(mp, "MultiplierEstimate")) {
+      return multiplier_estimate_lagged;
+    }
+    auto o = get<std::string>(ctx, mp, "MultiplierEstimate");
+    return isInvalid(o) ? std::string(multiplier_estimate_lagged) : *o;
+  }  // end of getMethodMultiplierEstimate
 
   Strategy extractStrategy(const attributes::Throwing throwing,
                            const Parameters& params) {
