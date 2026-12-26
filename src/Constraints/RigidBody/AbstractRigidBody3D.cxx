@@ -1,0 +1,24 @@
+/*!
+ * \file   src/Constraints/RigidBody/AbstractRigidBody3D.cxx
+ * \brief  implementation of AbstractRigidBody3D
+ * \author Thomas Helfer
+ * \date   26/12/2026
+ */
+
+#include "MFEMMGIS/Constraints/RigidBody/AbstractRigidBody3D.hxx"
+
+namespace mfem_mgis {
+
+  std::optional<tfel::math::tmatrix<3, 3, real>>
+  AbstractRigidBody3D::distanceHessian(const Point<3>& x, real t)
+      const noexcept {
+    (void)x;
+    (void)t;
+    // the default implementation reports that the curvature is not available:
+    // the linearization of the contact constraint is then quasi-Newton, the
+    // contact normal still following the deformed position of the nodes, see
+    // the warning of RigidBodyUnilateralContact
+    return std::nullopt;
+  }  // end of distanceHessian
+
+}  // end of namespace mfem_mgis

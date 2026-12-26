@@ -53,11 +53,7 @@ namespace mfem_mgis {
     //! still follows the deformed position of the nodes, see the warning of
     //! RigidBodyUnilateralContact
     [[nodiscard]] virtual std::optional<tfel::math::tmatrix<2, 2, real>>
-    distanceHessian(const Point<2>& x, real t) const noexcept {
-      (void)x;
-      (void)t;
-      return std::nullopt;
-    }
+    distanceHessian(const Point<2>& x, real t) const noexcept;
     //! \brief velocity of the body material point at the contact, at time `t`
     [[nodiscard]] virtual Point<2> velocity(const Point<2>& x,
                                             real t) const noexcept = 0;

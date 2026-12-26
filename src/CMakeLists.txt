@@ -165,6 +165,8 @@ if(MGIS_HAVE_TFEL)
        FBarOrthotropicTridimensionalBehaviourIntegrator.cxx
        Constraints/RigidBody/RigidBodyMotion2D.cxx
        Constraints/RigidBody/RigidBodyMotion3D.cxx
+       Constraints/RigidBody/AbstractRigidBody2D.cxx
+       Constraints/RigidBody/AbstractRigidBody3D.cxx
        Constraints/RigidBody/PlaneRigidBody3D.cxx
        Constraints/RigidBody/LineRigidBody2D.cxx
        Constraints/RigidBody/SphereRigidBody3D.cxx
