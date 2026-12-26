@@ -633,7 +633,22 @@ namespace mfem_mgis {
       // are conjugate to the exposed rows, hence the normal forces supported
       // by the contacted nodes are obtained by multiplying them by the norms
       // of the exposed rows. The estimate may be unavailable, e.g. right
-      // after the constraint data has been rebuilt: the bound is then zero
+      // after the constraint data has been rebuilt: the bound is then zero.
+      //
+      // The friction bound reads this estimate, refreshed at each Newton step
+      // by the NewtonStep method, while the release criterion of the contact
+      // membership (RigidBodyUnilateralContact::releaseTensileRows) reads the
+      // vector back-computed by getLagrangeMultipliers at the active-set
+      // iterations: both are back-computations of the same quantity
+      // (-B_s^{-T} r_s at the slaved degrees of freedom), refreshed at
+      // different cadences. The split is deliberate: the release criterion
+      // needs the estimate at the active-set iteration, right after an
+      // internal solve has converged, while the friction bound needs an
+      // estimate self-consistent with the load it generates at the Newton
+      // step. With the NewtonStep method the two are consistent at the
+      // tolerance of the route (progress-friction-impl.md §15.11); unifying
+      // them on the NewtonStep estimate is a cleanup candidate, see the audit
+      // of PR #584 (finding 5.3)
       const auto& B = c.getConstraintMatrix();
       for (int j = 0; j != n_rows; ++j) {
         auto row_norm = real{0.0};
