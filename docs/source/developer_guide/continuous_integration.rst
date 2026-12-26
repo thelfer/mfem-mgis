@@ -72,6 +72,12 @@ packages. The compilers are restricted to GCC 12.4. TFEL and MGIS are built
 from their ``master`` branches, without Python. The ``Debug`` job also uses a
 debug build of MFEM.
 
+The runners provide two cores. ``OMP_NUM_THREADS`` is set to 1 for every
+step of the workflow: the tests which use MUMPS (``--linearsolver 3``) run
+MUMPS with several MPI processes, and MUMPS spawns internal threads when
+``OMP_NUM_THREADS`` is greater than one, which oversubscribes the two cores
+(see the warning of ``LinearSolverFactory``).
+
 The ``Coverage`` job uploads its report as the ``code-coverage-report``
 artifact.
 

@@ -18,6 +18,12 @@ concurrency:
 
 env:
   BUILD_CACHE: oci://ghcr.io/${{ github.repository_owner }}/mfem-mgis-buildcache
+  # the runners provide two cores: the tests using MUMPS (--linearsolver 3)
+  # run MUMPS with several MPI processes, and MUMPS spawns internal threads
+  # when OMP_NUM_THREADS is greater than one, oversubscribing the two cores
+  # (LinearSolverFactory warns about it): every test runs with a single
+  # OpenMP thread
+  OMP_NUM_THREADS: "1"
 
 jobs:
   run_tests:
