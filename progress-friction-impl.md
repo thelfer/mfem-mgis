@@ -657,3 +657,84 @@ necessary.
   cycle but is insufficient for the marginal node. Reverted; the suite is 238/238.
 - `RigidBodyCoulombFrictionTest` remains unregistered (deep shear). The finding
   motivates option 2 (the augmented-Lagrangian normal contact).
+
+## 13. Augmented-Lagrangian normal contact: first attempt (BLOCKED, 2026-12-26)
+
+The nested-AL normal contact (option 2) was attempted on the friction path and
+hit practical blocks. It is preserved, not landed: the main branch is back at
+the safety-net commit (`087d79080a`, 238/238).
+
+### 13.1 What was implemented (two increments)
+
+- **Traction + row bypass** (commit `e1448badfc`, preserved on branch
+  `al-normal-contact-wip`): `addFrictionContribution` loops over every candidate
+  row and applies the clamped AL normal traction `r_n = max(0, lambda_n + eps_n
+  pen)` with its clamp tangent `eps_n n_r (x) n_r`; `r_n` sets the friction bound
+  of the tangential law. `rebuildExposedData` exposes no row for the friction
+  path. New per-row state: the lagged normal reaction and the normal penalty
+  (reset per resolution).
+- **`lambda_n` Uzawa update + solver retune** (preserved in `stash@{0}`):
+  `updateFrictionState` decides contact by the clamp (not the active set) and
+  updates `lambda_n` by the return mapping `lambda_n <- max(0, lambda_n + eps_n
+  pen)`; `updateActiveSet` becomes a no-op for the friction path (the AL path
+  does not use the active set, and the row-multiplier vector the solver passes
+  it is then empty).
+
+### 13.2 Result: it does not converge
+
+On the deep-shear case the failure moved from step 2 (the old active-set
+cycling) to **step 0** (the press case): the outer residual drops then oscillates
+around 0.05 and never settles (259 internal solves). The inner Newton converges
+at every solve (residual to 1e-16), so the stall is in the outer AL iteration,
+not the inner solve. This is with `lambda_n` reset to 0 and (see below) possibly
+not updated at all, so what was observed may be pure-penalty behaviour rather
+than the intended AL.
+
+### 13.3 Blockers (unresolved)
+
+1. **A build/diagnostic confusion prevented any diagnosis.** Diagnostic prints
+   added to `initializeFrictionState` and `updateFrictionState` never appeared in
+   the test binary — not even after deleting the object file, the archive and
+   the binary and rebuilding — and the archive/binary were not found at the
+   expected `build/` paths. So it could not be confirmed whether the friction
+   hooks are called at all (`ConstrainedNewtonSolver::hasFrictionContacts`
+   gating). Nothing could be measured until this is resolved. **This must be the
+   first thing settled on resumption** (a clean build plus a verified print in
+   the hooks).
+2. **Convergence stall** (once the hooks are confirmed to run): candidate causes
+   not yet isolated — the normal penalty `eps_n` was tied to
+   `augmentation_parameter` (1000), which is likely far too stiff for a normal
+   contact whose stiffness is ~1 here (the tangential augmentation and the normal
+   penalty are different physical scales); the penetration/gap sign conventions;
+   and the coupling of the `lambda_n` and `Lambda` updates.
+3. **`e1448badfc` is not independently safe:** it bypasses the row exposure
+   without the `updateActiveSet` no-op (which is in the stash), so enabling the
+   Coulomb test on that commit alone would index an empty row-multiplier vector
+   in `releaseTensileRows`. The two increments must land together.
+
+### 13.4 What is preserved
+
+- Branch `al-normal-contact-wip`: `e1448badfc` (traction + row bypass).
+- `stash@{0}`: the `lambda_n` Uzawa update + the `updateActiveSet` no-op + the
+  diagnostics.
+- Main branch: safety-net commit (`087d79080a`), 238/238; the audit
+  (`inventory-558-on-584.md`), the decision framework (sections 10-11) and the
+  treatment experiment (section 12) are all in history.
+
+### 13.5 Path forward (if the nested AL is resumed)
+
+The approach is sound — it matches branch 558 and Code_Aster R5.03.52 (a
+force-based clamped normal contact, no active-set row) — but it needs a focused
+effort:
+
+1. Resolve the build/diagnostic confusion first (clean build, verified hook
+   print). Without it nothing can be measured.
+2. Decouple the normal penalty from the tangential augmentation (a modest fixed
+   `eps_n`), confirm on the press case alone that the gap closes and `lambda_n`
+   settles, before adding shear.
+3. Land the traction and the `updateActiveSet` no-op together (they are not
+   independently safe).
+4. Only then revisit the deep-shear case, with the expectation (from section
+   10.4 / branch 558 issue #552) that the exact-saturation front may still need
+   the algebraic resolution that neither the active set nor a plain AL penalty
+   provides.
