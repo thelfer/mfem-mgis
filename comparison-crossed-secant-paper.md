@@ -160,6 +160,10 @@ The consequences for this implementation:
 
 ## 5. Actionable notes
 
+- This direction is tracked as issue #594 (constant-stiffness contact splitting:
+  accelerated quasi-Newton resolution of the unilateral constraint, the
+  force-as-load route of the FrictionForce history combined with the splitting of
+  the paper);
 - Cite the paper in the theory manual, frictionless contact section, as the
   reference of the iterative splitting alternative and of the Crossed-Secant
   lineage already used by the friction acceleration (the library's

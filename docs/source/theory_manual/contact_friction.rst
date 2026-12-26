@@ -214,6 +214,18 @@ and 1e-3 for benchmark-level checks). The reactions recovered by
 estimates under this route, not exact KKT unknowns: their tolerance must
 be stated explicitly in the validation.
 
+An iterative alternative exists for frictionless contact: the
+displacement-force splitting with an accelerated dual update solves only
+the standard stiffness system and reuses its factorization, the contact
+forces being carried by the dual update rather than by exposed rows
+(Koliesnikova & Ramière, *Parameter-unbounded convergence of Crossed-Secant
+accelerated Uzawa and penalty-splitted algorithms for frictionless contact*,
+Computers & Mathematics with Applications 223, 2026, 165-190; the comparison
+with the present implementation is recorded in
+``comparison-crossed-secant-paper.md`` at the root of the repository). It is
+not implemented here: the exact routes above are the acceptance routes, and
+the direction is tracked as issue #594 <https://github.com/thelfer/mfem-mgis/issues/594>`__.
+
 Coulomb friction: the augmented Lagrangian law
 ==============================================
 
