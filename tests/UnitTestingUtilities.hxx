@@ -104,7 +104,8 @@ namespace mfem_mgis::unit_tests {
                    "identifier of the linear solver. Serial: 0 -> CG, "
                    "1 -> GMRES, 2 -> UMFPack. Parallel: 0 -> CG, 1 -> GMRES, "
                    "2 -> HypreFGMRES, 3 -> MUMPS (HyprePCG without MUMPS), "
-                   "4 -> HypreGMRES, 6 -> MUMPS unsymmetric");
+                   "4 -> HypreGMRES, 6 -> MUMPS unsymmetric, "
+                   "7 -> HyprePCG + BoomerAMG");
     args.AddOption(&params.nonlinear_solver, "-nls", "--nonlinear-solver",
                    "Name of the nonlinear solver.");
     args.AddOption(&params.constraint_strategy, "-cs", "--constraint-strategy",
@@ -237,6 +238,21 @@ namespace mfem_mgis::unit_tests {
       return ctx.registerErrorMessage(
           "unsupported linear solver: MUMPS is not available");
 #endif
+    } else if (parallel && parameters.linearsolver == 7) {
+      // HyprePCG + BoomerAMG: the symmetric multiplier-free route of the
+      // friction (issue #588): the reduced system of the Elimination
+      // strategy has no multiplier unknown and is symmetric positive
+      // definite, hence solvable by CG preconditioned by BoomerAMG. The
+      // System strategy of BoomerAMG is used: it is the system AMG, which
+      // does not require the unknowns to be ordered by vector dimension
+      const auto amg = mfem_mgis::Parameters{{"Strategy", "System"}};
+      return f.generate(ctx, "HyprePCG", fespace,
+                        {{"VerbosityLevel", 0},
+                         {"Tolerance", 1e-12},
+                         {"MaximumNumberOfIterations", 5000},
+                         {"Preconditioner",
+                          mfem_mgis::Parameters{{"Name", "HypreBoomerAMG"},
+                                                {"Options", amg}}}});
     }
     return ctx.registerErrorMessage("unsupported linear solver");
   }  // end of getLinearSolver

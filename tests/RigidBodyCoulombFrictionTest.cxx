@@ -142,9 +142,27 @@ namespace mfem_mgis::unit_tests {
     // the constructor taking the parameters of the constraint, see issue #547
     auto contact = std::make_unique<RigidBodyUnilateralContact>(
         fed, std::vector<size_type>{1});
-    contact->setStrategy(c.strategy == "LagrangeMultipliers"
-                             ? mfem_mgis::Strategy::LagrangeMultipliers
-                             : mfem_mgis::Strategy::Elimination);
+    if (c.strategy == "LagrangeMultipliers") {
+      contact->setStrategy(mfem_mgis::Strategy::LagrangeMultipliers);
+    } else {
+      // Elimination route: the friction bound reads the normal force from
+      // the back-computed multiplier estimate. The NewtonStep method
+      // refreshes it at each Newton step from the residual of the current
+      // iterate, which makes the bound self-consistent with the load it
+      // generates. With the Lagged method, the held+slipping state of the
+      // marginal corner node of the deep shear case reads a tensile normal
+      // force which is an artifact of the lagged estimate, and the release
+      // criterion and the sinking released state form a period-2 orbit:
+      // progress-friction-impl.md §15.11
+      contact->setStrategySpecifications(
+          mfem_mgis::StrategySpecifications{
+              .strategy = mfem_mgis::Strategy::Elimination,
+              .method =
+                  mfem_mgis::defaultMethodOf(mfem_mgis::Strategy::Elimination),
+              .method_parameters = mfem_mgis::Parameters{
+                  {"MultiplierEstimate",
+                   mfem_mgis::multiplier_estimate_newton_step}}});
+    }
     if (c.friction_coefficient > 0) {
       contact->setFrictionModel(
           ctx,
@@ -183,14 +201,26 @@ namespace mfem_mgis::unit_tests {
     }
     p.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     setLinearSolver(may_abort, ctx, p, parameters);
+    if (c.strategy == "Elimination") {
+      // the elimination of the multi-point constraints requires its own
+      // linear solver when the main one is iterative: the symmetric
+      // multiplier-free route of the friction (issue #588) uses it, the
+      // LagrangeMultipliers route ignores it
+      setEliminationLinearSolver(may_abort, ctx, p, parameters);
+    }
     // the relative tolerance can be overridden through the command line.
-    // The default is 1e-5: the monolithic Karush-Kuhn-Tucker system
+    // The default is 1e-5 for the monolithic Karush-Kuhn-Tucker system: it
     // converges quadratically and the tolerance study (§15.9) has shown
     // that 1e-5 is the practical floor of the physical checks (forces at
-    // 1e-6, laws at 1e-7), with ~1.6x fewer internal solves than 1e-10
+    // 1e-6, laws at 1e-7), with ~1.6x fewer internal solves than 1e-10.
+    // The Elimination route requires a tighter tolerance (§15.11): its
+    // friction bound reads the back-computed multiplier estimates, whose
+    // error is proportional to the Newton tolerance, and the Coulomb bound
+    // check at the slipping nodes fails by the amount of that error
     const auto rel_tol = parameters.relative_tolerance > 0
                              ? parameters.relative_tolerance
-                             : real{1e-5};
+                             : (c.strategy == "Elimination" ? real{1e-8}
+                                                            : real{1e-5});
     p.setSolverParameters(ctx, {{"VerbosityLevel", 0},
                                 {"RelativeTolerance", rel_tol},
                                 {"AbsoluteTolerance", 1e-14 * c.moduli},
@@ -295,20 +325,23 @@ namespace mfem_mgis::unit_tests {
 
   template <bool parallel>
   static void execute(Context& ctx, const TestParameters& parameters) {
-    // strategies and methods. Friction is validated under the
-    // LagrangeMultipliers strategy: the monolithic multipliers of the coupled
-    // system are the faithful reproduction of the Code_Aster R5.03.52
+    // strategies and methods. The acceptance route of the friction
+    // reproduction is LagrangeMultipliers: the monolithic multipliers of the
+    // coupled system are the faithful reproduction of the Code_Aster R5.03.52
     // algorithm (aster-algorithm-spec.md), and they are what resolves the
-    // exact-saturation front. The Elimination strategy keeps the
-    // residual-estimate approximation of the multipliers, with documented
-    // artifacts at the marginal nodes (progress-friction-impl.md §15.2); it
-    // is not the acceptance route for friction. Parallel friction runs are
-    // blocked by the parallel coupled-system linear algebra: the friction
-    // coupling J_uc^f is carried by the sequential assembly only and the
-    // iterative solvers stall or crash on the friction coupled system, see
-    // progress-friction-impl.md §15.7
-    auto methods = std::vector<std::array<std::string, 2>>{
-        {"LagrangeMultipliers", "AugmentedLagrangian"}};
+    // exact-saturation front. The Elimination strategy is the symmetric
+    // multiplier-free route (issue #588): the reduced system has no
+    // multiplier unknown and is symmetric positive definite, hence solvable
+    // by CG and BoomerAMG, at the price of the back-computed normal-force
+    // estimates which drive the release criterion and the friction bound at
+    // the marginal nodes. The route is selected through
+    // --constraint-strategy; see progress-friction-impl.md §15.11
+    auto methods = std::vector<std::array<std::string, 2>>{};
+    if (std::string_view{parameters.constraint_strategy} == "Elimination") {
+      methods.push_back({"Elimination", "AugmentedLagrangian"});
+    } else {
+      methods.push_back({"LagrangeMultipliers", "AugmentedLagrangian"});
+    }
     for (const auto& [strategy, method] : methods) {
       // the block is pressed, sheared until it slips, and sheared in the
       // opposite direction. The expected forces are given by a non linear
