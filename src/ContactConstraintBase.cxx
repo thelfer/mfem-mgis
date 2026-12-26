@@ -40,10 +40,17 @@ namespace mfem_mgis {
 
   void ContactConstraintBase::accumulateFrictionCoupling(
       mfem::SparseMatrix& coupling,
-      const mfem::Vector& row_multipliers) const noexcept {
+      const mfem::Vector& row_multipliers,
+      const mfem::Vector& u) const noexcept {
     std::ignore = coupling;
     std::ignore = row_multipliers;
+    std::ignore = u;
   }  // end of ContactConstraintBase::accumulateFrictionCoupling
+
+  void ContactConstraintBase::notifyEssentialContactDofs(
+      const std::vector<size_type>& dofs) noexcept {
+    std::ignore = dofs;
+  }  // end of ContactConstraintBase::notifyEssentialContactDofs
 
   ContactConstraintBase::~ContactConstraintBase() noexcept = default;
 

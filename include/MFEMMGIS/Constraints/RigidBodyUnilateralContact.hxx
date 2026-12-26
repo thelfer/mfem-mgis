@@ -101,15 +101,22 @@ namespace mfem_mgis {
    * lagged across the internal solves, and `h_i = Lambda_i + rho_t_bar s_i`
    * the augmented tangential semi-multiplier:
    *
-   * - the node sticks when `|h_i| <= 1` and slips otherwise, the friction
-   *   force opposing the slip and saturating at the Coulomb bound `mu P_i`:
-   *   the friction force added to the residual reads
-   *   `mu P_i [S_i h_i + (1 - S_i) h_i / |h_i|]`, `S_i = 1` in stick;
+   * - the node sticks when `|h_i| <= 1` and slips otherwise: a sticking
+   *   node exposes its `dim - 1` tangential rows `t_k . u = t_k . u_ref`,
+   *   whose multipliers are the tangential constraint forces, the
+   *   monolithic stick friction force of R5.03.52; a slipping node carries
+   *   the saturated friction force `mu P_i h_i / |h_i|`, added to the
+   *   residual, with the direction evaluated LIVE at the current estimate
+   *   of the unknowns, as in the production mode of R5.03.52
+   *   (ALGO_RESO_FROT='NEWTON'): the friction force opposes the slip and
+   *   saturates at the Coulomb bound `mu P_i`;
    * - the semi-multiplier is updated by the projection onto the unit ball
    *   `Lambda_i <- Proj(h_i)` after each internal solve, which is the fixed
    *   point of the augmented Lagrangian iteration: at the fixed point the
    *   slip vanishes in stick and the friction force saturates at the bound,
-   *   opposite to the slip, in slip, so that the Coulomb law is exact;
+   *   opposite to the slip, in slip, so that the Coulomb law is exact; the
+   *   stick semi-multiplier is read from the tangential multipliers of the
+   *   coupled system, not lagged;
    * - the consistent tangent of the friction force, added to the jacobian,
    *   reads `mu P_i rho_t_bar P_i^tau` in stick and
    *   `mu P_i rho_t_bar (P_i^tau - tau_i (x) tau_i) / |h_i|` in slip,
@@ -557,10 +564,12 @@ namespace mfem_mgis {
      * \brief accumulate the coupling of the friction loads to the normal
      * contact multipliers, see ContactConstraintBase
      * \param[in, out] coupling: accumulated as `mu tau` for the slipping
-     * active nodes which carry a friction load, in the row of the exposed
+     * active nodes which carry a friction load, tau the live slip direction
+     * at the current estimate of the unknowns, in the row of the exposed
      * normal row of the node and without the row scale factor
      * \param[in] row_multipliers: the physical normal forces conjugate to
      * the exposed rows, in the exposed-row order
+     * \param[in] u: current estimate of the solution
      * \note this is J_uc^f of the variant 5 linearization of R5.03.52: the
      * friction load mu P tau of a slipping node depends on the normal
      * multiplier P, and the coupled Newton iteration is consistent only if
@@ -569,8 +578,24 @@ namespace mfem_mgis {
      * coupled by the enforcement, and the open nodes carry no friction
      */
     void accumulateFrictionCoupling(mfem::SparseMatrix& coupling,
-                                    const mfem::Vector& row_multipliers)
+                                    const mfem::Vector& row_multipliers,
+                                    const mfem::Vector& u)
         const noexcept override;
+    /*!
+     * \brief store the essential degrees of freedom and rebuild the exposed
+     * data, see ContactConstraintBase::notifyEssentialContactDofs
+     * \note a candidate row whose acting columns are all essential is
+     * withheld from the exposed rows: it is wholly determined by the
+     * Dirichlet boundary conditions and the enforcement rejects multiplier
+     * rows acting on them. A node whose slip is prescribed has then no
+     * tangential row: its friction force is the boundary reaction, stripped
+     * from the essential degrees of freedom of the residual, see
+     * ConstrainedNewtonSolver::computeResidual. The tangential rows of a
+     * node are exposed all-or-nothing: the consumers read them as a
+     * contiguous family of `mesh_dimension - 1` rows
+     */
+    void notifyEssentialContactDofs(const std::vector<size_type>& dofs)
+        noexcept override;
     /*!
      * \brief restore the active set of the beginning of the time step and
      * discard the row gaps and the cached time, which are recomputed during
@@ -856,6 +881,11 @@ namespace mfem_mgis {
     //! tangential row: the friction force is then the saturated load
     //! mu P tau, see addFrictionContribution
     std::vector<int> exposed_tangential_rows;
+    //! \brief the essential degrees of freedom of the problem, set by
+    //! notifyEssentialContactDofs at the beginning of each enforcement build:
+    //! the exposed rows acting only on these degrees of freedom are withheld,
+    //! see the method
+    std::vector<size_type> contact_essential_dofs;
   };  // end of struct RigidBodyUnilateralContact
 
 }  // end of namespace mfem_mgis

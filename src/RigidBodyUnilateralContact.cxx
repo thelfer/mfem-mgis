@@ -1853,6 +1853,58 @@ namespace mfem_mgis {
     const auto has_state =
         this->hasFriction() &&
         this->sticking_rows.size() == static_cast<std::size_t>(n_rows);
+    // the multiplier rows of the coupled system shall not act on the
+    // essential degrees of freedom, which the enforcement rejects: a row
+    // acting only on them is wholly determined by the Dirichlet boundary
+    // conditions and is withheld, the constraint being the boundary condition
+    // itself. The friction force of such a node is the boundary reaction,
+    // stripped from the essential degrees of freedom of the residual, see
+    // ConstrainedNewtonSolver::computeResidual. The tangential rows of a node
+    // are exposed all-or-nothing: the consumers read them as a contiguous
+    // family of `mesh_dimension - 1` rows. A row partially acting on the
+    // essential degrees of freedom is not withheld: it hits the enforcement
+    // guard, a documented limitation of this first treatment
+    const auto& ess = this->contact_essential_dofs;
+    const auto is_essential = [&ess](const int col) noexcept {
+      return std::find(ess.begin(), ess.end(), col) != ess.end();
+    };
+    auto normal_withheld = std::vector<char>(n_rows, 0);
+    auto tangential_withheld = std::vector<char>(n_rows, 0);
+    if (!ess.empty()) {
+      for (int r = 0; r != n_rows; ++r) {
+        {
+          auto any_free = false;
+          for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
+            if (!is_essential(this->candidate_matrix->GetRowColumns(r)[j])) {
+              any_free = true;
+              break;
+            }
+          }
+          normal_withheld[r] =
+              (this->candidate_matrix->RowSize(r) != 0) && (!any_free);
+        }
+        if (has_state && this->sticking_rows[r] != 0) {
+          mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
+          computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1,
+                              t2);
+          for (int k = 0; k != n_tan; ++k) {
+            const auto& t = (k == 0) ? t1 : t2;
+            auto any_free = false;
+            for (int d = 0; d != this->mesh_dimension; ++d) {
+              if ((std::abs(t[d]) > 1e-10) &&
+                  !is_essential(this->row_dofs[r][d])) {
+                any_free = true;
+                break;
+              }
+            }
+            if (!any_free) {
+              tangential_withheld[r] = 1;
+              break;
+            }
+          }
+        }
+      }
+    }
     // the exposed rows are, per active node in the candidate order: its normal
     // row (the Signorini row of the coupled system, whose multiplier is the
     // normal force), then, for the friction path, the n_tan tangential rows
@@ -1867,8 +1919,11 @@ namespace mfem_mgis {
       if (!this->active_rows[r]) {
         continue;
       }
-      ++n_total;
-      if (has_state && this->sticking_rows[r] != 0) {
+      if (!normal_withheld[r]) {
+        ++n_total;
+      }
+      if (!tangential_withheld[r] && has_state &&
+          this->sticking_rows[r] != 0) {
         n_total += n_tan;
       }
     }
@@ -1886,17 +1941,20 @@ namespace mfem_mgis {
         continue;
       }
       // the normal row: the candidate row itself
-      for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
-        this->constraint_matrix->Add(
-            new_row, this->candidate_matrix->GetRowColumns(r)[j],
-            this->candidate_matrix->GetRowEntries(r)[j]);
+      if (!normal_withheld[r]) {
+        for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
+          this->constraint_matrix->Add(
+              new_row, this->candidate_matrix->GetRowColumns(r)[j],
+              this->candidate_matrix->GetRowEntries(r)[j]);
+        }
+        this->exposed_normal_rows[r] = new_row;
+        this->exposed_candidate_rows[new_row] = r;
+        ++new_row;
       }
-      this->exposed_normal_rows[r] = new_row;
-      this->exposed_candidate_rows[new_row] = r;
-      ++new_row;
       // the tangential rows: t_k . u = t_k . u_ref, the right-hand side being
       // filled by fillExposedRHS
-      if (has_state && this->sticking_rows[r] != 0) {
+      if (!tangential_withheld[r] && has_state &&
+          this->sticking_rows[r] != 0) {
         mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
         computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1,
                             t2);
@@ -2288,25 +2346,26 @@ namespace mfem_mgis {
 
   void RigidBodyUnilateralContact::accumulateFrictionCoupling(
       mfem::SparseMatrix& coupling,
-      const mfem::Vector& row_multipliers) const noexcept {
+      const mfem::Vector& row_multipliers,
+      const mfem::Vector& u) const noexcept {
     // J_uc^f of the variant 5 linearization of R5.03.52 (eq-337-339): the
     // friction load mu P tau of a slipping node depends on the normal
     // multiplier P, and the coupled Newton iteration on the system with the
     // multipliers as unknowns is consistent only if this dependence is
     // linearized. The entry is mu tau per degree of freedom of the node, in
     // the row of the exposed normal row of the node: the caller multiplies
-    // by the row scale. The stick nodes carry their friction force in the
+    // by the row scale. The slip direction is the LIVE direction h/|h| of
+    // addFrictionContribution, at the same estimate of the unknowns: the
+    // residual, the (1, 1) slip tangent and the (1, 2) coupling are
+    // consistent. The stick nodes carry their friction force in the
     // tangential rows, which the enforcement already couples; the open nodes
     // and the nodes whose load is inactive (non-positive normal force or
-    // unknown slip direction, see addFrictionContribution) carry no
-    // coupling. The slip directions are frozen during the internal solve,
-    // as the friction force itself: the coupling is constant during the
-    // iteration, as in R5.03.52 where the statuses are frozen during a
-    // Newton iteration
+    // degenerate augmented semi-multiplier) carry no coupling
     if (!this->hasFriction()) {
       return;
     }
     const auto mu = this->friction_coefficient;
+    const auto rho = this->augmentation_parameter;
     for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
       if ((!this->active_rows[r]) || (this->sticking_rows[r] != 0)) {
         continue;
@@ -2318,16 +2377,34 @@ namespace mfem_mgis {
       if (row_multipliers[exposed] <= real{}) {
         continue;
       }
-      const auto& tau = this->row_slip_directions[r];
-      if (tau.Norml2() == real{}) {
+      const auto s = this->computeSlip(r, u);
+      auto h = s;
+      h *= rho;
+      h += this->row_semi_multipliers[r];
+      const auto h_norm = h.Norml2();
+      if (h_norm == real{}) {
         continue;
       }
       const auto& dofs = this->row_dofs[r];
       for (int d = 0; d != this->mesh_dimension; ++d) {
-        coupling.Add(exposed, dofs[d], mu * tau[d]);
+        coupling.Add(exposed, dofs[d], mu * h[d] / h_norm);
       }
     }
   }  // end of RigidBodyUnilateralContact::accumulateFrictionCoupling
+
+  void RigidBodyUnilateralContact::notifyEssentialContactDofs(
+      const std::vector<size_type>& dofs) noexcept {
+    // the set is unchanged: the exposed data are already consistent with it
+    if (dofs == this->contact_essential_dofs) {
+      return;
+    }
+    this->contact_essential_dofs = dofs;
+    // the exposed rows may change: the rows acting only on the essential
+    // degrees of freedom are withheld, see rebuildExposedData. This is called
+    // by the enforcement at the beginning of its build, before the validation
+    // of the rows
+    this->rebuildExposedData();
+  }  // end of RigidBodyUnilateralContact::notifyEssentialContactDofs
 
   bool RigidBodyUnilateralContact::addFrictionContribution(
       Context& ctx,
@@ -2345,6 +2422,7 @@ namespace mfem_mgis {
         return true;
       }
       const auto mu = this->friction_coefficient;
+      const auto rho = this->augmentation_parameter;
       // the normal contact is enforced by the exposed rows of the coupled
       // system (rebuildExposedData): the multiplier conjugate to an exposed
       // row is the normal force supported by the contacted node, in physical
@@ -2366,27 +2444,55 @@ namespace mfem_mgis {
         // a sticking node exposes its tangential rows: the friction force is
         // the tangential constraint force carried by the coupled system, the
         // monolithic stick friction row of R5.03.52, and not an external
-        // load. Only slipping nodes contribute a force here: mu P tau, tau
-        // the slip direction frozen at the last status update, a constant
-        // load during the internal solve which saturates at the Coulomb
-        // bound and opposes the slip, see the class documentation and
-        // R5.03.52. Its tangent vanishes: the consistent tangent of the live
-        // direction (R5.03.52 variant 5/8) is deferred, the frozen direction
-        // keeping the internal solve symmetric
+        // load. Only slipping nodes contribute a force here: the saturated
+        // friction force mu P tau. The production mode of R5.03.52
+        // (ALGO_RESO_FROT='NEWTON') evaluates the slip direction LIVE:
+        // tau = h/|h|, h = Lambda + rho_t_bar s the augmented semi-multiplier
+        // at the current estimate of the unknowns (eq-133/207), and
+        // linearizes it (eq-410/411):
+        //
+        //   J_uu^{f,2} = -mu rho_t_bar lambda_n P^tau P^{B(0,1)} P^tau
+        //             = bound rho_t_bar (P^tau - tau (x) tau) / |h|
+        //
+        // which is positive semi-definite and gives the Newton iteration its
+        // quadratic convergence inside the slip branch — it is what keeps
+        // the marginal front settled instead of oscillating. The statuses
+        // remain frozen during the internal solve (eq-282); the direction is
+        // a smooth function of the unknowns except on the measure-zero set
+        // h = 0, where the force is skipped for this evaluation
         if (this->sticking_rows[r] != 0) {
           continue;
         }
         const auto& dofs = this->row_dofs[r];
-        const auto& tau = this->row_slip_directions[r];
-        if (tau.Norml2() == real{}) {
-          // the slip direction is not known yet: the node has just entered
-          // the slip state and the friction force is set to zero for one
-          // internal solve
+        const auto& n_r = this->row_normals[r];
+        const auto& lambda = this->row_semi_multipliers[r];
+        const auto s = this->computeSlip(r, u);
+        auto h = s;
+        h *= rho;
+        h += lambda;
+        const auto h_norm = h.Norml2();
+        if (h_norm == real{}) {
+          // degenerate augmented semi-multiplier: no direction, no force
           continue;
         }
+        auto tau = h;
+        tau *= 1.0 / h_norm;
         const auto bound = mu * normal_force;
         for (int d = 0; d != this->mesh_dimension; ++d) {
           residual[dofs[d]] += bound * tau[d];
+        }
+        // the slip tangent: P^tau P^{B(0,1)} P^tau = (P^tau - tau (x)
+        // tau)/|h|, with P^tau = I - n_r (x) n_r; the rotation of the
+        // tangent plane with the displacement is neglected, as in R5.03.52
+        // (eq-319)
+        for (int d1 = 0; d1 != this->mesh_dimension; ++d1) {
+          for (int d2 = 0; d2 != this->mesh_dimension; ++d2) {
+            const auto t = ((d1 == d2 ? real{1.0} : real{}) -
+                            n_r[d1] * n_r[d2] - tau[d1] * tau[d2]) / h_norm;
+            if (t != real{}) {
+              jacobian.Add(dofs[d1], dofs[d2], bound * rho * t);
+            }
+          }
         }
       }
       return true;

@@ -111,13 +111,15 @@ namespace mfem_mgis {
      * \brief accumulate the coupling of the friction loads to the normal
      * contact multipliers into a sparse matrix
      * \param[in, out] coupling: the matrix is accumulated as `mu tau` for
-     * the slipping nodes which carry a friction load: one entry per degree
-     * of freedom of the node, in the row of the exposed normal row of the
-     * node, and without the row scale factor: the caller multiplies the
+     * the slipping nodes which carry a friction load, tau the LIVE slip
+     * direction h/|h| at the current estimate of the unknowns: one entry per
+     * degree of freedom of the node, in the row of the exposed normal row of
+     * the node, and without the row scale factor: the caller multiplies the
      * entries by the scale of the row, see
      * ConstraintEnforcement::assembleCoupledSystem
      * \param[in] row_multipliers: the physical normal forces conjugate to
      * the exposed rows, in the exposed-row order
+     * \param[in] u: current estimate of the solution
      * \note the default does nothing; only the contact constraints involving
      * friction override it, see RigidBodyUnilateralContact. This coupling is
      * J_uc^f of the variant 5 linearization of R5.03.52: the friction load
@@ -128,7 +130,22 @@ namespace mfem_mgis {
      */
     virtual void accumulateFrictionCoupling(
         mfem::SparseMatrix& coupling,
-        const mfem::Vector& row_multipliers) const noexcept;
+        const mfem::Vector& row_multipliers,
+        const mfem::Vector& u) const noexcept;
+    /*!
+     * \brief notify the contact constraint of the degrees of freedom handled
+     * by the Dirichlet boundary conditions
+     * \param[in] dofs: the essential degrees of freedom of the problem
+     * \note the default does nothing; the contact constraints involving
+     * friction override it: the multiplier rows of the coupled system shall
+     * not act on the essential degrees of freedom, which the enforcement
+     * rejects, so that the constraint withholds the rows wholly determined
+     * by the boundary conditions, see RigidBodyUnilateralContact. The
+     * enforcement notifies the contact constraints at the beginning of its
+     * build, which is the single entry point of all the build paths
+     */
+    virtual void notifyEssentialContactDofs(
+        const std::vector<size_type>& dofs) noexcept;
     //! \brief destructor
     ~ContactConstraintBase() override;
   };  // end of struct ContactConstraintBase

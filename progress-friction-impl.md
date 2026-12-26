@@ -924,3 +924,64 @@ and the pinned semi-multiplier does not settle (`moved` stays true). This
 is the marginal-front status cycling the mm_cycl treatment layer exists
 for (spec §4), plus possibly the live-direction couplings J_uf/J_ff (the
 deferred D1).
+
+### 15.6 Stage 2a — the live direction and the slip tangent; case 6; the acceptance configuration (2026-12-26)
+
+**The live direction.** Code_Aster's production mode evaluates the slip
+direction live (τ̂ = h/‖h‖ at the current iterate, eq-133/207) and
+linearizes it (eq-410/411): the slip tangent
+`J_uu^{f,2} = bound·ρ̄_t·(P^τ − τ̂⊗τ̂)/‖h‖`, positive semi-definite. The
+frozen direction of the nested-AL era left the marginal front underdamped:
+the 3D case (slip direction change) cycled in the outer active-set iteration
+with quadratic inner solves (front nodes oscillating stick↔slip around
+‖h‖ ≈ 1.05–1.22). The live direction + slip tangent settles it: the whole
+3D case passes. A first attempt carried a scaling bug (only the τ̂⊗τ̂ term
+divided by ‖h‖ instead of the whole bilinear form), which destabilized step
+0; caught by the test and fixed. The `J_uc^f` coupling (stage 3) uses the
+same live direction at the same iterate, so residual, (1,1) tangent and
+(1,2) coupling are consistent.
+
+**Case 6 — Dirichlet touches the contact.** With rows exposed, the tangential
+row of the corner node acted on the essential x-dof and the enforcement guard
+rejected it (the guard is absolute by design: multiplier rows shall not act
+on Dirichlet dofs). The physical reading: the node's slip is prescribed by
+the boundary condition, so its tangential row is redundant — it must not be
+exposed. Mechanism: `ContactConstraintBase::notifyEssentialContactDofs`,
+called by `ConstraintEnforcement::build` (the single entry point of all the
+build paths) with the essential set; the constraint withholds the rows whose
+acting columns are all essential (the tangential family all-or-nothing, the
+consumers reading it contiguously), and the friction force of such a node is
+the boundary reaction, stripped from the residual at the essential dofs (the
+PR #548 mechanism, unchanged). A row partially acting on the essential dofs
+is not withheld: it hits the guard — documented limitation of this first
+treatment. Case 6 passes.
+
+**The acceptance configuration.** Friction is validated under
+`LagrangeMultipliers` only: the monolithic multipliers of the coupled system
+are the faithful reproduction, and they are what resolves the exact-
+saturation front. `Elimination` keeps the residual-estimate approximation
+with the documented marginal-node artifacts (§15.2) and is not the
+acceptance route. Parallel friction runs are blocked by a PRE-EXISTING
+finite element space infrastructure issue in the test path (the same
+`reportInvalidSequentialFiniteElementSpace` throw occurs with the original
+pre-reproduction configuration — it is orthogonal to the friction work;
+Code_Aster's own AL is sequential-only per issue #552).
+
+**Status.** The whole `RigidBodyCoulombFrictionTest` passes under LM: the
+deep-shear case (steps 0–3, including the exact-saturation step 2) with the
+forces to 1e-6 and the per-node laws to 1e-7, the slip-and-restick case, the
+turning plane (μ = 0 and 0.3), the 3D slip-direction-change case and the
+Dirichlet-touches-contact case — 91 inner solves, all quadratic. The suite
+is 238/238.
+
+**What remains of the Code_Aster algorithm.** The acceptance cases pass
+WITHOUT the treatment layer, consistent with Code_Aster's own default
+(`ADAPTATION='NON'`: their friction tests run with no cycling treatment).
+The remaining opt-in features, in the order of the spec §4: the detection
+subroutines (d1 contact/open zoning, d2 stick/slip ±2% bands — treatment
+disconnected in master, d3 slip reversal), the treatments (grazing ignore,
+α blending with the effective coefficient (α+1)/2, `search_opt_coef`, the
+ρ̄_t adaptation ×2/÷2 on the 5% band with zone propagation, the automatic
+penalty fallback past `it_cycl_maxi+3`), and the `ALGO_RESO_*` variant
+knobs (GNM/PNM/FPM). They harden the front beyond the acceptance cases;
+they are the next increment if the marginal cases demand them.

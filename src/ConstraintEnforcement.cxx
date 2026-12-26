@@ -122,6 +122,19 @@ namespace mfem_mgis {
           "ConstraintEnforcement::build: no multi-point constraint "
           "has been added to the problem");
     }
+    // the contact constraints are notified of the essential degrees of
+    // freedom before their rows are validated: they withhold the rows
+    // wholly determined by the Dirichlet boundary conditions, which the
+    // enforcement rejects, see
+    // ContactConstraintBase::notifyEssentialContactDofs. The notification is
+    // the single entry point of all the build paths and happens before the
+    // validation: the constraints rebuild their exposed data with it
+    for (const auto& c : constraints) {
+      if (auto* const contact =
+              dynamic_cast<ContactConstraintBase*>(c.get())) {
+        contact->notifyEssentialContactDofs(essential_dofs);
+      }
+    }
     // methods other than the default method of the strategy are not
     // implemented yet, see issue #543
     for (const auto& c : constraints) {
@@ -2450,7 +2463,7 @@ namespace mfem_mgis {
         forces[r] = this->multipliers[record.row_offset + r];
       }
       auto coupling = mfem::SparseMatrix{n_rows, this->N};
-      contact->accumulateFrictionCoupling(coupling, forces);
+      contact->accumulateFrictionCoupling(coupling, forces, u);
       coupling.Finalize();
       // lift to the primary space: (coupling T)[row, i] is the derivative of
       // the residual of the primary dof i with respect to the load direction
