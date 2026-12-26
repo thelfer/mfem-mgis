@@ -1498,16 +1498,12 @@ namespace mfem_mgis {
   std::optional<bool> RigidBodyUnilateralContact::updateActiveSet(
       Context& ctx, const mfem::Vector& u) noexcept {
     try {
-      // the augmented-Lagrangian friction path does not use the active set:
-      // the normal contact is the external load of the clamp of the augmented
-      // pressure (addFrictionContribution), the exposed rows are empty (see
-      // rebuildExposedData) and the membership must not change, else the
-      // active-set loop would iterate forever on a status that drives nothing
-      // (and the row multipliers passed by the solver are empty). The
-      // frictionless path updates the active set as usual below.
-      if (this->hasFriction()) {
-        return false;
-      }
+      // the contact membership is updated as usual, friction or not: the
+      // normal contact of the friction path is the row of the coupled system
+      // (the Signorini row of R5.03.52 enforces the gap at its fixed point,
+      // the row multiplier being the normal force). The friction status
+      // (stick/slip) is an outer decision of the friction state, see
+      // updateFrictionState.
       // computing the gaps `h_i n_r,i . u_i` for all the candidate rows
       this->gap_work.SetSize(this->candidate_matrix->Height());
       this->candidate_matrix->Mult(u, this->gap_work);
@@ -1526,12 +1522,6 @@ namespace mfem_mgis {
       }
 #endif /* MFEM_USE_MPI */
       auto changed = false;
-      // the rows frozen by the chatter treatment (order-2 cycling of the
-      // contact status at the marginal friction front, see releaseTensileRows)
-      // are not reactivated: their status is settled
-      const auto freeze_frozen =
-          this->hasFriction() &&
-          this->row_frozen.size() == this->active_rows.size();
       if (this->small_strain) {
         // the gap is measured at the reference position of the nodes: a node
         // belongs to the active set as soon as the constraint is violated
@@ -1539,7 +1529,6 @@ namespace mfem_mgis {
           const auto penetration =
               (this->gap_work[r] - this->row_gaps[r]) / this->row_scales[r];
           if ((!this->active_rows[r]) &&
-              !(freeze_frozen && this->row_frozen[r]) &&
               (penetration > gap_tolerance * umax)) {
             this->active_rows[r] = 1;
             // the friction state of the node is kept: a node which leaves
@@ -1595,8 +1584,7 @@ namespace mfem_mgis {
           const auto tolerance =
               std::max(gap_tolerance * umax,
                        100 * std::numeric_limits<real>::epsilon() * position);
-          if ((!this->active_rows[r]) &&
-              !(freeze_frozen && this->row_frozen[r]) && (gap < -tolerance)) {
+          if ((!this->active_rows[r]) && (gap < -tolerance)) {
             this->active_rows[r] = 1;
             // the friction state of the node is kept: a node which leaves
             // the contact and comes back during the same time step has just
@@ -1700,39 +1688,9 @@ namespace mfem_mgis {
       const real tolerance) noexcept {
     try {
       auto changed = false;
-      // Chatter treatment of the marginal friction front: the rows whose
-      // contact status cycles with order 2 are detected and frozen. A node
-      // exactly at the Coulomb bound can make the active-set iteration
-      // oscillate between the release (its normal multiplier goes tensile
-      // under the saturated friction traction) and the reactivation (it
-      // penetrates again), an order-2 limit cycle which the outer iteration
-      // never settles. A frozen row keeps its current status (the release and
-      // the reactivation tests are skipped for it): a conservative safety
-      // net. Under the augmented-Lagrangian normal contact the friction path
-      // exposes no active-set rows, so this detection is inert there and the
-      // treatment is applied to the stick/slip front instead. Gated to the
-      // friction contacts.
-      if (this->hasFriction() &&
-          this->row_frozen.size() == this->active_rows.size()) {
-        for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
-          const auto cur = this->active_rows[r];
-          if (cur != this->row_active_prev[r] &&
-              this->row_active_prev[r] != this->row_active_prev2[r]) {
-            this->row_frozen[r] = 1;
-          }
-          this->row_active_prev2[r] = this->row_active_prev[r];
-          this->row_active_prev[r] = cur;
-        }
-      }
       auto j = 0;
       for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
         if (!this->active_rows[r]) {
-          continue;
-        }
-        if (this->hasFriction() &&
-            this->row_frozen.size() == this->active_rows.size() &&
-            this->row_frozen[r]) {
-          ++j;
           continue;
         }
         if (row_multipliers[j] * this->row_scales[r] < -tolerance) {
@@ -1828,21 +1786,15 @@ namespace mfem_mgis {
 
   void RigidBodyUnilateralContact::rebuildExposedData() {
     const auto width = this->candidate_matrix->Width();
-    // the augmented-Lagrangian friction path exposes no row: the normal
-    // contact is the external AL load assembled by addFrictionContribution,
-    // not an active-set equality, so there is no row to expose and no right-
-    // hand side to fill. The frictionless path exposes the active rows as
-    // usual below.
-    if (this->hasFriction()) {
-      this->constraint_matrix =
-          std::make_unique<mfem::SparseMatrix>(0, width);
-      this->constraint_rhs.SetSize(0);
-      this->row_starts.DeleteAll();
-      this->row_starts.Append(0);
-      this->exposed_normal_rows.assign(this->active_rows.size(), -1);
-      this->exposed_candidate_rows.clear();
-      return;
-    }
+    // the friction path exposes the active rows as the frictionless path
+    // does: the normal contact is the row of the coupled system (the
+    // Signorini row of R5.03.52 enforces the gap at its fixed point, the
+    // row multiplier being the normal force), and the friction law reads
+    // the bound from the multipliers of the exposed rows, see
+    // addFrictionContribution. The tangential law is the augmented
+    // Lagrangian semi-multiplier state, an outer decision which does not
+    // modify the exposed rows until the stick/slip statuses move the
+    // membership of the friction rows (updateFrictionState).
     auto n_active = 0;
     for (const auto a : this->active_rows) {
       n_active += a;
@@ -1972,17 +1924,6 @@ namespace mfem_mgis {
       this->row_semi_multipliers.resize(n_rows);
       this->row_slip_directions.resize(n_rows);
       this->sticking_rows.assign(n_rows, 1);
-      // the contact-status cycling detection is reset at the beginning of the
-      // resolution (chatter treatment of the marginal friction front)
-      this->row_active_prev.assign(n_rows, 0);
-      this->row_active_prev2.assign(n_rows, 0);
-      this->row_frozen.assign(n_rows, 0);
-      // augmented-Lagrangian normal contact state of the friction path: the
-      // lagged normal reaction is reset (the outer Uzawa iteration rebuilds
-      // it from the penetration) and the normal penalty is initialised from
-      // the augmentation parameter
-      this->row_al_normal_reactions.assign(n_rows, 0.0);
-      this->row_al_normal_penalty.assign(n_rows, this->augmentation_parameter);
       for (int r = 0; r != n_rows; ++r) {
         this->row_reference_displacements[r].SetSize(this->mesh_dimension);
         this->row_semi_multipliers[r].SetSize(this->mesh_dimension);
@@ -2057,31 +1998,17 @@ namespace mfem_mgis {
       mfem::Vector al_lambda(n_rows * dim);
       mfem::Vector al_lambda_new(n_rows * dim);
       auto moved = false;
-      // the row values h n_r . u give the penetration of each candidate row
-      // at the solution provided by the last internal solve: the augmented
-      // normal pressure r_hat_n = lambda_n + eps_n pen is evaluated here, its
-      // clamp sets the contact state of the tangential law, and the normal
-      // reaction is updated by the return mapping (the augmented-Lagrangian
-      // normal contact of the friction path)
-      this->gap_work.SetSize(n_rows);
-      this->candidate_matrix->Mult(u, this->gap_work);
+      // the contact membership is the active set of the exposed rows: the
+      // normal contact is enforced by the rows of the coupled system (see
+      // rebuildExposedData), so the friction state only drives the tangential
+      // law. A candidate row which is not active is open: no contact, no
+      // friction, and its semi-multiplier is kept (a fixed point of the map).
       for (int r = 0; r != n_rows; ++r) {
         auto& lambda = this->row_semi_multipliers[r];
         for (int d = 0; d != dim; ++d) {
           al_lambda[r * dim + d] = lambda[d];
         }
-        // the augmented normal pressure and the contact state of the
-        // augmented-Lagrangian normal contact: the node is in contact when
-        // the clamped augmented pressure is positive (no active-set row). The
-        // normal reaction is updated by the return mapping lambda_n <-
-        // max(0, lambda_n + eps_n pen); the fixed point of the outer Uzawa
-        // iteration is the closed gap (pen = 0) and the contact force.
-        const auto pen =
-            (this->gap_work[r] - this->row_gaps[r]) / this->row_scales[r];
-        const auto eps_n = this->row_al_normal_penalty[r];
-        const auto r_hat_n = this->row_al_normal_reactions[r] + eps_n * pen;
-        this->row_al_normal_reactions[r] = std::max(r_hat_n, real{});
-        if (r_hat_n <= real{}) {
+        if (!this->active_rows[r]) {
           // open node: no contact, no friction; its semi-multiplier is kept
           // (a fixed point of the map)
           for (int d = 0; d != dim; ++d) {
@@ -2187,44 +2114,29 @@ namespace mfem_mgis {
       }
       const auto mu = this->friction_coefficient;
       const auto rho = this->augmentation_parameter;
-      // the augmented-Lagrangian normal contact of the friction path exposes
-      // no row: the normal traction is the clamp of the augmented pressure
-      // r_n = max(0, lambda_n + eps_n pen), computed for every candidate row
-      // from the row values h n_r . u, and it sets the friction bound of the
-      // tangential law. The lagged normal reaction lambda_n and the normal
-      // penalty eps_n are updated by the outer Uzawa iteration, see
-      // updateFrictionState.
-      this->gap_work.SetSize(this->candidate_matrix->Height());
-      this->candidate_matrix->Mult(u, this->gap_work);
+      // the normal contact is enforced by the exposed rows of the coupled
+      // system (rebuildExposedData): the multiplier conjugate to an exposed
+      // row is the normal force supported by the contacted node, in physical
+      // units, and it sets the Coulomb bound of the tangential law, see the
+      // stabilized Lagrangian of R5.03.52 (the friction bound is the normal
+      // reaction). A candidate row which is not exposed is open: no normal
+      // force, no friction.
       for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
-        const auto& n_r = this->row_normals[r];
-        const auto& dofs = this->row_dofs[r];
-        const auto& lambda = this->row_semi_multipliers[r];
-        // the penetration (positive = penetrating) and the augmented normal
-        // pressure r_hat_n = lambda_n + eps_n pen, clamped (open when <= 0)
-        const auto pen =
-            (this->gap_work[r] - this->row_gaps[r]) / this->row_scales[r];
-        const auto eps_n = this->row_al_normal_penalty[r];
-        const auto r_hat_n = this->row_al_normal_reactions[r] + eps_n * pen;
-        if (r_hat_n <= real{}) {
+        const auto exposed = this->exposed_normal_rows[r];
+        if (exposed < 0 || exposed >= normal_multipliers.Size()) {
           // open node: no normal traction and no friction
           continue;
         }
-        // active contact: the normal traction is the augmented pressure r_n.
-        // It enters the residual along the contact normal; its clamp tangent
-        // is eps_n n_r (x) n_r (d r_n / d pen = eps_n when active, and
-        // d pen / d u = n_r because the candidate row is row_scales n_r and
-        // the row scale cancels in the penetration)
-        for (int d = 0; d != this->mesh_dimension; ++d) {
-          residual[dofs[d]] += r_hat_n * n_r[d];
-          for (int e = 0; e != this->mesh_dimension; ++e) {
-            if (eps_n != real{}) {
-              jacobian.Add(dofs[d], dofs[e], eps_n * n_r[d] * n_r[e]);
-            }
-          }
+        const auto normal_force = normal_multipliers[exposed];
+        if (normal_force <= real{}) {
+          // the normal force is not significant (or tensile): no friction
+          continue;
         }
-        // the friction bound is the normal reaction r_n
-        const auto bound = mu * r_hat_n;
+        const auto& dofs = this->row_dofs[r];
+        const auto& n_r = this->row_normals[r];
+        const auto& lambda = this->row_semi_multipliers[r];
+        // the friction bound is the normal reaction
+        const auto bound = mu * normal_force;
         // the stick state is frozen for the whole internal solve, see
         // updateFrictionState: a sticking node exposes the friction force
         // mu P h, h = Lambda + rho_t_bar s the augmented tangential
