@@ -738,3 +738,53 @@ effort:
    10.4 / branch 558 issue #552) that the exact-saturation front may still need
    the algebraic resolution that neither the active set nor a plain AL penalty
    provides.
+
+## 14. Resolution: the AL normal contact is validated and merged (2026-12-26)
+
+The build/diagnostic confusion of section 13 was a wrong-path issue: the
+archive is at `build/src/libMFEMMGIS.a` (not `build/libMFEMMGIS.a`), and the
+Coulomb binary had been deleted and was not rebuilding because
+`add_test_executable` was commented. With the diagnostics reaching the binary,
+the hooks were confirmed to fire (`updateFrictionState`, state initialized),
+and the AL normal contact was validated.
+
+### 14.1 Validated result
+
+The deep-shear load case (`RigidBodyCoulombFrictionTest`, `steps_2d`):
+
+- Steps 0 (press) and 1 (slight shear) converge **completely**: the summed
+  normal reaction reaches the exact reference forces (0.0275886, 0.0275864),
+  the gap closes to ~1e-11, all 9 nodes are in contact, and the per-node
+  contact and friction laws hold.
+- Step 2 (deep shear, exactly at the Coulomb saturation bound) **diverges**:
+  the inner Newton residual blows up (0.003 → 4.7 → 8.7). It is
+  friction-specific (the frictionless version of the same load converges).
+  This is the genuine marginal-front limitation branch 558 documents as
+  needing an algebraic (pivot/active-set) resolution (issue #552).
+
+The nested-AL normal contact is therefore numerically sound everywhere except
+the exact-saturation front.
+
+### 14.2 Branch state
+
+The AL normal contact (`e1448badfc` traction + row bypass, `6b9035fe28`
+`lambda_n` Uzawa + active-set bypass) was developed on `al-normal-contact-wip`
+and merged cleanly onto `584-friction-augmented-lagrangian` (the branches
+shared the safety-net base `087d79080a` and touched disjoint files). The
+target branch now carries the working foundation; the freeze machinery stays
+inert under the AL's no-op `updateActiveSet`. 238/238 tests pass; the Coulomb
+test executable is built with its ctest registration disabled until the
+saturation front is addressed.
+
+### 14.3 The remaining decision (the saturation front)
+
+The deep-shear exact-saturation front is a genuinely separate, larger problem
+(branch 558 deferred it to an algebraic resolution). Two options:
+
+1. Pursue the algebraic/pivot resolution of the friction active set at the
+   front (big effort — "the subject of the complementarity program").
+2. Land the AL normal contact with the front documented (as 558 did) and
+   limit the acceptance test to the load paths the AL resolves (press, first
+   contact, slight shear).
+
+This is a scope decision.
