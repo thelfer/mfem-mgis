@@ -1777,6 +1777,77 @@ namespace mfem_mgis {
       }
       delete Hr;
     }
+    // (1, 2) block: the coupling of the friction loads to the normal contact
+    // multipliers, J_uc^f of the variant 5 linearization of R5.03.52, the
+    // mirror of the sequential assembly (assembleCoupledSystem): a slipping
+    // node carries the load mu P tau, P being the normal multiplier of its
+    // exposed row, and the u-rows of the coupled system must see this
+    // dependence, else the inner Newton iteration converges only linearly at
+    // the friction front — the (1, 1) slip tangent vanishing identically in
+    // two space dimensions. The entries are local: a contact row acts only on
+    // the degrees of freedom owned by the process which exposes it,
+    // buildNormalConstraints skipping the nodes it does not own, hence no
+    // off-diagonal entry is needed, even on the extra rows path. The coupling
+    // depends on the current estimate of the unknowns, the slip direction
+    // being evaluated live, hence it is not cached. The lift is the local
+    // projection operator of the elimination, as for the curvature term above:
+    // in parallel computations all the local degrees of freedom are primary,
+    // and the columns of the coupling are the degrees of freedom of the rows
+    // themselves. The degrees of freedom slaved by a coarse coupling are
+    // excluded, as for the curvature term: their u-rows of the coupled system
+    // are identity rows. This block carries no collective call: the records,
+    // the multipliers and the rows are processor-local. The coupling is
+    // stripped from the essential degrees of freedom, as the friction
+    // residual is (ConstrainedNewtonSolver::computeResidual) and as the
+    // essential rows and columns are from the friction tangent
+    // (getJacobian): in parallel computations the residual of an essential
+    // degree of freedom is zeroed, else the coupled system would be
+    // inconsistent with the residual at the columns fixed by the Dirichlet
+    // boundary conditions
+    auto essential = std::set<int>{};
+    for (const auto d : this->essential_dofs) {
+      essential.insert(static_cast<int>(d));
+    }
+    for (const auto& record : this->multiplier_records) {
+      const auto* const contact =
+          dynamic_cast<const ContactConstraintBase*>(record.constraint);
+      if ((contact == nullptr) || (!contact->hasFriction())) {
+        continue;
+      }
+      const auto n_rows = record.constraint->getConstraintMatrix().Height();
+      if ((n_rows == 0) || (n_rows > record.number_of_rows)) {
+        continue;
+      }
+      auto forces = mfem::Vector(n_rows);
+      for (int r = 0; r != n_rows; ++r) {
+        forces[r] = this->multipliers[record.row_offset + r];
+      }
+      auto coupling = mfem::SparseMatrix{n_rows, this->N};
+      contact->accumulateFrictionCoupling(coupling, forces, u);
+      coupling.Finalize();
+      auto* const P = this->projector->AssembleExact();
+      auto* const coupling_p = mfem::Mult(coupling, *P);
+      delete P;
+      auto slaved = std::set<int>{};
+      for (const auto& coarse : this->coarse_couplings) {
+        if (coarse.slaved_dof != -1) {
+          slaved.insert(coarse.slaved_dof);
+        }
+      }
+      for (int row = 0; row != n_rows; ++row) {
+        const auto s = this->getMultiplierRowScale(record.row_offset + row);
+        for (int k = 0; k != coupling_p->RowSize(row); ++k) {
+          const auto col = coupling_p->GetRowColumns(row)[k];
+          if ((slaved.count(col) != 0) || (essential.count(col) != 0)) {
+            continue;
+          }
+          // (1, 2) only: the law rows do not depend on the friction load
+          D.Add(col, N + record.row_offset + row,
+                s * coupling_p->GetRowEntries(row)[k]);
+        }
+      }
+      delete coupling_p;
+    }
     D.Finalize();
 
     // the local off-diagonal block: the off-diagonal entries of the reduced

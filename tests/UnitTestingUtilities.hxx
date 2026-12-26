@@ -104,7 +104,7 @@ namespace mfem_mgis::unit_tests {
                    "identifier of the linear solver. Serial: 0 -> CG, "
                    "1 -> GMRES, 2 -> UMFPack. Parallel: 0 -> CG, 1 -> GMRES, "
                    "2 -> HypreFGMRES, 3 -> MUMPS (HyprePCG without MUMPS), "
-                   "4 -> HypreGMRES");
+                   "4 -> HypreGMRES, 6 -> MUMPS unsymmetric");
     args.AddOption(&params.nonlinear_solver, "-nls", "--nonlinear-solver",
                    "Name of the nonlinear solver.");
     args.AddOption(&params.constraint_strategy, "-cs", "--constraint-strategy",
@@ -227,6 +227,16 @@ namespace mfem_mgis::unit_tests {
                         {{"VerbosityLevel", 1},
                          {"Tolerance", 1e-12},
                          {"MaximumNumberOfIterations", 5000}});
+    } else if (parallel && parameters.linearsolver == 6) {
+      // the unsymmetric MUMPS: the coupled KKT system carrying the friction
+      // coupling J_uc^f is unsymmetric ((1,2)-only block) and shall not be
+      // factorized as a symmetric matrix, see issue #585
+#ifdef MFEM_USE_MUMPS
+      return f.generate(ctx, "MUMPSSolver", fespace, {{"Symmetric", false}});
+#else
+      return ctx.registerErrorMessage(
+          "unsupported linear solver: MUMPS is not available");
+#endif
     }
     return ctx.registerErrorMessage("unsupported linear solver");
   }  // end of getLinearSolver

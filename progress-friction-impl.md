@@ -1325,3 +1325,81 @@ a stabilization problem, not a reformulation problem; the alternatives
 the recommendation (stabilize the Elimination route, #586 as the umbrella
 for the method mechanisms, the LM reproduction + the Cast3M reactions as
 the exactness references) are in issue #588.
+
+### 15.10 Issue #585: J_uc^f in the parallel assembly — quadratic parallel friction (2026-12-26)
+
+**The port.** `assembleCoupledSystemParallel` now carries the `J_uc^f`
+friction coupling, the mirror of the sequential block: for each friction
+multiplier record, the processor-local forces from `enforcement.multipliers`,
+`accumulateFrictionCoupling` at the current estimate of the unknowns (the
+slip direction is evaluated live, as in the residual), the lift through the
+local elimination projection (`projector->AssembleExact`, the same operator
+as the curvature term above), the row scale, and the (1,2)-only block.
+
+**The design facts which made it clean:**
+
+- the coupling columns are the dofs of the node's own exposed normal row,
+  and a contact row NEVER has remote columns: `buildNormalConstraints`
+  skips the nodes whose first component dof is not owned locally, hence the
+  entries are processor-local and no off-diagonal handling is needed, even
+  on the extra rows path;
+- the block carries no collective call (records, multipliers and rows are
+  processor-local): unlike the `getJacobian` extra-jacobian decision
+  (§15.8), there is no deadlock surface;
+- the dofs slaved by a coarse coupling are excluded, as for the curvature
+  term: their u-rows of the coupled system are identity rows;
+- **the essential-dof stripping — found empirically**: the first version,
+  mirroring the sequential block exactly (no stripping), converged the
+  front quadratically (59 of 71 solves fully quadratic) but failed the
+  physical law checks at case 6 (Dirichlet touches the contact): in
+  parallel, `computeResidual` zeroes the friction forces at the essential
+  dofs and `getJacobian` strips the essential rows and columns from the
+  friction tangent, so a coupling keeping entries at the essential columns
+  makes the coupled system inconsistent with the residual exactly where the
+  Dirichlet boundary conditions fix columns: linear convergence at those
+  solves and a wrong solution. The fix strips the essential columns from
+  the coupling. The stripping is parallel-only: the sequential residual
+  does not strip, hence the sequential coupling does not either — each
+  assembly is internally consistent, which is what the Newton iteration
+  requires.
+
+**The unsymmetric MUMPS**: a new test utility linearsolver identifier,
+6 = `MUMPSSolver {Symmetric=false}` (`MatType::UNSYMMETRIC`, already
+supported by `LinearSolverFactory`). Identifier 3 is untouched (the
+symmetric KKT of the ~34 existing parallel tests). The coupled system with
+the (1,2)-only block is structurally unsymmetric — exactly as in Code_Aster,
+whose generalized Newton matrix is unsymmetric and solved by MUMPS in
+general mode — so the parallel friction tests must use the unsymmetric
+factorization. `RigidBodyCoulombFrictionTestP` is registered (mpirun -n 2,
+`--linearsolver 6`, TIMEOUT 1800); `Cast3MCoulomb3DTestP` switched from 3
+to 6.
+
+**Validation** (the Newton tolerance is mode-independent: both friction
+tests default to 1e-5 in sequential and in parallel, `--relative-tolerance`
+overrides it):
+
+- `RigidBodyCoulombFrictionTestP`: PASS — 75 internal solves, 64 fully
+  quadratic; the deep shear case, which used to exceed the 10-iteration
+  acceptance cap (§15.8) and then to fail the laws at 1e-5 without the
+  coupling, passes; case 6 passes with the essential stripping; 0.6 s.
+- `Cast3MCoulomb3DTestP`: PASS — 175 internal solves, 122 fully quadratic,
+  max 4 Newton iterations per solve (8-10 without the coupling); the
+  reactions are identical to the sequential ones (FX = -10.5383, FZ =
+  +52.6979; FY at the round-off ~1e-8), the pressure range identical, the
+  bound excess 0. Clean standalone re-time: 3 min 37 s (216.7 s) against
+  249.1 s without the coupling at the same tolerance: the Newton work per
+  internal solve is halved (max 4 iterations against 8-10) but the
+  unsymmetric MUMPS factorization costs more per solve than the symmetric
+  one, so the wall-clock gain is moderate (1.15x); it grows with the size
+  of the problem and with the difficulty of the front, where the iteration
+  count is the dominant term.
+- Full suite: 242/242 (the two P tests included). Sequential unchanged:
+  the coupling block lives in the parallel-only assembly, the sequential
+  regression run gives the same 74 internal solves.
+
+**Issue #585**: all four validation items are met — the 2D deep shear case
+passes in parallel within the cap with the quadratic front; the parallel
+reactions are identical to the sequential ones; the full suite is green;
+the Cast3M P re-time is above. What remains out of scope: the Hypre
+extra-jacobian path still crashes (§15.8) — the direct solvers are the
+acceptance route, as in Code_Aster.
