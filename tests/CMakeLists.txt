@@ -1486,8 +1486,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   # by the monolithic augmented Lagrangian method of Code_Aster R5.03.52
   # reproduced on this branch (aster-algorithm-spec.md): the deep shear load
   # case, which sits exactly at the Coulomb saturation bound and used to
-  # cycle the contact active set, is resolved: see
-  # progress-friction-impl.md.
+  # cycle the contact active set, is resolved: the history of the
+  # reproduction records the diagnosis of the orbit.
   add_test_executable(RigidBodyCoulombFrictionTest)
   set(RigidBodyCoulombFrictionTestParameters "--library"
       "$<TARGET_FILE:BehaviourTest>" "--behaviour" IsotropicLinearElasticity)
@@ -1522,8 +1522,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   # friction (issue #588): no multiplier unknown, the reduced system is
   # symmetric positive definite, the friction bound reads the NewtonStep
   # back-computed multiplier estimates, which requires the tighter 1e-8
-  # Newton tolerance of the route (progress-friction-impl.md §15.11). The
-  # parallel variant is the HPC-friendly target configuration: HyprePCG
+  # Newton tolerance of the route. The parallel variant is the HPC-friendly
+  # target configuration: HyprePCG
   # (hypre CG) preconditioned by BoomerAMG (--linearsolver 7), two ranks.
   set(RigidBodyCoulombFrictionTestEliminationParameters
       ${RigidBodyCoulombFrictionTestParameters} "--constraint-strategy"
