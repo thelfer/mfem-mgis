@@ -287,8 +287,6 @@ namespace mfem_mgis::unit_tests {
 
   template <bool parallel>
   static void execute(Context& ctx, const TestParameters& parameters) {
-    // strategies and methods. The Lagrange multipliers are not supported in
-    // parallel
     // strategies and methods. Friction is validated under the
     // LagrangeMultipliers strategy: the monolithic multipliers of the coupled
     // system are the faithful reproduction of the Code_Aster R5.03.52
@@ -297,8 +295,10 @@ namespace mfem_mgis::unit_tests {
     // residual-estimate approximation of the multipliers, with documented
     // artifacts at the marginal nodes (progress-friction-impl.md §15.2); it
     // is not the acceptance route for friction. Parallel friction runs are
-    // blocked by a pre-existing finite element space infrastructure issue in
-    // the test path, unrelated to the friction algorithm.
+    // blocked by the parallel coupled-system linear algebra: the friction
+    // coupling J_uc^f is carried by the sequential assembly only and the
+    // iterative solvers stall or crash on the friction coupled system, see
+    // progress-friction-impl.md §15.7
     auto methods = std::vector<std::array<std::string, 2>>{
         {"LagrangeMultipliers", "AugmentedLagrangian"}};
     for (const auto& [strategy, method] : methods) {

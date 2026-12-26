@@ -2502,6 +2502,102 @@ namespace mfem_mgis {
     }
   }  // end of RigidBodyUnilateralContact::addFrictionContribution
 
+  mfem::Vector RigidBodyUnilateralContact::computeContactReaction(
+      const mfem::Vector& row_multipliers,
+      const mfem::Vector& u) const noexcept {
+    mfem::Vector reaction(this->mesh_dimension);
+    if (this->constraint_matrix == nullptr) {
+      return reaction;
+    }
+    const auto n_rows = this->candidate_matrix->Height();
+    if ((this->exposed_normal_rows.size() !=
+         static_cast<std::size_t>(n_rows)) ||
+        (this->exposed_tangential_rows.size() !=
+         static_cast<std::size_t>(n_rows))) {
+      return reaction;
+    }
+    // the exposed rows, whose multipliers are conjugate to the raw rows: the
+    // physical force carried by a row is its multiplier multiplied by the
+    // norm of the row, the rows being equilibrated by their norm, see
+    // ConstrainedNewtonSolver::getLagrangeMultipliers
+    const auto& B = *this->constraint_matrix;
+    const auto row_norm = [&B](const int j) noexcept {
+      auto s = real{};
+      for (int k = 0; k != B.RowSize(j); ++k) {
+        const auto v = B.GetRowEntries(j)[k];
+        s += v * v;
+      }
+      return std::sqrt(s);
+    };
+    const auto has_state =
+        this->hasFriction() &&
+        (this->row_semi_multipliers.size() ==
+         static_cast<std::size_t>(n_rows)) &&
+        (this->sticking_rows.size() == static_cast<std::size_t>(n_rows));
+    const auto mu = this->friction_coefficient;
+    const auto rho = this->augmentation_parameter;
+    const auto n_tan = this->mesh_dimension - 1;
+    for (int r = 0; r != n_rows; ++r) {
+      const auto exposed = this->exposed_normal_rows[r];
+      if ((exposed < 0) || (exposed >= row_multipliers.Size())) {
+        // open or withheld node: no reaction
+        continue;
+      }
+      const auto normal_force = row_norm(exposed) * row_multipliers[exposed];
+      if (normal_force <= real{}) {
+        continue;
+      }
+      const auto& n_r = this->row_normals[r];
+      for (int d = 0; d != this->mesh_dimension; ++d) {
+        reaction[d] += normal_force * n_r[d];
+      }
+      if (has_state && (this->sticking_rows[r] != 0)) {
+        // the friction force of a sticking node is the tangential constraint
+        // force carried by its tangential rows
+        const auto tr = this->exposed_tangential_rows[r];
+        if ((tr >= 0) && (tr + n_tan <= row_multipliers.Size())) {
+          mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
+          computeTangentBasis(n_r, this->mesh_dimension, t1, t2);
+          for (int k = 0; k != n_tan; ++k) {
+            const auto& t = (k == 0) ? t1 : t2;
+            const auto tangential_force =
+                row_norm(tr + k) * row_multipliers[tr + k];
+            for (int d = 0; d != this->mesh_dimension; ++d) {
+              reaction[d] += tangential_force * t[d];
+            }
+          }
+        }
+      } else if (has_state) {
+        // the friction force of a slipping node is the saturated load
+        // mu P tau, tau = h/|h| the slip direction at the current estimate of
+        // the unknowns, see addFrictionContribution
+        auto h = this->computeSlip(r, u);
+        h *= rho;
+        h += this->row_semi_multipliers[r];
+        const auto h_norm = h.Norml2();
+        if (h_norm != real{}) {
+          const auto bound = mu * normal_force;
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            reaction[d] += bound * h[d] / h_norm;
+          }
+        }
+      }
+    }
+    // the terms accumulated above are the forces conjugate to the residual
+    // of the coupled system: the residual at the solution belongs to the
+    // range of C^T, r = -C^T lambda
+    // (ConstrainedNewtonSolver::getLagrangeMultipliers), the friction load
+    // enters the residual as +mu P tau (addFrictionContribution) and the
+    // row normals point from the structure into the rigid body
+    // (buildCandidateRows, the orientation is chosen so that the initial gap
+    // is positive): the force exerted by the rigid body on the structure is
+    // the opposite of the accumulated conjugate forces, as checked against
+    // the reactions recorded from the Cast3M test case Coulomb3D, see
+    // tests/Cast3MCoulomb3DTest.cxx
+    reaction *= -1.0;
+    return reaction;
+  }  // end of RigidBodyUnilateralContact::computeContactReaction
+
   RigidBodyUnilateralContact::~RigidBodyUnilateralContact() = default;
 
 }  // end of namespace mfem_mgis

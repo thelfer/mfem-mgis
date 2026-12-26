@@ -1482,38 +1482,66 @@ if(MFEM_MGIS_HAVE_TFEL)
   # RigidBodyCoulombFrictionTest executable: checks the contact and friction
   # laws at each node, in 2D and 3D, of the augmented Lagrangian Coulomb
   # friction of the RigidBodyUnilateralContact constraint, and the forces
-  # given by an independent solver, see issue #547.
-  #
-  # DISABLED (work in progress): on the deep shear load case (the load sits
-  # exactly at the Coulomb saturation bound), the friction semi-multipliers
-  # converge — the outer Uzawa iteration is accelerated by the UAnderson
-  # algorithm and stops moving — but the contact active set cycles: a marginal
-  # shear-edge node is alternately released (its normal multiplier goes
-  # tensile under the saturated friction traction) and reactivated (it
-  # penetrates again), an order-2 cycle of the contact status. This cycle is
-  # in the normal contact active set, not in the friction fixed point, so the
-  # acceleration of the lagged semi-multipliers does not remove it. It needs
-  # either a stabilization of the contact active set at marginal nodes or a
-  # normal contact treatment closer to the nested augmented Lagrangian of the
-  # 558 branch (penetration + multiplier, no release/reactivation). The test
-  # source is kept and compiles. See progress-friction-impl.md.
+  # given by an independent solver, see issue #547. The friction is resolved
+  # by the monolithic augmented Lagrangian method of Code_Aster R5.03.52
+  # reproduced on this branch (aster-algorithm-spec.md): the deep shear load
+  # case, which sits exactly at the Coulomb saturation bound and used to
+  # cycle the contact active set, is resolved: see
+  # progress-friction-impl.md.
   add_test_executable(RigidBodyCoulombFrictionTest)
-  # set(RigidBodyCoulombFrictionTestParameters "--library"
-  #     "$<TARGET_FILE:BehaviourTest>" "--behaviour" IsotropicLinearElasticity)
-  # add_test(NAME RigidBodyCoulombFrictionTest
-  #          COMMAND ./RigidBodyCoulombFrictionTest
-  #                  ${RigidBodyCoulombFrictionTestParameters} "--parallel" "0"
-  #                  "--linearsolver" "2")
-  # set_property(TEST RigidBodyCoulombFrictionTest
-  #              PROPERTY DEPENDS BehaviourTest)
+  set(RigidBodyCoulombFrictionTestParameters "--library"
+      "$<TARGET_FILE:BehaviourTest>" "--behaviour" IsotropicLinearElasticity)
+  add_test(NAME RigidBodyCoulombFrictionTest
+           COMMAND ./RigidBodyCoulombFrictionTest
+                   ${RigidBodyCoulombFrictionTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST RigidBodyCoulombFrictionTest
+               PROPERTY DEPENDS BehaviourTest)
   # if(MFEM_USE_MPI)
-  #   add_test(NAME RigidBodyCoulombFrictionTestP
-  #            COMMAND mpirun --oversubscribe -n 3 ./RigidBodyCoulombFrictionTest
-  #                    ${RigidBodyCoulombFrictionTestParameters} "--parallel"
-  #                    "1" "--linearsolver" "3")
-  #   set_tests_properties(RigidBodyCoulombFrictionTestP
-  #                        PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+  #   RigidBodyCoulombFrictionTestP: NOT registered. With MUMPS
+  #   (--linearsolver 3), the parallel friction runs solve, but the
+  #   J_uc^f friction coupling is carried by the sequential coupled-system
+  #   assembly only: the friction front converges linearly (~x0.15 per
+  #   Newton iteration, the (1,1) slip tangent vanishing identically in 2D)
+  #   instead of quadratically, and the deep shear case exceeds the
+  #   10-iteration acceptance cap at step 2. The acceptance route of the
+  #   friction reproduction is sequential, as Code_Aster's own augmented
+  #   Lagrangian friction is (issue #552). See
+  #   progress-friction-impl.md §15.8. (The spin deadlock which used to
+  #   freeze the parallel runs at the first asymmetric friction state was
+  #   fixed: the extra-jacobian reduction in getJacobian is collective and
+  #   its decision is now OR-reduced over the processes.)
   # endif(MFEM_USE_MPI)
+
+  # Cast3MCoulomb3DTest executable: reproduces the Cast3M test case
+  # Coulomb3D, a three dimensional block in unilateral contact with Coulomb
+  # friction on a rigid floor, pressed onto the floor and then sheared, and
+  # checks the contact conditions, the Coulomb law and the reactions
+  # recorded from Cast3M, as the Cast3M test case does. The contact is
+  # enforced by Lagrange multipliers, resolved by the monolithic augmented
+  # Lagrangian method of Code_Aster R5.03.52 reproduced on this branch.
+  add_test_executable(Cast3MCoulomb3DTest)
+  set(Cast3MCoulomb3DTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/coulomb3d-block.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME Cast3MCoulomb3DTest
+           COMMAND ./Cast3MCoulomb3DTest
+                   ${Cast3MCoulomb3DTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST Cast3MCoulomb3DTest
+               PROPERTY DEPENDS BehaviourTest TIMEOUT 5400)
+  if(MFEM_USE_MPI)
+    add_test(NAME Cast3MCoulomb3DTestP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2 ./Cast3MCoulomb3DTest
+                     ${Cast3MCoulomb3DTestParameters} "--parallel" "1"
+                     "--linearsolver" "3")
+    set_property(TEST Cast3MCoulomb3DTestP
+                 PROPERTY DEPENDS BehaviourTest TIMEOUT 3600)
+  endif(MFEM_USE_MPI)
 
   # NonZeroDirichletWithConstraintTest executable: checks that the constrained
   # Newton solver preserves the values of non zero Dirichlet boundary conditions

@@ -1023,3 +1023,131 @@ this respect as well.
 Debugging the parallel coupled assembly with friction rows (the stall and
 the Hypre crashes) is a separate work item; it does not block the faithful
 reproduction, whose acceptance route is sequential.
+
+### 15.8 The Cast3M Coulomb3D backport; the parallel spin deadlock and its fix; the MUMPS verdict (2026-12-26)
+
+**The backport.** The Cast3M `Coulomb3D` benchmark test of the 558 branch
+(`Cast3MCoulomb3DTest` + `coulomb3d-block.msh`, the uniform 17x17x17 grid
+over `[-5, 5] x [0, 10] x [0.1, 8.1]`, E = 10, nu = 0.32, mu = 0.2,
+pressed then sheared) has been ported to this branch: the 558 test was
+written against the nested augmented Lagrangian API (`--friction-method`,
+`getAugmentedLagrangianReactions`), the port uses the monolithic
+LagrangeMultipliers reproduction (`Method: AugmentedLagrangian`,
+`Strategy: LagrangeMultipliers`), the 584 constraint API
+(`setFrictionModel`, `defineRigidBodyOuterSurface`) and the 584 test
+utilities (templated parallel dispatch). The rigid floor is `f = z` with
+the outward normal `(0, 0, 1)`, as in the three dimensional cases of
+`RigidBodyCoulombFrictionTest`. The time loop covers `[0, 2]` with 32
+steps; the Newton tolerance is 1e-10 with a 100-iteration cap (the
+monolithic system converges quadratically in a single internal solve when
+the friction coupling is present, the cap leaves room for the parallel
+linear convergence, see below).
+
+**The new public API: `computeContactReaction`.** The monolithic
+multipliers are exact (unlike the 558-era reaction estimates), so the test
+can compare the total contact reaction with the values recorded from
+Cast3M with `castem24`: `FX = -10.5788`, `FY = -2.2881e-4`,
+`FZ = 53.0177`, normal reactions within `[0.0104, 0.2959]`. The reaction
+is the sum, over the contacted nodes, of the normal row multipliers, the
+tangential row multipliers of the sticking nodes and the saturated friction
+loads `mu P tau` of the slipping nodes (the live slip direction at the
+current unknowns, as in `addFrictionContribution`). Sign convention: the
+terms accumulated from the rows and the friction loads are the forces
+conjugate to the residual of the coupled system (`r = -C^T lambda` at the
+solution, the friction load enters the residual as `+mu P tau`, and the
+row normals point from the structure into the rigid body, the orientation
+being chosen so that the initial gap is positive): the physical reaction is
+their opposite. The convention was verified end-to-end against the Cast3M
+reactions (below). New getters: `getExposedNormalRows`,
+`getExposedTangentRows`.
+
+**The parallel spin deadlock (found and fixed).** The parallel friction runs
+with MUMPS (`--linearsolver 3`, `Symmetric = true`: correct for the present
+parallel coupled system, which carries no friction coupling and is therefore
+symmetric) used to hang deterministically at the eighth Newton solve of the
+deep shear case: both ranks alive, state R (running), burning CPU, zero
+output. Diagnosis: in `ConstrainedNewtonSolver::getJacobian`, the parallel
+branch passes the friction tangent to
+`ConstraintEnforcement::reducedJacobianParallel` as a null pointer when the
+local friction tangent vanishes (`MaxNorm == 0`: all the contacted nodes of
+the process stick or are open), and the reduction of the extra jacobian
+inside `reducedJacobianParallel` is COLLECTIVE (the `HypreParMatrix` built
+from the friction tangent creates its matvec communication package,
+`hypre_MatvecCommPkgCreate`, and `mfem::RAP` goes through
+`hypre_BoomerAMGBuildCoarseOperator`): a process with a slipping node
+entered the collectives, a process without them skipped them, the
+collectives mismatched and the two processes deadlocked, one spinning in the
+reduction, the other in the next MUMPS solve. Note that the two dimensional
+slip tangent `(P^tau - tau (x) tau)/|h|` vanishes IDENTICALLY (the tangent
+plane is spanned by `tau`): in floating point it is ~1e-17 per slipping
+node, so a process with slipping nodes passes a non-null matrix while an
+all-sticking process passes null — the asymmetry is the sliding front
+crossed by the rank partition. The fix: the decision is OR-reduced
+(`MPI_LOR` over the processes): when any process carries a friction tangent,
+all processes build and reduce it, the ones without a tangent carrying an
+empty finalized matrix, which contributes nothing to the sum. The audit of
+the other friction collectives (`updateFrictionStates`, `computeResidual`,
+the enforcement build) found no other rank-dependent branch around a
+collective: the gates are uniform (`hasFrictionContacts`,
+`is_parallel_computation`, `has_remote_columns` via `isTrueOnAnyProcess`).
+After the fix the parallel runs solve: no more deadlock.
+
+**The MUMPS verdict.** Parallel friction under LagrangeMultipliers now runs
+with MUMPS, but the friction front converges LINEARLY (~x0.15 per Newton
+iteration) instead of quadratically: the `J_uc^f` coupling of the friction
+loads to the normal multipliers is carried by the SEQUENTIAL coupled-system
+assembly only (`assembleCoupledSystem`), and in 2D the (1,1) slip tangent
+vanishes identically, so the front has no friction linearization left and
+the iteration degenerates to the augmented Lagrangian fixed point. The
+deep shear case exceeds the 10-iteration acceptance cap at step 2
+(2.9e-5 -> 5.2e-5 at iteration 2, ~x0.15 per iteration: 10 iterations land
+right at the 1e-10 relative tolerance, sometimes above). The 100-iteration
+cap of the Cast3M test leaves room for the linear rate. Consequence:
+`RigidBodyCoulombFrictionTestP` stays unregistered (the acceptance route is
+sequential, as Code_Aster's own augmented Lagrangian friction is, issue
+#552); porting `J_uc^f` to `assembleCoupledSystemParallel` is the work item
+which would make parallel friction quadratic — it also requires the
+non-symmetric MUMPS option (`Symmetric = false`), the coupled system
+becoming unsymmetric once the (1,2)-only coupling block is present. The
+Hypre paths still crash (SIGBUS with `--linearsolver 2` after the deadlock
+fix, earlier than before): a separate bug of the Hypre extra-jacobian path,
+not of the deadlock; the direct solvers (UMFPack/ MUMPS) are the acceptance
+route anyway.
+
+**The sequential Cast3M run: PASS.** 316 Newton groups (~10 per time step),
+all quadratic (the monolithic system resolves each internal solve in 2-3
+iterations), ~30 minutes with UMFPack. The invariants: active rows 324,
+pressure range [0.0139, 0.2791] against the Cast3M [0.0104, 0.2959] (the
+endpoints of the range are sensitive to the time discretization, the sum is
+not), maximum relative Coulomb bound excess 0 (every sticking node sits
+strictly inside the disk, the slipping nodes saturate by construction),
+minimum deformed z of the bottom face -1.4e-17 (no penetration), maximum
+horizontal displacement of the bottom face 0.3636 (partial sliding against
+the 0.6 of the top face, as in Cast3M). The reactions against the values
+recorded from Cast3M: FX = -10.5383 against -10.5788 (0.38%), FY = 1.4e-14
+against -2.2881e-4, FZ = +52.6979 against +53.0177 (0.60%) — within the 2%
+comparison tolerance, the residuals of the difference being the time
+integration (PASAPAS sub-iterations against 32 Newton steps). This is the
+first external validation of the rigid friction algorithm against an
+independent solver's recorded reactions: the discrete solution of the
+Cast3M benchmark is recovered to the discretization error.
+
+**The parallel Cast3M run: PASS.** Two ranks with MUMPS: 323 Newton groups
+in ~21 minutes — FASTER in wall clock than the sequential run (the parallel
+MUMPS factorization of the 15.7k-dof KKT system beats the sequential UMFPack
+factorization, despite more Newton iterations at the front). The reactions
+are identical to the sequential ones at the printed precision (FX =
+-10.5383, FZ = +52.6979; FY differs at the 1e-12 round-off of the summed
+contributions), the pressure range and the bound excess are identical.
+Convergence statistics: 89 of the 323 internal solves are fully quadratic
+(the compression phase and the settled front), the friction-front solves
+converge linearly at ~x0.1-x0.3 per iteration (the (1,1) slip tangent is
+nowhere vanishing in 3D, hence the better rate than the degenerate 2D case,
+but the (1,2) coupling is missing: linear, not quadratic), and EVERY solve
+converged within the 10-iteration Newton cap — the 100-iteration cap of the
+test leaves a wide margin. The parallel registration of the test
+(Cast3MCoulomb3DTestP, TIMEOUT 3600) is therefore kept. The 2D deep shear
+case remains the one parallel failure (the (1,1) slip tangent vanishing
+identically in 2D plus the hardest front of the suite): it exceeds the
+10-iteration acceptance cap at step 2 — the J_uc^f port to the parallel
+assembly is the work item which would settle it.

@@ -491,6 +491,49 @@ namespace mfem_mgis {
       return this->uzawa_tolerance;
     }
     /*!
+     * \brief index of the exposed row of each candidate row, or -1 if the
+     * candidate row is not exposed: the exposed rows are the active rows, one
+     * normal row per active node, ordered as the candidate rows
+     * \return the mapping from the candidate rows to the exposed rows
+     * \see getExposedTangentRows
+     */
+    [[nodiscard]] const std::vector<int>& getExposedNormalRows()
+        const noexcept {
+      return this->exposed_normal_rows;
+    }
+    /*!
+     * \brief index of the first exposed tangential row of each candidate row,
+     * or -1: a sticking active node exposes `mesh_dimension - 1` contiguous
+     * tangential rows after its normal row, see rebuildExposedData
+     * \return the mapping from the candidate rows to the first exposed
+     * tangential row
+     * \see getExposedNormalRows
+     */
+    [[nodiscard]] const std::vector<int>& getExposedTangentRows()
+        const noexcept {
+      return this->exposed_tangential_rows;
+    }
+    /*!
+     * \brief total force exerted on the structure by the rigid body through
+     * the contact at the current state: the sum, over the contacted nodes, of
+     * the normal force carried by the normal rows, of the tangential
+     * constraint force carried by the tangential rows of the sticking nodes,
+     * and of the saturated friction force mu P tau of the slipping nodes,
+     * where tau is the slip direction at the current estimate of the
+     * unknowns, see addFrictionContribution
+     * \param[in] row_multipliers: multipliers conjugate to the exposed rows,
+     * in the order of the rows of `getConstraintMatrix`, as returned by
+     * `ConstrainedNewtonSolver::getLagrangeMultipliers`: the physical force
+     * carried by a row is its multiplier multiplied by the norm of the row
+     * \param[in] u: current estimate of the unknowns
+     * \return the total reaction, in physical units, of size
+     * `mesh_dimension`; in parallel computations the reaction is local to the
+     * process and shall be summed over the processes by the caller
+     */
+    [[nodiscard]] mfem::Vector computeContactReaction(
+        const mfem::Vector& row_multipliers,
+        const mfem::Vector& u) const noexcept;
+    /*!
      * \brief add the friction contribution of the contact to the residual and
      * to the jacobian
      * \param[in, out] ctx: execution context
