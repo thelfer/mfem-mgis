@@ -90,7 +90,7 @@ the ``Strategy`` parameter is a plain string or when the method
 dictionary does not contain ``Method``. The ``SchurComplement`` method
 of the ``Elimination`` strategy is accepted by the parameter parsing but
 is not implemented yet: the enforcement machinery rejects it with a
-meaningful error message, see issue #543.
+meaningful error message, see issue #543 <https://github.com/thelfer/mfem-mgis/issues/543>`__.
 
 Each method exposes the parameters which parametrize its resolution:
 
@@ -1005,15 +1005,16 @@ the :cxx:`setFrictionModel` method:
    The Coulomb bound :math:`\mu P_i` is read from the normal contact force
    :math:`P_i` of the node: the exact multiplier of the normal row of the
    coupled system with the ``LagrangeMultipliers`` route, the back-computed
-   estimate with the ``Elimination`` route. With the ``Elimination``
-   route, the ``NewtonStep`` method of the ``MultiplierEstimate`` method
-   parameter of the strategy shall be selected: it refreshes the estimate
-   at each Newton step from the residual of the current iterate, which
-   makes the bound self-consistent with the load it generates, and the
-   nonlinear tolerance shall be tighter (1e-8 by default for the friction
+   estimate with the ``Elimination`` route. With the ``Elimination`` route,
+   the estimate is refreshed at each Newton step from the residual of the
+   current iterate, which makes the bound self-consistent with the load it
+   generates: a lagged estimate, refreshed at the active-set iterations
+   only, locked the marginal nodes of the shear front into a period-2
+   release/reactivation orbit, hence the Newton-step refresh is the only
+   behavior. The nonlinear tolerance
+   shall be tighter with this route (1e-8 by default for the friction
    tests, against 1e-5 for the ``LagrangeMultipliers`` route), the accuracy
-   of the estimate being proportional to it. See the theory manual and
-   ``progress-friction-impl.md`` §15.11 of the repository.
+   of the estimate being proportional to it. See the theory manual.
 
 The total contact reaction, i.e. the force exerted by the rigid body on
 the structure through the contact, is recovered with the
@@ -1106,4 +1107,4 @@ Limitations
 - The constraints are enforced by elimination or by Lagrange multipliers. The
   other constraint enforcement strategies provided
   by |MFEM|, in particular the Schur complement and the penalty methods, are
-  not supported for the moment, see Issue 543.
+  not supported for the moment, see Issue 543 <https://github.com/thelfer/mfem-mgis/issues/543>`__.
