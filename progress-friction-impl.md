@@ -1560,3 +1560,80 @@ semi-multipliers are not zeroed; two inlined virtual defaults,
 pitfalls are addressed, #561 point 4 (per-node checks skipped in
 parallel) is surpassed: the current parallel runs perform the full per
 node law checks and pass.
+
+## 17. The audit of PR #584: fixes (2026-12-26)
+
+The audit was published in the discussion of PR #584 (snapshot:
+`audit-pr584.md` at the root of the branch). The findings are fixed on
+the same branch, in the order suggested by the audit.
+
+**Constraint requirements (majors 2.1 and 2.2)**: `update()` saves the
+friction state (semi-multipliers, stick states, slip directions) together
+with the active set; `revert()` restores it, resets the iteration counter
+and the acceleration, and rebuilds the exposed data: a retry following a
+discarded resolution warm-starts the friction from the last accepted time
+step, as the active set is restored. The doxygen of
+`AbstractConstraint::revert` documents the contract. The regression test
+is `tests/RepeatedResolutionFrictionTest.cxx` (sequential and parallel
+registrations): a block pressed then sheared on a rigid foundation with
+Coulomb friction, each time step solved twice (the resolutions must agree
+on the unknowns and on the contact reaction), then reverted and resolved
+again (the state and the reaction must be reproduced). The test caught a
+test-side bug on the way: the number of exposed rows changes with the
+stick/slip states, a slipping node exposing no tangential row, hence the
+multiplier window of `computeContactReaction` must be read at each call.
+
+**Performances (major 4.1)**: the assembled projection matrix of the
+elimination is cached by `ConstraintEnforcement::assembledProjection` and
+reset by `build` and by `prepareProjector`: it depends on the eliminators
+only, not on the current estimate of the unknowns. The three call sites
+of `assembleCoupledSystemParallel` (the fast-path lift of the multiplier
+rows, the curvature term, the friction coupling lift) and
+`buildProlongation` reuse it: up to three `AssembleExact` per parallel
+Newton iteration are removed.
+
+**Code duplication and parallel semantics (minors 5.1, 5.2, 4.2 and note
+3.2)**: the friction tangent finalization and the essential-dof stripping
+are shared by the sequential and the parallel branches of
+`getJacobian` through `ConstrainedNewtonSolver::finalizeFrictionTangent`,
+which documents why the stripping is a no-op in sequential computations
+(the essential degrees of freedom are not primary degrees of freedom
+there: the rows which act on them are withheld, the partial cases hit the
+enforcement guard). The friction coupling block of one record is shared by
+the two coupled assemblies through
+`ConstraintEnforcement::buildRecordFrictionCoupling`, which skips the
+block when it vanishes (the compression phases, where no node slips) and
+whose parallel caller hoists the slaved-dof set out of the record loop.
+
+**Fresh active-row semi-multipliers (minor 2.4)**:
+`initializeFrictionState` zeroes the semi-multipliers of the fresh rows
+unconditionally: `mfem::Vector::SetSize` does not initialize the new
+entries (documented by MFEM), so a future dynamic candidate set could
+otherwise read garbage.
+
+**Prediction (minor 6.1)**: the friction-agnostic prediction is documented
+at the implementation and at the call site; the final resolution is
+unaffected (it initializes the friction state and overwrites the
+prediction). Making the prediction friction-aware requires exposing the
+friction accumulation of the constrained Newton solver to the prediction
+assembly: tracked as issue #593. The Hypre crash of the parallel friction
+coupled system (note 3.3, pre-existing, orthogonal to the deadlock fix) is
+tracked as issue #592.
+
+**Conventions (minors 1.1, 1.2)**: the two inlined virtual defaults
+(`distanceHessian` of `AbstractRigidBody2D/3D`) moved to new
+`AbstractRigidBody2D.cxx`/`AbstractRigidBody3D.cxx` files; the same
+violation class found on the way (`getActiveSetIterations`, inlined in
+`AbstractNonLinearSolver` and `ConstrainedNewtonSolver`, pre-existing in
+master) moved to the `.cxx` files as well; the >80-column lines rewrapped
+(the matrix diagram lines and the include line are kept as is).
+
+**Validation**: the standard suite passes (244/244 under CI conditions,
+including the two new registrations); the stress tier (the three Cast3M
+Coulomb3D benchmarks, both routes) is run on the same branch. The user
+guide documents the constraints: the inventory of the factory constraints
+and of the rigid bodies, the enforcement strategies with their respective
+merits, the complete option tables of the four constraints, the Coulomb
+friction parameter set (which was missing entirely) and the reaction
+convention; the outdated finite-strain normal warning (pre-#582) is
+corrected.
