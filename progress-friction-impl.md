@@ -587,3 +587,73 @@ formulation.
   formulation, measured against `RigidBodyCoulombFrictionTest`.
 - Suite: 238/238 (`RigidBodyCoulombFrictionTest` registration still disabled pending the
   treatment).
+
+## 12. Chatter-treatment experiment on the discrete active set (2026-12-26)
+
+Following the decision of section 11 (try the treatment layer on the current 584
+formulation first), a period-2 cycling treatment of the contact active set was
+implemented and tested. Result: it breaks the limit cycle but cannot produce a
+physically valid solution for the genuinely marginal node — strong evidence that
+the discrete active-set normal contact is the limitation and that a continuous
+(augmented-Lagrangian / penalty) normal contact is the structural fix.
+
+### 12.1 The experiment
+
+Cycling detection in `releaseTensileRows` (the status of each row is sampled once
+per outer iteration; when it has flipped two iterations in a row — order 2 — the
+row is flagged) plus suppression in `updateActiveSet` (a frozen row is not
+reactivated), gated to the friction contacts. Two freeze decisions were tested:
+
+- **Force released** (the cycling row is released and frozen): the solver
+  converges — 49 internal solves instead of 157, the limit cycle is broken. But
+  the node-by-node check fails on exactly the saturated edge node: it is released
+  (normal force ~0) while penetrating by -2.16e-4 (gap < 0), which violates
+  Signorini (a penetrating node must carry a compressive force). The compression
+  load pushes that edge node against the plane, so it belongs to the contact;
+  releasing it is wrong.
+- **Force active** (the cycling row is activated and frozen, with a matching skip
+  in the release test): the solver does not converge — 259 internal solves, "the
+  non linear solver did not converge". Holding a node that the saturated friction
+  shear drives toward tension in the contact does not stabilize it.
+
+### 12.2 Diagnosis
+
+The failing node (deep shear, step 2, the load exactly at the Coulomb saturation
+bound): `gap = -2.16e-4`, `normal_force ~ 0`, `slip = 7.9e-3`. It is genuinely
+marginal:
+
+- released, it penetrates (the compression presses it on the plane) — invalid;
+- active, the saturated friction shear drives its normal multiplier tensile, so
+  it wants to release — and forcing it active does not converge.
+
+The discrete active set can represent the node only as "in contact (gap = 0,
+force)" or "out of contact (gap >= 0, force = 0)". The exact solution sits at the
+boundary between the two (just touching, just at the bound). This is precisely the
+regime that branch 558 commit `02a8d9da5d` documents as unresolved ("the
+stick/slip front of the shear phase is NOT resolved ... requires an algebraic
+(pivot / active-set) resolution"), and that Code_Aster handles by falling back to
+penalization for non-convergent contact points (the `mm_cycl` "basculement en
+pénalisation").
+
+### 12.3 Conclusion
+
+The treatment layer on the discrete active set breaks the cycling but cannot
+resolve the genuinely marginal node: both freeze decisions lead to an unphysical
+state or to non-convergence. This confirms the audit conclusion (section 10): the
+robustness of marginal friction contact does not come from stabilizing the discrete
+status, but from a continuous normal contact — the augmented-Lagrangian clamp
+(`max(0, lambda_n + eps_n pen)`, option 2), which represents the marginal node as
+a small penetration and a small force instead of a discrete in/out decision. That
+is branch 558's formulation and Code_Aster's penalization fallback.
+
+The experiment was reverted (the code is back to the committed state, 238/238); the
+finding is recorded here. The next step is the augmented-Lagrangian normal contact
+(option 2), which the treatment-layer experiment shows is not merely preferable but
+necessary.
+
+### 12.4 Status
+
+- The treatment-layer first step (section 11) is complete: it breaks the limit
+  cycle but is insufficient for the marginal node. Reverted; the suite is 238/238.
+- `RigidBodyCoulombFrictionTest` remains unregistered (deep shear). The finding
+  motivates option 2 (the augmented-Lagrangian normal contact).
