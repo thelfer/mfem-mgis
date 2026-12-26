@@ -168,20 +168,19 @@ namespace {
     const auto is_elimination =
         std::string_view{parameters.constraint_strategy} == "Elimination";
     if (is_elimination) {
-      // symmetric multiplier-free route (issue #588): the NewtonStep
-      // estimate makes the friction bound self-consistent with the load it
-      // generates; with the Lagged estimate the marginal nodes of the deep
-      // shear front fall into a period-2 release/reactivation orbit
-      // (progress-friction-impl.md §15.11). The back-computed bound requires
-      // a tighter Newton tolerance, see below
+      // symmetric multiplier-free route (issue #588): the friction bound
+      // reads the back-computed estimate, refreshed at each Newton step from
+      // the residual of the current iterate, so that it is self-consistent
+      // with the load it generates; the lagged estimate locked the marginal
+      // nodes of the deep shear front into a period-2 release/reactivation
+      // orbit; the parameter is gone. The
+      // back-computed bound requires a tighter Newton tolerance, see below
       contact->setStrategySpecifications(
           mfem_mgis::StrategySpecifications{
               .strategy = mfem_mgis::Strategy::Elimination,
               .method =
                   mfem_mgis::defaultMethodOf(mfem_mgis::Strategy::Elimination),
-              .method_parameters = mfem_mgis::Parameters{
-                  {"MultiplierEstimate",
-                   mfem_mgis::multiplier_estimate_newton_step}}});
+              .method_parameters = mfem_mgis::Parameters{}});
     } else {
       contact->setStrategy(mfem_mgis::Strategy::LagrangeMultipliers);
     }
@@ -218,7 +217,7 @@ namespace {
     // resolves the contact and the friction fixed point in a single Newton
     // iteration, which converges quadratically. The relative tolerance can
     // be overridden through the command line; the default is 1e-5: the
-    // tolerance study (progress-friction-impl.md §15.9) has shown that the
+    // tolerance study has shown that the
     // reactions are recovered to 4-5 significant digits at 1e-3, and that
     // 1e-5 gives ~1.8x fewer internal solves than 1e-10. The cap leaves
     // room for the parallel linear convergence of the friction front

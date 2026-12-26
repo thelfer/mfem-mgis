@@ -362,11 +362,11 @@ namespace mfem_mgis {
      * constraints enforced by Lagrange multipliers, they are the multipliers
      * of the coupled system, stored in `ConstraintEnforcement::multipliers`.
      * For the contact constraints enforced by elimination, they are read from
-     * the estimate of the multipliers maintained by `updateMultiplierEstimate`
-     * and refreshed at each Newton step or lagged across the internal solves,
-     * see the `MultiplierEstimate` method parameter of the `Elimination`
-     * strategy. A contact constraint enforced by elimination for which no
-     * estimate is available yet sees a zero friction bound.
+     * the estimate of the multipliers maintained by this solver and refreshed
+     * at each Newton step from the residual of the current iterate, so that
+     * the bound is self-consistent with the load it generates. A contact
+     * constraint enforced by elimination for which no estimate is available
+     * yet sees a zero friction bound.
      * \note the friction law is added by the constraint itself, see
      * `ContactConstraintBase::addFrictionContribution`. A failure is registered
      * in the execution context and surfaced by the non linear solver
@@ -468,27 +468,15 @@ namespace mfem_mgis {
     void backComputeMultipliers(const mfem::Vector& residual,
                                 mfem::Vector& lambda) const noexcept;
     /*!
-     * \brief update the estimate of the Lagrange multipliers from the
-     * solution provided by the last internal solve
-     * \note this method is called after each internal solve of the active-set
-     * loop when the friction bound of the contact constraints enforced by
-     * elimination is estimated by lagging the multipliers, see
-     * `multiplier_estimate`. The estimate is kept across the rebuilds of the
-     * constraint data, as a good initial guess of the friction bound
+     * \brief check whether at least one contact constraint involves friction
+     * and is enforced by elimination
+     * \note the estimate of the normal contact forces maintained by this
+     * solver is refreshed at each Newton step only in this case: the
+     * multipliers of the constraints enforced by Lagrange multipliers are
+     * the exact unknowns of the coupled system, see
+     * `ConstraintEnforcement::multipliers`
      */
-    void updateMultiplierEstimate() const noexcept;
-    /*!
-     * \brief check whether the friction bound of a contact constraint
-     * involving friction and enforced by elimination selects the given
-     * estimate of the normal contact multipliers
-     * \param[in] estimate: name of the estimate, i.e. the value of the
-     * MultiplierEstimate method parameter of the elimination strategy
-     * \note the estimate is a method parameter read from each constraint;
-     * the shared estimate maintained by this solver is refreshed according
-     * to the selection of the contact constraints enforced by elimination
-     */
-    [[nodiscard]] bool usesMultiplierEstimate(
-        const std::string& estimate) const noexcept;
+    [[nodiscard]] bool hasEliminationFrictionContacts() const noexcept;
     //! \brief pointer to the non linear evolution problem
     NonLinearEvolutionProblemImplementationBase* const problem_ptr;
     //! \brief boolean stating if the computations are parallel
@@ -557,10 +545,10 @@ namespace mfem_mgis {
     //! \brief estimate of the Lagrange multipliers associated with the rows
     //! of all the constraints, ordered as in `getLagrangeMultipliers`. It
     //! feeds the friction bound of the contact constraints enforced by
-    //! elimination and is refreshed at each Newton step when the
-    //! `NewtonStep` estimate is selected, or lagged across the internal
-    //! solves when the `Lagged` estimate is selected. It is kept across the
-    //! rebuilds of the constraint data
+    //! \brief estimate of the normal contact multipliers of the constraints
+    //! enforced by elimination, refreshed at each Newton step from the
+    //! residual of the current iterate. It is kept across the rebuilds of
+    //! the constraint data
     mutable mfem::Vector multiplier_estimate;
   };  // end of struct ConstrainedNewtonSolver
 

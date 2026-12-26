@@ -129,9 +129,9 @@ namespace mfem_mgis {
    *
    * The normal force `P_i` is an unknown of the coupled system when the
    * constraint is enforced by Lagrange multipliers. When it is enforced by
-   * elimination, it is recovered from the residual, and the estimate used
-   * by the friction law is selected by the `MultiplierEstimate` method
-   * parameter of the `Elimination` strategy, `Lagged` or `NewtonStep`.
+   * elimination, it is recovered from the residual at each Newton step, so
+   * that the estimate used by the friction law is self-consistent with the
+   * load it generates.
    *
    * \warning the direction of the contact normal depends on the strain
    * hypothesis: under the small strain hypothesis, it is frozen: it is

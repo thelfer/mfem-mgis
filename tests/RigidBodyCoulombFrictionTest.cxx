@@ -146,22 +146,19 @@ namespace mfem_mgis::unit_tests {
       contact->setStrategy(mfem_mgis::Strategy::LagrangeMultipliers);
     } else {
       // Elimination route: the friction bound reads the normal force from
-      // the back-computed multiplier estimate. The NewtonStep method
-      // refreshes it at each Newton step from the residual of the current
-      // iterate, which makes the bound self-consistent with the load it
-      // generates. With the Lagged method, the held+slipping state of the
-      // marginal corner node of the deep shear case reads a tensile normal
-      // force which is an artifact of the lagged estimate, and the release
-      // criterion and the sinking released state form a period-2 orbit:
-      // progress-friction-impl.md §15.11
+      // the back-computed multiplier estimate, refreshed at each Newton step
+      // from the residual of the current iterate, which makes the bound
+      // self-consistent with the load it generates. The lagged estimate,
+      // refreshed at the active-set iterations only, locked the held+slipping
+      // state of the marginal corner node of the deep shear case into a
+      // period-2 orbit. The parameter is
+      // gone: the Newton-step refresh is the only behavior
       contact->setStrategySpecifications(
           mfem_mgis::StrategySpecifications{
               .strategy = mfem_mgis::Strategy::Elimination,
               .method =
                   mfem_mgis::defaultMethodOf(mfem_mgis::Strategy::Elimination),
-              .method_parameters = mfem_mgis::Parameters{
-                  {"MultiplierEstimate",
-                   mfem_mgis::multiplier_estimate_newton_step}}});
+              .method_parameters = mfem_mgis::Parameters{}});
     }
     if (c.friction_coefficient > 0) {
       contact->setFrictionModel(
@@ -335,7 +332,9 @@ namespace mfem_mgis::unit_tests {
     // by CG and BoomerAMG, at the price of the back-computed normal-force
     // estimates which drive the release criterion and the friction bound at
     // the marginal nodes. The route is selected through
-    // --constraint-strategy; see progress-friction-impl.md §15.11
+    // --constraint-strategy; the lagged estimate locked the marginal nodes
+    // of the shear front into a period-2 orbit, the Newton-step refresh is
+    // the only behavior
     auto methods = std::vector<std::array<std::string, 2>>{};
     if (std::string_view{parameters.constraint_strategy} == "Elimination") {
       methods.push_back({"Elimination", "AugmentedLagrangian"});

@@ -646,7 +646,7 @@ namespace mfem_mgis {
       // internal solve has converged, while the friction bound needs an
       // estimate self-consistent with the load it generates at the Newton
       // step. With the NewtonStep method the two are consistent at the
-      // tolerance of the route (progress-friction-impl.md §15.11); unifying
+      // tolerance of the route; unifying
       // them on the NewtonStep estimate is a cleanup candidate, see the audit
       // of PR #584 (finding 5.3)
       const auto& B = c.getConstraintMatrix();
@@ -696,9 +696,6 @@ namespace mfem_mgis {
     auto success = true;
     // friction forces used by the last internal solve
     const auto previous_forces = this->computeFrictionForces(u);
-    if (this->usesMultiplierEstimate(multiplier_estimate_lagged)) {
-      this->updateMultiplierEstimate();
-    }
     auto slip_tolerance = u.Size() != 0 ? static_cast<real>(u.Normlinf()) : 0;
 #ifdef MFEM_USE_MPI
     if (this->is_parallel_computation) {
@@ -762,29 +759,20 @@ namespace mfem_mgis {
     return forces;
   }  // end of ConstrainedNewtonSolver::computeFrictionForces
 
-  bool ConstrainedNewtonSolver::usesMultiplierEstimate(
-      const std::string& estimate) const noexcept {
-    // the value of the MultiplierEstimate parameter is validated by the
-    // strategy parameter parsing, but reading it through the accessor requires
-    // an execution context; this method may be called without one, so a
-    // fallback context is created when needed
-    auto fallback_ctx = std::unique_ptr<Context>{};
-    auto& ctx = this->ctx_ptr != nullptr
-                    ? *(this->ctx_ptr)
-                    : *(fallback_ctx = std::make_unique<Context>());
+  bool ConstrainedNewtonSolver::hasEliminationFrictionContacts()
+      const noexcept {
     for (const auto& c : this->problem_ptr->getConstraints()) {
       if (c->getStrategy() != Strategy::Elimination) {
         continue;
       }
       if (const auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
-        if (contact->hasFriction() &&
-            getMethodMultiplierEstimate(ctx, *c) == estimate) {
+        if (contact->hasFriction()) {
           return true;
         }
       }
     }
     return false;
-  }  // end of ConstrainedNewtonSolver::usesMultiplierEstimate
+  }  // end of hasEliminationFrictionContacts
 
   void ConstrainedNewtonSolver::backComputeMultipliers(
       const mfem::Vector& residual, mfem::Vector& lambda) const noexcept {
@@ -862,13 +850,6 @@ namespace mfem_mgis {
       }
     }
   }  // end of ConstrainedNewtonSolver::backComputeMultipliers
-
-  void ConstrainedNewtonSolver::updateMultiplierEstimate() const noexcept {
-    auto residual = mfem::Vector(this->Height());
-    this->oper->Mult(this->last_solution, residual);
-    residual += this->computeFrictionForces(this->last_solution);
-    this->backComputeMultipliers(residual, this->multiplier_estimate);
-  }  // end of ConstrainedNewtonSolver::updateMultiplierEstimate
 
   void ConstrainedNewtonSolver::revert() noexcept {
     // the warm-start state of the discarded resolution is invalidated: the
@@ -1249,10 +1230,14 @@ namespace mfem_mgis {
     // elimination, and the multiplier estimate of the NewtonStep method is
     // refreshed from the raw residual
     if (this->hasFrictionContacts()) {
-      if (this->usesMultiplierEstimate(multiplier_estimate_newton_step)) {
-        // the friction bound of the contact constraints enforced by
-        // elimination is refreshed at each Newton step. The friction forces
-        // are part of the equilibrium
+      // the friction bound of the contact constraints enforced by elimination
+      // reads the estimate of the normal contact forces, which is refreshed
+      // at each Newton step from the residual of the current iterate: the
+      // bound must be self-consistent with the load it generates, a lagged
+      // estimate locking the marginal nodes of the shear front into a
+      // period-2 orbit. The friction
+      // forces are part of the equilibrium
+      if (this->hasEliminationFrictionContacts()) {
         auto residual = r;
         residual += this->computeFrictionForces(u);
         this->backComputeMultipliers(residual, this->multiplier_estimate);
@@ -1361,7 +1346,7 @@ namespace mfem_mgis {
         // contacted nodes stick, used to pass a null pointer and skip them,
         // while the processes carrying a slipping node entered them: the
         // collectives mismatched and the processes deadlocked, spinning in
-        // MPI, see progress-friction-impl.md. The decision is now
+        // MPI. The decision is now
         // OR-reduced: when any process carries a friction tangent, all the
         // processes build and reduce it, the ones without a tangent carrying
         // an empty matrix, which contributes nothing to the sum
