@@ -831,6 +831,17 @@ namespace mfem_mgis {
     //! it at each Newton iteration would make the force discontinuous when
     //! the augmented semi-multiplier crosses zero, see `updateFrictionState`
     std::vector<mfem::Vector> row_slip_directions;
+    //! \brief lagged normal contact reaction of each candidate row in the
+    //! augmented-Lagrangian normal contact of the friction path: the normal
+    //! traction reads r_n = max(0, lambda_n + eps_n pen), the clamp of the
+    //! augmented pressure (open when non-positive); it sets the friction bound
+    //! of the tangential law and is updated by the outer Uzawa iteration, see
+    //! `updateFrictionState`. The friction path exposes no normal row: the
+    //! normal contact is this external load, not an active-set equality
+    std::vector<real> row_al_normal_reactions;
+    //! \brief normal penalty parameter of each candidate row of the
+    //! augmented-Lagrangian normal contact, see `row_al_normal_reactions`
+    std::vector<real> row_al_normal_penalty;
     //! \brief index of the exposed row of each candidate row, or -1 if the
     //! candidate row is not active; the exposed rows are the active rows, one
     //! normal row per active node, ordered as the candidate rows
