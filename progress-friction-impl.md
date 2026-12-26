@@ -985,3 +985,41 @@ disconnected in master, d3 slip reversal), the treatments (grazing ignore,
 penalty fallback past `it_cycl_maxi+3`), and the `ALGO_RESO_*` variant
 knobs (GNM/PNM/FPM). They harden the front beyond the acceptance cases;
 they are the next increment if the marginal cases demand them.
+
+### 15.7 Correction: the parallel friction diagnosis (§15.6 was wrong about the cause)
+
+The "pre-existing finite element space infrastructure issue" documented in
+§15.6 was a TEST INVOCATION error, not an infrastructure problem: the test
+utility `getLinearSolver` branches on `parameters.parallel == 1` (the mode
+flag), and the run used `--parallel 2`, which fell through to the sequential
+space request on a parallel discretization and threw. With the correct
+invocation (`mpirun -n 2 ... --parallel 1`), the parallel setup works: the
+test builds, runs, and solves step 0 (press).
+
+The real limitation is the parallel LINEAR ALGEBRA on the coupled KKT system
+with friction (2 ranks, LagrangeMultipliers):
+
+- CG (`--linearsolver 0`, the default) and the mfem GMRES (`--linearsolver 1`):
+  the residual FREEZES at step 1 (slight shear) at ~1.3e-10 relative,
+  bit-identical over 10 Newton iterations — the linear solve returns a
+  correction with no effect on the residual. CG is inapplicable in principle
+  on the indefinite saddle point; the GMRES freeze points to an inconsistent
+  correction/multiplier path in the parallel coupled assembly.
+- HypreFGMRES+ILU (`--linearsolver 2`): SIGBUS at rank 0. HypreGMRES
+  (`--linearsolver 4`): segfault. The Hypre paths crash on the friction
+  coupled system — a matrix structure/ordering problem, not a convergence
+  problem.
+
+So: parallel friction under LagrangeMultipliers is NOT supported today —
+the test's original comment ("Lagrange multipliers are not supported in
+parallel") was accurate — but the cause is the parallel coupled-system
+linear algebra (stall + Hypre crashes), not the test infrastructure nor the
+friction algorithm. Sequential friction is fully green with the direct
+UMFPack solver, which handles the indefinite unsymmetric KKT as Code_Aster
+handles its generalized Newton with MUMPS; Code_Aster's own AL friction is
+sequential-only (issue #552), so the reproduction matches the reference in
+this respect as well.
+
+Debugging the parallel coupled assembly with friction rows (the stall and
+the Hypre crashes) is a separate work item; it does not block the faithful
+reproduction, whose acceptance route is sequential.
