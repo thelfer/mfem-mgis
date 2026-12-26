@@ -1,0 +1,1169 @@
+.. _mfem_mgis_contact_and_friction_tests:
+
+Unilateral contact and friction tests
+=====================================
+
+The tests of the unilateral contact with Coulomb friction of the ``RigidBodyUnilateralContact`` constraint: the frictionless contact setups and their analytical or reference solutions, the consistent linearization of the contact constraint, and the Coulomb friction reproduction of the Code_Aster R5.03.52 algorithm, validated against the reactions recorded from Cast3M. The algorithms are described in the theory manual, :ref:`Unilateral contact and Coulomb friction <mfem_mgis_theory_contact_friction>`.
+
+.. contents::
+
+ConstrainedSlidingTest
+----------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/ConstrainedSlidingTest.cxx``.
+
+Description:
+
+This test reproduces the linear elasticity problem solved by MFEM Example
+28 with multi-point constraints: a trapezoid is pushed into a rigid notch,
+the normal displacement being constrained on the bottom and on the slanted
+left boundaries, while the tangential displacement is free. A uniform
+pressure is imposed on the right boundary. The solution is compared with
+the reference solution obtained by solving the associated constrained
+linear system with a dense LU factorization of the full KKT system, and
+the Lagrange multipliers associated with the constraints are compared with
+the reference values.
+
+.. figure:: img/ConstrainedSlidingScheme.png
+    :alt: Scheme of the trapezoid pushed into the rigid notch.
+
+.. figure:: img/ConstrainedSlidingResult.png
+    :alt: Deformed mesh of the trapezoid.
+
+Problem solved
+~~~~~~~~~~~~~~
+
+.. code:: text
+
+   Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+   [ parameters             , material ]
+   [ First Lame Coefficient , 1.0      ];
+   [ Shear Modulus          , 1.0      ];
+
+   Boundary conditions:
+   - uniform pressure 5e-2 on the right boundary (attribute 2), directed
+     towards the notch
+   - normal displacement constrained on the bottom (attribute 1) and on
+     the slanted left boundary (attribute 4), tangential displacement
+     free, through the ImposedNormalDisplacement multi-point constraint
+
+   The mesh trapezoid.msh is a graded 16x16 grid of quadrilaterals on the
+   trapezoid whose vertices are (0, 0), (1, 0), (1, 1) and (0.3, 1).
+
+   Solver : ConstrainedNewton, UMFPackSolver
+
+   Element:
+   - Family H1
+   - Order 1
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./ConstrainedSlidingTest \
+       --mesh trapezoid.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity \
+       --reference-file references/ConstrainedSlidingTest.ref \
+       --reference-lambda-file references/ConstrainedSlidingTest-lambda.ref \
+       --parallel 0 --linearsolver 2
+
+The multi-point constraints are enforced by the
+``ConstrainedNewtonSolver`` nonlinear solver, selected through the
+``NonLinearSolver`` parameter of the problem. The unilateral constraints
+are handled by an active-set method; the maximum number of active-set
+iterations is set with the optional ``MaximumActiveSetIterations``
+parameter of the solver, which defaults to 100 and must be a strictly
+positive integer. The common unit-test options are accepted: ``--mesh``
+(mesh file), ``--library`` (material library), ``--behaviour`` (name of
+the behaviour), ``--order`` (finite element order), ``--parallel``
+(sequential or parallel run) and ``--linearsolver`` (linear solver: in
+sequential computations 2 selects UMFPackSolver; in parallel computations
+2 selects HypreFGMRES and 3 selects MUMPSSolver, or HyprePCG when MFEM is
+built without MUMPS). In sequential computations, the
+``--constraint-strategy`` option selects the strategy used to enforce the
+constraints: ``Elimination`` (default) or ``LagrangeMultipliers``. The other
+multi-point constraint tests described below accept the same options.
+
+ImposedNormalDisplacementTest
+-----------------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/ImposedNormalDisplacementTest.cxx``.
+
+Description:
+
+This test reproduces the problem solved by MFEM Example 28 with a non
+linear resolution: a finite strain Saint Venant Kirchhoff material and an
+incremental loading are used. The material parameters are such that the
+small strain limit coincides with the linear problem solved by MFEM
+Example 28, which allows to check the consistency between the non linear
+solution and the linear reference solution. The results of the full load
+resolution are exported to Paraview.
+
+.. figure:: img/ConstrainedSlidingScheme.png
+    :alt: Scheme of the trapezoid pushed into the rigid notch.
+
+.. figure:: img/ConstrainedSlidingResult.png
+    :alt: Deformed mesh of the trapezoid.
+
+Problem solved
+~~~~~~~~~~~~~~
+
+.. code:: text
+
+   Finite strain Saint Venant Kirchhoff behaviour,
+   SaintVenantKirchhoffElasticityV2.mfront :
+   [ parameters       , material ]
+   [ YoungModulus     , 2.5      ];
+   [ PoissonRatio     , 0.25     ];
+
+   These parameters are such that the first and the second lame
+   coefficients are equal to 1, as in the linear problem.
+
+   Boundary conditions and multi-point constraints: as in
+   ConstrainedSlidingTest, with an incremental loading.
+
+   Solver : ConstrainedNewton, UMFPackSolver
+
+   Element:
+   - Family H1
+   - Order 1
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./ImposedNormalDisplacementTest \
+       --mesh trapezoid.msh --library libBehaviourTest.so \
+       --behaviour SaintVenantKirchhoffElasticityV2 \
+       --reference-file references/ConstrainedSlidingTest.ref \
+       --parallel 0 --linearsolver 2
+
+ImposedNormalDisplacementEvolutionTest
+--------------------------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/ImposedNormalDisplacementEvolutionTest.cxx``.
+
+Description:
+
+This test checks that an evolving normal displacement imposed through a
+multi-point constraint is correctly enforced. An evolving normal
+displacement is imposed on the top boundary of a unit square, while the
+normal displacement is constrained on the bottom and left boundaries. The
+solution is compared with the analytical solution of the associated linear
+elasticity problem, obtained for lambda = mu = 1:
+
+.. math::
+
+   u(x, y) = \left( -\frac{1}{3}\, g(t)\, x, \; g(t)\, y \right)
+
+where :math:`g(t) = 10^{-2}\, t` is the imposed normal displacement at the
+end of the time step.
+
+.. figure:: img/ImposedNormalDisplacementEvolutionScheme.png
+    :alt: Scheme of the unit square with the evolving normal displacement.
+
+.. figure:: img/ImposedNormalDisplacementEvolutionResult.png
+    :alt: Deformed mesh of the unit square.
+
+Problem solved
+~~~~~~~~~~~~~~
+
+.. code:: text
+
+   Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+   [ parameters             , material ]
+   [ First Lame Coefficient , 1.0      ];
+   [ Shear Modulus          , 1.0      ];
+
+   Boundary conditions:
+   - evolving normal displacement g(t) = 1e-2 t imposed on the top
+     boundary (attribute 3)
+   - normal displacement constrained on the bottom (attribute 1) and on
+     the left boundary (attribute 4), tangential displacement free
+
+   The mesh rectangle.msh is a 16x16 grid on the unit square.
+
+   Solver : ConstrainedNewton, UMFPackSolver
+
+   Element:
+   - Family H1
+   - Order 1
+
+   Time: 10 steps from t = 0 to t = 1
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./ImposedNormalDisplacementEvolutionTest \
+       --mesh rectangle.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity \
+       --parallel 0 --linearsolver 2
+
+The options are the same as for ``ConstrainedSlidingTest``.
+
+ImposedNormalDisplacement3DTest
+-------------------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/ImposedNormalDisplacement3DTest.cxx``.
+
+Description:
+
+This test checks the multi-point constraints in three dimensions. An
+evolving normal displacement is imposed on the top face of a unit cube,
+while the normal displacement is constrained on the bottom face and on the
+interiors of the left and front faces. The solution is compared with the
+analytical solution of the associated linear elasticity problem, obtained
+for lambda = mu = 1:
+
+.. math::
+
+   u(x, y, z) = \left( -\frac{1}{4}\, g(t)\, x, \;
+   -\frac{1}{4}\, g(t)\, y, \; g(t)\, z \right)
+
+where :math:`g(t) = 10^{-2}\, t` is the imposed normal displacement at the
+end of the time step. The constraints on the left and front faces are
+restricted to the interiors of the faces, so that the sets of nodes
+associated with the constrained attributes are pairwise disjoint, as
+required by the elimination strategy.
+
+.. figure:: img/ImposedNormalDisplacement3DScheme.png
+    :alt: Scheme of the unit cube with the imposed normal displacement.
+
+.. figure:: img/ImposedNormalDisplacement3DResult.png
+    :alt: Deformed mesh of the unit cube.
+
+Problem solved
+~~~~~~~~~~~~~~
+
+.. code:: text
+
+   Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+   [ parameters             , material ]
+   [ First Lame Coefficient , 1.0      ];
+   [ Shear Modulus          , 1.0      ];
+
+   Boundary conditions:
+   - evolving normal displacement g(t) = 1e-2 t imposed on the top face
+     (attribute 2)
+   - normal displacement constrained on the bottom face (attribute 1) and
+     on the interiors of the left (attribute 3) and front (attribute 4)
+     faces, tangential displacement free
+
+   The mesh cube3d.msh is a 4x4x4 grid of hexahedra on the unit cube.
+
+   Solver : ConstrainedNewton, UMFPackSolver
+
+   Element:
+   - Family H1
+   - Order 1
+
+   Time: 10 steps from t = 0 to t = 1
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./ImposedNormalDisplacement3DTest \
+       --mesh cube3d.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity \
+       --parallel 0 --linearsolver 2
+
+The options are the same as for ``ConstrainedSlidingTest``.
+
+ImposedNormalDisplacementUniaxialTensile2DTest
+----------------------------------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/ImposedNormalDisplacementUniaxialTensile2DTest.cxx``.
+
+Description:
+
+This test reproduces a cyclic uniaxial tensile test on a unit square in
+the hypothesis of plane strain, with all the boundary conditions imposed
+through multi-point constraints: the axial displacement is imposed on the
+right boundary, while the normal displacement is constrained on the left
+and bottom boundaries. The solution is compared with the analytical
+solution of the associated linear elasticity problem, obtained for
+lambda = mu = 1:
+
+.. math::
+
+   u(x, y) = \left( g(t)\, x, \; -\frac{1}{3}\, g(t)\, y \right)
+
+where :math:`g(t)` is the imposed axial displacement at the end of the
+time step; it goes up to 0.9 %, down to -2.1 % and back up to 1.9 %, like
+in UniaxialTensileTest.
+
+.. figure:: img/ImposedNormalDisplacementUniaxialTensile2DScheme.png
+    :alt: Scheme of the cyclic uniaxial tensile test.
+
+.. figure:: img/ImposedNormalDisplacementUniaxialTensile2DResult.png
+    :alt: Deformed mesh at the end of the cycle.
+
+Problem solved
+~~~~~~~~~~~~~~
+
+.. code:: text
+
+   Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+   [ parameters             , material ]
+   [ First Lame Coefficient , 1.0      ];
+   [ Shear Modulus          , 1.0      ];
+
+   Boundary conditions:
+   - cyclic axial displacement imposed on the right boundary (attribute 3)
+   - normal displacement constrained on the left boundary (attribute 1)
+     and on the bottom boundary (attribute 2), tangential displacement
+     free
+
+   The mesh uniaxial2d.msh is a 16x16 grid on the unit square; it excludes
+   the last segment of the bottom boundary, so that the blocks of
+   constraints belonging to different constraints do not share degrees of
+   freedom.
+
+   Solver : ConstrainedNewton, UMFPackSolver
+
+   Element:
+   - Family H1
+   - Order 1
+
+   Time: 100 steps from t = 0 to t = 1
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./ImposedNormalDisplacementUniaxialTensile2DTest \
+       --mesh uniaxial2d.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity \
+       --parallel 0 --linearsolver 2
+
+The options are the same as for ``ConstrainedSlidingTest``.
+
+ImposedNormalDisplacementUniaxialTensile3DTest
+----------------------------------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/ImposedNormalDisplacementUniaxialTensile3DTest.cxx``.
+
+Description:
+
+This test reproduces a cyclic uniaxial tensile test on a unit cube, with
+all the boundary conditions imposed through multi-point constraints: the
+axial displacement is imposed on the right face, while the normal
+displacement is constrained on the left, front and bottom faces. The
+solution is compared with the analytical solution of the associated linear
+elasticity problem, obtained for lambda = mu = 1:
+
+.. math::
+
+   u(x, y, z) = \left( g(t)\, x, \; -\frac{1}{4}\, g(t)\, y, \;
+   -\frac{1}{4}\, g(t)\, z \right)
+
+where :math:`g(t)` is the imposed axial displacement at the end of the
+time step.
+
+.. figure:: img/ImposedNormalDisplacementUniaxialTensile3DScheme.png
+    :alt: Scheme of the cyclic uniaxial tensile test on the unit cube.
+
+.. figure:: img/ImposedNormalDisplacementUniaxialTensile3DResult.png
+    :alt: Deformed mesh at the end of the cycle.
+
+Problem solved
+~~~~~~~~~~~~~~
+
+.. code:: text
+
+   Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+   [ parameters             , material ]
+   [ First Lame Coefficient , 1.0      ];
+   [ Shear Modulus          , 1.0      ];
+
+   Boundary conditions:
+   - cyclic axial displacement imposed on the right face (attribute 4)
+   - normal displacement constrained on the left face (attribute 1) and
+     on the partial bottom (attribute 2) and front (attribute 3) faces,
+     tangential displacement free
+
+   The mesh uniaxial3d.msh is a 4x4x4 grid of hexahedra on the unit cube;
+   the bottom and front attributes are partial, so that the blocks of
+   constraints belonging to different constraints do not share degrees of
+   freedom.
+
+   Solver : ConstrainedNewton, UMFPackSolver
+
+   Element:
+   - Family H1
+   - Order 1
+
+   Time: 100 steps from t = 0 to t = 1
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./ImposedNormalDisplacementUniaxialTensile3DTest \
+       --mesh uniaxial3d.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity \
+       --parallel 0 --linearsolver 2
+
+The options are the same as for ``ConstrainedSlidingTest``.
+
+UniformNormalDisplacementTest
+-----------------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/UniformNormalDisplacementTest.cxx``.
+
+Description:
+
+This test checks the uniform normal displacement constraint, which states
+that all the normal displacements on the constrained boundaries are equal,
+the common value being unknown and resulting from the solution of the
+problem. The normal displacement is uniform on the top boundary of a unit
+square submitted to a uniform pressure, while the normal displacement is
+constrained on the bottom and left boundaries and the right boundary is
+free. The solution is compared with the analytical solution of the
+associated linear elasticity problem, obtained for lambda = mu = 1:
+
+.. math::
+
+   u(x, y) = \left( \frac{p(t)\, x}{8}, \; -\frac{3\, p(t)\, y}{8} \right)
+
+where :math:`p(t) = 0.1\, t` is the imposed pressure at the end of the
+time step. The pressure is compressive, hence the top boundary moves
+downward and the common normal displacement is
+:math:`c(t) = -3\, p(t) / 8`, which is also recovered with the
+``getUniformNormalDisplacement`` method of the constraint.
+
+.. figure:: img/UniformNormalDisplacementScheme.png
+    :alt: Scheme of the pressurised unit square with the uniform normal
+      displacement.
+
+.. figure:: img/UniformNormalDisplacementResult.png
+    :alt: Deformed mesh of the unit square.
+
+Problem solved
+~~~~~~~~~~~~~~
+
+.. code:: text
+
+   Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+   [ parameters             , material ]
+   [ First Lame Coefficient , 1.0      ];
+   [ Shear Modulus          , 1.0      ];
+
+   Boundary conditions:
+   - uniform pressure p(t) = 0.1 t on the top boundary (attribute 4)
+   - uniform normal displacement on the top boundary (attribute 4), through
+     the UniformNormalDisplacement multi-point constraint
+   - normal displacement constrained on the bottom (attribute 1) and on
+     the left boundary (attribute 2), tangential displacement free
+
+   The mesh uniform2d.msh is a 16x16 grid on the unit square; the left
+   attribute is partial, so that the blocks of constraints belonging to
+   different constraints do not share degrees of freedom.
+
+   Solver : ConstrainedNewton, UMFPackSolver
+
+   Element:
+   - Family H1
+   - Order 1
+
+   Time: 10 steps from t = 0 to t = 1
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./UniformNormalDisplacementTest \
+       --mesh uniform2d.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity \
+       --parallel 0 --linearsolver 2
+
+The options are the same as for ``ConstrainedSlidingTest``.
+
+UniformNormalDisplacement3DTest
+-------------------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/UniformNormalDisplacement3DTest.cxx``.
+
+Description:
+
+This test checks the uniform normal displacement constraint in three
+dimensions. The normal displacement is uniform on the top face of a unit
+cube submitted to a uniform pressure, the common value being unknown and
+resulting from the solution of the problem: the normal displacement is
+constrained on the bottom, front and left faces and the right and back
+faces are free. The solution is compared with the analytical solution of
+the associated linear elasticity problem, obtained for lambda = mu = 1:
+
+.. math::
+
+   u(x, y, z) = \left( \frac{p(t)\, x}{10}, \; \frac{p(t)\, y}{10}, \;
+   -\frac{2\, p(t)\, z}{5} \right)
+
+where :math:`p(t) = 0.1\, t` is the imposed pressure at the end of the
+time step. The pressure is compressive, hence the top face moves downward
+and the common normal displacement is
+:math:`c(t) = -2\, p(t) / 5`, which is also recovered with the
+``getUniformNormalDisplacement`` method of the constraint.
+
+.. figure:: img/UniformNormalDisplacement3DScheme.png
+    :alt: Scheme of the pressurised unit cube with the uniform normal
+      displacement.
+
+.. figure:: img/UniformNormalDisplacement3DResult.png
+    :alt: Deformed mesh of the unit cube.
+
+Problem solved
+~~~~~~~~~~~~~~
+
+.. code:: text
+
+   Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+   [ parameters             , material ]
+   [ First Lame Coefficient , 1.0      ];
+   [ Shear Modulus          , 1.0      ];
+
+   Boundary conditions:
+   - uniform pressure p(t) = 0.1 t on the top face (attribute 4)
+   - uniform normal displacement on the top face (attribute 4), through
+     the UniformNormalDisplacement multi-point constraint
+   - normal displacement constrained on the bottom (attribute 1), on the
+     partial front (attribute 2) and on the partial left (attribute 3)
+     faces, tangential displacement free; the right and back faces are
+     free
+
+   The mesh uniform3d.msh is a 4x4x4 grid of hexahedra on the unit cube;
+   the front and left attributes are partial, so that the blocks of
+   constraints belonging to different constraints do not share degrees of
+   freedom.
+
+   Solver : ConstrainedNewton, UMFPackSolver
+
+   Element:
+   - Family H1
+   - Order 1
+
+   Time: 10 steps from t = 0 to t = 1
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./UniformNormalDisplacement3DTest \
+       --mesh uniform3d.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity \
+       --parallel 0 --linearsolver 2
+
+The options are the same as for ``ConstrainedSlidingTest``.
+
+FractureSurfaceTest
+-------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/FractureSurfaceTest.cxx``.
+
+Description:
+
+This test checks the fracture surface constraint, i.e. the unilateral
+constraint which prescribes that the normal displacement on the right
+boundary of a unit square in the hypothesis of plane strain must not
+exceed an admissible maximal normal displacement. The constraint is
+handled by an active-set method implemented in the
+``ConstrainedNewtonSolver`` nonlinear solver: the rows of the active set
+are exposed to the solver as equalities and the Lagrange multipliers
+associated with the active rows are the contact pressures. Four load cases
+are checked, with lambda = mu = 1:
+
+- a compressive pressure is imposed on the right boundary, which is pushed
+  inward: the gap is negative everywhere, hence the constraint is
+  inactive and the solution is
+  :math:`u(x, y) = (-3\, p\, x / 8, \; p\, y / 8)`;
+- a compressive pressure is imposed on the top boundary: the Poisson
+  effect pushes the right boundary outward, hence the constraint becomes
+  active and the solution is
+  :math:`u(x, y) = (0, \; -p\, y / 3)`;
+- a constant admissible gap: the constraint is inactive as long as the
+  Poisson effect remains below the gap and active otherwise;
+- a gap growing linearly with time: the right-hand side of the active rows
+  is refreshed at the beginning of each time step.
+
+In all cases the solution is compared with the analytical solutions of the
+associated linear elasticity problems to machine precision, and the
+contact pressures are positive.
+
+.. figure:: img/FractureSurfaceScheme.png
+    :alt: Scheme of the fracture surface on the right boundary.
+
+.. figure:: img/FractureSurfaceResult.png
+    :alt: Deformed mesh and contact pressures of the active case.
+
+Problem solved
+~~~~~~~~~~~~~~
+
+.. code:: text
+
+   Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+   [ parameters             , material ]
+   [ First Lame Coefficient , 1.0      ];
+   [ Shear Modulus          , 1.0      ];
+
+   Boundary conditions:
+   - uniform pressure p(t) = 0.1 t on the top (attribute 4) or on the
+     right (attribute 3) boundary, depending on the load case
+   - fracture surface on the right boundary (attribute 3), through the
+     FractureSurface multi-point constraint: n . u <= gap, the admissible
+     maximal normal displacement being zero or set with the addGap method
+   - normal displacement constrained on the left (attribute 1) and on the
+     bottom (attribute 2) boundaries, tangential displacement free
+
+   The mesh fracture2d.msh is a 16x16 grid on the unit square, derived
+   from uniaxial2d.msh with a complete bottom boundary attribute.
+
+   Solver : ConstrainedNewton, UMFPackSolver
+
+   Element:
+   - Family H1
+   - Order 1
+
+   Time: 10 steps from t = 0 to t = 1
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./FractureSurfaceTest \
+       --mesh fracture2d.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity \
+       --parallel 0 --linearsolver 2
+
+The options are the same as for ``ConstrainedSlidingTest``.
+
+FractureSurfaceActiveSetTest
+----------------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/FractureSurfaceActiveSetTest.cxx``.
+
+Description:
+
+This test closes and opens a fracture surface several times, with a
+total or a partial contact: the fracture surface, which is the right
+boundary of a unit square, is alternatively closed by a pressure on the
+top boundary and opened by a pressure on the fracture surface itself.
+It checks that the nodes in traction are released and that the results
+do not depend on the previous time steps.
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./FractureSurfaceActiveSetTest --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity --parallel 0 \
+       --linearsolver 2
+
+The options are the same as for ``ConstrainedSlidingTest``, except that
+no mesh is given: the mesh is built by the test.
+
+RigidBodyUnilateralContactTest
+------------------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/RigidBodyUnilateralContactTest.cxx``.
+
+Description:
+
+This test checks the unilateral contact of the top boundary of a unit
+square in the hypothesis of plane strain on a flat rigid punch described
+by the implicit surface :math:`f(x, y, t) = 1 + g_0 - v\, t - y`,
+descending with the constant speed :math:`v`. The normal displacement is
+constrained on the left and bottom boundaries. Before the contact the
+constraint is inactive and the solution vanishes; once the punch has
+reached the top boundary the contact is active, the normal displacement on
+the top boundary is equal to the gap and the solution is
+
+.. math::
+
+   u(x, y) = \left( -\frac{(h(t) - 1)\, x}{3}, \; (h(t) - 1)\, y \right)
+
+where :math:`h(t) = 1 + g_0 - v\, t` is the height of the punch. The
+recovered Lagrange multipliers are the positive contact pressures
+:math:`p_c = 8\, (v\, t - g_0) / 3`. The contact normal is evaluated at the
+beginning of each resolution at the reference position of the nodes and at
+the time at the end of the time step, which corresponds to a small sliding
+linearization; for this rigid body translating without rotating the normal
+does not change.
+
+.. figure:: img/RigidBodyUnilateralContactScheme.png
+    :alt: Scheme of the descending rigid punch.
+
+.. figure:: img/RigidBodyUnilateralContactResult.png
+    :alt: Compressed block in contact with the punch.
+
+Problem solved
+~~~~~~~~~~~~~~
+
+.. code:: text
+
+   Linear elastic behaviour, IsotropicLinearElasticity.mfront :
+   [ parameters             , material ]
+   [ First Lame Coefficient , 1.0      ];
+   [ Shear Modulus          , 1.0      ];
+
+   Boundary conditions:
+   - unilateral contact on the top boundary (attribute 4), through the
+     RigidBodyUnilateralContact multi-point constraint: the rigid body
+     outer surface reads f(x, y, t) = 1 + g0 - v t - y = 0, with
+     g0 = 0.01 and v = 0.03; the surface and its derivatives are defined
+     with the defineRigidBodyOuterSurface method
+   - normal displacement constrained on the left (attribute 1) and on the
+     bottom (attribute 2) boundaries, tangential displacement free
+
+   The mesh fracture2d.msh is a 16x16 grid on the unit square.
+
+   Solver : ConstrainedNewton, UMFPackSolver
+
+   Element:
+   - Family H1
+   - Order 1
+
+   Time: 10 steps from t = 0 to t = 1
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./RigidBodyUnilateralContactTest \
+       --mesh fracture2d.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity \
+       --parallel 0 --linearsolver 2
+
+The options are the same as for ``ConstrainedSlidingTest``.
+
+RigidBodyUnilateralContactActiveSetTest
+---------------------------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/RigidBodyUnilateralContactActiveSetTest.cxx``.
+
+Description:
+
+This test moves a rigid body closer to a unit square, and then away
+from it. It checks that the nodes in traction are released and that the
+results do not depend on the previous time steps, for a flat punch, a
+cylinder and a plane in contact with a corner of the square. It also
+checks a side which does not face the rigid body and a surface which is
+not defined everywhere.
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./RigidBodyUnilateralContactActiveSetTest \
+       --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity --parallel 0 \
+       --linearsolver 2
+
+The options are the same as for ``ConstrainedSlidingTest``, except that
+no mesh is given: the meshes are built by the test.
+
+RigidBodyUnilateralContactMotionTest
+------------------------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/RigidBodyUnilateralContactMotionTest.cxx``.
+
+Description:
+
+This test checks the unilateral contact with a rigid body carrying a
+prescribed motion. The kinematics of the moving bodies is first checked
+against hand-made values: a rotating and translating line and a
+translating circle. The constraint is then checked on the unit square
+in the hypothesis of plane strain: a flat rigid punch, modelled by a
+line translating downward, descends on the top boundary and the
+solution is compared with the analytical solution; a circle translating
+downward indents the top boundary: the nodal contact forces are
+positive and the nodes do not penetrate the body at their deformed
+position, which is guaranteed by default, where the gap is measured at
+the deformed position, and the small strain solution differs from the
+default one. The motion can also be added after the constraint has been
+added to the problem: the contact normal is refreshed and the solution
+still matches the analytical solution.
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./RigidBodyUnilateralContactMotionTest \
+       --mesh fracture2d.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity --parallel 0 \
+       --linearsolver 2
+
+The options are the same as for ``RigidBodyUnilateralContactTest``.
+
+RigidBodyFactoryTest
+--------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/RigidBodyFactoryTest.cxx``.
+
+Description:
+
+This test checks the rigid body infrastructure: the ``RigidBodyFactory``
+builds the six registered bodies from parameters and refuses the
+unknown names and the invalid parameters; a rigid body built by a
+time-independent implicit surface accepts a rigid-body motion, while a
+time-dependent one refuses it; the type-erased handle shares the body;
+a rigid body can be registered at the mesh discretization level with
+``addRigidBody`` and retrieved with ``getRigidBody``; finally the
+unilateral contact constraint is built by the ``ConstraintFactory``
+from a ``Body`` parameter, which is either a factory argument or the
+name of a rigid body registered in the mesh discretization.
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./RigidBodyFactoryTest --mesh fracture2d.msh \
+       --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity --parallel 0 \
+       --linearsolver 2
+
+The options are the same as for ``RigidBodyUnilateralContactTest``.
+
+RigidBodyUnilateralContactHertzTest
+-----------------------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/RigidBodyUnilateralContactHertzTest.cxx``.
+
+Description:
+
+This test checks the unilateral contact of a rigid circular indenter
+descending with a constant speed, on the top boundary of an elastic
+block in the hypothesis of plane strain, against the analytical Hertz
+solutions. The indenter is defined in two ways and the checks are run
+for every variant: a ``CircleRigidBody2D`` built by the
+``RigidBodyFactory``, the descent being provided by the ``Motion``
+parameter of the body, and a ``GeneralRigidBody2D`` built by the
+implicit surface of the indenter, the descent being encoded in the time
+dependence of the surface. Exploiting the mirror symmetry about the
+indenter axis, only the half-domain is modelled. The contact half-width
+is fitted from the squared nodal contact forces and the total contact
+force, recovered from the Lagrange multipliers of the active rows and
+doubled to account for the symmetry, and the vertical displacement of
+the contacted nodes are compared with the analytical relations, with a
+5% relative tolerance. In parallel computations, the displacement check
+is skipped and the force-based checks are run on the sums reduced over
+the processes.
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./RigidBodyUnilateralContactHertzTest \
+       --mesh hertz2d.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity --parallel 0 \
+       --linearsolver 2
+
+The options are the same as for ``RigidBodyUnilateralContactTest``.
+
+RigidBodyUnilateralContactHertzTest3D
+-------------------------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/RigidBodyUnilateralContactHertzTest3D.cxx``.
+
+Description:
+
+This test is the three dimensional counterpart of the previous test: a
+spherical indenter presses on the top face of an elastic block, against
+the analytical Hertz relations. The indenter is defined in the same two
+ways, a ``SphereRigidBody3D`` built by the ``RigidBodyFactory`` or a
+``GeneralRigidBody3D`` built by the implicit surface of the indenter,
+and the checks are run for every variant. Exploiting the mirror
+symmetries about the indenter axis, only the quarter-domain is
+modelled. The total contact force, obtained by multiplying the force
+summed over the modelled quarter-domain by four, and the vertical
+displacement of the contacted nodes are checked against the analytical
+Hertz relations of the prescribed indentation depth, with a 5% relative
+tolerance. The main linear solver is iterative, because the direct
+solvers need too much memory for this mesh; the elimination linear
+solver is therefore set and the nonlinear tolerance is relaxed.
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./RigidBodyUnilateralContactHertzTest3D \
+       --mesh hertz3d.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity --parallel 0 \
+       --linearsolver 1
+
+The options are the same as for ``RigidBodyUnilateralContactTest``.
+
+RigidBodyUnilateralContactConsistentLinearizationTest
+-----------------------------------------------------
+
+The sources of this test live in mfem-mgis, in
+``tests/RigidBodyUnilateralContactConsistentLinearizationTest.cxx``.
+
+Description:
+
+This test verifies the consistent linearization of the unilateral contact
+constraint with an analytic rigid body, issue #582: a circular indenter
+presses the top boundary of an elastic block under the finite strain
+hypothesis, with a significant indentation. The contact normal is
+evaluated at the deformed position of the nodes and refreshed at each
+active-set iteration, so that the direction of the constraint follows the
+actual contact point.
+
+The final equilibrium state of a quasi-static unilateral contact problem
+with a linear elastic body depends only on the final position of the
+indenter, not on the path followed to reach it: it is the solution of the
+variational inequality defined by the final position of the indenter. The
+indentation is therefore computed twice, with the same total indentation
+but two different time discretizations: the two final states must agree,
+which is the path-independence check of the mechanism.
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./RigidBodyUnilateralContactConsistentLinearizationTest \
+       --mesh cube2d.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity --parallel 0 \
+       --linearsolver 2
+
+The algorithm is described in the theory manual, :ref:`Unilateral contact
+and Coulomb friction <mfem_mgis_theory_contact_friction>`.
+
+RigidBodyUnilateralContactCurvatureTest
+---------------------------------------
+
+The sources of this test live in mfem-mgis, in
+``tests/RigidBodyUnilateralContactCurvatureTest.cxx``.
+
+Description:
+
+This test verifies the curvature term of the KKT tangent of the
+unilateral contact constraint with an analytic rigid body, issue #582:
+the same circular indentation as in
+``RigidBodyUnilateralContactConsistentLinearizationTest``. The contact
+rows being refreshed at the deformed position of the nodes, the rows of
+the constraint depend on the unknowns and the consistent tangent of the
+KKT system contains the term
+
+.. math::
+
+   \sum_i \lambda_i\, h_i\, \sigma_i\, \nabla^2 d(\mathbf{x}_i +
+   \mathbf{u}_i, t)
+
+accumulated by ``accumulateCurvatureHessian``. The test checks the
+signed-distance Hessian of the analytic rigid bodies against the
+finite-difference Hessian of the normal field (relative error ~2e-11),
+the weights of the enforcement against the converged multipliers
+(~2e-9), the no-op of the curvature term under the small strain
+hypothesis, and the coarse/fine agreement of the indentation end-to-end.
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./RigidBodyUnilateralContactCurvatureTest \
+       --mesh cube2d.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity --parallel 0 \
+       --linearsolver 2
+
+The parallel and Lagrange-multiplier variants are registered as
+``RigidBodyUnilateralContactCurvatureTestP``,
+``RigidBodyUnilateralContactCurvatureTestLM`` and
+``RigidBodyUnilateralContactCurvatureTestLMP``.
+
+RigidBodyUnilateralContactLargeRotationTest
+-------------------------------------------
+
+The sources of this test live in mfem-mgis, in
+``tests/RigidBodyUnilateralContactLargeRotationTest.cxx``.
+
+Description:
+
+This test verifies the consistent linearization of the unilateral contact
+constraint under a large rotation of the indenter, issue #582 (phase 3):
+an elliptical indenter, whose semi-axes are 1.6 and 1.0, rotates about
+its centre while descending on the top boundary of an elastic block. The
+contact point slides over a significant part of the indenter and the
+configuration at the end of the step differs from the configuration at
+the beginning by 0.4 rad: with the frozen normal of the initial scheme,
+the rows of the constraint would point in a direction which differs from
+the normal at the contact by a macroscopic angle, whereas the consistent
+linearization refreshes the normal at the deformed position of the nodes
+at each active-set iteration and assembles the curvature term of the KKT
+tangent.
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./RigidBodyUnilateralContactLargeRotationTest \
+       --mesh cube2d.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity --parallel 0 \
+       --linearsolver 2
+
+The Lagrange-multiplier variant is registered as
+``RigidBodyUnilateralContactLargeRotationTestLM``.
+
+RigidBodyCoulombFrictionTest
+----------------------------
+
+The sources of this test live in mfem-mgis, in
+``tests/RigidBodyCoulombFrictionTest.cxx``.
+
+Description:
+
+.. figure:: img/RigidBodyFrictionScheme.png
+    :alt: Scheme of the block sheared on a rising rigid foundation with friction.
+
+This test checks the contact and the friction laws at each node of the
+contact boundary, in 2D and 3D, of the augmented Lagrangian Coulomb
+friction of the ``RigidBodyUnilateralContact`` constraint, reproduced
+from the Code_Aster R5.03.52 algorithm (``aster-algorithm-spec.md`` at
+the root of the repository). The cases are: the deep shear load case,
+whose load sits exactly at the Coulomb saturation bound; the slip and
+restick case; the turning rigid plane, with ``mu = 0`` and
+``mu = 0.3``; the 3D slip-direction change; and the Dirichlet boundary
+touching the contact, whose corner node has an essential degree of
+freedom. The reference forces are given by an independent non linear
+Gauss-Seidel algorithm on the condensed problem (issue #547). At each
+time step, the gap, the sign and the complementarity of the normal
+forces, the Coulomb bound and the saturation residual of the tangential
+forces are checked at each contacted node, with a tolerance of 1e-7.
+
+The resolution route is selected through ``--constraint-strategy``:
+
+- ``LagrangeMultipliers`` (the acceptance route): the contact and the
+  friction are a single monolithic Karush-Kuhn-Tucker system whose
+  multipliers are the exact normal and tangential contact forces; the
+  default Newton relative tolerance is 1e-5;
+- ``Elimination`` (the symmetric, multiplier-free route, issue #588): the
+  rows are slaved, the reduced system is symmetric positive definite and
+  solvable by CG, the friction bound reads the back-computed NewtonStep
+  multiplier estimates, whose accuracy is proportional to the Newton
+  tolerance: the default relative tolerance of the route is 1e-8.
+
+The algorithm is described in the theory manual, :ref:`Unilateral contact
+and Coulomb friction <mfem_mgis_theory_contact_friction>`.
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./RigidBodyCoulombFrictionTest \
+       --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity --parallel 0 \
+       --linearsolver 2 --constraint-strategy LagrangeMultipliers
+
+The registered variants are ``RigidBodyCoulombFrictionTestP`` (two
+ranks, unsymmetric MUMPS, ``--linearsolver 6``),
+``RigidBodyCoulombFrictionTestElimination`` (sequential UMFPack) and
+``RigidBodyCoulombFrictionTestEliminationP`` (two ranks, HyprePCG
+preconditioned by BoomerAMG, ``--linearsolver 7``).
+
+RigidBodyFrictionModelTest
+--------------------------
+
+The sources of this test live in mfem-mgis, in
+``tests/RigidBodyFrictionModelTest.cxx``.
+
+Description:
+
+This test checks the grammar of the ``FrictionModel`` parameter of the
+``RigidBodyUnilateralContact`` constraint, issue #547: the value of the
+parameter is a dictionary with a single key, the name of the friction
+model, associated with a dictionary of the parameters of the model. The
+only valid key is ``Coulomb`` and its dictionary accepts the required
+``FrictionCoefficient`` key, associated with a strictly positive value,
+the optional ``Method`` key, selecting the friction resolution method,
+``AugmentedLagrangian`` by default, and the required
+``AugmentationParameter`` key, associated with a strictly positive
+value. Every accepted and rejected form is asserted, with exact error
+message fragments; the contact is frictionless when the parameter is
+absent. The parallel variant is registered as
+``RigidBodyFrictionModelTestP``.
+
+Cast3MCoulomb3DTest
+-------------------
+
+The sources of this test live in mfem-mgis, in
+``tests/Cast3MCoulomb3DTest.cxx``.
+
+Description:
+
+This test reproduces the Cast3M test case ``Coulomb3D``: a three
+dimensional block in unilateral contact with Coulomb friction on a rigid
+floor, pressed onto the floor and then sheared. The block occupies
+``[-5, 5] x [0, 10] x [0.1, 8.1]`` and is discretized with the uniform
+17 x 17 x 17 grid of trilinear hexahedra of ``coulomb3d-block.msh``
+(4913 CUB8 elements), as in the Cast3M test case. The material is the
+linear elasticity of ``Coulomb3D.dgibi`` (E = 1.0e1, nu = 0.32) and the
+friction coefficient is ``mu = 0.2``. The three components of the
+displacement are prescribed on the top face: the vertical displacement
+is ramped to -0.5 over the time interval [0, 1] and held, then the
+horizontal displacement is ramped to +0.6 over [1, 2]. The time loop
+covers [0, 2] with 32 steps.
+
+The invariants checked by the Cast3M test case are checked: the contact
+pressures are non negative, the normalized Coulomb bound excess is below
+1e-2 (Cast3M checks it at its own precision 2e-5), the deformed bottom
+face does not transverse the floor and sliding does occur. In addition,
+the total contact reaction is compared with the values recorded from
+Cast3M with ``castem24``: FX = -10.5788, FY = -2.2881e-4 and FZ =
+53.0177, with normal reactions within [0.0104, 0.2959]. The reactions
+are recovered within 0.4-0.6%, the residual of the difference being the
+time integration: the PASAPAS sub-iterations of Cast3M against the
+Newton steps of this test.
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./Cast3MCoulomb3DTest \
+       --mesh coulomb3d-block.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity --parallel 0 \
+       --linearsolver 2 --constraint-strategy LagrangeMultipliers
+
+The run takes about 12 minutes on a core. The registered variants are
+``Cast3MCoulomb3DTestP`` (two ranks, unsymmetric MUMPS, ``--linearsolver
+6``) and ``Cast3MCoulomb3DTestEliminationP`` (two ranks, HyprePCG
+preconditioned by BoomerAMG, ``--linearsolver 7``, about 30 minutes):
+both are in the stress tier, excluded from ``make check`` and run by
+``make check-all``, see issue #589.

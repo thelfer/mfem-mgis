@@ -1497,3 +1497,66 @@ Elimination route is now a validated production candidate: symmetric SPD
 reduced system, CG + BoomerAMG, no direct solver — at the price of the
 estimate tolerance (§15.11 item 2) and of the back-computed reactions,
 which are estimates, not exact KKT unknowns.
+
+## 16. Documentation of the reproduction (2026-12-26)
+
+**Theory manual**: new page
+`docs/source/theory_manual/contact_friction.rst` (label
+`mfem_mgis_theory_contact_friction`, toctree entry after
+`constraint_enforcement.rst`). It documents the notation and the gap /
+orientation convention (`sigma`, finite vs small strain), the
+Signorini active set and the curvature term, the two enforcement routes
+(LagrangeMultipliers acceptance route, Elimination symmetric route with
+the NewtonStep multiplier estimates and the tolerance price), the
+augmented Lagrangian friction law and the consistent tangents (variant 5),
+the `J_uc^f` coupling and the symmetry rule of `te0364`, the monolithic
+rows and loads, the orchestration mirroring `mmbclc` -> `mmstat` ->
+`mm_cycl_algo`, the reaction sign convention, the parts of R5.03.52 which
+are not reproduced (stabilized forms, chatter treatment, ALGO_RESO
+variants, penalty fallbacks), the history of the pitfalls (#547, #549,
+#552, #556, #558) and the verification anchors. All the Code_Aster
+references are the ones collected in `aster-algorithm-spec.md`; the
+building is clean, zero warnings.
+
+**Tests documentation**: `basic_tests.rst` (2425 lines, 67 sections) was
+split into six category pages under an umbrella keeping the label
+`mfem_mgis_basic_tests` (referenced by the theory manual):
+`example_simulations`, `contact_and_friction_tests`,
+`constraint_enforcement_tests`, `nonlinear_solver_tests`,
+`material_and_loading_tests`,
+`postprocessing_and_infrastructure_tests`. Six test families of this
+stack were missing and were written from the sources:
+`RigidBodyUnilateralContactConsistentLinearizationTest`,
+`RigidBodyUnilateralContactCurvatureTest`,
+`RigidBodyUnilateralContactLargeRotationTest`,
+`RigidBodyCoulombFrictionTest`, `RigidBodyFrictionModelTest`,
+`Cast3MCoulomb3DTest` (contact page); the parallel and 2D variants of
+already-documented tests got an explicit registration note (mesh/FE
+discretization, state manager, points set curve, L2 projection,
+`AssignValuesTest2D`, `GridFunctionOnSubMeshTest2D`, `PostProSubMeshPar`),
+so that all the 146 registered tests are now covered. The
+`RigidBodyFrictionScheme.png` figure and its `:alt:` text were recovered
+from the outdated PR 550 branch (figures and descriptions only); the
+common unit-test options paragraph was rewritten from
+`tests/UnitTestingUtilities.hxx` (the 550 version was missing
+`--constraint-strategy`, `--relative-tolerance`, `--nonlinear-solver` and
+the linearsolver ids 6/7). The building is clean, zero warnings.
+
+**Audit**: `audit-pr584.md` at the root of the repository: deep audit of
+the 582-branch content (PR #584) on the coding conventions, the
+requirements on the constraints (`revert`/`update` and the double
+resolution on the same time step), the parallel consistency, the
+performances and the code duplication, and the verification of the
+pitfalls of PR #548, #550 and #561. Findings: three majors (the friction
+state is not restored by `revert()`; the double resolution with friction
+is untested — `RepeatedResolutionTest` has zero friction coverage;
+`AssembleExact` is called up to three times per parallel Newton
+iteration, it is cacheable), several minors (the prediction path is
+friction-agnostic — the #548 pitfall class; the friction tangent and
+coupling assemblies are duplicated between the modes and have already
+diverged on the essential-dof stripping; the fresh active-row
+semi-multipliers are not zeroed; two inlined virtual defaults,
+`distanceHessian`), five notes. The #550 chatter and the #561 parallel
+pitfalls are addressed, #561 point 4 (per-node checks skipped in
+parallel) is surpassed: the current parallel runs perform the full per
+node law checks and pass.
