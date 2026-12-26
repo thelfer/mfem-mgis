@@ -1471,11 +1471,12 @@ tolerance scales with the moduli.
   the external validation holds without a single multiplier unknown and
   without a direct solver. Registered as
   `Cast3MCoulomb3DTestEliminationP` (stress tier, TIMEOUT 3600). The
-  sequential Elimination run (UMFPack) was still in flight at the time
-  of writing (~224 of ~300 solves, no failure): the factory builds
-  HyprePCG for parallel computations only, so the sequential route of
-  the target configuration does not exist; the sequential run is a
-  cross-check, not a registration.
+   sequential Elimination run (UMFPack) also PASSED: 269 internal
+   solves, identical reactions (FX = -10.5383, FZ = +52.6979) and
+   identical invariants. The factory builds HyprePCG for parallel
+   computations only, so the sequential route of the target configuration
+   does not exist; the sequential run is a cross-check of the route,
+   not a registration.
 
 **Registrations**: `RigidBodyCoulombFrictionTestElimination` (sequential,
 UMFPack) and `RigidBodyCoulombFrictionTestEliminationP` (two ranks,
