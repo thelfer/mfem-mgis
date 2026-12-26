@@ -2448,6 +2448,115 @@ namespace mfem_mgis {
     }
   }  // end of RigidBodyUnilateralContact::accumulateFrictionCoupling
 
+  void RigidBodyUnilateralContact::accumulateRowDirectionCoupling(
+      mfem::SparseMatrix& coupling, const mfem::Vector& u) const noexcept {
+    // The residual of an active contact row reads
+    //   r_r(u) = h_r (n_r(u) . u_r - g_r(u,t)),
+    //   n_r(u) = sigma_r n(x_r + u_r, t), g_r(u,t) = -sigma_r d(x_r + u_r, t),
+    // whose exact Jacobian with respect to the unknowns carries the rotation
+    // of the row normal with the node position, sigma_r (grad n) u_r: the
+    // contributions of n_r and of -dg/du cancel, the gradient of the signed
+    // distance being the unit normal, and the assembled row matrix freezes
+    // the normal. This term is proportional to the node displacement and to
+    // the curvature of the outer surface: negligible at shallow indentation,
+    // dominant at deep wrap, where it is what makes the Newton correction a
+    // descent direction (issue #595). With grad n = (I - n (x) n) Hess d
+    // (I - n (x) n), the entry on the degree of freedom k of the node is
+    //   h_r sigma_r [(I - n n^T) Hess d (I - n n^T) u_r]_k
+    // on the exposed normal row of the node. The bodies which do not provide
+    // the Hessian of the signed distance contribute nothing: the
+    // linearization is then quasi-Newton on the row direction, the contact
+    // normal still following the deformed position of the nodes, so the fixed
+    // point of the active-set iteration, hence the solution, is unaffected.
+    if (this->small_strain || !this->rigid_body.has_value()) {
+      return;
+    }
+    for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+      if (!this->active_rows[r]) {
+        continue;
+      }
+      const auto exposed = this->exposed_normal_rows[r];
+      if ((exposed < 0) || (exposed >= coupling.Height())) {
+        continue;
+      }
+      const auto& dofs = this->row_dofs[r];
+      const auto& x = this->row_coordinates[r];
+      const auto d = this->mesh_dimension;
+      // the projected Hessian applied to the node displacement
+      auto w = std::vector<real>(d, 0.0);
+      bool compute = false;
+      if (d == 2) {
+        const auto x2 = tfel::math::makeTVector2D(x[0] + u[dofs[0]],
+                                                  x[1] + u[dofs[1]]);
+        const auto hess =
+            this->rigid_body->distanceHessian(x2, this->current_time);
+        const Point<2> n = this->rigid_body->normal(x2, this->current_time);
+        const auto n_norm = tfel::math::norm(n);
+        if (hess.has_value() && std::isfinite(n_norm) &&
+            (tfel::math::ieee754::fpclassify(n_norm) != FP_ZERO)) {
+          compute = true;
+          const auto nn = Point<2>{n[0] / n_norm, n[1] / n_norm};
+          const auto un = Point<2>{u[dofs[0]], u[dofs[1]]};
+          // P u, then H (P u), then P (H (P u))
+          auto pu = [&nn](const Point<2>& v) {
+            const auto dot = v | nn;
+            return Point<2>{v[0] - dot * nn[0], v[1] - dot * nn[1]};
+          };
+          const auto pu1 = pu(un);
+          auto hp = Point<2>{0.0, 0.0};
+          for (int k = 0; k != 2; ++k) {
+            hp[k] = (*hess)(k, 0) * pu1[0] + (*hess)(k, 1) * pu1[1];
+          }
+          const auto pw = pu(hp);
+          for (int k = 0; k != 2; ++k) {
+            w[k] = pw[k];
+          }
+        }
+      } else {
+        const auto x3 = tfel::math::makeTVector3D(x[0] + u[dofs[0]],
+                                                  x[1] + u[dofs[1]],
+                                                  x[2] + u[dofs[2]]);
+        const auto hess =
+            this->rigid_body->distanceHessian(x3, this->current_time);
+        const Point<3> n = this->rigid_body->normal(x3, this->current_time);
+        const auto n_norm = tfel::math::norm(n);
+        if (hess.has_value() && std::isfinite(n_norm) &&
+            (tfel::math::ieee754::fpclassify(n_norm) != FP_ZERO)) {
+          compute = true;
+          const auto nn = Point<3>{n[0] / n_norm, n[1] / n_norm,
+                                   n[2] / n_norm};
+          const auto un = Point<3>{u[dofs[0]], u[dofs[1]], u[dofs[2]]};
+          auto pu = [&nn](const Point<3>& v) {
+            const auto dot = v | nn;
+            return Point<3>{v[0] - dot * nn[0], v[1] - dot * nn[1],
+                            v[2] - dot * nn[2]};
+          };
+          const auto pu1 = pu(un);
+          auto hp = Point<3>{0.0, 0.0, 0.0};
+          for (int k = 0; k != 3; ++k) {
+            hp[k] = (*hess)(k, 0) * pu1[0] + (*hess)(k, 1) * pu1[1] +
+                    (*hess)(k, 2) * pu1[2];
+          }
+          const auto pw = pu(hp);
+          for (int k = 0; k != 3; ++k) {
+            w[k] = pw[k];
+          }
+        }
+      }
+      if (!compute) {
+        continue;
+      }
+      const auto weight =
+          this->row_scales[r] * this->row_sigmas[r];
+      for (int k = 0; k != d; ++k) {
+        const auto v = weight * w[k];
+        if (v != real{}) {
+          coupling.Add(exposed, dofs[k], v);
+        }
+      }
+    }
+  }  // end of RigidBodyUnilateralContact::accumulateRowDirectionCoupling
+
   void RigidBodyUnilateralContact::notifyEssentialContactDofs(
       const std::vector<size_type>& dofs) noexcept {
     // the set is unchanged: the exposed data are already consistent with it

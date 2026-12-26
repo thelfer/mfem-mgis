@@ -627,6 +627,12 @@ namespace mfem_mgis {
                                     const mfem::Vector& u)
         const noexcept override;
     /*!
+     * \brief accumulate the first-order row-direction coupling of the active
+     * contact rows, see ContactConstraintBase::accumulateRowDirectionCoupling
+     */
+    void accumulateRowDirectionCoupling(mfem::SparseMatrix& coupling,
+                                        const mfem::Vector& u) const noexcept override;
+    /*!
      * \brief store the essential degrees of freedom and rebuild the exposed
      * data, see ContactConstraintBase::notifyEssentialContactDofs
      * \note a candidate row whose acting columns are all essential is
