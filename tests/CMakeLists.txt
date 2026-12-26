@@ -1532,15 +1532,20 @@ if(MFEM_MGIS_HAVE_TFEL)
            COMMAND ./Cast3MCoulomb3DTest
                    ${Cast3MCoulomb3DTestParameters} "--parallel" "0"
                    "--linearsolver" "2")
-  set_property(TEST Cast3MCoulomb3DTest
-               PROPERTY DEPENDS BehaviourTest TIMEOUT 5400)
+  # one property per set_property(TEST ...) call: the multi-property form
+  # swallows the values of the following properties into the first one, see
+  # the CTestTestfile.cmake it generates
+  set_property(TEST Cast3MCoulomb3DTest PROPERTY DEPENDS BehaviourTest)
+  set_property(TEST Cast3MCoulomb3DTest PROPERTY TIMEOUT 5400)
+  set_property(TEST Cast3MCoulomb3DTest PROPERTY LABELS stress)
   if(MFEM_USE_MPI)
     add_test(NAME Cast3MCoulomb3DTestP
              COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2 ./Cast3MCoulomb3DTest
                      ${Cast3MCoulomb3DTestParameters} "--parallel" "1"
                      "--linearsolver" "3")
-    set_property(TEST Cast3MCoulomb3DTestP
-                 PROPERTY DEPENDS BehaviourTest TIMEOUT 3600)
+    set_property(TEST Cast3MCoulomb3DTestP PROPERTY DEPENDS BehaviourTest)
+    set_property(TEST Cast3MCoulomb3DTestP PROPERTY TIMEOUT 3600)
+    set_property(TEST Cast3MCoulomb3DTestP PROPERTY LABELS stress)
   endif(MFEM_USE_MPI)
 
   # NonZeroDirichletWithConstraintTest executable: checks that the constrained
