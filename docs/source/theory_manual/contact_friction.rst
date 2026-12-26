@@ -464,6 +464,27 @@ Verification anchors
 - the relational battery of PR #558 (``RigidBodyFrictionTest``: slip
   bounds, inversion ratios, saturation slopes) is the subject of `issue #586 <https://github.com/thelfer/mfem-mgis/issues/586>`__.
 
+Domain of definition and robustness at deep indentation
+=======================================================
+
+The node-to-segment contact with an analytic outer surface is validated
+for indentation depths small compared to the indenter radius (the Hertz
+regime) and for the moderate-indentation friction cases. At deeper
+indentation the elastic boundary wraps around the indenter and the
+resolution becomes delicate: the Newton iteration carries a monotone
+backtracking line search, so a correction that increases the residual is
+never accepted, and the refresh of the contact normals falls back to the
+stored normal when the indenter centre crosses a candidate reference
+point, instead of aborting the resolution. The first-order term of the
+consistent tangent of the wrapped rows — the rotation of the row normal
+with the node position, proportional to the node displacement and to the
+curvature of the outer surface — is not assembled yet: the Newton
+direction stops being a descent direction at deep wrap and the resolution
+may stall. This work item is tracked as issue #595
+<https://github.com/thelfer/mfem-mgis/issues/595>`__; it requires the row
+Jacobian to be assembled as a u-dependent coupling block, the algebra of
+the friction coupling, in both enforcement routes.
+
 See also
 ========
 

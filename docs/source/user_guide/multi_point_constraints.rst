@@ -1108,3 +1108,13 @@ Limitations
   other constraint enforcement strategies provided
   by |MFEM|, in particular the Schur complement and the penalty methods, are
   not supported for the moment, see `Issue 543 <https://github.com/thelfer/mfem-mgis/issues/543>`__.
+- The unilateral contact with an analytic rigid-body outer surface is
+  validated for indentation depths small compared to the indenter radius
+  (the Hertz regime) and for the moderate-indentation friction cases. At
+  deeper indentation, where the elastic boundary wraps around the
+  indenter, the resolution remains robust — the Newton iteration carries a
+  monotone line search and the refresh of the contact normals falls back
+  to the stored normal when the indenter centre crosses a candidate point
+  — but the first-order term of the consistent tangent of the wrapped
+  rows is not assembled yet and the resolution may stall; this work item
+  is tracked as issue #595 <https://github.com/thelfer/mfem-mgis/issues/595>`__.
