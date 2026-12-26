@@ -183,8 +183,14 @@ namespace mfem_mgis::unit_tests {
     }
     p.addBoundaryCondition(ctx, std::move(contact)) | or_die;
     setLinearSolver(may_abort, ctx, p, parameters);
+    // the relative tolerance can be overridden through the command line:
+    // the monolithic Karush-Kuhn-Tucker system converges quadratically and
+    // the default is tight, see progress-friction-impl.md §15.9
+    const auto rel_tol = parameters.relative_tolerance > 0
+                             ? parameters.relative_tolerance
+                             : real{1e-10};
     p.setSolverParameters(ctx, {{"VerbosityLevel", 0},
-                                {"RelativeTolerance", 1e-10},
+                                {"RelativeTolerance", rel_tol},
                                 {"AbsoluteTolerance", 1e-14 * c.moduli},
                                 {"MaximumNumberOfIterations", 10}}) |
         or_die;

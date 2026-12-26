@@ -49,6 +49,10 @@ namespace mfem_mgis::unit_tests {
     int order = 1;
     //! \brief serial if 0, parallel if 1
     int parallel = 0;
+    //! \brief relative tolerance on the L2 norm of the residual, i.e. the
+    //! convergence criterion of the non linear solver; a non positive value
+    //! lets the test use its own default
+    real relative_tolerance = 0.0;
   };  // end of struct TestParameters
 
   //! \brief results of a uniaxial test
@@ -110,6 +114,9 @@ namespace mfem_mgis::unit_tests {
                    "Finite element order (polynomial degree).");
     args.AddOption(&params.parallel, "-p", "--parallel",
                    "choose between serial (-p 0) and parallel (-p 1)");
+    args.AddOption(&params.relative_tolerance, "", "--relative-tolerance",
+                   "relative tolerance on the L2 norm of the residual, i.e. "
+                   "the convergence criterion of the non linear solver");
     args.Parse();
     if (args.Help()) {
       args.PrintUsage(mfem_mgis::getOutputStream());
