@@ -2,7 +2,14 @@
 Commented Examples
 ==================
 
-The examples come from two repositories.
+The commented examples come from the library itself and from two
+repositories: the unit tests of mfem-mgis are documented on the Basic
+Tests pages, by category; the examples of the two repositories follow.
+
+.. toctree::
+   :maxdepth: 1
+
+   basic_tests
 
 mfem-mgis-examples
 ==================
@@ -23,7 +30,6 @@ Some tests are the same in both modes.
 .. toctree::
    :maxdepth: 1
 
-   basic_tests
    rve_elastic_inclusions
    rve_mox
    rjh_plate

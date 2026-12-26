@@ -353,7 +353,7 @@ The sources of this example live in mfem-mgis, in
 Description:
 
 This test checks the global rows of the constraints enforced by Lagrange
-multipliers, see issue #572. A global row is a constraint row whose
+multipliers, see issue #572 <https://github.com/thelfer/mfem-mgis/issues/572>`__. A global row is a constraint row whose
 columns are numbered in the global true degrees of freedom and whose
 columns span several processes: the enforcement splits it into its local
 part, appended to the multiplier matrix, and its remote part, carried by
@@ -391,7 +391,7 @@ The sources of this example live in mfem-mgis, in
 Description:
 
 This test checks the guards checking the global rows of the constraints
-enforced by Lagrange multipliers, see issue #572: a column outside the
+enforced by Lagrange multipliers, see issue #572 <https://github.com/thelfer/mfem-mgis/issues/572>`__: a column outside the
 global true dof range, a degenerate (zero) row, a right-hand side whose
 size does not match the number of global rows and a local column acting
 on a Dirichlet degree of freedom are rejected. These guards fire in
@@ -421,7 +421,7 @@ Description:
 
 This test checks the guard ensuring that the rows of the constraints
 enforced by Lagrange multipliers are processor-local in parallel
-computations, see issue #572: the multiplier rows are interleaved with
+computations, see issue #572 <https://github.com/thelfer/mfem-mgis/issues/572>`__: the multiplier rows are interleaved with
 the degrees of freedom of the process owning them, hence the columns of
 a multiplier row must lie in the local true dof range. A constraint
 whose constraint matrix carries a column outside this range is rejected,

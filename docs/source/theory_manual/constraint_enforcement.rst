@@ -84,7 +84,7 @@ The methods of the elimination strategy are:
 - ``LiftingMap`` (the default): the rows of the constraint are eliminated
   with the lifting map / the projection operator and the reduced system
   is solved, as described below;
-- ``SchurComplement`` (not implemented yet, see issue #543): the
+- ``SchurComplement`` (not implemented yet, see issue #543 <https://github.com/thelfer/mfem-mgis/issues/543>`__): the
   constraint block is eliminated at the linear-solve level with the Schur
   complement formulation of MFEM.
 
@@ -128,7 +128,7 @@ library: :math:`\mathbb{P}^{T}\,\mathbb{J}\,\mathbb{P}` with identity
 rows in place of the slaved rows.
 
 The remaining constraint mechanisms of MFEM are not interfaced yet, see
-issue #543: the Schur complement formulation
+issue #543 <https://github.com/thelfer/mfem-mgis/issues/543>`__: the Schur complement formulation
 (:cxx:`mfem::SchurConstrainedSolver` and
 :cxx:`mfem::SchurConstrainedHypreSolver`), which the ``SchurComplement``
 method of the elimination strategy will implement by handling the
@@ -369,7 +369,7 @@ norms of the rows of :math:`\mathbb{M}` being equal to one, the weights
 and the scale factors :math:`\mathbb{W}` and :math:`\mathbb{S}` reduce
 to the diagonal matrix of the characteristic stiffnesses of the rows. No
 scaling parameter is exposed, the equilibration being an internal
-numerical choice, see issue #545.
+numerical choice, see issue #545 <https://github.com/thelfer/mfem-mgis/issues/545>`__.
 
 The Lagrange multipliers are first-class unknowns: they are stored in
 the enforcement (:cxx:`ConstraintEnforcement::multipliers`), preserved
@@ -414,7 +414,7 @@ lifting map replaced by the projection operator of the elimination
 constraints, :math:`\mathbb{B} = \mathbb{M}\,\mathbb{P}`, and the same
 weights and scale factors :math:`\mathbb{W}` and :math:`\mathbb{S}`: the
 multiplier rows are scaled by the process owning them, so that the rows
-with remote columns carry the scale of their owner, see issue #577:
+with remote columns carry the scale of their owner, see issue #577 <https://github.com/thelfer/mfem-mgis/issues/577>`__:
 
 .. math::
 
@@ -464,8 +464,7 @@ computations shall follow the same rule, see
 the enforcement otherwise.
 
 A constraint tying degrees of freedom owned by different processes, such
-as the uniform normal displacement, is enforced by tie rows, see issue
-#572: the enforcement synthesises, on each concerned non-reference
+as the uniform normal displacement, is enforced by tie rows, see issue #572 <https://github.com/thelfer/mfem-mgis/issues/572>`__: the enforcement synthesises, on each concerned non-reference
 process, one multiplier row per coarse-row constraint, owned by that
 process. The local part of the row is the coarse row of the process and
 the remote part is the opposite of the coarse row of the reference
@@ -493,7 +492,7 @@ process couple exclusively to the degrees of freedom of that process.
 A custom constraint may go beyond the coarse-row mechanism, which is
 restricted to a single scalar quantity tied across the processes, and
 supply rows with global columns through
-:cxx:`AbstractConstraint::getGlobalRows`, see issue #572: a global row is
+:cxx:`AbstractConstraint::getGlobalRows`, see issue #572 <https://github.com/thelfer/mfem-mgis/issues/572>`__: a global row is
 a constraint row whose columns are numbered in the global true degrees of
 freedom, emitted on the process owning it, and whose right-hand side is
 provided by :cxx:`AbstractConstraint::getGlobalRowsRHS`. The enforcement

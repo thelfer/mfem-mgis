@@ -89,11 +89,11 @@ New functions and methods
 
 - :cxx:`getUnknownsAsGridFunction` has been added to
   :cxx:`NonLinearEvolutionProblemImplementation<true>` and
-  :cxx:`NonLinearEvolutionProblemImplementation<false>`. See Issue 168
+  :cxx:`NonLinearEvolutionProblemImplementation<false>`. See Issue 168 <https://github.com/thelfer/mfem-mgis/issues/168>`__
   for details.
 - The :cxx:`update` allows updating the values for a
   `PartialQuadratureFunction` from the values of a `GridFunction`. See
-  Issue 169 for details.
+  Issue 169 <https://github.com/thelfer/mfem-mgis/issues/169>`__ for details.
 
 Deprecated functions and methods
 --------------------------------
@@ -107,23 +107,23 @@ Deprecated functions and methods
 Issues fixed
 ============
 
-- Issue 186: [CI] Integrate OperaHPC CI in MFEM/MGIS
-- Issue 182: [CI] integrate mfem-mgis-examples
-- Issue 178: Deployment of the `doxygen` documentation
-- Issue 176: Modify `MFEMMGISConfig.cmake.in` to define `TFEL_DIR` and
+- Issue 186 <https://github.com/thelfer/mfem-mgis/issues/186>`__: [CI] Integrate OperaHPC CI in MFEM/MGIS
+- Issue 182 <https://github.com/thelfer/mfem-mgis/issues/182>`__: [CI] integrate mfem-mgis-examples
+- Issue 178 <https://github.com/thelfer/mfem-mgis/issues/178>`__: Deployment of the `doxygen` documentation
+- Issue 176 <https://github.com/thelfer/mfem-mgis/issues/176>`__: Modify `MFEMMGISConfig.cmake.in` to define `TFEL_DIR` and
   `MFrontGenericInterface_DIR` using by default the values passed to
   `cmake` at the configuration stage
-- Issue 175: Update `tests/README.md`
-- Issue 169: Add the ability to project a :cxx:`GridFunction` to a
+- Issue 175 <https://github.com/thelfer/mfem-mgis/issues/175>`__: Update `tests/README.md`
+- Issue 169 <https://github.com/thelfer/mfem-mgis/issues/169>`__: Add the ability to project a :cxx:`GridFunction` to a
   :cxx:`PartialQuadratureFunction`.
-- Issue 168: Add helper methods to wrap the unknowns of a non linear
+- Issue 168 <https://github.com/thelfer/mfem-mgis/issues/168>`__: Add helper methods to wrap the unknowns of a non linear
   evolution problem as :cxx:`GridFunction`.
-- Issue 167: Allow tensorial external state variables
-- Issue 165: [auxiliary task] Add support for the computation of the
+- Issue 167 <https://github.com/thelfer/mfem-mgis/issues/167>`__: Allow tensorial external state variables
+- Issue 165 <https://github.com/thelfer/mfem-mgis/issues/165>`__: [auxiliary task] Add support for the computation of the
   implicit gradient regularization of quadrature functions
-- Issue 162: Change the API of :cxx:`LinearSolverFactory`
-- Issue 159: [fix] :cxx:`upgradeGridFunction` seems wrong for grid
+- Issue 162 <https://github.com/thelfer/mfem-mgis/issues/162>`__: Change the API of :cxx:`LinearSolverFactory`
+- Issue 159 <https://github.com/thelfer/mfem-mgis/issues/159>`__: [fix] :cxx:`upgradeGridFunction` seems wrong for grid
   functions defined on a :cxx:`SubMesh` ￼ Status: Closed (completed).
-- Issue 158: [mechanics] Add standard post-processings
-- Issue 152: [post-processing] Add support for projecting ip fields at
+- Issue 158 <https://github.com/thelfer/mfem-mgis/issues/158>`__: [mechanics] Add standard post-processings
+- Issue 152 <https://github.com/thelfer/mfem-mgis/issues/152>`__: [post-processing] Add support for projecting ip fields at
   nodes using L2 projection
