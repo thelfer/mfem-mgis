@@ -788,3 +788,98 @@ The deep-shear exact-saturation front is a genuinely separate, larger problem
    contact, slight shear).
 
 This is a scope decision.
+
+## 15. Faithful reproduction: the Code_Aster extraction and stages 1a/1b (2026-12-26)
+
+The maintainer directed: reproduce the Code_Aster algorithm faithfully. The
+extraction was done from the R5.03.52 manual and the master source tree
+(`bibfor/cont_algo`, `bibfor/cont_elem`, `te/te0364.F90`, `te/te0365.F90`),
+and is recorded in `aster-algorithm-spec.md` (unknowns, rows, variant-5
+Jacobian blocks, statuses, orchestration, the mm_cycl layer, penalty
+fallback, conventions). Key structural facts: monolithic unknowns
+(u, λ_n, Λ); the normal force is the stabilized augmented multiplier
+g_n = λ_n − ρ_n d_n; the statuses are sign fields frozen per Newton
+iteration; the tangential law is the unit-ball projection fixed point;
+the chatter treatment is a detection + treatment layer (grazing ignore,
+α blending, coefficient adaptation, penalty fallback), NOT a freeze.
+
+### 15.1 Stage 1a — the normal contact becomes the row of the coupled system
+
+Commit `0092f6c826`. The friction path exposes the active normal rows (the
+Signorini row of the coupled system, multiplier = normal force, exactly the
+fixed point of Code_Aster's c-row) instead of the external load of the
+clamped augmented pressure with the lagged Uzawa reaction. The bound μP is
+the multiplier conjugate to the exposed row: exact KKT multipliers under
+`LagrangeMultipliers`, residual estimates under `Elimination`. The section
+12 freeze safety net was removed (with rows exposed its detection fires and
+abandons a penetrating released node, violating Signorini). Result: the
+inner Newton drops to machine precision (the section 13/14 blow-up is
+gone); steps 0–1 of the deep-shear case pass; step 2 enters a period-2
+membership cycle at the bottom-left corner node under `Elimination`.
+
+### 15.2 The corner-node analysis (Elimination)
+
+Diagnostics on the deep-shear step-2 cycle (corner node, dofs 0/81):
+held on the plane it reads a tensile normal force (−3.5e-4 to −1.8e-3 from
+the release criterion's own view); released, it sinks (−3.2e-3, reactivated
+by the 1e-10 penetration tolerance); never-reactivated, the solve converges
+in 9 inner solves but the node penetrates (law violation); never-released,
+it converges in 25 inner solves but the node needs adhesion (law violation).
+Under `Elimination` the multipliers are recovered by back-computation
+(−B_s^{−T} r_s); the tensile readings are artifacts of that recovery at the
+marginal node — under `LagrangeMultipliers` the multipliers are the exact
+KKT unknowns and the corner is valid (see 15.3).
+
+### 15.3 Stage 1b — the monolithic tangential stick rows
+
+The friction path exposes, per active node which sticks, `dim − 1` tangential
+rows `t_k . u = t_k . u_ref` (orthonormal tangent basis of the contact
+plane, deterministic Gram–Schmidt), whose multipliers are the tangential
+constraint forces: the monolithic stick friction force, the analog of
+Code_Aster's f-row in the sticking phase (J_ff = 0, the force carried by the
+equilibrium). A slipping node exposes no tangential row: the friction force
+is the saturated load μPτ̂ with τ̂ frozen (the live-direction consistent
+tangent is deferred, D1). The stick/slip status is the sign field
+‖h‖ ≤ 1 with h = Λ + ρ̄_t s read from the tangential multipliers in stick
+(Λ = f_τ/(μP)) and from the pinned semi-multiplier in slip; a flip changes
+the tangential-row membership and drives another outer iteration. The
+exposed layout is per-node blocks (normal row + its tangential rows), the
+elimination pivoting handles the 2-row (2D) / 3-row (3D) blocks natively.
+
+Results (sequential, deep-shear case steps_2d):
+- `LagrangeMultipliers`: **the whole case passes** — steps 0–3 including
+  the exact-saturation step 2, forces to 1e-6 and per-node laws to 1e-7 —
+  with the inner Newton given enough iterations (60). At the test's cap of
+  10 iterations the front-end inner solve converges only LINEARLY (factor
+  ~10/iteration, order ≈ 1.04) and misses 1e-10 by a hair (4.5e-10 at
+  iteration 10). Diagnosis: the slipping nodes carry the load μλ_nτ̂ whose
+  dependence on λ_n is not linearized — Code_Aster's variant-5 coupling
+  J_uc^f = −μ[P^τδu]·τ̂ Δλ_n (eq-339). Without it the coupled Newton is
+  quasi-Newton in the multiplier direction. This is stage 3.
+- `Elimination`: the step-2 membership cycle (15.2) — the back-computed
+  multiplier estimates at the marginal node drive release/reactivation.
+  The faithful strategy for friction is `LagrangeMultipliers` (monolithic
+  multipliers, as in Code_Aster); `Elimination` keeps the estimates.
+- The 3D case (slip direction change) under `LagrangeMultipliers`: the inner
+  solves converge quadratically but the OUTER active-set iteration cycles
+  (period ~2–3, never stabilizes) at step 0 — the marginal-front status
+  oscillation the mm_cycl treatment layer exists for. This is stage 2.
+
+### 15.4 Next increments
+
+- **Stage 2** — the faithful chatter-treatment layer (spec §4 of
+  aster-algorithm-spec.md): period-2 detections (contact/open d1, stick/slip
+  d2 with the ±2% zones, slip reversal d3), the treatments (grazing ignore,
+  α blending with the effective coefficient (α+1)/2, ρ̄_t adaptation ×2/÷2
+  within [1e-8,1e8] on the 5% band with zone propagation, the automatic
+  penalty fallback past iteration it_cycl_maxi+3). Note: Code_Aster master
+  has the stick/slip blending DISCONNECTED (ssnv128p 10→182 iterations);
+  the slip-reversal treatment (force stick) and the contact treatments are
+  alive.
+- **Stage 3** — the variant-5 couplings J_uc^f (and J_uf/J_ff if the live
+  direction is adopted): the friction-force dependence on the multipliers
+  in the coupled assembly. Restores quadratic convergence at the front and
+  the original 10-iteration cap.
+- The `Elimination` strategy under friction keeps the back-computation
+  artifacts at marginal nodes (15.2): documented, not fixed — the faithful
+  route is `LagrangeMultipliers`.

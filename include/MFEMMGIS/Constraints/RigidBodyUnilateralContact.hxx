@@ -527,17 +527,20 @@ namespace mfem_mgis {
      * internal solve
      * \param[in, out] ctx: execution context
      * \param[in] u: solution provided by the last internal solve
-     * \param[in] forces: normal forces supported by the contacted nodes,
-     * associated with the exposed rows of the constraint; the augmented
-     * Lagrangian law does not use them, the bound being set by the friction
-     * contribution of the residual
+     * \param[in] forces: physical forces conjugate to the exposed rows, in
+     * the exposed-row order: the normal forces supported by the contacted
+     * nodes, then the tangential constraint forces of the sticking nodes.
+     * The augmented Lagrangian law reads the Coulomb bound from the normal
+     * forces and the stick semi-multiplier from the tangential ones
      * \param[in] force_tolerance: the forces smaller than this value are not
      * significant
      * \param[in] slip_tolerance: the slips smaller than this value are not
      * significant
-     * \param[out] changed: set to false: the friction state does not modify
-     * the exposed rows, the friction force being an external load added to
-     * the residual
+     * \param[out] changed: true when a stick/slip status flipped: the
+     * tangential rows of the flipping nodes were exposed or removed, the
+     * exposed data rebuilt, and the solver shall rebuild the enforcement
+     * data. The normal membership is not modified here, it is decided by
+     * `updateActiveSet` and `releaseTensileRows`
      * \return true on success
      * \note the semi-multipliers are updated by the projection onto the unit
      * ball of the augmented tangential semi-multipliers, which is the fixed
@@ -824,6 +827,17 @@ namespace mfem_mgis {
     std::vector<int> exposed_normal_rows;
     //! \brief candidate row of each exposed row, ordered as the exposed rows
     std::vector<int> exposed_candidate_rows;
+    //! \brief index of the first exposed tangential row of each candidate
+    //! row, or -1: the friction path exposes, after the normal row of every
+    //! active node which sticks, `mesh_dimension - 1` tangential rows
+    //! enforcing the vanishing slip since the beginning of the time step,
+    //! `t_k . u = t_k . u_ref` for an orthonormal tangent basis `t_k` of the
+    //! contact plane: the semi-multiplier of the row is the tangential
+    //! constraint force, the monolithic stick friction force of R5.03.52 (its
+    //! f-row in the sticking phase). A slipping or open row exposes no
+    //! tangential row: the friction force is then the saturated load
+    //! mu P tau, see addFrictionContribution
+    std::vector<int> exposed_tangential_rows;
   };  // end of struct RigidBodyUnilateralContact
 
 }  // end of namespace mfem_mgis

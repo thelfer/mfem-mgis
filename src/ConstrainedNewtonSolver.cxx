@@ -895,6 +895,16 @@ namespace mfem_mgis {
       this->markResolutionFailure();
       return;
     }
+    // initializing the friction state rebuilds the exposed rows of the
+    // friction constraints: the tangential rows of the sticking active nodes
+    // are exposed with the fresh reference displacements, and the statuses
+    // are reset, see ContactConstraintBase::initializeFrictionState. The
+    // enforcement data are rebuilt to see them: the multipliers of the rows
+    // which are still active are preserved
+    if (this->hasFrictionContacts() && !this->buildConstraintData()) {
+      this->markResolutionFailure();
+      return;
+    }
     // the residual of the constraints enforced by Lagrange multipliers must be
     // small enough. It is converted to a force, so that it can be compared to
     // the tolerances of the solver
