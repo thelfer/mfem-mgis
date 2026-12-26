@@ -471,11 +471,12 @@ The node-to-segment contact with an analytic outer surface is validated
 for indentation depths small compared to the indenter radius (the Hertz
 regime) and for the moderate-indentation friction cases. At deeper
 indentation the elastic boundary wraps around the indenter and the
-resolution becomes delicate: the Newton iteration carries a monotone
-backtracking line search, so a correction that increases the residual is
-never accepted, and the refresh of the contact normals falls back to the
-stored normal when the indenter centre crosses a candidate reference
-point, instead of aborting the resolution. The first-order term of the
+resolution becomes delicate: the refresh of the contact normals falls
+back to the stored normal when the indenter centre crosses a candidate
+reference point, instead of aborting the resolution, but a Newton
+correction which increases the residual is accepted as computed; the
+monotone line search which prevents this is tracked as issue #596
+<https://github.com/thelfer/mfem-mgis/issues/596>`__. The first-order term of the
 consistent tangent of the wrapped rows — the rotation of the row normal
 with the node position, proportional to the node displacement and to the
 curvature of the outer surface — is not assembled yet: the Newton

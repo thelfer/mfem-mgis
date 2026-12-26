@@ -1112,9 +1112,12 @@ Limitations
   validated for indentation depths small compared to the indenter radius
   (the Hertz regime) and for the moderate-indentation friction cases. At
   deeper indentation, where the elastic boundary wraps around the
-  indenter, the resolution remains robust — the Newton iteration carries a
-  monotone line search and the refresh of the contact normals falls back
-  to the stored normal when the indenter centre crosses a candidate point
-  — but the first-order term of the consistent tangent of the wrapped
-  rows is not assembled yet and the resolution may stall; this work item
-  is tracked as issue #595 <https://github.com/thelfer/mfem-mgis/issues/595>`__.
+  indenter, the refresh of the contact normals falls back to the stored
+  normal when the indenter centre crosses a candidate point, but the
+  first-order term of the consistent tangent of the wrapped rows is not
+  assembled yet and the resolution may stall: a Newton correction which
+  increases the residual is accepted as computed, and the monotone line
+  search which prevents this is tracked as issue #596
+  <https://github.com/thelfer/mfem-mgis/issues/596>`__; the deep-indentation
+  work item itself is tracked as issue #595
+  <https://github.com/thelfer/mfem-mgis/issues/595>`__.
