@@ -1494,7 +1494,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   add_test(NAME RigidBodyCoulombFrictionTest
            COMMAND ./RigidBodyCoulombFrictionTest
                    ${RigidBodyCoulombFrictionTestParameters} "--parallel" "0"
-                   "--linearsolver" "2")
+                   "--linearsolver" "2" "--constraint-strategy"
+                   "LagrangeMultipliers")
   set_property(TEST RigidBodyCoulombFrictionTest
                PROPERTY DEPENDS BehaviourTest)
   # RigidBodyCoulombFrictionTestP: the parallel friction runs with the
@@ -1516,6 +1517,35 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST RigidBodyCoulombFrictionTestP PROPERTY TIMEOUT 1800)
   endif(MFEM_USE_MPI)
 
+  # RigidBodyCoulombFrictionTestElimination (+P): the same cases under the
+  # Elimination strategy, the symmetric multiplier-free route of the
+  # friction (issue #588): no multiplier unknown, the reduced system is
+  # symmetric positive definite, the friction bound reads the NewtonStep
+  # back-computed multiplier estimates, which requires the tighter 1e-8
+  # Newton tolerance of the route (progress-friction-impl.md §15.11). The
+  # parallel variant is the HPC-friendly target configuration: HyprePCG
+  # (hypre CG) preconditioned by BoomerAMG (--linearsolver 7), two ranks.
+  set(RigidBodyCoulombFrictionTestEliminationParameters
+      ${RigidBodyCoulombFrictionTestParameters} "--constraint-strategy"
+      "Elimination")
+  add_test(NAME RigidBodyCoulombFrictionTestElimination
+           COMMAND ./RigidBodyCoulombFrictionTest
+                   ${RigidBodyCoulombFrictionTestEliminationParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyCoulombFrictionTestElimination
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME RigidBodyCoulombFrictionTestEliminationP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2
+                     ./RigidBodyCoulombFrictionTest
+                     ${RigidBodyCoulombFrictionTestEliminationParameters}
+                     "--parallel" "1" "--linearsolver" "7")
+    set_property(TEST RigidBodyCoulombFrictionTestEliminationP
+                 PROPERTY DEPENDS BehaviourTest)
+    set_property(TEST RigidBodyCoulombFrictionTestEliminationP
+                 PROPERTY TIMEOUT 1800)
+  endif(MFEM_USE_MPI)
+
   # Cast3MCoulomb3DTest executable: reproduces the Cast3M test case
   # Coulomb3D, a three dimensional block in unilateral contact with Coulomb
   # friction on a rigid floor, pressed onto the floor and then sheared, and
@@ -1534,7 +1564,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   add_test(NAME Cast3MCoulomb3DTest
            COMMAND ./Cast3MCoulomb3DTest
                    ${Cast3MCoulomb3DTestParameters} "--parallel" "0"
-                   "--linearsolver" "2")
+                   "--linearsolver" "2" "--constraint-strategy"
+                   "LagrangeMultipliers")
   # one property per set_property(TEST ...) call: the multi-property form
   # swallows the values of the following properties into the first one, see
   # the CTestTestfile.cmake it generates
@@ -1545,10 +1576,25 @@ if(MFEM_MGIS_HAVE_TFEL)
     add_test(NAME Cast3MCoulomb3DTestP
              COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2 ./Cast3MCoulomb3DTest
                      ${Cast3MCoulomb3DTestParameters} "--parallel" "1"
-                     "--linearsolver" "6")
+                     "--linearsolver" "6" "--constraint-strategy"
+                     "LagrangeMultipliers")
     set_property(TEST Cast3MCoulomb3DTestP PROPERTY DEPENDS BehaviourTest)
     set_property(TEST Cast3MCoulomb3DTestP PROPERTY TIMEOUT 3600)
     set_property(TEST Cast3MCoulomb3DTestP PROPERTY LABELS stress)
+    # the symmetric multiplier-free route of the friction (issue #588):
+    # Elimination strategy, NewtonStep estimates, 1e-8 Newton tolerance,
+    # HyprePCG preconditioned by BoomerAMG (--linearsolver 7), two ranks.
+    # Validated: the reactions are identical to the LagrangeMultipliers runs
+    # (FX = -10.5383, FZ = +52.6979), ~30 minutes on two cores
+    add_test(NAME Cast3MCoulomb3DTestEliminationP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2 ./Cast3MCoulomb3DTest
+                     ${Cast3MCoulomb3DTestParameters} "--parallel" "1"
+                     "--linearsolver" "7" "--constraint-strategy"
+                     "Elimination")
+    set_property(TEST Cast3MCoulomb3DTestEliminationP
+                 PROPERTY DEPENDS BehaviourTest)
+    set_property(TEST Cast3MCoulomb3DTestEliminationP PROPERTY TIMEOUT 3600)
+    set_property(TEST Cast3MCoulomb3DTestEliminationP PROPERTY LABELS stress)
   endif(MFEM_USE_MPI)
 
   # NonZeroDirichletWithConstraintTest executable: checks that the constrained

@@ -1403,3 +1403,96 @@ reactions are identical to the sequential ones; the full suite is green;
 the Cast3M P re-time is above. What remains out of scope: the Hypre
 extra-jacobian path still crashes (§15.8) — the direct solvers are the
 acceptance route, as in Code_Aster.
+
+### 15.11 Issue #588: symmetric multiplier-free friction — the NewtonStep stabilization and HyprePCG + BoomerAMG (2026-12-26)
+
+**Goal**: reproduce all the friction tests with HypreCG and the BoomerAMG
+preconditioner: the symmetric, multiplier-free route of issue #588, the
+reduced system of the `Elimination` strategy solved by CG — no multiplier
+unknown, no indefinite KKT system, no direct solver.
+
+**The diagnosis of the §15.2 failure** (deep shear step 2 under
+`Elimination`, instrumented): it is not the node-0 story of the nested-AL
+era. Under the `Lagged` estimate the corner node falls into a strict
+period-2 orbit: the held state reads the back-computed normal force
+-3.5349e-4 (tensile, 700x the release tolerance) EVERY iteration, the
+released state sinks to -8.7843e-4 EVERY iteration (reactivation tolerance
+2e-12): release, sink, reactivate, forever, 51 releases and 59
+reactivations against 12 stick/slip flips. The readings are deterministic,
+not transient noise: the lagged friction bound makes the equilibrium of the
+held+slipping state differ from the true constrained equilibrium (the LM
+exact terminal state of the same node: held, slipping, P = +6.4e-4). The
+release criterion (getLagrangeMultipliers path) and the friction bound
+(multiplier_estimate path) are two back-computations of the same quantity,
+and the load they generate feeds back into both.
+
+**The fix — configuration, not new code (the library diff is zero):**
+
+1. `MultiplierEstimate = NewtonStep` on the Elimination route: the bound is
+   refreshed at each Newton step from the residual of the current iterate,
+   hence self-consistent with the load it generates. The period-2 orbit
+   disappears (releases 51 -> 2, reactivations 59 -> 11, all transient).
+2. The Newton relative tolerance 1e-8 on the Elimination route (LM keeps
+   1e-5): the back-computation error is proportional to the Newton
+   tolerance, and at 1e-5 the Coulomb bound check at the slipping nodes
+   fails by a hair (node 8 of the deep shear case: |ft| = bound = 1.315e-3,
+   excess above the 1e-7 eps = the estimate error over mu). At 1e-8 the
+   error is ~1e-10: three orders of magnitude below eps. This is the
+   concrete instance of the price the multiplier-free route pays, which
+   #588 anticipated: the bound is an estimate whose accuracy is
+   tolerance-limited. The LM route does not pay it: its bound is the exact
+   KKT unknown.
+3. `setEliminationLinearSolver` when the main solver is iterative: the
+   elimination of the multiplier constraints requires its own solver (the
+   LM route ignores it).
+
+**The wiring**: a new test utility linearsolver identifier 7 = `HyprePCG`
+(hypre CG) preconditioned by `HypreBoomerAMG` with the `System` strategy
+(the system AMG, no ordering requirement), tolerance 1e-12, 5000
+iterations. The tests select the route through `--constraint-strategy`
+(default `LagrangeMultipliers` = the acceptance route; `Elimination` = this
+route, with NewtonStep, 1e-8 and the elimination solver). The stiff
+case (moduli 1e11) of the Elimination branch passes: the absolute
+tolerance scales with the moduli.
+
+**Validation** (clean binaries, no instrumentation):
+
+- Coulomb suite: LM sequential 74 solves (unchanged), Elimination
+  sequential 98 solves, LM parallel (MUMPS unsymmetric, id 6) 75 solves,
+  **Elimination parallel (HyprePCG + BoomerAMG, id 7) 99 solves — the
+  target configuration of issue #588**.
+- Cast3M Coulomb3D under Elimination, **parallel (HyprePCG + BoomerAMG,
+  id 7, two ranks): PASS** — 279 internal solves in ~30 minutes on two
+  cores; the reactions are IDENTICAL to the LagrangeMultipliers runs at
+  the printed precision (FX = -10.5383, FZ = +52.6979; FY at the
+  round-off -2.1e-10), the pressure range [0.0139, 0.2791], the bound
+  excess 0, the non penetration and the sliding 0.3636 are identical.
+  The symmetric multiplier-free route reproduces the Cast3M benchmark:
+  the external validation holds without a single multiplier unknown and
+  without a direct solver. Registered as
+  `Cast3MCoulomb3DTestEliminationP` (stress tier, TIMEOUT 3600). The
+  sequential Elimination run (UMFPack) was still in flight at the time
+  of writing (~224 of ~300 solves, no failure): the factory builds
+  HyprePCG for parallel computations only, so the sequential route of
+  the target configuration does not exist; the sequential run is a
+  cross-check, not a registration.
+
+**Registrations**: `RigidBodyCoulombFrictionTestElimination` (sequential,
+UMFPack) and `RigidBodyCoulombFrictionTestEliminationP` (two ranks,
+`--linearsolver 7`, TIMEOUT 1800); the existing registrations are pinned to
+`LagrangeMultipliers` explicitly, since the default of the
+`constraint_strategy` parameter is `Elimination`. The Cast3M registrations
+are pinned the same way, and `Cast3MCoulomb3DTestEliminationP` (stress
+tier, TIMEOUT 3600) registers the validated target configuration.
+
+**Observations**: the stabilization required no library change — the
+NewtonStep mechanism existed and was designed for this self-consistency, it
+had simply never been combined with the rows-based friction path. The
+two-estimator split (the release criterion through
+`getLagrangeMultipliers`, the friction bound through `multiplier_estimate`)
+remains: harmless once the NewtonStep estimate is consistent at the
+tolerance of the route, but a future cleanup could unify them. The
+Elimination route is now a validated production candidate: symmetric SPD
+reduced system, CG + BoomerAMG, no direct solver — at the price of the
+estimate tolerance (§15.11 item 2) and of the back-computed reactions,
+which are estimates, not exact KKT unknowns.
