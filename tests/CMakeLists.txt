@@ -1497,7 +1497,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # normal contact treatment closer to the nested augmented Lagrangian of the
   # 558 branch (penetration + multiplier, no release/reactivation). The test
   # source is kept and compiles. See progress-friction-impl.md.
-  # add_test_executable(RigidBodyCoulombFrictionTest)
+  add_test_executable(RigidBodyCoulombFrictionTest)
   # set(RigidBodyCoulombFrictionTestParameters "--library"
   #     "$<TARGET_FILE:BehaviourTest>" "--behaviour" IsotropicLinearElasticity)
   # add_test(NAME RigidBodyCoulombFrictionTest
