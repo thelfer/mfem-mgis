@@ -1151,3 +1151,123 @@ case remains the one parallel failure (the (1,1) slip tangent vanishing
 identically in 2D plus the hardest front of the suite): it exceeds the
 10-iteration acceptance cap at step 2 — the J_uc^f port to the parallel
 assembly is the work item which would settle it.
+
+### 15.9 The Newton tolerance study; issue #585; the design investigations (2026-12-26)
+
+**The tolerance study.** PR 558's nested augmented Lagrangian required a
+low Newton tolerance: the Cast3M AL variant "does not converge at 1e-5"
+and ran for more than 25 minutes at 1e-10. The `--relative-tolerance`
+test option (558's `TestParameters.relative_tolerance`, restored: a non
+positive value lets the test use its own default) makes the question
+measurable on the monolithic reproduction. Results, sequential UMFPack:
+
+| Newton rel. tol | RigidBodyCoulombFrictionTest | Cast3MCoulomb3DTest |
+|---|---|---|
+| 1e-10 (default) | PASS, 91 solves, max 4 iter | PASS, 316 solves |
+| 1e-8 / 1e-7 / 1e-6 | PASS, 87 / 83 / 78 solves | — |
+| 1e-5 | PASS, 74 solves, max 3 iter | PASS, 175 solves |
+| 2e-5 / 3e-5 / 5e-5 | FAIL (laws at 1e-7) | — |
+| 1e-4 | FAIL (laws) | PASS, 166 solves |
+| 1e-3 | FAIL (laws) | PASS, 169 solves |
+
+The verdict: NO, the low tolerance is not required anymore. The fixed
+point of the monolithic KKT system is strongly attracting: Newton
+converges (quadratically, in <= 3 iterations) at every tolerance tested,
+including 1e-3, and the Cast3M reactions are recovered to 4-5 significant
+digits at 1e-3 (FX = -10.5384 against -10.5383 at 1e-10; FZ = 52.6985
+against 52.6979): the integrated reactions are far less sensitive to the
+tolerance than the nodal checks. The failures at >= 2e-5 on the Coulomb
+suite are NOT convergence failures: the solver converges to its loose
+criterion (<= 2 iterations) and the SOLUTION ERROR trips the physical
+checks (forces at 1e-6, laws at 1e-7). The practical floor for the tight
+physical checks is 1e-5; for benchmark-level checks (2% reactions) it is
+at least 1e-3. Looser tolerances are also CHEAPER: the outer active-set
+loop stops when the friction forces move less than the tolerance, so 1e-5
+gives 74 solves against 91 at 1e-10, and Cast3M ~170 against 316. The
+acceptance defaults stay at 1e-10 (the validated configuration); the
+option is for studies like this one. Note the buffering artifact: on the
+failing runs the Newton traces are lost (stdout block-buffered, process
+aborted by the check) — the group counts of the failing runs are
+lower bounds.
+
+**Issue #585** (opened): the J_uc^f friction coupling ported to
+`assembleCoupledSystemParallel` — the unsymmetric case. The coupling is
+carried by the sequential assembly only: the parallel KKT is symmetric,
+the friction front converges linearly (~x0.15/iteration in 2D, where the
+(1,1) slip tangent vanishes identically; ~x0.1-x0.3 in 3D), and the 2D
+deep shear case exceeds the 10-iteration acceptance cap. The port
+piggybacks the row machinery (the coupling writes into the dofs of the
+node's own normal row), the remote-columns path follows the lifted-rows
+mechanism (issue #572), and the unsymmetric KKT requires MUMPS
+`UNSYMMETRIC` (already supported by `LinearSolverFactory`) behind a NEW
+test option — `--linearsolver 3` keeps `Symmetric=true` for the ~34
+symmetric parallel tests. Related to #584 and #552.
+
+**The design investigations** (answers to the questions raised during
+the review of the friction work):
+
+- *Rigid body from a boundary of the mesh*: not supported today (the
+  bodies are analytic or implicit surfaces; `MeshDiscretization::
+  addRigidBody` is a named registry of handles/factory parameters). The
+  pointwise API (`distance`, `normal`, `distanceHessian`, `velocity`,
+  motion) is designed for plug-in bodies: a `MeshRigidBody3D` wrapping
+  the boundary facets of an `mfem::Mesh` (`GetBdrElements` + attribute
+  selection) is architecturally clean — distance = minimum distance to
+  the facets, normal = facet normal (piecewise constant),
+  `distanceHessian` = zero within a facet (EXACT linearization per
+  facet) and nullopt at the edges/corners (genuinely non-smooth). The
+  work: the closest-point search (brute force + bounding hierarchy; mfem
+  ships none) and the facet-switching non-smoothness — a row changing
+  facet between iterations makes the normal jump: the geometry refresh
+  fixed point (`refreshConstraintRows`/`updateActiveSet` iteration)
+  already absorbs normal changes, but edge contact may need the
+  Code_Aster-like cycling treatments (§4). The lightweight alternative:
+  fit an implicit surface to the boundary and feed
+  `defineRigidBodyOuterSurface` (approximate, loses the per-facet
+  exactness).
+
+- *Curvature for the exact linearization of general bodies*: the hook
+  exists and the enforcement side is complete (#584 contribution 2);
+  `GeneralRigidBody3D` (d = f/|grad f|, n = grad f/|grad f|) returns
+  nullopt → quasi-Newton fallback. Two routes: (a) finite differences of
+  the normal field, Hess d ~ [n(x+delta e_i) - n(x)]/delta — fully
+  general, and the pattern is already validated: the curvature test uses
+  the FD Hessian of the normal as the reference and the analytic bodies
+  match it at ~2e-11; cost ~2*dim normal evaluations per contact node
+  per assembly; caveats: the step choice and the degradation near the
+  evolute (the same domain where the analytic ellipsoid Hessian returns
+  nullopt — consistent behavior). (b) an optional `surface_hessian`
+  API (Hess f): the eikonal identity gives Hess d = (I - n (x) n) Hess f
+  /|grad f| at the surface exactly; if f comes from a TFEL differentiable
+  expression, the second derivatives can be automatic. Route (a) first
+  (a few lines, general, validated reference), (b) if exactness/speed
+  demands it.
+
+- *Dynamically fine-tuned friction parameters*: the monolithic
+  reproduction has ALREADY removed the non-physical parameters of the 558
+  portfolio (the `Regularization` eps of the smooth cone, the
+  `TangentialStiffness` of the elastic predictor, the under-relaxation
+  and re-stick trial knobs of `FrictionForce`): the cone is rigid, the
+  bound is the exact multiplier mu P, the stick force is the exact row
+  multiplier. The only remaining user-chosen friction parameter is the
+  augmentation parameter rho_t_bar — and it does NOT enter the physics at
+  the fixed point (the Coulomb law is exact for any rho_t_bar; it only
+  stabilizes the slip-direction fixed point and conditions the tangent).
+  Dynamic fine-tuning is nonetheless possible and Code_Aster's mm_cycl
+  layer is the reference implementation (extracted in §4 of
+  aster-algorithm-spec.md): the d2 detection (||h_tau|| in the +/-2%
+  bands), the rho_t_bar adaptation (x2 up to 30 steps while ||h|| stays
+  outside the +/-5% band, bounds [1e-8, 1e8], revert and direction switch
+  on failure, zone-wide min/max tracking), `search_opt_coef` (the
+  status-consistent rho_n search: x4 scan + log-dichotomy, <= 500
+  iterations, both status pairs projected onto the admissible cone), the
+  alpha blending with the effective coefficient (alpha+1)/2 (accept if
+  ||blend - M_curr|| <= 1e-6 ||M_curr||, else the 0.9999/0.0001 damped
+  fallback), the grazing ignore and the penalty fallback past
+  it_cycl_maxi+3. The physical criteria are all available exactly, from
+  the monolithic state: the penetration (the gap), the Coulomb excess
+  |T| - mu P (zero in slip, <= 0 in stick), the ||h|| band position, the
+  slip reversal, the friction-force motion. Code_Aster itself defaults to
+  ADAPTATION='NON' and the acceptance cases pass without any adaptation
+  (empirical fact of this reproduction): the layer is the robustness
+  increment for the marginal cases — stage 2 of the roadmap.
