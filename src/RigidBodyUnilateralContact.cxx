@@ -1516,13 +1516,21 @@ namespace mfem_mgis {
       }
 #endif /* MFEM_USE_MPI */
       auto changed = false;
+      // the rows frozen by the chatter treatment (order-2 cycling of the
+      // contact status at the marginal friction front, see releaseTensileRows)
+      // are not reactivated: their status is settled
+      const auto freeze_frozen =
+          this->hasFriction() &&
+          this->row_frozen.size() == this->active_rows.size();
       if (this->small_strain) {
         // the gap is measured at the reference position of the nodes: a node
         // belongs to the active set as soon as the constraint is violated
         for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
           const auto penetration =
               (this->gap_work[r] - this->row_gaps[r]) / this->row_scales[r];
-          if ((!this->active_rows[r]) && (penetration > gap_tolerance * umax)) {
+          if ((!this->active_rows[r]) &&
+              !(freeze_frozen && this->row_frozen[r]) &&
+              (penetration > gap_tolerance * umax)) {
             this->active_rows[r] = 1;
             // the friction state of the node is kept: a node which leaves
             // the contact and comes back during the same time step has just
@@ -1577,7 +1585,8 @@ namespace mfem_mgis {
           const auto tolerance =
               std::max(gap_tolerance * umax,
                        100 * std::numeric_limits<real>::epsilon() * position);
-          if ((!this->active_rows[r]) && (gap < -tolerance)) {
+          if ((!this->active_rows[r]) &&
+              !(freeze_frozen && this->row_frozen[r]) && (gap < -tolerance)) {
             this->active_rows[r] = 1;
             // the friction state of the node is kept: a node which leaves
             // the contact and comes back during the same time step has just
@@ -1681,9 +1690,39 @@ namespace mfem_mgis {
       const real tolerance) noexcept {
     try {
       auto changed = false;
+      // Chatter treatment of the marginal friction front: the rows whose
+      // contact status cycles with order 2 are detected and frozen. A node
+      // exactly at the Coulomb bound can make the active-set iteration
+      // oscillate between the release (its normal multiplier goes tensile
+      // under the saturated friction traction) and the reactivation (it
+      // penetrates again), an order-2 limit cycle which the outer iteration
+      // never settles. A frozen row keeps its current status (the release and
+      // the reactivation tests are skipped for it): a conservative safety
+      // net. Under the augmented-Lagrangian normal contact the friction path
+      // exposes no active-set rows, so this detection is inert there and the
+      // treatment is applied to the stick/slip front instead. Gated to the
+      // friction contacts.
+      if (this->hasFriction() &&
+          this->row_frozen.size() == this->active_rows.size()) {
+        for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+          const auto cur = this->active_rows[r];
+          if (cur != this->row_active_prev[r] &&
+              this->row_active_prev[r] != this->row_active_prev2[r]) {
+            this->row_frozen[r] = 1;
+          }
+          this->row_active_prev2[r] = this->row_active_prev[r];
+          this->row_active_prev[r] = cur;
+        }
+      }
       auto j = 0;
       for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
         if (!this->active_rows[r]) {
+          continue;
+        }
+        if (this->hasFriction() &&
+            this->row_frozen.size() == this->active_rows.size() &&
+            this->row_frozen[r]) {
+          ++j;
           continue;
         }
         if (row_multipliers[j] * this->row_scales[r] < -tolerance) {
@@ -1908,6 +1947,11 @@ namespace mfem_mgis {
       this->row_semi_multipliers.resize(n_rows);
       this->row_slip_directions.resize(n_rows);
       this->sticking_rows.assign(n_rows, 1);
+      // the contact-status cycling detection is reset at the beginning of the
+      // resolution (chatter treatment of the marginal friction front)
+      this->row_active_prev.assign(n_rows, 0);
+      this->row_active_prev2.assign(n_rows, 0);
+      this->row_frozen.assign(n_rows, 0);
       for (int r = 0; r != n_rows; ++r) {
         this->row_reference_displacements[r].SetSize(this->mesh_dimension);
         this->row_semi_multipliers[r].SetSize(this->mesh_dimension);
