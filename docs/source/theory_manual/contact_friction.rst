@@ -1,0 +1,473 @@
+.. _mfem_mgis_theory_contact_friction:
+
+=======================================
+Unilateral contact and Coulomb friction
+=======================================
+
+This page describes the algorithms of the unilateral contact with Coulomb
+friction of the rigid body, implemented in the
+``mfem_mgis::RigidBodyUnilateralContact`` constraint on top of the
+multi-point constraint enforcement machinery described in
+:ref:`Constraint enforcement <mfem_mgis_theory_constraint_enforcement>`.
+
+The reference of the reproduction is the contact-friction resolution
+algorithm of Code_Aster, release R5.03.52, formulation ``CONTINUE``: the
+stabilized Lagrangian formulation of the contact-friction problem, its
+augmented Lagrangian friction law and its generalized Newton resolution.
+The extraction of the algorithm from the Code_Aster sources and manual is
+recorded in ``aster-algorithm-spec.md`` at the root of this repository,
+which is the source of truth of the reproduction: where the manual and the
+source disagree, the source wins, and the disagreements are documented
+inline in the specification. The worklog of the reproduction, including
+the diagnosis of the failure modes of the earlier attempts, is
+``progress-friction-impl.md``.
+
+Two enforcement routes are available, selected by the ``Strategy``
+parameter of the constraint:
+
+- ``LagrangeMultipliers``: the contact rows are the rows of the coupled
+  Karush-Kuhn-Tucker system and the contact pressures are its exact
+  multipliers. This is the acceptance route of the reproduction: the
+  friction law is resolved monolithically, as the generalized Newton of
+  Code_Aster (``ALGO_RESO_FROT='NEWTON'``), and the Coulomb bound is the
+  exact multiplier of the normal row.
+- ``Elimination``: the rows are slaved and the reduced system has no
+  multiplier unknown: it is symmetric positive definite and solvable by
+  CG preconditioned by BoomerAMG. This is the HPC-friendly route, at the
+  price of the back-computed normal-force estimates which drive the
+  friction bound (see below).
+
+Notation
+========
+
+Let :math:`f(\mathbf{x}, t) = 0` be the outer surface of the rigid body,
+:math:`d(\mathbf{x}, t)` the signed distance to this surface, positive as
+long as the point does not penetrate the body, and
+:math:`\mathbf{n} = \nabla f / |\nabla f|` its outward unit normal. For
+each node :math:`i` of the contacted elastic boundary, with
+:math:`\mathbf{x}_i` its reference position, :math:`\mathbf{n}_{b,i}` the
+outward unit normal of the elastic boundary and
+:math:`h_i` the boundary element scale of the node:
+
+- the contact normal is :math:`\mathbf{n}_{r,i} =
+  \sigma_i\, \mathbf{n}(\mathbf{x}_i, t)`, where
+  :math:`\sigma_i = \mathrm{sign}(\mathbf{n} \cdot
+  \mathbf{n}_{b,i})`: the sign of the implicit surface being free, the
+  normal of the rigid body is aligned with the outward normal of the
+  elastic boundary, which makes the initial gap positive. The contacted
+  boundary must be a true boundary whose normals point outward;
+- under the finite strain hypothesis, which is the default, the gap is
+  measured at the deformed position of the node:
+  :math:`g_i(t) = -\sigma_i\, d(\mathbf{x}_i + \mathbf{u}_i, t)`, so that
+  the nodes of the active set lie on the rigid body outer surface at the
+  end of the time step. Under the small strain hypothesis
+  (``SmallStrainHypothesis``), the gap is measured at the reference
+  position and the contact normal is frozen at its initial evaluation;
+- the constraint reads :math:`\mathbf{n}_{r,i} \cdot \mathbf{u}_i \le
+  g_i(t, \mathbf{u}_i)`: the node may move away from the rigid body
+  freely, but it cannot penetrate it.
+
+In Code_Aster R5.03.52, the same objects are the gap :math:`d_n =
+\llbracket \mathbf{x} \rrbracket_n` and the normal of the contact point
+(the orientation convention is inverted: :math:`d_n > 0` at penetration and
+:math:`\lambda_n \le 0` at compression, see the specification §1).
+
+The rigid body is provided with ``defineRigidBodyOuterSurface`` (implicit
+surface :math:`f` and :math:`\nabla f`), or with an analytic body of the
+``RigidBodyFactory`` (line, circle, ellipse in 2D; plane, sphere,
+ellipsoid in 3D), or with a rigid body registered in the mesh
+discretization. The rigid body may carry a prescribed rigid-body motion
+(``RigidBodyMotion2D/3D``).
+
+Unilateral contact: the active-set method
+=========================================
+
+The Signorini problem at node :math:`i` is the complementarity
+
+.. math::
+
+   g_i \ge 0, \quad P_i \ge 0, \quad g_i P_i = 0
+
+where :math:`P_i \ge 0` is the normal contact force. It is resolved by an
+active-set method, the same as for the fracture surface constraint: one
+candidate row per contacted boundary node,
+
+.. math::
+
+   h_i\, \mathbf{n}_{r,i} \cdot \mathbf{u}_i = h_i\, g_i(t, \mathbf{u}_i)
+
+the rows of the active set being exposed to the solver as equalities. The
+active set is updated at the active-set iterations of the constrained
+Newton solver:
+
+- a row is released when the normal force it carries is tensile beyond the
+  tolerance on the residual (:math:`P_i < -\mathrm{tol}`): the node leaves
+  the contact;
+- a candidate row joins the active set when the node penetrates the rigid
+  body beyond the tolerance :math:`\max(10^{-10} u_{\max}, 100
+  \epsilon\, |\mathbf{x}_i + \mathbf{u}_i|)`: the distance being computed
+  at the deformed position, it can not be more accurate than the
+  round-off errors on its coordinates;
+- the gap and the contact normal are refreshed at the active-set
+  iterations until the nodes of the active set lie on the rigid body outer
+  surface (fixed point of the geometry iteration, monitored by the gap
+  error and by the change of the normal, with stagnation fallbacks).
+
+Under the finite strain hypothesis the rows are additionally refreshed at
+each Newton iteration (``AbstractConstraint::refreshConstraintRows``):
+the residual driven to zero by the Newton iteration is then the residual of
+the continuous constraint, whose tangent contains the curvature term
+
+.. math::
+
+   \sum_i \lambda_i\, h_i\, \sigma_i\, \nabla^2 d(\mathbf{x}_i +
+   \mathbf{u}_i, t)
+
+accumulated into the :math:`(1,1)` block of the coupled system by
+``AbstractConstraint::accumulateCurvatureHessian``. The Hessian of
+the signed distance is provided by the analytic rigid bodies (circle and
+sphere :math:`(\mathbf{I} - \mathbf{n} \otimes \mathbf{n})/\rho`; ellipse
+and ellipsoid: the parallel-surface shape operator at the closest point),
+vanishes for the flat bodies and is not available for the general bodies
+defined by an implicit surface, which fall back to the quasi-Newton
+linearization: the contact normal still follows the deformed position of
+the nodes, so the fixed point of the active-set iteration, hence the
+solution, is unaffected.
+
+In Code_Aster R5.03.52, the contact status is the sign field
+:math:`S_u = [\,g_n < 0\,]` (source ``mmstac``: strict inequality; the
+manual eq-115/280 says :math:`\le 0`), evaluated before the Newton
+iteration and frozen during it (eq-282). The weak form of the contact
+constraint is the c-row of the stabilized Lagrangian (manual eq-161/208,
+source ``mmmvcc``):
+
+.. math::
+
+   -(1/\rho_n)(\lambda_n - S_u g_n) \cdot \delta\lambda_n
+
+with the augmented multiplier :math:`g_n = \lambda_n - \rho_n d_n`. Its
+roots are the exact Signorini conditions: in contact, :math:`d_n = 0`
+(the Lagrange constraint); open, :math:`\lambda_n = 0` (the release). This
+library resolves the same fixed point with exact rows: the active-set
+equalities replace the stabilized residual, and the multiplier of the row
+is the contact pressure, so the augmentation parameter :math:`\rho_n` does
+not appear. The status :math:`S_u` is the active-set membership; the
+orchestration ``mmstat``/``mmstac`` of Code_Aster corresponds to
+``RigidBodyUnilateralContact::updateActiveSet`` and
+``RigidBodyUnilateralContact::releaseTensileRows`` driven by the
+constrained Newton solver.
+
+The two enforcement routes
+==========================
+
+Lagrange multipliers (acceptance route)
+---------------------------------------
+
+The rows of the active set are the rows of the coupled KKT system
+
+.. math::
+
+   \begin{pmatrix} \mathbf{A} + \mathbf{B}^T \mathbf{W} \mathbf{B} +
+   \mathbf{J}_u^f & \mathbf{B}^T + \mathbf{J}_u^c \\ \mathbf{B} &
+   \mathbf{0} \end{pmatrix} \begin{pmatrix} \mathbf{u} \\
+   \boldsymbol{\lambda} \end{pmatrix} = \begin{pmatrix} \mathbf{f} \\
+   \mathbf{0} \end{pmatrix}
+
+with :math:`\mathbf{B} = \mathbf{M}\mathbf{P}` the constraint rows
+expressed in the primary unknowns, :math:`\mathbf{W}` the row weights and
+:math:`\mathbf{J}_u^f`, :math:`\mathbf{J}_u^c` the friction and contact
+tangent contributions (see below). The multipliers of the exposed rows are
+the normal contact forces in physical units: the Coulomb bound
+:math:`\mu P_i` is read from the exact KKT multiplier of the normal row of
+node :math:`i`. The coupled system is indefinite: a direct solver is
+required (UMFPack in sequential; MUMPS in parallel, unsymmetric when the
+friction coupling is present — see below), as the generalized Newton of
+Code_Aster is solved by MUMPS.
+
+Elimination (symmetric, multiplier-free route)
+----------------------------------------------
+
+The rows of the active set are slaved: the reduced system has no multiplier
+unknown and is symmetric positive definite (the elimination of an SPD
+system plus the positive semi-definite friction tangent), hence solvable by
+CG preconditioned by BoomerAMG (test utility linearsolver identifier 7).
+This is the HPC-friendly route: no direct solver, one field instead of two.
+
+The normal contact force which sets the Coulomb bound is then not an
+unknown: it is recovered by back-computation from the residual
+(:math:`\boldsymbol{\lambda} = -\mathbf{B}_s^{-T} \mathbf{r}_s` at the
+slaved degrees of freedom), and the friction bound reads this estimate.
+Two estimation methods are available (``MultiplierEstimate`` method
+parameter of the strategy):
+
+- ``Lagged``: the estimate is refreshed at the active-set iterations. Under
+  this method the marginal nodes of the deep-shear front fall into a
+  period-2 orbit: the held state of a marginal corner node reads a tensile
+  normal force every iteration (an artifact of the lagged estimate: the
+  friction bound makes the equilibrium of the held+slipping state differ
+  from the true constrained equilibrium), the release criterion releases
+  it, the released node sinks and is reactivated, forever;
+- ``NewtonStep``: the estimate is refreshed at each Newton step from the
+  residual of the current iterate, hence self-consistent with the load it
+  generates. The orbit disappears.
+
+The accuracy of the back-computed estimates is proportional to the Newton
+tolerance: the Coulomb bound check at the slipping nodes fails by the
+amount of the estimate error, so this route requires the tighter 1e-8
+Newton relative tolerance (the Lagrange multipliers route accepts 1e-5,
+and 1e-3 for benchmark-level checks). The reactions recovered by
+``RigidBodyUnilateralContact::getConstraintMultipliers`` and
+``RigidBodyUnilateralContact::computeContactReaction`` are
+estimates under this route, not exact KKT unknowns: their tolerance must
+be stated explicitly in the validation.
+
+Coulomb friction: the augmented Lagrangian law
+==============================================
+
+For each active node :math:`i`, with :math:`P_i \ge 0` the normal contact
+force, :math:`\mu` the friction coefficient and
+:math:`\rho_{\bar{t}}` the augmentation parameter (``AugmentationParameter``
+of the ``Coulomb`` friction model):
+
+- the slip is the tangential component, with respect to the contact normal,
+  of the displacement since the beginning of the time step:
+  :math:`\mathbf{s}_i = P^{\tau} (\mathbf{u}_i -
+  \mathbf{u}_{\mathrm{ref},i})`, :math:`P^{\tau} = \mathbf{I} -
+  \mathbf{n}_{r,i} \otimes \mathbf{n}_{r,i}`;
+  :math:`\mathbf{u}_{\mathrm{ref},i}` is the displacement at the beginning
+  of the time step (``initializeFrictionState``);
+- the friction semi-multiplier :math:`\boldsymbol{\Lambda}_i` (tangential,
+  lagged across the internal solves) and the augmented tangential
+  semi-multiplier :math:`\mathbf{h}_i = \boldsymbol{\Lambda}_i +
+  \rho_{\bar{t}} \mathbf{s}_i` (Code_Aster eq-129/278; the time step is
+  absorbed in :math:`\rho_{\bar{t}}`, eq-202);
+- the status: the node sticks when :math:`\|\mathbf{h}_i\| \le 1` and
+  slips otherwise (source ``mmstaf``/``mmtrpr``: the plain norm, no band in
+  the primary status test). The statuses are evaluated before the internal
+  solve and frozen during it (eq-282): a flip changes the tangential-row
+  membership of the node and drives another active-set iteration;
+- the semi-multiplier is updated by the projection onto the unit ball
+  :math:`\boldsymbol{\Lambda}_i \leftarrow
+  \mathrm{Proj}_{B(0,1)}(\mathbf{h}_i)` (eq-132), which is the fixed point
+  of the augmented Lagrangian iteration: at the fixed point the slip
+  vanishes in stick and the friction force saturates at the bound,
+  opposite to the slip, in slip, so that the Coulomb law
+
+  .. math::
+
+     \|\mathbf{T}_i\| \le \mu P_i, \quad \|\mathbf{T}_i\| < \mu P_i
+     \Rightarrow \mathbf{s}_i = 0, \quad \|\mathbf{T}_i\| = \mu P_i
+     \Rightarrow \mathbf{T}_i = -\mu P_i \,
+     \mathbf{s}_i / \|\mathbf{s}_i\|
+
+  is exact. The stick semi-multiplier is read from the tangential
+  multipliers of the coupled system (monolithic route), not lagged.
+
+The friction force of a slipping node is the saturated load
+:math:`\mu P_i\, \boldsymbol{\tau}_i` with :math:`\boldsymbol{\tau}_i =
+\mathbf{h}_i / \|\mathbf{h}_i\|` (eq-133/160/207), the direction evaluated
+LIVE at the current estimate of the unknowns, as in the production mode of
+Code_Aster (``ALGO_RESO_FROT='NEWTON'``). The consistent tangents added to
+the :math:`(1,1)` block (annexes A/C of the manual, variant 5) are
+
+.. math::
+
+   \text{stick:}\quad \mu P_i\, \rho_{\bar{t}}\, P^{\tau}, \qquad
+   \text{slip:}\quad \mu P_i\, \rho_{\bar{t}}\,
+   \frac{P^{\tau} - \boldsymbol{\tau}_i \otimes
+   \boldsymbol{\tau}_i}{\|\mathbf{h}_i\|}
+
+both positive semi-definite (eq-408/409 and eq-410/411). The rotation of
+the tangent plane with the displacement is neglected, as in Code_Aster
+(eq-319). In two space dimensions the slip tangent vanishes identically:
+the tangent plane is spanned by :math:`\boldsymbol{\tau}_i`.
+
+The coupling :math:`J_u^f` (variant 5)
+--------------------------------------
+
+A slipping node carries the load :math:`\mu P_i \boldsymbol{\tau}_i`, where
+:math:`P_i` is the normal multiplier of its exposed row: the u-rows of the
+coupled system must see the dependence of the load on the multiplier, else
+the inner Newton iteration converges only linearly at the friction front —
+in 2D there is then no friction linearization left at all, the iteration
+degenerates to the augmented Lagrangian fixed point. This dependence is
+:math:`J_u^f` of the variant-5 linearization (Code_Aster eq-337-339,
+annexes B/C): for each slipping node, the entries :math:`\mu
+\boldsymbol{\tau}_i` in the row of its normal multiplier, lifted to the
+primary space and scaled by the row scale. It is carried by the coupled
+system of both routes (sequential and parallel assemblies); being
+(1,2)-only — the law rows do not depend on the friction load — it makes
+the coupled KKT system unsymmetric, exactly as in Code_Aster, whose
+element matrix is written unsymmetric if and only if
+``(friction = ALGO_NEWT) or (penalty contact) or (penalty friction)``
+(source ``te0364``, symmetry rule). With this coupling the friction front
+converges quadratically: 2 to 4 Newton iterations per internal solve,
+against 8 to 10 (2D) and more without it.
+
+Monolithic friction: rows and loads
+-----------------------------------
+
+Under the Lagrange multipliers route, the friction of each active node is
+resolved monolithically, per its status:
+
+- a sticking node exposes its :math:`\mathrm{dim} - 1` tangential rows
+  :math:`\mathbf{t}_k \cdot \mathbf{u} = \mathbf{t}_k \cdot
+  \mathbf{u}_{\mathrm{ref}}`, for an orthonormal tangent basis
+  :math:`\mathbf{t}_k` of the contact plane (deterministic Gram-Schmidt
+  from the contact normal; the choice of the basis is ours, the physics
+  does not depend on it, Code_Aster deriving it from the master surface
+  parametrization which the rigid body outer surface does not provide).
+  The multipliers of these rows are the tangential constraint forces: the
+  monolithic stick friction force of R5.03.52, the f-row in the sticking
+  phase (:math:`J_{ff} = 0` in stick: the force is carried by the
+  equilibrium). The stick/slip status is then read from the tangential
+  multipliers (:math:`\boldsymbol{\Lambda} = \mathbf{T}_i / (\mu P_i)`),
+  not lagged;
+- a slipping node exposes no tangential row: its friction force is the
+  saturated load :math:`\mu P_i \boldsymbol{\tau}_i` added to the residual,
+  with the live direction and the slip tangent above, and the coupling
+  :math:`J_u^f`.
+
+The exposed rows are laid out per node: the normal row of the node, then
+its tangential rows, contiguous; the elimination pivoting handles the
+2-row (2D) / 3-row (3D) blocks natively under the Elimination route.
+
+The essential degrees of freedom touched by the contact are withheld: a
+candidate row whose acting columns are all essential is not exposed (it is
+wholly determined by the Dirichlet boundary conditions, which the
+enforcement rejects for multiplier rows); a node whose slip is prescribed
+has then no tangential row, its friction force is the boundary reaction,
+stripped from the residual at the essential degrees of freedom. A row
+partially acting on the essential degrees of freedom hits the enforcement
+guard: documented limitation.
+
+The orchestration of the resolution mirrors the per-Newton-iteration
+orchestration of Code_Aster (``mmbclc``/``mmmbca`` → ``mmstat``/
+``mmstac``/``mmstaf`` → ``mm_cycl_algo``, specification §3): the active-set
+loop of the constrained Newton solver iterates
+
+1. an internal Newton solve of the coupled (or reduced) system, the
+   statuses and the friction state being frozen (eq-282);
+2. the friction state update ``RigidBodyUnilateralContact::updateFrictionState``:
+   the projection :math:`\boldsymbol{\Lambda} \leftarrow
+   \mathrm{Proj}(\mathbf{h})`, the stick/slip flips rebuilding the exposed
+   data;
+3. the contact membership updates ``releaseTensileRows`` /
+   ``updateActiveSet``;
+4. the stability test: the loop stops when the membership and the friction
+   forces stop moving, within the tolerance on the residual.
+
+The fixed-point acceleration of the outer iteration (UAnderson by default,
+``Acceleration`` parameter of the Coulomb model) accelerates the sequence
+of the semi-multipliers: it is a pure iteration device, the accelerated
+semi-multipliers being affine combinations which may lie outside the
+Coulomb ball, re-projected by the return mapping of the next update. It
+brings a 1.6x reduction of the internal solves on the front-dominated
+cases and is neutral on the settled interfaces.
+
+The friction force seen by the user is
+``RigidBodyUnilateralContact::computeContactReaction``: the sum,
+over the contacted nodes, of the normal row multipliers, the tangential
+row multipliers of the sticking nodes and the saturated friction loads of
+the slipping nodes at the live slip direction. The sign convention: the
+terms accumulated from the rows and the friction loads are the forces
+conjugate to the residual of the coupled system, and the physical reaction
+of the rigid body on the structure is their opposite.
+
+What is not reproduced from Code_Aster
+--------------------------------------
+
+For transparency, the parts of the R5.03.52 algorithm which are not
+reproduced, and why:
+
+- the stabilized residual forms: the contact c-row residual
+  :math:`-(1/\rho_n)(\lambda_n - S_u g_n)` and the friction f-row residual
+  are replaced by the exact active-set rows and the exact multipliers
+  (Lagrange multipliers route). The f-row of the source evaluates both
+  branches as :math:`(\mu\hat\lambda/\rho_{\bar{t}})(\Lambda -
+  \mathbf{h}_\tau)`, which does not vanish at the slip solution; Code_Aster
+  tolerates it with loose convergence criteria. The reproduction uses the
+  mathematically consistent form of the manual (eq-162), which vanishes
+  exactly at the Coulomb solution in all three phases: reliability first;
+- the chatter-treatment layer (``mm_cycl_*``, manual ch. 8): the
+  detections (grazing contact, stick/slip band, slip reversal) and the
+  treatments (status freezing, matrix blending with the effective
+  coefficient :math:`(\alpha+1)/2`, the adaptation of :math:`\rho_{\bar{t}}`
+  by :math:`\times 2` / :math:`\div 2` within the :math:`\pm 5\%` band with
+  zone propagation, ``search_opt_coef``, the penalty fallback past
+  ``it_cycl_maxi + 3``). Code_Aster itself defaults to
+  ``ADAPTATION='NON'`` and the acceptance cases of this reproduction pass
+  without any adaptation: the layer is the robustness increment for the
+  marginal cases (specification §4);
+- the ``ALGO_RESO_*`` variants (GNM/PNM/FPM, manual ch. 5): this
+  reproduction is the Newton variant of the friction (``ALGO_NEWT``,
+  variant-5 coupling) with the geometry refreshed per Newton iteration
+  under the finite strain hypothesis; the threshold :math:`\lambda_s` loop
+  of the Tresca fixed point and the point-fixed variants are not
+  reproduced;
+- the penalty formulations (fallback and initialization): not reproduced,
+  the exact rows replacing the penalty contact.
+
+History of the pitfalls
+=======================
+
+The design above is the result of the failure modes documented during the
+development (issues #547, #549, #552, #556, #558; ``progress-friction.md``,
+``inventory-558-on-584.md``, ``progress-friction-impl.md`` §15):
+
+- the lagged friction force of the ``FrictionForce`` mechanism settles into
+  a period-2 oscillation on the 3D Cast3M benchmark, failing at the
+  first-contact step where the normal force and the slip vanish together
+  and the stick/slip bound test is numerically indeterminate. Cured by
+  the exact bound from the multipliers and the live direction with the
+  consistent slip tangent;
+- the shear-phase stick/slip front of the nested augmented Lagrangian
+  "locks into a period-2 which is robust to every penalty and tangent
+  lever tested". Cured by the monolithic KKT system with the exact
+  multipliers and the :math:`J_u^f` coupling;
+- the semismooth Newton method of PR #550 (complementarity recast with the
+  projection or Fischer-Burmeister, generalized Jacobian) branches and
+  chatters: the statuses are not stable production material. Cured by
+  freezing the statuses during the internal solve (eq-282) and deciding
+  them at the active-set iterations, as in Code_Aster;
+- the parallel coupled system used to deadlock: the rank-local decision to
+  reduce the friction tangent branched around the Hypre collectives. The
+  decision is now OR-reduced over the processes, following the global
+  branching pattern of PR #561 (``isTrueOnAnyProcess``);
+- the tolerance sensitivity: the nested augmented Lagrangian of PR #558
+  required the 1e-10 Newton tolerance. The monolithic fixed point is
+  strongly attracting: 1e-5 for the Lagrange multipliers route (physical
+  checks at 1e-6/1e-7), 1e-8 for the Elimination route (the
+  back-computation error is proportional to the tolerance).
+
+Verification anchors
+====================
+
+- ``RigidBodyCoulombFrictionTest``: the contact and the friction laws are
+  checked at each node of the contact boundary, in 2D and 3D: deep shear
+  load case sitting exactly at the Coulomb saturation bound, slip and
+  restick, turning rigid plane (:math:`\mu = 0` and 0.3), 3D
+  slip-direction change, Dirichlet boundary touching the contact. The
+  reference forces are given by an independent non-linear Gauss-Seidel
+  solver on the condensed problem (issue #547);
+- ``Cast3MCoulomb3DTest``: the Cast3M test case ``Coulomb3D`` (17x17x17
+  grid, pressed then sheared): the reactions recorded from Cast3M with
+  ``castem24`` (:math:`F_X = -10.5788`, :math:`F_Y = -2.2881\times10^{-4}`,
+  :math:`F_Z = 53.0177`) are recovered within 0.4-0.6%, identically in the
+  four configurations (Lagrange multipliers and Elimination routes,
+  sequential and parallel): the discrete solution of the Cast3M benchmark
+  is recovered to the time-discretization error;
+- the relational battery of PR #558 (``RigidBodyFrictionTest``: slip
+  bounds, inversion ratios, saturation slopes) is the subject of issue
+  #586.
+
+See also
+========
+
+:ref:`Constraint enforcement <mfem_mgis_theory_constraint_enforcement>`
+(the enforcement strategies, the lifting map, the parallel coupled
+assembly), the tests documentation
+:ref:`Basic tests <mfem_mgis_basic_tests>`, and at the root of the
+repository: ``aster-algorithm-spec.md`` (the source-verified extraction of
+the Code_Aster R5.03.52 algorithm), ``progress-friction-impl.md`` (the
+worklog §1-§15.11) and ``inventory-558-on-584.md``.
