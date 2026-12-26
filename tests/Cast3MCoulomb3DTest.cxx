@@ -191,13 +191,16 @@ namespace {
                                            parameters);
     // set the solver parameters: the monolithic Karush-Kuhn-Tucker system
     // resolves the contact and the friction fixed point in a single Newton
-    // iteration, which converges quadratically; a tight tolerance is required
-    // to resolve the marginal nodes of the sliding front. The relative
-    // tolerance can be overridden through the command line, see
-    // progress-friction-impl.md §15.9
+    // iteration, which converges quadratically. The relative tolerance can
+    // be overridden through the command line; the default is 1e-5: the
+    // tolerance study (progress-friction-impl.md §15.9) has shown that the
+    // reactions are recovered to 4-5 significant digits at 1e-3, and that
+    // 1e-5 gives ~1.8x fewer internal solves than 1e-10. The cap leaves
+    // room for the parallel linear convergence of the friction front
+    // (J_uc^f is sequential-only, issue #585)
     const auto rel_tol = parameters.relative_tolerance > 0
                              ? parameters.relative_tolerance
-                             : mfem_mgis::real{1e-10};
+                             : mfem_mgis::real{1e-5};
     problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
                                       {"RelativeTolerance", rel_tol},
                                       {"AbsoluteTolerance", 1e-14},

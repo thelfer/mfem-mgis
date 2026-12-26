@@ -1273,3 +1273,55 @@ reinvestigation of the 558 `FrictionForce` method are tracked as issues
   ADAPTATION='NON' and the acceptance cases pass without any adaptation
   (empirical fact of this reproduction): the layer is the robustness
   increment for the marginal cases — stage 2 of the roadmap.
+
+**Addendum: the 1e-5 default, the re-timing and the acceleration verdict (2026-12-26).**
+
+Decision: 1e-5 is the default Newton relative tolerance of the two friction
+tests (RigidBodyCoulombFrictionTest, Cast3MCoulomb3DTest); 1e-10 remains
+available through `--relative-tolerance`. Rationale: the study above (1e-5
+is the practical floor of the tight physical checks; 1.6-1.8x fewer
+internal solves).
+
+Re-timing of the whole suite under the CI conditions (OMP_NUM_THREADS=1,
+CTEST_PARALLEL_LEVEL=2, 241 tests, all passing): total test time 1748 s ->
+737 s, wall time 998 s -> 368 s. Cast3MCoulomb3DTest: 750 s -> 354 s
+(2.1x); Cast3MCoulomb3DTestP: 866 s -> 249 s (3.5x — at 1e-5 the parallel
+friction front needs ~5-6 Newton iterations per internal solve instead of
+8-10, and ~175 outer solves instead of 323: the parallel test is now
+FASTER than the sequential one, the 2-rank MUMPS factorization beating the
+sequential UMFPack one). RigidBodyCoulombFrictionTest: 0.25 s -> 0.17 s.
+The stress tier (the two Cast3M tests) = 603 s*proc; the standard tier
+(239 tests) = ~134 s*proc, ~60-90 s wall on two cores.
+
+Parallel Coulomb at the new default: it does NOT pass — the run converges
+(no iteration-cap failure) but violates the per-node physical laws (eps
+1e-7) at the friction front: the inconsistent coupled system (J_uc^f
+missing in the parallel assembly) converges to the loose tolerance with a
+larger front error than the quadratic sequential solve. The parallel test
+stays unregistered; issue #585.
+
+Acceleration verdict (UAnderson vs Acceleration=None, at 1e-10): Coulomb
+suite 91 vs 145 internal solves (1.59x fewer outer iterations, identical
+physical results: the accelerated semi-multipliers are a pure iteration
+device, re-projected by the return mapping, the settled state identical);
+Cast3M 316 vs 339 (~7%: the nearly-fully-sliding interface carries its
+friction force in the saturated load — no semi-multiplier fixed point to
+accelerate — the outer loop is driven by the marginal nodes). Verdict:
+keep the acceleration as the default (zero marginal cost, 1.6x on the
+front-dominated cases, neutral where the interface is settled). Gap found
+on the way: NO test of 584 exercises the Acceleration parameter (the 558
+grammar battery was not fully ported): a grammar + behavioural test
+(None vs UAnderson: identical final state, fewer solves) is worth adding.
+
+Symmetric multiplier-free variant (discussion): the Elimination + friction
+path ALREADY produces a symmetric positive definite reduced system (the
+slaved rows and the symmetric positive semi-definite slip tangent; the
+friction loads are lagged right-hand sides and J_uc^f belongs to the
+LagrangeMultipliers assembly only) — what is broken there is the marginal
+front (§15.2: the back-computed normal-force estimates cycle at node 0),
+not the symmetry. The HPC-friendly symmetric route is therefore a
+stabilization problem, not a reformulation problem; the alternatives
+(regularized cone, multiplier-free normal AL + return-mapping friction)
+are discussed in the review of the friction work. The exactness reference
+for any such route is the LagrangeMultipliers reproduction + the Cast3M
+reactions.

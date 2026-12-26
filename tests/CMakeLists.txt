@@ -1503,10 +1503,14 @@ if(MFEM_MGIS_HAVE_TFEL)
   #   J_uc^f friction coupling is carried by the sequential coupled-system
   #   assembly only: the friction front converges linearly (~x0.15 per
   #   Newton iteration, the (1,1) slip tangent vanishing identically in 2D)
-  #   instead of quadratically, and the deep shear case exceeds the
-  #   10-iteration acceptance cap at step 2. The acceptance route of the
-  #   friction reproduction is sequential, as Code_Aster's own augmented
-  #   Lagrangian friction is (issue #552). See
+  #   instead of quadratically, so the inconsistent coupled system cannot
+  #   meet the physical checks: at the 1e-10 Newton tolerance the deep
+  #   shear case exceeds the 10-iteration acceptance cap at step 2, and at
+  #   the 1e-5 default it converges but violates the per-node laws (eps
+  #   1e-7) at the front. The acceptance route of the friction reproduction
+  #   is sequential, as Code_Aster's own augmented
+  #   Lagrangian friction is (issue #552); the parallel route is the
+  #   subject of issue #585. See
   #   progress-friction-impl.md §15.8. (The spin deadlock which used to
   #   freeze the parallel runs at the first asymmetric friction state was
   #   fixed: the extra-jacobian reduction in getJacobian is collective and
