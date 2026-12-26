@@ -1204,7 +1204,9 @@ test option — `--linearsolver 3` keeps `Symmetric=true` for the ~34
 symmetric parallel tests. Related to #584 and #552.
 
 **The design investigations** (answers to the questions raised during
-the review of the friction work):
+the review of the friction work; the mesh-boundary rigid body and the
+reinvestigation of the 558 `FrictionForce` method are tracked as issues
+#587 and #586):
 
 - *Rigid body from a boundary of the mesh*: not supported today (the
   bodies are analytic or implicit surfaces; `MeshDiscretization::
