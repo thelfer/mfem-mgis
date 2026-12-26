@@ -279,6 +279,7 @@ namespace mfem_mgis {
     this->lifting_map.reset();
     this->lifting_map_transpose.reset();
     this->projector.reset();
+    this->assembled_projection.reset();
     this->reduced_jacobian.reset();
 #ifdef MFEM_USE_MPI
     this->reduced_jacobian_parallel.reset();
@@ -1164,7 +1165,18 @@ namespace mfem_mgis {
     }
     this->projector =
         std::make_unique<mfem::EliminationProjection>(oper, eliminator_ptrs);
+    // the cached projection is assembled from the projector: it is dropped
+    // whenever the projector is (re)built
+    this->assembled_projection.reset();
   }  // end of prepareProjector
+
+  mfem::SparseMatrix& ConstraintEnforcement::assembledProjection()
+      const noexcept {
+    if (!this->assembled_projection) {
+      this->assembled_projection.reset(this->projector->AssembleExact());
+    }
+    return *this->assembled_projection;
+  }  // end of assembledProjection
 
   bool ConstraintEnforcement::buildProlongation(
       Context& ctx,
@@ -1296,16 +1308,15 @@ namespace mfem_mgis {
     }
     // `P` is the local elimination, in which the degrees of freedom slaved by
     // the coarse couplings are replaced by their expressions
-    const auto P_local =
-        std::unique_ptr<mfem::SparseMatrix>{this->projector->AssembleExact()};
+    auto& P_local = this->assembledProjection();
     auto row_offsets = std::vector<int>{0};
     auto columns = std::vector<HYPRE_BigInt>{};
     auto entries = std::vector<real>{};
     for (int i = 0; i != N; ++i) {
       auto row = std::map<HYPRE_BigInt, real>{};
-      for (int j = 0; j != P_local->RowSize(i); ++j) {
-        const auto column = P_local->GetRowColumns(i)[j];
-        const auto v = P_local->GetRowEntries(i)[j];
+      for (int j = 0; j != P_local.RowSize(i); ++j) {
+        const auto column = P_local.GetRowColumns(i)[j];
+        const auto v = P_local.GetRowEntries(i)[j];
         const auto p = slaved.find(column);
         if (p == slaved.end()) {
           row[offset + column] += v;
@@ -1332,8 +1343,8 @@ namespace mfem_mgis {
       for (int r = 0; r != M.Height(); ++r) {
         for (int j = 0; j != M.RowSize(r); ++j) {
           const auto i = M.GetRowColumns(r)[j];
-          for (int k = 0; k != P_local->RowSize(i); ++k) {
-            coupled_rows |= slaved.contains(P_local->GetRowColumns(i)[k]);
+          for (int k = 0; k != P_local.RowSize(i); ++k) {
+            coupled_rows |= slaved.contains(P_local.GetRowColumns(i)[k]);
           }
         }
       }
@@ -1368,7 +1379,7 @@ namespace mfem_mgis {
       B->AbsMult(1.0, ones, 0.0, lifted_norms);
     } else if (R != 0) {
       const auto B = std::unique_ptr<mfem::SparseMatrix>{
-          mfem::Mult(this->multiplier_matrix, *P_local)};
+          mfem::Mult(this->multiplier_matrix, P_local)};
       for (int r = 0; r != R; ++r) {
         lifted_norms[r] = B->GetRowNorml1(r);
       }
@@ -1618,9 +1629,8 @@ namespace mfem_mgis {
     // does not depend on the current estimate of the unknowns
     std::unique_ptr<mfem::SparseMatrix> B;
     if (!this->has_remote_columns) {
-      const auto P_sparse =
-          std::unique_ptr<mfem::SparseMatrix>(this->projector->AssembleExact());
-      B.reset(mfem::Mult(this->multiplier_matrix, *P_sparse));
+      B.reset(mfem::Mult(this->multiplier_matrix,
+                         this->assembledProjection()));
     } else {
       if (!this->buildTieMatrices(comm)) {
         return nullptr;
@@ -1647,8 +1657,8 @@ namespace mfem_mgis {
       }
       return static_cast<HYPRE_BigInt>(csr->j[k]);
     };
-    // blocks of a cached parallel matrix of the extra rows path: same extraction as
-    // for the reduced jacobian
+    // blocks of a cached parallel matrix of the extra rows path: same
+    // extraction as for the reduced jacobian
     auto blocks_of = [&](const mfem::HypreParMatrix& oper,
                          hypre_CSRMatrix*& diag, hypre_CSRMatrix*& offd,
                          HYPRE_BigInt*& cmap) noexcept {
@@ -1758,11 +1768,10 @@ namespace mfem_mgis {
           slaved.insert(coupling.slaved_dof);
         }
       }
-      auto* P = this->projector->AssembleExact();
-      auto* PtH = mfem::TransposeMult(*P, *H);
-      auto* Hr = mfem::Mult(*PtH, *P);
+      auto& P = this->assembledProjection();
+      auto* PtH = mfem::TransposeMult(P, *H);
+      auto* Hr = mfem::Mult(*PtH, P);
       delete PtH;
-      delete P;
       for (int i = 0; i != N; ++i) {
         if (slaved.count(i) != 0) {
           continue;
@@ -1803,38 +1812,29 @@ namespace mfem_mgis {
     // (getJacobian): in parallel computations the residual of an essential
     // degree of freedom is zeroed, else the coupled system would be
     // inconsistent with the residual at the columns fixed by the Dirichlet
-    // boundary conditions
+    // boundary conditions. The block itself is built by
+    // buildRecordFrictionCoupling and skipped when it vanishes, e.g. during
+    // the compression phases, where no node slips
     auto essential = std::set<int>{};
     for (const auto d : this->essential_dofs) {
       essential.insert(static_cast<int>(d));
     }
+    // the degrees of freedom slaved by a coarse coupling do not depend on
+    // the record: the set is built once
+    auto slaved = std::set<int>{};
+    for (const auto& coarse : this->coarse_couplings) {
+      if (coarse.slaved_dof != -1) {
+        slaved.insert(coarse.slaved_dof);
+      }
+    }
     for (const auto& record : this->multiplier_records) {
-      const auto* const contact =
-          dynamic_cast<const ContactConstraintBase*>(record.constraint);
-      if ((contact == nullptr) || (!contact->hasFriction())) {
+      auto coupling = mfem::SparseMatrix{};
+      if (!this->buildRecordFrictionCoupling(record, u, coupling)) {
         continue;
       }
-      const auto n_rows = record.constraint->getConstraintMatrix().Height();
-      if ((n_rows == 0) || (n_rows > record.number_of_rows)) {
-        continue;
-      }
-      auto forces = mfem::Vector(n_rows);
-      for (int r = 0; r != n_rows; ++r) {
-        forces[r] = this->multipliers[record.row_offset + r];
-      }
-      auto coupling = mfem::SparseMatrix{n_rows, this->N};
-      contact->accumulateFrictionCoupling(coupling, forces, u);
-      coupling.Finalize();
-      auto* const P = this->projector->AssembleExact();
-      auto* const coupling_p = mfem::Mult(coupling, *P);
-      delete P;
-      auto slaved = std::set<int>{};
-      for (const auto& coarse : this->coarse_couplings) {
-        if (coarse.slaved_dof != -1) {
-          slaved.insert(coarse.slaved_dof);
-        }
-      }
-      for (int row = 0; row != n_rows; ++row) {
+      auto& P = this->assembledProjection();
+      auto* const coupling_p = mfem::Mult(coupling, P);
+      for (int row = 0; row != coupling.Height(); ++row) {
         const auto s = this->getMultiplierRowScale(record.row_offset + row);
         for (int k = 0; k != coupling_p->RowSize(row); ++k) {
           const auto col = coupling_p->GetRowColumns(row)[k];
@@ -1904,10 +1904,10 @@ namespace mfem_mgis {
       return part[q] + n_q +
              (row - (part[q] - this->true_dof_offsets[q]));
     };
-    // off-diagonal entries of the coupled system in the extra rows path: the local
-    // row of the coupled system, the interleaved column and the value. The
-    // local rows are the degrees of freedom [0, N) and the multiplier rows
-    // [N, N + R)
+    // off-diagonal entries of the coupled system in the extra rows path:
+    // the local row of the coupled system, the interleaved column and the
+    // value. The local rows are the degrees of freedom [0, N) and the
+    // multiplier rows [N, N + R)
     struct OffdEntry {
       int row;
       HYPRE_BigInt col;
@@ -2055,9 +2055,10 @@ namespace mfem_mgis {
     // offset of the local true dofs in the global true dof numbering and end
     // of the global numbering: in sequential computations, the global and
     // the local numberings are merged
-    const auto offset = this->parallel
-                            ? static_cast<long long>(this->true_dof_offsets[rank])
-                            : 0LL;
+    auto offset = 0LL;
+    if (this->parallel) {
+      offset = static_cast<long long>(this->true_dof_offsets[rank]);
+    }
     const auto global_end =
         this->parallel
             ? static_cast<long long>(this->true_dof_offsets.back())
@@ -2452,6 +2453,31 @@ namespace mfem_mgis {
     return std::make_unique<mfem::SparseMatrix>(std::move(hessian));
   }  // end of assembleCurvatureHessian
 
+  bool ConstraintEnforcement::buildRecordFrictionCoupling(
+      const MultiplierRecord& record, const mfem::Vector& u,
+      mfem::SparseMatrix& coupling) const noexcept {
+    const auto* const contact =
+        dynamic_cast<const ContactConstraintBase*>(record.constraint);
+    if ((contact == nullptr) || (!contact->hasFriction())) {
+      return false;
+    }
+    const auto n_rows = record.constraint->getConstraintMatrix().Height();
+    if ((n_rows == 0) || (n_rows > record.number_of_rows)) {
+      return false;
+    }
+    auto forces = mfem::Vector(n_rows);
+    for (int r = 0; r != n_rows; ++r) {
+      forces[r] = this->multipliers[record.row_offset + r];
+    }
+    coupling = mfem::SparseMatrix(n_rows, this->N);
+    contact->accumulateFrictionCoupling(coupling, forces, u);
+    coupling.Finalize();
+    // the coupling vanishes when no node slips with a positive normal force,
+    // e.g. during the compression phases: the lift and the placement of the
+    // block would produce nothing
+    return coupling.MaxNorm() != real{};
+  }  // end of buildRecordFrictionCoupling
+
   void ConstraintEnforcement::assembleCoupledSystem(
       const mfem::SparseMatrix& reduced,
       const mfem::Vector& r_p,
@@ -2518,28 +2544,18 @@ namespace mfem_mgis {
     // the row scale: dP = S dlambda. Only the sequential coupled system
     // carries the coupling: the friction path under LagrangeMultipliers is
     // sequential, and the unsymmetric block requires a direct solver, as the
-    // generalized Newton of R5.03.52 solved by MUMPS
+    // generalized Newton of R5.03.52 solved by MUMPS. The block itself is
+    // built by buildRecordFrictionCoupling and skipped when it vanishes,
+    // e.g. during the compression phases, where no node slips
     for (const auto& record : this->multiplier_records) {
-      const auto* const contact =
-          dynamic_cast<const ContactConstraintBase*>(record.constraint);
-      if ((contact == nullptr) || (!contact->hasFriction())) {
+      auto coupling = mfem::SparseMatrix{};
+      if (!this->buildRecordFrictionCoupling(record, u, coupling)) {
         continue;
       }
-      const auto n_rows = record.constraint->getConstraintMatrix().Height();
-      if ((n_rows == 0) || (n_rows > record.number_of_rows)) {
-        continue;
-      }
-      auto forces = mfem::Vector(n_rows);
-      for (int r = 0; r != n_rows; ++r) {
-        forces[r] = this->multipliers[record.row_offset + r];
-      }
-      auto coupling = mfem::SparseMatrix{n_rows, this->N};
-      contact->accumulateFrictionCoupling(coupling, forces, u);
-      coupling.Finalize();
       // lift to the primary space: (coupling T)[row, i] is the derivative of
       // the residual of the primary dof i with respect to the load direction
       auto* const coupling_p = mfem::Mult(coupling, *this->lifting_map);
-      for (int row = 0; row != n_rows; ++row) {
+      for (int row = 0; row != coupling.Height(); ++row) {
         const auto s = this->getMultiplierRowScale(record.row_offset + row);
         for (int k = 0; k != coupling_p->RowSize(row); ++k) {
           // (1, 2) only: the law rows do not depend on the friction load

@@ -295,7 +295,8 @@ namespace mfem_mgis {
     for (const auto& c : constraints) {
       rhs.push_back(&c->getConstraintRHS());
       // the right-hand side of the global rows is the absolute right-hand
-      // side in the nonlinear solver, see ConstraintEnforcement::particularSolution
+      // side in the nonlinear solver, see
+      // ConstraintEnforcement::particularSolution
       global_rhs.push_back(&c->getGlobalRowsRHS());
     }
     auto g = mfem::Vector(this->Height());
@@ -572,6 +573,33 @@ namespace mfem_mgis {
     }
     return true;
   }  // end of ConstrainedNewtonSolver::addFrictionContributions
+
+  void ConstrainedNewtonSolver::finalizeFrictionTangent(
+      mfem::SparseMatrix& jacobian) const noexcept {
+    // the friction tangent has been added without finalizing it, see
+    // ContactConstraintBase::addFrictionContribution
+    jacobian.Finalize();
+#ifdef MFEM_USE_MPI
+    if (this->is_parallel_computation) {
+      // the rows and the columns of the essential degrees of freedom are
+      // eliminated from the jacobian of the problem, hence from the friction
+      // tangent, see computeResidual. In sequential computations there is
+      // nothing to strip: the essential degrees of freedom are not primary
+      // degrees of freedom, see the documentation of the method
+      auto is_essential = std::vector<char>(this->Height(), 0);
+      for (const auto i : this->problem_ptr->getEssentialDegreesOfFreedom()) {
+        is_essential[i] = 1;
+      }
+      for (int i = 0; i != jacobian.Height(); ++i) {
+        for (int k = 0; k != jacobian.RowSize(i); ++k) {
+          if (is_essential[i] || is_essential[jacobian.GetRowColumns(i)[k]]) {
+            jacobian.GetRowEntries(i)[k] = real{0};
+          }
+        }
+      }
+    }
+#endif /* MFEM_USE_MPI */
+  }  // end of ConstrainedNewtonSolver::finalizeFrictionTangent
 
   void ConstrainedNewtonSolver::fillConstraintFrictionMultipliers(
       const AbstractConstraint& c,
@@ -1027,7 +1055,8 @@ namespace mfem_mgis {
         correct = false;
       }
       // the solution is recorded only if the resolution succeeded: else
-      // `getLagrangeMultipliers` would recover the forces from a failed estimate
+      // `getLagrangeMultipliers` would recover the forces from a failed
+      // estimate
       if (this->converged) {
         this->last_solution = x;
       } else {
@@ -1329,26 +1358,7 @@ namespace mfem_mgis {
         MPI_Allreduce(&local_tangent, &any_tangent, 1, MPI_INT, MPI_LOR,
                       this->comm);
         if (any_tangent != 0) {
-          // the friction tangent has been added to the friction jacobian
-          // without finalizing it, see ContactConstraintBase::
-          // addFrictionContribution
-          friction_jacobian_storage->Finalize();
-          // the rows and the columns of the essential degrees of freedom are
-          // eliminated from the jacobian of the problem, hence from the
-          // friction tangent, see computeResidual
-          auto is_essential = std::vector<char>(this->Height(), 0);
-          for (const auto i :
-               this->problem_ptr->getEssentialDegreesOfFreedom()) {
-            is_essential[i] = 1;
-          }
-          auto& Jf = *friction_jacobian_storage;
-          for (int i = 0; i != Jf.Height(); ++i) {
-            for (int k = 0; k != Jf.RowSize(i); ++k) {
-              if (is_essential[i] || is_essential[Jf.GetRowColumns(i)[k]]) {
-                Jf.GetRowEntries(i)[k] = real{0};
-              }
-            }
-          }
+          this->finalizeFrictionTangent(*friction_jacobian_storage);
           friction_jacobian = friction_jacobian_storage.get();
         }
       }
@@ -1374,9 +1384,7 @@ namespace mfem_mgis {
           mfem::SparseMatrix{this->Height(), this->Height()};
       if (this->addFrictionContributions(u, this->work_friction_residual,
                                          friction_jacobian)) {
-        // the friction tangent has been added to friction_jacobian without
-        // finalizing it, see ContactConstraintBase::addFrictionContribution
-        friction_jacobian.Finalize();
+        this->finalizeFrictionTangent(friction_jacobian);
         this->enforcement.addToReducedJacobian(friction_jacobian);
       }
     }
@@ -1683,6 +1691,10 @@ namespace mfem_mgis {
     }
     return true;
   }  // end of getLagrangeMultipliers
+
+  size_type ConstrainedNewtonSolver::getActiveSetIterations() const noexcept {
+    return this->active_set_iterations;
+  }  // end of getActiveSetIterations
 
   ConstrainedNewtonSolver::~ConstrainedNewtonSolver() = default;
 

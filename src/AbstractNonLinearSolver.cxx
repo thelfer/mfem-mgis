@@ -39,4 +39,10 @@ namespace mfem_mgis {
         "'ConstrainedNewton' solvers");
   }  // end of getLagrangeMultipliers
 
+  size_type AbstractNonLinearSolver::getActiveSetIterations() const noexcept {
+    // the default implementation returns 0: the solvers enforcing unilateral
+    // constraints, such as ConstrainedNewtonSolver, override it
+    return 0;
+  }  // end of getActiveSetIterations
+
 }  // end of namespace mfem_mgis

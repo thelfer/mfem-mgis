@@ -221,6 +221,11 @@ namespace mfem_mgis {
     //! \brief projection operator associated with the elimination, parallel
     //! computations; it is built by `prepareProjector`
     std::unique_ptr<mfem::EliminationProjection> projector;
+    //! \brief the sparse matrix assembled by `projector->AssembleExact`,
+    //! cached by `assembledProjection`: it depends on the eliminators built
+    //! by `build` only, not on the current estimate of the unknowns. It is
+    //! reset by `build`, together with the projector
+    mutable std::unique_ptr<mfem::SparseMatrix> assembled_projection;
 #ifdef MFEM_USE_MPI
     //! \brief constraints which tie degrees of freedom of several processes
     std::vector<CoarseCoupling> coarse_couplings;
@@ -516,6 +521,17 @@ namespace mfem_mgis {
      */
     void prepareProjector(const mfem::Operator& oper) noexcept;
     /*!
+     * \brief the projection matrix of the elimination, assembled and cached:
+     * it depends on the eliminators built by `build` and on the operator
+     * given to `prepareProjector` only, not on the current estimate of the
+     * unknowns, so the coupled assemblies reuse it instead of assembling it
+     * at each Newton iteration
+     * \return the projection matrix
+     * \note the matrix is assembled on the first call and is reset by
+     * `build`, together with the projector
+     */
+    [[nodiscard]] mfem::SparseMatrix& assembledProjection() const noexcept;
+    /*!
      * \brief build the matrix `P` used in parallel computations, such that
      * `u = g + P u_p` satisfies the constraints, including the coarse couplings
      * \param[in, out] ctx: execution context
@@ -718,6 +734,24 @@ namespace mfem_mgis {
      */
     [[nodiscard]] std::unique_ptr<mfem::SparseMatrix>
     assembleCurvatureHessian(const mfem::Vector& u) const noexcept;
+    /*!
+     * \brief build the friction coupling block of one multiplier record: the
+     * (1, 2) block `J_uc^f` of the variant 5 linearization, shared by the
+     * sequential and the parallel coupled assemblies, see
+     * `ContactConstraintBase::accumulateFrictionCoupling`
+     * \param[in] record: multiplier record of the contact constraint
+     * \param[in] u: current estimate of the unknowns
+     * \param[in, out] coupling: the coupling block, sized and built by the
+     * method
+     * \return true if the record carries a non-vanishing coupling, i.e. if at
+     * least one node slips with a positive normal contact force. It is false
+     * during the compression phases, where no node slips: the caller can then
+     * skip the lift and the placement of the block, which would produce
+     * nothing
+     */
+    [[nodiscard]] bool buildRecordFrictionCoupling(
+        const MultiplierRecord& record, const mfem::Vector& u,
+        mfem::SparseMatrix& coupling) const noexcept;
     /*!
      * \brief Lagrange multipliers sorted by constraint and by the degrees of
      * freedom on which their rows act. This description remains valid when the

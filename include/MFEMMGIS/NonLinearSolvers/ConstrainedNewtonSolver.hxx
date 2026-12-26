@@ -196,12 +196,11 @@ namespace mfem_mgis {
     [[nodiscard]] static std::vector<std::string>
     getSpecificParametersList() noexcept;
     /*!
-     * \brief return the number of active-set iterations carried out during the
-     * last resolution to stabilise the active sets of the unilateral constraints
+     * \brief return the number of active-set iterations carried out during
+     * the last resolution to stabilise the active sets of the unilateral
+     * constraints
      */
-    [[nodiscard]] size_type getActiveSetIterations() const noexcept override {
-      return this->active_set_iterations;
-    }
+    [[nodiscard]] size_type getActiveSetIterations() const noexcept override;
     /*!
      * \brief discard the warm-start state built during the last resolution, so
      * that a retry after a `revert`, e.g. by substepping, does not start from
@@ -377,6 +376,24 @@ namespace mfem_mgis {
         const mfem::Vector& u, mfem::Vector& residual,
         mfem::SparseMatrix& jacobian) const noexcept;
     /*!
+     * \brief finalize the friction tangent collected by
+     * `addFrictionContributions` and strip the essential degrees of freedom
+     * from it, so that both branches of `getJacobian` share the same policy
+     * \param[in, out] jacobian: friction tangent, not finalized
+     * \note the friction tangent is added to the collected matrix without
+     * finalizing it, see `ContactConstraintBase::addFrictionContribution`.
+     * In parallel computations, the rows and the columns of the essential
+     * degrees of freedom are eliminated from the jacobian of the problem,
+     * hence from the friction tangent, as the friction residual is zeroed at
+     * the essential degrees of freedom by `computeResidual`. In sequential
+     * computations there is nothing to strip: the essential degrees of
+     * freedom are not primary degrees of freedom, the rows which act on them
+     * are withheld by
+     * `RigidBodyUnilateralContact::notifyEssentialContactDofs`, and the
+     * partial cases hit the enforcement guard
+     */
+    void finalizeFrictionTangent(mfem::SparseMatrix& jacobian) const noexcept;
+    /*!
      * \brief check whether at least one contact constraint involves friction
      * \note this cheap scan allows the solver to skip the friction machinery
      * entirely when no contact involves friction
@@ -513,7 +530,8 @@ namespace mfem_mgis {
     ConstraintEnforcement& enforcement;
     //! \brief solution provided by the last call to `Mult`
     mutable mfem::Vector last_solution;
-    //! \brief number of active-set iterations carried out during the last resolution
+    //! \brief number of active-set iterations carried out during the last
+    //! resolution
     mutable size_type active_set_iterations = 0;
     //! \brief work vector, sized as the number of primary degrees of freedom
     //! in sequential computations and as the local vector size in parallel
