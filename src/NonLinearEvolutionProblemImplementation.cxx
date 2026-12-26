@@ -110,6 +110,21 @@ namespace mfem_mgis {
       const real t,
       const real dt,
       const bool discardLinearSolverFailure) noexcept {
+    // the prediction is friction-agnostic: the friction forces and the
+    // consistent friction tangent are not added to the prediction system,
+    // and the friction state is not initialized. The consequences are
+    // limited to the predictor quality and to the time step error estimate
+    // which drives the sub-stepping decisions: the final resolution is
+    // unaffected, since it initializes the friction state from the
+    // beginning-of-step state and overwrites the prediction. The friction
+    // machinery of the coupled assemblies which the prediction shares with
+    // the resolution is present (the tangential rows of the sticking nodes
+    // and the J_uc^f coupling block), but the saturated loads of the
+    // slipping nodes and the friction tangent are missing, and the friction
+    // state is the one carried over from the previous resolution. Making
+    // the prediction friction-aware requires exposing the friction
+    // accumulation of the constrained Newton solver to the prediction
+    // assembly; it is tracked as a follow-up of the audit of PR #584
     auto fed = p.getFiniteElementDiscretization();
     auto& fespace = fed.template getFiniteElementSpace<parallel>();
     const auto& u0 = p.getUnknowns(mfem_mgis::bts);
