@@ -1303,15 +1303,18 @@ namespace mfem_mgis {
         const auto n_norm = tfel::math::norm(n);
         if (!std::isfinite(n_norm) ||
             (tfel::math::ieee754::fpclassify(n_norm) == FP_ZERO)) {
-          std::ignore = ctx.registerErrorMessage(
-              "RigidBodyUnilateralContact::refreshContactNormals: the normal "
-              "of the rigid body outer surface vanishes at one of the "
-              "contacted boundary nodes");
-          return false;
-        }
-        const Point<2> nr = this->row_sigmas[r] * n / n_norm;
-        for (int d = 0; d != 2; ++d) {
-          n_r[d] = nr[d];
+          // the normal is undefined when the reference position of the node
+          // lies at the centre of the body: the indenter centre crossing a
+          // candidate point at deep indentation. The stored normal is kept:
+          // the row remains geometrically valid and the gap, evaluated at
+          // the deformed position, still decides the membership (issue
+          // #595)
+          n_r = this->row_normals[r];
+        } else {
+          const Point<2> nr = this->row_sigmas[r] * n / n_norm;
+          for (int d = 0; d != 2; ++d) {
+            n_r[d] = nr[d];
+          }
         }
       } else {
         const Point<3> x3 = tfel::math::makeTVector3D(x[0], x[1], x[2]);
@@ -1319,15 +1322,18 @@ namespace mfem_mgis {
         const auto n_norm = tfel::math::norm(n);
         if (!std::isfinite(n_norm) ||
             (tfel::math::ieee754::fpclassify(n_norm) == FP_ZERO)) {
-          std::ignore = ctx.registerErrorMessage(
-              "RigidBodyUnilateralContact::refreshContactNormals: the normal "
-              "of the rigid body outer surface vanishes at one of the "
-              "contacted boundary nodes");
-          return false;
-        }
-        const Point<3> nr = this->row_sigmas[r] * n / n_norm;
-        for (int d = 0; d != 3; ++d) {
-          n_r[d] = nr[d];
+          // the normal is undefined when the reference position of the node
+          // lies at the centre of the body: the indenter centre crossing a
+          // candidate point at deep indentation. The stored normal is kept:
+          // the row remains geometrically valid and the gap, evaluated at
+          // the deformed position, still decides the membership (issue
+          // #595)
+          n_r = this->row_normals[r];
+        } else {
+          const Point<3> nr = this->row_sigmas[r] * n / n_norm;
+          for (int d = 0; d != 3; ++d) {
+            n_r[d] = nr[d];
+          }
         }
       }
       new_row_normals[r] = n_r;
@@ -1469,6 +1475,14 @@ namespace mfem_mgis {
           }
         } else {
           n_r = this->row_normals[r];
+        }
+        static const bool debug =
+            std::getenv("MFEM_MGIS_CONTACT_DEBUG") != nullptr;
+        if (debug) {
+          std::cerr << "row " << r << ": p (" << x2[0] << ", " << x2[1]
+                    << ") d " << d << " sigma " << this->row_sigmas[r]
+                    << " n_r (" << n_r[0] << ", " << n_r[1] << ")"
+                    << std::endl;
         }
       } else {
         const auto& x = this->row_coordinates[r];
@@ -1682,6 +1696,21 @@ namespace mfem_mgis {
         this->has_released_rows = false;
         changed |= !gap_settled;
         changed |= !normal_settled;
+      }
+      // temporary instrumentation (issue #595): the state of the active-set
+      // iteration at the end of the update, enabled by the environment
+      // variable
+      static const bool debug =
+          std::getenv("MFEM_MGIS_CONTACT_DEBUG") != nullptr;
+      if (debug) {
+        std::cerr << "active-set update: rows "
+                  << this->candidate_matrix->Height() << " active "
+                  << std::count_if(this->active_rows.begin(),
+                                   this->active_rows.end(),
+                                   [](char v) { return v != 0; })
+                  << " changed " << (int)changed << " t " << this->current_time << " gap_err "
+                  << this->previous_gap_error << " norm_change "
+                  << this->previous_normal_change << std::endl;
       }
       if (changed) {
         this->rebuildExposedData();

@@ -5,6 +5,7 @@
  * \date   10/12/2026
  */
 
+#include <cstdlib>
 #include <algorithm>
 #include <limits>
 #include <memory>

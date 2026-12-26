@@ -207,6 +207,7 @@ namespace mfem_mgis {
       //
       // x_{i+1} = x_i - c * [DF(x_i)]^{-1} [F(x_i)-b]
       //      add(x, -1, c, x);
+      const auto x0 = x;
       x -= c;
 
       if (!this->processNewUnknownsEstimate(x)) {
@@ -237,7 +238,42 @@ namespace mfem_mgis {
           break;
         }
       }
-      updateResidual();
+      //
+      // monotone backtracking line search on the amplitude of the correction:
+      // the correction is accepted only if it decreases the residual norm,
+      // else its amplitude is halved until it decreases or a fixed number of
+      // halvings is reached, in which case the smallest amplitude is accepted
+      // and the next iteration continues. A plain Newton correction can
+      // increase the residual by orders of magnitude at deeply indented
+      // contacts, where the geometry of the contact rows changes rapidly with
+      // the unknowns, and drive the iteration away from the solution (issue
+      // #595). In a well behaved step the full correction decreases the
+      // residual and is accepted unchanged: the trajectory is untouched.
+      constexpr size_t max_halvings = 8;
+      size_t halving = 0;
+      while (halving <= max_halvings) {
+        updateResidual();
+        const auto trial_norm = this->Norm(r);
+        if ((trial_norm <= norm) || (halving == max_halvings)) {
+          break;
+        }
+        if (shall_print) {
+          log << "Newton iteration " << it
+              << ": the correction increases the residual, reducing its "
+                 "amplitude by a factor 2\n";
+        }
+        x = x0;
+        c *= real{1} / 2;
+        ++halving;
+        x -= c;
+        if (!this->processNewUnknownsEstimate(x)) {
+          // the amplitude does not integrate: undo the correction and let
+          // the next iteration continue
+          x = x0;
+          updateResidual();
+          break;
+        }
+      }
       previous_norms[0] = previous_norms[1];
       previous_norms[1] = norm;
       norm = this->Norm(r);
