@@ -753,20 +753,6 @@ namespace mfem_mgis {
         const MultiplierRecord& record, const mfem::Vector& u,
         mfem::SparseMatrix& coupling) const noexcept;
     /*!
-     * \brief build the first-order row-direction coupling block of one
-     * multiplier record, shared by the sequential and the parallel coupled
-     * assemblies, see
-     * `ContactConstraintBase::accumulateRowDirectionCoupling`
-     * \param[in] record: multiplier record of the contact constraint
-     * \param[in] u: current estimate of the unknowns
-     * \param[in, out] coupling: the coupling block, sized and built by the
-     * method
-     * \return true if the record carries a non-vanishing coupling
-     */
-    [[nodiscard]] bool buildRecordRowDirectionCoupling(
-        const MultiplierRecord& record, const mfem::Vector& u,
-        mfem::SparseMatrix& coupling) const noexcept;
-    /*!
      * \brief Lagrange multipliers sorted by constraint and by the degrees of
      * freedom on which their rows act. This description remains valid when the
      * active sets change. Several rows of a constraint may act on the same

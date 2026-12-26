@@ -1848,29 +1848,6 @@ namespace mfem_mgis {
       }
       delete coupling_p;
     }
-    // (2, 1) block: the first-order row-direction coupling of issue #595,
-    // the Jacobian of the row residual with respect to the primary unknowns
-    // beyond the frozen row matrix
-    for (const auto& record : this->multiplier_records) {
-      auto coupling = mfem::SparseMatrix{};
-      if (!this->buildRecordRowDirectionCoupling(record, u, coupling)) {
-        continue;
-      }
-      auto& P = this->assembledProjection();
-      auto* const coupling_p = mfem::Mult(coupling, P);
-      for (int row = 0; row != coupling.Height(); ++row) {
-        const auto s = this->getMultiplierRowScale(record.row_offset + row);
-        for (int k = 0; k != coupling_p->RowSize(row); ++k) {
-          const auto col = coupling_p->GetRowColumns(row)[k];
-          if ((slaved.count(col) != 0) || (essential.count(col) != 0)) {
-            continue;
-          }
-          D.Add(N + record.row_offset + row, col,
-                s * coupling_p->GetRowEntries(row)[k]);
-        }
-      }
-      delete coupling_p;
-    }
     D.Finalize();
 
     // the local off-diagonal block: the off-diagonal entries of the reduced
@@ -2501,27 +2478,6 @@ namespace mfem_mgis {
     return coupling.MaxNorm() != real{};
   }  // end of buildRecordFrictionCoupling
 
-  bool ConstraintEnforcement::buildRecordRowDirectionCoupling(
-      const MultiplierRecord& record, const mfem::Vector& u,
-      mfem::SparseMatrix& coupling) const noexcept {
-    const auto* const contact =
-        dynamic_cast<const ContactConstraintBase*>(record.constraint);
-    if (contact == nullptr) {
-      return false;
-    }
-    const auto n_rows = record.constraint->getConstraintMatrix().Height();
-    if ((n_rows == 0) || (n_rows > record.number_of_rows)) {
-      return false;
-    }
-    coupling = mfem::SparseMatrix(n_rows, this->N);
-    contact->accumulateRowDirectionCoupling(coupling, u);
-    coupling.Finalize();
-    // the coupling vanishes when no active row carries the term, e.g. under
-    // the small strain hypothesis or for the bodies which do not provide the
-    // Hessian of the signed distance: the caller skips the lift then
-    return coupling.MaxNorm() != real{};
-  }  // end of buildRecordRowDirectionCoupling
-
   void ConstraintEnforcement::assembleCoupledSystem(
       const mfem::SparseMatrix& reduced,
       const mfem::Vector& r_p,
@@ -2605,25 +2561,6 @@ namespace mfem_mgis {
           // (1, 2) only: the law rows do not depend on the friction load
           A.Add(coupling_p->GetRowColumns(row)[k],
                 Np + record.row_offset + row,
-                s * coupling_p->GetRowEntries(row)[k]);
-        }
-      }
-      delete coupling_p;
-    }
-    // (2, 1) block: the first-order row-direction coupling of issue #595, the
-    // Jacobian of the row residual with respect to the primary unknowns
-    // beyond the frozen row matrix, lifted to the primary space
-    for (const auto& record : this->multiplier_records) {
-      auto coupling = mfem::SparseMatrix{};
-      if (!this->buildRecordRowDirectionCoupling(record, u, coupling)) {
-        continue;
-      }
-      auto* const coupling_p = mfem::Mult(coupling, *this->lifting_map);
-      for (int row = 0; row != coupling.Height(); ++row) {
-        const auto s = this->getMultiplierRowScale(record.row_offset + row);
-        for (int k = 0; k != coupling_p->RowSize(row); ++k) {
-          A.Add(Np + record.row_offset + row,
-                coupling_p->GetRowColumns(row)[k],
                 s * coupling_p->GetRowEntries(row)[k]);
         }
       }

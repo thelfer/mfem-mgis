@@ -133,18 +133,6 @@ namespace mfem_mgis {
         const mfem::Vector& row_multipliers,
         const mfem::Vector& u) const noexcept;
     /*!
-     * \brief accumulate the first-order row-direction coupling of the active
-     * rows into a sparse matrix, indexed by the exposed rows
-     * \param[in, out] coupling: the coupling matrix, rows = exposed rows,
-     * columns = degrees of freedom of the problem
-     * \param[in] u: current estimate of the unknowns
-     * \note this is the Jacobian of the row residual with respect to the
-     * unknowns beyond the frozen row matrix: the rotation of the row normal
-     * with the node position; the default does nothing, see issue #595
-     */
-    virtual void accumulateRowDirectionCoupling(
-        mfem::SparseMatrix& coupling, const mfem::Vector& u) const noexcept;
-    /*!
      * \brief notify the contact constraint of the degrees of freedom handled
      * by the Dirichlet boundary conditions
      * \param[in] dofs: the essential degrees of freedom of the problem
