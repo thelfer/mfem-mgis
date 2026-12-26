@@ -2161,6 +2161,38 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST RepeatedResolutionTestP PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # RepeatedResolutionFrictionTest executable: the re-entrancy counterpart
+  # of RepeatedResolutionTest for the friction path. A block in unilateral
+  # contact with Coulomb friction on a rigid foundation is pressed then
+  # sheared. Each time step is solved twice and the resolutions must agree
+  # on the unknowns and on the contact reaction; revert restores the active
+  # set and the friction state saved by the last update and solving the time
+  # step again reproduces the discarded resolution. The monolithic route of
+  # the friction reproduction is used, hence the unsymmetric linear solver
+  # in parallel computations
+  add_test_executable(RepeatedResolutionFrictionTest)
+  set(RepeatedResolutionFrictionTestParameters
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity
+      "--constraint-strategy"
+      LagrangeMultipliers)
+  add_test(NAME RepeatedResolutionFrictionTest
+           COMMAND ./RepeatedResolutionFrictionTest
+                   ${RepeatedResolutionFrictionTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST RepeatedResolutionFrictionTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME RepeatedResolutionFrictionTestP
+             COMMAND mpirun -n 2 ./RepeatedResolutionFrictionTest
+                     ${RepeatedResolutionFrictionTestParameters} "--parallel" "1"
+                     "--linearsolver" "6")
+    set_property(TEST RepeatedResolutionFrictionTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
   # ConstraintNonRegressionTest executable: non-regression tests of the
   # enforcement of the constraints, of the prediction and of the convergence
   # criteria. Three processes are needed to have a process which owns no

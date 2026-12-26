@@ -924,8 +924,8 @@ namespace mfem_mgis {
       raise(
           "the AccelerationTrigger, AccelerationPeriod and "
           "AccelerationEpsilon parameters of the friction model are only "
-          "meaningful for the acceleration algorithms of the AugmentedLagrangian "
-          "friction resolution method");
+          "meaningful for the acceleration algorithms of the "
+          "AugmentedLagrangian friction resolution method");
     }
     // commit on success: the members are assigned and the acceleration
     // algorithm created only when the whole dictionary is valid
@@ -1993,11 +1993,31 @@ namespace mfem_mgis {
       g = 0.0;
     }
     this->current_time = 0.0;
+    // the friction state is step-scoped as well: the semi-multipliers, the
+    // stick states and the slip directions of the discarded resolution are
+    // replaced by the ones saved by the last accepted time step, so that the
+    // retry warm-starts the friction from a converged state, as the active
+    // set is restored. The saved state is empty until the first update: the
+    // current state is then kept and initializeFrictionState re-initializes
+    // it at the beginning of the next resolution. The iteration counter and
+    // the acceleration are reset here and by initializeFrictionState
+    if (!this->saved_sticking_rows.empty()) {
+      this->row_semi_multipliers = this->saved_row_semi_multipliers;
+      this->sticking_rows = this->saved_sticking_rows;
+      this->row_slip_directions = this->saved_row_slip_directions;
+    }
+    this->al_outer_iteration = 0;
+    if (this->acceleration) {
+      this->acceleration->reset();
+    }
     this->rebuildExposedData();
   }  // end of revert
 
   void RigidBodyUnilateralContact::update() {
     this->saved_active_rows = this->active_rows;
+    this->saved_row_semi_multipliers = this->row_semi_multipliers;
+    this->saved_sticking_rows = this->sticking_rows;
+    this->saved_row_slip_directions = this->row_slip_directions;
   }  // end of update
 
   void RigidBodyUnilateralContact::fillExposedRHS() noexcept {
@@ -2100,7 +2120,14 @@ namespace mfem_mgis {
       this->sticking_rows.assign(n_rows, 1);
       for (int r = 0; r != n_rows; ++r) {
         this->row_reference_displacements[r].SetSize(this->mesh_dimension);
+        // mfem::Vector::SetSize does not initialize the new entries: a fresh
+        // row is zeroed, so that it never reads garbage semi-multipliers
+        const auto fresh =
+            this->row_semi_multipliers[r].Size() != this->mesh_dimension;
         this->row_semi_multipliers[r].SetSize(this->mesh_dimension);
+        if (fresh) {
+          this->row_semi_multipliers[r] = 0.0;
+        }
         this->row_slip_directions[r].SetSize(this->mesh_dimension);
         this->row_slip_directions[r] = 0.0;
         const auto& dofs = this->row_dofs[r];

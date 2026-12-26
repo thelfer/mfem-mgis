@@ -304,8 +304,12 @@ namespace mfem_mgis {
      * override it to restore the active set saved by the last call to
      * `update`, so that the retry starts from the state of the beginning of
      * the time step, and to discard the row gaps and the cached time, which
-     * are recomputed during the next resolution. The active set computed
-     * during the discarded resolution must not survive into the retry.
+     * are recomputed during the next resolution. The frictional unilateral
+     * constraints restore the friction state saved by the last call to
+     * `update` as well, so that the retry does not warm-start the friction
+     * from the unconverged iterate of the discarded resolution. The active
+     * set computed during the discarded resolution must not survive into the
+     * retry.
      * \note this method is not marked `noexcept`: the unilateral overrides
      * rebuild the exposed data, which allocates, and an allocation failure
      * shall be reported by the `catch (...)` handler of the caller instead of

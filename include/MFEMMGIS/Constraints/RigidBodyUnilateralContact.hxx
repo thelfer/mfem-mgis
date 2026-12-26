@@ -226,8 +226,9 @@ namespace mfem_mgis {
      * is `Coulomb`, whose dictionary accepts the required
      * `FrictionCoefficient` key, associated with a strictly positive value,
      * the optional `Method` key, selecting the friction resolution method,
-     * `AugmentedLagrangian` by default, and the required `AugmentationParameter`
-     * key, associated with a strictly positive value, which is the
+     * `AugmentedLagrangian` by default, and the required
+     * `AugmentationParameter` key, associated with a strictly positive
+     * value, which is the augmentation parameter of the augmented Lagrangian
      * augmentation parameter of the augmented Lagrangian friction law. Any
      * other form is rejected when the constraint is created. The contact is
      * frictionless when the parameter is absent
@@ -280,7 +281,8 @@ namespace mfem_mgis {
      * dimension of the rigid body differs from the spatial dimension of the
      * mesh
      */
-    [[nodiscard]] bool defineRigidBody(Context& ctx, RigidBodyHandle b) noexcept;
+    [[nodiscard]] bool defineRigidBody(Context& ctx,
+                                       RigidBodyHandle b) noexcept;
     /*!
      * \brief set the small strain hypothesis
      * \param[in] b: if true, the gap is measured at the reference position of
@@ -401,9 +403,9 @@ namespace mfem_mgis {
      */
     bool refreshConstraintRows(Context& ctx,
                                const mfem::Vector& u) noexcept override;
-    std::optional<bool> releaseTensileRows(Context& ctx,
-                                           const mfem::Vector& row_multipliers,
-                                           const real tolerance) noexcept override;
+    std::optional<bool> releaseTensileRows(
+        Context& ctx, const mfem::Vector& row_multipliers,
+        const real tolerance) noexcept override;
     /*!
      * \brief accumulate the curvature term of the consistent linearization of
      * the active contact rows into a matrix
@@ -640,12 +642,14 @@ namespace mfem_mgis {
     void notifyEssentialContactDofs(const std::vector<size_type>& dofs)
         noexcept override;
     /*!
-     * \brief restore the active set of the beginning of the time step and
-     * discard the row gaps and the cached time, which are recomputed during
-     * the next resolution, see `AbstractConstraint::revert`
+     * \brief restore the active set and the friction state of the beginning
+     * of the time step and discard the row gaps and the cached time, which
+     * are recomputed during the next resolution, see
+     * `AbstractConstraint::revert`
      */
     void revert() override;
-    //! \brief save the active set, which is restored by `revert`
+    //! \brief save the active set and the friction state, which are restored
+    //! by `revert`
     void update() override;
     //! \brief destructor
     ~RigidBodyUnilateralContact() override;
@@ -800,6 +804,16 @@ namespace mfem_mgis {
     std::vector<char> active_rows;
     //! \brief the active set at the beginning of the time step
     std::vector<char> saved_active_rows;
+    //! \brief the friction state saved by the last accepted time step: the
+    //! augmented tangential semi-multipliers, the stick states and the slip
+    //! directions, one entry per candidate row, aligned with
+    //! `row_semi_multipliers`, `sticking_rows` and `row_slip_directions`.
+    //! Empty until the first call to `update`. They are restored by `revert`,
+    //! so that a retry following a discarded resolution does not warm-start
+    //! the friction from the unconverged iterate of the discarded resolution
+    std::vector<mfem::Vector> saved_row_semi_multipliers;
+    std::vector<char> saved_sticking_rows;
+    std::vector<mfem::Vector> saved_row_slip_directions;
     //! \brief the rigid body on which the contact is prescribed, if defined
     std::optional<RigidBodyHandle> rigid_body;
     //! \brief motion version of the rigid body when the candidate rows were
