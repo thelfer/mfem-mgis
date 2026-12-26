@@ -1498,6 +1498,16 @@ namespace mfem_mgis {
   std::optional<bool> RigidBodyUnilateralContact::updateActiveSet(
       Context& ctx, const mfem::Vector& u) noexcept {
     try {
+      // the augmented-Lagrangian friction path does not use the active set:
+      // the normal contact is the external load of the clamp of the augmented
+      // pressure (addFrictionContribution), the exposed rows are empty (see
+      // rebuildExposedData) and the membership must not change, else the
+      // active-set loop would iterate forever on a status that drives nothing
+      // (and the row multipliers passed by the solver are empty). The
+      // frictionless path updates the active set as usual below.
+      if (this->hasFriction()) {
+        return false;
+      }
       // computing the gaps `h_i n_r,i . u_i` for all the candidate rows
       this->gap_work.SetSize(this->candidate_matrix->Height());
       this->candidate_matrix->Mult(u, this->gap_work);
@@ -2047,14 +2057,33 @@ namespace mfem_mgis {
       mfem::Vector al_lambda(n_rows * dim);
       mfem::Vector al_lambda_new(n_rows * dim);
       auto moved = false;
+      // the row values h n_r . u give the penetration of each candidate row
+      // at the solution provided by the last internal solve: the augmented
+      // normal pressure r_hat_n = lambda_n + eps_n pen is evaluated here, its
+      // clamp sets the contact state of the tangential law, and the normal
+      // reaction is updated by the return mapping (the augmented-Lagrangian
+      // normal contact of the friction path)
+      this->gap_work.SetSize(n_rows);
+      this->candidate_matrix->Mult(u, this->gap_work);
       for (int r = 0; r != n_rows; ++r) {
         auto& lambda = this->row_semi_multipliers[r];
         for (int d = 0; d != dim; ++d) {
           al_lambda[r * dim + d] = lambda[d];
         }
-        if (!this->active_rows[r]) {
-          // a node which is not in contact supports no friction: its
-          // semi-multiplier is a fixed point of the map
+        // the augmented normal pressure and the contact state of the
+        // augmented-Lagrangian normal contact: the node is in contact when
+        // the clamped augmented pressure is positive (no active-set row). The
+        // normal reaction is updated by the return mapping lambda_n <-
+        // max(0, lambda_n + eps_n pen); the fixed point of the outer Uzawa
+        // iteration is the closed gap (pen = 0) and the contact force.
+        const auto pen =
+            (this->gap_work[r] - this->row_gaps[r]) / this->row_scales[r];
+        const auto eps_n = this->row_al_normal_penalty[r];
+        const auto r_hat_n = this->row_al_normal_reactions[r] + eps_n * pen;
+        this->row_al_normal_reactions[r] = std::max(r_hat_n, real{});
+        if (r_hat_n <= real{}) {
+          // open node: no contact, no friction; its semi-multiplier is kept
+          // (a fixed point of the map)
           for (int d = 0; d != dim; ++d) {
             al_lambda_new[r * dim + d] = lambda[d];
           }
