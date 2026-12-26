@@ -224,7 +224,7 @@ Computers & Mathematics with Applications 223, 2026, 165-190; the comparison
 with the present implementation is recorded in
 ``comparison-crossed-secant-paper.md`` at the root of the repository). It is
 not implemented here: the exact routes above are the acceptance routes, and
-the direction is tracked as issue #594 <https://github.com/thelfer/mfem-mgis/issues/594>`__.
+the direction is tracked as `issue #594 <https://github.com/thelfer/mfem-mgis/issues/594>`__.
 
 Coulomb friction: the augmented Lagrangian law
 ==============================================
@@ -416,8 +416,8 @@ History of the pitfalls
 =======================
 
 The design above is the result of the failure modes documented during the
-development (issues #547 <https://github.com/thelfer/mfem-mgis/issues/547>`__, #549 <https://github.com/thelfer/mfem-mgis/issues/549>`__, #552 <https://github.com/thelfer/mfem-mgis/issues/552>`__,
-#556 <https://github.com/thelfer/mfem-mgis/issues/556>`__ and #558 <https://github.com/thelfer/mfem-mgis/issues/558>`__):
+development (`issues #547 <https://github.com/thelfer/mfem-mgis/issues/547>`__, `#549 <https://github.com/thelfer/mfem-mgis/issues/549>`__, `#552 <https://github.com/thelfer/mfem-mgis/issues/552>`__,
+`#556 <https://github.com/thelfer/mfem-mgis/issues/556>`__ and `#558 <https://github.com/thelfer/mfem-mgis/issues/558>`__):
 
 - the lagged friction force of the ``FrictionForce`` mechanism settles into
   a period-2 oscillation on the 3D Cast3M benchmark, failing at the
@@ -453,7 +453,7 @@ Verification anchors
   restick, turning rigid plane (:math:`\mu = 0` and 0.3), 3D
   slip-direction change, Dirichlet boundary touching the contact. The
   reference forces are given by an independent non-linear Gauss-Seidel
-  solver on the condensed problem (issue #547 <https://github.com/thelfer/mfem-mgis/issues/547>`__);
+  solver on the condensed problem (`issue #547 <https://github.com/thelfer/mfem-mgis/issues/547>`__);
 - ``Cast3MCoulomb3DTest``: the Cast3M test case ``Coulomb3D`` (17x17x17
   grid, pressed then sheared): the reactions recorded from Cast3M with
   ``castem24`` (:math:`F_X = -10.5788`, :math:`F_Y = -2.2881\times10^{-4}`,
@@ -462,7 +462,7 @@ Verification anchors
   sequential and parallel): the discrete solution of the Cast3M benchmark
   is recovered to the time-discretization error;
 - the relational battery of PR #558 (``RigidBodyFrictionTest``: slip
-  bounds, inversion ratios, saturation slopes) is the subject of issue #586 <https://github.com/thelfer/mfem-mgis/issues/586>`__.
+  bounds, inversion ratios, saturation slopes) is the subject of `issue #586 <https://github.com/thelfer/mfem-mgis/issues/586>`__.
 
 See also
 ========

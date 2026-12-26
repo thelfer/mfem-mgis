@@ -22,7 +22,7 @@ This version inherits from all the features introduced in:
 Highlights
 ==========
 
-- Support for multi-point constraints has been introduced (see Issue 518 <https://github.com/thelfer/mfem-mgis/issues/518>`__). The first supported constraint, ``ImposedNormalDisplacementConstraint``,
+- Support for multi-point constraints has been introduced (see `Issue 518 <https://github.com/thelfer/mfem-mgis/issues/518>`__). The first supported constraint, ``ImposedNormalDisplacementConstraint``,
   constrains the normal component of the displacement on a set of
   boundaries, while leaving the tangential component free, which
   reproduces the sliding boundary conditions demonstrated by MFEM
@@ -42,15 +42,15 @@ Highlights
   ``FractureSurfaceConstraint``, the counterpart of
   ``ImposedNormalDisplacementConstraint``, which prescribes that the
   normal displacement on the selected boundaries must not exceed an
-  admissible maximal normal displacement (see Issue 522 <https://github.com/thelfer/mfem-mgis/issues/522>`__), and
+  admissible maximal normal displacement (see `Issue 522 <https://github.com/thelfer/mfem-mgis/issues/522>`__), and
   ``RigidBodyUnilateralContact``, which describes the unilateral contact
   of a boundary on a rigid body whose shape and motion are prescribed:
   analytic bodies, bodies of arbitrary shape defined by an implicit
-  surface and rigid-body motions (see Issue 524 <https://github.com/thelfer/mfem-mgis/issues/524>`__). They are handled by an
+  surface and rigid-body motions (see `Issue 524 <https://github.com/thelfer/mfem-mgis/issues/524>`__). They are handled by an
   active-set method implemented in the ``ConstrainedNewtonSolver``
   nonlinear solver and the Lagrange multipliers associated with the
   active rows give the nodal contact forces.
-- The prediction takes the multi-point constraints into account (see Issue 539 <https://github.com/thelfer/mfem-mgis/issues/539>`__): the linearized prediction system is solved on the states satisfying
+- The prediction takes the multi-point constraints into account (see `Issue 539 <https://github.com/thelfer/mfem-mgis/issues/539>`__): the linearized prediction system is solved on the states satisfying
   the constraints at the end of the time step. For a linear problem the
   constrained prediction is the exact solution of the constrained linear
   problem.
@@ -74,7 +74,7 @@ Highlights
   now derive from ``NewtonSolverBase``.
 - The degrees of freedom involved in a multi-point constraint must not be
   handled by another multi-point constraint or by an essential boundary
-  condition (see Issue 532 <https://github.com/thelfer/mfem-mgis/issues/532>`__). This is checked when a boundary condition or a
+  condition (see `Issue 532 <https://github.com/thelfer/mfem-mgis/issues/532>`__). This is checked when a boundary condition or a
   constraint is added to the problem. The check being done degree of
   freedom by degree of freedom, two multi-point constraints on adjacent
   boundaries sharing a corner node are accepted. A unilateral constraint may
@@ -96,7 +96,7 @@ Highlights
   sequential and parallel computations (see Issues 557 and 572).
 
 - The multi-point constraint enforcement mechanism is exposed through the
-  new ``ConstraintEnforcement`` class (see Issue 541 <https://github.com/thelfer/mfem-mgis/issues/541>`__): it encapsulates
+  new ``ConstraintEnforcement`` `class (see `Issue 541 <https://github.com/thelfer/mfem-mgis/issues/541>`__): it encapsulates
   the split of the constraints by strategy, the blocks and eliminators,
   the lifting map, the particular solution, the projections, the reduced
   Jacobians and the assembly of the coupled KKT system. It is owned by
@@ -113,7 +113,7 @@ Highlights
   a dictionary whose single key is the name of the strategy and whose
   value is a dictionary of the method parameters of the strategy, for
   instance ``{"Strategy", {{"Elimination", {{"Tolerance", 1e-8}}}}}``
-  (see Issue 543 <https://github.com/thelfer/mfem-mgis/issues/543>`__). The plain string form is kept and selects the default
+  (see `Issue 543 <https://github.com/thelfer/mfem-mgis/issues/543>`__). The plain string form is kept and selects the default
   method of the strategy. Each method exposes the parameters which
   parametrize its resolution: the elimination strategies expose
   ``Tolerance``, the KarushKuhnTucker method of
@@ -127,7 +127,7 @@ Highlights
   equilibrated internally (each row divided by its norm, the multipliers
   divided by the stored norms when they are returned), so that the
   coupled system is better conditioned when the row norms vary over the
-  mesh; no scaling parameter is exposed (see Issue 545 <https://github.com/thelfer/mfem-mgis/issues/545>`__).
+  mesh; no scaling parameter is exposed (see `Issue 545 <https://github.com/thelfer/mfem-mgis/issues/545>`__).
 
 Known incompatibilities
 =======================
@@ -148,7 +148,7 @@ New features
 Multi-point constraints
 -----------------------
 
-Support for multi-point constraints has been introduced (see Issue 518 <https://github.com/thelfer/mfem-mgis/issues/518>`__).
+Support for multi-point constraints has been introduced (see `Issue 518 <https://github.com/thelfer/mfem-mgis/issues/518>`__).
 A multi-point constraint reads :math:`\mathbb{C}\,\mathbb{u} =
 \mathbb{d}`, where :math:`\mathbb{C}` is a sparse matrix whose columns
 are numbered in the true degrees of freedom of the finite element space
@@ -224,7 +224,7 @@ displacements at the reference nodes of the different processes.
 The first unilateral constraint is :cxx:`FractureSurfaceConstraint`, the
 counterpart of :cxx:`ImposedNormalDisplacementConstraint`: the normal
 displacement on the selected boundaries must not exceed an admissible
-maximal normal displacement (see Issue 522 <https://github.com/thelfer/mfem-mgis/issues/522>`__):
+maximal normal displacement (see `Issue 522 <https://github.com/thelfer/mfem-mgis/issues/522>`__):
 
 .. math::
 
@@ -247,7 +247,7 @@ The contacted boundary shall be a true boundary whose normals point
 outward.
 
 The :cxx:`RigidBodyUnilateralContact` constraint describes the unilateral
-contact of a boundary on a rigid body (see Issue 524 <https://github.com/thelfer/mfem-mgis/issues/524>`__). The rigid body is
+contact of a boundary on a rigid body (see `Issue 524 <https://github.com/thelfer/mfem-mgis/issues/524>`__). The rigid body is
 described by a body deriving from :cxx:`AbstractRigidBody2D` or
 :cxx:`AbstractRigidBody3D`, which provides the signed distance to the outer
 surface and the outward unit normal of the outer surface: analytic bodies
@@ -300,7 +300,7 @@ analytical relations of the Hertz theory, with a 5% relative tolerance.
 Issues fixed
 ============
 
-- Issue 524 <https://github.com/thelfer/mfem-mgis/issues/524>`__: Add the RigidBodyUnilateralContact constraint
-- Issue 522 <https://github.com/thelfer/mfem-mgis/issues/522>`__: Add the FractureSurface constraint
+- `Issue 524 <https://github.com/thelfer/mfem-mgis/issues/524>`__: Add the RigidBodyUnilateralContact constraint
+- `Issue 522 <https://github.com/thelfer/mfem-mgis/issues/522>`__: Add the FractureSurface constraint
 
-- Issue 518 <https://github.com/thelfer/mfem-mgis/issues/518>`__: Add support for multi-point constraints
+- `Issue 518 <https://github.com/thelfer/mfem-mgis/issues/518>`__: Add support for multi-point constraints

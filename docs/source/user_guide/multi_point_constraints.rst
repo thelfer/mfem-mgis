@@ -90,7 +90,7 @@ the ``Strategy`` parameter is a plain string or when the method
 dictionary does not contain ``Method``. The ``SchurComplement`` method
 of the ``Elimination`` strategy is accepted by the parameter parsing but
 is not implemented yet: the enforcement machinery rejects it with a
-meaningful error message, see issue #543 <https://github.com/thelfer/mfem-mgis/issues/543>`__.
+meaningful error message, see `issue #543 <https://github.com/thelfer/mfem-mgis/issues/543>`__.
 
 Each method exposes the parameters which parametrize its resolution:
 
@@ -1107,4 +1107,4 @@ Limitations
 - The constraints are enforced by elimination or by Lagrange multipliers. The
   other constraint enforcement strategies provided
   by |MFEM|, in particular the Schur complement and the penalty methods, are
-  not supported for the moment, see Issue 543 <https://github.com/thelfer/mfem-mgis/issues/543>`__.
+  not supported for the moment, see `Issue 543 <https://github.com/thelfer/mfem-mgis/issues/543>`__.

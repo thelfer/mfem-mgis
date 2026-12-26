@@ -977,7 +977,7 @@ The sources of this test live in mfem-mgis, in
 Description:
 
 This test verifies the consistent linearization of the unilateral contact
-constraint with an analytic rigid body, issue #582 <https://github.com/thelfer/mfem-mgis/issues/582>`__: a circular indenter
+constraint with an analytic rigid body, `issue #582 <https://github.com/thelfer/mfem-mgis/issues/582>`__: a circular indenter
 presses the top boundary of an elastic block under the finite strain
 hypothesis, with a significant indentation. The contact normal is
 evaluated at the deformed position of the nodes and refreshed at each
@@ -1021,7 +1021,7 @@ The sources of this test live in mfem-mgis, in
 Description:
 
 This test verifies the curvature term of the KKT tangent of the
-unilateral contact constraint with an analytic rigid body, issue #582 <https://github.com/thelfer/mfem-mgis/issues/582>`__:
+unilateral contact constraint with an analytic rigid body, `issue #582 <https://github.com/thelfer/mfem-mgis/issues/582>`__:
 the same circular indentation as in
 ``RigidBodyUnilateralContactConsistentLinearizationTest``. The contact
 rows being refreshed at the deformed position of the nodes, the rows of
@@ -1071,7 +1071,7 @@ The sources of this test live in mfem-mgis, in
 Description:
 
 This test verifies the consistent linearization of the unilateral contact
-constraint under a large rotation of the indenter, issue #582 <https://github.com/thelfer/mfem-mgis/issues/582>`__ (phase 3):
+constraint under a large rotation of the indenter, `issue #582 <https://github.com/thelfer/mfem-mgis/issues/582>`__ (phase 3):
 an elliptical indenter, whose semi-axes are 1.6 and 1.0, rotates about
 its centre while descending on the top boundary of an elastic block. The
 contact point slides over a significant part of the indenter and the
@@ -1127,7 +1127,7 @@ restick case; the turning rigid plane, with ``mu = 0`` and
 ``mu = 0.3``; the 3D slip-direction change; and the Dirichlet boundary
 touching the contact, whose corner node has an essential degree of
 freedom. The reference forces are given by an independent non linear
-Gauss-Seidel algorithm on the condensed problem (issue #547 <https://github.com/thelfer/mfem-mgis/issues/547>`__). At each
+Gauss-Seidel algorithm on the condensed problem (`issue #547 <https://github.com/thelfer/mfem-mgis/issues/547>`__). At each
 time step, the gap, the sign and the complementarity of the normal
 forces, the Coulomb bound and the saturation residual of the tangential
 forces are checked at each contacted node, with a tolerance of 1e-7.
@@ -1138,7 +1138,7 @@ The resolution route is selected through ``--constraint-strategy``:
   friction are a single monolithic Karush-Kuhn-Tucker system whose
   multipliers are the exact normal and tangential contact forces; the
   default Newton relative tolerance is 1e-5;
-- ``Elimination`` (the symmetric, multiplier-free route, issue #588 <https://github.com/thelfer/mfem-mgis/issues/588>`__): the
+- ``Elimination`` `(the symmetric, multiplier-free route, `issue #588 <https://github.com/thelfer/mfem-mgis/issues/588>`__): the
   rows are slaved, the reduced system is symmetric positive definite and
   solvable by CG, the friction bound reads the back-computed multiplier
   estimates, refreshed at each Newton step from the residual of the current
@@ -1173,7 +1173,7 @@ The sources of this test live in mfem-mgis, in
 Description:
 
 This test checks the grammar of the ``FrictionModel`` parameter of the
-``RigidBodyUnilateralContact`` constraint, issue #547 <https://github.com/thelfer/mfem-mgis/issues/547>`__: the value of the
+`RigidBodyUnilateralContact`` `constraint, `issue #547 <https://github.com/thelfer/mfem-mgis/issues/547>`__: the value of the
 parameter is a dictionary with a single key, the name of the friction
 model, associated with a dictionary of the parameters of the model. The
 only valid key is ``Coulomb`` and its dictionary accepts the required
@@ -1244,4 +1244,4 @@ The run takes about 12 minutes on a core. The registered variants are
 6``) and ``Cast3MCoulomb3DTestEliminationP`` (two ranks, HyprePCG
 preconditioned by BoomerAMG, ``--linearsolver 7``, about 30 minutes):
 both are in the stress tier, excluded from ``make check`` and run by
-``make check-all``, see issue #589 <https://github.com/thelfer/mfem-mgis/issues/589>`__.
+`make check-all``,` see `issue #589 <https://github.com/thelfer/mfem-mgis/issues/589>`__.

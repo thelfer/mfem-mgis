@@ -419,13 +419,13 @@ Multi-point constraints
    is the opposite of the coarse row of the reference process, numbered in
    the global true dof numbering. The tie rows are equilibrated with the norm
    of the whole row, local and remote parts, and assembled as the off-diagonal
-   entries of the coupled KKT system, see issue #572 <https://github.com/thelfer/mfem-mgis/issues/572>`__ and the theory manual. A custom constraint may
+   entries of the coupled KKT system, see `issue #572 <https://github.com/thelfer/mfem-mgis/issues/572>`__ and the theory manual. A custom constraint may
    go beyond the coarse-row mechanism and supply rows with global columns
    through ``AbstractConstraint::getGlobalRows`` and their right-hand
    sides through ``AbstractConstraint::getGlobalRowsRHS``: each row is
    emitted on the process owning it and is split by the enforcement into
    its local and remote parts, so that it may act on degrees of freedom
-   owned by several processes, see issue #572 <https://github.com/thelfer/mfem-mgis/issues/572>`__ and the theory manual.
+   owned by several processes, see `issue #572 <https://github.com/thelfer/mfem-mgis/issues/572>`__ and the theory manual.
 
 Time stepping: prediction, update, revert and repeated resolution
 -----------------------------------------------------------------
