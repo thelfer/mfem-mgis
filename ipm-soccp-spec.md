@@ -653,3 +653,12 @@ fraction-to-the-boundary rule of the interior point method into the
 correction application point of the solver; the self-damping of the barrier
 Hessian near the boundary (`mu H ~ 1/(c - |T|)`) keeps the limited steps
 from stalling the Newton iteration.
+
+Implementation note (the C++ driver, `InteriorPointContact`): the affine
+step and the corrector step share the same Jacobian; the linear solver
+must preserve it. The in-place Gaussian elimination of the first port
+destroyed the Jacobian for the corrector and stalled the path at the
+first step (root-caused against the prototype: the prototype's solver is
+non-destructive). The future sparse wiring shall carry the same
+invariant: one factorization per iteration, shared by the predictor and
+the corrector — which is what the paper does with SuperLU.

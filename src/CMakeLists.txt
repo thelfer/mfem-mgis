@@ -34,6 +34,7 @@ list(APPEND MFEMMGIS_SOURCES
   ConstraintBase.cxx
   ContactConstraintBase.cxx
   InteriorPointFriction.cxx
+  InteriorPointContact.cxx
   NormalConstraints.cxx
   ImposedNormalDisplacementConstraint.cxx
   UniformNormalDisplacementConstraint.cxx
