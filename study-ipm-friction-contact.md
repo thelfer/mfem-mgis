@@ -523,4 +523,20 @@ the tolerance of the Newton iteration. The IPM direction is an addition, not
 a replacement: the exact routes remain the acceptance routes (reliability
 first), and the IPM is the alternative for the regimes where the AL fixed
 point is tolerance-limited — the documented failure cases of the friction
-path.
+path.Phase 2 work item 3 (2026-12-27, the driver): `InteriorPointContact`, the
+full reduced-SOCCP Mehrotra driver, ported line by line from the validated
+Python prototype: the starting point `(1, mu, ..., mu)` of the paper, the
+stopping test of equation (38), the predictor gate on the squared
+non-smooth residual, the affine scaling step and the centering exponent,
+the corrector with the de Saxcé affine term and the scalar complementarity
+right-hand side, the fraction-to-the-boundary rule of the cone blocks and
+the update of the step parameter; a singular Jacobian is a failure (the
+paper tried several regularizations without improvement). The port-fidelity
+finding: the affine and the corrector steps share the same Jacobian, and
+the linear solver must preserve it (the first port's in-place elimination
+destroyed it and stalled the path; root-caused against the prototype). The
+validation of the driver: the manufactured states of the specification
+(stick, slip, take-off, per node, dimensions 2 and 3), the brute-force
+enumeration reference at `n = 1, d = 2`, the mu rescaling mapping in
+physical units (the saturation, the opposite direction, the scalar
+complementarity) and the interiority of the iterates on the trace.
