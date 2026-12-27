@@ -462,7 +462,13 @@ Verification anchors
   sequential and parallel): the discrete solution of the Cast3M benchmark
   is recovered to the time-discretization error;
 - the relational battery of PR #558 (``RigidBodyFrictionTest``: slip
-  bounds, inversion ratios, saturation slopes) is the subject of `issue #586 <https://github.com/thelfer/mfem-mgis/issues/586>`__.
+  bounds, inversion ratios, saturation slopes) is the subject of `issue #586 <https://github.com/thelfer/mfem-mgis/issues/586>`__;
+  the reinvestigation of the 558 ``FrictionForce`` method on the monolithic
+  architecture — the mapping of its mechanisms onto the counterparts of the
+  augmented Lagrangian law, and the way its non-physical ad hoc parameters
+  are removed by the projected, accelerated force update — is recorded in
+  ``frictionforce-beyond-ad-hoc-parameters.md`` at the root of this
+  repository.
 
 Domain of definition and robustness at deep indentation
 =======================================================
