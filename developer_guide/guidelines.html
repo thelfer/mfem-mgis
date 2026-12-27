@@ -374,6 +374,24 @@ definitions across translation units.</p>
 </pre></div>
 </div>
 </li>
+<li><p><strong>No nullable pointer returns</strong>: Methods shall not return nullable raw
+pointers: a method that may have no object to return shall return
+<code class="docutils literal notranslate"><span class="pre">OptionalReference&lt;T&gt;</span></code>, which is made for this purpose. An
+<code class="docutils literal notranslate"><span class="pre">OptionalReference</span></code> expresses the absence of a value without implying
+ownership: it compares against <code class="docutils literal notranslate"><span class="pre">nullptr</span></code>, converts to <code class="docutils literal notranslate"><span class="pre">bool</span></code>, is
+handled by <code class="docutils literal notranslate"><span class="pre">isInvalid</span></code> and by the failure handlers, and converts
+implicitly to and from the underlying pointer. Raw pointers shall only
+be returned for non-owning relationships where a value is always
+present.</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="c1">// in the header: an empty optional reference states the absence</span>
+<span class="p">[[</span><span class="na">nodiscard</span><span class="p">]]</span><span class="w"> </span><span class="n">OptionalReference</span><span class="o">&lt;</span><span class="k">const</span><span class="w"> </span><span class="n">LoadingEvolutionManager</span><span class="o">&gt;</span>
+<span class="n">getLoadingEvolutionManager</span><span class="p">()</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="k">noexcept</span><span class="p">;</span>
+
+<span class="c1">// the caller tests the presence explicitly</span>
+<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">bc</span><span class="o">-&gt;</span><span class="n">getLoadingEvolutionManager</span><span class="p">()</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="nb">nullptr</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="p">}</span>
+</pre></div>
+</div>
+</li>
 </ol>
 </section>
 <section id="testing">

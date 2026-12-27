@@ -296,6 +296,25 @@ Class Design
        // in the .cxx file: definition, even if trivial
        bool ConcreteBody::hasMotion() const noexcept { return true; }
 
+11. **No nullable pointer returns**: Methods shall not return nullable raw
+    pointers: a method that may have no object to return shall return
+    ``OptionalReference<T>``, which is made for this purpose. An
+    ``OptionalReference`` expresses the absence of a value without implying
+    ownership: it compares against ``nullptr``, converts to ``bool``, is
+    handled by ``isInvalid`` and by the failure handlers, and converts
+    implicitly to and from the underlying pointer. Raw pointers shall only
+    be returned for non-owning relationships where a value is always
+    present.
+
+    .. code-block:: c++
+
+       // in the header: an empty optional reference states the absence
+       [[nodiscard]] OptionalReference<const LoadingEvolutionManager>
+       getLoadingEvolutionManager() const noexcept;
+
+       // the caller tests the presence explicitly
+       if (bc->getLoadingEvolutionManager() != nullptr) { ... }
+
 Testing
 -------
 
