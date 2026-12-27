@@ -404,6 +404,10 @@ namespace mfem_mgis {
     mfem::Vector r(N_true);
     A.Mult(g, r);
     r += B;
+    // snapshot of the residual at the beginning of the time step, before the
+    // friction loads are added: it feeds the reference norm, which must not
+    // be cancelled down to round-off by the friction loads, see below
+    auto r_pre_fric = r;
     // === the friction contributions of the contact constraints involving
     // friction are added to the prediction residual and to the prediction
     // stiffness, see issue #593. The saturated loads of the slipping nodes
@@ -534,12 +538,11 @@ namespace mfem_mgis {
       A.GetDiag(diagonal);
       enforcement.computeMultiplierRowStiffnesses(diagonal);
     }
-    // the reference residual: completed by the contribution of the
-    // constraints enforced by Lagrange multipliers, which is processor-local.
-    // In parallel computations the contribution must not enter the right-hand
-    // side of the coupled system, which is assembled processor-locally: a
-    // process owning no multiplier row would solve a different system
-    mfem::Vector r_norm = r;
+    // the augmented multiplier contribution of the constraints enforced by
+    // Lagrange multipliers, which is processor-local. In parallel computations
+    // it must not enter the right-hand side of the coupled system, which is
+    // assembled processor-locally: a process owning no multiplier row would
+    // solve a different system
     mfem::Vector v;
     if (R != 0) {
       v = enforcement.multipliers;
@@ -553,24 +556,49 @@ namespace mfem_mgis {
     // #572. It is called unconditionally in parallel computations, as it
     // is collective in that case, even on a process owning no multiplier
     // row
+    //
+    // The reference norm is the norm of the residual at the beginning of the
+    // time step, before the friction loads are added: the friction loads and
+    // the constraint lifting can cancel it down to round-off, when the
+    // beginning-of-step state is in equilibrium with the carried-over
+    // friction, e.g. a time step at constant load after a slip, and a
+    // round-off-level reference norm would make the convergence goal
+    // unreachable, the Newton residual stalling at the machine precision
+    // above it, see issue #593. The reactions of the constraints and the
+    // essential degrees of freedom, which are not primary degrees of freedom
+    // in sequential computations, are excluded from it
+    mfem::Vector r_ref = r_pre_fric;
+    enforcement.multiplierTransposeAction(v, r_ref);
+    auto r_p_ref =
+        mfem::Vector(parallel ? N_true : enforcement.primaryDofs().Size());
+    enforcement.projectTranspose(r_ref, r_p_ref);
+    const auto norm = [&r_p_ref, &fespace, &essential_dofs] {
+      if constexpr (parallel) {
+        for (const auto i : essential_dofs) {
+          r_p_ref[i] = real{0};
+        }
+        return std::sqrt(
+            mfem::InnerProduct(fespace.GetComm(), r_p_ref, r_p_ref));
+      } else {
+        return std::sqrt(mfem::InnerProduct(r_p_ref, r_p_ref));
+      }
+    }();
+    // the residual of the prediction system: completed by the friction loads
+    // added to r above, and by the augmented multiplier contribution
+    mfem::Vector r_norm = r;
     enforcement.multiplierTransposeAction(v, r_norm);
     auto r_p =
         mfem::Vector(parallel ? N_true : enforcement.primaryDofs().Size());
     enforcement.projectTranspose(r_norm, r_p);
-    // the reference norm is the one of the constrained Newton solver: the
-    // reactions of the constraints and the essential degrees of freedom, which
-    // are not primary degrees of freedom in sequential computations, are
-    // excluded
-    const auto norm = [&r_p, &fespace, &essential_dofs] {
-      if constexpr (parallel) {
-        for (const auto i : essential_dofs) {
-          r_p[i] = real{0};
-        }
-        return std::sqrt(mfem::InnerProduct(fespace.GetComm(), r_p, r_p));
-      } else {
-        return std::sqrt(mfem::InnerProduct(r_p, r_p));
+#ifdef MFEM_USE_MPI
+    if constexpr (parallel) {
+      // the essential degrees of freedom are excluded from the right-hand side
+      // of the prediction system: their values are imposed exactly afterwards
+      for (const auto i : essential_dofs) {
+        r_p[i] = real{0};
       }
-    }();
+    }
+#endif /* MFEM_USE_MPI */
     // same choice of the linear solver as the constrained Newton solver: the
     // elimination linear solver of the problem when present, the main one
     // otherwise, for the reduced system arising from the elimination of the
