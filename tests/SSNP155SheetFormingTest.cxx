@@ -173,6 +173,16 @@ namespace {
               .method_parameters = Parameters{}});
     }
     const auto groove_radius = 25.0;
+    // the outer surface of the die is the union of the flat land (y = 0,
+    // r >= groove_radius) and the semicircular groove (r = groove_radius,
+    // y <= 0): the distance is max(y, groove_radius - r). The normal branch
+    // selects the closest piece: the groove normal when the groove circle is
+    // closer than the land plane (|r - groove_radius| <= -y below the land),
+    // the land normal otherwise: a node penetrating the land keeps the land
+    // normal (0, 1), a node penetrating the groove wall keeps the groove
+    // normal. Selecting the branch on the sign of y alone gives a horizontal
+    // normal to the nodes penetrating the land, which flips the contact
+    // force sideways and releases the row
     die->defineRigidBodyOuterSurface(
         ctx,
         [groove_radius](const real x, const real y, const real) {
@@ -183,17 +193,15 @@ namespace {
         },
         [groove_radius](const real x, const real y, const real) {
           const auto r = std::sqrt(x * x + y * y);
-          // the land normal is selected above the groove opening line: the
-          // shoulder is a sharp corner, where the normal of the outer
-          // surface is a cone; the groove normal is selected below it, so
-          // that the nodes resting on the land and the nodes falling into
-          // the groove see a single normal each. The corner is passed once
-          // by each node, monotonically
-          return y >= 0.0 ? 0.0 : -x / r;
+          const auto groove = (y < 0.0) &&
+                              (std::abs(r - groove_radius) <= -y);
+          return groove ? -x / r : 0.0;
         },
         [groove_radius](const real x, const real y, const real) {
           const auto r = std::sqrt(x * x + y * y);
-          return y >= 0.0 ? 1.0 : -y / r;
+          const auto groove = (y < 0.0) &&
+                              (std::abs(r - groove_radius) <= -y);
+          return groove ? -y / r : 1.0;
         }) |
         or_die;
     problem.addBoundaryCondition(ctx, std::move(die)) | or_die;
