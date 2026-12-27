@@ -2072,12 +2072,15 @@ namespace mfem_mgis {
         const auto n_active = std::count_if(
             this->active_rows.begin(), this->active_rows.end(),
             [](char v) { return v != 0; });
-        std::cerr << "active-set update: rows "
-                  << this->candidate_matrix->Height() << " active " << n_active
-                  << " changed " << (int)changed << " t " << this->current_time
-                  << " gap_err " << this->previous_gap_error
-                  << " norm_change " << this->previous_normal_change
-                  << std::endl;
+        std::cerr << "active-set update: att "
+                  << (this->boundary_attributes.empty()
+                          ? -1
+                          : static_cast<int>(this->boundary_attributes[0]))
+                  << " rows " << this->candidate_matrix->Height() << " active "
+                  << n_active << " changed " << (int)changed << " t "
+                  << this->current_time << " gap_err "
+                  << this->previous_gap_error << " norm_change "
+                  << this->previous_normal_change << std::endl;
       }
       if (changed) {
         this->rebuildExposedData();
@@ -2128,6 +2131,8 @@ namespace mfem_mgis {
       const real tolerance) noexcept {
     try {
       auto changed = false;
+      static const bool debug_release =
+          std::getenv("MFEM_MGIS_CONTACT_DEBUG") != nullptr;
       // the normal force conjugate to the exposed normal row of each active
       // candidate row: the exposed rows mix the normal and the tangential
       // rows of the friction path, so the force is read through the
@@ -2142,6 +2147,12 @@ namespace mfem_mgis {
         const auto exposed = this->exposed_normal_rows[r];
         if ((exposed < 0) || (exposed >= row_multipliers.Size())) {
           continue;
+        }
+        if (debug_release &&
+            (row_multipliers[exposed] * this->row_scales[r] < -tolerance)) {
+          std::cerr << "release row " << r << " force "
+                    << row_multipliers[exposed] * this->row_scales[r]
+                    << " tol " << tolerance << std::endl;
         }
         if ((row_multipliers[exposed] * this->row_scales[r] < -tolerance) &&
             // the cycling contact statuses are frozen by the chatter-
