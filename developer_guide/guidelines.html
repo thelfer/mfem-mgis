@@ -486,6 +486,18 @@ sides through <code class="docutils literal notranslate"><span class="pre">Abstr
 emitted on the process owning it and is split by the enforcement into
 its local and remote parts, so that it may act on degrees of freedom
 owned by several processes, see issue #572 and the theory manual.</p></li>
+<li><p><strong>Linear solver of the coupled system</strong>: the coupled KKT system of the
+<code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code> strategy is solved with the linear solver of the
+problem (or the <code class="docutils literal notranslate"><span class="pre">LinearSolver</span></code> method parameter of the constraint) and
+its size changes with the active set. The hypre Krylov solvers
+(<code class="docutils literal notranslate"><span class="pre">HyprePCG</span></code>, <code class="docutils literal notranslate"><span class="pre">HypreGMRES</span></code>, <code class="docutils literal notranslate"><span class="pre">HypreFGMRES</span></code>) allocate their internal
+vectors once, at the first setup, and never resize them, so reusing them
+across changing sizes reads and writes out of bounds and corrupts the heap.
+<code class="docutils literal notranslate"><span class="pre">setup</span></code> therefore rejects them for the coupled route: a direct solver
+(MUMPS, UMFPack) or a linear solver provided by the constraints must be
+used. MFEM’s own iterative solvers reallocate their work vectors at each
+<code class="docutils literal notranslate"><span class="pre">Mult</span></code> and remain usable, see
+<a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/592">issue #592</a>.</p></li>
 </ol>
 </section>
 <section id="time-stepping-prediction-update-revert-and-repeated-resolution">
