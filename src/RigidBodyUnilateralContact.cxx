@@ -67,8 +67,10 @@ namespace mfem_mgis {
      * not provide: the basis choice is ours and the physics does not depend
      * on it, the tangent plane being the same
      */
-    void computeTangentBasis(const mfem::Vector& n_r, const int dim,
-                             mfem::Vector& t1, mfem::Vector& t2) {
+    void computeTangentBasis(const mfem::Vector& n_r,
+                             const int dim,
+                             mfem::Vector& t1,
+                             mfem::Vector& t2) {
       t1.SetSize(dim);
       t2.SetSize(dim);
       if (dim == 2) {
@@ -745,8 +747,7 @@ namespace mfem_mgis {
     // parameters of the model, as extracted by extractFactoryArgument. The
     // members are committed on success only, so that a failure leaves the
     // constraint unchanged, as in setRigidBody
-    const auto [model, model_parameters] =
-        extractFactoryArgument(throwing, fm);
+    const auto [model, model_parameters] = extractFactoryArgument(throwing, fm);
     if (model != "Coulomb") {
       raise("invalid friction model '" + model + "': expected 'Coulomb'");
     }
@@ -763,6 +764,12 @@ namespace mfem_mgis {
     auto anderson_found = false;
     auto acceleration_params_found = false;
     auto uzawa_tolerance_found = false;
+    auto ipm_params_found = false;
+    // the schedule parameters of the interior point resolution of the
+    // Coulomb friction law: the defaults are the values validated by the
+    // scope 1 prototype (study-ipm-scope1-prototype.py), see
+    // InteriorPointFriction::Parameters
+    InteriorPointFriction::Parameters ipm_parameters;
     for (const auto& [name, value] : model_parameters) {
       if (name == "Method") {
         if (!is<std::string>(value)) {
@@ -770,9 +777,9 @@ namespace mfem_mgis {
                 "' must be a string");
         }
         method = get<std::string>(throwing, model_parameters, "Method");
-        if (method != "AugmentedLagrangian") {
+        if (method != "AugmentedLagrangian" && method != "InteriorPoint") {
           raise("invalid friction method '" + method +
-                "': expected 'AugmentedLagrangian'");
+                "': expected 'AugmentedLagrangian' or 'InteriorPoint'");
         }
       } else if (name == "FrictionCoefficient") {
         if (!is<real>(value)) {
@@ -781,8 +788,7 @@ namespace mfem_mgis {
         coefficient =
             get<real>(throwing, model_parameters, "FrictionCoefficient");
         if (coefficient <= 0.0) {
-          raise(
-              "the FrictionCoefficient parameter must be strictly positive");
+          raise("the FrictionCoefficient parameter must be strictly positive");
         }
         coefficient_found = true;
       } else if (name == "AugmentationParameter") {
@@ -808,9 +814,18 @@ namespace mfem_mgis {
         // the valid acceleration algorithms: the factory returns a null
         // pointer for any other value, i.e. no acceleration
         static const std::vector<std::string> valid_accelerations{
-            "None",   "CrossSecant", "UAnderson",    "Steffensen",
-            "Secant", "AlternateSecant", "Alternate2Delta", "AlternateDelta2",
-            "CrossedDelta2", "Crossed2Delta", "IronsTuck", "Castem"};
+            "None",
+            "CrossSecant",
+            "UAnderson",
+            "Steffensen",
+            "Secant",
+            "AlternateSecant",
+            "Alternate2Delta",
+            "AlternateDelta2",
+            "CrossedDelta2",
+            "Crossed2Delta",
+            "IronsTuck",
+            "Castem"};
         if (std::find(valid_accelerations.begin(), valid_accelerations.end(),
                       friction_acceleration) == valid_accelerations.end()) {
           raise("invalid Acceleration parameter '" + friction_acceleration +
@@ -826,14 +841,12 @@ namespace mfem_mgis {
         // checked below. They are read by the algorithm from the model
         // parameters
         if (!is<real>(value)) {
-          raise("the " + name +
-                " parameter of the friction model '" + model +
+          raise("the " + name + " parameter of the friction model '" + model +
                 "' must be an integer");
         }
         const auto n = get<real>(throwing, model_parameters, name);
         if (n < 1.0 || n != std::floor(n)) {
-          raise("the " + name +
-                " parameter of the friction model '" + model +
+          raise("the " + name + " parameter of the friction model '" + model +
                 "' must be an integer greater than or equal to one");
         }
         anderson_found = true;
@@ -846,14 +859,12 @@ namespace mfem_mgis {
         // below. They are read by the selected algorithm from the model
         // parameters
         if (!is<real>(value)) {
-          raise("the " + name +
-                " parameter of the friction model '" + model +
+          raise("the " + name + " parameter of the friction model '" + model +
                 "' must be an integer");
         }
         const auto n = get<real>(throwing, model_parameters, name);
         if (n < 1.0 || n != std::floor(n)) {
-          raise("the " + name +
-                " parameter of the friction model '" + model +
+          raise("the " + name + " parameter of the friction model '" + model +
                 "' must be an integer greater than or equal to one");
         }
         acceleration_params_found = true;
@@ -870,8 +881,7 @@ namespace mfem_mgis {
         const auto e =
             get<real>(throwing, model_parameters, "AccelerationEpsilon");
         if (e <= 0.0) {
-          raise(
-              "the AccelerationEpsilon parameter must be strictly positive");
+          raise("the AccelerationEpsilon parameter must be strictly positive");
         }
         acceleration_params_found = true;
       } else if (name == "UzawaTolerance") {
@@ -879,8 +889,8 @@ namespace mfem_mgis {
         // of the outer Uzawa iteration of the augmented Lagrangian method: it
         // is a strictly positive real
         if (!is<real>(value)) {
-          raise("the UzawaTolerance parameter of the friction model '" +
-                model + "' must be a real");
+          raise("the UzawaTolerance parameter of the friction model '" + model +
+                "' must be a real");
         }
         const auto t = get<real>(throwing, model_parameters, "UzawaTolerance");
         if (t <= 0.0) {
@@ -888,13 +898,56 @@ namespace mfem_mgis {
         }
         uzawa_tolerance = t;
         uzawa_tolerance_found = true;
+      } else if (name == "InteriorPointTolerance" ||
+                 name == "InteriorPointTheta" || name == "InteriorPointKappa" ||
+                 name == "InteriorPointFloor" ||
+                 name == "InteriorPointMargin") {
+        // the schedule parameters of the interior point resolution of the
+        // Coulomb friction law: they tune the log-barrier homotopy of the
+        // ball section of the cone, see ipm-soccp-spec.md, section 9. The
+        // ranges are the ones validated by the scope 1 prototype
+        if (!is<real>(value)) {
+          raise("the " + name + " parameter of the friction model '" + model +
+                "' must be a real");
+        }
+        const auto v = get<real>(throwing, model_parameters, name);
+        if (name == "InteriorPointTolerance") {
+          if (!(v > 0.0)) {
+            raise("the InteriorPointTolerance parameter must be positive");
+          }
+          ipm_parameters.tolerance = v;
+        } else if (name == "InteriorPointTheta") {
+          if (!(v > 0.0)) {
+            raise("the InteriorPointTheta parameter must be positive");
+          }
+          ipm_parameters.theta = v;
+        } else if (name == "InteriorPointKappa") {
+          if (!(v > 0.0 && v < 1.0)) {
+            raise("the InteriorPointKappa parameter must be in (0, 1)");
+          }
+          ipm_parameters.kappa = v;
+        } else if (name == "InteriorPointFloor") {
+          if (!(v > 0.0)) {
+            raise("the InteriorPointFloor parameter must be positive");
+          }
+          ipm_parameters.floor = v;
+        } else {
+          if (!(v > 0.0 && v < 1e-3)) {
+            raise("the InteriorPointMargin parameter must be in (0, 1e-3)");
+          }
+          ipm_parameters.margin = v;
+        }
+        ipm_params_found = true;
       } else {
         raise("unknown parameter '" + name + "' of the friction model '" +
-              model + "': expected 'Method', 'FrictionCoefficient', "
+              model +
+              "': expected 'Method', 'FrictionCoefficient', "
               "'AugmentationParameter', 'Acceleration', 'AndersonMethodOrder', "
               "'AndersonAlternance', 'AccelerationTrigger', "
-              "'AccelerationPeriod', 'AccelerationEpsilon' or 'UzawaTolerance'"
-        );
+              "'AccelerationPeriod', 'AccelerationEpsilon', 'UzawaTolerance', "
+              "'InteriorPointTolerance', 'InteriorPointTheta', "
+              "'InteriorPointKappa', 'InteriorPointFloor' or "
+              "'InteriorPointMargin'");
       }
     }
     if (!coefficient_found) {
@@ -902,13 +955,40 @@ namespace mfem_mgis {
           "the Coulomb friction model requires the FrictionCoefficient "
           "parameter");
     }
-    // the augmented Lagrangian friction law requires the augmentation
-    // parameter, which sets the rate of the fixed-point iteration on the
-    // friction semi-multiplier, see the class documentation
-    if (!augmentation_found) {
-      raise(
-          "the AugmentedLagrangian friction resolution method requires the "
-          "AugmentationParameter parameter");
+    if (method == "AugmentedLagrangian") {
+      // the augmented Lagrangian friction law requires the augmentation
+      // parameter, which sets the rate of the fixed-point iteration on the
+      // friction semi-multiplier, see the class documentation
+      if (!augmentation_found) {
+        raise(
+            "the AugmentedLagrangian friction resolution method requires the "
+            "AugmentationParameter parameter");
+      }
+      if (ipm_params_found) {
+        raise(
+            "the InteriorPoint* parameters of the friction model are only "
+            "meaningful for the InteriorPoint friction resolution method");
+      }
+    } else {
+      // the interior point resolution of the Coulomb friction law
+      // (ipm-soccp-spec.md, section 9): the augmented Lagrangian machinery
+      // is not part of it: the augmentation parameter, the acceleration of
+      // the outer Uzawa iteration and its tolerances are rejected, and the
+      // acceleration algorithm is not created
+      if (augmentation_found) {
+        raise(
+            "the AugmentationParameter parameter is only meaningful for the "
+            "AugmentedLagrangian friction resolution method");
+      }
+      if (acceleration_found || anderson_found || acceleration_params_found ||
+          uzawa_tolerance_found) {
+        raise(
+            "the Acceleration, Anderson, AccelerationTrigger, "
+            "AccelerationPeriod, AccelerationEpsilon and UzawaTolerance "
+            "parameters are only meaningful for the AugmentedLagrangian "
+            "friction resolution method");
+      }
+      friction_acceleration = "None";
     }
     // the Anderson parameters tune the UAnderson acceleration: they are only
     // meaningful when it is selected
@@ -935,6 +1015,7 @@ namespace mfem_mgis {
     this->augmentation_parameter = augmentation;
     this->friction_acceleration = friction_acceleration;
     this->uzawa_tolerance = uzawa_tolerance;
+    this->interior_point_parameters = ipm_parameters;
     // the fixed-point acceleration algorithm is created when an acceleration
     // is selected; it reads its own parameters from the friction model
     // dictionary. Note that uzawa_tolerance_found is only meaningful with an
@@ -1153,8 +1234,8 @@ namespace mfem_mgis {
     }
   }  // end of defineRigidBodyOuterSurface
 
-  bool RigidBodyUnilateralContact::buildCandidateRows(
-      Context& ctx, const bool orient) {
+  bool RigidBodyUnilateralContact::buildCandidateRows(Context& ctx,
+                                                      const bool orient) {
     const auto getOrientation =
         [&ctx, orient](const real dot) -> std::optional<real> {
       if (!orient) {
@@ -1353,7 +1434,9 @@ namespace mfem_mgis {
   }  // end of refreshContactNormals
 
   bool RigidBodyUnilateralContact::computeRowGaps(
-      Context& ctx, const real t, const std::vector<real>& row_sigmas,
+      Context& ctx,
+      const real t,
+      const std::vector<real>& row_sigmas,
       std::vector<real>& row_gaps_out) noexcept {
     if (!this->rigid_body) {
       return true;
@@ -1444,7 +1527,9 @@ namespace mfem_mgis {
   }  // end of updateConstraintValue
 
   bool RigidBodyUnilateralContact::refreshRowGeometry(
-      Context& ctx, const mfem::Vector& u, std::vector<real>& distances,
+      Context& ctx,
+      const mfem::Vector& u,
+      std::vector<real>& distances,
       real& normal_change) noexcept {
     // the distances and the normals at the deformed position of the nodes
     // are computed first, so that the candidate rows and the row gaps are
@@ -1460,8 +1545,8 @@ namespace mfem_mgis {
       auto n_r = mfem::Vector(this->mesh_dimension);
       if (this->mesh_dimension == 2) {
         const auto& x = this->row_coordinates[r];
-        const auto x2 = tfel::math::makeTVector2D(
-            x[0] + u[dofs[0]], x[1] + u[dofs[1]]);
+        const auto x2 =
+            tfel::math::makeTVector2D(x[0] + u[dofs[0]], x[1] + u[dofs[1]]);
         d = this->rigid_body->distance(x2, this->current_time);
         const Point<2> n = this->rigid_body->normal(x2, this->current_time);
         const auto n_norm = tfel::math::norm(n);
@@ -1486,8 +1571,7 @@ namespace mfem_mgis {
         if (debug) {
           std::cerr << "row " << r << ": p (" << x2[0] << ", " << x2[1]
                     << ") d " << d << " sigma " << this->row_sigmas[r]
-                    << " n_r (" << n_r[0] << ", " << n_r[1] << ")"
-                    << std::endl;
+                    << " n_r (" << n_r[0] << ", " << n_r[1] << ")" << std::endl;
         }
       } else {
         const auto& x = this->row_coordinates[r];
@@ -1519,9 +1603,9 @@ namespace mfem_mgis {
       distances.push_back(d);
       new_normals.push_back(std::move(n_r));
       for (int k = 0; k != this->mesh_dimension; ++k) {
-        normal_change = std::max(
-            normal_change,
-            std::abs(new_normals[r][k] - this->row_normals[r][k]));
+        normal_change =
+            std::max(normal_change,
+                     std::abs(new_normals[r][k] - this->row_normals[r][k]));
       }
     }
     // the candidate rows are rebuilt with the normals at the deformed
@@ -1536,9 +1620,8 @@ namespace mfem_mgis {
         // the components of the unit normal which are only round-off errors
         // are dropped, as in buildCandidateRows
         if (std::abs(new_normals[r][k]) > 1e-10) {
-          new_candidate_matrix->Add(
-              r, this->row_dofs[r][k],
-              this->row_scales[r] * new_normals[r][k]);
+          new_candidate_matrix->Add(r, this->row_dofs[r][k],
+                                    this->row_scales[r] * new_normals[r][k]);
         }
       }
     }
@@ -1591,8 +1674,7 @@ namespace mfem_mgis {
         for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
           const auto penetration =
               (this->gap_work[r] - this->row_gaps[r]) / this->row_scales[r];
-          if ((!this->active_rows[r]) &&
-              (penetration > gap_tolerance * umax)) {
+          if ((!this->active_rows[r]) && (penetration > gap_tolerance * umax)) {
             this->active_rows[r] = 1;
             // the friction state of the node is kept: a node which leaves
             // the contact and comes back during the same time step has just
@@ -1691,9 +1773,8 @@ namespace mfem_mgis {
              std::max(gap_tolerance * umax,
                       stagnation_position_tolerance * max_position));
         normal_settled =
-            normal_settled ||
-            ((normal_change <= stagnation_tolerance * umax) &&
-             (normal_change >= this->previous_normal_change));
+            normal_settled || ((normal_change <= stagnation_tolerance * umax) &&
+                               (normal_change >= this->previous_normal_change));
         this->previous_normal_change =
             (changed || this->has_released_rows)
                 ? std::numeric_limits<real>::infinity()
@@ -1710,15 +1791,14 @@ namespace mfem_mgis {
       static const bool debug =
           std::getenv("MFEM_MGIS_CONTACT_DEBUG") != nullptr;
       if (debug) {
-        const auto n_active = std::count_if(
-            this->active_rows.begin(), this->active_rows.end(),
-            [](char v) { return v != 0; });
+        const auto n_active =
+            std::count_if(this->active_rows.begin(), this->active_rows.end(),
+                          [](char v) { return v != 0; });
         std::cerr << "active-set update: rows "
                   << this->candidate_matrix->Height() << " active " << n_active
                   << " changed " << (int)changed << " t " << this->current_time
-                  << " gap_err " << this->previous_gap_error
-                  << " norm_change " << this->previous_normal_change
-                  << std::endl;
+                  << " gap_err " << this->previous_gap_error << " norm_change "
+                  << this->previous_normal_change << std::endl;
       }
       if (changed) {
         this->rebuildExposedData();
@@ -1801,7 +1881,8 @@ namespace mfem_mgis {
   }  // end of RigidBodyUnilateralContact::releaseTensileRows
 
   void RigidBodyUnilateralContact::accumulateCurvatureHessian(
-      mfem::SparseMatrix& hessian, const mfem::Vector& row_multipliers,
+      mfem::SparseMatrix& hessian,
+      const mfem::Vector& row_multipliers,
       const mfem::Vector& u) const noexcept {
     // the curvature term is a feature of the finite strain hypothesis: under
     // the small strain hypothesis the gap is measured at the reference
@@ -1841,8 +1922,8 @@ namespace mfem_mgis {
       const auto& dofs = this->row_dofs[r];
       const auto& x = this->row_coordinates[r];
       if (this->mesh_dimension == 2) {
-        const auto x2 = tfel::math::makeTVector2D(
-            x[0] + u[dofs[0]], x[1] + u[dofs[1]]);
+        const auto x2 =
+            tfel::math::makeTVector2D(x[0] + u[dofs[0]], x[1] + u[dofs[1]]);
         const auto hess =
             this->rigid_body->distanceHessian(x2, this->current_time);
         // the bodies which do not provide the curvature of the signed
@@ -1965,8 +2046,7 @@ namespace mfem_mgis {
       if (!normal_withheld[r]) {
         ++n_total;
       }
-      if (!tangential_withheld[r] && has_state &&
-          this->sticking_rows[r] != 0) {
+      if (!tangential_withheld[r] && has_state && this->sticking_rows[r] != 0) {
         n_total += n_tan;
       }
     }
@@ -1996,11 +2076,9 @@ namespace mfem_mgis {
       }
       // the tangential rows: t_k . u = t_k . u_ref, the right-hand side being
       // filled by fillExposedRHS
-      if (!tangential_withheld[r] && has_state &&
-          this->sticking_rows[r] != 0) {
+      if (!tangential_withheld[r] && has_state && this->sticking_rows[r] != 0) {
         mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
-        computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1,
-                            t2);
+        computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
         this->exposed_tangential_rows[r] = new_row;
         for (int k = 0; k != n_tan; ++k) {
           const auto& t = (k == 0) ? t1 : t2;
@@ -2081,8 +2159,7 @@ namespace mfem_mgis {
       if ((exposed_t >= 0) &&
           (exposed_t + n_tan <= this->constraint_rhs.Size())) {
         mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
-        computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1,
-                            t2);
+        computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
         for (int k = 0; k != n_tan; ++k) {
           const auto& t = (k == 0) ? t1 : t2;
           auto rhs = real{};
@@ -2154,6 +2231,20 @@ namespace mfem_mgis {
   bool RigidBodyUnilateralContact::initializeFrictionState(
       Context& ctx, const mfem::Vector& u0) noexcept {
     try {
+      // the interior point resolution of the Coulomb friction law
+      // (ipm-soccp-spec.md, section 9) is not yet wired into the
+      // constrained Newton solver (issue #599): the barrier law, the
+      // schedule and the state management are implemented and tested
+      // (InteriorPointFriction), the extended assembly of the coupled
+      // system is the remaining work. The resolution fails with an
+      // explicit message rather than silently falling back to the
+      // augmented Lagrangian law
+      if (this->friction_method == "InteriorPoint") {
+        std::ignore = ctx.registerErrorMessage(
+            "the interior point resolution of the Coulomb friction is not "
+            "yet wired into the constrained Newton solver, see issue #599");
+        return false;
+      }
       // the friction state is not initialized when the rigid body is not
       // defined: the candidate rows are then empty
       const auto n_rows = this->candidate_matrix->Height();
@@ -2277,10 +2368,9 @@ namespace mfem_mgis {
         // the normal force supported by the node, conjugate to its exposed
         // normal row, and the tangent basis of the contact plane
         const auto exposed_n = this->exposed_normal_rows[r];
-        const auto normal_force =
-            (exposed_n >= 0 && exposed_n < forces.Size())
-                ? forces[exposed_n]
-                : real{};
+        const auto normal_force = (exposed_n >= 0 && exposed_n < forces.Size())
+                                      ? forces[exposed_n]
+                                      : real{};
         mfem::Vector t1(dim), t2(dim);
         computeTangentBasis(this->row_normals[r], dim, t1, t2);
         const auto s = this->computeSlip(r, u);
@@ -2558,7 +2648,8 @@ namespace mfem_mgis {
         for (int d1 = 0; d1 != this->mesh_dimension; ++d1) {
           for (int d2 = 0; d2 != this->mesh_dimension; ++d2) {
             const auto t = ((d1 == d2 ? real{1.0} : real{}) -
-                            n_r[d1] * n_r[d2] - tau[d1] * tau[d2]) / h_norm;
+                            n_r[d1] * n_r[d2] - tau[d1] * tau[d2]) /
+                           h_norm;
             if (t != real{}) {
               jacobian.Add(dofs[d1], dofs[d2], bound * rho * t);
             }

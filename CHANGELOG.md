@@ -90,6 +90,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the Lagrange multiplier cases in parallel computations too; in parallel
   computations the per-node comparisons are skipped, as the dof numbering
   differs from the sequential one (see Issue 557)
+- the `InteriorPointFriction` class, which carries the barrier law, the
+  schedule, the fraction-to-the-boundary rule on the balls and the state
+  management of the friction-only interior point resolution of the Coulomb
+  friction law (see Issue 599 and `ipm-soccp-spec.md`, section 9), and its
+  test, `InteriorPointFrictionTest`. The `Method` parameter of the `Coulomb`
+  friction model of the `RigidBodyUnilateralContact` constraint accepts the
+  `InteriorPoint` value, which selects this resolution: the augmentation
+  parameter and the acceleration machinery of the augmented Lagrangian law
+  are then rejected, and the schedule is tuned by the optional
+  `InteriorPointTolerance`, `InteriorPointTheta`, `InteriorPointKappa`,
+  `InteriorPointFloor` and `InteriorPointMargin` keys. The resolution is
+  not yet wired into the constrained Newton solver: a computation selecting
+  it fails with an explicit message, the extended assembly of the coupled
+  system being the remaining work (see Issue 599)
 
 ### Changed
 

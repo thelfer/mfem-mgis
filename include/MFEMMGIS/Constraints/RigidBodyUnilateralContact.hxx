@@ -18,6 +18,7 @@
 #include <mfem/general/array.hpp>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Constraints/ContactConstraintBase.hxx"
+#include "MFEMMGIS/Constraints/InteriorPointFriction.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyHandle.hxx"
 #include "MFEMMGIS/NonLinearSolvers/AccelerationAlgorithms/AccelerationAlgorithm.hxx"
 
@@ -233,12 +234,17 @@ namespace mfem_mgis {
      * is `Coulomb`, whose dictionary accepts the required
      * `FrictionCoefficient` key, associated with a strictly positive value,
      * the optional `Method` key, selecting the friction resolution method,
-     * `AugmentedLagrangian` by default, and the required
+     * `AugmentedLagrangian` by default: the augmented Lagrangian friction
+     * law, whose augmentation parameter is then given by the required
      * `AugmentationParameter` key, associated with a strictly positive
-     * value, which is the augmentation parameter of the augmented Lagrangian
-     * augmentation parameter of the augmented Lagrangian friction law. Any
-     * other form is rejected when the constraint is created. The contact is
-     * frictionless when the parameter is absent
+     * value, or `InteriorPoint`, the interior point resolution of the
+     * Coulomb friction law (issue #599, `ipm-soccp-spec.md`, section 9),
+     * whose schedule is tuned by the optional `InteriorPointTolerance`,
+     * `InteriorPointTheta`, `InteriorPointKappa`, `InteriorPointFloor` and
+     * `InteriorPointMargin` keys, and which is not yet wired into the
+     * constrained Newton solver: a resolution selecting it fails with an
+     * explicit message. Any other form is rejected when the constraint is
+     * created. The contact is frictionless when the parameter is absent
      * - `Strategy`: enforcement strategy, `Elimination` (the default) or
      * `LagrangeMultipliers`, see `AbstractConstraint::getStrategy`.
      * \warning an exception is thrown if the `Body` parameter is missing, if
@@ -264,8 +270,8 @@ namespace mfem_mgis {
      * is not two dimensional, if the normal of the rigid body vanishes or if
      * it is orthogonal to the boundary normal at one of the constrained nodes
      */
-    [[nodiscard]] bool defineRigidBody(Context& ctx,
-                         std::unique_ptr<AbstractRigidBody2D> b) noexcept;
+    [[nodiscard]] bool defineRigidBody(
+        Context& ctx, std::unique_ptr<AbstractRigidBody2D> b) noexcept;
     /*!
      * \brief define the rigid body on which the contact is prescribed, in 3D
      * \param[in, out] ctx: execution context
@@ -276,8 +282,8 @@ namespace mfem_mgis {
      * if it is orthogonal to the boundary normal at one of the constrained
      * nodes
      */
-    [[nodiscard]] bool defineRigidBody(Context& ctx,
-                         std::unique_ptr<AbstractRigidBody3D> b) noexcept;
+    [[nodiscard]] bool defineRigidBody(
+        Context& ctx, std::unique_ptr<AbstractRigidBody3D> b) noexcept;
     /*!
      * \brief define the rigid body on which the contact is prescribed, from a
      * handle built by the `RigidBodyFactory`
@@ -411,7 +417,8 @@ namespace mfem_mgis {
     bool refreshConstraintRows(Context& ctx,
                                const mfem::Vector& u) noexcept override;
     std::optional<bool> releaseTensileRows(
-        Context& ctx, const mfem::Vector& row_multipliers,
+        Context& ctx,
+        const mfem::Vector& row_multipliers,
         const real tolerance) noexcept override;
     /*!
      * \brief accumulate the curvature term of the consistent linearization of
@@ -432,10 +439,10 @@ namespace mfem_mgis {
      * deformed position of the nodes, see the class documentation and
      * AbstractRigidBody2D::distanceHessian
      */
-    void accumulateCurvatureHessian(mfem::SparseMatrix& hessian,
-                                    const mfem::Vector& row_multipliers,
-                                    const mfem::Vector& u)
-        const noexcept override;
+    void accumulateCurvatureHessian(
+        mfem::SparseMatrix& hessian,
+        const mfem::Vector& row_multipliers,
+        const mfem::Vector& u) const noexcept override;
     /*!
      * \brief returns true if the contact involves friction
      * \return true if the `FrictionModel` parameter was given when the
@@ -475,6 +482,18 @@ namespace mfem_mgis {
      */
     [[nodiscard]] real getAugmentationParameter() const noexcept {
       return this->augmentation_parameter;
+    }
+    /*!
+     * \brief get the schedule parameters of the interior point resolution
+     * \return the schedule parameters of the interior point resolution of
+     * the Coulomb friction law, selected by the `Method` parameter of the
+     * friction model: the defaults are the values validated by the scope 1
+     * prototype (`study-ipm-scope1-prototype.py`)
+     * \see getFrictionMethod, InteriorPointFriction
+     */
+    [[nodiscard]] const InteriorPointFriction::Parameters&
+    getInteriorPointParameters() const noexcept {
+      return this->interior_point_parameters;
     }
     /*!
      * \brief get the fixed-point acceleration of the outer iteration of the
@@ -635,10 +654,10 @@ namespace mfem_mgis {
      * force in the tangential rows of the coupled system, which are already
      * coupled by the enforcement, and the open nodes carry no friction
      */
-    void accumulateFrictionCoupling(mfem::SparseMatrix& coupling,
-                                    const mfem::Vector& row_multipliers,
-                                    const mfem::Vector& u)
-        const noexcept override;
+    void accumulateFrictionCoupling(
+        mfem::SparseMatrix& coupling,
+        const mfem::Vector& row_multipliers,
+        const mfem::Vector& u) const noexcept override;
     /*!
      * \brief store the essential degrees of freedom and rebuild the exposed
      * data, see ContactConstraintBase::notifyEssentialContactDofs
@@ -652,8 +671,8 @@ namespace mfem_mgis {
      * node are exposed all-or-nothing: the consumers read them as a
      * contiguous family of `mesh_dimension - 1` rows
      */
-    void notifyEssentialContactDofs(const std::vector<size_type>& dofs)
-        noexcept override;
+    void notifyEssentialContactDofs(
+        const std::vector<size_type>& dofs) noexcept override;
     /*!
      * \brief restore the active set and the friction state of the beginning
      * of the time step and discard the row gaps and the cached time, which
@@ -750,7 +769,8 @@ namespace mfem_mgis {
      * signed distance to the rigid body outer surface is not finite at one of
      * the contacted boundary nodes
      */
-    bool refreshRowGeometry(Context& ctx, const mfem::Vector& u,
+    bool refreshRowGeometry(Context& ctx,
+                            const mfem::Vector& u,
                             std::vector<real>& distances,
                             real& normal_change) noexcept;
     /*!
@@ -763,7 +783,8 @@ namespace mfem_mgis {
      * signed distance to the rigid body outer surface is not finite at one of
      * the contacted boundary nodes
      */
-    bool computeRowGaps(Context& ctx, const real t,
+    bool computeRowGaps(Context& ctx,
+                        const real t,
                         const std::vector<real>& row_sigmas,
                         std::vector<real>& row_gaps_out) noexcept;
     /*!
@@ -916,6 +937,10 @@ namespace mfem_mgis {
     //! method, selected by the UzawaTolerance parameter of the Coulomb
     //! friction model, 1e-9 by default
     real uzawa_tolerance = 1e-9;
+    //! \brief schedule parameters of the interior point resolution of the
+    //! Coulomb friction law, selected by the Method parameter of the
+    //! friction model, parsed by parseFrictionModel and committed on success
+    InteriorPointFriction::Parameters interior_point_parameters;
     //! \brief displacement of the boundary node associated with each candidate
     //! row at the beginning of the time step, set by `initializeFrictionState`
     std::vector<mfem::Vector> row_reference_displacements;
