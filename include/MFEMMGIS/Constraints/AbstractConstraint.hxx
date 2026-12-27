@@ -129,6 +129,24 @@ namespace mfem_mgis {
     [[nodiscard]] virtual bool updateConstraintValue(Context& ctx,
                                                      const real t) noexcept = 0;
     /*!
+     * \brief prepare the constraint for the resolution of the time step
+     * \param[in, out] ctx: execution context
+     * \param[in] t: time at the beginning of the time step
+     * \param[in] dt: time step
+     * \return true on success
+     * \note this method is called at the beginning of each resolution, with
+     * the window `[t, t + dt]`, before `updateConstraintValue` and before the
+     * non linear solver is called: it is the hook through which the time step
+     * reaches the constraints, which `updateConstraintValue` does not carry.
+     * The default implementation provided by `ConstraintBase` does nothing.
+     * Constraints whose resolution depends on the time step shall override
+     * this method: the slip of the Coulomb friction law of
+     * `RigidBodyUnilateralContact` is measured with respect to the motion of
+     * the rigid body outer surface over the step, which requires `dt`.
+     */
+    [[nodiscard]] virtual bool setup(Context& ctx, const real t,
+                                     const real dt) noexcept = 0;
+    /*!
      * \brief get the local row defining the coarse coupling of the constraint
      * \return the local row `b` defining the scalar quantity `b u` that must
      * take the same value on all the MPI processes, or `nullptr` if the

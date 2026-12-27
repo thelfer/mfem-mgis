@@ -641,6 +641,9 @@ namespace mfem_mgis {
       }
       auto constraints_success = true;
       for (const auto& c : this->constraints) {
+        if (!c->setup(ctx, t, dt)) {
+          constraints_success = false;
+        }
         if (!c->updateConstraintValue(ctx, t + dt)) {
           constraints_success = false;
         }

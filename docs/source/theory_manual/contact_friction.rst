@@ -235,12 +235,20 @@ force, :math:`\mu` the friction coefficient and
 of the ``Coulomb`` friction model):
 
 - the slip is the tangential component, with respect to the contact normal,
-  of the displacement since the beginning of the time step:
+  of the displacement of the node with respect to the rigid body outer
+  surface since the beginning of the time step:
   :math:`\mathbf{s}_i = P^{\tau} (\mathbf{u}_i -
-  \mathbf{u}_{\mathrm{ref},i})`, :math:`P^{\tau} = \mathbf{I} -
-  \mathbf{n}_{r,i} \otimes \mathbf{n}_{r,i}`;
+  \mathbf{u}_{\mathrm{ref},i} - \mathbf{d}_i)`, :math:`P^{\tau} =
+  \mathbf{I} - \mathbf{n}_{r,i} \otimes \mathbf{n}_{r,i}`;
   :math:`\mathbf{u}_{\mathrm{ref},i}` is the displacement at the beginning
-  of the time step (``initializeFrictionState``);
+  of the time step (``initializeFrictionState``) and
+  :math:`\mathbf{d}_i` the displacement over the step of the body material
+  point at the reference position of the node, approximated by the body
+  velocity at that position at the beginning of the step times the time step
+  (``RigidBodyUnilateralContact::setup``): a rigid body which carries a
+  motion therefore drags the contacted structure, its surface velocity
+  entering the slip, while the slip of a fixed body is measured in its own
+  frame;
 - the friction semi-multiplier :math:`\boldsymbol{\Lambda}_i` (tangential,
   lagged across the internal solves) and the augmented tangential
   semi-multiplier :math:`\mathbf{h}_i = \boldsymbol{\Lambda}_i +

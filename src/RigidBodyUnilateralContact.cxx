@@ -716,7 +716,12 @@ namespace mfem_mgis {
                 "FrictionModel",
                 "friction model, a dictionary whose single key is the name of "
                 "the model ('Coulomb') and whose value is a dictionary of the "
-                "parameters of the model");
+                "parameters of the model")
+            .add<std::string>(
+                "ChatterTreatment",
+                "name of the chatter-treatment layer: the only valid name is "
+                "'CodeAster2026', see RigidBodyUnilateralContact::"
+                "setChatterTreatment");
     validator.validate(ctx, params) | or_raise;
     this->setStrategySpecifications(
         extractStrategySpecifications(may_throw, params));
@@ -726,6 +731,17 @@ namespace mfem_mgis {
     if (contains(params, "FrictionModel")) {
       this->parseFrictionModel(
           may_throw, get<Parameters>(may_throw, params, "FrictionModel"));
+    }
+    // the chatter-treatment layer is selected by the ChatterTreatment
+    // parameter: 'None' (the default) deactivates it, 'CodeAster2026'
+    // activates the layer of the reference algorithm
+    if (contains(params, "ChatterTreatment")) {
+      const auto treatment = get<std::string>(may_throw, params, "ChatterTreatment");
+      if ((treatment != "None") && (treatment != "CodeAster2026")) {
+        raise("invalid chatter treatment '" + treatment +
+              "': expected 'None' or 'CodeAster2026'");
+      }
+      this->chatter_treatment = treatment;
     }
     // the rigid body is built from the Body parameter, either by the
     // RigidBodyFactory or retrieved from the mesh discretization
@@ -958,6 +974,295 @@ namespace mfem_mgis {
       return mgis::registerExceptionInErrorBacktrace(ctx);
     }
   }  // end of RigidBodyUnilateralContact::setFrictionModel
+
+  bool RigidBodyUnilateralContact::setChatterTreatment(
+      Context& ctx, const std::string_view treatment) noexcept {
+    // the valid names are 'None', which deactivates the layer and is the
+    // default, and 'CodeAster2026', the chatter-treatment layer of the
+    // reference algorithm (R5.03.52, chapter 8)
+    if ((treatment != "None") && (treatment != "CodeAster2026")) {
+      std::ignore = ctx.registerErrorMessage(
+          "RigidBodyUnilateralContact::setChatterTreatment: invalid chatter "
+          "treatment '" +
+          std::string{treatment} + "': expected 'None' or 'CodeAster2026'");
+      return false;
+    }
+    this->chatter_treatment = treatment;
+    this->resetChatterState();
+    return true;
+  }  // end of RigidBodyUnilateralContact::setChatterTreatment
+
+  void RigidBodyUnilateralContact::resetChatterState() {
+    // the history is resolution-scoped: the orbits are detected between the
+    // active-set iterations of a resolution, as the reference detects them
+    // between the Newton iterations of a resolution
+    this->chatter_contact_history.clear();
+    this->chatter_stick_history.clear();
+    this->chatter_h_norm_history.clear();
+    this->chatter_slip_directions.clear();
+    this->chatter_rho.clear();
+    this->chatter_rho_base.clear();
+    this->chatter_adaptation_steps.clear();
+    this->chatter_history_head = 0;
+    this->chatter_history_size = 0;
+    // the frozen and forced rows are sized: the active-set updates read them
+    // before the layer runs for the first time
+    this->chatter_frozen_rows.assign(this->candidate_matrix->Height(), 0);
+    this->chatter_forced_stick_rows.assign(this->candidate_matrix->Height(), 0);
+    this->chatter_d3_applied.assign(this->candidate_matrix->Height(), 0);
+  }  // end of RigidBodyUnilateralContact::resetChatterState
+
+  real RigidBodyUnilateralContact::rowAugmentationParameter(
+      const int r) const noexcept {
+    if ((!this->hasChatterTreatment()) ||
+        (this->chatter_rho.size() !=
+         static_cast<size_t>(this->candidate_matrix->Height())) ||
+        (r < 0) || (r >= static_cast<int>(this->chatter_rho.size()))) {
+      return this->augmentation_parameter;
+    }
+    return this->chatter_rho[r];
+  }  // end of RigidBodyUnilateralContact::rowAugmentationParameter
+
+  bool RigidBodyUnilateralContact::applyChatterTreatment(
+      Context&, const mfem::Vector& u, const mfem::Vector& forces) {
+    if (!this->hasChatterTreatment()) {
+      return false;
+    }
+    const auto n_rows = this->candidate_matrix->Height();
+    if (n_rows == 0) {
+      return false;
+    }
+    const auto mu = this->friction_coefficient;
+    // the per-row state is sized once per resolution
+    if (this->chatter_rho.size() != static_cast<size_t>(n_rows)) {
+      this->chatter_rho.assign(n_rows, this->augmentation_parameter);
+      this->chatter_rho_base.assign(n_rows, this->augmentation_parameter);
+      this->chatter_adaptation_steps.assign(n_rows, 0);
+    }
+    this->chatter_frozen_rows.assign(n_rows, 0);
+    this->chatter_forced_stick_rows.assign(n_rows, 0);
+    if (this->chatter_slip_directions.size() != static_cast<size_t>(n_rows)) {
+      this->chatter_slip_directions.resize(n_rows);
+      for (auto& s : this->chatter_slip_directions) {
+        s.SetSize(this->mesh_dimension);
+        s = 0.0;
+      }
+    }
+    if (this->chatter_h_norm_history.size() != 2 * static_cast<size_t>(n_rows)) {
+      this->chatter_h_norm_history.assign(2 * static_cast<size_t>(n_rows), 0.0);
+    }
+    // the current state of each candidate row: the normal force, the slip,
+    // the augmented semi-multiplier norm and the statuses. The friction state
+    // exists only when the contact involves friction: the slip, the statuses
+    // and the adaptation are left to it
+    const auto has_friction_state =
+        this->hasFriction() &&
+        (this->row_semi_multipliers.size() == static_cast<size_t>(n_rows)) &&
+        (this->sticking_rows.size() == static_cast<size_t>(n_rows));
+    auto p_row = std::vector<real>(static_cast<size_t>(n_rows), 0.0);
+    auto h_norm = std::vector<real>(static_cast<size_t>(n_rows), 0.0);
+    auto slips = std::vector<mfem::Vector>(
+        static_cast<size_t>(n_rows), mfem::Vector(this->mesh_dimension));
+    auto p_max = real{};
+    for (int r = 0; r != n_rows; ++r) {
+      const auto exposed = this->exposed_normal_rows[r];
+      p_row[r] = ((exposed >= 0) && (exposed < forces.Size()))
+                     ? forces[exposed]
+                     : real{};
+      p_max = std::max(p_max, p_row[r]);
+      if ((!this->active_rows[r]) || (!has_friction_state)) {
+        continue;
+      }
+      const auto s = this->computeSlip(r, u);
+      slips[r] = s;
+      auto h = s;
+      h *= this->rowAugmentationParameter(r);
+      h += this->row_semi_multipliers[r];
+      h_norm[r] = h.Norml2();
+    }
+    // the zone class of an augmented semi-multiplier norm, with the ±5% band
+    // of the reference (mm_cycl_zonf(0.95, 1.05))
+    const auto zone = [](const real h) noexcept -> int {
+      return (h < 0.95)   ? -2
+             : (h < 1.0)  ? -1
+             : (h <= 1.05) ? 0
+                          : 2;
+    };
+    // d3: the slip-direction reversals, detected on the slipping rows
+    const auto cos_reversal = std::cos(175.0 * M_PI / 180.0);
+    auto membership_changed = false;
+    for (int r = 0; r != n_rows; ++r) {
+      if ((!has_friction_state) || (!this->active_rows[r]) ||
+          (this->sticking_rows[r] != 0) || (p_row[r] <= 0.0) ||
+          // the treatment acts from the third active-set iteration and at
+          // most once per row per resolution, as the persistent flags of the
+          // reference do
+          (this->chatter_history_size < 3) || (this->chatter_d3_applied[r])) {
+        this->chatter_slip_directions[r] = 0.0;
+        continue;
+      }
+      const auto& s = slips[r];
+      const auto s_norm = s.Norml2();
+      if (s_norm == real{}) {
+        continue;
+      }
+      auto dir = s;
+      dir *= 1.0 / s_norm;
+      auto& prev = this->chatter_slip_directions[r];
+      if ((prev(0) != 0.0) || (prev(1) != 0.0)) {
+        const auto dot = dir(0) * prev(0) + dir(1) * prev(1);
+        if (dot <= cos_reversal) {
+          // the slip direction reversed by at least 175 degrees: the row is
+          // forced to stick, as in the reference (indadhe2/l_prev_fric)
+          this->chatter_forced_stick_rows[r] = 1;
+          this->chatter_d3_applied[r] = 1;
+          if (this->sticking_rows[r] == 0) {
+            this->sticking_rows[r] = 1;
+            membership_changed = true;
+          }
+        }
+      }
+      prev = dir;
+    }
+    // the history of the statuses and of the augmented semi-multiplier norms
+    // is recorded: the detection reads the last recorded values
+    {
+      const auto idx = this->chatter_history_head;
+      if (this->chatter_contact_history.size() !=
+          static_cast<size_t>(3 * n_rows)) {
+        this->chatter_contact_history.assign(3 * static_cast<size_t>(n_rows), 0);
+        this->chatter_stick_history.assign(3 * static_cast<size_t>(n_rows), 0);
+      }
+      for (int r = 0; r != n_rows; ++r) {
+        this->chatter_contact_history[3 * static_cast<size_t>(r) + idx] =
+            this->active_rows[r] ? 1 : 0;
+        this->chatter_stick_history[3 * static_cast<size_t>(r) + idx] =
+            (has_friction_state && (this->sticking_rows[r] != 0)) ? 1 : 0;
+        this->chatter_h_norm_history[2 * static_cast<size_t>(r)] =
+            this->chatter_h_norm_history[2 * static_cast<size_t>(r) + 1];
+        this->chatter_h_norm_history[2 * static_cast<size_t>(r) + 1] = h_norm[r];
+      }
+      this->chatter_history_head = (idx + 1) % 3;
+      this->chatter_history_size = std::min(this->chatter_history_size + 1, 3);
+    }
+    // the detections and the treatments, in the order of the reference
+    const auto read_contact = [&](const int r, const int back) noexcept -> char {
+      // back = 0: last recorded, 1: previous, 2: before that
+      const auto idx = (this->chatter_history_head + 3 - back - 1) % 3;
+      return this->chatter_contact_history[3 * static_cast<size_t>(r) + idx];
+    };
+    const auto read_stick = [&](const int r, const int back) noexcept -> char {
+      const auto idx = (this->chatter_history_head + 3 - back - 1) % 3;
+      return this->chatter_stick_history[3 * static_cast<size_t>(r) + idx];
+    };
+    for (int r = 0; r != n_rows; ++r) {
+      // d1: the contact/open period-2 cycling: the status is frozen to the
+      // previous one for the next active-set iteration, the grazing rows
+      // being left free
+      if (this->chatter_history_size >= 3) {
+        const auto c0 = read_contact(r, 0);
+        const auto c1 = read_contact(r, 1);
+        const auto c2 = read_contact(r, 2);
+        if ((c0 == c2) && (c0 != c1)) {
+          const auto grazing = (p_row[r] <= 1e-3 * p_max);
+          if (!grazing) {
+            this->chatter_frozen_rows[r] = 1;
+          }
+        }
+        // d2: the stick/slip period-2 cycling: the treatment of the statuses
+        // themselves is disconnected in the reference master branch, the
+        // coefficient adaptation is applied
+        if ((mu > 0.0) && has_friction_state && (c0 != 0) &&
+            (this->chatter_adaptation_steps[r] != -100) &&
+            (this->chatter_adaptation_steps[r] != 100)) {
+          const auto s0 = read_stick(r, 0);
+          const auto s1 = read_stick(r, 1);
+          const auto s2 = read_stick(r, 2);
+          const auto hprev =
+              this->chatter_h_norm_history[2 * static_cast<size_t>(r)];
+          const auto hcurr =
+              this->chatter_h_norm_history[2 * static_cast<size_t>(r) + 1];
+          const auto straddles =
+              ((hprev <= 0.95) && (hcurr >= 1.05)) ||
+              ((hprev >= 1.05) && (hcurr <= 0.95));
+          if ((s0 == s2) && (s0 != s1) && straddles) {
+            // mm_cycl_adaf: one adaptation step per active-set iteration.
+            // The signed counter counts the steps applied in the current
+            // direction (positive: doubling, negative: halving after a
+            // reversal); 100: settled, -100: adaptation failed
+            const auto target_sliding = (hcurr > 1.0);
+            auto& steps = this->chatter_adaptation_steps[r];
+            if (steps == 0) {
+              steps = target_sliding ? 1 : -1;
+            }
+            const auto dir = (steps > 0) ? 1 : -1;
+            const auto factor = (dir > 0) ? real{2.0} : real{0.5};
+            const auto rho = this->chatter_rho[r] * factor;
+            if ((rho > 1e8) || (rho < 1e-8)) {
+              // bound reached: revert to the base parameter and reverse the
+              // direction; a second bound failure forbids the adaptation
+              this->chatter_rho[r] = this->chatter_rho_base[r];
+              if (dir > 0) {
+                steps = -1;
+              } else {
+                steps = -100;
+              }
+              continue;
+            }
+            this->chatter_rho[r] = rho;
+            steps += (dir > 0) ? 1 : -1;
+            // settled on the targeted side of the threshold?
+            auto h = slips[r];
+            h *= rho;
+            h += this->row_semi_multipliers[r];
+            const auto h_new = h.Norml2();
+            const auto settled = target_sliding ? (h_new >= 1.05)
+                                                : (h_new <= 0.95);
+            if (settled) {
+              this->chatter_adaptation_steps[r] = 100;
+            } else if (std::abs(steps) >= 30) {
+              // the adaptation did not settle: no adaptation
+              this->chatter_adaptation_steps[r] = -100;
+              this->chatter_rho[r] = this->chatter_rho_base[r];
+            }
+          }
+        }
+      }
+    }
+    // the propagation of the adapted parameters over the zone (mm_cycl_prop):
+    // the rows which were not adapted receive the extremal zone parameter
+    // when their zone does not change under it
+    if (has_friction_state) {
+      auto rho_zmax = real{};
+      auto rho_zmin = std::numeric_limits<real>::max();
+      for (int r = 0; r != n_rows; ++r) {
+        if (this->active_rows[r]) {
+          rho_zmax = std::max(rho_zmax, this->chatter_rho[r]);
+          rho_zmin = std::min(rho_zmin, this->chatter_rho[r]);
+        }
+      }
+      if (rho_zmin <= rho_zmax) {
+        for (int r = 0; r != n_rows; ++r) {
+          if ((!this->active_rows[r]) || (this->chatter_adaptation_steps[r] != 0)) {
+            continue;
+          }
+          auto compute = [&](const real rho) noexcept {
+            auto h = slips[r];
+            h *= rho;
+            h += this->row_semi_multipliers[r];
+            return h.Norml2();
+          };
+          const auto cur = zone(compute(this->chatter_rho[r]));
+          if (zone(compute(rho_zmax)) == cur) {
+            this->chatter_rho[r] = rho_zmax;
+          } else if (zone(compute(rho_zmin)) == cur) {
+            this->chatter_rho[r] = rho_zmin;
+          }
+        }
+      }
+    }
+    return membership_changed;
+  }  // end of RigidBodyUnilateralContact::applyChatterTreatment
 
   bool RigidBodyUnilateralContact::defineRigidBody(
       Context& ctx, std::unique_ptr<AbstractRigidBody2D> b) noexcept {
@@ -1393,6 +1698,10 @@ namespace mfem_mgis {
             "defineRigidBodyOuterSurface before the constraint is used");
         return false;
       }
+      // the chatter-treatment history is resolution-scoped: it is cleared
+      // here, at the beginning of each resolution, whichever the friction
+      // state: the frictionless constraints carry the layer as well
+      this->resetChatterState();
       // the motion of the rigid body may have been added after the rigid
       // body was given to the constraint: the contact normal, frozen at the
       // initial time, must then be refreshed. The active set is reset and
@@ -1442,6 +1751,48 @@ namespace mfem_mgis {
       return false;
     }
   }  // end of updateConstraintValue
+
+  bool RigidBodyUnilateralContact::setup(Context& ctx, const real t,
+                                         const real dt) noexcept {
+    try {
+      // the motion of the rigid body outer surface is frozen over the step:
+      // the displacement of the body material point at the reference position
+      // of each contacted node over `[t, t + dt]` is approximated by the body
+      // velocity at that position and at the beginning of the step, times the
+      // time step. The slip of the Coulomb friction law is measured with
+      // respect to this drift, so that a body which carries a motion drags
+      // the contacted structure; the velocity of a body which carries no
+      // motion vanishes and the drift vanishes with it. The drift is constant
+      // over the step: the friction force and its tangent remain smooth
+      // functions of the unknowns, see the class documentation
+      const auto n_rows = this->candidate_matrix->Height();
+      this->row_master_drifts.resize(n_rows);
+      for (int r = 0; r != n_rows; ++r) {
+        this->row_master_drifts[r].SetSize(this->mesh_dimension);
+        this->row_master_drifts[r] = 0.0;
+        if (!this->rigid_body.has_value()) {
+          continue;
+        }
+        const auto& x = this->row_coordinates[r];
+        if (this->mesh_dimension == 2) {
+          const Point<2> v = this->rigid_body->velocity(
+              tfel::math::makeTVector2D(x[0], x[1]), t);
+          this->row_master_drifts[r][0] = v(0) * dt;
+          this->row_master_drifts[r][1] = v(1) * dt;
+        } else {
+          const Point<3> v = this->rigid_body->velocity(
+              tfel::math::makeTVector3D(x[0], x[1], x[2]), t);
+          this->row_master_drifts[r][0] = v(0) * dt;
+          this->row_master_drifts[r][1] = v(1) * dt;
+          this->row_master_drifts[r][2] = v(2) * dt;
+        }
+      }
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of setup
 
   bool RigidBodyUnilateralContact::refreshRowGeometry(
       Context& ctx, const mfem::Vector& u, std::vector<real>& distances,
@@ -1592,7 +1943,11 @@ namespace mfem_mgis {
           const auto penetration =
               (this->gap_work[r] - this->row_gaps[r]) / this->row_scales[r];
           if ((!this->active_rows[r]) &&
-              (penetration > gap_tolerance * umax)) {
+              (penetration > gap_tolerance * umax) &&
+              // the cycling contact statuses are frozen by the chatter-
+              // treatment layer for one active-set iteration
+              ((!this->hasChatterTreatment()) ||
+               (!this->chatter_frozen_rows[r]))) {
             this->active_rows[r] = 1;
             // the friction state of the node is kept: a node which leaves
             // the contact and comes back during the same time step has just
@@ -1647,7 +2002,11 @@ namespace mfem_mgis {
           const auto tolerance =
               std::max(gap_tolerance * umax,
                        100 * std::numeric_limits<real>::epsilon() * position);
-          if ((!this->active_rows[r]) && (gap < -tolerance)) {
+          if ((!this->active_rows[r]) && (gap < -tolerance) &&
+              // the cycling contact statuses are frozen by the chatter-
+              // treatment layer for one active-set iteration
+              ((!this->hasChatterTreatment()) ||
+               (!this->chatter_frozen_rows[r]))) {
             this->active_rows[r] = 1;
             // the friction state of the node is kept: a node which leaves
             // the contact and comes back during the same time step has just
@@ -1784,7 +2143,11 @@ namespace mfem_mgis {
         if ((exposed < 0) || (exposed >= row_multipliers.Size())) {
           continue;
         }
-        if (row_multipliers[exposed] * this->row_scales[r] < -tolerance) {
+        if ((row_multipliers[exposed] * this->row_scales[r] < -tolerance) &&
+            // the cycling contact statuses are frozen by the chatter-
+            // treatment layer for one active-set iteration
+            ((!this->hasChatterTreatment()) ||
+             (!this->chatter_frozen_rows[r]))) {
           this->active_rows[r] = 0;
           changed = true;
         }
@@ -2036,6 +2399,8 @@ namespace mfem_mgis {
       g = 0.0;
     }
     this->current_time = 0.0;
+    // the chatter-treatment history is resolution-scoped
+    this->resetChatterState();
     // the friction state is step-scoped as well: the semi-multipliers, the
     // stick states and the slip directions of the discarded resolution are
     // replaced by the ones saved by the last accepted time step, so that the
@@ -2157,6 +2522,47 @@ namespace mfem_mgis {
       // the friction state is not initialized when the rigid body is not
       // defined: the candidate rows are then empty
       const auto n_rows = this->candidate_matrix->Height();
+      // the chatter-treatment history is resolution-scoped
+      this->resetChatterState();
+      // the active set of a constraint which was never resolved is empty:
+      // the nodes which are in contact with, or touch, the rigid body outer
+      // surface at the beginning of the step are seeded into it, so that the
+      // first internal solve sees the contact rows and their friction
+      // reference state, as it does in a continuous computation where the
+      // active set of the previous step is carried over. Without this
+      // seeding, the first internal solve runs without contact rows, the
+      // structure leaves the beginning-of-step state and the friction rows,
+      // whose reference is that state, demand a jump which the Newton
+      // iteration does not track. The seeding uses the activation tolerance
+      // of updateActiveSet and is left to the active-set iteration under the
+      // small strain hypothesis, where the gap is measured at the reference
+      // position of the nodes
+      if ((n_rows != 0) && (!this->small_strain) &&
+          this->rigid_body.has_value() &&
+          std::none_of(this->active_rows.begin(), this->active_rows.end(),
+                       [](char v) { return v != 0; })) {
+        std::vector<real> distances;
+        auto normal_change = real{};
+        if (!this->refreshRowGeometry(ctx, u0, distances, normal_change)) {
+          return false;
+        }
+        auto umax = u0.Size() != 0 ? static_cast<real>(u0.Normlinf()) : real{};
+        for (int r = 0; r != n_rows; ++r) {
+          const auto gap = -this->row_sigmas[r] * distances[r];
+          auto position = real{};
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            position = std::max(
+                position,
+                std::abs(this->row_coordinates[r][d] + u0[this->row_dofs[r][d]]));
+          }
+          const auto tolerance =
+              std::max(gap_tolerance * umax,
+                       100 * std::numeric_limits<real>::epsilon() * position);
+          if (gap <= tolerance) {
+            this->active_rows[r] = 1;
+          }
+        }
+      }
       this->row_reference_displacements.resize(n_rows);
       this->row_semi_multipliers.resize(n_rows);
       this->row_slip_directions.resize(n_rows);
@@ -2174,8 +2580,19 @@ namespace mfem_mgis {
         this->row_slip_directions[r].SetSize(this->mesh_dimension);
         this->row_slip_directions[r] = 0.0;
         const auto& dofs = this->row_dofs[r];
+        // the reference displacement carries the master drift: the slip of
+        // the friction law is measured with respect to the rigid body outer
+        // surface over the step, see setup, so that a body which carries a
+        // motion drags the contacted structure. The drift is sized by setup;
+        // a constraint which was never set up sees no drift and the slip is
+        // then measured in the fixed frame of the body
+        const auto has_drift =
+            (r < static_cast<int>(this->row_master_drifts.size())) &&
+            (this->row_master_drifts[r].Size() == this->mesh_dimension);
         for (int d = 0; d != this->mesh_dimension; ++d) {
-          this->row_reference_displacements[r][d] = u0[dofs[d]];
+          this->row_reference_displacements[r][d] =
+              u0[dofs[d]] + (has_drift ? this->row_master_drifts[r][d]
+                                       : real{});
         }
         // the semi-multiplier of a node which is not in contact is reset: a
         // node which leaves the contact and comes back has no friction
@@ -2234,7 +2651,6 @@ namespace mfem_mgis {
         return true;
       }
       const auto mu = this->friction_coefficient;
-      const auto rho = this->augmentation_parameter;
       const auto n_rows = this->candidate_matrix->Height();
       const auto dim = this->mesh_dimension;
       const auto n_tan = dim - 1;
@@ -2324,6 +2740,9 @@ namespace mfem_mgis {
           for (int d = 0; d != dim; ++d) {
             slip_t += s[d] * t[d];
           }
+          // the friction augmentation parameter acting on the row: the
+          // chatter-treatment layer adapts it per row
+          const auto rho = this->rowAugmentationParameter(r);
           h[k] += rho * slip_t;
         }
         // h is reconstructed in the spatial basis: the stored semi-multipliers
@@ -2407,6 +2826,13 @@ namespace mfem_mgis {
         this->rebuildExposedData();
         changed = true;
       }
+      // the chatter-treatment layer records the statuses over the active-set
+      // iterations, detects the period-2 orbits and treats them: a forced
+      // sticking changes the membership of the tangential rows of the row
+      if (this->applyChatterTreatment(ctx, u, forces)) {
+        this->rebuildExposedData();
+        changed = true;
+      }
       return true;
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
@@ -2435,7 +2861,6 @@ namespace mfem_mgis {
       return;
     }
     const auto mu = this->friction_coefficient;
-    const auto rho = this->augmentation_parameter;
     for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
       if ((!this->active_rows[r]) || (this->sticking_rows[r] != 0)) {
         continue;
@@ -2449,7 +2874,9 @@ namespace mfem_mgis {
       }
       const auto s = this->computeSlip(r, u);
       auto h = s;
-      h *= rho;
+      // the friction augmentation parameter acting on the row: the
+      // chatter-treatment layer adapts it per row
+      h *= this->rowAugmentationParameter(r);
       h += this->row_semi_multipliers[r];
       const auto h_norm = h.Norml2();
       if (h_norm == real{}) {
@@ -2492,7 +2919,6 @@ namespace mfem_mgis {
         return true;
       }
       const auto mu = this->friction_coefficient;
-      const auto rho = this->augmentation_parameter;
       // the normal contact is enforced by the exposed rows of the coupled
       // system (rebuildExposedData): the multiplier conjugate to an exposed
       // row is the normal force supported by the contacted node, in physical
@@ -2538,7 +2964,9 @@ namespace mfem_mgis {
         const auto& lambda = this->row_semi_multipliers[r];
         const auto s = this->computeSlip(r, u);
         auto h = s;
-        h *= rho;
+        // the friction augmentation parameter acting on the row: the
+        // chatter-treatment layer adapts it per row
+        h *= this->rowAugmentationParameter(r);
         h += lambda;
         const auto h_norm = h.Norml2();
         if (h_norm == real{}) {
@@ -2555,6 +2983,7 @@ namespace mfem_mgis {
         // tau)/|h|, with P^tau = I - n_r (x) n_r; the rotation of the
         // tangent plane with the displacement is neglected, as in R5.03.52
         // (eq-319)
+        const auto rho = this->rowAugmentationParameter(r);
         for (int d1 = 0; d1 != this->mesh_dimension; ++d1) {
           for (int d2 = 0; d2 != this->mesh_dimension; ++d2) {
             const auto t = ((d1 == d2 ? real{1.0} : real{}) -
@@ -2605,7 +3034,6 @@ namespace mfem_mgis {
          static_cast<std::size_t>(n_rows)) &&
         (this->sticking_rows.size() == static_cast<std::size_t>(n_rows));
     const auto mu = this->friction_coefficient;
-    const auto rho = this->augmentation_parameter;
     const auto n_tan = this->mesh_dimension - 1;
     for (int r = 0; r != n_rows; ++r) {
       const auto exposed = this->exposed_normal_rows[r];
@@ -2642,7 +3070,9 @@ namespace mfem_mgis {
         // mu P tau, tau = h/|h| the slip direction at the current estimate of
         // the unknowns, see addFrictionContribution
         auto h = this->computeSlip(r, u);
-        h *= rho;
+        // the friction augmentation parameter acting on the row: the
+        // chatter-treatment layer adapts it per row
+        h *= this->rowAugmentationParameter(r);
         h += this->row_semi_multipliers[r];
         const auto h_norm = h.Norml2();
         if (h_norm != real{}) {

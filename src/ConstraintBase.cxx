@@ -15,6 +15,10 @@ namespace mfem_mgis {
     return true;
   }  // end of ConstraintBase::updateConstraintValue
 
+  bool ConstraintBase::setup(Context&, const real, const real) noexcept {
+    return true;
+  }  // end of ConstraintBase::setup
+
   const mfem::SparseMatrix* ConstraintBase::getCoarseRow()
       const noexcept {
     return nullptr;

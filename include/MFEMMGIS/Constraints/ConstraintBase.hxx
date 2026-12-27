@@ -47,6 +47,18 @@ namespace mfem_mgis {
     [[nodiscard]] bool updateConstraintValue(Context& ctx,
                                              const real t) noexcept override;
     /*!
+     * \brief prepare the constraint for the resolution of the time step
+     * \param[in, out] ctx: execution context
+     * \param[in] t: time at the beginning of the time step
+     * \param[in] dt: time step
+     * \return true on success
+     * \note the default implementation does nothing. Constraints whose
+     * resolution depends on the time step shall override this method, see
+     * `AbstractConstraint::setup`.
+     */
+    [[nodiscard]] bool setup(Context& ctx, const real t,
+                             const real dt) noexcept override;
+    /*!
      * \brief get the local row defining the coarse coupling of the constraint
      * \return `nullptr`, the constraint having no coarse coupling
      */

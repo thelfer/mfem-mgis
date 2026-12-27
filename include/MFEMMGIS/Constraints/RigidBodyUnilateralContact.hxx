@@ -96,10 +96,17 @@ namespace mfem_mgis {
    * the contact normal at the deformed position of the node, `P_i >= 0` the
    * normal contact force, `mu` the friction coefficient and `rho_t_bar` the
    * augmentation parameter, the law reads, with `s_i` the slip, i.e. the
-   * tangential component, with respect to `n_r,i`, of the displacement since
-   * the beginning of the time step, `Lambda_i` the friction semi-multiplier,
+   * tangential component, with respect to `n_r,i`, of the displacement of
+   * the node with respect to the rigid body outer surface since the
+   * beginning of the time step, `Lambda_i` the friction semi-multiplier,
    * lagged across the internal solves, and `h_i = Lambda_i + rho_t_bar s_i`
-   * the augmented tangential semi-multiplier:
+   * the augmented tangential semi-multiplier: the slip is
+   * `s_i = P_i^tau (u_i - u_ref,i - d_i)`, `u_ref,i` the displacement of the
+   * node at the beginning of the time step and `d_i` the displacement of
+   * the body material point at the reference position of the node over the
+   * time step, see `setup`: a rigid body which carries a motion therefore
+   * drags the contacted structure, its surface velocity entering the slip,
+   * while the slip of a fixed body is measured in its own frame. Then:
    *
    * - the node sticks when `|h_i| <= 1` and slips otherwise: a sticking
    *   node exposes its `dim - 1` tangential rows `t_k . u = t_k . u_ref`,
@@ -132,6 +139,50 @@ namespace mfem_mgis {
    * elimination, it is recovered from the residual at each Newton step, so
    * that the estimate used by the friction law is self-consistent with the
    * load it generates.
+   *
+   * The chatter-treatment layer, selected by the `ChatterTreatment`
+   * parameter (`"CodeAster2026"`; `"None"` is the default and deactivates
+   * the layer), reproduces the
+   * chatter-treatment layer of the reference algorithm (R5.03.52, chapter 8,
+   * `mm_cycl_*`): the period-2 orbits of the contact and friction statuses,
+   * which the unfrozen active-set iteration falls into at the marginal nodes
+   * of the contact and shear fronts, are detected from the history of the
+   * statuses and treated, as in the reference:
+   * - the contact/open cycling (`d1`): the contact status of the cycling
+   *   rows is frozen to the previous one for the next active-set iteration,
+   *   so that the membership updates do not chase the orbit; the grazing
+   *   rows, whose normal force vanishes with respect to the largest one, are
+   *   left free, the contact criterion being ignored for them as in the
+   *   reference; the search of an optimal contact penalty coefficient which
+   *   makes the statuses agree (`search_opt_coef`) has no counterpart here:
+   *   the contact is enforced by exact rows and no contact augmentation
+   *   parameter exists;
+   * - the stick/slip cycling (`d2`): the treatment of the cycling statuses
+   *   themselves is disconnected in the reference master branch (the
+   *   blending coefficient is one), and it is left as is;
+   * - the coefficient adaptation (`mm_cycl_adaf`): the rows cycling between
+   *   stick and slip have their friction augmentation parameter adapted per
+   *   row, by doubling while the augmented semi-multiplier does not settle
+   *   on the targeted side of the Coulomb threshold (halving, then reverting
+   *   when a bound of `[1e-8, 1e8]` is reached), the target being read from
+   *   the two last values of the augmented semi-multiplier norm; the adapted
+   *   parameters are then propagated over the zone, the rows of the
+   *   constraint, by the zone bands of the reference (`mm_cycl_prop`);
+   * - the slip-direction reversals (`d3`): the reversing rows are forced to
+   *   stick, as in the reference. The blending coefficient 0.9 (`alpha_frot`)
+   *   of the reference blends the assembled matrices of the frozen-status
+   *   rows: here the forced-stick row carries its friction force through its
+   *   exact tangential rows, so there is no friction tangent left to blend
+   *   and the blending has no counterpart.
+   *
+   * \note the reference evaluates the statuses and applies the layer at
+   * each Newton iteration. Here the statuses are evaluated between the
+   * internal solves, by the active-set and friction-state updates: the
+   * history and the treatments act at this cadence, which is the cadence at
+   * which the rows of the friction law can change without rebuilding the
+   * enforcement data in the middle of a solve. The detection and the
+   * treatments are those of the reference; the cadence is the one of this
+   * implementation.
    *
    * \warning the direction of the contact normal depends on the strain
    * hypothesis: under the small strain hypothesis, it is frozen: it is
@@ -241,11 +292,19 @@ namespace mfem_mgis {
      * frictionless when the parameter is absent
      * - `Strategy`: enforcement strategy, `Elimination` (the default) or
      * `LagrangeMultipliers`, see `AbstractConstraint::getStrategy`.
+     * - `ChatterTreatment` (optional): the chatter-treatment layer breaking
+     * the period-2 orbits of the contact and friction statuses, as in the
+     * reference algorithm (R5.03.52, chapter 8, `mm_cycl_*`). The valid
+     * values are `None`, which deactivates the layer and is the default, and
+     * `CodeAster2026`; any other value, and any other form, is rejected when
+     * the constraint is created or when the treatment is set by
+     * `setChatterTreatment`. See the class documentation
      * \warning an exception is thrown if the `Body` parameter is missing, if
      * it is neither a dictionary nor a string, if the rigid body cannot be
      * built or found in the mesh discretization, if its spatial dimension
      * differs from the spatial dimension of the mesh, if no boundary is
-     * selected, or if the `FrictionModel` parameter is invalid
+     * selected, if the `FrictionModel` parameter is invalid, or if the
+     * `ChatterTreatment` parameter is invalid
      * \note the rigid body built by an implicit surface depending on the
      * coordinates cannot be described by the parameters of the
      * ConstraintFactory; it shall be defined with `defineRigidBody` or
@@ -321,6 +380,39 @@ namespace mfem_mgis {
     [[nodiscard]] bool setFrictionModel(Context& ctx,
                                         const Parameters& fm) noexcept;
     /*!
+     * \brief set the chatter-treatment layer of the constraint
+     * \param[in, out] ctx: execution context
+     * \param[in] treatment: the name of the treatment: `None`, which
+     * deactivates the layer and is the default, or `CodeAster2026`, the
+     * chatter-treatment layer of the reference algorithm (R5.03.52, chapter 8)
+     * \return true on success
+     * \note the layer is inactive with `None`: the statuses are then updated
+     * by the active-set and friction-state updates alone, as without this
+     * feature. See the class documentation for the reproduced strategy and
+     * the deviations from the reference cadence
+     * \warning an exception is registered in the context if the name is
+     * neither `None` nor `CodeAster2026`
+     * \see hasChatterTreatment, getChatterTreatment
+     */
+    [[nodiscard]] bool setChatterTreatment(Context& ctx,
+                                           std::string_view treatment) noexcept;
+    /*!
+     * \brief returns true if the chatter-treatment layer is active
+     * \see setChatterTreatment
+     */
+    [[nodiscard]] bool hasChatterTreatment() const noexcept {
+      return this->chatter_treatment == "CodeAster2026";
+    }
+    /*!
+     * \brief returns the name of the chatter-treatment layer
+     * \return `"None"` when the layer is inactive, which is the default, and
+     * `"CodeAster2026"` when it is active
+     * \see setChatterTreatment
+     */
+    [[nodiscard]] const std::string& getChatterTreatment() const noexcept {
+      return this->chatter_treatment;
+    }
+    /*!
      * \brief define the outer surface of the rigid body in 2D
      * \param[in, out] ctx: execution context
      * \param[in] f: function defining the outer surface of the rigid body:
@@ -386,6 +478,22 @@ namespace mfem_mgis {
     const mfem::SparseMatrix* getCandidateConstraintMatrix()
         const noexcept override;
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
+    /*!
+     * \brief prepare the constraint for the resolution of the time step
+     * \param[in, out] ctx: execution context
+     * \param[in] t: time at the beginning of the time step
+     * \param[in] dt: time step
+     * \return true on success
+     * \note the rigid body outer surface motion is frozen over the step: the
+     * displacement of the body material point at the reference position of
+     * each contacted node over `[t, t + dt]` is approximated by the body
+     * velocity at that position and at `t`, times `dt`, and stored as the
+     * master drift of the node, see `initializeFrictionState`. The motion of
+     * a body which carries none vanishes, and the slip is then measured in
+     * the fixed frame of the body, as without this feature
+     */
+    [[nodiscard]] bool setup(Context& ctx, const real t,
+                             const real dt) noexcept override;
     std::optional<bool> updateActiveSet(
         Context& ctx, const mfem::Vector& u) noexcept override;
     /*!
@@ -569,7 +677,9 @@ namespace mfem_mgis {
      * \brief initialize the friction state at the beginning of a resolution
      * \param[in, out] ctx: execution context
      * \param[in] u0: solution at the beginning of the time step. The slip is
-     * the tangential displacement since this state
+     * the tangential displacement since this state, corrected by the
+     * displacement of the rigid body outer surface over the step, see
+     * `setup`: a body which carries a motion drags the contacted structure
      * \return true on success
      * \note the semi-multipliers of the nodes which are not in contact are
      * reset, the others are kept, as a good initial guess of the friction
@@ -699,6 +809,37 @@ namespace mfem_mgis {
      */
     void parseFrictionModel(attributes::Throwing throwing,
                             const Parameters& fm);
+    /*!
+     * \brief apply the chatter-treatment layer at the end of a friction-state
+     * update
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the unknowns
+     * \param[in] forces: physical forces conjugate to the exposed rows, as in
+     * `updateFrictionState`
+     * \note this is the reproduction of the chatter-treatment layer of the
+     * reference algorithm (R5.03.52, chapter 8, `mm_cycl_*`), selected by the
+     * `CodeAster2026` treatment: the statuses of the candidate rows are
+     * recorded over the active-set iterations, the period-2 orbits are
+     * detected (contact/open, stick/slip and slip-direction reversals) and
+     * treated (freezing of the cycling contact statuses, adaptation of the
+     * per-row friction augmentation parameter, forced sticking of the
+     * reversing slip directions), as described in the class documentation.
+     * It is a no-op when the layer is inactive
+     * \return true when a forced sticking changed the membership of the
+     * tangential rows: the exposed data must be rebuilt
+     */
+    bool applyChatterTreatment(Context& ctx, const mfem::Vector& u,
+                               const mfem::Vector& forces);
+    //! \brief clear the chatter-treatment history and the per-row adaptation
+    //! state: called at the beginning of each resolution and by `revert`
+    void resetChatterState();
+    /*!
+     * \brief friction augmentation parameter acting on a candidate row
+     * \param[in] r: index of the candidate row
+     * \return the per-row adapted parameter when the chatter-treatment layer
+     * is active and the row was adapted, the global parameter otherwise
+     */
+    [[nodiscard]] real rowAugmentationParameter(int r) const noexcept;
     /*!
      * \brief build the candidate rows from the rigid body: the normal of each
      * row is the normal of the rigid body outer surface at the associated
@@ -919,6 +1060,61 @@ namespace mfem_mgis {
     //! \brief displacement of the boundary node associated with each candidate
     //! row at the beginning of the time step, set by `initializeFrictionState`
     std::vector<mfem::Vector> row_reference_displacements;
+    //! \brief displacement of the rigid body material point at the reference
+    //! position of each candidate row over the time step, set by `setup`: the
+    //! slip of the Coulomb friction law is measured with respect to it, so
+    //! that a moving body drags the contacted structure, see
+    //! `initializeFrictionState`. It vanishes for a body which carries no
+    //! motion
+    std::vector<mfem::Vector> row_master_drifts;
+    //! \brief name of the chatter-treatment layer: `"None"` (the default)
+    //! deactivates the layer, `"CodeAster2026"` activates it, see
+    //! `setChatterTreatment` and the class documentation
+    std::string chatter_treatment = "None";
+    //! \brief ring history of the contact (active set) and stick/slip
+    //! statuses of each candidate row over the active-set iterations of the
+    //! resolution, three slots per row: the detection of the period-2 orbits
+    //! reads the last three recorded statuses. Empty when the layer is
+    //! inactive
+    std::vector<char> chatter_contact_history;
+    std::vector<char> chatter_stick_history;
+    //! \brief history of the norm of the augmented tangential semi-multiplier
+    //! of each candidate row: two slots per row (previous and current), used
+    //! to zone the stick/slip orbits and to target the adaptation of the
+    //! per-row augmentation parameter
+    std::vector<real> chatter_h_norm_history;
+    //! \brief previous slip direction of each slipping candidate row, used to
+    //! detect the slip-direction reversals: vanishing vectors for the rows
+    //! which are not slipping
+    std::vector<mfem::Vector> chatter_slip_directions;
+    //! \brief friction augmentation parameter acting on each candidate row,
+    //! adapted by the layer: equal to the global parameter when the layer is
+    //! inactive or the row was not adapted
+    std::vector<real> chatter_rho;
+    //! \brief friction augmentation parameter of each candidate row before
+    //! its adaptation: the base of the bound management of the adaptation,
+    //! restored when a bound is reached
+    std::vector<real> chatter_rho_base;
+    //! \brief number of adaptation steps applied to each candidate row: it
+    //! drives the bound management of the adaptation (revert and halving when
+    //! a bound is reached)
+    std::vector<int> chatter_adaptation_steps;
+    //! \brief rows whose contact status is frozen to the previous one for the
+    //! next active-set iteration: the cycling contact statuses do not drive
+    //! the membership updates. Set by the layer, consumed by
+    //! `updateActiveSet` and `releaseTensileRows`
+    std::vector<char> chatter_frozen_rows;
+    //! \brief rows forced to stick by the layer: the slip-direction reversals
+    //! are treated by forcing sticking, as in the reference algorithm
+    std::vector<char> chatter_forced_stick_rows;
+    //! \brief rows whose slip-direction reversal was treated by a forced
+    //! sticking during the resolution: the treatment acts at most once per
+    //! row per resolution
+    std::vector<char> chatter_d3_applied;
+    //! \brief index of the next status slot of the ring history
+    int chatter_history_head = 0;
+    //! \brief number of statuses recorded in the ring history
+    int chatter_history_size = 0;
     //! \brief augmented tangential semi-multiplier of each candidate row, i.e.
     //! the projection of the friction traction onto the unit ball, scaled by
     //! the product of the friction coefficient and of the normal contact
