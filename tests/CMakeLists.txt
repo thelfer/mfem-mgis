@@ -64,6 +64,12 @@ add_simple_tfel_test(InteriorPointFrictionTest)
 # the manufactured problems with known solutions, the brute-force state
 # enumeration reference and the mu rescaling mapping
 add_simple_tfel_test(InteriorPointContactTest)
+# ContactSchurReductionTest: the condensation of the structural degrees of
+# freedom in the contact-friction interior point resolution (issue #599,
+# phase 2, ipm-soccp-spec.md section 3.4): the Schur complement
+# W = B_t A^-1 B_t^T and the gap-driven term q = w_t - B_t A^-1 res, validated
+# on the manufactured extended solution and the Schur symmetry
+add_simple_tfel_test(ContactSchurReductionTest)
 add_tfel_test_executable(MaximumNumberOfTimeStepsTest)
 add_test(NAME MaximumNumberOfTimeStepsTest COMMAND ./MaximumNumberOfTimeStepsTest
          "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")
