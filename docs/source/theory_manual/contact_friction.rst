@@ -486,6 +486,85 @@ may stall. This work item is tracked as issue #595
 Jacobian to be assembled as a u-dependent coupling block, the algebra of
 the friction coupling, in both enforcement routes.
 
+Interior point resolution of the Coulomb friction law
+=====================================================
+
+The augmented Lagrangian law above is the default and the acceptance route
+of the reproduction. An alternative resolution of the same Coulomb law is
+selected by the `Method` parameter of the `Coulomb` friction model,
+`InteriorPoint` (issue #599): the friction forces are resolved by a
+primal-dual interior point method on the second-order cone
+complementarity formulation of the discrete contact-friction problem,
+following V. Acary, P. Armand, H. M. Nguyen, *Solving contact problems with
+Coulomb friction using an interior point algorithm and path following
+techniques*, Computer Methods in Applied Mechanics and Engineering 461
+Part C, 2026, 119227. The formulation of this library, the algorithm and
+the implementation invariants are fixed in ``ipm-soccp-spec.md`` (section
+9) at the root of the repository; the method driver is validated standalone
+by ``study-ipm-prototype.py`` (the full cone SOCCP, the Mehrotra
+predictor-corrector of the paper: 13/13 tests) and
+``study-ipm-scope1-prototype.py`` (the friction-only resolution: 10/10
+tests), and the wiring invariants are recorded in the specification,
+section 9.6.
+
+With the contact statuses frozen (the normal rows exact, the normal forces
+read from the multipliers), the resolution at the Newton level is the
+complementarity problem in the rescaled variables of the paper (the
+:math:`P_mu` change of variables, the self-dual Lorentz cones): the
+reaction :math:`r_i = (P_i, T_i / mu)` of each active node in the Coulomb
+cone :math:`|T_i| <= mu P_i`, the modified kinematic vector
+:math:`w_i = (g_i + mu |sigma_i|, mu sigma_i)` in the dual cone, and the
+Jordan complementarity :math:`w_i ∘ r_i = 0`, coupled to the equilibrium
+:math:`A du + sum_i T_i = r_0` and to the kinematics
+:math:`sigma_i = sigma_i^k + S_i du` (the slip since the beginning of the
+time step, with its de Saxcé term). The three contact states emerge
+continuously from the path (:math:`r_i = 0`: take-off;
+:math:`w_i = 0`: sticking; :math:`r_i` on the cone boundary with
+:math:`sigma_i` opposite: sliding): no stick/slip status is ever decided
+combinatorially, and no augmentation parameter appears.
+
+Because the normal rows are exact, the tangential object lives on the
+ball section :math:`|T_i| <= c_i = mu P_i` of the cone, and the resolution
+is the log-barrier homotopy of the specification, section 9.2: at each
+step of the schedule :math:`mu_b <- kappa mu_b`, started at
+:math:`mu_b^0` anchored on the scales of the problem and stopped at the
+path limit, the coupled system
+
+:math:`A du + sum_i T_i = r_0`, :math:`sigma_i + mu_b g(T_i) = 0`,
+:math:`g(T) = 2 T / (c^2 - |T|^2)`
+
+is solved by Newton on the extended system, in which the friction forces
+are unknowns following the multiplier rows: the slip rows, the loads and
+the barrier Hessian (symmetric positive definite at the interior of the
+balls) extend the coupled KKT system of the Lagrange multipliers route.
+The friction corrections are applied with the fraction-to-the-boundary
+rule of the balls, and the cone radii are refreshed from the normal forces
+at the active-set iterations, with the re-interiorization of the live
+friction state. The barrier schedule drives the active-set iterations:
+the first internal solve is frictionless and provides the normal forces,
+then the path descends to the limit, the states emerging from it.
+
+The resolution is available on the sequential Lagrange multipliers route
+only: the extended system is indefinite (the barrier Hessian block) and
+the parallel coupled assembly does not carry the friction blocks yet (the
+Elimination strategy and the parallel computations are rejected with an
+explicit message). The augmented Lagrangian law remains the default: the
+two resolutions are complementary, the interior point path being the
+alternative at the tight tolerances and at the marginal stick/slip front
+states, where the fixed point of the augmented Lagrangian iteration is
+tolerance-limited (the history of the pitfalls above).
+
+Validation: ``RigidBodyCoulombFrictionTest`` runs the deep shear case
+(:math:`mu = 0.3`) and the slip-then-stick case (:math:`mu = 0.05`) in
+this resolution, against the same non-linear Gauss-Seidel reference forces
+as the augmented Lagrangian route; ``Cast3MCoulomb3DTestIPM`` reproduces
+the Cast3M ``Coulomb3D`` benchmark (17x17x17 grid, pressed then sheared)
+in this resolution, the reactions being checked against the Cast3M
+reference values. The schedule parameters are tuned by the optional
+`InteriorPointTolerance`, `InteriorPointTheta`, `InteriorPointKappa`,
+`InteriorPointFloor`, `InteriorPointMargin` and
+`InteriorPointBarrierStiffness` keys of the model dictionary.
+
 See also
 ========
 

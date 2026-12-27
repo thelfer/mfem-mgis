@@ -56,6 +56,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <limits>
 #include <string>
@@ -184,13 +185,32 @@ namespace {
     } else {
       contact->setStrategy(mfem_mgis::Strategy::LagrangeMultipliers);
     }
-    contact->setFrictionModel(
-        ctx, mfem_mgis::dict{{"Coulomb",
-                              mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
-                                              {"FrictionCoefficient", mu_f},
-                                              {"AugmentationParameter",
-                                               augmentation_parameter}}}}) |
-        or_die;
+    // the interior point resolution of the Coulomb friction law (issue
+    // #599, ipm-soccp-spec.md section 9): selected by the
+    // MFEM_MGIS_IPM_FRICTION environment variable (the registration with
+    // the environment variable is Cast3MCoulomb3DTestIPM), sequential
+    // Lagrange multipliers route only: the barrier law carries no
+    // augmentation parameter, and the reactions are checked against the
+    // same Cast3M reference values as the augmented Lagrangian runs
+    const bool ipm_friction = (getenv("MFEM_MGIS_IPM_FRICTION") != nullptr) &&
+                              (!is_elimination) && (!parallel);
+    if (ipm_friction) {
+      contact->setFrictionModel(
+          ctx, mfem_mgis::dict{{"Coulomb",
+                                mfem_mgis::dict{{"Method", "InteriorPoint"},
+                                                {"FrictionCoefficient",
+                                                 mu_f}}}}) |
+          or_die;
+    } else {
+      contact->setFrictionModel(
+          ctx, mfem_mgis::dict{{"Coulomb",
+                                mfem_mgis::dict{{"Method",
+                                                 "AugmentedLagrangian"},
+                                                 {"FrictionCoefficient", mu_f},
+                                                 {"AugmentationParameter",
+                                                  augmentation_parameter}}}}) |
+          or_die;
+    }
     const auto zero = [](const mfem_mgis::real, const mfem_mgis::real,
                          const mfem_mgis::real,
                          const mfem_mgis::real) { return mfem_mgis::real{}; };

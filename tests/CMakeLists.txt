@@ -1577,6 +1577,23 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST Cast3MCoulomb3DTest PROPERTY DEPENDS BehaviourTest)
   set_property(TEST Cast3MCoulomb3DTest PROPERTY TIMEOUT 5400)
   set_property(TEST Cast3MCoulomb3DTest PROPERTY LABELS stress)
+  # Cast3MCoulomb3DTestIPM: the Cast3M Coulomb3D benchmark in the interior
+  # point resolution of the Coulomb friction law (issue #599,
+  # ipm-soccp-spec.md section 9): the friction forces are the unknowns of
+  # the extended coupled system, resolved by the log-barrier homotopy of
+  # the ball section of the cone. The same reference reactions are
+  # checked; the method is selected by the environment variable, the
+  # sequential Lagrange multipliers route only
+  add_test(NAME Cast3MCoulomb3DTestIPM
+           COMMAND ./Cast3MCoulomb3DTest
+                   ${Cast3MCoulomb3DTestParameters} "--parallel" "0"
+                   "--linearsolver" "2" "--constraint-strategy"
+                   "LagrangeMultipliers")
+  set_property(TEST Cast3MCoulomb3DTestIPM PROPERTY DEPENDS BehaviourTest)
+  set_property(TEST Cast3MCoulomb3DTestIPM PROPERTY TIMEOUT 5400)
+  set_property(TEST Cast3MCoulomb3DTestIPM PROPERTY LABELS stress)
+  set_property(TEST Cast3MCoulomb3DTestIPM
+               PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
   if(MFEM_USE_MPI)
     add_test(NAME Cast3MCoulomb3DTestP
              COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2 ./Cast3MCoulomb3DTest

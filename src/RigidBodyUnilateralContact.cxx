@@ -938,6 +938,23 @@ namespace mfem_mgis {
           ipm_parameters.margin = v;
         }
         ipm_params_found = true;
+      } else if (name == "InteriorPointBarrierStiffness") {
+        // the barrier stiffness at the start of the schedule: the barrier
+        // Hessian at the center of the balls is theta times it, which
+        // conditions the first Newton step of the schedule when the cone
+        // radii are of order one
+        if (!is<real>(value)) {
+          raise("the InteriorPointBarrierStiffness parameter of the friction "
+                "model '" + model + "' must be a real");
+        }
+        const auto s =
+            get<real>(throwing, model_parameters, "InteriorPointBarrierStiffness");
+        if (!(s > 0.0)) {
+          raise("the InteriorPointBarrierStiffness parameter must be "
+                "strictly positive");
+        }
+        ipm_parameters.barrier_stiffness = s;
+        ipm_params_found = true;
       } else {
         raise("unknown parameter '" + name + "' of the friction model '" +
               model +
@@ -946,8 +963,8 @@ namespace mfem_mgis {
               "'AndersonAlternance', 'AccelerationTrigger', "
               "'AccelerationPeriod', 'AccelerationEpsilon', 'UzawaTolerance', "
               "'InteriorPointTolerance', 'InteriorPointTheta', "
-              "'InteriorPointKappa', 'InteriorPointFloor' or "
-              "'InteriorPointMargin'");
+              "'InteriorPointKappa', 'InteriorPointFloor', "
+              "'InteriorPointMargin' or 'InteriorPointBarrierStiffness'");
       }
     }
     if (!coefficient_found) {

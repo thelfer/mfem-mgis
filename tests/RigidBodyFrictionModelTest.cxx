@@ -299,6 +299,22 @@ int main(int argc, char** argv) {
                                           {"FrictionCoefficient", 0.7},
                                           {"InteriorPointTheta", -1.0}}}}}},
         false, std::string{}, 0.0, std::string{}, 0.0);
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "InteriorPoint"},
+                               {"FrictionCoefficient", 0.7},
+                               {"InteriorPointBarrierStiffness", 2000.0}}}}}},
+        true, "Coulomb", 0.7, "InteriorPoint", 0.0);
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "InteriorPoint"},
+                               {"FrictionCoefficient", 0.7},
+                               {"InteriorPointBarrierStiffness", -1.0}}}}}},
+        false, std::string{}, 0.0, std::string{}, 0.0);
   // the interior point parameters are only meaningful for the interior
   // point resolution
   check(
