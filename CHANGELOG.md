@@ -103,7 +103,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `Motion` parameters), can be registered in the mesh discretization with
   `MeshDiscretization::addRigidBody` and are provided to
   `RigidBodyUnilateralContact` with the `defineRigidBody` method, including
-  a new overload taking the mesh (see Issue 587)
+  a new overload taking the mesh (see Issue 587). The bodies are checked
+  against the analytic bodies and the Hertz solutions, with a tessellated
+  circular indenter, in `MeshRigidBodyTest`, `MeshRigidBodyContactTest`
+  and `RigidBodyUnilateralContactHertzTest`, and the Cast3M Coulomb3D
+  benchmark is reproduced with a facet floor in
+  `Cast3MCoulomb3DMeshFloorTest`
 
 ### Changed
 

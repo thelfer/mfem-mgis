@@ -881,6 +881,85 @@ Run the simulation
 
 The options are the same as for ``RigidBodyUnilateralContactTest``.
 
+MeshRigidBodyTest
+-----------------
+
+The sources of this example live in mfem-mgis, in
+``tests/MeshRigidBodyTest.cxx``.
+
+Description:
+
+This test checks the mesh-based rigid bodies of issue #587, whose outer
+surface is the boundary of an ``mfem::Mesh``: the signed distance is the
+signed minimum distance to the boundary facets, evaluated in the body
+frame, and the normal is the facet normal at the closest point,
+piecewise constant and exact within a facet. The two- and
+three-dimensional bodies reproduce ``LineRigidBody2D`` and
+``PlaneRigidBody3D``: the distance and the normal are checked against
+the analytic values, above, below and beyond the floor; the Hessian of
+the signed distance vanishes within a facet, the consistent
+linearization of the contact constraint being then exact for the
+facet-interior contacts, and is not available at the edges and at the
+corners, where the surface is genuinely non-smooth. The rigid-body
+motion, a uniform translation plus a rotation, is composed with the
+facet queries as in the analytic bodies, and can be added after the
+construction of the body. The facets extracted from a mesh file follow
+the orientation of the mesh: the normals of the unit square and of the
+unit cube point outward; ``BoundaryAttributes`` selects the boundary
+elements and ``ReverseNormals`` reverses the normals. The
+``RigidBodyFactory`` builds the bodies under the name ``Mesh``, which
+dispatches on the spatial dimension of the mesh file, the invalid
+parameters are refused and a message is registered, the body built from
+a closed mesh reports a negative distance inside the body, and the
+bodies are registered in the mesh discretization.
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./MeshRigidBodyTest --mesh2d cube2d.msh --mesh3d cube.mesh
+
+This test does not solve a mechanical problem: it checks the bodies
+against hand-made and analytic values. The two mesh files are the unit
+square and the unit cube of the test suite.
+
+MeshRigidBodyContactTest
+------------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/MeshRigidBodyContactTest.cxx``.
+
+Description:
+
+This test checks the unilateral contact of the top boundary of a unit
+square on a flat rigid punch built from the boundary of a mesh (issue
+#587), against the analytical solutions of the flat punch problem of
+``RigidBodyUnilateralContactTest``: the analytic punch of the implicit
+surface is replaced by the bottom face of the rectangle [-2, 2] x
+[1.01, 1.11] of the body frame, carrying the downward rigid-body
+motion. The body is provided to the constraint with both the mesh
+overload and the unique pointer overload of ``defineRigidBody``: the
+fixed punch first, the moving punch next, which replaces it. The
+contact nodes lie within the bottom facets of the punch: the consistent
+linearization is then exact, the Hessian of the signed distance
+vanishing within a facet. The analytical solution is recovered to
+machine precision, the active set and the nodal contact forces are
+checked, in sequential and in parallel computations, with and without
+the Lagrange multipliers strategy.
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./MeshRigidBodyContactTest --mesh fracture2d.msh \
+       --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity --parallel 0 \
+       --linearsolver 2
+
+The options are the same as for ``RigidBodyUnilateralContactTest``.
+
 RigidBodyUnilateralContactHertzTest
 -----------------------------------
 
@@ -892,12 +971,18 @@ Description:
 This test checks the unilateral contact of a rigid circular indenter
 descending with a constant speed, on the top boundary of an elastic
 block in the hypothesis of plane strain, against the analytical Hertz
-solutions. The indenter is defined in two ways and the checks are run
+solutions. The indenter is defined in three ways and the checks are run
 for every variant: a ``CircleRigidBody2D`` built by the
 ``RigidBodyFactory``, the descent being provided by the ``Motion``
-parameter of the body, and a ``GeneralRigidBody2D`` built by the
-implicit surface of the indenter, the descent being encoded in the time
-dependence of the surface. Exploiting the mirror symmetry about the
+parameter of the body; a ``GeneralRigidBody2D`` built by the implicit
+surface of the indenter, the descent being encoded in the time
+dependence of the surface; and a ``MeshRigidBody2D`` built from the
+boundary of a mesh (issue #587): the regular 16384-gon inscribed in the
+circle, triangulated as a fan, carrying the same rigid-body motion. The
+sagitta of the inscribed polygon is more than three orders of magnitude
+below the indentation depth, hence the tessellated indenter is checked
+against the same analytical relations, and the contact zone still spans
+about sixteen facets. Exploiting the mirror symmetry about the
 indenter axis, only the half-domain is modelled. The contact half-width
 is fitted from the squared nodal contact forces and the total contact
 force, recovered from the Lagrange multipliers of the active rows and
@@ -1254,3 +1339,40 @@ The run takes about 12 minutes on a core. The registered variants are
 preconditioned by BoomerAMG, ``--linearsolver 7``, about 30 minutes):
 both are in the stress tier, excluded from ``make check`` and run by
 `make check-all``,` see `issue #589 <https://github.com/thelfer/mfem-mgis/issues/589>`__.
+
+Cast3MCoulomb3DMeshFloorTest
+----------------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/Cast3MCoulomb3DMeshFloorTest.cxx``.
+
+Description:
+
+This test reproduces the Cast3M test case ``Coulomb3D`` with a rigid
+floor built from the boundary of a mesh (issue #587): the analytic
+floor defined by the implicit surface ``f(x, y, z, t) = z`` is replaced
+by the thin slab [-6, 6] x [-1, 11] x [-0.1, 0], a grid of trilinear
+hexahedra whose top face reads ``z = 0`` with the upward normal
+(0, 0, 1), built in memory and passed to ``MeshRigidBody3D``. The slab
+extends beyond the footprint of the block and beyond the sliding of its
+bottom face, so that the contacted nodes never reach the edges of the
+floor: the contact lies within the top facets, where the Hessian of the
+signed distance vanishes and the consistent linearization is exact. The
+floor being planar, the contact geometry is the one of
+``Cast3MCoulomb3DTest`` and the reactions are identical to the ones of
+that test, within the Cast3M tolerances: FX = -10.5383 and FZ =
++52.6979, the Coulomb bound excess is zero and the bottom face does not
+transverse the floor.
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./Cast3MCoulomb3DMeshFloorTest \
+       --mesh coulomb3d-block.msh --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity --parallel 0 \
+       --linearsolver 2 --constraint-strategy LagrangeMultipliers
+
+The options are the same as for ``Cast3MCoulomb3DTest``. The test is in
+the stress tier, like the benchmarks it reproduces.
