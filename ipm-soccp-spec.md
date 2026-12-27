@@ -188,9 +188,11 @@ variables, with `wt` the modified kinematic vector (`wt = ut + E s`):
 
 `W rt + q_t + E s = wt`, with `W = B_t A^-1 B_t^T` (the Schur complement:
 the flexibility of the structure at the contact points, `B_t` the rescaled
-row matrix: the normal rows unscaled, the tangent rows scaled by `mu_i`),
-`q_t = P_mu (w_t + B A^-1 res)` (the gap-driven term), `s = ell(wt)`
-(`s_i = |mu sigma_i|`), `wt ∘ rt = 0`, `(wt, rt) in K^2`.
+row matrix: the normal rows carrying the unit contact normal reversed, the
+normal pointing from the rigid body into the structure, the tangent rows
+scaled by `mu_i`), `q_t = P_mu (w_t + B A^-1 res)` (the gap-driven term,
+section 3.5), `s = ell(wt)` (`s_i = |mu sigma_i|`), `wt ∘ rt = 0`,
+`(wt, rt) in K^2`.
 
 The extended form (the paper, equation (22)/(34), the form the implementation
 uses to keep the sparsity of `A` and `B`) is the coupled system
@@ -216,6 +218,81 @@ sigma_i| = sigma_i / |sigma_i|`, regularized as the paper: exact zeros of
 The friction coupling `J_u^f` of the augmented Lagrangian route and the
 consistent slip tangent have no counterpart here: the dependence of the
 friction force on the normal force is structural in the `(U, R)` blocks.
+
+### 3.5 The gap-driven kinematic term (the RR-7727 construction)
+
+The paper's reference [5] (V. Acary, F. Cadoux, *Applications of an
+existence result for the Coulomb friction problem*, RR-7727, INRIA 2011)
+gives the incremental form of the position-level Coulomb problem: with the
+gap `g(t) = H(t) q(t) + b(t)` (equation (23)) and the backward Euler
+problem (equation (26)), the modified incremental gap (equation (27))
+
+```
+g̃_{k+1} = g_{k+1} - (I - e_k e_k^T) g_k
+```
+
+turns the position-level law `C_g` (Definition 5) into the velocity-level
+cone on `g̃_{k+1}` (equation (28)), with `w = b(t_{k+1}) - (I - e_k e_k^T)
+g_k` the gap-driven term of the kinematic relation `H v + w = u`.
+
+**Reading of the projection.** The report prints the projector of (27) as
+`e_k^T e_k`; read literally (inner product of the unit normal with itself)
+it degenerates to the scalar 1. Definition 1 defines the tangential part of
+`x` as `x_T = x - (x . e) e = (I - e e^T) x`, and the sentence preceding
+(27) ("writing the Coulomb law at the position level in an incremental way
+on the tangential part") requires the tangent plane projection: the term is
+the outer product `e_k e_k^T`, `(I - e_k e_k^T) g_k` being the tangential
+part of the previous gap. With `e` frozen within the increment this gives
+`g̃_N = g_{k+1,N}` (the projection annihilates the normal part of `g_k`)
+and `g̃_T = g_{k+1,T} - g_{k,T}`: stick (`g̃ = 0`) is the vanishing of the
+tangential slip with respect to the previous gap, sliding makes `r_T`
+antiparallel to `g̃_T`, take-off (`g̃_N >= 0`) the current gap open --
+exactly the incremental form of `C_g`. The "contact status selection"
+reading (subtract `g_k` only on the rows of a given status) is excluded:
+the status of the step is a consequence of the law, not an input to it.
+
+**Transcription to the library.** The library solves for the displacement
+correction `du` at a Newton iterate, the slip being measured from the
+beginning of the time step (`initializeFrictionState`, `computeSlip`): the
+stick reference `(I - e_k e_k^T) g_k` (the tangential position at the
+reference) is encoded by that measurement, the total slip
+`sigma_i(u) = P^tau (u_i - u_ref,i)` being `g_T(u) - g_T(u_ref)`. At the
+Newton iterate, with `g_i` the gap and `sigma_i^k` the slip at the current
+estimate, the clearance and the slip at the corrected displacement are
+`gamma_i(du) = g_i - n_r,i . du_i` and `sigma_i(du) = sigma_i^k + t_k .
+du_i`. The kinematic equation `B_t du + w_t + E s = wt` (`wt = ut + E s`)
+reproduces them if and only if
+
+```
+w_t_i = (g_i, mu_i sigma_i . t_1, mu_i sigma_i . t_2, ...)
+```
+
+i.e. the normal block is the rigid body bias `b(t_{k+1})` (the normal part
+of the previous gap projected out) and the tangential block is `mu` times
+the current tangential gap minus the stick reference, rescaled like the
+tangential rows by the paper's `P_mu` change of variables. At the first
+Newton iterate of a time step the slip is reset (`sigma^k = 0`) and `w_t`
+reduces to the normal block; during the iteration, and under the
+carry-over of the friction state, it tracks the slip.
+
+**The normal row sign.** The paper's equilibrium `M v + f = H^T r` with `r`
+in the Coulomb cone (`r_N = P >= 0`, the compression) makes the contact
+action of the body on the structure `H^T r`; the library's contact action
+is `-P_i n_r,i + T_i` (`n_r,i` pointing from the structure into the body,
+`row_normals`). Hence the normal rows of `B_t` (=`H`) carry `−n_r,i`, the
+normal pointing from the rigid body into the structure, and `B_t^T rt =
+−P n + Σ_j T_j t_j`; the tangential rows `+mu t_k` are unchanged. The
+B4a.2 first cut carried `+n_r,i`, which contradicts both this equilibrium
+and the kinematic equation above: corrected with this increment.
+
+**Updated Lagrangian note.** RR-7727 projects with `e_k` (the normal at the
+slip reference) but evaluates the cone at `e_{k+1}`; the library projects
+the slip with the tangent basis of the current estimate (the rows and the
+normals are refreshed at each Newton iteration, branch 582). Within an
+increment this is the standard approximation; the B4a.4 end-to-end run
+locks the residual effect. Implemented by
+`RigidBodyUnilateralContact::buildInteriorPointContactRows` (the `slips`
+argument), validated by `InteriorPointContactRowsTest`.
 
 ## 4. The Mehrotra interior point iteration
 
@@ -331,9 +408,13 @@ and is validated on:
 - the residual-side signs of section 3.1 item 1 (the equilibrium
   `A du = res - sum_i (P_i n_r,i - T_i)` in the library's
   `A x + C^T lambda = f` convention, the friction load entering the
-  residual as `+mu P tau`): to be fixed against the code at the
-  implementation, the mathematical content of sections 3.2-3.4 being
-  convention-free;
+  residual as `+mu P tau`): the row side is fixed by section 3.5 (the
+  normal rows carry `-n_r,i`, `w_t = (g_i, mu_i sigma_i^k)`, so that the
+  extended system of section 3.4 reproduces section 3.1); what remains is
+  the transcription of `res` into the solver residual convention
+  (`r = f_int - f_ext - F_contact`, `x <- x - c`), to be fixed against the
+  code at the implementation of the wiring (B4a.3/B4a.4), the mathematical
+  content of sections 3.2-3.4 being convention-free;
 - the row scaling: the library's rows are scaled by the node scale `h_i`
   (the row norms); the rescaling `P_mu` of the tangential rows composes
   with it (the tangent rows scaled by `mu_i h_i`);

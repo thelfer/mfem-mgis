@@ -745,26 +745,46 @@ namespace mfem_mgis {
      * contact resolution (issue #599, phase 2, ipm-soccp-spec.md section
      * 3.4)
      *
-     * For each candidate node, the normal row (the unit contact normal) and
-     * the tangential rows (the orthonormal tangent basis of the contact
-     * plane, scaled by the friction coefficient), placed at the degrees of
-     * freedom of the node: this is the rescaled row matrix `B_t` (normal rows
-     * unscaled, tangential rows scaled by mu), the geometry input of the
-     * Schur condensation ContactSchurReduction. The gap-driven kinematic term
-     * `w_t` is a first cut: the normal block carries the gap and the
-     * tangential block vanishes, the sign and the slip convention being
-     * locked by the end-to-end validation of phase 2. The method is static so
-     * that the assembly is validated on synthetic geometry, without a
-     * discretization.
+     * For each candidate node, the normal row and the tangential rows (the
+     * orthonormal tangent basis of the contact plane, scaled by the friction
+     * coefficient), placed at the degrees of freedom of the node: this is
+     * the rescaled row matrix `B_t` (normal rows unscaled, tangential rows
+     * scaled by mu), the geometry input of the Schur condensation
+     * ContactSchurReduction. The normal row carries the unit contact normal
+     * reversed, the normal pointing from the rigid body into the structure:
+     * in the kinematic equation of the paper (`M v + f = H^T r`, `r` in the
+     * Coulomb cone, its normal component the compression), the contact
+     * action of the body on the structure is `H^T r`, hence the normal row
+     * of `H` is the normal which pushes the node away from the body, the
+     * opposite of the contact normal `n_r,i` of the constraint (pointing
+     * from the structure into the body). The gap-driven kinematic term
+     * `w_t` is the construction of RR-7727 (Acary & Cadoux, equation (28):
+     * `w = b(t_{k+1}) - (I - e_k e_k^T) g_k`, the modified incremental gap)
+     * transcribed to the displacement-level incremental problem of the
+     * library: the normal block carries the gap at the current estimate (the
+     * rigid body bias, the normal part of the previous gap being projected
+     * out by the tangent plane projection), the tangential block mu times
+     * the slip at the current estimate (the previous gap projected on the
+     * tangent plane is the stick reference of the slip, which the library
+     * encodes by measuring the slip from the beginning of the time step,
+     * `initializeFrictionState`): the kinematic equation `B_t du + w_t +
+     * E s = wt` then reproduces the linearized clearance `g_i - n.du` and
+     * slip `sigma_i + t.du` at the corrected displacement. The method is
+     * static so that the assembly is validated on synthetic geometry,
+     * without a discretization.
      * \param[in, out] ctx: execution context
      * \param[in] d: cone dimension, mesh_dimension
      * \param[in] mu: friction coefficient
-     * \param[in] normals: unit contact normal of each candidate node
+     * \param[in] normals: unit contact normal of each candidate node,
+     * pointing from the structure into the rigid body
      * \param[in] node_dofs: degrees of freedom of each candidate node,
      * ordered by component
      * \param[in, out] B_t: the rescaled contact rows, `(n d) x N`,
      * accumulated by the method
-     * \param[in] gaps: gap of each candidate node
+     * \param[in] gaps: gap of each candidate node at the current estimate
+     * \param[in] slips: slip of each candidate node, the tangential
+     * displacement since the beginning of the time step in the physical
+     * space (`computeSlip`)
      * \param[out] w_t: the gap-driven kinematic term, `n d` entries
      * \return true on success
      * \see ContactSchurReduction, InteriorPointContact
@@ -777,6 +797,7 @@ namespace mfem_mgis {
         const std::vector<std::vector<int>>& node_dofs,
         mfem::SparseMatrix& B_t,
         const std::vector<real>& gaps,
+        const std::vector<mfem::Vector>& slips,
         mfem::Vector& w_t);
     /*!
      * \brief restore the active set and the friction state of the beginning

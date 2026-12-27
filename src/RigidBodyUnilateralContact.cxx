@@ -2975,29 +2975,39 @@ namespace mfem_mgis {
       const std::vector<std::vector<int>>& node_dofs,
       mfem::SparseMatrix& B_t,
       const std::vector<real>& gaps,
+      const std::vector<mfem::Vector>& slips,
       mfem::Vector& w_t) {
     const auto n = static_cast<int>(normals.size());
     if ((n <= 0) || (static_cast<int>(node_dofs.size()) != n) ||
-        (static_cast<int>(gaps.size()) != n) || (B_t.Height() != n * d) ||
+        (static_cast<int>(gaps.size()) != n) ||
+        (static_cast<int>(slips.size()) != n) || (B_t.Height() != n * d) ||
         (w_t.Size() != n * d)) {
       std::ignore = ctx.registerErrorMessage(
           "RigidBodyUnilateralContact::buildInteriorPointContactRows: the "
-          "sizes of normals, node_dofs, gaps, B_t and w_t are inconsistent");
+          "sizes of normals, node_dofs, gaps, slips, B_t and w_t are "
+          "inconsistent");
       return false;
     }
     const auto N = B_t.Width();
     for (int i = 0; i < n; ++i) {
       if ((static_cast<int>(normals[i].Size()) != d) ||
+          (static_cast<int>(slips[i].Size()) != d) ||
           (static_cast<int>(node_dofs[i].size()) != d)) {
         std::ignore = ctx.registerErrorMessage(
             "RigidBodyUnilateralContact::buildInteriorPointContactRows: the "
-            "normal and the dofs of a node must have a size of d");
+            "normal, the slip and the dofs of a node must have a size of d");
         return false;
       }
       // the tangent basis of the contact plane
       mfem::Vector t1(d), t2(d);
       computeTangentBasis(normals[i], d, t1, t2);
-      // the normal row: the unit contact normal at the node dofs
+      // the normal row: the unit contact normal reversed, pointing from the
+      // rigid body into the structure. In the paper's kinematic equation
+      // (`M v + f = H^T r`, `r` in the Coulomb cone, its normal component
+      // the compression), the contact action of the body on the structure is
+      // `H^T r`: the normal row must push the node away from the body, hence
+      // the opposite of the contact normal of the constraint (pointing from
+      // the structure into the body, `row_normals`)
       for (int k = 0; k != d; ++k) {
         const int dof = node_dofs[i][k];
         if ((dof < 0) || (dof >= N)) {
@@ -3006,7 +3016,7 @@ namespace mfem_mgis {
               "node dof is out of the structural range");
           return false;
         }
-        B_t.Add(i * d + 0, dof, normals[i][k]);
+        B_t.Add(i * d + 0, dof, -normals[i][k]);
       }
       // the tangential rows: the tangent basis, scaled by the friction
       // coefficient
@@ -3017,12 +3027,37 @@ namespace mfem_mgis {
           B_t.Add(i * d + 1 + j, dof, mu * t[k]);
         }
       }
-      // w_t first cut: the normal block carries the gap, the tangential
-      // block vanishes; the sign and the slip convention are locked by the
-      // end-to-end validation of phase 2
+      // the gap-driven kinematic term `w_t`, the construction of RR-7727
+      // (Acary & Cadoux, equation (28): `w = b(t_{k+1}) - (I - e_k e_k^T)
+      // g_k`) transcribed to the displacement-level incremental problem of
+      // the library. The kinematic equation of the solver is `B_t du + w_t +
+      // E s = wt` (`wt` the kinematic variable, `E s` the de Saxce term),
+      // which must reproduce the clearance and the slip at the corrected
+      // displacement: clearance `gaps[i] - n.du` (the gap at the current
+      // estimate minus the displacement along the normal), slip
+      // `slips[i] + t.du` (the slip since the beginning of the time step at
+      // the current estimate plus its increment). With the rows above this
+      // reads: normal block `gaps[i]` -- the rigid body bias `b(t_{k+1})`,
+      // the normal part of the previous gap `g_k` being annihilated by the
+      // tangent plane projection `I - e_k e_k^T` -- and tangential block
+      // `mu (slips[i] . t_j)`: the previous gap projected on the tangent
+      // plane, `(I - e_k e_k^T) g_k`, is the stick reference of the slip,
+      // which the library encodes by measuring the slip from the reference
+      // displacements (`initializeFrictionState`), so the tangential block
+      // is the current gap minus that reference, rescaled by mu like the
+      // tangential rows. The projection of the slip uses the tangent basis
+      // of the rows, the normal of the current estimate: the slip reference
+      // normal of RR-7727 (`e_k`) is the normal of the reference
+      // configuration, the updated Lagrangian approximation of the library
+      // (the normals are refreshed at each Newton iteration)
       w_t[i * d + 0] = gaps[i];
       for (int j = 1; j != d; ++j) {
-        w_t[i * d + j] = 0.0;
+        const auto& t = (j == 1) ? t1 : t2;
+        auto s = real{};
+        for (int k = 0; k != d; ++k) {
+          s += slips[i][k] * t[k];
+        }
+        w_t[i * d + j] = mu * s;
       }
     }
     return true;
