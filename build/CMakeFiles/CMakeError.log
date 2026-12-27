@@ -1,0 +1,51 @@
+Performing C++ SOURCE FILE Test Wno-covered-switch-default_AVAILABLE failed with the following output:
+Change Dir: /tmp/opencode/wt-582/build/CMakeFiles/CMakeTmp
+
+Run Build Command(s):/usr/bin/gmake -f Makefile cmTC_d7b39/fast && /usr/bin/gmake  -f CMakeFiles/cmTC_d7b39.dir/build.make CMakeFiles/cmTC_d7b39.dir/build
+gmake[1] : on entre dans le répertoire « /tmp/opencode/wt-582/build/CMakeFiles/CMakeTmp »
+Building CXX object CMakeFiles/cmTC_d7b39.dir/src.cxx.o
+/usr/bin/c++   -DWno-covered-switch-default_AVAILABLE   -Wno-covered-switch-default -std=gnu++20 -o CMakeFiles/cmTC_d7b39.dir/src.cxx.o -c /tmp/opencode/wt-582/build/CMakeFiles/CMakeTmp/src.cxx
+<command-line>: warning: ISO C++11 requires whitespace after the macro name
+cc1plus: note: unrecognized command-line option ‘-Wno-covered-switch-default’ may have been intended to silence earlier diagnostics
+Linking CXX executable cmTC_d7b39
+/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_d7b39.dir/link.txt --verbose=1
+/usr/bin/c++  -DWno-covered-switch-default_AVAILABLE CMakeFiles/cmTC_d7b39.dir/src.cxx.o -o cmTC_d7b39 
+gmake[1] : on quitte le répertoire « /tmp/opencode/wt-582/build/CMakeFiles/CMakeTmp »
+
+
+Source file was:
+int main() { return 0;}
+Performing C++ SOURCE FILE Test Wno-weak-vtables_AVAILABLE failed with the following output:
+Change Dir: /tmp/opencode/wt-582/build/CMakeFiles/CMakeTmp
+
+Run Build Command(s):/usr/bin/gmake -f Makefile cmTC_1fcd3/fast && /usr/bin/gmake  -f CMakeFiles/cmTC_1fcd3.dir/build.make CMakeFiles/cmTC_1fcd3.dir/build
+gmake[1] : on entre dans le répertoire « /tmp/opencode/wt-582/build/CMakeFiles/CMakeTmp »
+Building CXX object CMakeFiles/cmTC_1fcd3.dir/src.cxx.o
+/usr/bin/c++   -DWno-weak-vtables_AVAILABLE   -Wno-weak-vtables -std=gnu++20 -o CMakeFiles/cmTC_1fcd3.dir/src.cxx.o -c /tmp/opencode/wt-582/build/CMakeFiles/CMakeTmp/src.cxx
+<command-line>: warning: ISO C++11 requires whitespace after the macro name
+cc1plus: note: unrecognized command-line option ‘-Wno-weak-vtables’ may have been intended to silence earlier diagnostics
+Linking CXX executable cmTC_1fcd3
+/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_1fcd3.dir/link.txt --verbose=1
+/usr/bin/c++  -DWno-weak-vtables_AVAILABLE CMakeFiles/cmTC_1fcd3.dir/src.cxx.o -o cmTC_1fcd3 
+gmake[1] : on quitte le répertoire « /tmp/opencode/wt-582/build/CMakeFiles/CMakeTmp »
+
+
+Source file was:
+int main() { return 0;}
+Performing C++ SOURCE FILE Test Wno-missing-variable-declarations_AVAILABLE failed with the following output:
+Change Dir: /tmp/opencode/wt-582/build/CMakeFiles/CMakeTmp
+
+Run Build Command(s):/usr/bin/gmake -f Makefile cmTC_85b9e/fast && /usr/bin/gmake  -f CMakeFiles/cmTC_85b9e.dir/build.make CMakeFiles/cmTC_85b9e.dir/build
+gmake[1] : on entre dans le répertoire « /tmp/opencode/wt-582/build/CMakeFiles/CMakeTmp »
+Building CXX object CMakeFiles/cmTC_85b9e.dir/src.cxx.o
+/usr/bin/c++   -DWno-missing-variable-declarations_AVAILABLE   -Wno-missing-variable-declarations -std=gnu++20 -o CMakeFiles/cmTC_85b9e.dir/src.cxx.o -c /tmp/opencode/wt-582/build/CMakeFiles/CMakeTmp/src.cxx
+<command-line>: warning: ISO C++11 requires whitespace after the macro name
+cc1plus: note: unrecognized command-line option ‘-Wno-missing-variable-declarations’ may have been intended to silence earlier diagnostics
+Linking CXX executable cmTC_85b9e
+/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_85b9e.dir/link.txt --verbose=1
+/usr/bin/c++  -DWno-missing-variable-declarations_AVAILABLE CMakeFiles/cmTC_85b9e.dir/src.cxx.o -o cmTC_85b9e 
+gmake[1] : on quitte le répertoire « /tmp/opencode/wt-582/build/CMakeFiles/CMakeTmp »
+
+
+Source file was:
+int main() { return 0;}

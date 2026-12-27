@@ -149,8 +149,10 @@ namespace mfem_mgis {
      * `det(y) >= 0`, a quadratic in alpha with positive constant term
      * for x in the interior of the cone and shrink > 0.
      */
-    [[nodiscard]] static real coneStepBound(const real* x, const real* dx,
-                                            real shrink, int d);
+    [[nodiscard]] static real coneStepBound(const real* x,
+                                            const real* dx,
+                                            real shrink,
+                                            int d);
     /*!
      * \brief the step length keeping `(rt, wt) + alpha (drt, dwt)` in the
      * cones: the greatest alpha in [0, 1] over the blocks of rt and wt
@@ -158,8 +160,10 @@ namespace mfem_mgis {
     [[nodiscard]] static real fractionToBoundary(const real* rt,
                                                  const real* wt,
                                                  const real* drt,
-                                                 const real* dwt, real shrink,
-                                                 int n, int d);
+                                                 const real* dwt,
+                                                 real shrink,
+                                                 int n,
+                                                 int d);
     /*!
      * \brief run the Mehrotra interior point method on the reduced SOCCP
      * \param[in, out] ctx: execution context
@@ -177,8 +181,10 @@ namespace mfem_mgis {
      */
     [[nodiscard]] static Result solve(Context& ctx,
                                       const mfem::DenseMatrix& W,
-                                      const mfem::Vector& q, const int n,
-                                      const int d, const real tol);
+                                      const mfem::Vector& q,
+                                      const int n,
+                                      const int d,
+                                      const real tol);
     /*!
      * \brief run the Mehrotra interior point method on the reduced SOCCP
      * \param[in, out] ctx: execution context
@@ -196,10 +202,15 @@ namespace mfem_mgis {
      * \return the result
      * \see solve
      */
-    [[nodiscard]] static Result solve(
-        Context& ctx, const mfem::DenseMatrix& W, const mfem::Vector& q,
-        const int n, const int d, const real tol, const Parameters& params,
-        const bool track = false, const std::size_t max_iter = 200);
+    [[nodiscard]] static Result solve(Context& ctx,
+                                      const mfem::DenseMatrix& W,
+                                      const mfem::Vector& q,
+                                      const int n,
+                                      const int d,
+                                      const real tol,
+                                      const Parameters& params,
+                                      const bool track = false,
+                                      const std::size_t max_iter = 200);
     //! \brief destructor
     ~InteriorPointContact() = default;
   };  // end of struct InteriorPointContact

@@ -13,7 +13,9 @@
 
 namespace mfem_mgis {
 
-  void InteriorPointContact::jprod(const real* x, const real* y, real* out,
+  void InteriorPointContact::jprod(const real* x,
+                                   const real* y,
+                                   real* out,
                                    const int d) {
     real dot = 0.0;
     for (int k = 1; k < d; ++k) {
@@ -41,8 +43,10 @@ namespace mfem_mgis {
     return std::sqrt(norm2);
   }  // end of InteriorPointContact::tangentialNorm
 
-  real InteriorPointContact::coneStepBound(const real* x, const real* dx,
-                                           const real shrink, const int d) {
+  real InteriorPointContact::coneStepBound(const real* x,
+                                           const real* dx,
+                                           const real shrink,
+                                           const int d) {
     std::vector<real> bounds{1.0};
     // linear constraint on the normal component
     if (dx[0] < 0.0) {
@@ -93,12 +97,15 @@ namespace mfem_mgis {
                                                 const real* wt,
                                                 const real* drt,
                                                 const real* dwt,
-                                                const real shrink, const int n,
+                                                const real shrink,
+                                                const int n,
                                                 const int d) {
     real alpha = 1.0;
     for (int i = 0; i < n; ++i) {
-      alpha = std::min(alpha, coneStepBound(rt + i * d, drt + i * d, shrink, d));
-      alpha = std::min(alpha, coneStepBound(wt + i * d, dwt + i * d, shrink, d));
+      alpha =
+          std::min(alpha, coneStepBound(rt + i * d, drt + i * d, shrink, d));
+      alpha =
+          std::min(alpha, coneStepBound(wt + i * d, dwt + i * d, shrink, d));
     }
     return alpha;
   }  // end of InteriorPointContact::fractionToBoundary
@@ -109,8 +116,10 @@ namespace mfem_mgis {
     // matrix a (copied: the caller's matrix is preserved, as in
     // np.linalg.solve: the affine and the corrector steps share the same
     // Jacobian), right-hand side b, solution x
-    bool solveDenseFlat(const std::vector<real>& a_in, std::vector<real>& b,
-                        std::vector<real>& x, const int dim) {
+    bool solveDenseFlat(const std::vector<real>& a_in,
+                        std::vector<real>& b,
+                        std::vector<real>& x,
+                        const int dim) {
       std::vector<real> a = a_in;
       for (int k = 0; k < dim; ++k) {
         int p = k;
@@ -151,8 +160,12 @@ namespace mfem_mgis {
     }  // end of solveDenseFlat
 
     // the arrow matrix Arw(x) of a cone vector: x (.) y = Arw(x) y
-    void fillArw(const real* x, std::vector<real>& out, const int dim,
-                 const int row, const int col, const int d) {
+    void fillArw(const real* x,
+                 std::vector<real>& out,
+                 const int dim,
+                 const int row,
+                 const int col,
+                 const int d) {
       out[(row + 0) * dim + (col + 0)] = x[0];
       for (int k = 1; k < d; ++k) {
         out[(row + 0) * dim + (col + k)] = x[k];
@@ -166,15 +179,25 @@ namespace mfem_mgis {
   }  // namespace
 
   InteriorPointContact::Result InteriorPointContact::solve(
-      Context& ctx, const mfem::DenseMatrix& W, const mfem::Vector& q,
-      const int n, const int d, const real tol) {
+      Context& ctx,
+      const mfem::DenseMatrix& W,
+      const mfem::Vector& q,
+      const int n,
+      const int d,
+      const real tol) {
     return solve(ctx, W, q, n, d, tol, Parameters{});
   }  // end of InteriorPointContact::solve
 
   InteriorPointContact::Result InteriorPointContact::solve(
-      Context& ctx, const mfem::DenseMatrix& W, const mfem::Vector& q,
-      const int n, const int d, const real tol, const Parameters& p,
-      const bool track, const std::size_t max_iter) {
+      Context& ctx,
+      const mfem::DenseMatrix& W,
+      const mfem::Vector& q,
+      const int n,
+      const int d,
+      const real tol,
+      const Parameters& p,
+      const bool track,
+      const std::size_t max_iter) {
     Result result;
     if ((n <= 0) || (d < 2)) {
       std::ignore = ctx.registerErrorMessage(
@@ -257,8 +280,7 @@ namespace mfem_mgis {
           min_det = std::min(min_det, coneDet(x.data() + i * d, d));
           min_det = std::min(min_det, coneDet(x.data() + nd + i * d, d));
         }
-        result.trace.push_back(
-            IterationInfo{it, tau_cur / n, stop, min_det});
+        result.trace.push_back(IterationInfo{it, tau_cur / n, stop, min_det});
       }
       if (stop <= tol) {
         result.converged = true;
@@ -327,9 +349,9 @@ namespace mfem_mgis {
           result.failure = "singular Jacobian";
           return result;
         }
-        const real alpha_a = fractionToBoundary(
-            x.data(), x.data() + nd, delta.data(), delta.data() + nd, 1.0, n,
-            d);
+        const real alpha_a =
+            fractionToBoundary(x.data(), x.data() + nd, delta.data(),
+                               delta.data() + nd, 1.0, n, d);
         // tau_a at the affine point
         real tau_a = 0.0;
         for (int i = 0; i < nd; ++i) {
@@ -337,9 +359,8 @@ namespace mfem_mgis {
                    (x[i] + alpha_a * delta[i]);
         }
         tau_a /= n;
-        const real beta = (tau > p.eta1)
-                              ? std::max(1.0, p.eta2 * alpha_a * alpha_a)
-                              : p.eta3;
+        const real beta =
+            (tau > p.eta1) ? std::max(1.0, p.eta2 * alpha_a * alpha_a) : p.eta3;
         sigma = 0.998 * std::min(1.0, std::pow(tau_a / tau, beta));
         if (sigma < p.c2) {
           // the affine correction (step 9)
@@ -357,8 +378,7 @@ namespace mfem_mgis {
       for (int i = 0; i < n; ++i) {
         for (int k = 0; k < d; ++k) {
           rhs[nd + i * d + k] =
-              -r2[i * d + k] - aff[i * d + k] +
-              ((k == 0) ? sigma * tau : 0.0);
+              -r2[i * d + k] - aff[i * d + k] + ((k == 0) ? sigma * tau : 0.0);
         }
       }
       for (int i = 0; i < n; ++i) {
@@ -372,9 +392,9 @@ namespace mfem_mgis {
         return result;
       }
       // the fraction to the boundary (step 11)
-      const real alpha = fractionToBoundary(
-          x.data(), x.data() + nd, delta.data(), delta.data() + nd, gamma, n,
-          d);
+      const real alpha =
+          fractionToBoundary(x.data(), x.data() + nd, delta.data(),
+                             delta.data() + nd, gamma, n, d);
       if (alpha < p.step_floor) {
         result.iterations = it;
         result.residual = stop;

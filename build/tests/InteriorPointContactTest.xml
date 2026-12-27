@@ -1,0 +1,73 @@
+<?xml version="1.0" ?>
+<testsuite name="InteriorPointContactTest">
+<testcase classname="MFEMMGIS" name="InteriorPointContactTest" time="0.000245444">
+<success>
+SUCCESS : egal: &apos;out[0]==2.0&apos;
+SUCCESS : egal: &apos;out[1]==0.3&apos;
+SUCCESS : egal: &apos;out[2]==-0.4&apos;
+SUCCESS : check: &apos;std::abs(out2[k] - out3[k]) &lt; 1e-14&apos;
+SUCCESS : check: &apos;std::abs(out2[k] - out3[k]) &lt; 1e-14&apos;
+SUCCESS : check: &apos;std::abs(out2[k] - out3[k]) &lt; 1e-14&apos;
+SUCCESS : check: &apos;std::abs(InteriorPointContact::coneDet(z.data(), 3) - 0.75) &lt; 1e-14&apos;
+SUCCESS : check: &apos;std::abs(InteriorPointContact::tangentialNorm(w.data(), 3) - 5.0) &lt; 1e-14&apos;
+SUCCESS : check: &apos;std::abs(alpha - 0.5) &lt; 1e-12&apos;
+SUCCESS : check: &apos;std::abs(InteriorPointContact::coneDet(y.data(), 3)) &lt; 1e-9&apos;
+SUCCESS : check: &apos;InteriorPointContact::coneDet(y.data(), 3) &lt; 0.0&apos;
+SUCCESS : check: &apos;std::abs(alpha2 - 1.0) &lt; 1e-12&apos;
+SUCCESS : check: &apos;std::abs(InteriorPointContact::coneStepBound( x.data(), zero.data(), 1.0, 3) - 1.0) &lt; 1e-14&apos;
+SUCCESS : assertion: &apos;r.converged&apos;
+SUCCESS : check: &apos;ok_law&apos;
+SUCCESS : check: &apos;dist &lt; 1e-6&apos;
+SUCCESS : check: &apos;ok_states&apos;
+SUCCESS : assertion: &apos;r.converged&apos;
+SUCCESS : check: &apos;ok_law&apos;
+SUCCESS : check: &apos;dist &lt; 1e-6&apos;
+SUCCESS : check: &apos;ok_states&apos;
+SUCCESS : assertion: &apos;r.converged&apos;
+SUCCESS : check: &apos;ok_law&apos;
+SUCCESS : check: &apos;dist &lt; 1e-6&apos;
+SUCCESS : check: &apos;ok_states&apos;
+SUCCESS : assertion: &apos;r.converged&apos;
+SUCCESS : check: &apos;ok_law&apos;
+SUCCESS : check: &apos;dist &lt; 1e-6&apos;
+SUCCESS : check: &apos;ok_states&apos;
+SUCCESS : assertion: &apos;r.converged&apos;
+SUCCESS : check: &apos;ok_law&apos;
+SUCCESS : check: &apos;dist &lt; 1e-6&apos;
+SUCCESS : check: &apos;ok_states&apos;
+SUCCESS : assertion: &apos;r.converged&apos;
+SUCCESS : check: &apos;ok_law&apos;
+SUCCESS : check: &apos;dist &lt; 1e-6&apos;
+SUCCESS : check: &apos;ok_states&apos;
+SUCCESS : assertion: &apos;r.converged&apos;
+SUCCESS : check: &apos;ok_law&apos;
+SUCCESS : check: &apos;dist &lt; 1e-6&apos;
+SUCCESS : check: &apos;ok_states&apos;
+SUCCESS : check: &apos;n_feasible &gt; 0&apos;
+SUCCESS : assertion: &apos;r.converged&apos;
+SUCCESS : check: &apos;best &lt; 1e-6&apos;
+SUCCESS : check: &apos;best_name == &quot;slip-&quot;&apos;
+SUCCESS : assertion: &apos;r.converged&apos;
+SUCCESS : check: &apos;std::abs(std::sqrt(T[0] * T[0] + T[1] * T[1]) - mu * P_o) &lt; 1e-6&apos;
+SUCCESS : check: &apos;T[0] * sig[0] + T[1] * sig[1] &lt; 0.0&apos;
+SUCCESS : check: &apos;par &lt; 1e-6&apos;
+SUCCESS : check: &apos;std::abs((gamma + mu * sn) * P_o + T[0] * sig[0] + T[1] * sig[1]) &lt; 1e-6&apos;
+SUCCESS : check: &apos;gamma &gt; -1e-7&apos;
+SUCCESS : assertion: &apos;r.converged&apos;
+SUCCESS : check: &apos;!r.trace.empty()&apos;
+SUCCESS : check: &apos;r.trace.size() &lt;= 50u&apos;
+SUCCESS : check: &apos;info.min_det &gt; 0.0&apos;
+SUCCESS : check: &apos;info.min_det &gt; 0.0&apos;
+SUCCESS : check: &apos;info.min_det &gt; 0.0&apos;
+SUCCESS : check: &apos;info.min_det &gt; 0.0&apos;
+SUCCESS : check: &apos;info.min_det &gt; 0.0&apos;
+SUCCESS : check: &apos;info.min_det &gt; 0.0&apos;
+SUCCESS : check: &apos;info.min_det &gt; 0.0&apos;
+SUCCESS : check: &apos;info.min_det &gt; 0.0&apos;
+SUCCESS : check: &apos;info.min_det &gt; 0.0&apos;
+SUCCESS : check: &apos;info.min_det &gt; 0.0&apos;
+SUCCESS : check: &apos;r.trace.back().residual &lt;= 1e-12&apos;
+SUCCESS : check: &apos;r.trace.front().barrier &gt; r.trace.back().barrier&apos;
+</success>
+</testcase>
+</testsuite>

@@ -29,11 +29,10 @@ namespace {
       for (int j = 0; j < nd; ++j) {
         const int a = std::min(i, j);
         const int b = std::max(i, j);
-        W(i, j) = (i == j)
-                      ? static_cast<real>(2 * nd + 1)
-                      : static_cast<real>((1 + (a * 13 + b * 29 + seed * 7) % 5) -
-                                          3) /
-                            10.0;
+        W(i, j) = (i == j) ? static_cast<real>(2 * nd + 1)
+                           : static_cast<real>(
+                                 (1 + (a * 13 + b * 29 + seed * 7) % 5) - 3) /
+                                 10.0;
       }
     }
     return W;
@@ -73,7 +72,8 @@ namespace {
   //   slip:     rt = (p, -p mhat), wt = (w0, w0 mhat), s = w0
   //   take-off: rt = 0, wt = (1.5 |m|, m), s = |m|
   ConstructedProblem construct(const std::vector<std::string>& states,
-                               const int d, const int seed) {
+                               const int d,
+                               const int seed) {
     ConstructedProblem cp;
     cp.n = static_cast<int>(states.size());
     cp.d = d;
@@ -140,8 +140,10 @@ namespace {
 
   // the classification of the state at a node (the disjunctive law):
   // absolute thresholds, the take-off solution being the cone apex
-  std::string stateOf(const std::vector<real>& rt, const std::vector<real>& wt,
-                      const int d, const real tol = 1e-9) {
+  std::string stateOf(const std::vector<real>& rt,
+                      const std::vector<real>& wt,
+                      const int d,
+                      const real tol = 1e-9) {
     real maxrt = std::abs(rt[0]);
     for (int k = 1; k < d; ++k) {
       maxrt = std::max(maxrt, std::abs(rt[k]));
@@ -161,9 +163,13 @@ namespace {
 
   // the acceptance criterion (the specification, section 8): the
   // disjunctive law of the paper at the output
-  bool lawCheck(const std::vector<real>& rt, const std::vector<real>& wt,
-                const std::vector<real>& s, const int n, const int d,
-                std::vector<std::string>& states, std::string& violations,
+  bool lawCheck(const std::vector<real>& rt,
+                const std::vector<real>& wt,
+                const std::vector<real>& s,
+                const int n,
+                const int d,
+                std::vector<std::string>& states,
+                std::string& violations,
                 const real tol = 1e-7) {
     bool ok = true;
     states.clear();
@@ -223,9 +229,12 @@ namespace {
     return ok;
   }
 
-  void splitSolution(const InteriorPointContact::Result& r, const int n,
-                     const int d, std::vector<real>& rt,
-                     std::vector<real>& wt, std::vector<real>& s) {
+  void splitSolution(const InteriorPointContact::Result& r,
+                     const int n,
+                     const int d,
+                     std::vector<real>& rt,
+                     std::vector<real>& wt,
+                     std::vector<real>& s) {
     rt.assign(r.rt.GetData(), r.rt.GetData() + n * d);
     wt.assign(r.wt.GetData(), r.wt.GetData() + n * d);
     s.assign(r.s.GetData(), r.s.GetData() + n);
@@ -311,29 +320,28 @@ struct InteriorPointContactTest final : public tfel::tests::TestCase {
     TFEL_TESTS_CHECK(std::abs(alpha2 - 1.0) < 1e-12);
     // the zero correction: the full step
     std::vector<real> zero(3, 0.0);
-    TFEL_TESTS_CHECK(
-        std::abs(InteriorPointContact::coneStepBound(x.data(), zero.data(),
-                                                     1.0, 3) -
-                 1.0) < 1e-14);
+    TFEL_TESTS_CHECK(std::abs(InteriorPointContact::coneStepBound(
+                                  x.data(), zero.data(), 1.0, 3) -
+                              1.0) < 1e-14);
   }
 
-  void testConstructed(const std::vector<std::string>& states, const int d,
+  void testConstructed(const std::vector<std::string>& states,
+                       const int d,
                        const int seed) {
     auto ctx = Context{};
     const ConstructedProblem cp = construct(states, d, seed);
     const int nd = cp.n * d;
-    const auto r = InteriorPointContact::solve(
-        ctx, cp.W, cp.q, cp.n, d, 1e-10, InteriorPointContact::Parameters{},
-        true);
+    const auto r =
+        InteriorPointContact::solve(ctx, cp.W, cp.q, cp.n, d, 1e-10,
+                                    InteriorPointContact::Parameters{}, true);
     if (!r.converged) {
       std::cerr << "[constructed d=" << d << " seed=" << seed << "] not "
                 << "converged: failure '" << r.failure << "', residual "
-                << r.residual << ", iterations " << r.iterations
-                << std::endl;
+                << r.residual << ", iterations " << r.iterations << std::endl;
       for (const auto& info : r.trace) {
-        std::cerr << "  it " << info.iteration << ": barrier "
-                  << info.barrier << ", residual " << info.residual
-                  << ", min_det " << info.min_det << std::endl;
+        std::cerr << "  it " << info.iteration << ": barrier " << info.barrier
+                  << ", residual " << info.residual << ", min_det "
+                  << info.min_det << std::endl;
       }
     }
     TFEL_TESTS_ASSERT(r.converged);
@@ -470,8 +478,7 @@ struct InteriorPointContactTest final : public tfel::tests::TestCase {
     const real mu = 0.3, P = 2.0;
     const std::vector<real> sigma{0.5, 0.1};
     const real snorm = std::sqrt(sigma[0] * sigma[0] + sigma[1] * sigma[1]);
-    const std::vector<real> rt{P, -P * sigma[0] / snorm,
-                               -P * sigma[1] / snorm};
+    const std::vector<real> rt{P, -P * sigma[0] / snorm, -P * sigma[1] / snorm};
     const std::vector<real> wt{mu * snorm, mu * sigma[0], mu * sigma[1]};
     const std::vector<real> s{mu * snorm};
     const int d = 3;
@@ -497,8 +504,8 @@ struct InteriorPointContactTest final : public tfel::tests::TestCase {
     const real gamma = wt_o[0] - s_o[0];
     const real P_o = rt_o[0];
     const real sn = std::sqrt(sig[0] * sig[0] + sig[1] * sig[1]);
-    TFEL_TESTS_CHECK(
-        std::abs(std::sqrt(T[0] * T[0] + T[1] * T[1]) - mu * P_o) < 1e-6);
+    TFEL_TESTS_CHECK(std::abs(std::sqrt(T[0] * T[0] + T[1] * T[1]) - mu * P_o) <
+                     1e-6);
     TFEL_TESTS_CHECK(T[0] * sig[0] + T[1] * sig[1] < 0.0);
     const real par = std::sqrt(
         (T[0] + mu * P_o * sig[0] / sn) * (T[0] + mu * P_o * sig[0] / sn) +
@@ -515,9 +522,9 @@ struct InteriorPointContactTest final : public tfel::tests::TestCase {
     // bounded
     auto ctx = Context{};
     const ConstructedProblem cp = construct({"stick", "slip"}, 3, 11);
-    const auto r = InteriorPointContact::solve(
-        ctx, cp.W, cp.q, cp.n, 3, 1e-12, InteriorPointContact::Parameters{},
-        true);
+    const auto r =
+        InteriorPointContact::solve(ctx, cp.W, cp.q, cp.n, 3, 1e-12,
+                                    InteriorPointContact::Parameters{}, true);
     TFEL_TESTS_ASSERT(r.converged);
     TFEL_TESTS_CHECK(!r.trace.empty());
     TFEL_TESTS_CHECK(r.trace.size() <= 50u);
@@ -529,8 +536,7 @@ struct InteriorPointContactTest final : public tfel::tests::TestCase {
   }
 };
 
-TFEL_TESTS_GENERATE_PROXY(InteriorPointContactTest,
-                          "InteriorPointContactTest");
+TFEL_TESTS_GENERATE_PROXY(InteriorPointContactTest, "InteriorPointContactTest");
 
 int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);

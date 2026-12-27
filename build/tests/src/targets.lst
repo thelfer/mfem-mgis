@@ -1,0 +1,171 @@
+{
+library : {
+name   : "Behaviour";
+type   : SHARED_LIBRARY;
+prefix : "lib";
+suffix : "so";
+install_path : "";
+sources : {
+"Mazars-generic.cxx",
+"Mazars.cxx",
+"MicromorphicDamageI_SpectralSplit-generic.cxx",
+"MicromorphicDamageI_SpectralSplit.cxx",
+"IsotropicLinearHardeningPlasticity-generic.cxx",
+"IsotropicLinearHardeningPlasticity.cxx",
+"MicromorphicDamageII-generic.cxx",
+"MicromorphicDamageII.cxx",
+"OrthotropicElasticity-generic.cxx",
+"OrthotropicElasticity.cxx",
+"MiehePhaseFieldDamage-generic.cxx",
+"MiehePhaseFieldDamage.cxx",
+"IsotropicLinearElasticity-generic.cxx",
+"IsotropicLinearElasticity.cxx",
+"SaintVenantKirchhoffElasticity-generic.cxx",
+"SaintVenantKirchhoffElasticity.cxx",
+"StationaryNonLinearHeatTransfer-generic.cxx",
+"StationaryNonLinearHeatTransfer.cxx",
+"SaintVenantKirchhoffElasticityV2-generic.cxx",
+"SaintVenantKirchhoffElasticityV2.cxx"
+};
+cppflags : {
+"$(shell tfel-config --cppflags --compiler-flags)"
+};
+include_directories : {
+"$(shell tfel-config --include-path)"
+};
+link_directories : {
+"$(shell tfel-config --library-path)"
+};
+link_libraries : {
+"$(shell tfel-config --library-dependency --material --mfront-profiling)"
+};
+epts : {
+"Mazars_AxisymmetricalGeneralisedPlaneStrain",
+"Mazars_Axisymmetrical",
+"Mazars_PlaneStrain",
+"Mazars_GeneralisedPlaneStrain",
+"Mazars_Tridimensional",
+"MicromorphicDamageI_SpectralSplit_AxisymmetricalGeneralisedPlaneStrain",
+"MicromorphicDamageI_SpectralSplit_Axisymmetrical",
+"MicromorphicDamageI_SpectralSplit_PlaneStrain",
+"MicromorphicDamageI_SpectralSplit_GeneralisedPlaneStrain",
+"MicromorphicDamageI_SpectralSplit_Tridimensional",
+"IsotropicLinearHardeningPlasticity_AxisymmetricalGeneralisedPlaneStrain",
+"IsotropicLinearHardeningPlasticity_Axisymmetrical",
+"IsotropicLinearHardeningPlasticity_PlaneStrain",
+"IsotropicLinearHardeningPlasticity_GeneralisedPlaneStrain",
+"IsotropicLinearHardeningPlasticity_Tridimensional",
+"MicromorphicDamageII_AxisymmetricalGeneralisedPlaneStrain",
+"MicromorphicDamageII_Axisymmetrical",
+"MicromorphicDamageII_PlaneStrain",
+"MicromorphicDamageII_GeneralisedPlaneStrain",
+"MicromorphicDamageII_Tridimensional",
+"OrthotropicElasticity_AxisymmetricalGeneralisedPlaneStrain",
+"OrthotropicElasticity_Axisymmetrical",
+"OrthotropicElasticity_PlaneStrain",
+"OrthotropicElasticity_GeneralisedPlaneStrain",
+"OrthotropicElasticity_Tridimensional",
+"MiehePhaseFieldDamage_AxisymmetricalGeneralisedPlaneStrain",
+"MiehePhaseFieldDamage_Axisymmetrical",
+"MiehePhaseFieldDamage_PlaneStrain",
+"MiehePhaseFieldDamage_GeneralisedPlaneStrain",
+"MiehePhaseFieldDamage_Tridimensional",
+"IsotropicLinearElasticity_AxisymmetricalGeneralisedPlaneStrain",
+"IsotropicLinearElasticity_Axisymmetrical",
+"IsotropicLinearElasticity_PlaneStrain",
+"IsotropicLinearElasticity_GeneralisedPlaneStrain",
+"IsotropicLinearElasticity_Tridimensional",
+"SaintVenantKirchhoffElasticity_AxisymmetricalGeneralisedPlaneStrain",
+"SaintVenantKirchhoffElasticity_Axisymmetrical",
+"SaintVenantKirchhoffElasticity_PlaneStrain",
+"SaintVenantKirchhoffElasticity_GeneralisedPlaneStrain",
+"SaintVenantKirchhoffElasticity_Tridimensional",
+"StationaryNonLinearHeatTransfer_AxisymmetricalGeneralisedPlaneStrain",
+"StationaryNonLinearHeatTransfer_Axisymmetrical",
+"StationaryNonLinearHeatTransfer_PlaneStrain",
+"StationaryNonLinearHeatTransfer_GeneralisedPlaneStrain",
+"StationaryNonLinearHeatTransfer_Tridimensional",
+"SaintVenantKirchhoffElasticityV2_AxisymmetricalGeneralisedPlaneStrain",
+"SaintVenantKirchhoffElasticityV2_Axisymmetrical",
+"SaintVenantKirchhoffElasticityV2_PlaneStrain",
+"SaintVenantKirchhoffElasticityV2_GeneralisedPlaneStrain",
+"SaintVenantKirchhoffElasticityV2_Tridimensional"
+};
+};
+library : {
+name   : "UO2-generic";
+type   : SHARED_LIBRARY;
+prefix : "lib";
+suffix : "so";
+install_path : "";
+sources : {
+"UO2Shrinkage_RAPHAEL2008-generic.cxx",
+"UO2Shrinkage_RAPHAEL2008.cxx"
+};
+cppflags : {
+"$(shell tfel-config --cppflags --compiler-flags)"
+};
+include_directories : {
+"$(shell tfel-config --include-path)"
+};
+link_directories : {
+"$(shell tfel-config --library-path)"
+};
+link_libraries : {
+"$(shell tfel-config --library-dependency --material --mfront-profiling)"
+};
+epts : {
+"UO2Shrinkage_RAPHAEL2008_AxisymmetricalGeneralisedPlaneStrain",
+"UO2Shrinkage_RAPHAEL2008_Axisymmetrical",
+"UO2Shrinkage_RAPHAEL2008_PlaneStrain",
+"UO2Shrinkage_RAPHAEL2008_GeneralisedPlaneStrain",
+"UO2Shrinkage_RAPHAEL2008_Tridimensional"
+};
+};
+headers : {
+"MFront/GenericBehaviour/Mazars-generic.hxx",
+"TFEL/Material/Mazars.hxx",
+"TFEL/Material/MazarsBehaviourData.hxx",
+"TFEL/Material/MazarsIntegrationData.hxx",
+"MFront/GenericBehaviour/MicromorphicDamageI_SpectralSplit-generic.hxx",
+"TFEL/Material/MicromorphicDamageI_SpectralSplit.hxx",
+"TFEL/Material/MicromorphicDamageI_SpectralSplitBehaviourData.hxx",
+"TFEL/Material/MicromorphicDamageI_SpectralSplitIntegrationData.hxx",
+"MFront/GenericBehaviour/IsotropicLinearHardeningPlasticity-generic.hxx",
+"TFEL/Material/IsotropicLinearHardeningPlasticity.hxx",
+"TFEL/Material/IsotropicLinearHardeningPlasticityBehaviourData.hxx",
+"TFEL/Material/IsotropicLinearHardeningPlasticityIntegrationData.hxx",
+"MFront/GenericBehaviour/MicromorphicDamageII-generic.hxx",
+"TFEL/Material/MicromorphicDamageII.hxx",
+"TFEL/Material/MicromorphicDamageIIBehaviourData.hxx",
+"TFEL/Material/MicromorphicDamageIIIntegrationData.hxx",
+"MFront/GenericBehaviour/OrthotropicElasticity-generic.hxx",
+"TFEL/Material/OrthotropicElasticity.hxx",
+"TFEL/Material/OrthotropicElasticityBehaviourData.hxx",
+"TFEL/Material/OrthotropicElasticityIntegrationData.hxx",
+"MFront/GenericBehaviour/MiehePhaseFieldDamage-generic.hxx",
+"TFEL/Material/MiehePhaseFieldDamage.hxx",
+"TFEL/Material/MiehePhaseFieldDamageBehaviourData.hxx",
+"TFEL/Material/MiehePhaseFieldDamageIntegrationData.hxx",
+"MFront/GenericBehaviour/UO2Shrinkage_RAPHAEL2008-generic.hxx",
+"TFEL/Material/UO2Shrinkage_RAPHAEL2008.hxx",
+"TFEL/Material/UO2Shrinkage_RAPHAEL2008BehaviourData.hxx",
+"TFEL/Material/UO2Shrinkage_RAPHAEL2008IntegrationData.hxx",
+"MFront/GenericBehaviour/IsotropicLinearElasticity-generic.hxx",
+"TFEL/Material/IsotropicLinearElasticity.hxx",
+"TFEL/Material/IsotropicLinearElasticityBehaviourData.hxx",
+"TFEL/Material/IsotropicLinearElasticityIntegrationData.hxx",
+"MFront/GenericBehaviour/SaintVenantKirchhoffElasticity-generic.hxx",
+"TFEL/Material/SaintVenantKirchhoffElasticity.hxx",
+"TFEL/Material/SaintVenantKirchhoffElasticityBehaviourData.hxx",
+"TFEL/Material/SaintVenantKirchhoffElasticityIntegrationData.hxx",
+"MFront/GenericBehaviour/StationaryNonLinearHeatTransfer-generic.hxx",
+"TFEL/Material/StationaryNonLinearHeatTransfer.hxx",
+"TFEL/Material/StationaryNonLinearHeatTransferBehaviourData.hxx",
+"TFEL/Material/StationaryNonLinearHeatTransferIntegrationData.hxx",
+"MFront/GenericBehaviour/SaintVenantKirchhoffElasticityV2-generic.hxx",
+"TFEL/Material/SaintVenantKirchhoffElasticityV2.hxx",
+"TFEL/Material/SaintVenantKirchhoffElasticityV2BehaviourData.hxx",
+"TFEL/Material/SaintVenantKirchhoffElasticityV2IntegrationData.hxx"
+};
+};
