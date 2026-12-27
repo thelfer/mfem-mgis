@@ -25,6 +25,7 @@
 #include "MFEMMGIS/Constraints/ContactConstraintBase.hxx"
 #include "MFEMMGIS/Constraints/ConstraintEnforcement.hxx"
 #include "MFEMMGIS/Constraints/FrictionAccumulation.hxx"
+#include "MFEMMGIS/Constraints/InteriorPointContactResolution.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
@@ -110,6 +111,7 @@ namespace mfem_mgis {
     // coupled unknowns, requires the Lagrange multipliers strategy in a
     // sequential computation: the barrier system is indefinite, and the
     // parallel coupled assembly does not carry the friction blocks yet
+    auto n_ip_contact = 0;
     for (const auto& c : constraints) {
       if (const auto* const contact =
               dynamic_cast<const ContactConstraintBase*>(c.get())) {
@@ -129,7 +131,31 @@ namespace mfem_mgis {
             return false;
           }
         }
+        if (contact->hasInteriorPointContactResolution()) {
+          if (c->getStrategy() != Strategy::LagrangeMultipliers) {
+            std::ignore = ctx.registerErrorMessage(
+                "ConstrainedNewtonSolver::buildConstraintData: the interior "
+                "point contact resolution requires the LagrangeMultipliers "
+                "strategy");
+            return false;
+          }
+          if (this->is_parallel_computation) {
+            std::ignore = ctx.registerErrorMessage(
+                "ConstrainedNewtonSolver::buildConstraintData: the interior "
+                "point contact resolution is not yet wired into parallel "
+                "computations, see issue #599");
+            return false;
+          }
+          ++n_ip_contact;
+        }
       }
+    }
+    if (n_ip_contact > 1) {
+      std::ignore = ctx.registerErrorMessage(
+          "ConstrainedNewtonSolver::buildConstraintData: the interior point "
+          "contact resolution supports a single contact constraint, see "
+          "issue #599");
+      return false;
     }
     const auto essential_dofs =
         this->problem_ptr->getEssentialDegreesOfFreedom();
@@ -144,6 +170,18 @@ namespace mfem_mgis {
     }
 #endif /* MFEM_USE_MPI */
     if (!built) {
+      return false;
+    }
+    // the reduced SOCCP (scope 2) resolves the contact-friction problem
+    // outside the coupled system: no multiplier row of any other constraint
+    // shall remain, else the coupled system and the SOCCP would correct the
+    // same degrees of freedom twice
+    if ((n_ip_contact > 0) &&
+        (this->enforcement.multiplier_matrix.Height() != 0)) {
+      std::ignore = ctx.registerErrorMessage(
+          "ConstrainedNewtonSolver::buildConstraintData: the interior point "
+          "contact resolution requires the contact constraint to be the only "
+          "constraint enforcing Lagrange multiplier rows");
       return false;
     }
 #ifdef MFEM_USE_MPI
@@ -288,8 +326,8 @@ namespace mfem_mgis {
       // ConstraintEnforcement::computeMultiplierRowStiffnesses. The method is
       // called by all the processes, even the ones owning no multiplier row,
       // else the collective calls would not be synchronized
-      auto* const J = dynamic_cast<mfem::HypreParMatrix*>(
-          &(this->oper->GetGradient(u)));
+      auto* const J =
+          dynamic_cast<mfem::HypreParMatrix*>(&(this->oper->GetGradient(u)));
       MFEM_VERIFY(J != nullptr,
                   "ConstrainedNewtonSolver::computeMultiplierRowStiffnesses: "
                   "the jacobian of the problem must be a hypre parallel "
@@ -369,8 +407,7 @@ namespace mfem_mgis {
       // the extra row owned by this process, if any: its remote entries are
       // stored in the record, its columns being numbered in the global true dof
       // numbering
-      const auto extra_of_row =
-          [&](const int row) noexcept
+      const auto extra_of_row = [&](const int row) noexcept
           -> const ConstraintEnforcement::ExtraRow* {
         for (const auto& extra : this->enforcement.extra_rows) {
           if (extra.row == row) {
@@ -540,9 +577,8 @@ namespace mfem_mgis {
         "ConstrainedNewtonSolver::Mult: the multiplier rows are linearly "
         "dependent, which makes the coupled system singular: the dependent "
         "rows belong to the "};
-    msg +=
-        involved.size() == 1 ? "constraint with index "
-                             : "constraints with indices ";
+    msg += involved.size() == 1 ? "constraint with index "
+                                : "constraints with indices ";
     for (size_t i = 0; i != involved.size(); ++i) {
       if (i != 0) {
         msg += (i + 1 == involved.size()) ? " and " : ", ";
@@ -641,7 +677,11 @@ namespace mfem_mgis {
       const auto& B = c->getConstraintMatrix();
       const auto n_rows = B.Height();
       auto* const contact = dynamic_cast<ContactConstraintBase*>(c.get());
-      if ((contact != nullptr) && contact->hasFriction()) {
+      // the reduced SOCCP (scope 2) resolves the friction state by the path
+      // following at each Newton iterate: the augmented Lagrangian state
+      // update and the barrier schedule do not apply
+      if ((contact != nullptr) && contact->hasFriction() &&
+          !contact->hasInteriorPointContactResolution()) {
         // normal forces supported by the contacted nodes, conjugate to the
         // exposed rows: the multipliers are physical, the rows are scaled.
         // The active set may have grown since the multipliers were recovered:
@@ -649,17 +689,17 @@ namespace mfem_mgis {
         // by the augmented Lagrangian law
         auto forces = mfem::Vector(n_rows);
         for (int r = 0; r != n_rows; ++r) {
-          const auto row = mfem::Vector(const_cast<real*>(B.GetRowEntries(r)),
-                                        B.RowSize(r));
+          const auto row =
+              mfem::Vector(const_cast<real*>(B.GetRowEntries(r)), B.RowSize(r));
           forces[r] = row_offset + r < lambda.Size()
                           ? lambda[row_offset + r] * row.Norml2()
                           : real{0.0};
         }
         auto contact_changed = false;
-        success = contact->updateFrictionState(ctx, u, forces, tolerance,
-                                               slip_tolerance,
-                                               contact_changed) &&
-                  success;
+        success =
+            contact->updateFrictionState(ctx, u, forces, tolerance,
+                                         slip_tolerance, contact_changed) &&
+            success;
         changed |= contact_changed;
         if (contact->hasInteriorPointFriction()) {
           if (const auto* const ipf = contact->interiorPointFriction()) {
@@ -774,8 +814,8 @@ namespace mfem_mgis {
     // the beginning of the time step when the solver is called by the
     // evolution problem; otherwise the current estimate is used
     if (this->hasFrictionContacts() &&
-        !this->initializeFrictionStates(
-            ctx, b.Size() == this->Height() ? b : x)) {
+        !this->initializeFrictionStates(ctx,
+                                        b.Size() == this->Height() ? b : x)) {
       this->markResolutionFailure();
       return;
     }
@@ -854,9 +894,8 @@ namespace mfem_mgis {
         const auto row_violation =
             std::abs(this->work_multiplier_rows[row] - d) / n;
         const auto round_off = eps * (u_max + std::abs(d) / n);
-        excess =
-            std::max(excess,
-                     k * row_violation - std::max(tolerance, k * round_off));
+        excess = std::max(
+            excess, k * row_violation - std::max(tolerance, k * round_off));
       }
 #ifdef MFEM_USE_MPI
       if (this->is_parallel_computation) {
@@ -1119,8 +1158,7 @@ namespace mfem_mgis {
         // primary degrees of freedom: their residual, zeroed by the non
         // linear form, must not receive the friction forces, which the
         // essential boundary conditions balance
-        for (const auto i :
-             this->problem_ptr->getEssentialDegreesOfFreedom()) {
+        for (const auto i : this->problem_ptr->getEssentialDegreesOfFreedom()) {
           r[i] = real{0};
         }
       }
@@ -1342,6 +1380,71 @@ namespace mfem_mgis {
     } else
 #endif /* MFEM_USE_MPI */
     {
+      // scope 2 (reduced SOCCP, ipm-soccp-spec.md section 3): the Newton
+      // correction of the resolution is the displacement correction of the
+      // reduced contact-friction SOCCP: the contact membership, the
+      // friction state and the contact forces emerge from the path
+      // following at each Newton iterate, the outer Newton loop
+      // re-linearizing the materials and the geometry and re-running the
+      // path following (study note, phase 2). The free structural tangent
+      // is the reduced jacobian without the friction tangent (the
+      // constraint contributes none to it) and without the rows of the
+      // constraint (no row is exposed); the structural residual without
+      // the contact loads is the base residual, primary part
+      ContactConstraintBase* ip_contact = nullptr;
+      for (const auto& c : this->problem_ptr->getConstraints()) {
+        // the constraints are not const objects: the pointer is non-const
+        // even in a const method (unique_ptr::get)
+        if (auto* const contact =
+                dynamic_cast<ContactConstraintBase*>(c.get())) {
+          if (contact->hasInteriorPointContactResolution()) {
+            ip_contact = contact;
+            break;
+          }
+        }
+      }
+      if (ip_contact != nullptr) {
+        // the inner tolerance of the driver at each Newton iterate: the
+        // path following is run to this tolerance within the Newton
+        // iteration, the outer loop re-linearizing and re-running it. The
+        // tolerance is tight because the contact laws are only enforced
+        // here: the solver convergence criterion monitors the structural
+        // residual, so the laws are sharp only at the root of the Newton
+        // iteration
+        constexpr auto inner_tolerance = real{1e-10};
+        // the execution context may not exist: fallback pattern
+        auto fallback_ctx = std::unique_ptr<Context>{};
+        auto& ipm_ctx = this->ctx_ptr != nullptr
+                            ? *(this->ctx_ptr)
+                            : *(fallback_ctx = std::make_unique<Context>());
+        mfem::Vector r0(this->Height());
+        NonLinearSolverBase::computeResidual(r0, u);
+        for (std::size_t i = 0; i != this->work_primary.Size(); ++i) {
+          this->work_primary[i] = r0[this->enforcement.primaryDofs()[i]];
+        }
+        auto& J_ref = this->getJacobian(u);
+        auto* J_red = dynamic_cast<mfem::SparseMatrix*>(&J_ref);
+        if (J_red == nullptr) {
+          std::ignore = ipm_ctx.registerErrorMessage(
+              "ConstrainedNewtonSolver::computeNewtonCorrection: the reduced "
+              "jacobian must be a sparse matrix");
+          return false;
+        }
+        std::vector<int> primary_dofs(this->enforcement.primaryDofs().begin(),
+                                      this->enforcement.primaryDofs().end());
+        InteriorPointContactResolution::Result result;
+        if (!ip_contact->resolveInteriorPointContact(
+                ipm_ctx, u, ls, *J_red, this->work_primary, primary_dofs,
+                inner_tolerance, result)) {
+          return false;
+        }
+        // the caller computes x <- x - c: the correction is -du
+        for (std::size_t i = 0; i != this->work_primary.Size(); ++i) {
+          this->work_correction[i] = -result.du[i];
+        }
+        this->enforcement.lift(this->work_correction, c);
+        return true;
+      }
       // extracting the primary part of the residual
       for (int i = 0; i != this->work_primary.Size(); ++i) {
         this->work_primary[i] = r[this->enforcement.primaryDofs()[i]];
@@ -1366,14 +1469,15 @@ namespace mfem_mgis {
         // assembleCoupledSystemWithFriction. The execution context may not
         // exist, so a fallback context is created when needed
         auto fallback_ctx = std::unique_ptr<Context>{};
-        auto& friction_ctx = this->ctx_ptr != nullptr
-                                 ? *(this->ctx_ptr)
-                                 : *(fallback_ctx = std::make_unique<Context>());
+        auto& friction_ctx =
+            this->ctx_ptr != nullptr
+                ? *(this->ctx_ptr)
+                : *(fallback_ctx = std::make_unique<Context>());
         const auto n_friction =
             this->enforcement.interiorPointFrictionUnknownCount();
         if (n_friction == 0) {
-          this->enforcement.assembleCoupledSystem(*J_red, this->work_primary,
-                                                  u, *this->coupled_operator,
+          this->enforcement.assembleCoupledSystem(*J_red, this->work_primary, u,
+                                                  *this->coupled_operator,
                                                   this->coupled_rhs);
         } else {
           this->enforcement.assembleCoupledSystemWithFriction(
@@ -1381,8 +1485,8 @@ namespace mfem_mgis {
               *this->coupled_operator, this->coupled_rhs);
         }
         ls.SetOperator(*this->coupled_operator);
-        this->coupled_solution.SetSize(
-            this->work_primary.Size() + R + n_friction);
+        this->coupled_solution.SetSize(this->work_primary.Size() + R +
+                                       n_friction);
         ls.Mult(this->coupled_rhs, this->coupled_solution);
         // updating the Lagrange multipliers and extracting the correction:
         // the caller computes x <- x − c, hence c = −T du_p. The multiplier
@@ -1428,8 +1532,7 @@ namespace mfem_mgis {
       // the coupled system would be solved with different operators: a
       // process may own no multiplier row even though another process does,
       // e.g. when the rows of a constraint are distributed over the processes
-      has_multiplier_rows =
-          isTrueOnAnyProcess(this->comm, has_multiplier_rows);
+      has_multiplier_rows = isTrueOnAnyProcess(this->comm, has_multiplier_rows);
     }
 #endif /* MFEM_USE_MPI */
     if (has_multiplier_rows) {
@@ -1492,8 +1595,8 @@ namespace mfem_mgis {
     // product is carried by the parallel multiplier matrix when some row has
     // remote columns, see multiplierTransposeAction and issue #572; it is
     // called unconditionally, as it is collective in that case
-    this->enforcement.multiplierTransposeAction(
-        this->enforcement.multipliers, residual);
+    this->enforcement.multiplierTransposeAction(this->enforcement.multipliers,
+                                                residual);
 #ifdef MFEM_USE_MPI
     if (!this->enforcement.coarse_couplings.empty()) {
       // removing the forces associated with the coarse couplings, so that the

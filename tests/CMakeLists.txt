@@ -82,6 +82,23 @@ add_simple_tfel_test(InteriorPointContactRowsTest)
 # to the contact forces and the displacement correction, validated on the
 # hand-computed stick, slip and take-off states
 add_simple_tfel_test(InteriorPointContactResolutionTest)
+# RigidBodyUnilateralContactInteriorPointContactTest: validation of the
+# interior point resolution of the contact-friction SOCCP (issue #599, scope
+# 2, ipm-soccp-spec.md section 3): a block pressed and sheared on a rigid
+# plane, resolved by the reduced SOCCP path following and by the augmented
+# Lagrangian law of the same problem, the two runs agreeing on the unknowns
+# and on the contact forces. The sequential computations only (the parallel
+# route is not wired yet)
+add_test_executable(RigidBodyUnilateralContactInteriorPointContactTest)
+set(RigidBodyUnilateralContactInteriorPointContactTestParameters
+    "--library" "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+    IsotropicLinearElasticity)
+add_test(NAME RigidBodyUnilateralContactInteriorPointContactTest
+         COMMAND ./RigidBodyUnilateralContactInteriorPointContactTest
+                 ${RigidBodyUnilateralContactInteriorPointContactTestParameters}
+                 "--parallel" "0" "--linearsolver" "2")
+set_property(TEST RigidBodyUnilateralContactInteriorPointContactTest
+             PROPERTY DEPENDS BehaviourTest)
 add_tfel_test_executable(MaximumNumberOfTimeStepsTest)
 add_test(NAME MaximumNumberOfTimeStepsTest COMMAND ./MaximumNumberOfTimeStepsTest
          "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")

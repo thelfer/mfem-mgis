@@ -15,7 +15,13 @@
 #include <mfem/linalg/vector.hpp>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Constraints/ConstraintBase.hxx"
+#include "MFEMMGIS/Constraints/InteriorPointContactResolution.hxx"
 #include "MFEMMGIS/Constraints/InteriorPointFriction.hxx"
+
+namespace mfem {
+  // forward declaration: the linear solver is passed by reference
+  class Solver;
+}  // namespace mfem
 
 namespace mfem_mgis {
 
@@ -49,8 +55,7 @@ namespace mfem_mgis {
      * \return the empty string by default; the contact constraints involving
      * friction override it, see RigidBodyUnilateralContact::getFrictionMethod
      */
-    [[nodiscard]] virtual const std::string& getFrictionMethod()
-        const noexcept;
+    [[nodiscard]] virtual const std::string& getFrictionMethod() const noexcept;
     /*!
      * \brief add the friction contribution of a contact constraint involving
      * friction to the residual and to the jacobian
@@ -108,13 +113,12 @@ namespace mfem_mgis {
      * motion of the semi-multipliers against the tolerance of its friction
      * model
      */
-    [[nodiscard]] virtual bool updateFrictionState(
-        Context& ctx,
-        const mfem::Vector& u,
-        const mfem::Vector& forces,
-        const real force_tolerance,
-        const real slip_tolerance,
-        bool& changed) noexcept;
+    [[nodiscard]] virtual bool updateFrictionState(Context& ctx,
+                                                   const mfem::Vector& u,
+                                                   const mfem::Vector& forces,
+                                                   const real force_tolerance,
+                                                   const real slip_tolerance,
+                                                   bool& changed) noexcept;
     /*!
      * \brief accumulate the coupling of the friction loads to the normal
      * contact multipliers into a sparse matrix
@@ -164,6 +168,48 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual bool hasInteriorPointFriction() const noexcept;
     /*!
+     * \brief the contact-friction problem of the constraint is resolved by
+     * the reduced second-order cone complementarity problem (scope 2 of
+     * the interior point resolution, ipm-soccp-spec.md section 3)
+     * \return false by default; the contact constraints involving the
+     * full interior point resolution override it, see
+     * RigidBodyUnilateralContact
+     * \note the contact membership and the friction state are then resolved
+     * by the path following of the reduced SOCCP: no row of the constraint
+     * is exposed to the enforcement, and the contact action enters the
+     * residual as the resolved loads
+     * \see InteriorPointContactResolution, hasInteriorPointFriction
+     */
+    [[nodiscard]] virtual bool hasInteriorPointContactResolution()
+        const noexcept;
+    /*!
+     * \brief resolve the contact-friction problem at a Newton iterate by
+     * the reduced second-order cone complementarity problem (scope 2)
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the solution
+     * \param[in] ls: linear solver for the free structural tangent: the
+     * condensation factorizes it once and the mapping back reuses the
+     * factorization
+     * \param[in] A: the free structural tangent, primary space
+     * \param[in] res_primary: the structural residual without the contact
+     * loads, primary space
+     * \param[in] primary_dofs: primary degrees of freedom of the problem
+     * \param[in] tol: tolerance of the stopping test of the driver
+     * \param[out] result: the resolution result, carrying the displacement
+     * correction (primary space) and the resolved reactions
+     * \return true on success
+     * \see RigidBodyUnilateralContact::resolveInteriorPointContact
+     */
+    [[nodiscard]] virtual bool resolveInteriorPointContact(
+        Context& ctx,
+        const mfem::Vector& u,
+        mfem::Solver& ls,
+        const mfem::SparseMatrix& A,
+        const mfem::Vector& res_primary,
+        const std::vector<int>& primary_dofs,
+        const real tol,
+        InteriorPointContactResolution::Result& result) noexcept;
+    /*!
      * \brief collect the interior point friction unknowns of the constraint
      * \param[out] active_rows: the candidate row of each friction unknown
      * block, in the extension order: the blocks are laid out as
@@ -199,8 +245,11 @@ namespace mfem_mgis {
      * RigidBodyUnilateralContact and InteriorPointFriction
      */
     [[nodiscard]] virtual bool buildInteriorPointFrictionSystem(
-        Context& ctx, const mfem::Vector& u, mfem::SparseMatrix& rows,
-        mfem::SparseMatrix& loads, mfem::SparseMatrix& hessian,
+        Context& ctx,
+        const mfem::Vector& u,
+        mfem::SparseMatrix& rows,
+        mfem::SparseMatrix& loads,
+        mfem::SparseMatrix& hessian,
         mfem::Vector& rhs) const noexcept;
     /*!
      * \brief apply the friction force corrections of the coupled system
@@ -214,7 +263,8 @@ namespace mfem_mgis {
      * the state of the resolution, corrected along with the multipliers
      */
     virtual void addInteriorPointFrictionCorrections(
-        const std::vector<int>& active_rows, const std::size_t n_t,
+        const std::vector<int>& active_rows,
+        const std::size_t n_t,
         const real* corrections) const noexcept;
     /*!
      * \brief the interior point resolution component of the constraint
@@ -223,8 +273,8 @@ namespace mfem_mgis {
      * parameter, the schedule state and the cone radii, see
      * InteriorPointFriction
      */
-    [[nodiscard]] virtual InteriorPointFriction*
-    interiorPointFriction() const noexcept;
+    [[nodiscard]] virtual InteriorPointFriction* interiorPointFriction()
+        const noexcept;
     //! \brief destructor
     ~ContactConstraintBase() override;
   };  // end of struct ContactConstraintBase

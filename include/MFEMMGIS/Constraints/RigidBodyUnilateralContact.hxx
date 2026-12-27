@@ -18,9 +18,15 @@
 #include <mfem/general/array.hpp>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Constraints/ContactConstraintBase.hxx"
+#include "MFEMMGIS/Constraints/InteriorPointContactResolution.hxx"
 #include "MFEMMGIS/Constraints/InteriorPointFriction.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyHandle.hxx"
 #include "MFEMMGIS/NonLinearSolvers/AccelerationAlgorithms/AccelerationAlgorithm.hxx"
+
+namespace mfem {
+  // forward declaration: the linear solver is passed by reference
+  class Solver;
+}  // namespace mfem
 
 namespace mfem_mgis {
 
@@ -685,6 +691,63 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool hasInteriorPointFriction() const noexcept override;
     /*!
+     * \brief the contact-friction problem is resolved by the reduced
+     * second-order cone complementarity problem (scope 2)
+     * \return true when the `Method` parameter of the friction model is
+     * `InteriorPointContact`, false otherwise
+     * \note the contact membership and the friction state emerge from the
+     * path following: no row of the constraint is exposed to the
+     * enforcement, and the contact action enters the residual as the
+     * resolved loads, see
+     * ContactConstraintBase::hasInteriorPointContactResolution
+     */
+    [[nodiscard]] bool hasInteriorPointContactResolution()
+        const noexcept override;
+    /*!
+     * \brief resolve the contact-friction problem at a Newton iterate by
+     * the reduced SOCCP: gather the candidate rows, condense the structural
+     * degrees of freedom, follow the path and store the resolved forces
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the solution
+     * \param[in] ls: linear solver for the free structural tangent: the
+     * condensation factorizes it once and the mapping back reuses the
+     * factorization
+     * \param[in] A: the free structural tangent (the reduced jacobian
+     * without the friction tangent and without the rows of this constraint),
+     * primary space
+     * \param[in] res_primary: the structural residual without the contact
+     * loads, primary space
+     * \param[in] primary_dofs: primary degrees of freedom of the problem
+     * \param[in] tol: tolerance of the stopping test of the driver
+     * \param[out] result: the resolution result, carrying the displacement
+     * correction (primary space) and the resolved reactions
+     * \return true on success
+     * \note the candidate rows acting on an essential degree of freedom are
+     * withheld: their contact force is the boundary reaction (documented
+     * restriction of the reduced route)
+     * \see InteriorPointContactResolution, ipm-soccp-spec.md section 3
+     */
+    [[nodiscard]] bool resolveInteriorPointContact(
+        Context& ctx,
+        const mfem::Vector& u,
+        mfem::Solver& ls,
+        const mfem::SparseMatrix& A,
+        const mfem::Vector& res_primary,
+        const std::vector<int>& primary_dofs,
+        const real tol,
+        InteriorPointContactResolution::Result& result) noexcept override;
+    /*!
+     * \brief the contact forces resolved by the reduced SOCCP at the last
+     * Newton iterate of the resolution
+     * \param[out] P: normal forces (the compression, physical units), one
+     * per candidate row; empty when the resolution did not run
+     * \param[out] T: friction forces, `n (mesh_dimension - 1)` entries, in
+     * the tangent basis of the rows
+     * \return true when a resolved state is available
+     */
+    [[nodiscard]] bool getInteriorPointContactForces(
+        mfem::Vector& P, mfem::Vector& T) const noexcept;
+    /*!
      * \brief collect the interior point friction unknowns of the constraint
      * \param[out] active_rows: the candidate row of each friction unknown
      * block, in the extension order: the active candidate rows carrying a
@@ -1090,6 +1153,14 @@ namespace mfem_mgis {
     mfem::Vector saved_ipf_friction_forces;
     mfem::Vector saved_ipf_cone_radii;
     real saved_ipf_barrier = 0.0;
+    //! \brief normal forces resolved by the reduced SOCCP (scope 2), one per
+    //! candidate row: the compression in physical units; empty until the
+    //! resolution runs at the first Newton iterate of the resolution
+    mutable mfem::Vector ip_contact_normal_forces;
+    //! \brief friction forces resolved by the reduced SOCCP (scope 2), flat,
+    //! one block of `mesh_dimension - 1` entries per candidate row, in the
+    //! tangent basis of the rows
+    mutable mfem::Vector ip_contact_friction_forces;
     //! \brief the interior point friction unknown set of the last
     //! updateFrictionState call: when the set changes (a node comes into or
     //  leaves contact under compression), the enforcement records, built

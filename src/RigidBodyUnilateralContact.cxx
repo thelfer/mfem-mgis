@@ -777,9 +777,11 @@ namespace mfem_mgis {
                 "' must be a string");
         }
         method = get<std::string>(throwing, model_parameters, "Method");
-        if (method != "AugmentedLagrangian" && method != "InteriorPoint") {
+        if ((method != "AugmentedLagrangian") && (method != "InteriorPoint") &&
+            (method != "InteriorPointContact")) {
           raise("invalid friction method '" + method +
-                "': expected 'AugmentedLagrangian' or 'InteriorPoint'");
+                "': expected 'AugmentedLagrangian', 'InteriorPoint' or "
+                "'InteriorPointContact'");
         }
       } else if (name == "FrictionCoefficient") {
         if (!is<real>(value)) {
@@ -2061,9 +2063,15 @@ namespace mfem_mgis {
     // addFrictionContribution and updateFrictionState. The rows of a node are
     // contiguous: the node is one block of the exposed constraint matrix, and
     // the elimination slaves as many degrees of freedom as the node has rows
+    // the reduced SOCCP (scope 2) exposes no row: the contact membership and
+    // the friction state emerge from the path following of the reduced SOCCP,
+    // and the contact action enters the residual as the resolved loads, see
+    // addFrictionContribution. The enforcement sees no multiplier row of this
+    // constraint
+    const auto ip_contact = this->hasInteriorPointContactResolution();
     auto n_total = 0;
     for (int r = 0; r != n_rows; ++r) {
-      if (!this->active_rows[r]) {
+      if ((!this->active_rows[r]) || ip_contact) {
         continue;
       }
       if (!normal_withheld[r]) {
@@ -2083,7 +2091,7 @@ namespace mfem_mgis {
     this->exposed_candidate_rows.resize(n_total);
     auto new_row = 0;
     for (int r = 0; r != n_rows; ++r) {
-      if (!this->active_rows[r]) {
+      if ((!this->active_rows[r]) || ip_contact) {
         continue;
       }
       // the normal row: the candidate row itself
@@ -2292,6 +2300,18 @@ namespace mfem_mgis {
         this->ipf_cone_radii.SetSize(n_rows_);
         this->ipf_cone_radii = 0.0;
         this->last_ipm_update_set.clear();
+      }
+      // the reduced SOCCP (scope 2) re-resolves the contact state at each
+      // Newton iterate of the resolution: the resolved forces of the
+      // previous resolution are dropped, so that no stale contact load
+      // enters the residual before the first resolve
+      if (this->friction_method == "InteriorPointContact") {
+        const auto n_rows_ = this->candidate_matrix->Height();
+        this->ip_contact_normal_forces.SetSize(n_rows_);
+        this->ip_contact_normal_forces = 0.0;
+        this->ip_contact_friction_forces.SetSize(n_rows_ *
+                                                 (this->mesh_dimension - 1));
+        this->ip_contact_friction_forces = 0.0;
       }
       // the friction state is not initialized when the rigid body is not
       // defined: the candidate rows are then empty
@@ -2693,6 +2713,51 @@ namespace mfem_mgis {
       if (!this->hasFriction()) {
         return true;
       }
+      // the reduced SOCCP (scope 2): the contact action enters the residual
+      // as the resolved loads. The normal reaction pushes the node away from
+      // the body (+P n_r, the contact normal pointing from the structure
+      // into the body) and the friction force is opposite to the slip. The
+      // jacobian receives nothing: the consistent tangent belongs to the
+      // displacement correction of the reduced SOCCP, which is the Newton
+      // correction of the resolution
+      if (this->hasInteriorPointContactResolution()) {
+        const auto dim = this->mesh_dimension;
+        const auto n_t = dim - 1;
+        const auto n_rows = this->candidate_matrix->Height();
+        if ((this->ip_contact_normal_forces.Size() != n_rows) ||
+            (this->ip_contact_friction_forces.Size() != n_rows * n_t)) {
+          // not resolved yet: no contact load
+          return true;
+        }
+        for (int r = 0; r != n_rows; ++r) {
+          const auto P = this->ip_contact_normal_forces[r];
+          const auto& n_r = this->row_normals[r];
+          const auto& dofs = this->row_dofs[r];
+          for (int d = 0; d != dim; ++d) {
+            residual[dofs[d]] += P * n_r[d];
+          }
+          if (P <= 0.0) {
+            // the node carries no contact: no friction force
+            continue;
+          }
+          mfem::Vector t1(dim), t2(dim);
+          computeTangentBasis(n_r, dim, t1, t2);
+          for (std::size_t k = 0; k < n_t; ++k) {
+            const auto Tk =
+                this->ip_contact_friction_forces[static_cast<std::size_t>(r) *
+                                                     n_t +
+                                                 k];
+            if (Tk == 0.0) {
+              continue;
+            }
+            const auto& t = (k == 0) ? t1 : t2;
+            for (int d = 0; d != dim; ++d) {
+              residual[dofs[d]] -= Tk * t[d];
+            }
+          }
+        }
+        return true;
+      }
       // the interior point resolution: the friction forces of the extended
       // coupled system enter the residual as -T_spatial, T in the tangent
       // basis. The jacobian receives nothing: the slip rows, the loads and
@@ -2816,6 +2881,90 @@ namespace mfem_mgis {
   bool RigidBodyUnilateralContact::hasInteriorPointFriction() const noexcept {
     return this->friction_method == "InteriorPoint";
   }
+
+  bool RigidBodyUnilateralContact::hasInteriorPointContactResolution()
+      const noexcept {
+    return this->friction_method == "InteriorPointContact";
+  }
+
+  bool RigidBodyUnilateralContact::resolveInteriorPointContact(
+      Context& ctx,
+      const mfem::Vector& u,
+      mfem::Solver& ls,
+      const mfem::SparseMatrix& A,
+      const mfem::Vector& res_primary,
+      const std::vector<int>& primary_dofs,
+      const real tol,
+      InteriorPointContactResolution::Result& result) noexcept {
+    try {
+      const auto dim = this->mesh_dimension;
+      const auto n_rows = this->candidate_matrix->Height();
+      // the primary index of each dof, indexed by the full dof number: -1
+      // when the dof is essential. The candidate rows acting on an essential
+      // dof are withheld: their contact force is the boundary reaction
+      // (documented restriction of the reduced route)
+      std::vector<int> primary_of(this->candidate_matrix->Width(), -1);
+      for (std::size_t p = 0; p != primary_dofs.size(); ++p) {
+        primary_of[primary_dofs[p]] = static_cast<int>(p);
+      }
+      std::vector<mfem::Vector> normals;
+      std::vector<std::vector<int>> node_dofs;
+      std::vector<real> gaps;
+      std::vector<mfem::Vector> slips;
+      normals.reserve(n_rows);
+      node_dofs.reserve(n_rows);
+      gaps.reserve(n_rows);
+      slips.reserve(n_rows);
+      for (int r = 0; r != n_rows; ++r) {
+        auto any_essential = false;
+        for (int d = 0; d != dim; ++d) {
+          if (primary_of[this->row_dofs[r][d]] < 0) {
+            any_essential = true;
+            break;
+          }
+        }
+        if (any_essential) {
+          continue;
+        }
+        normals.push_back(this->row_normals[r]);
+        std::vector<int> dofs(dim);
+        for (int d = 0; d != dim; ++d) {
+          dofs[d] = primary_of[this->row_dofs[r][d]];
+        }
+        node_dofs.push_back(std::move(dofs));
+        // the physical gap: the scaled row gap is -h sigma d, h the row
+        // scale, sigma the orientation factor
+        gaps.push_back(-this->row_gaps[r] /
+                       (this->row_scales[r] * this->row_sigmas[r]));
+        slips.push_back(this->computeSlip(r, u));
+      }
+      result = InteriorPointContactResolution::solve(
+          ctx, ls, A, res_primary, dim, this->friction_coefficient, normals,
+          node_dofs, gaps, slips, tol);
+      if (!result.failure.empty()) {
+        return ctx.registerErrorMessage(
+            "RigidBodyUnilateralContact::resolveInteriorPointContact: " +
+            result.failure);
+      }
+      this->ip_contact_normal_forces = result.P;
+      this->ip_contact_friction_forces = result.T;
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of RigidBodyUnilateralContact::resolveInteriorPointContact
+
+  bool RigidBodyUnilateralContact::getInteriorPointContactForces(
+      mfem::Vector& P, mfem::Vector& T) const noexcept {
+    if ((this->ip_contact_normal_forces.Size() == 0) ||
+        (this->ip_contact_friction_forces.Size() == 0)) {
+      return false;
+    }
+    P = this->ip_contact_normal_forces;
+    T = this->ip_contact_friction_forces;
+    return true;
+  }  // end of RigidBodyUnilateralContact::getInteriorPointContactForces
 
   bool RigidBodyUnilateralContact::collectInteriorPointFrictionState(
       std::vector<int>& active_rows, std::size_t& n_t) const noexcept {
