@@ -853,6 +853,33 @@ The updated-Lagrangian approximation (the slip projected with the current
 basis rather than the reference normal `e_k`) and the residual-side signs of
 the solver convention remain to be locked end-to-end by B4a.4, as planned.
 
+### Deep audit of the constraint enforcement (2026-12-27)
+
+- Three exploration agents (header guidelines; solver + enforcement
+  performance and factorization; contact-constraint sources), then **every
+  finding re-verified against the sources before any fix**: the agents
+  produced line-number drift and several fabricated findings (a duplicated
+  `candidate_matrix` member, a null-`unique_ptr` context pattern, a missing
+  empty-container guard: all refuted), so nothing was fixed on trust.
+- Fixes (`00e427fa25`): the noexcept hazards report instead of aborting (the
+  reduced-jacobian cast of the sequential coupled branch; the diagonal size
+  of the parallel multiplier row stiffnesses, whose overload gained a
+  `Context&` parameter, both callers updated); the rebuilt multiplier matrix
+  moved instead of copied on refresh; the `has_state` predicate of
+  `rebuildExposedData` sized consistently with `row_reference_displacements`;
+  doxygen repairs (corrupted `\note`, uppercase after commands, missing
+  `\param` entries, the inline virtual `revert` moved out of the header);
+  dead conditions, C-style cast and missing reserves removed.
+- Report: `/tmp/opencode/audit-constraint-enforcement.md` (fixed / verified
+  clean / deferred with reasons). Deferred highlights: the per-residual deep
+  copy of the constraint snapshots and the per-iteration multiplier rebuild
+  (both need a change signal from the row refresh — the #582 dirty flag
+  item), the per-call `Height x Height` friction jacobian (mfem exposes no
+  dimension set on existing storage), the long-function and duplicated-block
+  refactorings, the physical ↔ scaled gap conversion helpers, and the
+  `noexcept` allocation hardening pass.
+- Fast tier (`ctest -LE stress -j8`) 252/252 after the fixes.
+
 ## Next steps
 
 1. ~~Resolve the RR-7727 `w` construction (the `eT_k e_k` term) → correct the
@@ -863,9 +890,9 @@ the solver convention remain to be locked end-to-end by B4a.4, as planned.
    DONE (`3e4fba808a`): validated on a focused block-on-plane test (the
    Cast3M Coulomb3D scope 2 run remains: no mode switch in that test yet,
    stress tier).
-4. Deep audit of the constraint enforcement (coding guidelines,
-   performances, code factorization), requested by the maintainer
-   (2026-12-27).
+4. ~~Deep audit of the constraint enforcement (coding guidelines,
+   performances, code factorization)~~ DONE (`00e427fa25`, report
+   `/tmp/opencode/audit-constraint-enforcement.md`).
 5. Later (stage 2): the extended sparse route (the paper's actual method).
 
 ## Build / test (current worktree)
