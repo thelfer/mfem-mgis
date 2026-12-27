@@ -220,8 +220,11 @@ namespace {
     }
     unit_tests::setLinearSolver(may_abort, ctx, problem, parameters);
     if (unit_tests::constraintStrategy(parameters) == Strategy::Elimination) {
-      unit_tests::setEliminationLinearSolver(may_abort, ctx, problem,
-                                             parameters);
+      // the elimination route solves the reduced system: a direct solver is
+      // required there, whatever the main linear solver selected by
+      // --linearsolver
+      unit_tests::setDirectEliminationLinearSolver(may_abort, ctx, problem,
+                                                   parameters);
     }
     problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
                                       {"RelativeTolerance", 1e-6},

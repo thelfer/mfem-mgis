@@ -326,6 +326,51 @@ namespace mfem_mgis::unit_tests {
   }  // end of setEliminationLinearSolver
 
   /*!
+   * \brief set the linear solver used for the elimination of the multi-point
+   * constraints, to a direct solver: UMFPack in sequential computations,
+   * MUMPS in parallel computations. The main linear solver follows
+   * --linearsolver: only the elimination route is forced to a direct solver,
+   * so that the reduced system of the elimination is never left to an
+   * iterative solver whatever the selected identifier. The reduced system of
+   * the elimination route is symmetric positive definite for the symmetric
+   * multiplier-free route of the friction (issue #588), hence MUMPS is called
+   * with the symmetry assumption
+   * \param[in] a: attribute stating that this function may abort on error
+   * \param[in, out] ctx: execution context
+   * \param[in, out] problem: non linear evolution problem
+   * \param[in] parameters: test parameters
+   */
+  template <typename TestParametersT>
+  [[maybe_unused]] static void setDirectEliminationLinearSolver(
+      [[maybe_unused]] attributes::MayAbort a,
+      Context& ctx,
+      mfem_mgis::NonLinearEvolutionProblem& problem,
+      const TestParametersT& parameters) {
+    auto or_die = ctx.getFatalFailureHandler();
+    if (parameters.parallel == 1) {
+#ifdef MFEM_USE_MPI
+      auto& fespace = problem.getFiniteElementDiscretization()
+                          .getFiniteElementSpace<true>();
+      auto& f = mfem_mgis::LinearSolverFactory<true>::getFactory();
+      problem.setEliminationLinearSolver(
+          ctx, f.generate(ctx, "MUMPSSolver", fespace,
+                          mfem_mgis::Parameters{{"Symmetric", true}})) |
+          or_die;
+#else
+      reportUnsupportedParallelComputations();
+#endif /* MFEM_USE_MPI */
+      return;
+    }
+    auto& fespace = problem.getFiniteElementDiscretization()
+                        .getFiniteElementSpace<false>();
+    auto& f = mfem_mgis::LinearSolverFactory<false>::getFactory();
+    problem.setEliminationLinearSolver(
+        ctx, f.generate(ctx, "UMFPackSolver", fespace,
+                        mfem_mgis::Parameters{})) |
+        or_die;
+  }  // end of setDirectEliminationLinearSolver
+
+  /*!
    * \brief get the positions of the nodes owned by the current process, all
    * the nodes in sequential computations
    *
