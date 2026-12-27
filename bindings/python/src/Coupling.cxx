@@ -44,13 +44,20 @@
 
 #include "MFEMMGIS/AbstractCouplingItem.hxx"
 #include "MFEMMGIS/AbstractCouplingScheme.hxx"
+#include "MFEMMGIS/AbstractCouplingSchemeConvergenceCriterion.hxx"
 #include "MFEMMGIS/AbstractModel.hxx"
 #include "MFEMMGIS/ComputeNextStateOutput.hxx"
+#include "MFEMMGIS/FirstIterationConvergenceCriterion.hxx"
+#include "MFEMMGIS/IterativeCouplingScheme.hxx"
+#include "MFEMMGIS/L2ProjectionModel.hxx"
 #include "MFEMMGIS/MeshDiscretization.hxx"
+#include "MFEMMGIS/ModelBase.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/NonLinearModel.hxx"
 #include "MFEMMGIS/PhysicalSystem.hxx"
 #include "MFEMMGIS/PostProcessing/AbstractPostProcessing.hxx"
 #include "MFEMMGIS/Provider.hxx"
+#include "MFEMMGIS/StationaryResultConvergenceCriterion.hxx"
 #include "MFEMMGIS/TimeStep.hxx"
 
 namespace py = pybind11;
@@ -585,6 +592,117 @@ namespace mfem_mgis::python {
     def(am, "addPostProcessing", &AbstractModel::addPostProcessing,
         py::arg("name"), py::arg("params"));
 
+    // the base of the concrete models: it is registered so that the concrete
+    // models can be registered with `AbstractModel` as a base. It cannot be
+    // implemented on the python side: no trampoline is provided
+    py::class_<ModelBase, AbstractModel, std::shared_ptr<ModelBase>>
+        mb{m, "ModelBase"};
+    mb.doc() = "the base of the concrete models, not exposed";
+
+    // a model wrapping a non linear evolution problem. The problem is kept
+    // alive by the model: the python side may drop its own reference
+    py::class_<NonLinearModel, ModelBase, std::shared_ptr<NonLinearModel>>
+        nlm{m, "NonLinearModel"};
+    nlm.doc() =
+        "a model wrapping a non linear evolution problem.\n"
+        "\n"
+        "Such a model is automatically built by the "
+        "`addModel` method of the coupling schemes when a non linear "
+        "evolution problem is added: there is usually no need to build it "
+        "explicitly.";
+    nlm.def(py::init([](std::shared_ptr<NonLinearEvolutionProblem> p)
+                         -> NonLinearModel * {
+              mgis::Context ctx;
+              return new NonLinearModel(ctx, p);
+            }),
+            py::arg("problem"),
+            "initializes the model from a non linear evolution problem");
+    nlm.def(py::init([](mgis::Context &ctx,
+                        std::shared_ptr<NonLinearEvolutionProblem> p)
+                         -> NonLinearModel * {
+              return new NonLinearModel(ctx, p);
+            }),
+            py::arg("ctx"), py::arg("problem"),
+            "initializes the model from a non linear evolution problem and an "
+            "explicit context");
+    nlm.def(
+        "getProblem",
+        [](NonLinearModel &self) -> NonLinearEvolutionProblem & {
+          return self.getProblem();
+        },
+        py::keep_alive<0, 1>(),
+        "returns the wrapped non linear evolution problem");
+
+    // the L2 projection model: it projects an internal state variable of a
+    // material and stores the result in an external state variable of the
+    // same material. The python side shall keep the problem alive as long as
+    // the model uses it: the model holds a raw pointer
+    py::class_<L2ProjectionModel, ModelBase, std::shared_ptr<L2ProjectionModel>>
+        lpm{m, "L2ProjectionModel"};
+    lpm.doc() =
+        "a model that computes the L2 projection of an internal state "
+        "variable of a material and stores the result in an external state "
+        "variable of the same material.\n"
+        "\n"
+        "If the `CharacteristicLength` parameter is set, the projection is an "
+        "implicit gradient regularization: for a scalar function $f$, the "
+        "projected field $\\bar{f}$ solves $\\bar{f}-l^2\\cdot\\Delta\\bar{f}=f$.\n"
+        "\n"
+        "The parameters are:\n"
+        "\n"
+        "- `Material` (str): name or identifier of the material;\n"
+        "- `SourceVariable` (str): name of the internal state variable to be "
+        "projected;\n"
+        "- `TargetVariable` (str): name of the external state variable "
+        "receiving the projected field;\n"
+        "- `CharacteristicLength` (float, optional): characteristic length of "
+        "the implicit gradient regularization;\n"
+        "- `LinearSolver` (str, optional): name of the linear solver, "
+        "`CGSolver` by default;\n"
+        "- `LinearSolverParameters` (dict, optional): parameters passed to the "
+        "linear solver.\n"
+        "\n"
+        "The model is a coupling item: it shall be added to a coupling scheme "
+        "after the model providing the source internal state variable. The "
+        "output of `computeNextState` holds the projected field under the "
+        "`Field` key, e.g. for use with "
+        "`StationaryResultConvergenceCriterion`.\n"
+        "\n"
+        "The python side shall keep the problem alive as long as the model "
+        "uses it. Only sequential computations are supported.";
+    lpm.def(py::init([](NonLinearEvolutionProblem &p, const Parameters &params)
+                         -> L2ProjectionModel * {
+              mgis::Context ctx;
+              return new L2ProjectionModel(ctx, p, params);
+            }),
+            py::arg("problem"), py::arg("params"),
+            "initializes the model from a non linear evolution problem and a "
+            "dictionary of parameters");
+    lpm.def(py::init([](mgis::Context &ctx, NonLinearEvolutionProblem &p,
+                        const Parameters &params) -> L2ProjectionModel * {
+              return new L2ProjectionModel(ctx, p, params);
+            }),
+            py::arg("ctx"), py::arg("problem"), py::arg("params"),
+            "initializes the model from a non linear evolution problem, a "
+            "dictionary of parameters and an explicit context");
+    lpm.def(py::init([](NonLinearEvolutionProblem &p, py::kwargs kwargs)
+                         -> L2ProjectionModel * {
+              auto params = detail::convertKwargsToParameters(kwargs);
+              mgis::Context ctx;
+              return new L2ProjectionModel(ctx, p, params);
+            }),
+            py::arg("problem"),
+            "initializes the model from a non linear evolution problem and "
+            "keyword arguments");
+    lpm.def(py::init([](mgis::Context &ctx, NonLinearEvolutionProblem &p,
+                        py::kwargs kwargs) -> L2ProjectionModel * {
+              auto params = detail::convertKwargsToParameters(kwargs);
+              return new L2ProjectionModel(ctx, p, params);
+            }),
+            py::arg("ctx"), py::arg("problem"),
+            "initializes the model from a non linear evolution problem, "
+            "keyword arguments and an explicit context");
+
     // the abstract coupling scheme. Adding a convergence criterion is stubbed:
     // the criterion is not exposed
     py::class_<AbstractCouplingScheme,
@@ -608,6 +726,122 @@ namespace mfem_mgis::python {
         py::overload_cast<Context&, std::shared_ptr<NonLinearEvolutionProblem>>(
             &AbstractCouplingScheme::addModel),
         py::arg("model"));
+
+    // the interface of the convergence criteria of the coupling schemes: it
+    // is registered so that the concrete criteria can be passed to
+    // `addConvergenceCriterion`. It cannot be implemented on the python
+    // side: no trampoline is provided
+    py::class_<AbstractCouplingSchemeConvergenceCriterion,
+               std::shared_ptr<AbstractCouplingSchemeConvergenceCriterion>>
+        cc{m, "AbstractCouplingSchemeConvergenceCriterion"};
+    cc.doc() =
+        "the interface of the convergence criteria of the coupling schemes, "
+        "not exposed";
+
+    // a criterion checking that every coupling item converged at the first
+    // iteration
+    py::class_<FirstIterationConvergenceCriterion,
+               AbstractCouplingSchemeConvergenceCriterion,
+               std::shared_ptr<FirstIterationConvergenceCriterion>>
+        fir{m, "FirstIterationConvergenceCriterion"};
+    fir.doc() =
+        "a convergence criterion which checks that every coupling item "
+        "converged at the first iteration";
+    fir.def(py::init<>());
+
+    // a criterion checking that the values provided by the coupling items are
+    // stationary
+    py::class_<StationaryResultConvergenceCriterion,
+               AbstractCouplingSchemeConvergenceCriterion,
+               std::shared_ptr<StationaryResultConvergenceCriterion>>
+        src{m, "StationaryResultConvergenceCriterion"};
+    src.doc() =
+        "a convergence criterion which checks that the values provided by the "
+        "coupling items are stationary, i.e. that the maximum absolute "
+        "difference between the values provided at two consecutive iterations "
+        "of the coupling scheme is smaller than a given tolerance.\n"
+        "\n"
+        "The parameters are:\n"
+        "\n"
+        "- `Tolerance` (float, required): maximum accepted absolute "
+        "difference;\n"
+        "- `Item` (str, optional): name of the coupling item providing the "
+        "compared values; all the items providing the key are compared if "
+        "this parameter is not set;\n"
+        "- `Key` (str, optional): key holding the compared values in the "
+        "output of the coupling items, `Field` by default.\n"
+        "\n"
+        "The first iteration of a time step initializes the comparison: the "
+        "criterion is satisfied as soon as two consecutive iterations provide "
+        "the same values.";
+    src.def(py::init([](const Parameters &p)
+                         -> StationaryResultConvergenceCriterion * {
+              mgis::Context ctx;
+              return new StationaryResultConvergenceCriterion(ctx, p);
+            }),
+            py::arg("params"),
+            "initializes the criterion from a dictionary of parameters");
+    src.def(py::init([](mgis::Context &ctx,
+                        const Parameters &p)
+                         -> StationaryResultConvergenceCriterion * {
+              return new StationaryResultConvergenceCriterion(ctx, p);
+            }),
+            py::arg("ctx"), py::arg("params"),
+            "initializes the criterion from a dictionary of parameters and an "
+            "explicit context");
+    src.def(py::init([](py::kwargs kwargs)
+                         -> StationaryResultConvergenceCriterion * {
+              auto p = detail::convertKwargsToParameters(kwargs);
+              mgis::Context ctx;
+              return new StationaryResultConvergenceCriterion(ctx, p);
+            }),
+            "initializes the criterion from keyword arguments");
+    src.def(py::init([](mgis::Context &ctx,
+                        py::kwargs kwargs)
+                         -> StationaryResultConvergenceCriterion * {
+              auto p = detail::convertKwargsToParameters(kwargs);
+              return new StationaryResultConvergenceCriterion(ctx, p);
+            }),
+            py::arg("ctx"),
+            "initializes the criterion from keyword arguments and an explicit "
+            "context");
+
+    // the coupling scheme calling all coupling items until all convergence
+    // criteria are satisfied. Adding a convergence criterion is implemented
+    // here: the stub of the abstract class is shadowed
+    py::class_<IterativeCouplingScheme, AbstractCouplingScheme,
+               std::shared_ptr<IterativeCouplingScheme>>
+        ics{m, "IterativeCouplingScheme"};
+    ics.doc() =
+        "a coupling scheme calling all coupling items until all convergence "
+        "criteria are satisfied or the maximum number of iterations is "
+        "reached.\n"
+        "\n"
+        "The scheme is initialized from the mesh discretization of the "
+        "physical system it is assigned to. The maximum number of coupling "
+        "iterations is set with `setMaximumNumberOfIterations` (1 by default) "
+        "and at least one convergence criterion shall be added with "
+        "`addConvergenceCriterion`.";
+    ics.def(py::init([](MeshDiscretization &md) -> IterativeCouplingScheme * {
+              mgis::Context ctx;
+              return new IterativeCouplingScheme(ctx, md);
+            }),
+            py::arg("mesh"),
+            "initializes the scheme from a mesh discretization");
+    ics.def(py::init([](mgis::Context &ctx,
+                        MeshDiscretization &md) -> IterativeCouplingScheme * {
+              return new IterativeCouplingScheme(ctx, md);
+            }),
+            py::arg("ctx"), py::arg("mesh"),
+            "initializes the scheme from a mesh discretization and an "
+            "explicit context");
+    def(ics, "setMaximumNumberOfIterations",
+        &IterativeCouplingScheme::setMaximumNumberOfIterations, py::arg("n"),
+        "sets the maximum number of coupling iterations");
+    def(ics, "addConvergenceCriterion",
+        &IterativeCouplingScheme::addConvergenceCriterion,
+        py::arg("criterion"),
+        "adds a convergence criterion to the scheme");
 
     // the abstract post-processing
     py::class_<AbstractPostProcessing, PyAbstractPostProcessing,

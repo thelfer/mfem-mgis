@@ -97,6 +97,55 @@ namespace mfem_mgis::python {
             "initializes the problem from keyword arguments and an explicit "
             "context");
 
+    // constructors sharing an existing mesh discretization: they are required
+    // to build a problem whose mesh is the mesh of a physical system or of a
+    // coupling scheme, since mesh discretizations are compared by identity
+    // when coupling items are added to a coupling scheme
+
+    // constructor without context: the mesh discretization is passed
+    // explicitly and the parameters are passed as a dictionary
+    cls.def(py::init([](MeshDiscretization& md,
+                        const Parameters& p) -> NonLinearEvolutionProblem* {
+              mgis::Context ctx;
+              return new NonLinearEvolutionProblem(ctx, md, p);
+            }),
+            py::arg("mesh"), py::arg("params"),
+            "initializes the problem from an existing mesh discretization and "
+            "a dictionary of parameters");
+
+    // constructor with context: the mesh discretization and the context are
+    // passed explicitly and the parameters are passed as a dictionary
+    cls.def(py::init([](mgis::Context& ctx, MeshDiscretization& md,
+                        const Parameters& p) -> NonLinearEvolutionProblem* {
+              return new NonLinearEvolutionProblem(ctx, md, p);
+            }),
+            py::arg("ctx"), py::arg("mesh"), py::arg("params"),
+            "initializes the problem from an existing mesh discretization, a "
+            "dictionary of parameters and an explicit context");
+
+    // constructor without context: the mesh discretization is passed
+    // explicitly and the parameters are passed as keyword arguments
+    cls.def(py::init([](MeshDiscretization& md,
+                        py::kwargs kwargs) -> NonLinearEvolutionProblem* {
+              auto p = detail::convertKwargsToParameters(kwargs);
+              mgis::Context ctx;
+              return new NonLinearEvolutionProblem(ctx, md, p);
+            }),
+            py::arg("mesh"),
+            "initializes the problem from an existing mesh discretization and "
+            "keyword arguments");
+
+    // constructor with context: the mesh discretization and the context are
+    // passed explicitly and the parameters are passed as keyword arguments
+    cls.def(py::init([](mgis::Context& ctx, MeshDiscretization& md,
+                        py::kwargs kwargs) -> NonLinearEvolutionProblem* {
+              auto p = detail::convertKwargsToParameters(kwargs);
+              return new NonLinearEvolutionProblem(ctx, md, p);
+            }),
+            py::arg("ctx"), py::arg("mesh"),
+            "initializes the problem from an existing mesh discretization, "
+            "keyword arguments and an explicit context");
+
     // sets the parameters of the non linear solver
     def(cls, "setSolverParameters",
         &NonLinearEvolutionProblem::setSolverParameters, py::arg("params"),
@@ -371,6 +420,58 @@ namespace mfem_mgis::python {
         "The unknowns at the beginning of the time step are replaced by the "
         "unknowns at the end of the time step and the state of the materials "
         "is updated. This is used to commit a time step.");
+
+    // returns the values of the unknowns at the given time step stage. This
+    // method does not take a context: a copy of the values is returned to
+    // python as a list. Modifying the returned list has no effect on the
+    // problem: see `setUnknowns` to set the unknowns.
+    cls.def("getUnknowns",
+            [](NonLinearEvolutionProblem& self, TimeStepStage stage) {
+              const auto& u = self.getUnknowns(stage);
+              return std::vector<real>(u.begin(), u.end());
+            },
+            py::arg("time_step_stage"),
+            "returns the values of the unknowns at the given time step stage, "
+            "as a list.\n"
+            "\n"
+            "The returned list is a copy of the unknowns: modifying it does "
+            "not modify the problem. See `setUnknowns` to set the unknowns.");
+
+    // sets the values of the unknowns at the given time step stage. This is
+    // the way to set the initial state of the problem, e.g. the initial
+    // temperature field of a heat transfer problem. The values are either a
+    // single real number, which is assigned to all the unknowns, or a
+    // sequence whose length matches the number of unknowns, which is copied
+    // into the unknowns.
+    cls.def("setUnknowns",
+            [](NonLinearEvolutionProblem& self, TimeStepStage stage,
+               const py::object& values) {
+              auto& u = self.getUnknowns(stage);
+              if (py::isinstance<py::float_>(values) ||
+                  py::isinstance<py::int_>(values)) {
+                u = values.cast<real>();
+                return;
+              }
+              const auto seq = values.cast<std::vector<real>>();
+              if (seq.size() != u.Size()) {
+                throw std::invalid_argument(
+                    "setUnknowns: the number of values (" +
+                    std::to_string(seq.size()) +
+                    ") does not match the number of unknowns (" +
+                    std::to_string(u.Size()) + ")");
+              }
+              for (size_type i = 0; i != seq.size(); ++i) {
+                u[i] = seq[i];
+              }
+            },
+            py::arg("time_step_stage"), py::arg("values"),
+            "sets the values of the unknowns at the given time step stage.\n"
+            "\n"
+            "`values` is either a single real number, which is assigned to "
+            "all the unknowns, or a sequence whose length matches the number "
+            "of unknowns, which is copied into the unknowns. This is used to "
+            "set the initial state of the problem, e.g. the initial "
+            "temperature field of a heat transfer problem.");
 
     // returns the identifier of the material described by the given parameter,
     // i.e. by its index or by its name. The material descriptor is transparent

@@ -1,0 +1,12 @@
+@Command "@mfront@ --obuild --interface=generic GasHeatTransfer.mfront";
+@Command "@mfront@ --obuild --interface=generic UO2HeatTransfer.mfront";
+@Command "@mfront@ --obuild --interface=generic CladdingHeatTransfer.mfront";
+@Command "@python@ fuel_rod_3d.py";
+
+// the minimum, the mean and the maximum temperature of each material are
+// compared to the reference solution: the first column is the material name
+// and the three next columns are the minimum, the mean and the maximum
+// temperatures
+@TestType Relative;
+@Precision 1.e-6;
+@Test "reference/temperature_by_material.res" "temperature_by_material.res" 2 3 4;

@@ -1,0 +1,37 @@
+@DSL DefaultGenericBehaviour;
+//@Material Gas;
+@Behaviour GasHeatTransfer;
+@Author Thomas Helfer;
+@Date 15/02/2019;
+
+@Gradient TemperatureGradient ∇T;
+∇T.setGlossaryName("TemperatureGradient");
+
+@Flux HeatFlux j;
+j.setGlossaryName("HeatFlux");
+
+@AdditionalTangentOperatorBlock ∂j∕∂ΔT;
+
+@Parameter A = 2.8424e-3;
+@Parameter ng = 0.7;
+
+@LocalVariable thermalconductivity k;
+
+@Integrator{
+  // temperature at the end of the time step
+  const auto T_ = T + ΔT;
+  // thermal conductivity
+  k  = A * pow(T_, ng);
+  // heat flux
+  j = -k ⋅ (∇T + Δ∇T);
+} // end of @Integrator
+
+@TangentOperator {
+  // temperature at the end of the time step
+  const auto T_ = T + ΔT;
+  //
+  const real dk_dT = ng * k / T_;
+  //
+  ∂j∕∂Δ∇T = -k ⋅ tmatrix<N, N, real>::Id();
+  ∂j∕∂ΔT  =  -dk_dT ⋅ (∇T + Δ∇T);
+} // end of @TangentOperator 

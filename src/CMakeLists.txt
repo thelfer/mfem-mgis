@@ -102,6 +102,7 @@ list(APPEND MFEMMGIS_SOURCES
   TransientHeatTransferBehaviourIntegrator.cxx
   Faltus2026RegularizedBehaviourIntegrators.cxx
   L2Projection.cxx
+  L2ProjectionModel.cxx
   VTKExport.cxx
   AbstractTimeStepValidator.cxx
   TimeStepValidatorBase.cxx
@@ -122,6 +123,7 @@ list(APPEND MFEMMGIS_SOURCES
   AbstractCouplingScheme.cxx
   AbstractCouplingSchemeConvergenceCriterion.cxx
   FirstIterationConvergenceCriterion.cxx
+  StationaryResultConvergenceCriterion.cxx
   CouplingSchemeBase.cxx
   CouplingSchemeConvergenceCriterionBase.cxx
   LoopCouplingScheme.cxx

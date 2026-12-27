@@ -55,6 +55,37 @@ demo directory after the run.
   notched bar in tension. This demo, which is the python port of the
   `non_linear_behaviour/plasticity/rate_dependent_plasticity` example of Manta,
   is **currently deferred**: see the README in the demo directory for details.
+- `fuel_rod_in_plane`: temperature profile in the pellet of a pressurized
+  water reactor fuel rod (UO2 fuel, helium gap and zircaloy cladding). This
+  demo is the python port of the `solid_heat_transfer/fuel_rod` example
+  (`nuclear_fuel_pellet_2D_inplane.py`) of Manta. The mesh is the cross
+  section of the pellet: it is generated with Cast3M and converted to the Gmsh
+  format with meshio (see below); the behaviours are described by
+  `GasHeatTransfer.mfront`, `UO2HeatTransfer.mfront` and
+  `CladdingHeatTransfer.mfront`. The temperature profiles along the fuel, gas
+  and cladding lines are computed in python, because the curve
+  post-processings of MFEM/MGIS are not available from python yet.
+- `fuel_rod_3d`: three-dimensional model of the same fuel rod pellet. This
+  demo is the python port of the `solid_heat_transfer/fuel_rod` example
+  (`nuclear_fuel_pellet_3D.py`) of Manta. The mesh is a mixed
+  wedge/tetrahedron mesh generated with Cast3M and converted to the Gmsh
+  format with meshio (see below); the behaviours are the same as for
+  `fuel_rod_in_plane`. The minimum, the mean and the maximum temperature of
+  each material are written in a text file, in place of the total heat flux
+  curve of the manta example, whose post-processing is not available from
+  python yet.
+- `engelen`: nonlocal elastoplasticity of a perforated plate under imposed
+  displacement. This demo is the python port of the
+  `damage_and_fracture/engelen` example (`Engelen.py`) of Manta. The two
+  problems — the mechanics problem and the implicit gradient regularization of
+  the equivalent plastic strain — are coupled at each time step by an
+  `IterativeCouplingScheme` and iterated until the nonlocal equivalent
+  plastic strain is stationary
+  (`StationaryResultConvergenceCriterion`). The mesh is generated with Gmsh
+  (see below); the behaviour is described by
+  `EngelenNonLocalElastoPlasticity.mfront`. The resultant force on the top
+  boundary is written in `force.res`, as in the manta example. The demo
+  geometry deviates from the manta one: see the docstring of `engelen.py`.
 
 ## Regenerating the meshes
 
@@ -70,4 +101,35 @@ The `notched_plate_3d` meshes are generated in two steps:
 gmsh cross_section.geo -2 -order 1 -format msh2 -o cross_section.msh
 python3 extrude_mesh3D.py cross_section.msh mesh3D.mesh \
     --thickness 0.4e-3 --width 5e-3 --length 15e-3
+```
+
+The mesh of the `fuel_rod_in_plane` demo is generated with Cast3M and then
+converted to the Gmsh format with [meshio](https://github.com/nschloe/meshio).
+The Cast3M script `mesh.dgibi` is the manta script `mesh_2d_inplane.dgibi`
+whose output section has been switched back to the MED format: manta writes the
+Cast3M SAUV format, which only Manta can read, whereas MFEM/MGIS reads Gmsh
+meshes. Regenerating the mesh requires Cast3M and meshio:
+
+```bash
+castem24 mesh.dgibi          # writes mesh.med
+python3 med2gmsh.py mesh.med mesh.msh
+```
+
+`med2gmsh.py` maps the Cast3M MED families onto Gmsh physical groups, so that
+the materials (`gas`, `fuel`, `cladding`) and the boundaries are read from the
+`$PhysicalNames` section of the mesh file.
+
+The mesh of the `fuel_rod_3d` demo is generated the same way, from the manta
+script `mesh_3d.dgibi` whose output section has been switched back to the MED
+format:
+
+```bash
+castem24 mesh.dgibi          # writes mesh.med
+python3 med2gmsh.py mesh.med mesh.msh
+```
+
+The mesh of the `engelen` demo is generated with Gmsh:
+
+```bash
+gmsh mesh.geo -2 -order 1 -format msh2 -o mesh.msh
 ```

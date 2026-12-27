@@ -2,10 +2,9 @@
  * \file   Simulation.cxx
  * \brief  this file declares the python bindings of the `Simulation` class
  *
- * Only the constructors taking a `NonLinearEvolutionProblem` are exposed: the
- * constructors taking a `PhysicalSystem` are not. The methods taking objects
- * that are not exposed yet, such as the monitors and the time increment
- * computers, are not declared either.
+ * The constructors taking a `NonLinearEvolutionProblem` and a `PhysicalSystem`
+ * are exposed. The methods taking objects that are not exposed yet, such as
+ * the monitors and the time increment computers, are not declared either.
  *
  * The `SimulationOutput` structure, which derives from `Parameters`, is not
  * exposed as a python class: it is converted to a python dictionary, as the
@@ -24,6 +23,7 @@
 #include <vector>
 
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/PhysicalSystem.hxx"
 #include "MFEMMGIS/Simulation.hxx"
 
 namespace py = pybind11;
@@ -127,6 +127,55 @@ namespace mfem_mgis::python {
             "initializes the simulation from a non linear evolution problem, "
             "a list of times defining the temporal sequences and an explicit "
             "context");
+
+    // constructors taking a physical system: the simulation drives the
+    // coupling scheme set in the physical system
+
+    // constructor without context: the parameters are passed as a dictionary
+    cls.def(py::init([](PhysicalSystem& ps, const Parameters& parameters)
+                         -> Simulation* {
+              mgis::Context ctx;
+              return new Simulation(ctx, ps, parameters);
+            }),
+            py::arg("physical_system"), py::arg("params"),
+            py::keep_alive<1, 2>(),
+            "initializes the simulation from a physical system and a "
+            "dictionary of parameters");
+
+    // constructor with context: the parameters are passed as a dictionary
+    cls.def(py::init([](mgis::Context& ctx, PhysicalSystem& ps,
+                        const Parameters& parameters) -> Simulation* {
+              return new Simulation(ctx, ps, parameters);
+            }),
+            py::arg("ctx"), py::arg("physical_system"), py::arg("params"),
+            py::keep_alive<1, 3>(),
+            "initializes the simulation from a physical system, a dictionary "
+            "of parameters and an explicit context");
+
+    // constructor without context: the times are passed as a list
+    cls.def(py::init([](PhysicalSystem& ps, std::vector<real> times)
+                         -> Simulation* {
+              mgis::Context ctx;
+              Simulation::TimesDescription times_description{
+                  std::span<const real>{times.data(), times.size()}};
+              return new Simulation(ctx, ps, times_description);
+            }),
+            py::arg("physical_system"), py::arg("times"),
+            py::keep_alive<1, 2>(),
+            "initializes the simulation from a physical system and a list of "
+            "times defining the temporal sequences");
+
+    // constructor with context: the times are passed as a list
+    cls.def(py::init([](mgis::Context& ctx, PhysicalSystem& ps,
+                        std::vector<real> times) -> Simulation* {
+              Simulation::TimesDescription times_description{
+                  std::span<const real>{times.data(), times.size()}};
+              return new Simulation(ctx, ps, times_description);
+            }),
+            py::arg("ctx"), py::arg("physical_system"), py::arg("times"),
+            py::keep_alive<1, 3>(),
+            "initializes the simulation from a physical system, a list of "
+            "times defining the temporal sequences and an explicit context");
 
     // the constructors taking keyword arguments accept any name: they are
     // registered last, so that the names of the arguments of the other
