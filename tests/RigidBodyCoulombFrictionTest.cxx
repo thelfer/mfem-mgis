@@ -6,6 +6,15 @@
  * at each time step. In 2D, the forces are also compared to the ones given by an
  * independent solver, a non linear Gauss-Seidel algorithm on the condensed problem,
  * whose results are hard coded in the test cases.
+ *
+ * Each case is run twice: once with the default prediction, and once with the
+ * prediction policy enabled. The prediction is friction-aware (issue #593): the
+ * saturated loads of the slipping nodes and the consistent friction tangent enter
+ * the prediction system, with the friction state carried over from the previous
+ * resolution. The final resolution is unaffected by the prediction, which only
+ * provides the initial guess and the reference norm of the time step error
+ * estimate: the two runs must agree on the unknowns at every time step, and the
+ * contact and friction laws must be satisfied in both runs.
  * \date   26/12/2026
  */
 
@@ -87,9 +96,11 @@ namespace mfem_mgis::unit_tests {
   };
 
   template <bool parallel>
-  static void checkFriction(Context& ctx,
-                            const TestParameters& parameters,
-                            const TestCase& c) {
+  static std::vector<std::vector<real>> checkFriction(
+      Context& ctx,
+      const TestParameters& parameters,
+      const TestCase& c,
+      const bool prediction) {
     auto or_die = ctx.getFatalFailureHandler();
     const auto d = c.dimension;
     const auto getStep = [&c](const real t) -> const TimeStep& {
@@ -223,6 +234,14 @@ namespace mfem_mgis::unit_tests {
                                 {"AbsoluteTolerance", 1e-14 * c.moduli},
                                 {"MaximumNumberOfIterations", 10}}) |
         or_die;
+    // the prediction policy: the friction-aware prediction of issue #593 is
+    // checked against the default prediction, the final resolution being
+    // unaffected by the prediction
+    if (prediction) {
+      p.setPredictionPolicy(
+          {.strategy =
+               mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
+    }
     // degrees of freedom and positions of the nodes of the contact boundary
     auto& implementation = p.template getImplementation<parallel>();
     auto& fespace = implementation.getFiniteElementSpace();
@@ -251,6 +270,9 @@ namespace mfem_mgis::unit_tests {
     }
     auto u0 = mfem::Vector(positions.Size());
     u0 = 0.0;
+    // history of the unknowns, one snapshot per time step, compared between
+    // the default prediction and the friction-aware prediction
+    auto history = std::vector<std::vector<real>>{};
     for (std::size_t i = 0; i != c.steps.size(); ++i) {
       const auto& step = c.steps[i];
       const auto solved = p.solve(ctx, static_cast<real>(i), 1);
@@ -258,8 +280,9 @@ namespace mfem_mgis::unit_tests {
         std::cerr << "RigidBodyCoulombFrictionTest: the resolution failed"
                   << " (dimension " << d << ", moduli " << c.moduli << ", mu "
                   << c.friction_coefficient << ", strategy " << c.strategy
-                  << ", method " << c.method << ", step " << i << ": "
-                  << ctx.getErrorMessage() << ")" << std::endl;
+                  << ", method " << c.method << ", prediction " << prediction
+                  << ", step " << i << ": " << ctx.getErrorMessage() << ")"
+                  << std::endl;
       }
       check(static_cast<bool>(solved), "the resolution failed");
       const auto& u = p.getUnknowns(ets);
@@ -317,8 +340,45 @@ namespace mfem_mgis::unit_tests {
       }
       u0 = u;
       p.update(ctx) | or_die;
+      history.emplace_back(u.Size());
+      for (mfem_mgis::size_type j = 0; j != u.Size(); ++j) {
+        history.back()[j] = u[j];
+      }
     }
+    return history;
   }  // end of checkFriction
+
+  //! \brief run a case with the default prediction and with the friction-aware
+  //! prediction, and check that the two runs agree on the unknowns at every
+  //! time step: the prediction is friction-aware (issue #593), but the final
+  //! resolution is unaffected by it, since it initializes the friction state
+  //! from the beginning-of-step state and overwrites the prediction
+  template <bool parallel>
+  static void checkFrictionPair(Context& ctx,
+                                const TestParameters& parameters,
+                                const TestCase& c) {
+    const auto u_default = checkFriction<parallel>(ctx, parameters, c, false);
+    const auto u_predicted = checkFriction<parallel>(ctx, parameters, c, true);
+    auto success = true;
+    for (std::size_t i = 0; i != u_default.size(); ++i) {
+      auto d = real{};
+      for (std::size_t j = 0; j != u_default[i].size(); ++j) {
+        d = std::max(d, std::abs(u_default[i][j] - u_predicted[i][j]));
+      }
+#ifdef MFEM_USE_MPI
+      if constexpr (parallel) {
+        // the meshes are built on MPI_COMM_WORLD, see buildMesh
+        MPI_Allreduce(MPI_IN_PLACE, &d, 1, mfem::MPITypeMap<real>::mpi_type,
+                      MPI_MAX, MPI_COMM_WORLD);
+      }
+#endif /* MFEM_USE_MPI */
+      // the two runs converge along different Newton paths: their solutions
+      // differ at the level of the Newton tolerance, see the relative
+      // tolerance of the route
+      success = success && (d < 1e-6);
+    }
+    check(success, "the friction-aware prediction changes the solution");
+  }  // end of checkFrictionPair
 
   template <bool parallel>
   static void execute(Context& ctx, const TestParameters& parameters) {
@@ -350,31 +410,31 @@ namespace mfem_mgis::unit_tests {
           {.displacement = {0.002, -0.01}, .forces = {0.0275864, -0.00135722}},
           {.displacement = {0.02, -0.01}, .forces = {0.0275466, -0.00826398}},
           {.displacement = {0, -0.01}, .forces = {0.0275294, 0.00531239}}};
-      checkFriction<parallel>(ctx, parameters,
-                              {.dimension = 2,
-                               .moduli = 1,
-                               .friction_coefficient = 0.3,
-                               .strategy = strategy,
-                               .method = method,
-                               .steps = steps_2d});
+      checkFrictionPair<parallel>(ctx, parameters,
+                                  {.dimension = 2,
+                                   .moduli = 1,
+                                   .friction_coefficient = 0.3,
+                                   .strategy = strategy,
+                                   .method = method,
+                                   .steps = steps_2d});
       // some nodes slip and then stick again during the same time step
-      checkFriction<parallel>(ctx, parameters,
-                              {.dimension = 2,
-                               .moduli = 1,
-                               .friction_coefficient = 0.05,
-                               .strategy = strategy,
-                               .method = method,
-                               .steps = {{.displacement = {0.005, -0.01},
-                                          .forces = {0.027128, -0.0013564}},
-                                         {.displacement = {0.005, -0.02},
-                                          .forces = {0.0544408, -0.00109605}},
-                                         {.displacement = {0.005, -0.005},
-                                          .forces = {0.0135233, -0.000410395}},
-                                         {.displacement = {-0.02, -0.01},
-                                          .forces = {0.027128, 0.0013564}}}});
+      checkFrictionPair<parallel>(ctx, parameters,
+                                  {.dimension = 2,
+                                   .moduli = 1,
+                                   .friction_coefficient = 0.05,
+                                   .strategy = strategy,
+                                   .method = method,
+                                   .steps = {{.displacement = {0.005, -0.01},
+                                              .forces = {0.027128, -0.0013564}},
+                                             {.displacement = {0.005, -0.02},
+                                              .forces = {0.0544408, -0.00109605}},
+                                             {.displacement = {0.005, -0.005},
+                                              .forces = {0.0135233, -0.000410395}},
+                                             {.displacement = {-0.02, -0.01},
+                                              .forces = {0.027128, 0.0013564}}}});
       // the rigid plane turns, so the normals change at each time step
       for (const auto mu : {real{0}, real{0.3}}) {
-        checkFriction<parallel>(
+        checkFrictionPair<parallel>(
             ctx, parameters,
             {.dimension = 2,
              .moduli = 1,
@@ -386,7 +446,7 @@ namespace mfem_mgis::unit_tests {
                        {.displacement = {0, -0.1}, .angle = 0.16}}});
       }
       // the direction of the slip changes
-      checkFriction<parallel>(
+      checkFrictionPair<parallel>(
           ctx, parameters,
           {.dimension = 3,
            .moduli = 1,
@@ -398,19 +458,19 @@ namespace mfem_mgis::unit_tests {
                      {.displacement = {0.002, 0.01, -0.01}},
                      {.displacement = {0, 0, -0.01}}}});
       if (strategy == "Elimination") {
-        checkFriction<parallel>(ctx, parameters,
-                                {.dimension = 2,
-                                 .moduli = 1e11,
-                                 .friction_coefficient = 0.3,
-                                 .strategy = strategy,
-                                 .method = method,
-                                 .steps = steps_2d});
+        checkFrictionPair<parallel>(ctx, parameters,
+                                    {.dimension = 2,
+                                     .moduli = 1e11,
+                                     .friction_coefficient = 0.3,
+                                     .strategy = strategy,
+                                     .method = method,
+                                     .steps = steps_2d});
       }
       // a Dirichlet boundary touches the contact: the contact node at the
       // bottom right corner has an essential degree of freedom, which must
       // not receive the friction force. The case is two dimensional by
       // construction
-      checkFriction<parallel>(
+      checkFrictionPair<parallel>(
           ctx, parameters,
           {.dimension = 2,
            .moduli = 1,

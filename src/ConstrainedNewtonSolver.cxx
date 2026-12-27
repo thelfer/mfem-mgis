@@ -24,6 +24,7 @@
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 #include "MFEMMGIS/Constraints/ContactConstraintBase.hxx"
 #include "MFEMMGIS/Constraints/ConstraintEnforcement.hxx"
+#include "MFEMMGIS/Constraints/FrictionAccumulation.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
@@ -547,124 +548,24 @@ namespace mfem_mgis {
     auto& ctx = this->ctx_ptr != nullptr
                     ? *(this->ctx_ptr)
                     : *(fallback_ctx = std::make_unique<Context>());
-    const auto& constraints = this->problem_ptr->getConstraints();
-    // row offset of each constraint in the layout of the multiplier estimate
-    // and row offset in the multiplier matrix of the constraints enforced by
-    // Lagrange multipliers, whose rows are stacked in the order in which the
-    // constraints were added to the problem
-    auto row_offset = 0;
-    auto multiplier_row_offset = 0;
-    for (const auto& c : constraints) {
-      const auto n_rows = c->getConstraintMatrix().Height();
-      if (auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
-        if (contact->hasFriction()) {
-          auto normal_multipliers = mfem::Vector{};
-          this->fillConstraintFrictionMultipliers(
-              *c, row_offset, multiplier_row_offset, normal_multipliers);
-          if (!contact->addFrictionContribution(ctx, u, normal_multipliers,
-                                                residual, jacobian)) {
-            return false;
-          }
-        }
-      }
-      row_offset += n_rows;
-      if (c->getStrategy() == Strategy::LagrangeMultipliers) {
-        multiplier_row_offset += n_rows;
-      }
-    }
-    return true;
+    // the accumulation is shared with the prediction of the unknowns at the
+    // beginning of a time step, see issue #593: this method supplies the
+    // execution context, the constraints of the problem, the enforcement and
+    // the multiplier estimate of the constraints enforced by elimination
+    return mfem_mgis::addFrictionContributions(
+        ctx, this->problem_ptr->getConstraints(), u, residual, jacobian,
+        this->enforcement, &this->multiplier_estimate);
   }  // end of ConstrainedNewtonSolver::addFrictionContributions
 
   void ConstrainedNewtonSolver::finalizeFrictionTangent(
       mfem::SparseMatrix& jacobian) const noexcept {
-    // the friction tangent has been added without finalizing it, see
-    // ContactConstraintBase::addFrictionContribution
-    jacobian.Finalize();
-#ifdef MFEM_USE_MPI
-    if (this->is_parallel_computation) {
-      // the rows and the columns of the essential degrees of freedom are
-      // eliminated from the jacobian of the problem, hence from the friction
-      // tangent, see computeResidual. In sequential computations there is
-      // nothing to strip: the essential degrees of freedom are not primary
-      // degrees of freedom, see the documentation of the method
-      auto is_essential = std::vector<char>(this->Height(), 0);
-      for (const auto i : this->problem_ptr->getEssentialDegreesOfFreedom()) {
-        is_essential[i] = 1;
-      }
-      for (int i = 0; i != jacobian.Height(); ++i) {
-        for (int k = 0; k != jacobian.RowSize(i); ++k) {
-          if (is_essential[i] || is_essential[jacobian.GetRowColumns(i)[k]]) {
-            jacobian.GetRowEntries(i)[k] = real{0};
-          }
-        }
-      }
-    }
-#endif /* MFEM_USE_MPI */
+    // finalization and stripping of the essential degrees of freedom are
+    // shared with the prediction of the unknowns at the beginning of a time
+    // step, see issue #593
+    mfem_mgis::finalizeFrictionTangent(
+        jacobian, this->problem_ptr->getEssentialDegreesOfFreedom(),
+        this->is_parallel_computation);
   }  // end of ConstrainedNewtonSolver::finalizeFrictionTangent
-
-  void ConstrainedNewtonSolver::fillConstraintFrictionMultipliers(
-      const AbstractConstraint& c,
-      int row_offset,
-      int multiplier_row_offset,
-      mfem::Vector& multipliers) const noexcept {
-    const auto n_rows = c.getConstraintMatrix().Height();
-    multipliers.SetSize(n_rows);
-    if (c.getStrategy() == Strategy::LagrangeMultipliers) {
-      // the multipliers conjugate to the exposed rows are the multipliers
-      // stored in the enforcement: they are conjugate to the rows of the
-      // multiplier matrix, which are the contact rows equilibrated by their
-      // norm, hence they are equal to the normal forces supported by the
-      // contacted nodes. The contact pressures recovered by
-      // ConstrainedNewtonSolver::getLagrangeMultipliers are obtained by
-      // dividing these multipliers by the row norms, see
-      // ConstraintEnforcement::multiplier_row_scales
-      for (int j = 0; j != n_rows; ++j) {
-        // the multipliers of the exposed rows are unavailable when the rows
-        // were not yet exposed at the last build of the enforcement, e.g.
-        // right after the active set of the contact constraint became active:
-        // they are then zero, which keeps the friction bound at zero and the
-        // friction force inactive for one internal solve
-        multipliers[j] =
-            multiplier_row_offset + j < this->enforcement.multipliers.Size()
-                ? this->enforcement.multipliers[multiplier_row_offset + j]
-                : real{0.0};
-      }
-    } else {
-      // the multipliers recovered for the constraints enforced by elimination
-      // are conjugate to the exposed rows, hence the normal forces supported
-      // by the contacted nodes are obtained by multiplying them by the norms
-      // of the exposed rows. The estimate may be unavailable, e.g. right
-      // after the constraint data has been rebuilt: the bound is then zero.
-      //
-      // The friction bound reads this estimate, refreshed at each Newton step
-      // by the NewtonStep method, while the release criterion of the contact
-      // membership (RigidBodyUnilateralContact::releaseTensileRows) reads the
-      // vector back-computed by getLagrangeMultipliers at the active-set
-      // iterations: both are back-computations of the same quantity
-      // (-B_s^{-T} r_s at the slaved degrees of freedom), refreshed at
-      // different cadences. The split is deliberate: the release criterion
-      // needs the estimate at the active-set iteration, right after an
-      // internal solve has converged, while the friction bound needs an
-      // estimate self-consistent with the load it generates at the Newton
-      // step. With the NewtonStep method the two are consistent at the
-      // tolerance of the route; unifying
-      // them on the NewtonStep estimate is a cleanup candidate, see the audit
-      // of PR #584 (finding 5.3)
-      const auto& B = c.getConstraintMatrix();
-      for (int j = 0; j != n_rows; ++j) {
-        auto row_norm = real{0.0};
-        for (int k = 0; k != B.RowSize(j); ++k) {
-          const auto v = B.GetRowEntries(j)[k];
-          row_norm += v * v;
-        }
-        row_norm = std::sqrt(row_norm);
-        multipliers[j] =
-            row_offset + j < this->multiplier_estimate.Size()
-                ? this->multiplier_estimate[row_offset + j] * row_norm
-                : real{0.0};
-      }
-    }
-  }  // end of ConstrainedNewtonSolver::fillConstraintFrictionMultipliers
 
   bool ConstrainedNewtonSolver::initializeFrictionStates(
       Context& ctx, const mfem::Vector& u0) const noexcept {
@@ -774,83 +675,6 @@ namespace mfem_mgis {
     }
     return false;
   }  // end of hasEliminationFrictionContacts
-
-  void ConstrainedNewtonSolver::backComputeMultipliers(
-      const mfem::Vector& residual, mfem::Vector& lambda) const noexcept {
-    const auto& constraints = this->problem_ptr->getConstraints();
-    // global row offset of each constraint
-    auto off = 0;
-    std::vector<int> offsets(constraints.size());
-    for (std::size_t k = 0; k != constraints.size(); ++k) {
-      offsets[k] = off;
-      off += constraints[k]->getConstraintMatrix().Height();
-    }
-    lambda.SetSize(off);
-    lambda = 0.0;
-    // constraints enforced by elimination: the multipliers are recovered from
-    // the components of the residual associated with the slaved degrees of
-    // freedom of each block. At the solution of the constrained problem, the
-    // residual belongs to the range of `C^T`, i.e. `r = -C^T lambda`, hence,
-    // block per block, `lambda_k = -B_s^{-T} r_s`; at any other estimate of
-    // the solution, this recovery is an estimate of the multipliers
-    for (std::size_t k = 0; k != this->enforcement.blocks.size(); ++k) {
-      const auto& block = this->enforcement.blocks[k];
-      const auto& eliminator = this->enforcement.eliminators[k];
-      // index of the constraint owning the block
-      std::size_t ci = 0;
-      for (; ci != this->enforcement.constraints_order.size(); ++ci) {
-        if (this->enforcement.constraints_order[ci] == block.constraint) {
-          break;
-        }
-      }
-      if (ci == this->enforcement.constraints_order.size()) {
-        // a failed lookup would index the offsets out of bounds: the estimate
-        // is left unchanged, as the friction bound is then not significant
-        continue;
-      }
-      const auto n_rows_k = block.last_row - block.first_row;
-      auto subrhs = mfem::Vector(n_rows_k);
-      for (int r = 0; r != n_rows_k; ++r) {
-        subrhs[r] = residual[eliminator->SecondaryDofs()[r]];
-      }
-      auto sublambda = mfem::Vector(n_rows_k);
-      eliminator->LagrangeSecondaryTranspose(subrhs, sublambda);
-      for (int r = 0; r != n_rows_k; ++r) {
-        lambda[offsets[ci] + block.first_row + r] = -sublambda[r];
-      }
-    }
-    // constraints enforced by Lagrange multipliers: the multipliers are the
-    // unknowns of the coupled system, they are returned as stored in the
-    // enforcement
-    {
-      auto moff = 0;
-      for (std::size_t ci = 0; ci != constraints.size(); ++ci) {
-        if (constraints[ci]->getStrategy() != Strategy::LagrangeMultipliers) {
-          continue;
-        }
-        const auto h = constraints[ci]->getConstraintMatrix().Height();
-        for (int r = 0; r != h; ++r) {
-          // the multipliers are conjugate to the equilibrated rows: divide
-          // them by the stored norms so that they keep their physical units
-          lambda[offsets[ci] + r] =
-              moff + r < this->enforcement.multipliers.Size()
-                  ? this->enforcement.multipliers[moff + r] /
-                        this->enforcement.multiplier_row_scales[moff + r]
-                  : real{0.0};
-        }
-        moff += h;
-        // the extra rows of this constraint, owned by this process: the tie
-        // row and the global rows, see issue #572. They are not exposed, but
-        // they shift the rows of the following constraints
-        for (const auto& extra : this->enforcement.extra_rows) {
-          if ((extra.constraint == constraints[ci].get()) &&
-              (extra.row != -1)) {
-            ++moff;
-          }
-        }
-      }
-    }
-  }  // end of ConstrainedNewtonSolver::backComputeMultipliers
 
   void ConstrainedNewtonSolver::revert() noexcept {
     // the warm-start state of the discarded resolution is invalidated: the
@@ -1241,7 +1065,11 @@ namespace mfem_mgis {
       if (this->hasEliminationFrictionContacts()) {
         auto residual = r;
         residual += this->computeFrictionForces(u);
-        this->backComputeMultipliers(residual, this->multiplier_estimate);
+        // the recovery is shared with the prediction of the unknowns at the
+        // beginning of a time step, see issue #593
+        backComputeMultipliers(this->problem_ptr->getConstraints(),
+                               this->enforcement, residual,
+                               this->multiplier_estimate);
       }
       // the consistent friction tangent is collected in a work matrix and
       // discarded here: it is added to the jacobian by getJacobian. A

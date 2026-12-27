@@ -820,8 +820,8 @@ namespace mfem_mgis {
 
     if (this->prediction_policy.strategy !=
         PredictionStrategy::DEFAULT_PREDICTION) {
-      // the prediction is friction-agnostic: its residual norm, which feeds
-      // the time step error estimate, ignores the friction loads of the
+      // the prediction is friction-aware: its residual norm, which feeds the
+      // time step error estimate, accounts for the friction loads of the
       // slipping nodes, see the documentation of computePrediction
       const auto onorm = this->computePrediction(ctx, t, dt);
       if (isInvalid(onorm)) {
