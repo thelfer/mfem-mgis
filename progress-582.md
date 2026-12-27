@@ -771,6 +771,48 @@ later). Completed increments (all pushed to
   basis, reversed normal rows, zero-slip reduction, invalid slips). Full
   suite 254/254 (the 45-minute `Cast3MCoulomb3DTestIPM` stress case passes
   at 2498 s, unaffected by the increment).
+- **B4a.3** (`13a00a7b25`) — `InteriorPointContactResolution`
+  (Constraints/): the reduced route composed at a Newton iterate: the
+  rescaled rows (`buildInteriorPointContactRows`), the Schur condensation
+  (`ContactSchurReduction`: `A` factorized once, reused for the `nd`
+  right-hand sides), the Mehrotra driver (`InteriorPointContact`), and the
+  mapping back of the reactions to the contact forces (`P_i = rt_i0`,
+  `T_ij = mu rt_iT`), the contact load `B_t^T rt` and the displacement
+  correction `du = A^-1 (B_t^T rt - res)`. `A` is the free structural
+  tangent (reduced jacobian without the friction tangent and without the
+  contact rows), `res` the structural residual without the contact loads
+  (solver convention `f_int - f_ext`). `InteriorPointContactResolutionTest`
+  (hand-computed stick, slip and take-off states in 2D and 3D, mixed
+  nodes, vanishing candidate set, invalid sizes).
+- **B4a.4** (`3e4fba808a`) — the wiring into the Newton loop: the friction
+  model `Method = InteriorPointContact` selects the scope 2 resolution.
+  The constraint exposes no row to the enforcement (the contact membership
+  and the friction state emerge from the path following: the active-set
+  and friction-state updates skip it), the contact action enters the
+  residual as the resolved loads (`addFrictionContribution`: `+P n_r` and
+  `-T`, no friction tangent: the consistent tangent is the displacement
+  correction of the SOCCP), and `ConstrainedNewtonSolver::
+  computeNewtonCorrection` resolves the reduced SOCCP at each Newton
+  iterate (the driver runs to an inner tolerance of 1e-10; the outer
+  Newton loop re-linearizes the materials and the geometry and re-runs
+  the path following, the study note's scheme), the Newton correction
+  being its displacement correction, lifted to the full space. The
+  restrictions are rejected by `buildConstraintData` with an explicit
+  message (sequential Lagrange multipliers route, a single contact
+  constraint, no other multiplier row): the reduced route condenses the
+  structural dofs, which a second multiplier block would corrupt. The
+  candidate rows acting on an essential dof are withheld (their contact
+  force is the boundary reaction). Validation:
+  `RigidBodyUnilateralContactInteriorPointContactTest` (block pressed and
+  sheared on a rigid plane, 4 steps: the interior point run agrees with
+  the augmented Lagrangian reference on the unknowns (1e-6) and the
+  contact and friction laws hold at each node; the complementarity is
+  checked in product form and the opposition gated at the slip noise
+  floor of the path following, the barrier path settling the product
+  rather than the combinatorial split). Fast tier 252/252. The Cast3M
+  Coulomb3D scope 2 run remains: the test has no scope 2 mode switch yet
+  (the `MFEM_MGIS_IPM_FRICTION` variable selects scope 1), and it is a
+  stress-tier case.
 
 ## RR-7727 (the paper's reference [5]) — the w construction
 
@@ -815,11 +857,16 @@ the solver convention remain to be locked end-to-end by B4a.4, as planned.
 
 1. ~~Resolve the RR-7727 `w` construction (the `eT_k e_k` term) → correct the
    B4a.2 `w_t` first cut~~ DONE (`672ba51c73`, spec section 3.5).
-2. B4a.3 — drive `InteriorPointContact` from the condensed system; map `rt` back
-   to contact forces + a displacement correction.
-3. B4a.4 — wire into the Newton loop; validate on `RigidBodyCoulombFrictionTest`
-   vs the AL reference, then Cast3M Coulomb3D (`MFEM_MGIS_IPM_FRICTION=1`).
-4. Later (stage 2): the extended sparse route (the paper's actual method).
+2. ~~B4a.3 — drive `InteriorPointContact` from the condensed system; map `rt`
+   back to contact forces + a displacement correction~~ DONE (`13a00a7b25`).
+3. ~~B4a.4 — wire into the Newton loop; validate against the AL reference~~
+   DONE (`3e4fba808a`): validated on a focused block-on-plane test (the
+   Cast3M Coulomb3D scope 2 run remains: no mode switch in that test yet,
+   stress tier).
+4. Deep audit of the constraint enforcement (coding guidelines,
+   performances, code factorization), requested by the maintainer
+   (2026-12-27).
+5. Later (stage 2): the extended sparse route (the paper's actual method).
 
 ## Build / test (current worktree)
 
