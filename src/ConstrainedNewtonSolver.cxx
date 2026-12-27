@@ -180,7 +180,7 @@ namespace mfem_mgis {
             this->constraint_records.begin(), this->constraint_records.end(),
             constraints.begin(), constraints.end(),
             [](const auto& record, const auto& c) {
-              const auto* const G = c->getGlobalRows();
+              const auto* const G = c->getGlobalRows().get();
               return (record.constraint_ptr == c.get()) &&
                      (record.strategy == c->getStrategy()) &&
                      (record.number_of_rows ==
@@ -914,7 +914,7 @@ namespace mfem_mgis {
           }
           return false;
         }
-        auto* K = this->enforcement.assembleCoupledSystemParallel(
+        auto K = this->enforcement.assembleCoupledSystemParallel(
             *J_red, r, u, this->coupled_rhs);
         if (K == nullptr) {
           // the coupled KKT system could not be assembled: the resolution
@@ -1017,7 +1017,7 @@ namespace mfem_mgis {
     }
     // reusing the main linear solver is sound when it is a direct solver, see
     // the validation performed by `AbstractNonLinearSolver::checkSetup`
-    auto* const s = this->problem_ptr->getEliminationLinearSolver();
+    auto* const s = this->problem_ptr->getEliminationLinearSolver().get();
     return this->enforcement.getLinearSolver((s != nullptr) ? *s
                                                             : *(this->prec));
   }  // end of getCorrectionLinearSolver

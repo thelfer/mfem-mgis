@@ -431,7 +431,8 @@ namespace mfem_mgis {
           "(default) and 'ConstrainedNewton' nonlinear solvers");
     }
     // the solvers of hypre do not inherit from `mfem::IterativeSolver`
-    auto* const main_linear_solver = this->problem_ptr->getLinearSolver();
+    auto* const main_linear_solver =
+        this->problem_ptr->getLinearSolver().get();
     const bool main_linear_solver_is_iterative =
         main_linear_solver != nullptr &&
         isValid(getNumberOfIterationsAtConvergence(*main_linear_solver));
@@ -465,7 +466,8 @@ namespace mfem_mgis {
         });
     if (is_coupled_system_used && (!constraints_have_their_own_linear_solver) &&
         (dynamic_cast<const mfem::HypreBoomerAMG*>(
-             this->problem_ptr->getLinearSolverPreconditioner()) != nullptr)) {
+             this->problem_ptr->getLinearSolverPreconditioner().get()) !=
+         nullptr)) {
       return ctx.registerErrorMessage(
           "setup: the preconditioner HypreBoomerAMG can't be used when "
           "multi-point constraints are enforced by Lagrange multipliers");
@@ -797,7 +799,7 @@ namespace mfem_mgis {
     std::vector<mfem::Vector> ddg(constraints.size());
     std::vector<const mfem::Vector*> global_rhs(constraints.size());
     for (std::size_t k = 0; k != constraints.size(); ++k) {
-      const auto* const G = constraints[k]->getGlobalRows();
+      const auto* const G = constraints[k]->getGlobalRows().get();
       if (G == nullptr) {
         continue;
       }
@@ -896,7 +898,7 @@ namespace mfem_mgis {
     // constraints; the coupled KKT system is solved with the main linear
     // solver, or the one selected by the LinearSolver method parameter, see
     // `ConstrainedNewtonSolver::getCorrectionLinearSolver`
-    auto* const elimination_solver = p.getEliminationLinearSolver();
+    auto* const elimination_solver = p.getEliminationLinearSolver().get();
     auto& reduced_solver =
         has_multipliers
             ? enforcement.getLinearSolver(ls)
@@ -942,8 +944,8 @@ namespace mfem_mgis {
         // unknowns, so that `d_M - M u` reduces to `d~`
         auto r_p_kkt = mfem::Vector(N_true);
         enforcement.projectTranspose(r, r_p_kkt);
-        auto* K = enforcement.assembleCoupledSystemParallel(*J_red, r_p_kkt, g,
-                                                            b_coupled);
+        auto K = enforcement.assembleCoupledSystemParallel(*J_red, r_p_kkt, g,
+                                                           b_coupled);
         if (K == nullptr) {
           // the coupled KKT system could not be assembled, see the A10 audit
           // finding
@@ -1065,7 +1067,7 @@ namespace mfem_mgis {
 
   std::optional<real> NonLinearSolverBase::computePrediction(
       Context &ctx, const real t, const real dt) noexcept {
-    auto* const linear_solver = this->problem_ptr->getLinearSolver();
+    auto* const linear_solver = this->problem_ptr->getLinearSolver().get();
     if (linear_solver == nullptr) {
       return ctx.registerErrorMessage("linear solver not initialized");
     }

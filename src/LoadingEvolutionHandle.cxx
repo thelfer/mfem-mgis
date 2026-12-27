@@ -76,7 +76,7 @@ namespace mfem_mgis {
     return this->evolution;
   }  // end of get
 
-  const LoadingEvolutionManager*
+  OptionalReference<const LoadingEvolutionManager>
   LoadingEvolutionHandle::getLoadingEvolutionManager() const noexcept {
     return this->manager;
   }  // end of getLoadingEvolutionManager

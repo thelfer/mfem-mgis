@@ -139,22 +139,23 @@ namespace mfem_mgis {
     /*!
      * \brief get the linear solver used for the reduced system arising from
      * the elimination of the multi-point constraints
-     * \return the linear solver, or a null pointer if it is not set
+     * \return the linear solver, empty if it is not set
      */
-    [[nodiscard]] LinearSolver* getEliminationLinearSolver() noexcept {
+    [[nodiscard]] OptionalReference<LinearSolver> getEliminationLinearSolver()
+        noexcept {
       return this->elimination_linear_solver.get();
     }
-    //! \return the main linear solver, or a null pointer if it is not set
-    [[nodiscard]] LinearSolver* getLinearSolver() noexcept {
+    //! \return the main linear solver, empty if it is not set
+    [[nodiscard]] OptionalReference<LinearSolver> getLinearSolver() noexcept {
       return this->linear_solver.get();
     }
     /*!
      * \brief return the linear solver preconditioner
-     * \return the preconditioner, or a null pointer if it is not set
+     * \return the preconditioner, empty if it is not set
      * \note this method is meant for the nonlinear solvers, see
      * `AbstractNonLinearSolver::checkSetup`; end users shall not need it
      */
-    [[nodiscard]] LinearSolverPreconditioner*
+    [[nodiscard]] OptionalReference<LinearSolverPreconditioner>
     getLinearSolverPreconditioner() noexcept {
       return this->linear_solver_preconditioner.get();
     }

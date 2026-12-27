@@ -166,7 +166,7 @@ namespace mfem_mgis {
     }
     // a boundary condition bound to a problem shall not be added to another
     // problem
-    if (const auto* m = bc->getLoadingEvolutionManager();
+    if (const auto* m = bc->getLoadingEvolutionManager().get();
         (m != nullptr) && (m != &this->getLoadingEvolutionManager())) {
       return ctx.registerErrorMessage(
           "the boundary condition references another nonlinear evolution "
@@ -190,7 +190,7 @@ namespace mfem_mgis {
     }
     // a boundary condition bound to a problem shall not be added to another
     // problem
-    if (const auto* m = f->getLoadingEvolutionManager();
+    if (const auto* m = f->getLoadingEvolutionManager().get();
         (m != nullptr) && (m != &this->getLoadingEvolutionManager())) {
       return ctx.registerErrorMessage(
           "the boundary condition references another nonlinear evolution "
@@ -421,7 +421,7 @@ namespace mfem_mgis {
     }
     // a boundary condition bound to a problem shall not be added to another
     // problem
-    if (const auto* m = bc->getLoadingEvolutionManager();
+    if (const auto* m = bc->getLoadingEvolutionManager().get();
         (m != nullptr) && (m != &this->getLoadingEvolutionManager())) {
       return ctx.registerErrorMessage(
           "the boundary condition references another nonlinear evolution "
@@ -445,7 +445,7 @@ namespace mfem_mgis {
     }
     // a boundary condition bound to a problem shall not be added to another
     // problem
-    if (const auto* m = f->getLoadingEvolutionManager();
+    if (const auto* m = f->getLoadingEvolutionManager().get();
         (m != nullptr) && (m != &this->getLoadingEvolutionManager())) {
       return ctx.registerErrorMessage(
           "the boundary condition references another nonlinear evolution "

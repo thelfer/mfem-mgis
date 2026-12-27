@@ -265,7 +265,7 @@ namespace mfem_mgis {
     return true;
   }  // end of setImposedValuesIncrements
 
-  const LoadingEvolutionManager*
+  OptionalReference<const LoadingEvolutionManager>
   ImposedDirichletBoundaryConditionAtClosestNode::getLoadingEvolutionManager()
       const noexcept {
     return nullptr;

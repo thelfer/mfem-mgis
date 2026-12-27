@@ -378,10 +378,10 @@ namespace mfem_mgis {
         dofs.insert(m.GetRowColumns(r), m.GetRowColumns(r) + m.RowSize(r));
       }
     };
-    const auto* const candidates = c.getCandidateConstraintMatrix();
+    const auto* const candidates = c.getCandidateConstraintMatrix().get();
     insert_columns(candidates != nullptr ? *candidates
                                          : c.getConstraintMatrix());
-    if (const auto* const row = c.getCoarseRow(); row != nullptr) {
+    if (const auto* const row = c.getCoarseRow().get(); row != nullptr) {
       insert_columns(*row);
     }
     // NOTE: the columns of the global rows are not inserted: they are numbered
