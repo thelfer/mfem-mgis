@@ -709,3 +709,97 @@ make MFEMMGIS -j8           # static library only
 make build-tests -j8        # link test executables (MUST run after lib changes)
 ctest -R RigidBody --output-on-failure
 ```
+
+---
+
+# IPM contact-friction resolution (issue #599)
+
+> Restart note for the interior-point resolution of the contact-friction problem
+> (issue **#599**, Acary/Armand/Nguyen, CMAME 461 Part C, 2026, 119227,
+> hal-05551912), on branch `582-ipm-friction-contact-study`. Worktree
+> `/tmp/opencode/wt-582`, build `/tmp/opencode/wt-582/build`. The augmented
+> Lagrangian law remains the default/acceptance route at every phase; the IPM is
+> the added option. Issue #582 (above) is complete — this is the follow-on
+> friction/contact SOCCP work on the same branch family.
+
+## Current state (2026-12-27)
+
+Phase 2 — scope 2 (the full contact-friction SOCCP), **reduced route** (staged
+plan confirmed by the maintainer: reduced dense Schur first, extended sparse
+later). Completed increments (all pushed to
+`origin/582-ipm-friction-contact-study`):
+
+- **B3** (`a6edf89624`, format `aa0bbf2362`) — `InteriorPointContact`
+  (Constraints/): the Mehrotra driver on the reduced SOCCP `W rt + q + E s = wt`,
+  `s = ell(wt)`, `wt∘rt = tau e`, ported line-by-line from the validated Python
+  prototype (`study-ipm-prototype.py`). `InteriorPointContactTest` (68 checks:
+  manufactured stick/slip/take-off, brute-force enumeration at n=1 d=2, mu
+  rescaling, trace interiority). Finding recorded in the spec: the affine and
+  corrector steps share one Jacobian; the linear solve must preserve it.
+- **Hygiene** (`9d2e0e8fe2`) — `build/` (1907 files) and `__pycache__` had been
+  committed by an over-broad `git add -A`; untracked, `.gitignore` added.
+- **B4a.1** (`c204791a6d`) — `ContactSchurReduction` (Constraints/): condenses
+  the structural dofs out of the contact-friction system, `W = B_t A^-1 B_t^T`,
+  `q = w_t - B_t A^-1 res`; `A` factorized once, reused for the `nd` right-hand
+  sides. `ContactSchurReductionTest` (manufactured extended solution reproduces
+  `W r + q + E s = u` to 1e-10, Schur symmetry, invalid sizes).
+- **B4a.2** (`1e0766390d`) — `RigidBodyUnilateralContact::
+  buildInteriorPointContactRows` (static, hermetic): the rescaled contact rows
+  `B_t` (per candidate node: normal row = unit contact normal, `mesh_dimension-1`
+  tangential rows = orthonormal contact-plane basis scaled by μ, at the node
+  dofs) and the gap term `w_t` (first cut: normal = gap, tangential = 0).
+  `InteriorPointContactRowsTest` (exact entry checks d=2/d=3, invalid sizes).
+  Note: clang-format also reflowed some pre-existing scope-1 signatures in
+  `RigidBodyUnilateralContact.hxx/.cxx` (cosmetic, verified non-breaking).
+
+## RR-7727 (the paper's reference [5]) — the w construction
+
+The paper's kinematic relation is `H v + w = u` (eq 21). Reference [5] is
+`~/codes/mfem-mgis/bibliography/friction/RR-7727.pdf` (text extracted to
+`/tmp/opencode/rr7727.txt`). It gives the incremental contact problem (eq 28,
+line 715):
+
+```
+M = K + C/h,   f = -C q_k/h - f(t_{k+1}),   H = H(t_{k+1}),
+w = b(t_{k+1}) - (I - eT_k e_k) g_k
+```
+
+with gap `g(t) = H(t) q(t) + b(t)` (eq 23); `e` a unit normal-direction vector
+(Definition 1, cone `K_{e,μ} = {x : |x_T| <= μ x_N}`); the Coulomb law the
+disjunctive set `C(e, μ)` (Definition 2: take-off / sticking / sliding); and the
+modified incremental gap `g̃_{k+1} = g_{k+1} - (I - eT_k e_k) g_k` (eq 27).
+
+**So `w_t` is NOT simply the gap**: it is the rigid-body bias `b(t_{k+1})` minus
+a projection of the previous gap `g_k`. The B4a.2 first cut (normal = gap,
+tangential = 0) does not match this and must be corrected.
+
+**Open question (where I left off):** the exact reading of `eT_k e_k` — a
+tangent-plane projection `(I - n n^T)` vs. a contact-status selection — and its
+map to the library's displacement-level incremental problem. RR-7727 eq 26 is
+velocity-level (backward Euler, unknown `q_{k+1}`); the library solves for a
+displacement correction `du` with the slip measured from `u_ref`
+(`initializeFrictionState`). Resolve before correcting the `w_t` first cut; the
+B4a.4 end-to-end run ultimately locks the sign/slip convention.
+
+## Next steps
+
+1. Resolve the RR-7727 `w` construction (the `eT_k e_k` term) → correct the
+   B4a.2 `w_t` first cut.
+2. B4a.3 — drive `InteriorPointContact` from the condensed system; map `rt` back
+   to contact forces + a displacement correction.
+3. B4a.4 — wire into the Newton loop; validate on `RigidBodyCoulombFrictionTest`
+   vs the AL reference, then Cast3M Coulomb3D (`MFEM_MGIS_IPM_FRICTION=1`).
+4. Later (stage 2): the extended sparse route (the paper's actual method).
+
+## Build / test (current worktree)
+
+```bash
+cd /tmp/opencode/wt-582/build
+# configured with: cmake . -DTFELHOME=/home/th202608/codes/tfel/master/install-python-3.10.12
+make MFEMMGIS -j8
+make InteriorPointContactTest ContactSchurReductionTest InteriorPointContactRowsTest -j8
+(cd tests && ./InteriorPointContactTest && ./ContactSchurReductionTest && ./InteriorPointContactRowsTest)
+```
+
+Use at most 8 cores (`-j8`). Rebuild the library and the test targets before
+running (stale binaries mask library changes).
