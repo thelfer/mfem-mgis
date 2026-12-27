@@ -74,7 +74,16 @@ namespace mfem_mgis {
       q[k] = a[k] * std::sqrt(1.0 - level(0.0));
       return q;
     }
-    for (auto s = std::midpoint(lower, upper); (lower < s) && (s < upper);
+    // the bisection is stopped at a relative tolerance on the bracket: the
+    // closest point is then accurate to the same relative error, which is
+    // negligible compared to the tolerances of the contact constraint, while
+    // bisecting to the machine precision would spend ~15 extra iterations per
+    // call, see the audit of the RigidBodyContact code (finding 4.1)
+    constexpr auto bracket_tolerance = real{1e-14};
+    for (auto s = std::midpoint(lower, upper);
+         (lower < s) && (s < upper) &&
+         ((upper - lower) >
+          bracket_tolerance * std::max(upper, real{1.0}));
          s = std::midpoint(lower, upper)) {
       if (level(s) > 1.0) {
         lower = s;

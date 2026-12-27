@@ -177,6 +177,13 @@ namespace mfem_mgis {
    * rigid bodies built by an implicit surface depending on the coordinates
    * can only be provided with `defineRigidBody` or
    * `defineRigidBodyOuterSurface`
+   * \note a contact row acting wholly on the degrees of freedom handled by
+   * the Dirichlet boundary conditions is withheld: it is determined by the
+   * boundary condition itself and its contact force is the boundary
+   * reaction. A row acting partially on them is not withheld yet: it hits
+   * the enforcement guard, which reports an error naming the constraint, the
+   * row and the degree of freedom, see rebuildExposedData and finding 3.2 of
+   * the audit of the RigidBodyContact code
    * \see FractureSurfaceConstraint
    */
   struct MFEM_MGIS_EXPORT RigidBodyUnilateralContact
@@ -570,7 +577,8 @@ namespace mfem_mgis {
      * Dirichlet boundary conditions or by the other constraints are left to
      * the constraint machinery: the friction entries of the essential degrees
      * of freedom are removed by the solver, see
-     * ConstrainedNewtonSolver::addFrictionContributions
+     * ConstrainedNewtonSolver::computeResidual (the residual) and
+     * ConstrainedNewtonSolver::finalizeFrictionTangent (the friction tangent)
      */
     bool initializeFrictionState(Context& ctx,
                                  const mfem::Vector& u0) noexcept override;
@@ -585,9 +593,9 @@ namespace mfem_mgis {
      * The augmented Lagrangian law reads the Coulomb bound from the normal
      * forces and the stick semi-multiplier from the tangential ones
      * \param[in] force_tolerance: the forces smaller than this value are not
-     * significant
+     * significant; this implementation does not use it, see the note below
      * \param[in] slip_tolerance: the slips smaller than this value are not
-     * significant
+     * significant; this implementation does not use it, see the note below
      * \param[out] changed: true when a stick/slip status flipped: the
      * tangential rows of the flipping nodes were exposed or removed, the
      * exposed data rebuilt, and the solver shall rebuild the enforcement
@@ -598,6 +606,11 @@ namespace mfem_mgis {
      * ball of the augmented tangential semi-multipliers, which is the fixed
      * point of the augmented Lagrangian iteration, see the class
      * documentation
+     * \note the tolerances passed by the solver are not used: the motion of
+     * the semi-multipliers is detected against the Uzawa tolerance of the
+     * friction model, and the significance of the normal force is decided by
+     * its sign, a non-positive normal force carrying no friction, see
+     * `addFrictionContribution`
      */
     bool updateFrictionState(Context& ctx,
                              const mfem::Vector& u,
@@ -646,6 +659,15 @@ namespace mfem_mgis {
      * of the time step and discard the row gaps and the cached time, which
      * are recomputed during the next resolution, see
      * `AbstractConstraint::revert`
+     * \note the reference displacements, from which the slip is measured, are
+     * not restored: they are set by `initializeFrictionState` at the beginning
+     * of the next resolution. A prediction running between this `revert` and
+     * that initialization, e.g. the friction-aware prediction of issue #593,
+     * reads the restored stick/slip statuses with a vanishing slip since the
+     * beginning of the time step: its friction loads are then the restored
+     * semi-multipliers at the Coulomb bound. The solver re-initializes the
+     * friction state immediately after, and the prediction is an initial guess
+     * only: the impact is limited to the predictor
      */
     void revert() override;
     //! \brief save the active set and the friction state, which are restored

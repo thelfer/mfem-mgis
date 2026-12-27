@@ -371,3 +371,61 @@ house style; a templated dimension helper would be a larger refactor.
 | 6.1 | The evaluation point of the `J_uc^f` coupling of the prediction | note |
 | 8.1 | The temporary debug instrumentation               | note            |
 | 8.2 | The 2D/3D duplication of the geometry code        | note            |
+
+## Resolutions
+
+All the findings were addressed on the branch `593-friction-aware-prediction`,
+after the fix of issue #593:
+
+- **1.1 (fixed)**: the row offset of a constraint enforced by Lagrange
+  multipliers is read from `ConstraintEnforcement::multiplier_records`, which
+  carries the exact offsets and accounts for the extra rows owned by the
+  process; a constraint without record sees a zero bound. The recomputed
+  offset, which ignored the extra rows, is gone.
+- **2.1 (fixed)**: the documentation is aligned with the implementation: the
+  base contract states that the tolerances are guidance and that an
+  implementation may decide the significance with its own criteria, and
+  `RigidBodyUnilateralContact::updateFrictionState` documents that it detects
+  the motion of the semi-multipliers against the Uzawa tolerance and decides
+  the significance of the normal force by its sign.
+- **2.2 (fixed)**: the documentation pointer of `initializeFrictionState`
+  names `ConstrainedNewtonSolver::computeResidual` and
+  `ConstrainedNewtonSolver::finalizeFrictionTangent`, where the friction
+  entries of the essential degrees of freedom are actually removed.
+- **2.3 (fixed)**: the documentation of `RigidBodyUnilateralContact::revert`
+  records that the reference displacements are not restored and describes the
+  friction state seen by a prediction running between the `revert` and the
+  next initialization.
+- **3.2 (deferred, documented)**: the enforcement guard is a safe error which
+  names the constraint, the row and the degree of freedom; the finer
+  treatment, withholding the essential columns of a partially essential row,
+  would change the row, the right-hand side and the multiplier accounting and
+  requires its own validation, so it is deferred. The limitation is now
+  documented at the class level.
+- **4.1 (fixed)**: the bisection of the closest point stops at a relative
+  tolerance of 1e-14 on the bracket, which is negligible compared to the
+  tolerances of the contact constraint.
+- **4.2 (fixed)**: the essential degrees of freedom are sorted once per
+  rebuild and the test is a binary search.
+- **5.3 (fixed)**: `normal` of the ellipse and of the ellipsoid returns a null
+  vector when the gradient vanishes, as the circle and the sphere do; the
+  consumers detect it.
+- **5.4 (fixed)**: the distance and the normal of the general bodies return
+  NaN when the gradient of the implicit function vanishes, instead of relying
+  on the IEEE division, and the NOTE documents it.
+- **6.1 (fixed)**: `assembleCoupledSystem` and `assembleCoupledSystemParallel`
+  take an optional coupling estimate at which the slip direction of the
+  friction coupling is evaluated; the prediction passes the beginning of the
+  time step, where its friction loads are evaluated, and the solver keeps the
+  default, the current iterate. The stale claim that only the sequential
+  coupled system carries the coupling was removed.
+- **8.1 (fixed, kept)**: issue #595 being an open work item, the diagnostic is
+  kept: it is documented at both sites, gated by the
+  `MFEM_MGIS_CONTACT_DEBUG` environment variable and off by default, and the
+  line above the column limit was wrapped.
+- **8.2 (no action)**: as concluded by the audit, the 2D/3D duplication of the
+  geometry code is acceptable and consistent with the house style; a templated
+  dimension helper would be a larger refactor.
+
+The standard suite passes (244/244) and the Cast3M Coulomb3D stress tests pass
+after these changes.

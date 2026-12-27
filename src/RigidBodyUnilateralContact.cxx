@@ -1476,6 +1476,11 @@ namespace mfem_mgis {
         } else {
           n_r = this->row_normals[r];
         }
+        // diagnostic of the row geometry, see finding 8.1 of the audit of the
+        // RigidBodyContact code: enabled by the MFEM_MGIS_CONTACT_DEBUG
+        // environment variable, it reports the deformed position, the signed
+        // distance and the contact normal of the row, for the deep-indentation
+        // work item tracked as issue #595. It is off by default
         static const bool debug =
             std::getenv("MFEM_MGIS_CONTACT_DEBUG") != nullptr;
         if (debug) {
@@ -1697,20 +1702,23 @@ namespace mfem_mgis {
         changed |= !gap_settled;
         changed |= !normal_settled;
       }
-      // temporary instrumentation (issue #595): the state of the active-set
-      // iteration at the end of the update, enabled by the environment
-      // variable
+      // diagnostic of the active-set iteration, see finding 8.1 of the audit
+      // of the RigidBodyContact code: enabled by the MFEM_MGIS_CONTACT_DEBUG
+      // environment variable, it reports the state of the active-set
+      // iteration at the end of the update, for the deep-indentation work
+      // item tracked as issue #595. It is off by default
       static const bool debug =
           std::getenv("MFEM_MGIS_CONTACT_DEBUG") != nullptr;
       if (debug) {
+        const auto n_active = std::count_if(
+            this->active_rows.begin(), this->active_rows.end(),
+            [](char v) { return v != 0; });
         std::cerr << "active-set update: rows "
-                  << this->candidate_matrix->Height() << " active "
-                  << std::count_if(this->active_rows.begin(),
-                                   this->active_rows.end(),
-                                   [](char v) { return v != 0; })
-                  << " changed " << (int)changed << " t " << this->current_time << " gap_err "
-                  << this->previous_gap_error << " norm_change "
-                  << this->previous_normal_change << std::endl;
+                  << this->candidate_matrix->Height() << " active " << n_active
+                  << " changed " << (int)changed << " t " << this->current_time
+                  << " gap_err " << this->previous_gap_error
+                  << " norm_change " << this->previous_normal_change
+                  << std::endl;
       }
       if (changed) {
         this->rebuildExposedData();
@@ -1894,8 +1902,14 @@ namespace mfem_mgis {
     // essential degrees of freedom is not withheld: it hits the enforcement
     // guard, a documented limitation of this first treatment
     const auto& ess = this->contact_essential_dofs;
-    const auto is_essential = [&ess](const int col) noexcept {
-      return std::find(ess.begin(), ess.end(), col) != ess.end();
+    // the essential degrees of freedom are sorted once, so that the test is a
+    // binary search: the linear search was quadratic in the size of the
+    // contact boundary times the number of Dirichlet degrees of freedom, see
+    // finding 4.2 of the audit of the RigidBodyContact code
+    auto ess_sorted = ess;
+    std::sort(ess_sorted.begin(), ess_sorted.end());
+    const auto is_essential = [&ess_sorted](const int col) noexcept {
+      return std::binary_search(ess_sorted.begin(), ess_sorted.end(), col);
     };
     auto normal_withheld = std::vector<char>(n_rows, 0);
     auto tangential_withheld = std::vector<char>(n_rows, 0);

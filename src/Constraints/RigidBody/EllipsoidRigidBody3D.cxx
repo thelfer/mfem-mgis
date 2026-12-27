@@ -93,7 +93,16 @@ namespace mfem_mgis {
         tfel::math::makeTVector3D(q[0] / (semi_axes[0] * semi_axes[0]),
                                   q[1] / (semi_axes[1] * semi_axes[1]),
                                   q[2] / (semi_axes[2] * semi_axes[2]));
-    n = n / norm(n);
+    const auto n_norm = norm(n);
+    // the normal is undefined when the gradient vanishes: a null vector is
+    // returned, which the consumers of this method detect, as in the sphere.
+    // The closest point of a positive-semi-axes ellipsoid cannot vanish, so
+    // this guard is defensive, see finding 5.3 of the audit of the
+    // RigidBodyContact code
+    if (!(n_norm > 0.0)) {
+      return Point<3>{};
+    }
+    n = n / n_norm;
     // back to the body frame, then to the global frame
     const Point<3> n_b = axes * n;
     if (isValid(motion)) {

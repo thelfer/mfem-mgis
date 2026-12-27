@@ -632,11 +632,15 @@ namespace mfem_mgis {
         // the processor-local multiplier contribution is excluded, see above
         // the multiplier right-hand side is the lifted right-hand side `d~`:
         // the particular solution is passed as the current estimate of the
-        // unknowns, so that `d_M - M u` reduces to `d~`
+        // unknowns, so that `d_M - M u` reduces to `d~`, while the slip
+        // direction of the friction coupling is evaluated at the beginning of
+        // the time step, where the friction loads of the prediction are
+        // evaluated, see finding 6.1 of the audit of the RigidBodyContact code
         auto r_p_kkt = mfem::Vector(N_true);
         enforcement.projectTranspose(r, r_p_kkt);
         auto* K = enforcement.assembleCoupledSystemParallel(*J_red, r_p_kkt, g,
-                                                            b_coupled);
+                                                            b_coupled,
+                                                            &u0_true);
         if (K == nullptr) {
           // the coupled KKT system could not be assembled, see the A10 audit
           // finding
@@ -679,7 +683,10 @@ namespace mfem_mgis {
         // system is well conditioned for the iterative linear solvers whatever
         // the units. The right-hand side passed to the enforcement being the
         // increment of the imposed values, the increment of the unknowns is
-        // computed from zero: a null solution is passed
+        // computed from zero: a null solution is passed, while the slip
+        // direction of the friction coupling is evaluated at the beginning of
+        // the time step, where the friction loads of the prediction are
+        // evaluated, see finding 6.1 of the audit of the RigidBodyContact code
         mfem::SparseMatrix A_coupled;
         mfem::Vector b_coupled;
         auto u_null = mfem::Vector(N_true);
@@ -692,7 +699,7 @@ namespace mfem_mgis {
           enforcement.addToReducedJacobian(*friction_tangent);
         }
         enforcement.assembleCoupledSystem(*J_red, r_p, u_null, A_coupled,
-                                          b_coupled);
+                                          b_coupled, &u0_true);
         reduced_solver.SetOperator(A_coupled);
         auto x_coupled = mfem::Vector(r_p.Size() + R);
         reduced_solver.Mult(b_coupled, x_coupled);

@@ -22,8 +22,6 @@ namespace mfem_mgis {
     //! \param[in] c: contact constraint
     //! \param[in] row_offset: global row offset of the constraint in the
     //! layout of the multiplier estimate
-    //! \param[in] multiplier_row_offset: row offset of the constraint in the
-    //! multiplier matrix of the constraints enforced by Lagrange multipliers
     //! \param[out] multipliers: normal forces supported by the contacted
     //! nodes, associated with the exposed rows of the constraint
     //! \param[in] enforcement: the constraint enforcement mechanism, which
@@ -37,7 +35,6 @@ namespace mfem_mgis {
     void fillConstraintFrictionMultipliers(
         const AbstractConstraint& c,
         int row_offset,
-        int multiplier_row_offset,
         mfem::Vector& multipliers,
         const ConstraintEnforcement& enforcement,
         const mfem::Vector* elimination_multiplier_estimate) noexcept {
@@ -52,6 +49,25 @@ namespace mfem_mgis {
         // ConstrainedNewtonSolver::getLagrangeMultipliers are obtained by
         // dividing these multipliers by the row norms, see
         // ConstraintEnforcement::multiplier_row_scales
+        //
+        // The row offset of the constraint in the multiplier matrix is read
+        // from the records of the enforcement, which carry the exact offsets:
+        // the extra rows owned by the process (the tie rows and the global
+        // rows, issue #572) shift the rows of the following constraints, and
+        // an offset recomputed from the constraint matrix heights would read
+        // the multipliers of another constraint, see the audit of the
+        // RigidBodyContact code (finding 1.1). A constraint without record,
+        // e.g. right after a reset of the enforcement data, sees a zero
+        // bound
+        const auto* const record = [&c, &enforcement]() noexcept
+            -> const ConstraintEnforcement::MultiplierRecord* {
+          for (const auto& r : enforcement.multiplier_records) {
+            if (r.constraint == &c) {
+              return &r;
+            }
+          }
+          return nullptr;
+        }();
         for (int j = 0; j != n_rows; ++j) {
           // the multipliers of the exposed rows are unavailable when the rows
           // were not yet exposed at the last build of the enforcement, e.g.
@@ -59,8 +75,9 @@ namespace mfem_mgis {
           // they are then zero, which keeps the friction bound at zero and the
           // friction force inactive for one internal solve
           multipliers[j] =
-              multiplier_row_offset + j < enforcement.multipliers.Size()
-                  ? enforcement.multipliers[multiplier_row_offset + j]
+              (record != nullptr) &&
+                      (record->row_offset + j < enforcement.multipliers.Size())
+                  ? enforcement.multipliers[record->row_offset + j]
                   : real{0.0};
         }
       } else {
@@ -191,20 +208,21 @@ namespace mfem_mgis {
       mfem::SparseMatrix& jacobian,
       const ConstraintEnforcement& enforcement,
       const mfem::Vector* elimination_multiplier_estimate) noexcept {
-    // row offset of each constraint in the layout of the multiplier estimate
-    // and row offset in the multiplier matrix of the constraints enforced by
-    // Lagrange multipliers, whose rows are stacked in the order in which the
-    // constraints were added to the problem
+    // row offset of each constraint in the layout of the multiplier estimate:
+    // the row offset of a constraint enforced by Lagrange multipliers in the
+    // multiplier matrix is read from the records of the enforcement by
+    // fillConstraintFrictionMultipliers, the extra rows owned by the process
+    // shifting the rows of the following constraints, see finding 1.1 of the
+    // audit of the RigidBodyContact code
     auto row_offset = 0;
-    auto multiplier_row_offset = 0;
     for (const auto& c : constraints) {
       const auto n_rows = c->getConstraintMatrix().Height();
       if (auto* contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
         if (contact->hasFriction()) {
           auto normal_multipliers = mfem::Vector{};
           fillConstraintFrictionMultipliers(
-              *c, row_offset, multiplier_row_offset, normal_multipliers,
-              enforcement, elimination_multiplier_estimate);
+              *c, row_offset, normal_multipliers, enforcement,
+              elimination_multiplier_estimate);
           if (!contact->addFrictionContribution(ctx, u, normal_multipliers,
                                                 residual, jacobian)) {
             return false;
@@ -212,9 +230,6 @@ namespace mfem_mgis {
         }
       }
       row_offset += n_rows;
-      if (c->getStrategy() == Strategy::LagrangeMultipliers) {
-        multiplier_row_offset += n_rows;
-      }
     }
     return true;
   }  // end of addFrictionContributions
