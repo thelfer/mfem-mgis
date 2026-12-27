@@ -42,9 +42,9 @@ namespace mfem_mgis {
     //! `x`, at time `t`
     [[nodiscard]] virtual Point<2> normal(const Point<2>& x,
                                           real t) const noexcept = 0;
-    //! \brief Hessian of the signed distance to the outer surface at the point
-    //! `x`, at time `t`: the linearization of the outward unit normal with
-    //! respect to `x`, which drives the curvature term of the consistent
+    //! \brief the Hessian of the signed distance to the outer surface at the
+    //! point `x`, at time `t`: the linearization of the outward unit normal
+    //! with respect to `x`, which drives the curvature term of the consistent
     //! linearization of the contact constraint, see
     //! RigidBodyUnilateralContact. An empty optional is returned when the
     //! curvature is not available — general bodies defined by an implicit

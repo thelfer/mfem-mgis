@@ -87,8 +87,7 @@ namespace mfem_mgis {
      * entries
      * \param[in] w_t: the gap-driven kinematic term, `n d` entries
      * \return the Schur complement `W` and the gap-driven term `q`
-     *
-ote the right-hand sides of `A X = B_t^T` are the rows of `B_t`, one
+     * \note the right-hand sides of `A X = B_t^T` are the rows of `B_t`, one
      * solve per contact row; the factorization of `A` is performed once
      */
     [[nodiscard]] static Result reduce(Context& ctx,

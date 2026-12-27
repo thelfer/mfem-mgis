@@ -1163,7 +1163,7 @@ namespace mfem_mgis {
     mutable mfem::Vector ip_contact_friction_forces;
     //! \brief the interior point friction unknown set of the last
     //! updateFrictionState call: when the set changes (a node comes into or
-    //  leaves contact under compression), the enforcement records, built
+    //! leaves contact under compression), the enforcement records, built
     //! with the previous set, are stale and the constraint data are rebuilt
     std::vector<int> last_ipm_update_set;
     //! \brief displacement of the boundary node associated with each candidate

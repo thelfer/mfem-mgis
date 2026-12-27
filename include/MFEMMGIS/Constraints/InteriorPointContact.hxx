@@ -18,7 +18,7 @@
 namespace mfem_mgis {
 
   /*!
-   * \brief Mehrotra interior point driver for the reduced SOCCP of the
+   * \brief the Mehrotra interior point driver of the reduced SOCCP of the
    * contact-friction problem
    *
    * This class implements the primal-dual interior point method of
@@ -131,14 +131,22 @@ namespace mfem_mgis {
      * \brief the Jordan product of two cone vectors of dimension d:
      * `(x (.) y)_0 = x_0 y_0 + x̄·ȳ`, `(x (.) y)_T = x_0 ȳ + y_0 x̄`
      * (appendix A of the paper)
+     * \param[in] x: the first cone vector
+     * \param[in] y: the second cone vector
+     * \param[out] out: the Jordan product, `d` entries
+     * \param[in] d: the cone dimension
      */
     static void jprod(const real* x, const real* y, real* out, int d);
     /*!
      * \brief the determinant of a cone vector: `det(x) = x_0^2 - |x̄|^2`
+     * \param[in] x: the cone vector
+     * \param[in] d: the cone dimension
      */
     [[nodiscard]] static real coneDet(const real* x, int d);
     /*!
      * \brief the tangential norm `ell_i = |wt_i,T|` of a cone vector
+     * \param[in] wt: the cone vector
+     * \param[in] d: the cone dimension
      */
     [[nodiscard]] static real tangentialNorm(const real* wt, int d);
     /*!
@@ -148,6 +156,10 @@ namespace mfem_mgis {
      * The constraints: `y_0 = shrink*x_0 + alpha*dx_0 >= 0` and
      * `det(y) >= 0`, a quadratic in alpha with positive constant term
      * for x in the interior of the cone and shrink > 0.
+     * \param[in] x: the point of the cone
+     * \param[in] dx: the step direction
+     * \param[in] shrink: the convexity parameter of the step
+     * \param[in] d: the cone dimension
      */
     [[nodiscard]] static real coneStepBound(const real* x,
                                             const real* dx,
@@ -156,6 +168,13 @@ namespace mfem_mgis {
     /*!
      * \brief the step length keeping `(rt, wt) + alpha (drt, dwt)` in the
      * cones: the greatest alpha in [0, 1] over the blocks of rt and wt
+     * \param[in] rt: the reactions, flat, one block of `d` entries per node
+     * \param[in] wt: the modified kinematic vectors, same layout as rt
+     * \param[in] drt: the reaction corrections, same layout as rt
+     * \param[in] dwt: the kinematic corrections, same layout as wt
+     * \param[in] shrink: the convexity parameter of the step
+     * \param[in] n: the number of contact nodes
+     * \param[in] d: the cone dimension
      */
     [[nodiscard]] static real fractionToBoundary(const real* rt,
                                                  const real* wt,

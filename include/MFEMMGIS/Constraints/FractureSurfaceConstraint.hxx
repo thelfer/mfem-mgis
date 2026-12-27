@@ -51,7 +51,8 @@ namespace mfem_mgis {
    * and the rows of the active set are exposed to the solver as equalities
    * `n_i . u_i = gap_i`. After each non linear solve, the nodes which
    * interpenetrate (`n_i . u_i > gap_i`) are added to the active set and the
-   * nodes in traction are removed from it, until it stabilises. The Lagrange multipliers returned by
+   * nodes in traction are removed from it, until it stabilises. The Lagrange
+   * multipliers returned by
    * `NonLinearEvolutionProblemImplementationBase::getConstraintMultipliers`
    * are the nodal contact forces divided by the scale factors `h_i` of the
    * active rows.
@@ -60,8 +61,9 @@ namespace mfem_mgis {
    * point outward, as the direction of the inequality presumes that the normals
    * are oriented outward; an exception is thrown otherwise, as in
    * `ImposedNormalDisplacementConstraint` when a non zero normal displacement
-   * is imposed. \note the vector dimension of the finite element space must be
-   * equal to the spatial dimension of the mesh, as required by
+   * is imposed.
+   * \note the vector dimension of the finite element space must be equal to
+   * the spatial dimension of the mesh, as required by
    * buildNormalConstraints, which computes the normals with
    * mfem::CalcOrtho; an exception is thrown otherwise
    * \note the admissible maximal normal displacement can only be set with the
@@ -116,8 +118,8 @@ namespace mfem_mgis {
      * is not two dimensional or if the evaluation of the gap at the time zero
      * fails
      */
-    [[nodiscard]] bool addGap(Context& ctx,
-                std::function<real(real, real, real)> gap) noexcept;
+    [[nodiscard]] bool addGap(
+        Context& ctx, std::function<real(real, real, real)> gap) noexcept;
     /*!
      * \brief set the admissible maximal normal displacement in 3D
      * \param[in, out] ctx: execution context
@@ -132,8 +134,8 @@ namespace mfem_mgis {
      * is not three dimensional or if the evaluation of the gap at the time
      * zero fails
      */
-    [[nodiscard]] bool addGap(Context& ctx,
-                std::function<real(real, real, real, real)> gap) noexcept;
+    [[nodiscard]] bool addGap(
+        Context& ctx, std::function<real(real, real, real, real)> gap) noexcept;
     //! \brief deleted copy constructor
     FractureSurfaceConstraint(const FractureSurfaceConstraint&) = delete;
     //! \brief deleted copy assignment operator
@@ -152,9 +154,10 @@ namespace mfem_mgis {
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
     std::optional<bool> updateActiveSet(
         Context& ctx, const mfem::Vector& u) noexcept override;
-    std::optional<bool> releaseTensileRows(Context& ctx,
-                                           const mfem::Vector& row_multipliers,
-                                           const real tolerance) noexcept override;
+    std::optional<bool> releaseTensileRows(
+        Context& ctx,
+        const mfem::Vector& row_multipliers,
+        const real tolerance) noexcept override;
     /*!
      * \brief restore the active set of the beginning of the time step and
      * discard the row gaps, which are recomputed during the next resolution,

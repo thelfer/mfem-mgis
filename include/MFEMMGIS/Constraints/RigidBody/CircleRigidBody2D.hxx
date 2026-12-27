@@ -74,7 +74,7 @@ namespace mfem_mgis {
     real distance(const Point<2>& x, const real t) const noexcept override;
     //! \brief outward unit normal of the circle at time `t`
     Point<2> normal(const Point<2>& x, const real t) const noexcept override;
-    //! \brief Hessian of the signed distance to the circle at time `t`:
+    //! \brief the Hessian of the signed distance to the circle at time `t`:
     //! `(I - n ⊗ n) / |x_l - center|`, where `n` is the outward unit normal of
     //! the circle at `x` and `x_l` is `x` in the body frame; on the outer
     //! surface `|x_l - center|` is the radius. See

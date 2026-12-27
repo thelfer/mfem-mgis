@@ -85,7 +85,7 @@ namespace mfem_mgis {
     real distance(const Point<3>& x, const real t) const noexcept override;
     //! \brief outward unit normal of the ellipsoid at time `t`
     Point<3> normal(const Point<3>& x, const real t) const noexcept override;
-    //! \brief Hessian of the signed distance to the ellipsoid at time `t`:
+    //! \brief the Hessian of the signed distance to the ellipsoid at time `t`:
     //! `sum_i kappa_i / (1 + d kappa_i) e_i ⊗ e_i`, mapped to the global
     //! frame, where `kappa_i` and `e_i` are the principal curvatures and the
     //! principal directions of the ellipsoid at the point closest to `x` and

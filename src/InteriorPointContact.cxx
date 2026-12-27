@@ -299,9 +299,7 @@ namespace mfem_mgis {
         for (int j = 0; j < nd; ++j) {
           J[i * dim + j] = W(i, j);
         }
-        if (i < nd) {
-          J[i * dim + (nd + i)] = -1.0;  // -I: d R1 / d wt
-        }
+        J[i * dim + (nd + i)] = -1.0;  // -I: d R1 / d wt
         // E: column (2nd + i) has 1 at row i*d (the normal injection)
         if ((i % d) == 0) {
           J[i * dim + (2 * nd + (i / d))] = 1.0;

@@ -73,8 +73,8 @@ namespace mfem_mgis {
    * assembly of the coupled KKT system
    *
    * ```
-   * [ T^T ( J + H ) T + B^T W B   B^T S ] [ du_p         ]   [ -r_p             ]
-   * [ S B                         0     ] [ S^-1 dlambda ] = [ S ( d~ - B u_p ) ]
+   * [ T^T ( J + H ) T + B^T W B   B^T S ] [ du_p         ]   [ -r_p ] [ S B 0
+   * ] [ S^-1 dlambda ] = [ S ( d~ - B u_p ) ]
    * ```
    *
    * where `B = M T`, `r_p = T^T ( r + M^T ( lambda + W ( M u - d_M ) ) )`, `r`
@@ -179,11 +179,12 @@ namespace mfem_mgis {
      * `NonLinearEvolutionProblemImplementationBase::revert` when a time step
      * is discarded, e.g. by substepping. It invalidates the data built from
      * the active sets of the discarded resolution, which `build` would
-     * otherwise reuse because `ConstrainedNewtonSolver::isConstraintDataUpToDate`
-     * only compares constraint pointers, strategies and row counts. `build`
-     * clears and rebuilds all the built data, hence marking them as not built
-     * is sufficient; the multiplier records are cleared explicitly so that a
-     * stale record cannot be used by `restoreMultipliers` before the rebuild.
+     * otherwise reuse because
+     * `ConstrainedNewtonSolver::isConstraintDataUpToDate` only compares
+     * constraint pointers, strategies and row counts. `build` clears and
+     * rebuilds all the built data, hence marking them as not built is
+     * sufficient; the multiplier records are cleared explicitly so that a stale
+     * record cannot be used by `restoreMultipliers` before the rebuild.
      */
     void reset() noexcept;
 
@@ -315,8 +316,8 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool synthesiseExtraRows(
         Context& ctx,
-        const std::vector<std::unique_ptr<AbstractConstraint>>& constraints)
-        noexcept;
+        const std::vector<std::unique_ptr<AbstractConstraint>>&
+            constraints) noexcept;
 #ifdef MFEM_USE_MPI
     /*!
      * \brief build the cached parallel matrices of the extra rows path, see
@@ -379,7 +380,7 @@ namespace mfem_mgis {
      * size
      * \param[out] out: the product of the multiplier matrix by u, for the
      * rows owned by this process, sized as `multiplier_matrix.Height()`
-     * \note When at least one process owns a row with remote columns, the
+     * \note when at least one process owns a row with remote columns, the
      * product is carried by the parallel multiplier matrix
      * `multiplier_matrix_parallel`, whose columns are the global true degrees
      * of freedom: hypre gathers the remote columns, so the rows acting on
@@ -396,7 +397,7 @@ namespace mfem_mgis {
      * \param[in] v: values of the multiplier rows, sized as
      * `multiplier_matrix.Height()`
      * \param[in, out] r: local residual, sized as the local true size
-     * \note When at least one process owns a row with remote columns, the
+     * \note when at least one process owns a row with remote columns, the
      * product is carried by the parallel multiplier matrix
      * `multiplier_matrix_parallel`: hypre routes the contributions of the
      * rows owned by the other processes to the degrees of freedom they act
@@ -416,7 +417,7 @@ namespace mfem_mgis {
     mutable mfem::Vector lifted_multiplier_rhs;
     //! \brief constraints, in the order in which they were added
     std::vector<const AbstractConstraint*> constraints_order;
-    //! \brief Lagrange multipliers associated with the rows of
+    //! \brief lagrange multipliers associated with the rows of
     //! `multiplier_matrix`, which can be warm started. The multipliers are
     //! conjugate to the equilibrated rows, see `multiplier_row_scales`
     mfem::Vector multipliers;
@@ -575,6 +576,9 @@ namespace mfem_mgis {
      * `multiplier_matrix` in parallel computations
      * \param[in] comm: communicator
      * \param[in] J: jacobian of the problem, a hypre parallel matrix
+     * \param[in, out] ctx: execution context: a size mismatch is registered
+     * in it and the stiffnesses are left unset, rather than aborting out of
+     * this noexcept method
      * \note this method must be called by all the processes, even the ones
      * owning no multiplier row, else the collective calls would not be
      * synchronized
@@ -587,7 +591,9 @@ namespace mfem_mgis {
      * `true_dof_offsets`, and only when an extra row has a remote column
      */
     void computeMultiplierRowStiffnesses(
-        MPI_Comm comm, const mfem::HypreParMatrix& J) const noexcept;
+        Context& ctx,
+        MPI_Comm comm,
+        const mfem::HypreParMatrix& J) const noexcept;
 #endif /* MFEM_USE_MPI */
     /*!
      * \brief save the Lagrange multipliers. This method must be called at the
@@ -668,12 +674,13 @@ namespace mfem_mgis {
      * increments of the multipliers are the solution of the second block row
      * multiplied by `getMultiplierRowScale`
      */
-    void assembleCoupledSystem(const mfem::SparseMatrix& reduced,
-                               const mfem::Vector& r_p,
-                               const mfem::Vector& u, mfem::SparseMatrix& A,
-                               mfem::Vector& b,
-                               const mfem::Vector* coupling_estimate = nullptr)
-        const noexcept;
+    void assembleCoupledSystem(
+        const mfem::SparseMatrix& reduced,
+        const mfem::Vector& r_p,
+        const mfem::Vector& u,
+        mfem::SparseMatrix& A,
+        mfem::Vector& b,
+        const mfem::Vector* coupling_estimate = nullptr) const noexcept;
     /*!
      * \brief assemble the coupled system with the interior point friction
      * unknowns
@@ -713,10 +720,13 @@ namespace mfem_mgis {
      * \see assembleCoupledSystem
      */
     void assembleCoupledSystemWithFriction(
-        Context& ctx, const mfem::SparseMatrix& reduced,
-        const mfem::Vector& r_p, const mfem::Vector& u, mfem::SparseMatrix& A,
-        mfem::Vector& b, const mfem::Vector* coupling_estimate = nullptr)
-        const noexcept;
+        Context& ctx,
+        const mfem::SparseMatrix& reduced,
+        const mfem::Vector& r_p,
+        const mfem::Vector& u,
+        mfem::SparseMatrix& A,
+        mfem::Vector& b,
+        const mfem::Vector* coupling_estimate = nullptr) const noexcept;
     /*!
      * \brief the total number of interior point friction unknowns of the
      * constraints enforced by Lagrange multipliers
@@ -724,8 +734,8 @@ namespace mfem_mgis {
      * the records, zero when no constraint involves the interior point
      * resolution
      */
-    [[nodiscard]] std::size_t
-    interiorPointFrictionUnknownCount() const noexcept;
+    [[nodiscard]] std::size_t interiorPointFrictionUnknownCount()
+        const noexcept;
     /*!
      * \brief scatter the friction force corrections of the coupled solution
      * \param[in, out] ctx: execution context
@@ -785,8 +795,10 @@ namespace mfem_mgis {
      * `buildWeightedCoupledMatrices`
      */
     [[nodiscard]] mfem::HypreParMatrix* assembleCoupledSystemParallel(
-        const mfem::HypreParMatrix& reduced, const mfem::Vector& r_p,
-        const mfem::Vector& u, mfem::Vector& b,
+        const mfem::HypreParMatrix& reduced,
+        const mfem::Vector& r_p,
+        const mfem::Vector& u,
+        mfem::Vector& b,
         const mfem::Vector* coupling_estimate = nullptr) const noexcept;
 #endif /* MFEM_USE_MPI */
     /*!
@@ -822,8 +834,8 @@ namespace mfem_mgis {
      * estimate of the solution
      * \see AbstractConstraint::accumulateCurvatureHessian
      */
-    [[nodiscard]] std::unique_ptr<mfem::SparseMatrix>
-    assembleCurvatureHessian(const mfem::Vector& u) const noexcept;
+    [[nodiscard]] std::unique_ptr<mfem::SparseMatrix> assembleCurvatureHessian(
+        const mfem::Vector& u) const noexcept;
     /*!
      * \brief build the friction coupling block of one multiplier record: the
      * (1, 2) block `J_uc^f` of the variant 5 linearization, shared by the
@@ -840,10 +852,11 @@ namespace mfem_mgis {
      * nothing
      */
     [[nodiscard]] bool buildRecordFrictionCoupling(
-        const MultiplierRecord& record, const mfem::Vector& u,
+        const MultiplierRecord& record,
+        const mfem::Vector& u,
         mfem::SparseMatrix& coupling) const noexcept;
     /*!
-     * \brief Lagrange multipliers sorted by constraint and by the degrees of
+     * \brief lagrange multipliers sorted by constraint and by the degrees of
      * freedom on which their rows act. This description remains valid when the
      * active sets change. Several rows of a constraint may act on the same
      * degrees of freedom, e.g. at a corner
@@ -859,7 +872,7 @@ namespace mfem_mgis {
      * \param[in] values: values of the multipliers
      */
     void setMultipliersOfRows(MultiplierMap values);
-    //! \brief Lagrange multipliers of the last converged resolution
+    //! \brief lagrange multipliers of the last converged resolution
     MultiplierMap saved_multipliers;
     //! \brief true if the enforcement data have been built
     bool built = false;

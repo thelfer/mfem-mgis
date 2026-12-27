@@ -332,7 +332,12 @@ namespace mfem_mgis {
                   "ConstrainedNewtonSolver::computeMultiplierRowStiffnesses: "
                   "the jacobian of the problem must be a hypre parallel "
                   "matrix");
-      enforcement.computeMultiplierRowStiffnesses(this->comm, *J);
+      // the execution context may not exist: fallback pattern
+      auto fallback_ctx = std::unique_ptr<Context>{};
+      auto& stiff_ctx = this->ctx_ptr != nullptr
+                            ? *(this->ctx_ptr)
+                            : *(fallback_ctx = std::make_unique<Context>());
+      enforcement.computeMultiplierRowStiffnesses(stiff_ctx, this->comm, *J);
       return;
     }
 #endif /* MFEM_USE_MPI */
@@ -1459,9 +1464,20 @@ namespace mfem_mgis {
         // solving the coupled KKT system
         auto& J_ref = this->getJacobian(u);
         auto* J_red = dynamic_cast<mfem::SparseMatrix*>(&J_ref);
-        MFEM_VERIFY(J_red != nullptr,
-                    "ConstrainedNewtonSolver::computeNewtonCorrection: the "
-                    "reduced jacobian must be a sparse matrix");
+        if (J_red == nullptr) {
+          // a cast failure, which a custom operator may produce, is reported
+          // instead of aborting out of this noexcept function, see the A21
+          // audit finding (the parallel branch and the interior point
+          // contact branch already report it)
+          auto fallback_ctx = std::unique_ptr<Context>{};
+          auto& err_ctx = this->ctx_ptr != nullptr
+                              ? *(this->ctx_ptr)
+                              : *(fallback_ctx = std::make_unique<Context>());
+          std::ignore = err_ctx.registerErrorMessage(
+              "ConstrainedNewtonSolver::computeNewtonCorrection: the reduced "
+              "jacobian must be a sparse matrix");
+          return false;
+        }
         this->coupled_operator = std::make_unique<mfem::SparseMatrix>();
         // the interior point friction unknowns (issue #599): the coupled
         // system is extended by the friction blocks, in which the friction

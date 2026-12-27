@@ -13,17 +13,20 @@ namespace mfem_mgis {
 #ifdef MFEM_USE_MPI
 
   AbstractNonLinearSolver::AbstractNonLinearSolver(
-      NonLinearEvolutionProblemImplementation<true> &p)
+      NonLinearEvolutionProblemImplementation<true>& p)
       : IterativeSolver(p.getFiniteElementSpace().GetComm()) {
   }  // end of AbstractNonLinearSolver
 
 #endif /* MFEM_USE_MPI */
 
   AbstractNonLinearSolver::AbstractNonLinearSolver(
-      NonLinearEvolutionProblemImplementation<false> &) {
+      NonLinearEvolutionProblemImplementation<false>&) {
   }  // end of AbstractNonLinearSolver
 
   AbstractNonLinearSolver::~AbstractNonLinearSolver() = default;
+
+  void AbstractNonLinearSolver::revert() noexcept {
+  }  // end of AbstractNonLinearSolver::revert
 
   bool AbstractNonLinearSolver::areMultiPointConstraintsEnforced()
       const noexcept {

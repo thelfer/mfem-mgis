@@ -206,8 +206,7 @@ namespace mfem_mgis {
     }
 #endif /* MFEM_USE_MPI */
     if (!bc_success) {
-      return ctx.registerErrorMessage(
-          "boundary condition linear form failure");
+      return ctx.registerErrorMessage("boundary condition linear form failure");
     }
     //
     a.Assemble();
@@ -355,11 +354,10 @@ namespace mfem_mgis {
         total += counts[p];
       }
       u0_glob.SetSize(total);
-      MPI_Allgatherv(u0_true.GetData(), ltdof,
-                     mfem::MPITypeMap<mfem_mgis::real>::mpi_type,
-                     u0_glob.GetData(), counts.data(), displs.data(),
-                     mfem::MPITypeMap<mfem_mgis::real>::mpi_type,
-                     fespace.GetComm());
+      MPI_Allgatherv(
+          u0_true.GetData(), ltdof, mfem::MPITypeMap<mfem_mgis::real>::mpi_type,
+          u0_glob.GetData(), counts.data(), displs.data(),
+          mfem::MPITypeMap<mfem_mgis::real>::mpi_type, fespace.GetComm());
       u0_global = &u0_glob;
     }
 #endif /* MFEM_USE_MPI */
@@ -453,9 +451,8 @@ namespace mfem_mgis {
         backComputeMultipliers(constraints, enforcement, r, estimate);
       }
       auto friction_success = addFrictionContributions(
-          ctx, constraints, u0_true, friction_forces,
-          *friction_tangent_storage, enforcement,
-          has_elimination_friction_contacts ? &estimate : nullptr);
+          ctx, constraints, u0_true, friction_forces, *friction_tangent_storage,
+          enforcement, has_elimination_friction_contacts ? &estimate : nullptr);
 #ifdef MFEM_USE_MPI
       if constexpr (parallel) {
         // the failure may be detected by some processes only: it is
@@ -493,9 +490,8 @@ namespace mfem_mgis {
       auto any_tangent = local_tangent;
 #ifdef MFEM_USE_MPI
       if constexpr (parallel) {
-        any_tangent = isTrueOnAnyProcess(fespace.GetComm(), local_tangent != 0)
-                          ? 1
-                          : 0;
+        any_tangent =
+            isTrueOnAnyProcess(fespace.GetComm(), local_tangent != 0) ? 1 : 0;
       }
 #endif /* MFEM_USE_MPI */
       if (any_tangent != 0) {
@@ -525,19 +521,19 @@ namespace mfem_mgis {
         // stiffness of their own degrees of freedom, row by row, the remote
         // columns of the extra rows being gathered with an allgatherv, see
         // ConstraintEnforcement::computeMultiplierRowStiffnesses
-        enforcement.computeMultiplierRowStiffnesses(fespace.GetComm(), A);
+        enforcement.computeMultiplierRowStiffnesses(ctx, fespace.GetComm(), A);
       }
     } else
 #endif /* MFEM_USE_MPI */
-    if (R != 0) {
-      // same characteristic stiffness as
-      // `ConstrainedNewtonSolver::computeMultiplierRowStiffnesses`: the
-      // reference norm must weigh the multiplier constraints with the
-      // stiffness of their own degrees of freedom
-      auto diagonal = mfem::Vector{};
-      A.GetDiag(diagonal);
-      enforcement.computeMultiplierRowStiffnesses(diagonal);
-    }
+      if (R != 0) {
+        // same characteristic stiffness as
+        // `ConstrainedNewtonSolver::computeMultiplierRowStiffnesses`: the
+        // reference norm must weigh the multiplier constraints with the
+        // stiffness of their own degrees of freedom
+        auto diagonal = mfem::Vector{};
+        A.GetDiag(diagonal);
+        enforcement.computeMultiplierRowStiffnesses(diagonal);
+      }
     // the augmented multiplier contribution of the constraints enforced by
     // Lagrange multipliers, which is processor-local. In parallel computations
     // it must not enter the right-hand side of the coupled system, which is
@@ -609,9 +605,8 @@ namespace mfem_mgis {
     auto& reduced_solver =
         has_multipliers
             ? enforcement.getLinearSolver(ls)
-            : enforcement.getLinearSolver((elimination_solver != nullptr)
-                                              ? *elimination_solver
-                                              : ls);
+            : enforcement.getLinearSolver(
+                  (elimination_solver != nullptr) ? *elimination_solver : ls);
     // increment of the primary degrees of freedom
     auto du_p = mfem::Vector(r_p.Size());
     if ((!parallel) && (r_p.Size() == 0)) {
@@ -666,9 +661,8 @@ namespace mfem_mgis {
         // evaluated, see finding 6.1 of the audit of the RigidBodyContact code
         auto r_p_kkt = mfem::Vector(N_true);
         enforcement.projectTranspose(r, r_p_kkt);
-        auto* K = enforcement.assembleCoupledSystemParallel(*J_red, r_p_kkt, g,
-                                                            b_coupled,
-                                                            &u0_true);
+        auto* K = enforcement.assembleCoupledSystemParallel(
+            *J_red, r_p_kkt, g, b_coupled, &u0_true);
         if (K == nullptr) {
           // the coupled KKT system could not be assembled, see the A10 audit
           // finding
@@ -682,8 +676,7 @@ namespace mfem_mgis {
         reduced_solver.Mult(b_coupled, x_coupled);
         clearHypreErrors();
         // check for convergence
-        if ((!discardLinearSolverFailure) &&
-            (!hasConverged(reduced_solver))) {
+        if ((!discardLinearSolverFailure) && (!hasConverged(reduced_solver))) {
           return ctx.registerErrorMessage("linear solver did not converge");
         }
         // the predicted Lagrange multipliers warm start the next resolution.
@@ -697,8 +690,7 @@ namespace mfem_mgis {
           enforcement.multipliers[row] =
               enforcement.getMultiplierRowWeight(row) *
                   enforcement.lifted_multiplier_rhs[row] +
-              enforcement.getMultiplierRowScale(row) *
-                  x_coupled[N_true + row];
+              enforcement.getMultiplierRowScale(row) * x_coupled[N_true + row];
         }
         for (int i = 0; i != du_p.Size(); ++i) {
           du_p[i] = x_coupled[i];
@@ -733,8 +725,7 @@ namespace mfem_mgis {
         reduced_solver.Mult(b_coupled, x_coupled);
         clearHypreErrors();
         // check for convergence
-        if ((!discardLinearSolverFailure) &&
-            (!hasConverged(reduced_solver))) {
+        if ((!discardLinearSolverFailure) && (!hasConverged(reduced_solver))) {
           return ctx.registerErrorMessage("linear solver did not converge");
         }
         for (int i = 0; i != du_p.Size(); ++i) {

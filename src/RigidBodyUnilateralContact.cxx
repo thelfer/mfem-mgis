@@ -224,6 +224,7 @@ namespace mfem_mgis {
           }
         }
       }
+      dofs.reserve(node_dofs.size());
       for (const auto tdof : node_dofs) {
         auto& node = dofs.emplace_back();
         for (int d = 0; d != dim; ++d) {
@@ -628,6 +629,7 @@ namespace mfem_mgis {
                                        this->boundary_attributes);
     // each block of rows is associated with a node
     auto node_dofs = std::vector<int>{};
+    node_dofs.reserve(blocks.Size());
     for (int k = 0; k + 1 < blocks.Size(); ++k) {
       if (blocks[k] != blocks[k + 1]) {
         node_dofs.push_back(boundary_normals->GetRowColumns(blocks[k])[0]);
@@ -639,6 +641,8 @@ namespace mfem_mgis {
     // body is unique. The normals of a node which belongs to several
     // boundaries are summed
     auto is_degenerate = false;
+    this->row_scales.reserve(blocks.Size());
+    this->row_boundary_normals.reserve(blocks.Size());
     for (int k = 0; k + 1 < blocks.Size(); ++k) {
       if (blocks[k] == blocks[k + 1]) {
         continue;
@@ -1818,8 +1822,9 @@ namespace mfem_mgis {
                           [](char v) { return v != 0; });
         std::cerr << "active-set update: rows "
                   << this->candidate_matrix->Height() << " active " << n_active
-                  << " changed " << (int)changed << " t " << this->current_time
-                  << " gap_err " << this->previous_gap_error << " norm_change "
+                  << " changed " << static_cast<int>(changed) << " t "
+                  << this->current_time << " gap_err "
+                  << this->previous_gap_error << " norm_change "
                   << this->previous_normal_change << std::endl;
       }
       if (changed) {
@@ -1995,7 +2000,9 @@ namespace mfem_mgis {
     // stick rows, see ipm-soccp-spec.md, section 9.5
     const auto has_state =
         this->hasFriction() && !this->hasInteriorPointFriction() &&
-        this->sticking_rows.size() == static_cast<std::size_t>(n_rows);
+        this->sticking_rows.size() == static_cast<std::size_t>(n_rows) &&
+        this->row_reference_displacements.size() ==
+            static_cast<std::size_t>(n_rows);
     // the multiplier rows of the coupled system shall not act on the
     // essential degrees of freedom, which the enforcement rejects: a row
     // acting only on them is wholly determined by the Dirichlet boundary

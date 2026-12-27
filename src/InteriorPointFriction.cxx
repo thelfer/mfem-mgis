@@ -72,9 +72,9 @@ namespace mfem_mgis {
       return false;
     }
     const auto n_nodes = radii.Size();
+    // the resolution is configured (n_t > 0), checked above
     const std::size_t old_nodes =
-        this->n_t == 0 ? 0
-                       : static_cast<std::size_t>(this->T.Size()) / this->n_t;
+        static_cast<std::size_t>(this->T.Size()) / this->n_t;
     // the friction force state is resized: the values of the nodes which
     // were active are kept, the new blocks start at the center of their
     // ball (the warm start of the schedule under a membership change)
@@ -131,11 +131,10 @@ namespace mfem_mgis {
     //   the start when the radii are of order one (the unit-test world),
     //   the barrier Hessian at the center of the balls being
     //   theta * barrier_stiffness
-    this->mu_b =
-        this->p.theta *
-        std::max({std::abs(slip_scale) * c_max,
-                  c_max * std::max(1.0, std::abs(slip_scale)),
-                  this->p.barrier_stiffness * c_max * c_max / 2.0});
+    this->mu_b = this->p.theta *
+                 std::max({std::abs(slip_scale) * c_max,
+                           c_max * std::max(1.0, std::abs(slip_scale)),
+                           this->p.barrier_stiffness * c_max * c_max / 2.0});
     return true;
   }  // end of InteriorPointFriction::startResolution
 
