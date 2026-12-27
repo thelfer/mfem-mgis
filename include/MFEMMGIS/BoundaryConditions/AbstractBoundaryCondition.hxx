@@ -106,11 +106,10 @@ namespace mfem_mgis {
      * problem
      * \note a boundary condition bound to a problem shall not be added to
      * another problem, see
-     * `AbstractNonLinearEvolutionProblem::addBoundaryCondition`. The default
-     * implementation returns null
+     * `AbstractNonLinearEvolutionProblem::addBoundaryCondition`
      */
     [[nodiscard]] virtual const LoadingEvolutionManager*
-    getLoadingEvolutionManager() const noexcept;
+    getLoadingEvolutionManager() const noexcept = 0;
     //! \brief destructor
     virtual ~AbstractBoundaryCondition();
   };

@@ -123,6 +123,23 @@ namespace mfem_mgis {
     this->activeSolver().processAdditionalConvergenceCriterionPrepareStep(ctx);
   }  // end of processAdditionalConvergenceCriterionPrepareStep
 
+  bool NewtonSolver::checkSetup(Context& ctx) noexcept {
+    // the checks are performed by the active inner solver, see
+    // NonLinearSolverBase::checkSetup: their verdict does not depend on the
+    // inner solver, since the multi-point constraints and the linear solvers
+    // are the ones of the problem
+    return this->activeSolver().checkSetup(ctx);
+  }  // end of checkSetup
+
+  std::optional<real> NewtonSolver::computePrediction(
+      Context& ctx, const real t, const real dt) noexcept {
+    // the prediction is performed by the active inner solver, see
+    // NonLinearSolverBase::computePrediction: it does not depend on the inner
+    // solver, since the unknowns, the constraints and the linear solvers are
+    // the ones of the problem
+    return this->activeSolver().computePrediction(ctx, t, dt);
+  }  // end of computePrediction
+
   bool NewtonSolver::setGlobalResidualReferenceNorm(
       Context& ctx, const real v) noexcept {
     // the registered criteria are shared by both inner solvers

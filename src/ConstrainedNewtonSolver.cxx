@@ -35,20 +35,16 @@ namespace mfem_mgis {
   ConstrainedNewtonSolver::ConstrainedNewtonSolver(
       NonLinearEvolutionProblemImplementation<true>& p)
       : NewtonSolverBase(p),
-        problem_ptr(&p),
-        is_parallel_computation(true),
-        enforcement(p.getConstraintEnforcement()) {}  // end of
-                                                      // ConstrainedNewtonSolver
+        enforcement(p.getConstraintEnforcement()) {
+  }  // end of ConstrainedNewtonSolver
 
 #endif /* MFEM_USE_MPI */
 
   ConstrainedNewtonSolver::ConstrainedNewtonSolver(
       NonLinearEvolutionProblemImplementation<false>& p)
       : NewtonSolverBase(p),
-        problem_ptr(&p),
-        is_parallel_computation(false),
-        enforcement(p.getConstraintEnforcement()) {}  // end of
-                                                      // ConstrainedNewtonSolver
+        enforcement(p.getConstraintEnforcement()) {
+  }  // end of ConstrainedNewtonSolver
 
   std::vector<std::string>
   ConstrainedNewtonSolver::getSpecificParametersList() noexcept {
@@ -1020,7 +1016,7 @@ namespace mfem_mgis {
       return this->enforcement.getLinearSolver(*(this->prec));
     }
     // reusing the main linear solver is sound when it is a direct solver, see
-    // the validation performed by the problem setup
+    // the validation performed by `AbstractNonLinearSolver::checkSetup`
     auto* const s = this->problem_ptr->getEliminationLinearSolver();
     return this->enforcement.getLinearSolver((s != nullptr) ? *s
                                                             : *(this->prec));

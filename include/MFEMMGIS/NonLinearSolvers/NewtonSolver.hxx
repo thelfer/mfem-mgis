@@ -10,6 +10,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolver.hxx"
@@ -119,6 +120,26 @@ namespace mfem_mgis {
         Context& ctx) noexcept override;
     void processAdditionalConvergenceCriterionPrepareStep(
         Context& ctx) noexcept override;
+    /*!
+     * \brief check the consistency of the nonlinear solver, of the multi-point
+     * constraints and of the linear solvers
+     * \param[in, out] ctx: execution context
+     * \return true on success
+     * \note the check is performed by the active inner solver, see
+     * `NonLinearSolverBase::checkSetup`
+     */
+    [[nodiscard]] bool checkSetup(Context& ctx) noexcept override;
+    /*!
+     * \brief compute a prediction of the unknowns at the end of the time step
+     * \param[in, out] ctx: execution context
+     * \param[in] t: time at the beginning of the time step
+     * \param[in] dt: time increment
+     * \return the norm of the initial residual
+     * \note the prediction is performed by the active inner solver, see
+     * `NonLinearSolverBase::computePrediction`
+     */
+    [[nodiscard]] std::optional<real> computePrediction(
+        Context& ctx, const real t, const real dt) noexcept override;
     [[nodiscard]] bool setGlobalResidualReferenceNorm(
         Context& ctx, const real v) noexcept override;
     void unsetGlobalResidualReferenceNorm() noexcept override;
@@ -129,7 +150,12 @@ namespace mfem_mgis {
         const noexcept override;
 
    private:
-    //! \brief pointer to the non linear evolution problem
+    /*!
+     * \brief pointer to the non linear evolution problem
+     *
+     * \note the solver is owned by the problem: its lifetime is included in
+     * the one of the problem
+     */
     NonLinearEvolutionProblemImplementationBase* const problem_ptr;
     //! \brief inner solver used for the problems with multi-point constraints
     std::unique_ptr<ConstrainedNewtonSolver> constrained_solver;

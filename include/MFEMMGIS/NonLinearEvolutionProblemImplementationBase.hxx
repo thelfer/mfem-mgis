@@ -144,6 +144,20 @@ namespace mfem_mgis {
     [[nodiscard]] LinearSolver* getEliminationLinearSolver() noexcept {
       return this->elimination_linear_solver.get();
     }
+    //! \return the main linear solver, or a null pointer if it is not set
+    [[nodiscard]] LinearSolver* getLinearSolver() noexcept {
+      return this->linear_solver.get();
+    }
+    /*!
+     * \brief return the linear solver preconditioner
+     * \return the preconditioner, or a null pointer if it is not set
+     * \note this method is meant for the nonlinear solvers, see
+     * `AbstractNonLinearSolver::checkSetup`; end users shall not need it
+     */
+    [[nodiscard]] LinearSolverPreconditioner*
+    getLinearSolverPreconditioner() noexcept {
+      return this->linear_solver_preconditioner.get();
+    }
     /*!
      * \brief method called before each resolution
      *
@@ -386,15 +400,6 @@ namespace mfem_mgis {
      * \param[in] dt: time increment
      */
     virtual void setTimeIncrement(const real dt);
-    /*!
-     * \brief compute a prediction of the unknowns at the end of the time step
-     * \param[in, out] ctx: execution context
-     * \param[in] t: time at the beginning of the time step
-     * \param[in] dt: time increment
-     * \return the norm of the initial residual
-     */
-    [[nodiscard]] virtual std::optional<real> computePrediction(
-        Context& ctx, const real t, const real dt) noexcept = 0;
     //! \brief underlying finite element discretization
     FiniteElementDiscretization fe_discretization;
     //! \brief list of Dirichlet boundary conditions
