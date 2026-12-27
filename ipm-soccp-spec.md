@@ -488,3 +488,111 @@ the disjunctive law of section 3.3 at the output:
   at `gamma = 0` (the active nodes);
 - the cone radius refresh: the states following the normal forces
   refreshed between the runs (the friction bound self-consistency).
+
+### 9.5 Increment B2: the extended assembly and the orchestration
+
+> Design of the solver integration (issue #599), fixed from the sources:
+> the sequential Lagrange multipliers route. The parallel route (the
+> HypreParMatrix + MUMPS assembly with the friction blocks, the interleaved
+> ordering) is deferred, as in the study note (phase 3).
+
+#### 9.5.1 The extended coupled system
+
+With `nT = n_active n_t` friction unknowns per interior point constraint,
+the coupled system of `ConstraintEnforcement::assembleCoupledSystem`
+extends from `(Np + R)^2` to `(Np + R + nT)^2`:
+
+```
+[ A_pp + B^T W B + T^T H T,   B^T S,             E           ] [du_p]   [-r_p              ]
+[ S B,                        0,                 0           ] [dlam] = [S (d~ - B u_p)     ]
+[ S_ipm,                      0,                 mu_b H(T)   ] [dT  ] [-(sigma(u) + mu_b g(T))]
+```
+
+- `E`, the dependence of the structural residual on the friction forces:
+  the load `-T_spatial` enters the residual exactly as the saturated load
+  enters the augmented Lagrangian route (`addFrictionContribution`), but as
+  a function of the `T` unknowns instead of the frozen statuses. The
+  block is (1,2)-only, like the `J_u^f` coupling of the variant 5
+  linearization: its assembly follows the same pattern
+  (`buildRecordFrictionCoupling` -> the constraint hook, lifted to the
+  primary space, scaled by the row scale);
+- `S_ipm`, the slip rows: the tangential basis rows of the active nodes
+  (`row_normals`, `computeTangentBasis`, `row_dofs`,
+  `row_reference_displacements`: `sigma_i = t_k . (u_i - u_ref,i)`), the
+  constraint's row machinery;
+- `mu_b H(T)`, the barrier Hessian: the block diagonal of
+  `InteriorPointFriction::barrierHessian` (symmetric positive definite);
+- the friction tangent `J_u^f`, the coupling `J_u^c` and the stick rows
+  have no counterpart under this mode: the barrier equation replaces them.
+
+#### 9.5.2 The constraint and enforcement API
+
+The enforcement keeps the multiplier records; the constraint exposes the
+friction unknowns through new optional hooks of `ContactConstraintBase`
+(default: no friction unknown, the augmented Lagrangian route unchanged):
+
+- `hasInteriorPointFriction() -> bool`;
+- `buildInteriorPointFrictionRows(ctx, u, rows) -> bool`: the `S_ipm` rows
+  (`nT x Height`, lifted to the primary dofs);
+- `buildInteriorPointFrictionLoads(ctx, u, loads) -> bool`: the `E` block
+  (`Height x nT`);
+- `interiorPointFriction() -> InteriorPointFriction*`: the component (the
+  barrier parameter, the Hessian, the barrier residual, the ball step
+  bound, the schedule).
+
+A new enforcement method `assembleCoupledSystemWithFriction` (sequential)
+assembles the extended system: `assembleCoupledSystem` plus the friction
+rows, columns and right-hand side. The solver's sequential branch of
+`computeNewtonCorrection` dispatches to it when any constraint carries
+interior point friction; the `T` corrections update the friction state
+along with the multipliers (`T <- T - c_T`).
+
+#### 9.5.3 The orchestration: the schedule drives the active-set loop
+
+Under this mode, the active-set loop of `solveConstrainedProblem` becomes
+the schedule loop of the homotopy:
+
+1. the internal Newton solve iterates on the extended system at fixed
+   `mu_b`: each Newton step drives the equilibrium and the barrier
+   equations `sigma + mu_b g(T) = 0` together (the monolithic character of
+   the method: the friction forces and the displacements are corrected in
+   the same solve);
+2. `updateFrictionStates` (interior point mode): the cone radii are
+   refreshed from the current multipliers (`c_i = mu P_i`,
+   `setConeRadii`: re-interiorization against the refreshed balls, zeroed
+   inactive nodes, centered new ones), then `advanceSchedule`
+   (`mu_b <- kappa mu_b`): when the schedule is not done,
+   `friction_moved = true` drives another internal solve at the new
+   barrier; when it is done, the friction has settled;
+3. the contact membership updates (`releaseTensileRows`,
+   `updateActiveSet`) are unchanged: the normal membership remains
+   combinatorial under scope 1;
+4. the resolution converges when the schedule is done, the active set is
+   stable and the residual is within the tolerances: the barrier equations
+   converge at each internal solve (the Newton iteration is quadratic at
+   fixed `mu_b`, the scope 1 results), and the path follows
+   `mu_b -> 0+`.
+
+#### 9.5.4 The rejections, the state and the prediction
+
+- the interior point mode requires the Lagrange multipliers strategy in a
+  sequential computation: the Elimination strategy and the parallel
+  computations are rejected at the build of the constraint data with an
+  explicit message (the extended system is indefinite: the barrier Hessian
+  block, as any interior point system);
+- the component state (the radii, `T`, `mu_b`) is saved and restored by
+  `revert`/`update`, as the semi-multipliers are;
+- the friction-aware prediction (issue #593) reads the loads `-T_spatial`
+  at the current state: the prediction machinery already handles the
+  friction loads, the state being the barrier state instead of the
+  projected semi-multipliers.
+
+#### 9.5.5 The validation
+
+The battery of the study note, section 6: `RigidBodyCoulombFrictionTest`
+(the interior point mode against the augmented Lagrangian reference
+forces, node by node), `Cast3MCoulomb3DTest` (the reactions within
+0.4-0.6%), the #586 battery; plus the comparison of the iteration counts
+and of the tolerance regimes against the augmented Lagrangian route on the
+front-dominated cases, and the exact cases of the scope 1 prototype as
+grammar and unit anchors (already in `InteriorPointFrictionTest`).
