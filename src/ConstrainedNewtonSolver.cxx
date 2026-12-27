@@ -105,6 +105,32 @@ namespace mfem_mgis {
                     ? *(this->ctx_ptr)
                     : *(fallback_ctx = std::make_unique<Context>());
     const auto& constraints = this->problem_ptr->getConstraints();
+    // the interior point resolution of the Coulomb friction law (issue
+    // #599): the extended coupled system, in which the friction forces are
+    // coupled unknowns, requires the Lagrange multipliers strategy in a
+    // sequential computation: the barrier system is indefinite, and the
+    // parallel coupled assembly does not carry the friction blocks yet
+    for (const auto& c : constraints) {
+      if (const auto* const contact =
+              dynamic_cast<const ContactConstraintBase*>(c.get())) {
+        if (contact->hasInteriorPointFriction()) {
+          if (c->getStrategy() != Strategy::LagrangeMultipliers) {
+            std::ignore = ctx.registerErrorMessage(
+                "ConstrainedNewtonSolver::buildConstraintData: the interior "
+                "point resolution of the Coulomb friction requires the "
+                "LagrangeMultipliers strategy");
+            return false;
+          }
+          if (this->is_parallel_computation) {
+            std::ignore = ctx.registerErrorMessage(
+                "ConstrainedNewtonSolver::buildConstraintData: the interior "
+                "point resolution of the Coulomb friction is not yet wired "
+                "into parallel computations, see issue #599");
+            return false;
+          }
+        }
+      }
+    }
     const auto essential_dofs =
         this->problem_ptr->getEssentialDegreesOfFreedom();
     const auto& fed = this->problem_ptr->getFiniteElementDiscretization();
@@ -607,6 +633,10 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
     slip_tolerance *= real{1e-10};
     auto row_offset = 0;
+    // the interior point schedule drives the iteration: another internal
+    // solve is driven at each new barrier until the path limit is reached,
+    // see RigidBodyUnilateralContact::updateFrictionState
+    auto ipm_pending = false;
     for (const auto& c : this->problem_ptr->getConstraints()) {
       const auto& B = c->getConstraintMatrix();
       const auto n_rows = B.Height();
@@ -631,6 +661,11 @@ namespace mfem_mgis {
                                                contact_changed) &&
                   success;
         changed |= contact_changed;
+        if (contact->hasInteriorPointFriction()) {
+          if (const auto* const ipf = contact->interiorPointFriction()) {
+            ipm_pending |= !ipf->scheduleDone();
+          }
+        }
       }
       row_offset += n_rows;
     }
@@ -645,10 +680,10 @@ namespace mfem_mgis {
     }
     // the friction state is converged if the friction forces do not move any
     // more, i.e. if their variation is smaller than the tolerance on the
-    // residual
+    // residual, or if the interior point schedule has reached its limit
     auto forces = this->computeFrictionForces(u);
     forces -= previous_forces;
-    moved = this->Norm(forces) > tolerance;
+    moved = this->Norm(forces) > tolerance || ipm_pending;
     return true;
   }  // end of ConstrainedNewtonSolver::updateFrictionStates
 
@@ -1325,11 +1360,29 @@ namespace mfem_mgis {
                     "ConstrainedNewtonSolver::computeNewtonCorrection: the "
                     "reduced jacobian must be a sparse matrix");
         this->coupled_operator = std::make_unique<mfem::SparseMatrix>();
-        this->enforcement.assembleCoupledSystem(*J_red, this->work_primary, u,
-                                                *this->coupled_operator,
-                                                this->coupled_rhs);
+        // the interior point friction unknowns (issue #599): the coupled
+        // system is extended by the friction blocks, in which the friction
+        // forces are coupled unknowns, see
+        // assembleCoupledSystemWithFriction. The execution context may not
+        // exist, so a fallback context is created when needed
+        auto fallback_ctx = std::unique_ptr<Context>{};
+        auto& friction_ctx = this->ctx_ptr != nullptr
+                                 ? *(this->ctx_ptr)
+                                 : *(fallback_ctx = std::make_unique<Context>());
+        const auto n_friction =
+            this->enforcement.interiorPointFrictionUnknownCount();
+        if (n_friction == 0) {
+          this->enforcement.assembleCoupledSystem(*J_red, this->work_primary,
+                                                  u, *this->coupled_operator,
+                                                  this->coupled_rhs);
+        } else {
+          this->enforcement.assembleCoupledSystemWithFriction(
+              friction_ctx, *J_red, this->work_primary, u,
+              *this->coupled_operator, this->coupled_rhs);
+        }
         ls.SetOperator(*this->coupled_operator);
-        this->coupled_solution.SetSize(this->work_primary.Size() + R);
+        this->coupled_solution.SetSize(
+            this->work_primary.Size() + R + n_friction);
         ls.Mult(this->coupled_rhs, this->coupled_solution);
         // updating the Lagrange multipliers and extracting the correction:
         // the caller computes x <- x − c, hence c = −T du_p. The multiplier
@@ -1339,6 +1392,12 @@ namespace mfem_mgis {
           this->enforcement.multipliers[row] +=
               this->enforcement.getMultiplierRowScale(row) *
               this->coupled_solution[this->work_primary.Size() + row];
+        }
+        // the friction force corrections of the interior point resolution:
+        // the friction forces are corrected along with the multipliers
+        if (n_friction > 0) {
+          this->enforcement.scatterInteriorPointFrictionCorrections(
+              friction_ctx, this->coupled_solution);
         }
         for (int i = 0; i != this->work_primary.Size(); ++i) {
           this->work_correction[i] = -this->coupled_solution[i];

@@ -96,14 +96,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   friction law (see Issue 599 and `ipm-soccp-spec.md`, section 9), and its
   test, `InteriorPointFrictionTest`. The `Method` parameter of the `Coulomb`
   friction model of the `RigidBodyUnilateralContact` constraint accepts the
-  `InteriorPoint` value, which selects this resolution: the augmentation
-  parameter and the acceleration machinery of the augmented Lagrangian law
-  are then rejected, and the schedule is tuned by the optional
+  `InteriorPoint` value, which selects this resolution: the augmented
+  Lagrangian machinery (augmentation parameter, acceleration, Uzawa
+  tolerance) is rejected under it, and the schedule is tuned by the optional
   `InteriorPointTolerance`, `InteriorPointTheta`, `InteriorPointKappa`,
   `InteriorPointFloor` and `InteriorPointMargin` keys. The resolution is
-  not yet wired into the constrained Newton solver: a computation selecting
-  it fails with an explicit message, the extended assembly of the coupled
-  system being the remaining work (see Issue 599)
+  wired into the constrained Newton solver on the sequential Lagrange
+  multipliers route: the friction forces are the unknowns of the extended
+  coupled system, in which the slip rows, the loads and the barrier Hessian
+  follow the multiplier rows, and the barrier schedule drives the
+  active-set iterations (`ipm-soccp-spec.md`, section 9.5). The Elimination
+  strategy and the parallel computations are rejected with an explicit
+  message. `RigidBodyCoulombFrictionTest` runs the deep shear and
+  slip-then-stick cases in this resolution, against the same reference
+  forces as the augmented Lagrangian route
 
 ### Changed
 

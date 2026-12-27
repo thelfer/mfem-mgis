@@ -435,6 +435,27 @@ namespace mfem_mgis {
         }
         this->multiplier_records.push_back(
             MultiplierRecord{c.get(), row, B.Height() + n_extra});
+        // the interior point friction unknowns of the constraint (issue
+        // #599): the active candidate rows carrying a positive cone
+        // radius. The radii are set by the constraint at the active-set
+        // iterations (updateFrictionState); on the first build they are
+        // zero and the constraint carries no friction unknown: the first
+        // internal solve is the frictionless coupled solve, which provides
+        // the normal forces reading the cone radii
+        if (const auto* const contact =
+                dynamic_cast<const ContactConstraintBase*>(c.get())) {
+          if (contact->hasInteriorPointFriction()) {
+            auto& record = this->multiplier_records.back();
+            std::vector<int> active_rows;
+            std::size_t n_t = 0;
+            if (contact->collectInteriorPointFrictionState(active_rows, n_t)) {
+              record.ipm_active_rows = std::move(active_rows);
+              record.ipm_n_t = n_t;
+              record.ipm_number_of_unknowns =
+                  record.ipm_active_rows.size() * n_t;
+            }
+          }
+        }
         for (int r = 0; r != B.Height(); ++r) {
           for (int j = 0; j != B.RowSize(r); ++j) {
             this->multiplier_matrix.Add(row + r, B.GetRowColumns(r)[j],
@@ -2592,6 +2613,150 @@ namespace mfem_mgis {
                     (this->lifted_multiplier_rhs[row] - this->work_rows[row]);
     }
   }  // end of assembleCoupledSystem
+
+  std::size_t
+  ConstraintEnforcement::interiorPointFrictionUnknownCount() const noexcept {
+    std::size_t total = 0;
+    for (const auto& record : this->multiplier_records) {
+      total += record.ipm_number_of_unknowns;
+    }
+    return total;
+  }  // end of ConstraintEnforcement::interiorPointFrictionUnknownCount
+
+  void ConstraintEnforcement::assembleCoupledSystemWithFriction(
+      Context& ctx, const mfem::SparseMatrix& reduced,
+      const mfem::Vector& r_p, const mfem::Vector& u, mfem::SparseMatrix& A,
+      mfem::Vector& b, const mfem::Vector* coupling_estimate) const noexcept {
+    const auto R = this->multiplier_matrix.Height();
+    const auto Np = r_p.Size();
+    // the friction unknowns follow the multiplier rows, in the records
+    // order: the offsets and the total
+    std::vector<std::size_t> offsets(this->multiplier_records.size(), 0);
+    std::size_t total_n = 0;
+    for (std::size_t rec = 0; rec < this->multiplier_records.size(); ++rec) {
+      offsets[rec] = total_n;
+      total_n += this->multiplier_records[rec].ipm_number_of_unknowns;
+    }
+    // the base coupled system, as in assembleCoupledSystem
+    auto base = mfem::SparseMatrix{};
+    auto base_b = mfem::Vector{};
+    this->assembleCoupledSystem(reduced, r_p, u, base, base_b,
+                                coupling_estimate);
+    // the extended system: the base entries, copied
+    const auto dim = static_cast<int>(Np + R + total_n);
+    A = mfem::SparseMatrix{dim, dim};
+    b.SetSize(dim);
+    for (int i = 0; i < static_cast<int>(Np + R); ++i) {
+      for (int j = 0; j < base.RowSize(i); ++j) {
+        A.Add(i, base.GetRowColumns(i)[j], base.GetRowEntries(i)[j]);
+      }
+      b[i] = base_b[i];
+    }
+    // the friction blocks, per record
+    for (std::size_t rec = 0; rec < this->multiplier_records.size(); ++rec) {
+      const auto& record = this->multiplier_records[rec];
+      if ((record.ipm_number_of_unknowns == 0) || (record.ipm_n_t == 0)) {
+        continue;
+      }
+      const auto* const contact =
+          dynamic_cast<const ContactConstraintBase*>(record.constraint);
+      if ((contact == nullptr) || (!contact->hasInteriorPointFriction())) {
+        continue;
+      }
+      const auto n_u = static_cast<int>(record.ipm_number_of_unknowns);
+      const auto n_t = record.ipm_n_t;
+      const auto off = Np + R + offsets[rec];
+      // the candidate rows: the barrier equations are laid out per
+      // candidate row, as in the constraint state
+      const auto* const candidate =
+          record.constraint->getCandidateConstraintMatrix();
+      const auto n_rows = (candidate != nullptr)
+                              ? candidate->Height()
+                              : record.number_of_rows;
+      auto rows = mfem::SparseMatrix{n_u, this->N};
+      auto loads = mfem::SparseMatrix{this->N, n_u};
+      auto hessian = mfem::SparseMatrix{n_u, n_u};
+      auto rhs = mfem::Vector(static_cast<int>(n_rows) *
+                              static_cast<int>(n_t));
+      if (!contact->buildInteriorPointFrictionSystem(ctx, u, rows, loads,
+                                                     hessian, rhs)) {
+        // the failure is registered by the constraint; the friction rows
+        // are left empty and the resolution fails on the residual
+        continue;
+      }
+      // the matrices accumulated by the constraint are finalized before
+      // being read by the products and the linear solver
+      rows.Finalize();
+      loads.Finalize();
+      // (3, 1): the slip rows, lifted to the primary space
+      auto* const rows_p = mfem::Mult(rows, *this->lifting_map);
+      for (int j = 0; j < rows_p->Height(); ++j) {
+        for (int k = 0; k < rows_p->RowSize(j); ++k) {
+          A.Add(off + j, rows_p->GetRowColumns(j)[k],
+                rows_p->GetRowEntries(j)[k]);
+        }
+      }
+      delete rows_p;
+      // (1, 3): the loads, lifted to the primary space: the friction
+      // forces enter the residual as the loads of the structure
+      auto* const loads_p = mfem::TransposeMult(*this->lifting_map, loads);
+      for (int i = 0; i < loads_p->Height(); ++i) {
+        for (int k = 0; k < loads_p->RowSize(i); ++k) {
+          A.Add(i, off + loads_p->GetRowColumns(i)[k],
+                loads_p->GetRowEntries(i)[k]);
+        }
+      }
+      delete loads_p;
+      // (3, 3): the barrier Hessian, symmetric positive definite at the
+      // interior of the balls: the entries are read row major, the zero
+      // entries of the block diagonal not being stored
+      hessian.Finalize();
+      const auto* h_rows = hessian.GetI();
+      const auto* h_cols = hessian.GetJ();
+      const auto* h_vals = hessian.GetData();
+      for (int j1 = 0; j1 < n_u; ++j1) {
+        for (int e = h_rows[j1]; e < h_rows[j1 + 1]; ++e) {
+          A.Add(off + j1, off + h_cols[e], h_vals[e]);
+        }
+      }
+      // the friction rows of the right-hand side: -E2, in the convention
+      // of the multiplier rows: the barrier equations are enforced at the
+      // updated iterate. The unknown j is the block (active row, k)
+      for (int j = 0; j < n_u; ++j) {
+        const auto r = record.ipm_active_rows[static_cast<std::size_t>(j) / n_t];
+        const auto k = static_cast<std::size_t>(j) % n_t;
+        b[off + j] = -rhs[static_cast<std::size_t>(r) * n_t + k];
+      }
+    }
+    A.Finalize();
+  }  // end of ConstraintEnforcement::assembleCoupledSystemWithFriction
+
+  void ConstraintEnforcement::scatterInteriorPointFrictionCorrections(
+      Context& ctx, const mfem::Vector& coupled_solution) const noexcept {
+    const auto R = this->multiplier_matrix.Height();
+    const auto Np = this->primary_dofs.Size();
+    auto off = static_cast<std::size_t>(Np + R);
+    for (const auto& record : this->multiplier_records) {
+      if (record.ipm_number_of_unknowns == 0) {
+        continue;
+      }
+      const auto n_u = record.ipm_number_of_unknowns;
+      if ((off + n_u) > coupled_solution.Size()) {
+        ctx.registerErrorMessage(
+            "ConstraintEnforcement::scatterInteriorPointFrictionCorrections: "
+            "the coupled solution is too small for the friction unknowns");
+        return;
+      }
+      const auto* const contact =
+          dynamic_cast<const ContactConstraintBase*>(record.constraint);
+      if (contact != nullptr) {
+        contact->addInteriorPointFrictionCorrections(
+            record.ipm_active_rows, record.ipm_n_t,
+            coupled_solution.GetData() + off);
+      }
+      off += n_u;
+    }
+  }  // end of ConstraintEnforcement::scatterInteriorPointFrictionCorrections
 
   ConstraintEnforcement::~ConstraintEnforcement() = default;
 

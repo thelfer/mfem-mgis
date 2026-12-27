@@ -52,6 +52,43 @@ namespace mfem_mgis {
     std::ignore = dofs;
   }  // end of ContactConstraintBase::notifyEssentialContactDofs
 
+  bool ContactConstraintBase::hasInteriorPointFriction() const noexcept {
+    return false;
+  }  // end of ContactConstraintBase::hasInteriorPointFriction
+
+  bool ContactConstraintBase::collectInteriorPointFrictionState(
+      std::vector<int>& active_rows, std::size_t& n_t) const noexcept {
+    std::ignore = active_rows;
+    std::ignore = n_t;
+    return false;
+  }  // end of ContactConstraintBase::collectInteriorPointFrictionState
+
+  bool ContactConstraintBase::buildInteriorPointFrictionSystem(
+      Context& ctx, const mfem::Vector& u, mfem::SparseMatrix& rows,
+      mfem::SparseMatrix& loads, mfem::SparseMatrix& hessian,
+      mfem::Vector& rhs) const noexcept {
+    std::ignore = ctx;
+    std::ignore = u;
+    std::ignore = rows;
+    std::ignore = loads;
+    std::ignore = hessian;
+    std::ignore = rhs;
+    return false;
+  }  // end of ContactConstraintBase::buildInteriorPointFrictionSystem
+
+  void ContactConstraintBase::addInteriorPointFrictionCorrections(
+      const std::vector<int>& active_rows, const std::size_t n_t,
+      const real* corrections) const noexcept {
+    std::ignore = active_rows;
+    std::ignore = n_t;
+    std::ignore = corrections;
+  }  // end of ContactConstraintBase::addInteriorPointFrictionCorrections
+
+  InteriorPointFriction*
+  ContactConstraintBase::interiorPointFriction() const noexcept {
+    return nullptr;
+  }  // end of ContactConstraintBase::interiorPointFriction
+
   ContactConstraintBase::~ContactConstraintBase() noexcept = default;
 
 }  // end of namespace mfem_mgis

@@ -204,6 +204,18 @@ namespace mfem_mgis {
       int row_offset;
       //! \brief number of rows
       int number_of_rows;
+      //! \brief number of interior point friction unknowns of the
+      //! constraint: `n_active n_t`, zero when the constraint carries no
+      //! interior point friction (issue #599). The friction unknowns follow
+      //! the multiplier rows of the coupled system, see
+      //! assembleCoupledSystemWithFriction
+      std::size_t ipm_number_of_unknowns = 0;
+      //! \brief the candidate row of each interior point friction unknown
+      //! block, in the extension order
+      std::vector<int> ipm_active_rows;
+      //! \brief the tangential dimension of the interior point friction
+      //! unknowns, `mesh_dimension - 1`
+      std::size_t ipm_n_t = 0;
     };  // end of struct MultiplierRecord
     //! \brief records of the constraints enforced by Lagrange multipliers, in
     //! constraint order, set by `build`
@@ -662,6 +674,72 @@ namespace mfem_mgis {
                                mfem::Vector& b,
                                const mfem::Vector* coupling_estimate = nullptr)
         const noexcept;
+    /*!
+     * \brief assemble the coupled system with the interior point friction
+     * unknowns
+     *
+     * The friction unknowns of the constraints involving the interior point
+     * resolution of the Coulomb friction law (issue #599,
+     * ipm-soccp-spec.md, section 9.5) follow the multiplier rows of the
+     * coupled system: the system extends from `(Np + R)^2` to
+     * `(Np + R + n)^2`, `n` the total number of friction unknowns:
+     *
+     * - the (3, 1) block: the slip rows `d sigma / d u` of the friction
+     *   unknowns, lifted to the primary space;
+     * - the (1, 3) block: the loads `d(residual) / d T`, lifted to the
+     *   primary space: the friction forces enter the residual as the loads
+     *   of the structure, exactly as the saturated loads of the augmented
+     *   Lagrangian route, but as unknowns of the coupled system;
+     * - the (3, 3) block: the barrier Hessian `mu_b H(T)`, symmetric
+     *   positive definite at the interior of the balls;
+     * - the friction rows of the right-hand side: `-E2`, `E2` the barrier
+     *   equations `sigma(u) + mu_b g(T)`, in the convention of the
+     *   multiplier rows (the rows are enforced at the updated iterate).
+     *
+     * The system is indefinite and requires a direct solver, as the coupled
+     * KKT system of the Lagrange multipliers route. Only the sequential
+     * computations are supported; the friction unknowns are rejected in the
+     * parallel computations and under the Elimination strategy, see
+     * ConstrainedNewtonSolver::buildConstraintData
+     * \param[in, out] ctx: execution context
+     * \param[in] reduced: the reduced jacobian, as in `assembleCoupledSystem`
+     * \param[in] r_p: the primary residual, as in `assembleCoupledSystem`
+     * \param[in] u: current estimate of the solution
+     * \param[out] A: the extended coupled system, `(Np + R + n)^2`
+     * \param[out] b: the extended right-hand side
+     * \param[in] coupling_estimate: as in `assembleCoupledSystem`: the
+     * interior point resolution carries no `J_uc^f` coupling, the parameter
+     * is unused
+     * \see assembleCoupledSystem
+     */
+    void assembleCoupledSystemWithFriction(
+        Context& ctx, const mfem::SparseMatrix& reduced,
+        const mfem::Vector& r_p, const mfem::Vector& u, mfem::SparseMatrix& A,
+        mfem::Vector& b, const mfem::Vector* coupling_estimate = nullptr)
+        const noexcept;
+    /*!
+     * \brief the total number of interior point friction unknowns of the
+     * constraints enforced by Lagrange multipliers
+     * \return the sum of `MultiplierRecord::ipm_number_of_unknowns` over
+     * the records, zero when no constraint involves the interior point
+     * resolution
+     */
+    [[nodiscard]] std::size_t
+    interiorPointFrictionUnknownCount() const noexcept;
+    /*!
+     * \brief scatter the friction force corrections of the coupled solution
+     * \param[in, out] ctx: execution context
+     * \param[in] coupled_solution: the solution of the extended coupled
+     * system: `[primary; multiplier rows; friction unknowns]`, the friction
+     * block following the records order
+     * \note the corrections are applied to the friction state of each
+     * constraint, as the multiplier increments are applied to
+     * `multipliers`: the caller updates the solution with `+correction`
+     * \see assembleCoupledSystemWithFriction,
+     * ContactConstraintBase::addInteriorPointFrictionCorrections
+     */
+    void scatterInteriorPointFrictionCorrections(
+        Context& ctx, const mfem::Vector& coupled_solution) const noexcept;
 #ifdef MFEM_USE_MPI
     /*!
      * \brief assemble the coupled KKT system of parallel computations

@@ -1967,9 +1967,12 @@ namespace mfem_mgis {
     const auto n_tan = this->mesh_dimension - 1;
     // the friction state may not be initialized yet (the exposed data are
     // rebuilt at the beginning of the time step, before the friction state):
-    // until then no tangential row is exposed
+    // until then no tangential row is exposed. The interior point
+    // resolution exposes no tangential row: the friction forces are the
+    // unknowns of the extended coupled system, not the multipliers of the
+    // stick rows, see ipm-soccp-spec.md, section 9.5
     const auto has_state =
-        this->hasFriction() &&
+        this->hasFriction() && !this->hasInteriorPointFriction() &&
         this->sticking_rows.size() == static_cast<std::size_t>(n_rows);
     // the multiplier rows of the coupled system shall not act on the
     // essential degrees of freedom, which the enforcement rejects: a row
@@ -2127,6 +2130,22 @@ namespace mfem_mgis {
       this->sticking_rows = this->saved_sticking_rows;
       this->row_slip_directions = this->saved_row_slip_directions;
     }
+    // the interior point state is restored the same way: the cone radii and
+    // the friction forces of the beginning of the time step, the forces
+    // re-interiorized against the restored radii, and the barrier
+    // parameter: zero restores the not-started state, when no node carried
+    // friction
+    if ((this->hasInteriorPointFriction()) &&
+        (this->saved_ipf_cone_radii.Size() != 0)) {
+      Context ctx{};
+      std::ignore = this->ipf.setConeRadii(ctx, this->saved_ipf_cone_radii);
+      if (this->saved_ipf_friction_forces.Size() ==
+          this->ipf_friction_forces.Size()) {
+        this->ipf_friction_forces = this->saved_ipf_friction_forces;
+      }
+      this->ipf.interiorizeForces(this->ipf_friction_forces);
+      std::ignore = this->ipf.setBarrierParameter(ctx, this->saved_ipf_barrier);
+    }
     this->al_outer_iteration = 0;
     if (this->acceleration) {
       this->acceleration->reset();
@@ -2139,6 +2158,10 @@ namespace mfem_mgis {
     this->saved_row_semi_multipliers = this->row_semi_multipliers;
     this->saved_sticking_rows = this->sticking_rows;
     this->saved_row_slip_directions = this->row_slip_directions;
+    // the interior point state of the beginning of the time step
+    this->saved_ipf_friction_forces = this->ipf_friction_forces;
+    this->saved_ipf_cone_radii = this->ipf_cone_radii;
+    this->saved_ipf_barrier = this->ipf.barrierParameter();
   }  // end of update
 
   void RigidBodyUnilateralContact::fillExposedRHS() noexcept {
@@ -2232,18 +2255,24 @@ namespace mfem_mgis {
       Context& ctx, const mfem::Vector& u0) noexcept {
     try {
       // the interior point resolution of the Coulomb friction law
-      // (ipm-soccp-spec.md, section 9) is not yet wired into the
-      // constrained Newton solver (issue #599): the barrier law, the
-      // schedule and the state management are implemented and tested
-      // (InteriorPointFriction), the extended assembly of the coupled
-      // system is the remaining work. The resolution fails with an
-      // explicit message rather than silently falling back to the
-      // augmented Lagrangian law
+      // (ipm-soccp-spec.md, section 9): the component is configured and the
+      // friction state is reset: the friction forces start at the center of
+      // their balls and the cone radii are zero, the schedule starting at
+      // the first active-set iteration, when the radii are read from the
+      // normal forces, see updateFrictionState. The reference displacements
+      // of the slip are set by the common initialization below
       if (this->friction_method == "InteriorPoint") {
-        std::ignore = ctx.registerErrorMessage(
-            "the interior point resolution of the Coulomb friction is not "
-            "yet wired into the constrained Newton solver, see issue #599");
-        return false;
+        if (!this->ipf.configure(ctx, this->mesh_dimension - 1,
+                                 this->interior_point_parameters)) {
+          return false;
+        }
+        const auto n_rows_ = this->candidate_matrix->Height();
+        this->ipf_friction_forces.SetSize(n_rows_ *
+                                          (this->mesh_dimension - 1));
+        this->ipf_friction_forces = 0.0;
+        this->ipf_cone_radii.SetSize(n_rows_);
+        this->ipf_cone_radii = 0.0;
+        this->last_ipm_update_set.clear();
       }
       // the friction state is not initialized when the rigid body is not
       // defined: the candidate rows are then empty
@@ -2315,6 +2344,67 @@ namespace mfem_mgis {
       // addFrictionContribution. `forces` carries the physical forces
       // conjugate to the exposed rows, normal first then tangential, as
       // recovered from the last internal solve
+      // the interior point resolution: the cone radii are read from the
+      // normal forces, c_i = mu P_i, the nodes whose normal force is not
+      // compressive carrying no friction. The schedule starts at the first
+      // update, the initial barrier being anchored on the slip scale, then
+      // advances at each active-set iteration: the solver drives another
+      // internal solve at the new barrier, see updateFrictionStates. The
+      // exposed data are not modified: the friction unknowns are not rows
+      // of the constraint, see rebuildExposedData
+      if (this->hasInteriorPointFriction()) {
+        const auto n_rows = this->candidate_matrix->Height();
+        if (this->ipf_cone_radii.Size() != n_rows) {
+          this->ipf_cone_radii.SetSize(n_rows);
+          this->ipf_cone_radii = 0.0;
+        }
+        const auto mu = this->friction_coefficient;
+        for (int r = 0; r != n_rows; ++r) {
+          const auto exposed = this->exposed_normal_rows[r];
+          real P = 0.0;
+          if ((exposed >= 0) && (exposed < forces.Size())) {
+            P = forces[exposed];
+          }
+          this->ipf_cone_radii[r] = mu * std::max(P, real{0.0});
+        }
+        if (!this->ipf.setConeRadii(ctx, this->ipf_cone_radii)) {
+          return false;
+        }
+        // the refreshed radii may have shrunk below the carried-over
+        // friction forces: the live state is re-interiorized against the
+        // new balls, the barrier law being singular outside them
+        this->ipf.interiorizeForces(this->ipf_friction_forces);
+        if (this->ipf.barrierParameter() == 0.0) {
+          real slip_scale = 0.0;
+          for (int r = 0; r != n_rows; ++r) {
+            if ((this->active_rows[r]) && (this->ipf_cone_radii[r] > 0.0)) {
+              const auto s = this->computeSlip(r, u);
+              slip_scale = std::max(slip_scale, s.Norml2());
+            }
+          }
+          if (!this->ipf.startResolution(ctx, slip_scale)) {
+            return false;
+          }
+        } else {
+          std::ignore = this->ipf.advanceSchedule(ctx);
+        }
+        // the friction unknown set of the constraint: when it changes, the
+        // enforcement records, built with the previous cone radii, are
+        // stale: `changed` drives the rebuild of the constraint data, see
+        // ConstrainedNewtonSolver::solveConstrainedProblem
+        std::vector<int> current;
+        std::size_t n_t = 0;
+        if (!this->collectInteriorPointFrictionState(current, n_t)) {
+          return false;
+        }
+        changed = (current != this->last_ipm_update_set);
+        this->last_ipm_update_set = std::move(current);
+        return true;
+      }
+      // the friction state of the augmented Lagrangian resolution: the
+      // friction state of a contact constraint is indexed by the candidate
+      // rows, which are stable when the active set changes, so the state is
+      // updated at each active-set iteration, like the contact membership.
       changed = false;
       if (!this->hasFriction()) {
         return true;
@@ -2508,6 +2598,14 @@ namespace mfem_mgis {
       mfem::SparseMatrix& coupling,
       const mfem::Vector& row_multipliers,
       const mfem::Vector& u) const noexcept {
+    // the interior point resolution carries no J_uc^f coupling: the
+    // dependence of the friction loads on the friction forces is the loads
+    // block of the extended coupled system, and the bound of the friction
+    // force is the cone radius of the barrier equation, see
+    // ipm-soccp-spec.md, section 9.5
+    if (this->hasInteriorPointFriction()) {
+      return;
+    }
     // J_uc^f of the variant 5 linearization of R5.03.52 (eq-337-339): the
     // friction load mu P tau of a slipping node depends on the normal
     // multiplier P, and the coupled Newton iteration on the system with the
@@ -2574,6 +2672,39 @@ namespace mfem_mgis {
       mfem::SparseMatrix& jacobian) noexcept {
     try {
       if (!this->hasFriction()) {
+        return true;
+      }
+      // the interior point resolution: the friction forces of the extended
+      // coupled system enter the residual as -T_spatial, T in the tangent
+      // basis. The jacobian receives nothing: the slip rows, the loads and
+      // the barrier Hessian belong to the extended system, see
+      // assembleCoupledSystemWithFriction
+      if (this->hasInteriorPointFriction()) {
+        const auto dim = this->mesh_dimension;
+        const auto n_t = dim - 1;
+        const auto n_rows = this->candidate_matrix->Height();
+        for (int r = 0; r != n_rows; ++r) {
+          if ((!this->active_rows[r]) ||
+              (static_cast<std::size_t>(r) >= this->ipf_cone_radii.Size()) ||
+              (this->ipf_cone_radii[r] <= 0.0)) {
+            continue;
+          }
+          mfem::Vector t1(dim), t2(dim);
+          computeTangentBasis(this->row_normals[r], dim, t1, t2);
+          const auto& dofs = this->row_dofs[r];
+          for (std::size_t k = 0; k < n_t; ++k) {
+            const auto Tk =
+                this->ipf_friction_forces[static_cast<std::size_t>(r) * n_t +
+                                          k];
+            if (Tk == 0.0) {
+              continue;
+            }
+            const auto& t = (k == 0) ? t1 : t2;
+            for (int d = 0; d != dim; ++d) {
+              residual[dofs[d]] -= Tk * t[d];
+            }
+          }
+        }
         return true;
       }
       // the friction state is not initialized: no friction force
@@ -2663,6 +2794,158 @@ namespace mfem_mgis {
     }
   }  // end of RigidBodyUnilateralContact::addFrictionContribution
 
+  bool RigidBodyUnilateralContact::hasInteriorPointFriction()
+      const noexcept {
+    return this->friction_method == "InteriorPoint";
+  }
+
+  bool RigidBodyUnilateralContact::collectInteriorPointFrictionState(
+      std::vector<int>& active_rows, std::size_t& n_t) const noexcept {
+    if (!this->hasInteriorPointFriction()) {
+      return false;
+    }
+    const auto n_rows = this->candidate_matrix->Height();
+    n_t = this->mesh_dimension - 1;
+    active_rows.clear();
+    // the friction unknowns are the active candidate rows carrying a
+    // positive cone radius, in the candidate order: the rows without radius
+    // carry no friction (T = 0), their barrier equation and their load
+    // vanish, and they are left out of the extended system
+    for (int r = 0; r != n_rows; ++r) {
+      if ((this->active_rows[r]) &&
+          (static_cast<std::size_t>(r) < this->ipf_cone_radii.Size()) &&
+          (this->ipf_cone_radii[r] > 0.0)) {
+        active_rows.push_back(r);
+      }
+    }
+    return true;
+  }
+
+  bool RigidBodyUnilateralContact::buildInteriorPointFrictionSystem(
+      Context& ctx, const mfem::Vector& u, mfem::SparseMatrix& rows,
+      mfem::SparseMatrix& loads, mfem::SparseMatrix& hessian,
+      mfem::Vector& rhs) const noexcept {
+    std::vector<int> active;
+    std::size_t n_t = 0;
+    if (!this->collectInteriorPointFrictionState(active, n_t)) {
+      return false;
+    }
+    const auto n_rows = this->candidate_matrix->Height();
+    const auto dim = this->mesh_dimension;
+    // the slips at the current estimate, in the tangent basis: the barrier
+    // equations rhs = sigma(u) + mu_b g(T) are filled by the component, the
+    // blocks of the nodes which carry no friction vanishing
+    mfem::Vector sigma(n_rows * n_t);
+    sigma = 0.0;
+    for (int r = 0; r != n_rows; ++r) {
+      const auto s = this->computeSlip(r, u);
+      mfem::Vector t1(dim), t2(dim);
+      computeTangentBasis(this->row_normals[r], dim, t1, t2);
+      for (std::size_t k = 0; k < n_t; ++k) {
+        const auto& t = (k == 0) ? t1 : t2;
+        real st = 0.0;
+        for (int d = 0; d != dim; ++d) {
+          st += s[d] * t[d];
+        }
+        sigma[static_cast<std::size_t>(r) * n_t + k] = st;
+      }
+    }
+    if (!this->ipf.barrierResidual(ctx, this->ipf_friction_forces, sigma,
+                                   rhs)) {
+      return false;
+    }
+    // the slip rows d sigma / d u and the loads d(residual) / d T: the
+    // friction force of a node acts on its dofs through the tangent basis,
+    // the load entering the residual as -T_spatial, see
+    // addFrictionContribution
+    for (std::size_t j = 0; j < active.size(); ++j) {
+      const auto r = active[j];
+      mfem::Vector t1(dim), t2(dim);
+      computeTangentBasis(this->row_normals[r], dim, t1, t2);
+      for (std::size_t k = 0; k < n_t; ++k) {
+        const auto& t = (k == 0) ? t1 : t2;
+        const auto unknown = j * n_t + k;
+        for (int d = 0; d != dim; ++d) {
+          const auto dof = this->row_dofs[r][d];
+          rows.Add(static_cast<int>(unknown), dof, t[d]);
+          loads.Add(dof, static_cast<int>(unknown), -t[d]);
+        }
+      }
+    }
+    // the barrier Hessian: the component assembles the block diagonal per
+    // candidate row, the blocks of the active rows are gathered in the
+    // extension order. The entries are read row major: the zero entries of
+    // the block diagonal are not stored, and the element access of a
+    // finalized sparse matrix aborts on them
+    const auto full = static_cast<int>(n_rows * n_t);
+    mfem::SparseMatrix full_hessian(full, full);
+    if (!this->ipf.barrierHessian(ctx, this->ipf_friction_forces,
+                                  full_hessian)) {
+      return false;
+    }
+    full_hessian.Finalize();
+    const auto* h_rows = full_hessian.GetI();
+    const auto* h_cols = full_hessian.GetJ();
+    const auto* h_vals = full_hessian.GetData();
+    for (std::size_t j = 0; j < active.size(); ++j) {
+      const auto r = active[j];
+      for (int k1 = 0; k1 < n_t; ++k1) {
+        const auto hrow = static_cast<int>(r * n_t) + k1;
+        for (int e = h_rows[hrow]; e < h_rows[hrow + 1]; ++e) {
+          const auto k2 = h_cols[e] - static_cast<int>(r * n_t);
+          if ((k2 >= 0) && (static_cast<std::size_t>(k2) < n_t)) {
+            hessian.Add(static_cast<int>(j * n_t) + k1,
+                        static_cast<int>(j * n_t) + k2, h_vals[e]);
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  void RigidBodyUnilateralContact::addInteriorPointFrictionCorrections(
+      const std::vector<int>& active_rows, const std::size_t n_t,
+      const real* corrections) const noexcept {
+    // the friction forces are corrected with the fraction-to-the-boundary
+    // rule of the balls: the coupled Newton iteration carries no step length
+    // control, and a full Newton step taken at the beginning of the schedule
+    // (the barrier anchored far from the path, the friction forces at the
+    // center of their balls) can overshoot the boundary of the balls, where
+    // the barrier law is singular. The primary and multiplier corrections
+    // are applied in full; only the friction block is limited, as in the
+    // fraction-to-the-boundary rule of the interior point method
+    // (ipm-soccp-spec.md, section 4): the correction is assembled in the
+    // candidate layout, the step length is the component ball bound, and the
+    // limited correction is applied to the state
+    const auto size = static_cast<std::size_t>(
+        this->ipf_friction_forces.Size());
+    if ((size == 0) || (active_rows.empty()) || (n_t == 0)) {
+      return;
+    }
+    mfem::Vector dT(size);
+    dT = 0.0;
+    for (std::size_t j = 0; j < active_rows.size(); ++j) {
+      const auto r = static_cast<std::size_t>(active_rows[j]);
+      for (std::size_t k = 0; k < n_t; ++k) {
+        dT[r * n_t + k] = corrections[j * n_t + k];
+      }
+    }
+    const auto alpha =
+        this->ipf.ballStepBound(this->ipf_friction_forces, dT);
+    for (std::size_t j = 0; j < active_rows.size(); ++j) {
+      const auto r = static_cast<std::size_t>(active_rows[j]);
+      for (std::size_t k = 0; k < n_t; ++k) {
+        this->ipf_friction_forces[r * n_t + k] +=
+            alpha * corrections[j * n_t + k];
+      }
+    }
+  }
+
+  InteriorPointFriction*
+  RigidBodyUnilateralContact::interiorPointFriction() const noexcept {
+    return this->hasInteriorPointFriction() ? &this->ipf : nullptr;
+  }
+
   mfem::Vector RigidBodyUnilateralContact::computeContactReaction(
       const mfem::Vector& row_multipliers,
       const mfem::Vector& u) const noexcept {
@@ -2712,7 +2995,29 @@ namespace mfem_mgis {
       for (int d = 0; d != this->mesh_dimension; ++d) {
         reaction[d] += normal_force * n_r[d];
       }
-      if (has_state && (this->sticking_rows[r] != 0)) {
+      if (this->hasInteriorPointFriction()) {
+        // the interior point resolution: the friction force of the node is
+        // the state of the resolution, T in the tangent basis. It enters the
+        // accumulation as its conjugate, -T_spatial: the physical reaction
+        // of the rigid body on the structure is the opposite of the
+        // accumulated terms, as for the augmented Lagrangian route
+        if ((static_cast<std::size_t>(r) < this->ipf_cone_radii.Size()) &&
+            (this->ipf_cone_radii[r] > 0.0)) {
+          const auto dim = this->mesh_dimension;
+          const auto n_t = dim - 1;
+          mfem::Vector t1(dim), t2(dim);
+          computeTangentBasis(this->row_normals[r], dim, t1, t2);
+          for (std::size_t k = 0; k < n_t; ++k) {
+            const auto Tk =
+                this->ipf_friction_forces[static_cast<std::size_t>(r) * n_t +
+                                          k];
+            const auto& t = (k == 0) ? t1 : t2;
+            for (int d = 0; d != dim; ++d) {
+              reaction[d] -= Tk * t[d];
+            }
+          }
+        }
+      } else if (has_state && (this->sticking_rows[r] != 0)) {
         // the friction force of a sticking node is the tangential constraint
         // force carried by its tangential rows
         const auto tr = this->exposed_tangential_rows[r];

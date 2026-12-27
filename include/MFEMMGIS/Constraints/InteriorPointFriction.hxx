@@ -70,8 +70,23 @@ namespace mfem_mgis {
      * iteration stalls at the boundary of the balls.
      */
     struct Parameters {
-      /// \brief the initial barrier: `mu_b^0 = theta max(c) max(1, |sigma|)`
-      real theta = 0.5;
+      /// \brief the initial barrier: `mu_b^0 = theta` times the largest of
+      /// the three anchors: the complementarity product `|sigma| c` (the
+      /// Mehrotra gap at the start), the scale anchor `c max(1, |sigma|)`
+      /// (self-conditioning in physical units, `c << 1`, where the barrier
+      /// Hessian is `~ 2/c >> 1`), and the conditioning anchor
+      /// `barrier_stiffness c^2 / 2` (conditioning the start when the
+      /// radii are of order one: the barrier Hessian at the center of the
+      /// balls is `theta barrier_stiffness >> 1`). A weakly conditioned
+      /// start makes the first Newton step overshoot the balls (the
+      /// linearization is nearly tangent to the root), pin the forces at
+      /// the machine-precision margin, and turn the Newton iteration into
+      /// a crawling sequence
+      real theta = 1.0;
+      /// \brief the barrier stiffness at the start of the schedule: the
+      /// barrier Hessian at the center of the balls is
+      /// `theta barrier_stiffness`
+      real barrier_stiffness = 1e3;
       /// \brief the schedule: `mu_b <- kappa mu_b`
       real kappa = 0.2;
       /// \brief the path limit: `mu_min = floor max(c)^2`
@@ -148,6 +163,20 @@ namespace mfem_mgis {
      * \note the guess is re-interiorized as in `setConeRadii`
      */
     bool warmStart(Context& ctx, const mfem::Vector& T);
+    /*!
+     * \brief re-interiorize a friction force vector against the current
+     * cone radii
+     * \param[in, out] T: the friction forces, flat, one block of `n_t`
+     * entries per node: each block is scaled inside the ball of its cone
+     * radius, and the blocks of the nodes which carry no friction vanish
+     * \note this is the stateless form of the re-interiorization of
+     * `setConeRadii` and `warmStart`, for the callers which hold the
+     * friction state themselves: the refreshed cone radii of the
+     * active-set iterations may shrink below the carried-over forces,
+     * which must be scaled back inside the balls before the barrier law
+     * is evaluated
+     */
+    void interiorizeForces(mfem::Vector& T) const noexcept;
     /*!
      * \brief the barrier equation residual `sigma + mu_b g(T)`
      * \param[in, out] ctx: execution context
@@ -227,7 +256,8 @@ namespace mfem_mgis {
     /*!
      * \brief set the barrier parameter (the restoration of a saved state)
      * \param[in, out] ctx: execution context
-     * \param[in] mu_b: the barrier parameter, positive
+     * \param[in] mu_b: the barrier parameter, non-negative: zero restores
+     * the not-started state, when no node carries friction
      * \return true on success
      */
     bool setBarrierParameter(Context& ctx, const real mu_b);

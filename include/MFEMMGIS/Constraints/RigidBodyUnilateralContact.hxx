@@ -238,12 +238,15 @@ namespace mfem_mgis {
      * law, whose augmentation parameter is then given by the required
      * `AugmentationParameter` key, associated with a strictly positive
      * value, or `InteriorPoint`, the interior point resolution of the
-     * Coulomb friction law (issue #599, `ipm-soccp-spec.md`, section 9),
-     * whose schedule is tuned by the optional `InteriorPointTolerance`,
+     * Coulomb friction law (issue #599, `ipm-soccp-spec.md`, section 9):
+     * the friction forces are the unknowns of the extended coupled system
+     * of the sequential Lagrange multipliers route, resolved by the
+     * log-barrier homotopy of the ball section of the cone, its schedule
+     * being tuned by the optional `InteriorPointTolerance`,
      * `InteriorPointTheta`, `InteriorPointKappa`, `InteriorPointFloor` and
-     * `InteriorPointMargin` keys, and which is not yet wired into the
-     * constrained Newton solver: a resolution selecting it fails with an
-     * explicit message. Any other form is rejected when the constraint is
+     * `InteriorPointMargin` keys. The Elimination strategy and the
+     * parallel computations are rejected with an explicit message under
+     * this method. Any other form is rejected when the constraint is
      * created. The contact is frictionless when the parameter is absent
      * - `Strategy`: enforcement strategy, `Elimination` (the default) or
      * `LagrangeMultipliers`, see `AbstractConstraint::getStrategy`.
@@ -674,6 +677,67 @@ namespace mfem_mgis {
     void notifyEssentialContactDofs(
         const std::vector<size_type>& dofs) noexcept override;
     /*!
+     * \brief returns true when the friction model selects the interior
+     * point resolution of the Coulomb friction law
+     * \return true when the `Method` parameter of the friction model is
+     * `InteriorPoint`, false otherwise
+     * \see InteriorPointFriction, ipm-soccp-spec.md section 9
+     */
+    [[nodiscard]] bool hasInteriorPointFriction() const noexcept override;
+    /*!
+     * \brief collect the interior point friction unknowns of the constraint
+     * \param[out] active_rows: the candidate row of each friction unknown
+     * block, in the extension order: the active candidate rows carrying a
+     * positive cone radius, ordered by candidate row
+     * \param[out] n_t: the tangential dimension, `mesh_dimension - 1`
+     * \return true on success
+     * \see ContactConstraintBase::collectInteriorPointFrictionState
+     */
+    bool collectInteriorPointFrictionState(std::vector<int>& active_rows,
+                                           std::size_t& n_t)
+        const noexcept override;
+    /*!
+     * \brief build the interior point friction system of the constraint
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the solution
+     * \param[out] rows: the slip rows, sized by the caller:
+     * `n_active n_t x mesh_dimension`
+     * \param[out] loads: the friction loads, sized by the caller:
+     * `mesh_dimension x n_active n_t`
+     * \param[out] hessian: the barrier Hessian, sized by the caller:
+     * `n_active n_t x n_active n_t`
+     * \param[out] rhs: the barrier equations, sized by the caller:
+     * `n_rows n_t` entries, one block per candidate row
+     * \return true on success
+     * \see ContactConstraintBase::buildInteriorPointFrictionSystem
+     */
+    [[nodiscard]] bool buildInteriorPointFrictionSystem(
+        Context& ctx, const mfem::Vector& u, mfem::SparseMatrix& rows,
+        mfem::SparseMatrix& loads, mfem::SparseMatrix& hessian,
+        mfem::Vector& rhs) const noexcept override;
+    /*!
+     * \brief apply the friction force corrections of the coupled system
+     * \param[in] active_rows: the candidate row of each friction unknown
+     * block, as collected by `collectInteriorPointFrictionState`
+     * \param[in] n_t: the tangential dimension
+     * \param[in] corrections: the corrections of the coupled solution,
+     * `n_t` entries per active candidate row, in the same order
+     * \see ContactConstraintBase::addInteriorPointFrictionCorrections
+     */
+    void addInteriorPointFrictionCorrections(const std::vector<int>& active_rows,
+                                             const std::size_t n_t,
+                                             const real* corrections)
+        const noexcept override;
+    /*!
+     * \brief the interior point resolution component of the constraint
+     * \return the component carrying the barrier parameter, the schedule
+     * state and the cone radii, nullptr when the friction model does not
+     * select the interior point resolution
+     * \see ContactConstraintBase::interiorPointFriction
+     */
+    [[nodiscard]] InteriorPointFriction* interiorPointFriction()
+        const noexcept override;
+    /*!
      * \brief restore the active set and the friction state of the beginning
      * of the time step and discard the row gaps and the cached time, which
      * are recomputed during the next resolution, see
@@ -941,6 +1005,34 @@ namespace mfem_mgis {
     //! Coulomb friction law, selected by the Method parameter of the
     //! friction model, parsed by parseFrictionModel and committed on success
     InteriorPointFriction::Parameters interior_point_parameters;
+    //! \brief interior point resolution component of the Coulomb friction
+    //! law: the barrier law, the schedule, the ball fraction-to-the-boundary
+    //! rule and the cone radii, configured by initializeFrictionState when
+    //! the Method parameter selects the interior point resolution. Mutable:
+    //! the component is queried through the const hooks of the resolution
+    mutable InteriorPointFriction ipf;
+    //! \brief friction forces of the interior point resolution, flat, one
+    //! block of `mesh_dimension - 1` entries per candidate row, in the
+    //! tangent basis: the physical friction forces, opposite to the slip in
+    //! the sliding states, corrected by the coupled Newton iteration of the
+    //! extended system, see
+    //! ConstraintEnforcement::assembleCoupledSystemWithFriction
+    mutable mfem::Vector ipf_friction_forces;
+    //! \brief cone radii of the interior point resolution, one per candidate
+    //! row: `c_i = mu P_i`, refreshed from the normal forces at the
+    //! active-set iterations, see updateFrictionState
+    mutable mfem::Vector ipf_cone_radii;
+    //! \brief saved state of the interior point resolution, restored by
+    //! revert: the friction forces, the cone radii and the barrier parameter
+    //! at the beginning of the time step
+    mfem::Vector saved_ipf_friction_forces;
+    mfem::Vector saved_ipf_cone_radii;
+    real saved_ipf_barrier = 0.0;
+    //! \brief the interior point friction unknown set of the last
+    //! updateFrictionState call: when the set changes (a node comes into or
+    //  leaves contact under compression), the enforcement records, built
+    //! with the previous set, are stale and the constraint data are rebuilt
+    std::vector<int> last_ipm_update_set;
     //! \brief displacement of the boundary node associated with each candidate
     //! row at the beginning of the time step, set by `initializeFrictionState`
     std::vector<mfem::Vector> row_reference_displacements;

@@ -34,11 +34,15 @@ path limit mu_b = 1e-10 max(c)^2).
   branch tracks `-c` exactly at every radius: the cone radius refresh (the
   normal forces read from the multipliers between the active-set
   iterations) drives the friction bound self-consistently;
-- **the Newton iterations at fixed mu_b are quadratic**: residuals
-  2.6 -> 1.1e-2 -> 1.0e-4 -> 9.4e-9 -> 4.4e-16 (e_{k+1}/e_k^2 ~ 5 at the
-  tail), as the barrier theory predicts (the system is smooth at fixed
-  mu_b > 0: no semi-smooth Newton needed, the non-smoothness lives in the
-  limit mu_b -> 0+);
+- **the Newton iterations at fixed mu_b converge promptly**: the residual
+  trace at the start of the schedule is `2.6 -> 2.1e-9 -> 4.4e-16` (the
+  quadratic constant `e_{k+1}/e_k^2 ~ 1e2` depends on the scale of the
+  second derivative; the failure mode the iteration guard watches is the
+  crawl: a weakly conditioned start pins the forces at the machine
+  precision margin of the balls and the residual descends by halving for
+  dozens of iterations — root-caused during the C++ wiring, the schedule
+  anchor is now the largest of three terms, `ipm-soccp-spec.md` section
+  9.6);
 - **the multi-node coupled cases** (1 to 3 active nodes, d = 2 and 3,
   mixed states, SPD coupled tangent): the law and the residuals at the
   output (the acceptance criterion, the specification section 8): all

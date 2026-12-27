@@ -122,7 +122,20 @@ namespace mfem_mgis {
       this->mu_b = 0.0;
       return true;
     }
-    this->mu_b = this->p.theta * c_max * std::max(1.0, std::abs(slip_scale));
+    // the initial barrier: the largest of the three anchors
+    // - the complementarity product |sigma| c (the Mehrotra gap at the
+    //   start of the schedule),
+    // - the scale anchor c max(1, |sigma|): in physical units c << 1, it
+    //   self-conditions the start (the barrier Hessian ~ 2/c >> 1),
+    // - the conditioning anchor barrier_stiffness c^2 / 2: it conditions
+    //   the start when the radii are of order one (the unit-test world),
+    //   the barrier Hessian at the center of the balls being
+    //   theta * barrier_stiffness
+    this->mu_b =
+        this->p.theta *
+        std::max({std::abs(slip_scale) * c_max,
+                  c_max * std::max(1.0, std::abs(slip_scale)),
+                  this->p.barrier_stiffness * c_max * c_max / 2.0});
     return true;
   }  // end of InteriorPointFriction::startResolution
 
@@ -172,6 +185,24 @@ namespace mfem_mgis {
     }
     return true;
   }  // end of InteriorPointFriction::warmStart
+
+  void InteriorPointFriction::interiorizeForces(
+      mfem::Vector& T) const noexcept {
+    if (this->n_t == 0) {
+      return;
+    }
+    const auto n_t = static_cast<int>(this->n_t);
+    for (int i = 0; i < T.Size() / n_t; ++i) {
+      const real c = (i < this->radii.Size()) ? this->radii[i] : 0.0;
+      mfem::Vector block;
+      block.MakeRef(T, i * n_t, n_t);
+      if (c > 0.0) {
+        this->interiorize(block, c);
+      } else {
+        block = 0.0;
+      }
+    }
+  }  // end of InteriorPointFriction::interiorizeForces
 
   bool InteriorPointFriction::barrierResidual(
       Context& ctx,
@@ -297,15 +328,19 @@ namespace mfem_mgis {
   }  // end of InteriorPointFriction::ballStepBound
 
   bool InteriorPointFriction::scheduleDone() const noexcept {
-    return this->mu_b > 0.0 && this->mu_b <= this->floorValue();
+    // the schedule is done when the barrier parameter reached the path
+    // limit, and when there is nothing to resolve: the barrier parameter
+    // is zero before the resolution starts or when no node carries
+    // friction (the initial barrier is anchored on the cone radii)
+    return this->mu_b <= this->floorValue();
   }
 
   bool InteriorPointFriction::setBarrierParameter(Context& ctx,
                                                   const real mu_b) {
-    if (!(mu_b > 0.0)) {
+    if (!(mu_b >= 0.0)) {
       ctx.registerErrorMessage(
           "InteriorPointFriction::setBarrierParameter: the barrier parameter "
-          "must be positive");
+          "must be non-negative");
       return false;
     }
     this->mu_b = mu_b;

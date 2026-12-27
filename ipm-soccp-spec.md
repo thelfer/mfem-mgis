@@ -596,3 +596,60 @@ forces, node by node), `Cast3MCoulomb3DTest` (the reactions within
 and of the tolerance regimes against the augmented Lagrangian route on the
 front-dominated cases, and the exact cases of the scope 1 prototype as
 grammar and unit anchors (already in `InteriorPointFrictionTest`).
+
+### 9.6 Implementation notes (the wiring invariants)
+
+The sequential wiring landed with three invariants that the parallel route
+(phase 3) shall carry, each root-caused on the `RigidBodyCoulombFrictionTest`
+deep shear case:
+
+1. **the anchor of the schedule**: the initial barrier `mu_b^0` is the
+   largest of three anchors: the complementarity product `|sigma| c` (the
+   Mehrotra gap at the start), the scale anchor `c max(1, |sigma|)`
+   (self-conditioning in physical units, `c << 1`, where the barrier
+   Hessian is `~ 2/c >> 1`), and the conditioning anchor
+   `barrier_stiffness c^2 / 2` (`barrier_stiffness = 1e3`: the barrier
+   Hessian at the center of the balls is `theta barrier_stiffness`, the
+   coupled system is well-conditioned at the first Newton step when the
+   radii are of order one). A weakly conditioned start makes the first
+   Newton step overshoot the balls (the linearization is nearly tangent
+   to the root), pin the forces at the machine-precision margin, and turn
+   the Newton iteration into a crawling sequence (the residual descends
+   by halving for dozens of iterations): this was root-caused on the unit
+   test world (radii of order one), where the scale anchor does not
+   self-condition. The FE computations keep the empirically validated
+   scale anchor; a second-order sensitivity of the terminal state was
+   observed at the marginal stick/slip front nodes of the slip-then-stick
+   case (a factor two in `mu_b^0` moved the terminal drift across the
+   acceptance threshold of one node): the path selection at the front is
+   delicate, as the paper's central-path theory predicts (the trajectory
+   is not unique), and the terminal polish (Phase 3, the hybrid switch)
+   is the answer at the front-dominated cases;
+2. **the Hessian blocks follow the extension order**: the `n_t x n_t` block
+   of an active candidate row is added at the extension offsets
+   `(j n_t + k1, j n_t + k2)`, j the extension index of the row: copying
+   the intra-block offsets alone collapses every block into the first
+   friction unknown, the remaining rows carry a zero `(3, 3)` block, and
+   the friction corrections of those rows are unconstrained by their own
+   equation (the solve distributes the barrier equation residual as if the
+   Hessian were the identity);
+3. **the friction state has a single owner**: the constraint holds the live
+   friction forces; the component is stateless with respect to them (its
+   barrier residual, Hessian and ball bound take the state as a parameter).
+   The re-interiorization against the refreshed cone radii shall be applied
+   to the live state (`interiorizeForces`), at every refresh of the radii:
+   when the normal forces decrease between the active-set iterations, the
+   radii shrink below the carried-over forces, and the barrier law, singular
+   outside the balls, fails the assembly, which becomes singular and
+   propagates NaNs. The same applies to the restoration of the saved state
+   (`revert`).
+
+The ball fraction-to-the-boundary rule is applied at the scatter of the
+friction corrections (`addInteriorPointFrictionCorrections`): the coupled
+Newton iteration carries no step-length control, and the primary and
+multiplier corrections are applied in full, the friction block being limited
+by the component ball bound. This is the transplantation of the
+fraction-to-the-boundary rule of the interior point method into the
+correction application point of the solver; the self-damping of the barrier
+Hessian near the boundary (`mu H ~ 1/(c - |T|)`) keeps the limited steps
+from stalling the Newton iteration.
