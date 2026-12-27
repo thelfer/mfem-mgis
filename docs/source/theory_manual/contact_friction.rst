@@ -127,9 +127,13 @@ accumulated into the :math:`(1,1)` block of the coupled system by
 the signed distance is provided by the analytic rigid bodies (circle and
 sphere :math:`(\mathbf{I} - \mathbf{n} \otimes \mathbf{n})/\rho`; ellipse
 and ellipsoid: the parallel-surface shape operator at the closest point),
-vanishes for the flat bodies, vanishes within a facet for the mesh-based
-rigid bodies, whose signed distance is affine in the body frame there, so
-that the linearization is exact for the contacts lying in the interior of a
+vanishes for the flat bodies and within a flat facet for the mesh-based
+rigid bodies, whose signed distance is affine in the body frame there, and
+is the Weingarten map of the isoparametric patch plus the parallel-surface
+correction :math:`\kappa_i/(1 + d \kappa_i)` within a second-order facet,
+the :math:`\kappa_i` and the principal directions being computed from the
+fundamental forms of the patch, exactly as for the ellipsoid. The
+linearization is then exact for the contacts lying in the interior of a
 facet, and is not available at the edges and at the corners of these bodies
 and for the general bodies defined by an implicit surface, which fall back
 on the quasi-Newton linearization: the contact normal still follows the

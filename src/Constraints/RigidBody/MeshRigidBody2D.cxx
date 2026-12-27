@@ -115,14 +115,12 @@ namespace mfem_mgis {
       // defensive only
       return std::numeric_limits<real>::quiet_NaN();
     }
-    const auto d = std::sqrt(res.squared_distance);
+    const auto q =
+        MeshFacetTraits<MeshFacet2D>::query(x_l, this->facets[res.facet]);
+    const auto d = std::sqrt(q.squared_distance);
     // the sign is given by the normal of the facet at the closest point: the
     // distance is positive as long as x lies on the outward side of the facet
-    auto y = Point<2>{};
-    auto interior = false;
-    std::ignore = MeshFacetTraits<MeshFacet2D>::closestPoint(
-        x_l, this->facets[res.facet], y, interior);
-    const auto dot = (x_l - y) | this->facets[res.facet].normal;
+    const auto dot = (x_l - q.y) | q.normal;
     return dot >= 0.0 ? d : -d;
   }
 
@@ -135,8 +133,9 @@ namespace mfem_mgis {
       return Point<2>{};
     }
     // the normal of the facet at the closest point, in the body frame, then
-    // in the global frame
-    const Point<2> n = this->facets[res.facet].normal;
+    // in the global frame: for a parabolic segment it varies along the facet
+    const Point<2> n =
+        MeshFacetTraits<MeshFacet2D>::query(x_l, this->facets[res.facet]).normal;
     if (isValid(motion)) {
       return motion->orientation(t) * n;
     }
@@ -149,19 +148,45 @@ namespace mfem_mgis {
     const Point<2> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
     const auto res = this->facet_tree.closest(this->facets, x_l);
     if (!res.interior) {
-      // the closest point lies on an edge or on a corner of the facet: the
-      // surface is genuinely non-smooth there, the normal jumps from one facet
-      // to the next and the Hessian of the signed distance is not available:
-      // the linearization of the contact constraint falls back on the
+      // the closest point lies on an endpoint of the facet: the surface is
+      // genuinely non-smooth there, the normal jumps from one facet to the
+      // next and the Hessian of the signed distance is not available: the
+      // linearization of the contact constraint falls back on the
       // deformed-position normal, quasi-Newton
       return std::nullopt;
     }
-    // the closest point lies in the interior of the facet: the signed distance
-    // is affine in the neighborhood of x, hence its Hessian vanishes and the
-    // consistent linearization of the contact constraint is exact. The rigid
-    // body motion maps the body frame to the global frame by a rotation, which
-    // leaves the vanishing Hessian unchanged
-    return tfel::math::tmatrix<2, 2, real>::zero();
+    const auto q =
+        MeshFacetTraits<MeshFacet2D>::query(x_l, this->facets[res.facet]);
+    // the signed distance, as in distance
+    const auto d0 = std::sqrt(q.squared_distance);
+    const auto d = ((x_l - q.y) | q.normal) >= 0.0 ? d0 : -d0;
+    // the Hessian of the signed distance is the shape operator of the
+    // parallel surface at distance d: kappa / (1 + d kappa) tau ⊗ tau, kappa
+    // and tau being the curvature and the unit tangent of the segment at the
+    // closest point. For a flat segment the curvature vanishes and the
+    // Hessian vanishes, the signed distance being affine in the neighborhood
+    // of x, as in the mesh-based rigid bodies of issue #587; for a parabolic
+    // segment the curvature is analytic and the linearization stays exact.
+    // The empty optional is returned past the evolute of the segment, i.e.
+    // when 1 + d kappa vanishes, as in EllipsoidRigidBody3D
+    const auto den = 1.0 + d * q.curvature;
+    if (!(den > 0.0)) {
+      return std::nullopt;
+    }
+    const auto phi = q.curvature / den;
+    auto h = tfel::math::tmatrix<2, 2, real>{};
+    for (auto i = 0; i != 2; ++i) {
+      for (auto j = 0; j != 2; ++j) {
+        h(i, j) = phi * q.tangent[i] * q.tangent[j];
+      }
+    }
+    // the rigid body motion maps the body frame to the global frame by a
+    // rotation: the Hessian in the global frame reads O h O^T
+    if (isValid(motion)) {
+      const auto O = motion->orientation(t);
+      return O * h * transpose(O);
+    }
+    return h;
   }
 
   Point<2> MeshRigidBody2D::velocity(const Point<2>& x,

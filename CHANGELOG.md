@@ -109,6 +109,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   and `RigidBodyUnilateralContactHertzTest`, and the Cast3M Coulomb3D
   benchmark is reproduced with a facet floor in
   `Cast3MCoulomb3DMeshFloorTest`
+- the mesh-based rigid bodies describe their boundary facets
+  isoparametrically (Issue 604): a second-order boundary element gives the
+  parabolic segment (2D) or the curved patch going through all the nodes of
+  the element (3D, a second-order quadrilateral face being a biquadratic
+  patch), the second-order geometry being read from the nodal grid function
+  of the mesh. The closest-point search is exact: the stationary points of
+  the squared distance on a parabolic segment are the roots of a cubic,
+  computed in closed form, and on a curved patch they are found by damped
+  Newton issued from the flat-facet solution, with the exact minima over
+  the edges and the corners of the patch as candidates. The normal and the
+  curvature at the closest point are analytic, and the Hessian of the
+  signed distance within a second-order facet is the Weingarten map of the
+  patch plus the parallel-surface correction, exactly as for the
+  ellipsoid: the consistent linearization of the contact constraint stays
+  exact. The checks are the parabolic segments against the analytic circle,
+  the curved patches against the analytic sphere, in `MeshRigidBodyTest`,
+  the Hertz solution with a parabolic tessellated indenter, in
+  `RigidBodyUnilateralContactHertzTest`, and the Cast3M Coulomb3D benchmark
+  with a second-order floor, whose parabolic degeneracy to the straight
+  line keeps the reactions of Issue 587, in
+  `Cast3MCoulomb3DMeshFloorSecondOrderTest`
 
 ### Changed
 

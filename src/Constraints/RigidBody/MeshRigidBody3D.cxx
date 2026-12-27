@@ -115,14 +115,12 @@ namespace mfem_mgis {
       // defensive only
       return std::numeric_limits<real>::quiet_NaN();
     }
-    const auto d = std::sqrt(res.squared_distance);
+    const auto q =
+        MeshFacetTraits<MeshFacet3D>::query(x_l, this->facets[res.facet]);
+    const auto d = std::sqrt(q.squared_distance);
     // the sign is given by the normal of the facet at the closest point: the
     // distance is positive as long as x lies on the outward side of the facet
-    auto y = Point<3>{};
-    auto interior = false;
-    std::ignore = MeshFacetTraits<MeshFacet3D>::closestPoint(
-        x_l, this->facets[res.facet], y, interior);
-    const auto dot = (x_l - y) | this->facets[res.facet].normal;
+    const auto dot = (x_l - q.y) | q.normal;
     return dot >= 0.0 ? d : -d;
   }
 
@@ -135,8 +133,9 @@ namespace mfem_mgis {
       return Point<3>{};
     }
     // the normal of the facet at the closest point, in the body frame, then
-    // in the global frame
-    const Point<3> n = this->facets[res.facet].normal;
+    // in the global frame: for a second-order patch it varies over the patch
+    const Point<3> n =
+        MeshFacetTraits<MeshFacet3D>::query(x_l, this->facets[res.facet]).normal;
     if (isValid(motion)) {
       return motion->orientation(t) * n;
     }
@@ -156,12 +155,42 @@ namespace mfem_mgis {
       // deformed-position normal, quasi-Newton
       return std::nullopt;
     }
-    // the closest point lies in the interior of the facet: the signed distance
-    // is affine in the neighborhood of x, hence its Hessian vanishes and the
-    // consistent linearization of the contact constraint is exact. The rigid
-    // body motion maps the body frame to the global frame by a rotation, which
-    // leaves the vanishing Hessian unchanged
-    return tfel::math::tmatrix<3, 3, real>::zero();
+    const auto q =
+        MeshFacetTraits<MeshFacet3D>::query(x_l, this->facets[res.facet]);
+    // the signed distance, as in distance
+    const auto d0 = std::sqrt(q.squared_distance);
+    const auto d = ((x_l - q.y) | q.normal) >= 0.0 ? d0 : -d0;
+    // the Hessian of the signed distance is the shape operator of the
+    // parallel surface at distance d: sum_i kappa_i / (1 + d kappa_i)
+    // dir_i ⊗ dir_i, the kappa_i and the dir_i being the principal curvatures
+    // and directions of the patch at the closest point, computed from the
+    // fundamental forms of the patch. For a flat facet the curvatures vanish
+    // and the Hessian vanishes, the signed distance being affine in the
+    // neighborhood of x, as in the mesh-based rigid bodies of issue #587; for
+    // a second-order patch the curvatures are analytic and the linearization
+    // stays exact. The empty optional is returned past the evolute of the
+    // patch, i.e. when 1 + d kappa_i vanishes, as in EllipsoidRigidBody3D
+    const auto den1 = 1.0 + d * q.curvature1;
+    const auto den2 = 1.0 + d * q.curvature2;
+    if (!((den1 > 0.0) && (den2 > 0.0))) {
+      return std::nullopt;
+    }
+    const auto phi1 = q.curvature1 / den1;
+    const auto phi2 = q.curvature2 / den2;
+    auto h = tfel::math::tmatrix<3, 3, real>{};
+    for (auto i = 0; i != 3; ++i) {
+      for (auto j = 0; j != 3; ++j) {
+        h(i, j) = phi1 * q.direction1[i] * q.direction1[j] +
+                  phi2 * q.direction2[i] * q.direction2[j];
+      }
+    }
+    // the rigid body motion maps the body frame to the global frame by a
+    // rotation: the Hessian in the global frame reads O h O^T
+    if (isValid(motion)) {
+      const auto O = motion->orientation(t);
+      return O * h * transpose(O);
+    }
+    return h;
   }
 
   Point<3> MeshRigidBody3D::velocity(const Point<3>& x,

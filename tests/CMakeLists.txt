@@ -1622,6 +1622,23 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST Cast3MCoulomb3DMeshFloorTest PROPERTY TIMEOUT 5400)
   set_property(TEST Cast3MCoulomb3DMeshFloorTest PROPERTY LABELS stress)
 
+  # Cast3MCoulomb3DMeshFloorSecondOrderTest: the same test case with the rigid
+  # floor built from a second-order mesh (issue #604): the midside nodes sit
+  # at the edge midpoints, hence the top face of the slab reads z = 0 as a
+  # biquadratic patch and the parabolic degeneracy to the straight line keeps
+  # the contact geometry, and therefore the reactions, of issue #587
+  add_test(NAME Cast3MCoulomb3DMeshFloorSecondOrderTest
+           COMMAND ./Cast3MCoulomb3DMeshFloorTest
+                   ${Cast3MCoulomb3DMeshFloorTestParameters} "--parallel" "0"
+                   "--linearsolver" "2" "--constraint-strategy"
+                   "LagrangeMultipliers" "--second-order")
+  set_property(TEST Cast3MCoulomb3DMeshFloorSecondOrderTest
+               PROPERTY DEPENDS BehaviourTest)
+  set_property(TEST Cast3MCoulomb3DMeshFloorSecondOrderTest PROPERTY TIMEOUT
+               5400)
+  set_property(TEST Cast3MCoulomb3DMeshFloorSecondOrderTest PROPERTY LABELS
+               stress)
+
   # NonZeroDirichletWithConstraintTest executable: checks that the constrained
   # Newton solver preserves the values of non zero Dirichlet boundary conditions
   # in presence of multi-point constraints, by comparing the displacement field

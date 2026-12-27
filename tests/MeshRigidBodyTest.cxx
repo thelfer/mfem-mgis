@@ -14,8 +14,8 @@
  *    increases the motion version;
  * 3. the facets extracted from the boundary of a mesh file follow the
  *    orientation of the mesh: the normals of the boundary segments of a unit
- *    square point outward; the quadrilateral faces of a unit cube are split
- *    into two triangles each and their normals point outward; the
+ *    square point outward; the quadrilateral faces of a unit cube are kept
+ *    as quadrilateral facets and their normals point outward; the
  *    BoundaryAttributes parameter selects the boundary elements and the
  *    ReverseNormals parameter reverses the normals;
  * 4. the factory builds the bodies from the parameters: the name `Mesh`
@@ -43,6 +43,10 @@
 #include <string_view>
 #include <vector>
 #include <mfem/mesh/mesh.hpp>
+#include <mfem/mesh/segment.hpp>
+#include <mfem/mesh/triangle.hpp>
+#include <mfem/fem/fespace.hpp>
+#include <mfem/fem/gridfunc.hpp>
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/MeshDiscretization.hxx"
@@ -148,9 +152,9 @@ namespace {
                                 makePoint<3>(0.0, 1.0, 0.0)}};
     for (const auto& t : triangles) {
       mfem_mgis::MeshFacet3D f{};
-      f.p0 = t[0];
-      f.p1 = t[1];
-      f.p2 = t[2];
+      f.p[0] = t[0];
+      f.p[1] = t[1];
+      f.p[2] = t[2];
       f.normal = n;
       auto lo = makePoint<3>(1e300, 1e300, 1e300);
       auto hi = makePoint<3>(-1e300, -1e300, -1e300);
@@ -508,29 +512,30 @@ namespace {
             "normals");
     }
     // three dimensions: the boundary of the unit cube [0, 1]^3 is made of 6
-    // quadrilateral faces, split into 12 triangles. The normals point outward:
-    // for each facet, the normal at the centroid points away from the centre
-    // of the cube
+    // quadrilateral faces, kept as six quadrilateral facets: a quadrilateral
+    // face is a single patch, splitting it into two triangles creasing the
+    // surface along the diagonal for a second-order face. The normals point
+    // outward: for each facet, the normal at the centroid points away from
+    // the centre of the cube
     {
       mfem::Mesh mesh(mesh3d_file.c_str(), 0, 1);
       const auto facets = mfem_mgis::extractMeshFacets3D(mesh, {}, false);
-      check(facets.size() == 12,
-            "the six quadrilateral faces of the unit cube shall be split "
-            "into 12 triangles");
+      check(facets.size() == 6,
+            "the six quadrilateral faces of the unit cube shall be six "
+            "facets");
       const auto centre = makePoint<3>(0.5, 0.5, 0.5);
       auto n_outward = 0;
       for (const auto& f : facets) {
-        const auto c = (f.p0 + f.p1 + f.p2) / 3.0;
+        const auto c = mfem_mgis::MeshFacetTraits<mfem_mgis::MeshFacet3D>::centroid(f);
         n_outward += ((c - centre) | f.normal) > 0.0 ? 1 : 0;
       }
-      check(n_outward == 12,
+      check(n_outward == 6,
             "the normals of the unit cube boundary shall point outward");
-      // the BoundaryAttributes parameter selects one face: the selected
-      // triangles share the same plane
+      // the BoundaryAttributes parameter selects one face: the selected facet
+      // is the quadrilateral face
       const auto selected = mfem_mgis::extractMeshFacets3D(mesh, {2}, false);
-      check((selected.size() == 2) || (selected.size() == 1),
-            "a quadrilateral face of the unit cube shall be split into two "
-            "triangles");
+      check(selected.size() == 1,
+            "a quadrilateral face of the unit cube shall be a single facet");
       // the ReverseNormals parameter reverses the normals
       const auto reversed = mfem_mgis::extractMeshFacets3D(mesh, {}, true);
       check(reversed.size() == facets.size(),
@@ -736,6 +741,368 @@ namespace {
     }
   }  // end of checkMeshDiscretization
 
+  /*!
+   * \brief build the mesh of a circle tessellated by parabolic segments: the
+   * regular n-gon inscribed in the circle, triangulated as a fan from the
+   * centre, refined to second order and the midside nodes moved onto the
+   * circle (issue #604): the boundary segments are parabolic arcs going
+   * through three points of the circle
+   * \param[in] nseg: number of segments
+   * \param[in] R: radius of the circle
+   * \param[in] cx: abscissa of the centre
+   * \param[in] cy: ordinate of the centre
+   * \return the second-order circle mesh
+   */
+  mfem::Mesh buildQuadraticCircleMesh(const int nseg, const double R,
+                                      const double cx, const double cy) {
+    // the first-order fan mesh, phase-shifted by half a segment as in the
+    // Hertz test: a segment straddles the lowest point of the circle
+    mfem::Mesh mesh(2, nseg + 1, nseg, nseg, 2);
+    mesh.AddVertex(cx, cy);
+    for (int k = 0; k != nseg; ++k) {
+      const auto theta = 2.0 * M_PI * (k + 0.5) / nseg;
+      mesh.AddVertex(cx + R * std::cos(theta), cy + R * std::sin(theta));
+    }
+    for (int k = 0; k != nseg; ++k) {
+      mesh.AddElement(new mfem::Triangle(0, 1 + k, 1 + (k + 1) % nseg, 1));
+    }
+    for (int k = 0; k != nseg; ++k) {
+      mesh.AddBdrElement(new mfem::Segment(1 + k, 1 + (k + 1) % nseg, 1));
+    }
+    mesh.FinalizeTopology();
+    // second order: the midside nodes sit at the chord midpoints
+    mesh.SetCurvature(2, false, 2, mfem::Ordering::byVDIM);
+    auto* const nodes = mesh.GetNodes();
+    auto* const fes = nodes->FESpace();
+    for (int i = 0; i != mesh.GetNBE(); ++i) {
+      mfem::Array<int> vdofs;
+      fes->GetBdrElementVDofs(i, vdofs);
+      // the dofs of the segment nodes, laid out by component as in the mesh
+      // transformation: the x-dof of node j is vdofs[j], its y-dof is
+      // vdofs[nnodes + j]
+      const int nnodes = vdofs.Size() / 2;
+      const auto pos = [&](const int j) noexcept {
+        return std::pair<double, double>{(*nodes)(vdofs[j]),
+                                         (*nodes)(vdofs[nnodes + j])};
+      };
+      // the midside node sits at the chord midpoint: it is the node closest
+      // to the midpoint of the other two nodes, whatever their dof ordering
+      int jm = -1;
+      auto best = std::numeric_limits<double>::max();
+      for (int j = 0; j != nnodes; ++j) {
+        const auto [xj, yj] = pos(j);
+        double sx = 0.0;
+        double sy = 0.0;
+        int no = 0;
+        for (int k = 0; k != nnodes; ++k) {
+          if (k == j) {
+            continue;
+          }
+          const auto [xk, yk] = pos(k);
+          sx += xk;
+          sy += yk;
+          ++no;
+        }
+        sx /= no;
+        sy /= no;
+        const double d = std::hypot(xj - sx, yj - sy);
+        if (d < best) {
+          best = d;
+          jm = j;
+        }
+      }
+      // move the midside node onto the circle
+      const auto [xm, ym] = pos(jm);
+      const double dx = xm - cx;
+      const double dy = ym - cy;
+      const double nn = std::hypot(dx, dy);
+      (*nodes)(vdofs[jm]) = cx + R * dx / nn;
+      (*nodes)(vdofs[nnodes + jm]) = cy + R * dy / nn;
+    }
+    return mesh;
+  }  // end of buildQuadraticCircleMesh
+
+  /*!
+   * \brief check the parabolic segments of a second-order circle mesh against
+   * the analytic circle (issue #604, work item 6c): the distance, the normal
+   * and the Hessian of the signed distance converge to the analytic ones as
+   * the mesh is refined, the parabolic segments going through three points of
+   * the circle
+   * \param[in, out] success: set to false if a check fails
+   */
+  void checkQuadraticCircle2D(bool& success) {
+    using mfem_mgis::real;
+    const auto check = [&success](const bool b,
+                                  const std::string_view msg) noexcept {
+      fail(b, msg, success);
+    };
+    constexpr const auto R = 1.5;
+    const auto cx = 0.3;
+    const auto cy = -0.2;
+    const auto centre = makePoint<2>(cx, cy);
+    // the extraction: every facet is a parabolic segment and the normals point
+    // outward
+    {
+      const auto mesh = buildQuadraticCircleMesh(64, R, cx, cy);
+      const auto facets = mfem_mgis::extractMeshFacets2D(mesh, {}, false);
+      check(facets.size() == 64, "the circle shall hold 64 segments");
+      auto n_curved = 0;
+      auto n_outward = 0;
+      for (const auto& f : facets) {
+        n_curved += f.curved ? 1 : 0;
+        // the outward check: the facet midside node lies on the circle, the
+        // normal at the midside node points away from the centre
+        const auto m = (f.p0 + f.p1 + f.pm) / 3.0;
+        const auto radial = m - centre;
+        n_outward += ((m + real(1e-6) * f.normal - centre) | radial) >
+                             ((m - centre) | radial)
+                         ? 1
+                         : 0;
+      }
+      check(n_curved == 64, "the segments of a second-order circle shall be "
+                            "parabolic");
+      check(n_outward == 64,
+            "the normals of the second-order circle shall point outward");
+    }
+    // the queries: at several refinements, the distance, the normal and the
+    // Hessian of the signed distance converge to the analytic ones
+    for (const auto nseg : {64, 256}) {
+      const auto mesh = buildQuadraticCircleMesh(nseg, R, cx, cy);
+      const mfem_mgis::MeshRigidBody2D body(
+          mfem_mgis::MeshRigidBody2D::Arguments{
+              .facets = mfem_mgis::extractMeshFacets2D(mesh, {}, false),
+              .motion = std::nullopt});
+      // the tolerance scales with the segment length: the parabolic segment
+      // goes through three points of the circle, hence the Hausdorff distance
+      // to the circle is O(h^4) and the curvature at the midside node is O(h^2)
+      // close
+      const auto h = 2.0 * M_PI * R / nseg;
+      // query points lying outside the circle, near the surface: the analytic
+      // distance is rho - R, the normal is radial and the Hessian of the
+      // signed distance reads (I - n ⊗ n) / rho, as in CircleRigidBody2D. The
+      // angles are the midpoints of the segments, so that the closest point
+      // lies in the interior of a segment
+      for (const auto jseg : {1, 9, 33, 57, 81}) {
+        const auto theta = 2.0 * M_PI * jseg / nseg;
+        for (const auto delta : {real(0.05), real(0.2)}) {
+          const auto ux = std::cos(theta);
+          const auto uy = std::sin(theta);
+          const auto x = makePoint<2>(cx + (R + delta) * ux,
+                                      cy + (R + delta) * uy);
+          const auto rho = R + delta;
+          check(std::abs(body.distance(x, 0.0) - (rho - R)) < 10.0 * h * h,
+                "invalid distance to the parabolic circle");
+          const auto n = body.normal(x, 0.0);
+          check(norm(n - makeVector<2>(ux, uy)) < 10.0 * h * h,
+                "invalid normal of the parabolic circle");
+          const auto hess = body.distanceHessian(x, 0.0);
+          check(hess.has_value(),
+                "the Hessian of the parabolic circle shall be available "
+                "outside the circle");
+          if (hess.has_value()) {
+            // (I - n ⊗ n) / rho, n the radial direction
+            auto expected = tfel::math::tmatrix<2, 2, real>{};
+            for (auto i = 0; i != 2; ++i) {
+              for (auto j = 0; j != 2; ++j) {
+                expected(i, j) = ((i == j) ? 1.0 : 0.0) -
+                                 ((i == 0) ? ux : uy) * ((j == 0) ? ux : uy);
+                expected(i, j) /= rho;
+              }
+            }
+            real worst = real{};
+            for (auto i = 0; i != 2; ++i) {
+              for (auto j = 0; j != 2; ++j) {
+                worst = std::max(worst, std::abs((*hess)(i, j) - expected(i, j)));
+              }
+            }
+            check(worst < 100.0 * h * h / R,
+                  "invalid Hessian of the parabolic circle");
+          }
+        }
+      }
+      // inside the circle, near the surface: the distance is negative
+      {
+        const auto x = makePoint<2>(cx + (R - real(0.1)) * std::cos(0.4),
+                                    cy + (R - real(0.1)) * std::sin(0.4));
+        check(body.distance(x, 0.0) < real{},
+              "the distance inside the parabolic circle shall be negative");
+      }
+    }
+  }  // end of checkQuadraticCircle2D
+
+  /*!
+   * \brief check the second-order patches of a three-dimensional mesh against
+   * the analytic sphere (issue #604): a triangular and a quadrilateral patch
+   * whose nodes lie on the sphere reproduce the distance, the normal and the
+   * Hessian of the signed distance of the sphere at fine refinements
+   * \param[in, out] success: set to false if a check fails
+   */
+  void checkCurvedPatches3D(bool& success) {
+    using mfem_mgis::real;
+    const auto check = [&success](const bool b,
+                                  const std::string_view msg) noexcept {
+      fail(b, msg, success);
+    };
+    constexpr const auto R = 2.0;
+    const auto onSphere = [](const double theta, const double phi) {
+      return makePoint<3>(R * std::sin(theta) * std::cos(phi),
+                          R * std::sin(theta) * std::sin(phi),
+                          R * std::cos(theta));
+    };
+    // the geodesic midpoint of a chord, projected onto the sphere
+    const auto mid = [&onSphere](const Point<3>& a, const Point<3>& b) {
+      const auto m = (a + b) / 2.0;
+      const auto nn = norm(m);
+      return m * (R / nn);
+    };
+    // the outward normal of a patch: the right-hand rule over its tangent
+    // plane, flipped so that it points away from the centre of the sphere
+    const auto outward = [](const Point<3>& n,
+                            const Point<3>& at) -> Point<3> {
+      const auto nn = norm(n);
+      auto o = n / nn;
+      if ((at | o) >= 0.0) {
+        return o;
+      }
+      return o * real(-1.0);
+    };
+    // a fine triangular patch: the spherical cap of opening 5 deg around
+    // (theta, phi) = (0.6, 0.8), delimited by the triangle of its three
+    // corners and refined by the three geodesic midside nodes
+    {
+      const double th0 = 0.6, ph0 = 0.8, d = 0.05;
+      const Point<3> v0 = onSphere(th0, ph0);
+      const Point<3> v1 = onSphere(th0 + d, ph0);
+      const Point<3> v2 = onSphere(th0 + d, ph0 + d);
+      mfem_mgis::MeshFacet3D f{};
+      f.p[0] = v0;
+      f.p[1] = v1;
+      f.p[2] = v2;
+      f.m[0] = mid(v0, v1);
+      f.m[1] = mid(v1, v2);
+      f.m[2] = mid(v2, v0);
+      f.curved = true;
+      const Point<3> e1 = v1 - v0;
+      const Point<3> e2 = v2 - v0;
+      const auto pc = (v0 + v1 + v2) / 3.0;
+      f.normal = outward(cross_product(e1, e2), pc);
+      for (auto k = 0; k != 3; ++k) {
+        f.lower[k] = std::min({v0[k], v1[k], v2[k]});
+        f.upper[k] = std::max({v0[k], v1[k], v2[k]});
+      }
+      const mfem_mgis::MeshRigidBody3D body(
+          mfem_mgis::MeshRigidBody3D::Arguments{
+              .facets = {f}, .motion = std::nullopt});
+      // query points lying outside the sphere, above the patch: the analytic
+      // distance is delta, the normal is radial and the Hessian of the signed
+      // distance reads (I - n ⊗ n) / rho, as in SphereRigidBody3D
+      const auto thc = th0 + d / 2.0;
+      const auto phc = ph0 + d / 2.0;
+      for (const auto delta : {real(0.05), real(0.2)}) {
+        const auto u = onSphere(thc, phc);
+        const auto un = u / R;
+        const auto x = u + un * delta;
+        check(std::abs(body.distance(x, 0.0) - delta) < 1e-3,
+              "invalid distance to the curved triangular patch");
+        check(norm(body.normal(x, 0.0) - un) < 1e-3,
+              "invalid normal of the curved triangular patch");
+        const auto hess = body.distanceHessian(x, 0.0);
+        check(hess.has_value(),
+              "the Hessian of the curved triangular patch shall be available "
+              "outside the patch");
+        if (hess.has_value()) {
+          auto expected = tfel::math::tmatrix<3, 3, real>{};
+          for (auto i = 0; i != 3; ++i) {
+            for (auto j = 0; j != 3; ++j) {
+              expected(i, j) =
+                  ((i == j) ? 1.0 : 0.0) - un[i] * un[j];
+              expected(i, j) /= (R + delta);
+            }
+          }
+          real worst = real{};
+          for (auto i = 0; i != 3; ++i) {
+            for (auto j = 0; j != 3; ++j) {
+              worst = std::max(worst, std::abs((*hess)(i, j) - expected(i, j)));
+            }
+          }
+          check(worst < 1e-2, "invalid Hessian of the curved triangular patch");
+        }
+      }
+      // inside the sphere, below the patch: the distance is negative
+      {
+        const auto u = onSphere(thc, phc);
+        const auto x = u * ((R - real(0.1)) / R);
+        check(body.distance(x, 0.0) < real{},
+              "the distance inside the curved triangular patch shall be "
+              "negative");
+      }
+    }
+    // a fine quadrilateral patch: the spherical square of opening 5 deg
+    // around (theta, phi) = (0.6, 0.8), a biquadratic patch whose nine nodes
+    // lie on the sphere
+    {
+      const double th0 = 0.6, ph0 = 0.8, d = 0.05;
+      const Point<3> c0 = onSphere(th0, ph0);
+      const Point<3> c1 = onSphere(th0 + d, ph0);
+      const Point<3> c2 = onSphere(th0 + d, ph0 + d);
+      const Point<3> c3 = onSphere(th0, ph0 + d);
+      mfem_mgis::MeshFacet3D f{};
+      f.p[0] = c0;
+      f.p[1] = c1;
+      f.p[2] = c2;
+      f.p[3] = c3;
+      f.m[0] = mid(c0, c1);
+      f.m[1] = mid(c1, c2);
+      f.m[2] = mid(c2, c3);
+      f.m[3] = mid(c3, c0);
+      f.center = onSphere(th0 + d / 2.0, ph0 + d / 2.0);
+      f.curved = true;
+      f.quad = true;
+      const Point<3> qe1 = c1 - c0;
+      const Point<3> qe2 = c2 - c0;
+      f.normal = outward(cross_product(qe1, qe2), f.center);
+      for (auto k = 0; k != 3; ++k) {
+        f.lower[k] = std::min({c0[k], c1[k], c2[k], c3[k]});
+        f.upper[k] = std::max({c0[k], c1[k], c2[k], c3[k]});
+      }
+      const mfem_mgis::MeshRigidBody3D body(
+          mfem_mgis::MeshRigidBody3D::Arguments{
+              .facets = {f}, .motion = std::nullopt});
+      const auto thc = th0 + d / 2.0;
+      const auto phc = ph0 + d / 2.0;
+      for (const auto delta : {real(0.05), real(0.2)}) {
+        const auto u = onSphere(thc, phc);
+        const auto un = u / R;
+        const auto x = u + un * delta;
+        check(std::abs(body.distance(x, 0.0) - delta) < 1e-3,
+              "invalid distance to the curved quadrilateral patch");
+        check(norm(body.normal(x, 0.0) - un) < 1e-3,
+              "invalid normal of the curved quadrilateral patch");
+        const auto hess = body.distanceHessian(x, 0.0);
+        check(hess.has_value(),
+              "the Hessian of the curved quadrilateral patch shall be "
+              "available outside the patch");
+        if (hess.has_value()) {
+          auto expected = tfel::math::tmatrix<3, 3, real>{};
+          for (auto i = 0; i != 3; ++i) {
+            for (auto j = 0; j != 3; ++j) {
+              expected(i, j) = ((i == j) ? 1.0 : 0.0) - un[i] * un[j];
+              expected(i, j) /= (R + delta);
+            }
+          }
+          real worst = real{};
+          for (auto i = 0; i != 3; ++i) {
+            for (auto j = 0; j != 3; ++j) {
+              worst = std::max(worst, std::abs((*hess)(i, j) - expected(i, j)));
+            }
+          }
+          check(worst < 1e-2,
+                "invalid Hessian of the curved quadrilateral patch");
+        }
+      }
+    }
+  }  // end of checkCurvedPatches3D
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -763,6 +1130,8 @@ int main(int argc, char** argv) {
   checkExtraction(success, mesh2d_file, mesh3d_file);
   checkFactory(success, mesh2d_file, mesh3d_file);
   checkMeshDiscretization(success, mesh2d_file, mesh3d_file);
+  checkQuadraticCircle2D(success);
+  checkCurvedPatches3D(success);
   mfem_mgis::Profiler::OutputManager::printTimeTable(ctx);
   return success ? EXIT_SUCCESS : EXIT_FAILURE;
 }

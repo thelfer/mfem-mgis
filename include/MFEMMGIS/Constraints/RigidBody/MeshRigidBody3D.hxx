@@ -21,30 +21,38 @@ namespace mfem_mgis {
    * \brief a rigid body whose outer surface is the boundary of a mesh
    *
    * The body wraps the boundary facets of a three-dimensional `mfem::Mesh`:
-   * the corner nodes of the boundary elements selected with the
-   * `boundary_attributes` identifiers, or the whole boundary if the list is
-   * empty, delimit the triangles of the outer surface; a quadrilateral
-   * boundary element is split into two triangles. The facets are extracted
-   * once, at the construction of the body, so that the body outlives the mesh
-   * and can be given to several constraints.
+   * the boundary elements selected with the `boundary_attributes`
+   * identifiers, or the whole boundary if the list is empty, delimit the
+   * patches of the outer surface, described isoparametrically: a first-order
+   * boundary element gives a flat triangle or quadrilateral patch and a
+   * second-order boundary element gives the curved patch going through all
+   * its nodes, a second-order quadrilateral face being a biquadratic patch,
+   * as in the isoparametric description of the elastic side. The facets are
+   * extracted once, at the construction of the body, so that the body outlives
+   * the mesh and can be given to several constraints.
    *
    * The signed distance of a global point `x` is the signed minimum distance
-   * from `x` to the triangles, evaluated in the body frame: the point is
-   * mapped to the body frame with `motion->toLocal(x, t)` when the body
-   * carries a rigid-body motion, as in GeneralRigidBody3D. The sign is given
-   * by the normal of the facet at the closest point: the distance is positive
-   * as long as `x` lies on the outward side of that facet. The outward unit
-   * normal of the outer surface is the normal of the facet at the closest
-   * point: it is piecewise constant and exact within a facet.
+   * from `x` to the patches, evaluated in the body frame: the point is mapped
+   * to the body frame with `motion->toLocal(x, t)` when the body carries a
+   * rigid-body motion, as in GeneralRigidBody3D. The sign is given by the
+   * normal of the patch at the closest point: the distance is positive as long
+   * as `x` lies on the outward side of that patch. The outward unit normal of
+   * the outer surface is the normal of the patch at the closest point: it is
+   * constant within a flat patch and varies over a curved one, where it is
+   * analytic.
    *
-   * The Hessian of the signed distance vanishes within a facet, the signed
-   * distance being affine in the body frame there: the consistent
+   * The Hessian of the signed distance vanishes within a flat patch, the
+   * signed distance being affine in the body frame there: the consistent
    * linearization of the contact constraint is then exact for the contacts
-   * lying in the interior of a facet. At the edges and at the corners the
-   * surface is genuinely non-smooth: the normal jumps from one facet to the
-   * next and an empty optional is returned, which falls back on the
-   * quasi-Newton linearization, as for the general bodies defined by an
-   * implicit surface, see AbstractRigidBody3D::distanceHessian.
+   * lying in the interior of a flat patch. Within a second-order patch it is
+   * the shape operator of the parallel surface at the closest point, the
+   * principal curvatures and directions being computed from the fundamental
+   * forms of the patch, exactly as in EllipsoidRigidBody3D, so that the
+   * linearization stays exact. At the edges and at the corners the surface is
+   * genuinely non-smooth: the normal jumps from one patch to the next and an
+   * empty optional is returned, which falls back on the quasi-Newton
+   * linearization, as for the general bodies defined by an implicit surface,
+   * see AbstractRigidBody3D::distanceHessian.
    *
    * The orientation of the facets follows the orientation of the boundary
    * elements of the mesh: for a consistently oriented mesh the normals point
@@ -122,12 +130,15 @@ namespace mfem_mgis {
     Point<3> normal(const Point<3>& x, const real t) const noexcept override;
     /*!
      * \brief Hessian of the signed distance to the outer surface at time `t`
-     * \note the Hessian vanishes within a facet, the signed distance being
-     * affine in the body frame there, hence the consistent linearization of
-     * the contact constraint is exact for the contacts lying in the interior
-     * of a facet. An empty optional is returned at the edges and at the
-     * corners, where the surface is genuinely non-smooth, see
-     * AbstractRigidBody3D::distanceHessian
+     * \note the Hessian vanishes within a flat patch, the signed distance
+     * being affine in the body frame there, and is the shape operator of the
+     * parallel surface within a second-order patch, the principal curvatures
+     * and directions being computed from the fundamental forms of the patch:
+     * the consistent linearization of the contact constraint is then exact
+     * for the contacts lying in the interior of a patch. An empty optional
+     * is returned at the edges and at the corners of the patches, where the
+     * surface is genuinely non-smooth, and past the evolute of a second-order
+     * patch, see AbstractRigidBody3D::distanceHessian
      */
     std::optional<tfel::math::tmatrix<3, 3, real>> distanceHessian(
         const Point<3>& x, const real t) const noexcept override;

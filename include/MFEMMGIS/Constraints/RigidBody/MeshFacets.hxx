@@ -10,6 +10,7 @@
 #define LIB_MFEM_MGIS_CONSTRAINTS_RIGIDBODY_MESHFACETS_HXX
 
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <vector>
 #include <mfem/mesh/mesh.hpp>
@@ -21,52 +22,155 @@ namespace mfem_mgis {
   /*!
    * \brief an oriented boundary facet of a two-dimensional mesh
    *
-   * The facet is the segment delimited by the two corner nodes `p0` and `p1`
-   * of a boundary element; `normal` is the outward unit normal, which follows
-   * the orientation of the boundary element of the mesh and can be reversed
-   * with the `reverse_normals` flag of the extraction. `lower` and `upper`
-   * are the bounds of the axis-aligned bounding box of the segment, which
-   * drives the pruning of the closest-point search.
+   * The facet is the segment delimited by the corner nodes `p0` and `p1` of a
+   * boundary element. When the boundary element is of second order, the facet
+   * is the parabolic segment going through the corner nodes and the midside
+   * node `pm`: the facet stores all the nodes of the boundary element, as in
+   * the isoparametric description of the elastic side. `normal` is the outward
+   * unit normal, which follows the orientation of the boundary element of the
+   * mesh and can be reversed with the `reverse_normals` flag of the extraction:
+   * for a parabolic segment it is the normal at the midside node, which is the
+   * normal of the chord `p1 - p0`, the tangent of the segment at the midside
+   * node being parallel to the chord. The normal at the closest point of a
+   * query point is computed from the segment, see MeshFacetQuery2D. `lower`
+   * and `upper` are the bounds of the axis-aligned bounding box of the control
+   * points, which drives the pruning of the closest-point search: the segment
+   * lies within the convex hull of its control points, hence the bound is
+   * exact.
    */
   struct MeshFacet2D {
     //! \brief first corner node of the boundary element
     Point<2> p0;
     //! \brief second corner node of the boundary element
     Point<2> p1;
-    //! \brief outward unit normal of the segment
+    //! \brief midside node of the boundary element: the segment is parabolic
+    //! when `curved` is true, and the field is read otherwise
+    Point<2> pm;
+    //! \brief outward unit normal of the segment (at the midside node when the
+    //! segment is parabolic)
     Point<2> normal;
-    //! \brief lower bound of the axis-aligned bounding box of the segment
+    //! \brief lower bound of the axis-aligned bounding box of the control points
     Point<2> lower;
-    //! \brief upper bound of the axis-aligned bounding box of the segment
+    //! \brief upper bound of the axis-aligned bounding box of the control points
     Point<2> upper;
+    //! \brief true when the boundary element is of second order: the facet is
+    //! the parabolic segment going through p0, pm and p1
+    bool curved = false;
   };  // end of struct MeshFacet2D
 
   /*!
    * \brief an oriented boundary facet of a three-dimensional mesh
    *
-   * The facet is the triangle delimited by the three corner nodes `p0`, `p1`
-   * and `p2` of a boundary element; a quadrilateral boundary element is
-   * split into the two triangles (p0, p1, p2) and (p0, p2, p3), which keep
-   * the orientation of the element. `normal` is the outward unit normal,
-   * which follows the orientation of the boundary element of the mesh and can
-   * be reversed with the `reverse_normals` flag of the extraction. `lower`
-   * and `upper` are the bounds of the axis-aligned bounding box of the
-   * triangle, which drives the pruning of the closest-point search.
+   * The facet is the patch of a boundary element: a triangle when the boundary
+   * element is a triangle, delimited by the corner nodes `p[0]`, `p[1]` and
+   * `p[2]`, a quadrilateral when the boundary element is a quadrilateral,
+   * delimited by the four corner nodes `p[0]` to `p[3]`. The corner nodes are
+   * stored in the order of the boundary element of the mesh, hence the patch
+   * keeps the orientation of the element. When the boundary element is of
+   * second order, the patch goes through all the nodes of the element: the
+   * midside nodes `m[k]`, which lie on the edges (p[k], p[k+1]) of the patch
+   * (the edge (p[2], p[0]) of a triangle, the edge (p[3], p[0]) of a
+   * quadrilateral) and, for a second-order quadrilateral, the interior node
+   * `center`. A second-order quadrilateral face is a biquadratic patch: the
+   * nine nodes of the patch are the four corner nodes, the four midside nodes
+   * and the interior node, as in the tensor-product finite element space of
+   * the mesh. `normal` is the outward unit normal, which follows the
+   * orientation of the boundary element of the mesh and can be reversed with
+   * the `reverse_normals` flag of the extraction; the normal at the closest
+   * point of a query point is computed from the patch, see MeshFacetQuery3D.
+   * `lower` and `upper` are the bounds of the axis-aligned bounding box of the
+   * control points, which drives the pruning of the closest-point search: the
+   * patch lies within the convex hull of its control points, hence the bound
+   * is exact.
    */
   struct MeshFacet3D {
-    //! \brief first corner node of the boundary element
-    Point<3> p0;
-    //! \brief second corner node of the boundary element
-    Point<3> p1;
-    //! \brief third corner node of the boundary element
-    Point<3> p2;
-    //! \brief outward unit normal of the triangle
+    //! \brief corner nodes of the boundary element, in its order: p[0] to
+    //! p[2] for a triangle, p[0] to p[3] for a quadrilateral
+    std::array<Point<3>, 4> p{};
+    //! \brief midside nodes of the boundary element, read when `curved` is
+    //! true: m[k] lies on the edge (p[k], p[k+1]), the index being taken
+    //! modulo the number of corners
+    std::array<Point<3>, 4> m{};
+    //! \brief interior node of a second-order quadrilateral face, read when
+    //! `curved` and `quad` are true
+    Point<3> center{};
+    //! \brief outward unit normal of the patch (at the patch center for a
+    //! second-order face)
     Point<3> normal;
-    //! \brief lower bound of the axis-aligned bounding box of the triangle
+    //! \brief lower bound of the axis-aligned bounding box of the control points
     Point<3> lower;
-    //! \brief upper bound of the axis-aligned bounding box of the triangle
+    //! \brief upper bound of the axis-aligned bounding box of the control points
     Point<3> upper;
+    //! \brief true when the boundary element is of second order: the patch
+    //! goes through all the nodes of the element
+    bool curved = false;
+    //! \brief true when the boundary element is a quadrilateral: the patch has
+    //! four corner nodes, false when it is a triangle
+    bool quad = false;
   };  // end of struct MeshFacet3D
+
+  /*!
+   * \brief result of the closest-point query on a two-dimensional facet
+   *
+   * The query returns the closest point of the facet to a query point, with
+   * the local frame of the facet at that point: the outward unit normal, the
+   * unit tangent and the curvature. For a flat facet (first-order boundary
+   * element) the normal is the constant normal of the facet and the curvature
+   * vanishes; for a parabolic segment they vary along the segment. The
+   * curvature is positive for a convex body, as in EllipsoidRigidBody3D.
+   */
+  struct MeshFacetQuery2D {
+    //! \brief the closest point of the facet, in the body frame
+    Point<2> y{};
+    //! \brief true if the closest point lies in the relative interior of the
+    //! facet, i.e. if it is not one of its two endpoints
+    bool interior = false;
+    //! \brief squared distance from the query point to the facet
+    real squared_distance = std::numeric_limits<real>::max();
+    //! \brief outward unit normal at the closest point, in the body frame
+    Point<2> normal{};
+    //! \brief unit tangent at the closest point, in the body frame: it follows
+    //! the orientation of the boundary element
+    Point<2> tangent{};
+    //! \brief curvature at the closest point, positive for a convex body
+    real curvature = real{};
+  };  // end of struct MeshFacetQuery2D
+
+  /*!
+   * \brief result of the closest-point query on a three-dimensional facet
+   *
+   * The query returns the closest point of the patch to a query point, with
+   * the local frame of the patch at that point: the outward unit normal and
+   * the principal curvatures and directions of the patch, seen as the outer
+   * surface of the body. For a flat facet (first-order boundary element) the
+   * normal is the constant normal of the facet and the curvatures vanish; for
+   * a second-order patch they vary over the patch. The curvatures are positive
+   * for a convex body, as in EllipsoidRigidBody3D, and the principal
+   * directions are unit vectors spanning the tangent plane.
+   */
+  struct MeshFacetQuery3D {
+    //! \brief the closest point of the patch, in the body frame
+    Point<3> y{};
+    //! \brief true if the closest point lies in the relative interior of the
+    //! patch, i.e. if it is not on one of its edges or corners
+    bool interior = false;
+    //! \brief squared distance from the query point to the patch
+    real squared_distance = std::numeric_limits<real>::max();
+    //! \brief outward unit normal at the closest point, in the body frame
+    Point<3> normal{};
+    //! \brief first principal curvature at the closest point, positive for a
+    //! convex body
+    real curvature1 = real{};
+    //! \brief second principal curvature at the closest point, positive for a
+    //! convex body
+    real curvature2 = real{};
+    //! \brief first principal direction at the closest point, unit vector in
+    //! the tangent plane, in the body frame
+    Point<3> direction1{};
+    //! \brief second principal direction at the closest point, unit vector in
+    //! the tangent plane, in the body frame
+    Point<3> direction2{};
+  };  // end of struct MeshFacetQuery3D
 
   /*!
    * \brief check that a mesh file can be read
@@ -89,6 +193,11 @@ namespace mfem_mgis {
    * \throws std::runtime_error if the spatial dimension of the mesh differs
    * from two, if a boundary element is not a segment or if one of the
    * extracted facets is degenerate
+   * \note the facets describe the boundary elements isoparametrically: a
+   * second-order boundary element gives a parabolic segment going through all
+   * its nodes. The second-order geometry is read from the nodal grid function
+   * of the mesh, as in the isoparametric machinery of the elastic side: a
+   * mesh without nodal grid function yields first-order facets only.
    * \note the normal of a facet follows the orientation of the boundary
    * element of the mesh: for a consistently oriented mesh it points outward,
    * else the `reverse_normals` flag reverses it
@@ -107,11 +216,15 @@ namespace mfem_mgis {
    * \throws std::runtime_error if the spatial dimension of the mesh differs
    * from three, if a boundary element is neither a triangle nor a
    * quadrilateral or if one of the extracted facets is degenerate
-   * \note a quadrilateral boundary element is split into two triangles which
-   * keep the orientation of the element. The normal of a facet follows the
-   * orientation of the boundary element of the mesh: for a consistently
-   * oriented mesh it points outward, else the `reverse_normals` flag reverses
-   * it
+   * \note the facets describe the boundary elements isoparametrically: a
+   * second-order boundary element gives a patch going through all its nodes,
+   * a quadrilateral face giving a biquadratic patch. The second-order geometry
+   * is read from the nodal grid function of the mesh, as in the isoparametric
+   * machinery of the elastic side: a mesh without nodal grid function yields
+   * first-order facets only.
+   * \note the normal of a facet follows the orientation of the boundary
+   * element of the mesh: for a consistently oriented mesh it points outward,
+   * else the `reverse_normals` flag reverses it
    */
   MFEM_MGIS_EXPORT std::vector<MeshFacet3D> extractMeshFacets3D(
       const mfem::Mesh& mesh,
@@ -135,9 +248,12 @@ namespace mfem_mgis {
     /*!
      * \brief centroid of the facet
      * \param[in] f: the facet
-     * \return the centroid of the segment
+     * \return the mean of the control points of the facet
      */
     [[nodiscard]] static Point<2> centroid(const MeshFacet2D& f) noexcept {
+      if (f.curved) {
+        return (f.p0 + f.p1 + f.pm) / 3.0;
+      }
       return (f.p0 + f.p1) / 2.0;
     }
     /*!
@@ -148,35 +264,30 @@ namespace mfem_mgis {
      * \param[out] interior: true if `y` lies in the relative interior of the
      * segment, i.e. if it is not one of its two endpoints
      * \return the squared distance from `x` to the segment
-     * \note the signed distance to the segment is not provided here: the sign
-     * is given by the normal of the facet at the closest point, see
-     * MeshRigidBody2D::distance
+     * \note the algorithm is exact: for a parabolic segment the stationary
+     * points of the squared distance are the roots of a cubic, which are
+     * computed in closed form, and the minimum is taken over the roots lying
+     * in the segment and its endpoints. The signed distance to the segment is
+     * not provided here: the sign is given by the normal of the facet at the
+     * closest point, see MeshRigidBody2D::distance
      */
     static real closestPoint(const Point<2>& x,
                              const MeshFacet2D& f,
                              Point<2>& y,
-                             bool& interior) noexcept {
-      const Point<2> d = f.p1 - f.p0;
-      const auto l2 = d | d;
-      if (!(l2 > 0.0)) {
-        // degenerate segment: ruled out at the extraction, defensive guard
-        y = f.p0;
-        interior = false;
-        return (x - y) | (x - y);
-      }
-      // the extraction rejects degenerate facets, hence the projection
-      // parameter is computed on a non-vanishing segment
-      auto s = ((x - f.p0) | d) / l2;
-      s = std::clamp(s, 0.0, 1.0);
-      y = f.p0 + s * d;
-      // the closest point lies in the relative interior of the segment when
-      // the projection parameter is neither 0 nor 1, up to a small relative
-      // tolerance which biases the edge classification towards the quasi-Newton
-      // fallback, the safe direction
-      constexpr const auto tol = real(1e-10);
-      interior = (s > tol) && (s < 1.0 - tol);
-      return (x - y) | (x - y);
-    }
+                             bool& interior) noexcept;
+    /*!
+     * \brief closest point of the facet to a point, with the local frame of
+     * the facet at that point
+     * \param[in] x: the point, in the body frame
+     * \param[in] f: the facet
+     * \return the result of the query
+     * \note the normal, the tangent and the curvature are those of the
+     * segment at the closest point: they are exact, the segment being a
+     * polynomial curve. For a flat facet they reduce to the constant normal
+     * and the vanishing curvature of the segment
+     */
+    [[nodiscard]] static MeshFacetQuery2D query(const Point<2>& x,
+                                                const MeshFacet2D& f) noexcept;
   };  // end of struct MeshFacetTraits<MeshFacet2D>
 
   template <>
@@ -188,104 +299,70 @@ namespace mfem_mgis {
     /*!
      * \brief centroid of the facet
      * \param[in] f: the facet
-     * \return the centroid of the triangle
+     * \return the mean of the control points of the facet
      */
     [[nodiscard]] static Point<3> centroid(const MeshFacet3D& f) noexcept {
-      return (f.p0 + f.p1 + f.p2) / 3.0;
+      const auto nc = f.quad ? 4 : 3;
+      auto c = Point<3>{};
+      for (auto k = 0; k != nc; ++k) {
+        c = c + f.p[k];
+      }
+      auto n = nc;
+      if (f.curved) {
+        const auto nm = f.quad ? 4 : 3;
+        for (auto k = 0; k != nm; ++k) {
+          c = c + f.m[k];
+        }
+        n += nm;
+        if (f.quad) {
+          c = c + f.center;
+          ++n;
+        }
+      }
+      return c / static_cast<real>(n);
     }
     /*!
      * \brief closest point of the facet to a point
      * \param[in] x: the point, in the body frame
      * \param[in] f: the facet
-     * \param[out] y: the closest point of the triangle to `x`
+     * \param[out] y: the closest point of the patch to `x`
      * \param[out] interior: true if `y` lies in the relative interior of the
-     * triangle, i.e. if it is not one of its three edges or corners
-     * \return the squared distance from `x` to the triangle
-     * \note the algorithm is the closest point on a triangle of section 5.1.5
-     * of the real-time collision rendering literature: the point is projected
-     * onto the plane of the triangle and the projection is clamped onto the
-     * Voronoi regions of the corners and of the edges. The signed distance to
-     * the triangle is not provided here: the sign is given by the normal of
-     * the facet at the closest point, see MeshRigidBody3D::distance
+     * patch, i.e. if it is not on one of its edges or corners
+     * \return the squared distance from `x` to the patch
+     * \note for a flat facet the algorithm is the closest point on a triangle
+     * of section 5.1.5 of the real-time collision rendering literature for a
+     * triangular facet and the projection onto the plane of the quadrilateral,
+     * clamped onto the quadrilateral and onto its edges, for a quadrilateral
+     * facet. For a second-order patch the closest point is the minimum over
+     * the stationary points of the squared distance found by a damped Newton
+     * issued from the flat-facet solution and from the center of the patch,
+     * and the exact minima over the edges and the corners of the patch: the
+     * global minimum is returned whenever it lies in the Newton basin of one
+     * of the initializations, which holds for the query points arising in the
+     * contact computation. The signed distance to the patch is not provided
+     * here: the sign is given by the normal of the facet at the closest point,
+     * see MeshRigidBody3D::distance
      */
     static real closestPoint(const Point<3>& x,
                              const MeshFacet3D& f,
                              Point<3>& y,
-                             bool& interior) noexcept {
-      const Point<3> ab = f.p1 - f.p0;
-      const Point<3> ac = f.p2 - f.p0;
-      const Point<3> ap = x - f.p0;
-      const auto d1 = ab | ap;
-      const auto d2 = ac | ap;
-      // region of the corner p0: both projections onto the edges fall outside
-      if ((d1 <= 0.0) && (d2 <= 0.0)) {
-        y = f.p0;
-        interior = false;
-        return (x - y) | (x - y);
-      }
-      const Point<3> bp = x - f.p1;
-      const auto d3 = ab | bp;
-      const auto d4 = ac | bp;
-      // region of the corner p1
-      if ((d3 >= 0.0) && (d4 <= d3)) {
-        y = f.p1;
-        interior = false;
-        return (x - y) | (x - y);
-      }
-      const Point<3> cp = x - f.p2;
-      const auto d5 = ab | cp;
-      const auto d6 = ac | cp;
-      // region of the corner p2
-      if ((d6 >= 0.0) && (d5 <= d6)) {
-        y = f.p2;
-        interior = false;
-        return (x - y) | (x - y);
-      }
-      const auto vc = d1 * d4 - d3 * d2;
-      // region of the edge p0p1
-      if ((vc <= 0.0) && (d1 >= 0.0) && (d3 <= 0.0)) {
-        const auto v = d1 / (d1 - d3);
-        y = f.p0 + v * ab;
-        interior = false;
-        return (x - y) | (x - y);
-      }
-      const auto vb = d5 * d2 - d1 * d6;
-      // region of the edge p0p2
-      if ((vb <= 0.0) && (d2 >= 0.0) && (d6 <= 0.0)) {
-        const auto w = d2 / (d2 - d6);
-        y = f.p0 + w * ac;
-        interior = false;
-        return (x - y) | (x - y);
-      }
-      const auto va = d3 * d6 - d5 * d4;
-      // region of the edge p1p2
-      if ((va <= 0.0) && ((d4 - d3) >= 0.0) && ((d5 - d6) >= 0.0)) {
-        const auto w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
-        y = f.p1 + w * (f.p2 - f.p1);
-        interior = false;
-        return (x - y) | (x - y);
-      }
-      // region of the interior of the triangle: the projection falls inside
-      // the triangle, its barycentric coordinates read (1 - v - w, v, w)
-      const auto denominator = va + vb + vc;
-      if (!(denominator > 0.0)) {
-        // degenerate triangle: ruled out at the extraction, defensive guard
-        y = f.p0;
-        interior = false;
-        return (x - y) | (x - y);
-      }
-      const auto inv = 1.0 / denominator;
-      const auto v = vb * inv;
-      const auto w = vc * inv;
-      y = f.p0 + v * ab + w * ac;
-      // the closest point lies in the relative interior of the triangle when
-      // the three barycentric coordinates are strictly positive, up to a small
-      // relative tolerance which biases the edge classification towards the
-      // quasi-Newton fallback, the safe direction
-      constexpr const auto tol = real(1e-10);
-      interior = (v > tol) && (w > tol) && (1.0 - v - w > tol);
-      return (x - y) | (x - y);
-    }
+                             bool& interior) noexcept;
+    /*!
+     * \brief closest point of the facet to a point, with the local frame of
+     * the facet at that point
+     * \param[in] x: the point, in the body frame
+     * \param[in] f: the facet
+     * \return the result of the query
+     * \note the normal and the principal curvatures and directions are those
+     * of the patch at the closest point: the normal is the right-hand rule
+     * over the tangent plane and the curvatures are the eigenvalues of the
+     * Weingarten map, the second fundamental form being computed from the
+     * second derivatives of the patch, which are exact for the supported
+     * geometries. For a flat facet they reduce to the constant normal and the
+     * vanishing curvatures of the facet
+     */
+    [[nodiscard]] static MeshFacetQuery3D query(const Point<3>& x,
+                                                const MeshFacet3D& f) noexcept;
   };  // end of struct MeshFacetTraits<MeshFacet3D>
 
   /*!
@@ -301,9 +378,11 @@ namespace mfem_mgis {
    * bounding box is closer than the best facet found so far; within a leaf,
    * the axis-aligned bounding box of each facet prunes the exact evaluation.
    * The pruning is exact: the bounding box of a subtree contains all the
-   * facets of the subtree. The tree is replicated on each process of a
-   * parallel computation: the facets are extracted from a sequential mesh, as
-   * documented by MeshRigidBody2D and MeshRigidBody3D.
+   * facets of the subtree, the bounding box of a facet containing the facet,
+   * which lies within the convex hull of its control points. The tree is
+   * replicated on each process of a parallel computation: the facets are
+   * extracted from a sequential mesh, as documented by MeshRigidBody2D and
+   * MeshRigidBody3D.
    *
    * \tparam Facet: facet type, `MeshFacet2D` or `MeshFacet3D`
    */
@@ -316,8 +395,8 @@ namespace mfem_mgis {
       //! \brief index of the closest facet, -1 if no facet was visited
       int facet = -1;
       //! \brief true if the closest point lies in the relative interior of the
-      //! closest facet: the signed distance is then affine in the neighborhood
-      //! of the query point and its Hessian vanishes, else the surface is
+      //! closest facet: the signed distance is then smooth in the neighborhood
+      //! of the query point and its Hessian is available, else the surface is
       //! non-smooth and the Hessian is not available
       bool interior = false;
       //! \brief squared distance from the query point to the closest facet,

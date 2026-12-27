@@ -21,26 +21,33 @@ namespace mfem_mgis {
    * \brief a rigid body whose outer surface is the boundary of a mesh
    *
    * The body wraps the boundary facets of a two-dimensional `mfem::Mesh`: the
-   * corner nodes of the boundary elements selected with the
-   * `boundary_attributes` identifiers, or the whole boundary if the list is
-   * empty, delimit the segments of the outer surface. The facets are extracted
-   * once, at the construction of the body, so that the body outlives the mesh
-   * and can be given to several constraints.
+   * boundary elements selected with the `boundary_attributes` identifiers, or
+   * the whole boundary if the list is empty, delimit the segments of the
+   * outer surface, described isoparametrically: a first-order boundary element
+   * gives a straight segment and a second-order boundary element gives the
+   * parabolic segment going through all its nodes, as in the isoparametric
+   * description of the elastic side. The facets are extracted once, at the
+   * construction of the body, so that the body outlives the mesh and can be
+   * given to several constraints.
    *
    * The signed distance of a global point `x` is the signed minimum distance
    * from `x` to the segments, evaluated in the body frame: the point is mapped
    * to the body frame with `motion->toLocal(x, t)` when the body carries a
    * rigid-body motion, as in GeneralRigidBody2D. The sign is given by the
-   * normal of the facet at the closest point: the distance is positive as long
-   * as `x` lies on the outward side of that facet. The outward unit normal of
-   * the outer surface is the normal of the facet at the closest point: it is
-   * piecewise constant and exact within a facet.
+   * normal of the segment at the closest point: the distance is positive as
+   * long as `x` lies on the outward side of that segment. The outward unit
+   * normal of the outer surface is the normal of the segment at the closest
+   * point: it is constant within a straight segment and varies over a
+   * parabolic one, where it is analytic.
    *
-   * The Hessian of the signed distance vanishes within a facet, the signed
-   * distance being affine in the body frame there: the consistent
+   * The Hessian of the signed distance vanishes within a straight segment,
+   * the signed distance being affine in the body frame there: the consistent
    * linearization of the contact constraint is then exact for the contacts
-   * lying in the interior of a facet. At the edges and at the corners the
-   * surface is genuinely non-smooth: the normal jumps from one facet to the
+   * lying in the interior of a straight segment. Within a parabolic segment
+   * it is the shape operator of the parallel surface at the closest point,
+   * the curvature being analytic, exactly as in CircleRigidBody2D, so that
+   * the linearization stays exact. At the endpoints of the segments the
+   * surface is genuinely non-smooth: the normal jumps from one segment to the
    * next and an empty optional is returned, which falls back on the
    * quasi-Newton linearization, as for the general bodies defined by an
    * implicit surface, see AbstractRigidBody2D::distanceHessian.
@@ -121,11 +128,14 @@ namespace mfem_mgis {
     Point<2> normal(const Point<2>& x, const real t) const noexcept override;
     /*!
      * \brief Hessian of the signed distance to the outer surface at time `t`
-     * \note the Hessian vanishes within a facet, the signed distance being
-     * affine in the body frame there, hence the consistent linearization of
-     * the contact constraint is exact for the contacts lying in the interior
-     * of a facet. An empty optional is returned at the edges and at the
-     * corners, where the surface is genuinely non-smooth, see
+     * \note the Hessian vanishes within a straight segment, the signed
+     * distance being affine in the body frame there, and is the shape
+     * operator of the parallel surface within a parabolic segment, the
+     * curvature being analytic: the consistent linearization of the contact
+     * constraint is then exact for the contacts lying in the interior of a
+     * segment. An empty optional is returned at the endpoints of the
+     * segments, where the surface is genuinely non-smooth, and past the
+     * evolute of a parabolic segment, see
      * AbstractRigidBody2D::distanceHessian
      */
     std::optional<tfel::math::tmatrix<2, 2, real>> distanceHessian(

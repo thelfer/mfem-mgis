@@ -626,18 +626,27 @@ available:
   an implicit surface :math:`f(\vec{x}, t) = 0` provided by the user,
   together with its spatial gradient;
 - in both dimensions: :cxx:`MeshRigidBody2D` and :cxx:`MeshRigidBody3D`,
-  whose outer surface is the boundary of a mesh: the corner nodes of the
-  boundary elements selected with the ``BoundaryAttributes`` identifiers, or
-  the whole boundary, delimit the segments (2D) or the triangles (3D, a
-  quadrilateral face being split into two triangles) of the outer surface.
-  The signed distance is the signed minimum distance to the facets, the sign
-  being given by the normal of the facet at the closest point, and the normal
-  is the facet normal: it is piecewise constant and exact within a facet. The
-  Hessian of the signed distance vanishes within a facet, hence the consistent
-  linearization of the contact constraint is exact for the contacts lying in
-  the interior of a facet, and is not available at the edges and at the
-  corners, where the surface is genuinely non-smooth. The normals follow the
-  orientation of the boundary elements of the mesh: for a consistently
+  whose outer surface is the boundary of a mesh: the boundary elements
+  selected with the ``BoundaryAttributes`` identifiers, or the whole
+  boundary, delimit the facets of the outer surface, described
+  isoparametrically: a first-order boundary element gives a straight segment
+  (2D) or a flat triangle or quadrilateral patch (3D), a second-order
+  boundary element gives the parabolic segment (2D) or the curved patch
+  going through all the nodes of the element (3D, a second-order quadrilateral
+  face being a biquadratic patch). The second-order geometry is read from the
+  nodal grid function of the mesh, as in the isoparametric machinery of the
+  elastic side: a mesh without nodal grid function yields first-order facets
+  only. The signed distance is the signed minimum distance to the facets, the
+  sign being given by the normal of the facet at the closest point, and the
+  normal is the facet normal at the closest point: it is constant within a
+  flat facet and varies over a curved one. The Hessian of the signed distance
+  vanishes within a flat facet, hence the consistent linearization of the
+  contact constraint is exact for the contacts lying in the interior of a
+  flat facet; within a second-order facet it is the shape operator of the
+  patch plus the parallel-surface correction, exactly as for the ellipsoid,
+  and the linearization stays exact. It is not available at the edges and at
+  the corners, where the surface is genuinely non-smooth. The normals follow
+  the orientation of the boundary elements of the mesh: for a consistently
   oriented mesh they point outward, else the ``ReverseNormals`` parameter of
   the body reverses them. In parallel computations the body must be built
   from a sequential mesh, replicated on all the processes.
