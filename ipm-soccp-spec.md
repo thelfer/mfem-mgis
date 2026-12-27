@@ -1,0 +1,367 @@
+# Specification: the incremental SOCCP of the frictional contact constraint
+
+> Prerequisite specification of issue #599 (interior point alternative to the
+> augmented Lagrangian friction resolution), following the pattern of
+> `aster-algorithm-spec.md`: where the documentation and the sources
+> disagree, the sources win. The reference of the algorithm is V. Acary,
+> P. Armand, H. M. Nguyen, *Solving contact problems with Coulomb friction
+> using an interior point algorithm and path following techniques*, CMAME 461
+> Part C, 2026, 119227 (hal-05551912), the study note is
+> `study-ipm-friction-contact.md`. This document fixes the formulation the
+> Phase 0 prototype implements and the Phase 1 integration must match.
+
+## 1. Scope
+
+The specification covers the **incremental quasi-static** frictional contact
+problem at the Newton level of the constrained Newton solver: the linearized
+equilibrium of the structure coupled to the Signorini and Coulomb laws at the
+contacted nodes, the slip being measured from the beginning of the time step
+(the library's convention). It does not cover the dynamics, the impact laws
+and the velocity-level Moreau viability of the paper (sections 2.1-2.2 of
+the paper): the quasi-static reduction is section 3 below.
+
+The paper's formulation is at the velocity level. The reduction to the
+incremental setting is the standard one of the linear discrete Coulomb
+problem (the paper's references [5]-[6]: Acary & Cadoux 2013; Acary, Cadoux,
+Lemaréchal & Malick 2011): the velocity-level normal complementarity
+`0 <= u_N perp r_N >= 0` becomes the displacement-level Signorini condition
+`0 <= g perp P >= 0` on the gap, and the velocity-level Coulomb inclusion
+`-u_T in N_D(mu r_N)(r_T)` becomes the same inclusion on the slip increment
+`-s in N_D(mu P)(T)`. The cone structure, the de Saxcé modification and the
+Jordan algebra are unchanged: the interior point machinery applies verbatim.
+
+## 2. Conventions fixed from the sources
+
+### 2.1 The library conventions (src/RigidBodyUnilateralContact.cxx)
+
+- the contact normal `n_r,i` points **from the structure into the rigid
+  body** (the orientation of `buildCandidateRows` makes the initial gap
+  positive); the constraint row of the node is `h_i n_r,i . u_i <= h_i
+  g_i(t, u_i)`, the gap `g_i` being measured at the deformed position of the
+  node under the finite strain hypothesis (branch 582: the rows are refreshed
+  at each Newton iteration, `refreshConstraintRows`, so the linearized row
+  is the tangent of the continuous constraint);
+- the normal contact force `P_i >= 0` is the **compression** force, in
+  physical units: the multiplier of the exposed normal row times the row
+  norm (`computeContactReaction`: "the physical force carried by a row is
+  its multiplier multiplied by the norm of the row"); a row is released when
+  the force it carries is tensile (`P_i < -tol`);
+- the slip is the tangential component, with respect to the contact normal,
+  of the displacement since the beginning of the time step:
+  `s_i = P^tau (u_i - u_ref,i)`, `P^tau = I - n_r,i ⊗ n_r,i`, expressed in
+  the tangent basis `(t_1, t_2)` (`computeSlip`, `updateFrictionState`);
+- the augmented semi-multiplier is `h_i = Lambda_i + rho_t_bar s_i` in the
+  tangent basis; the status is stick when `|h_i| <= 1`, slip otherwise;
+  for a sticking node `Lambda` is read from the tangential row multipliers
+  (`h[k] = forces[exposed_t + k] / (mu P)`: the tangential constraint force
+  divided by the Coulomb bound), for a slipping node it is the stored
+  semi-multiplier projected on the tangent basis;
+- the friction force of a slipping node is the **saturated load**
+  `mu P_i tau_i`, `tau_i = h_i / |h_i|`, which enters the residual as
+  `+mu P tau` (`addFrictionContribution`); the physical friction force of
+  the rigid body on the structure is the opposite of the accumulated
+  conjugate force (`computeContactReaction`): `T_i = -mu P_i tau_i`, i.e.
+  **opposite to the slip** (`s_i` parallel to `tau_i` at the slip fixed
+  point: `s` parallel to `h`, see the fixed-point analysis of section 3.3);
+- the semi-multiplier update is the projection onto the unit ball,
+  `Lambda <- Proj_B(0,1)(h)`, the fixed point of the augmented Lagrangian
+  iteration; the outer iteration is accelerated (UAnderson by default).
+
+### 2.2 The paper conventions (hal-05551912)
+
+- the reaction `r_i = (r_i0, r̄_i)` lives in the Coulomb cone
+  `K_mu = {(p, t) : |t| <= mu p}` (dimension `d` = 2 in 2D, 3 in 3D; the
+  normal component `r_i0 = P >= 0` is the compression, the tangential
+  component `r̄_i = T` the friction force, equation (9));
+- the kinematic vector `u_i = (u_i0, ū_i)` is the relative velocity at the
+  contact point in the contact frame (equation (4)); the de Saxcé-Feng
+  modification is `Phi(u)_i = (mu |ū_i|, 0, ..., 0)^T` (section 2.1,
+  equation (16)-(17)): the unified law is
+  `K_mu ni r ⊥ u + Phi(u) in K_mu*`, `K_mu* = {(z_0, z̄) : mu |z̄| <= z_0}`;
+- the `P_mu` change of variables (`P_mu` block diagonal, blocks
+  `diag(1, mu_i, ..., mu_i)`: `u <- P_mu u`, `H <- P_mu H`, `w <- P_mu w`,
+  `r <- P_mu^-1 r`) sets all the friction coefficients to one: the cones
+  become the self-dual Lorentz cones `K = {(x_0, x̄) : |x̄| <= x_0}` and the
+  complementarity is the Jordan product `u ∘ r = 0` (appendix A:
+  `x ∘ y = (x_0 y_0 + x̄·ȳ, x_0 ȳ + y_0 x̄)`, arrow matrices `Arw`,
+  determinants `det(x) = x_0^2 - |x̄|^2`, inverses, quadratic representations
+  `Q_x`);
+- the auxiliary variable `s_i = ell(u)_i = |ū_i|` decouples the non-smooth
+  norm from the Jordan product, `E` the block diagonal matrix of the blocks
+  `(1, 0, ..., 0)^T`: the model is (equation (22))
+  `M v + f = H^T r`, `H v + w + E s = u`, `s = ell(u)`, `u ∘ r = 0`,
+  `(u, r) in K^2`, reduced to (equation (24)) `W r + q + E s = u`,
+  `s = ell(u)`, `u ∘ r = 0`, `(u, r) in K^2` with `W = H M^-1 H^T`,
+  `q = w - H M^-1 f`.
+
+## 3. The incremental SOCCP
+
+### 3.1 The problem
+
+At a Newton iterate of the constrained Newton solver, with the current
+estimate `u_k` of the displacements, the tangent stiffness `A` (the
+linearization of the equilibrium, symmetric positive definite on the
+constrained subspace for the elastic materials), the residual
+`res = f_ext - f_int(u_k)`, the candidate rows of the contacted nodes
+(normal rows `h_i n_r,i`, tangent rows `t_k` of the node basis), the gaps
+`g_i = g_i(t, u_k)` (row right-hand sides, refreshed) and the reference
+displacements `u_ref,i` (beginning of the time step,
+`initializeFrictionState`), the incremental contact-friction problem is:
+
+find the displacement correction `du` and, per candidate node `i`, the
+reaction `r_i = (P_i, T_i)` and the slip `s_i`, such that
+
+1. **equilibrium**: `A du = res - sum_i (P_i n_r,i h_i-scaling - T_i)` —
+   the contact actions of the rigid body on the structure: the normal
+   reaction `P_i >= 0` along `-n_r,i` (the node is pushed away from the
+   body), the friction `T_i` opposite to the slip;
+2. **kinematics**: the clearance `gamma_i = g_i - (row direction) . du >= 0`
+   (the linearized non-penetration: the clearance at `u_k` minus the
+   displacement along the normal) and the slip increment
+   `sigma_i = s_i(u_k + du) - s_i(u_k)` (the slip since the beginning of
+   the time step is linear in `u`: the slip of the SOCCP is the total slip
+   `s_i(u_k + du)` measured from `u_ref,i`, the increment relative to `u_k`
+   being the correction);
+3. **complementarity** (per node, section 3.2): the Signorini condition on
+   `(gamma_i, P_i)` and the incremental Coulomb law on `(s_i, T_i)`, in the
+   unified de Saxcé form.
+
+### 3.2 The unified complementarity (the SOCCP)
+
+Work in the rescaled variables of the paper (`P_mu` change of variables,
+all cones are the standard Lorentz cones, `mu = 1`):
+
+- rescaled reaction: `rt_i = (P_i, T_i / mu) in K` (cone:
+  `|T_i / mu| <= P_i`, i.e. `|T_i| <= mu P_i`: the Coulomb bound);
+- rescaled kinematic vector: `ut_i = (gamma_i, mu sigma_i)`;
+- de Saxcé term: `wt_i = ut_i + E_i s_i`, `s_i = |mu sigma_i| = mu |sigma_i|`
+  (the auxiliary variable: the norm of the tangential part of `ut`, the
+  non-smooth term `s = ell(u)`);
+- **complementarity**: `wt_i ∘ rt_i = 0` (Jordan product), with
+  `(wt_i, rt_i)` in the interior of the cones for the barrier iterations.
+
+In the physical variables (no rescaling), the Jordan product reads, per
+node, the two component equations:
+
+- **scalar part**: `(gamma_i + mu |sigma_i|) P_i + sigma_i . T_i = 0`;
+- **vector part**: `(gamma_i + mu |sigma_i|) T_i + mu^2 P_i sigma_i = 0`;
+- **cone**: `|T_i| <= mu P_i`, `P_i >= 0`, `gamma_i >= 0`.
+
+### 3.3 Equivalence with the three-state law
+
+The complementarity of section 3.2 encodes exactly the disjunctive law of
+the paper (equation (15)) and of the library (section 2.1), contact closed
+(`gamma_i = 0`, i.e. the node on the outer surface):
+
+- **stick** (`sigma_i = 0`, `|T_i| <= mu P_i`, `P_i >= 0`): the scalar part
+  is `0 = 0`, the vector part is `0 = 0`; the cone is the Coulomb bound.
+  In the library this is the node whose tangential rows are exposed (the
+  slip vanishes) and whose tangential multipliers carry the friction force
+  (`T_i` = the tangential row force, `|T_i| <= mu P_i` the bound read from
+  the normal multiplier);
+- **slip** (`|T_i| = mu P_i`, `T_i = -mu P_i sigma_i / |sigma_i|`,
+  `P_i > 0`): the scalar part: `mu |sigma| P - mu P |sigma| = 0`; the
+  vector part: `mu |sigma| (-mu P sigma/|sigma|) + mu^2 P sigma = 0`. The
+  rescaled reaction is on the cone boundary, `rt_T = -P sigma/|sigma|`
+  antiparallel to the rescaled slip (the paper: `ū_i = alpha r̄_i`,
+  `alpha < 0`). In the library this is the slipping node: the saturated
+  load `mu P_i tau_i` enters the residual with `tau_i = h_i/|h_i|` parallel
+  to `sigma_i` at the fixed point of the projection iteration
+  (`Lambda = Proj(h)`, `h = Lambda + rho sigma` forces `sigma` parallel to
+  `h` at the fixed point: `sigma` parallel to `Lambda` parallel to `tau`),
+  so the physical friction force `T_i = -mu P_i tau_i` is opposite to the
+  slip, as required by Coulomb;
+- **take-off** (`P_i = 0`, hence `T_i = 0`, `gamma_i >= 0`): both parts are
+  `0 = 0`; the dual cone membership `wt_i in K*` reads
+  `mu |sigma_i| <= gamma_i + mu |sigma_i|`, i.e. `gamma_i >= 0`: the node
+  is clear of the body. In the library this is the released row.
+
+The Moreau maximum dissipation principle (the paper, equation (14)) is the
+slip branch: `T_i` maximizes `-z . sigma_i` over the disk `|z| <= mu P_i`,
+i.e. `T_i = -mu P_i sigma_i / |sigma_i|`.
+
+### 3.4 The linearized system (Newton level)
+
+Eliminating `du` between the equilibrium and the kinematics gives the
+reaction-only (reduced) form of the paper (equation (24)), in the rescaled
+variables, with `wt` the modified kinematic vector (`wt = ut + E s`):
+
+`W rt + q_t + E s = wt`, with `W = B_t A^-1 B_t^T` (the Schur complement:
+the flexibility of the structure at the contact points, `B_t` the rescaled
+row matrix: the normal rows unscaled, the tangent rows scaled by `mu_i`),
+`q_t = P_mu (w_t + B A^-1 res)` (the gap-driven term), `s = ell(wt)`
+(`s_i = |mu sigma_i|`), `wt ∘ rt = 0`, `(wt, rt) in K^2`.
+
+The extended form (the paper, equation (22)/(34), the form the implementation
+uses to keep the sparsity of `A` and `B`) is the coupled system
+
+`A du - B_t^T rt = -res`, `B_t du + w_t + E s = wt`, `s = ell(wt)`,
+`wt ∘ rt = tau e` (barrier), `(wt, rt)` in the interior of the cones,
+
+whose Jacobian (the paper, equation (35)) is
+
+```
+[  A      -B_t^T     0     0  ]
+[ -B_t      0        I    -E  ]
+[  0        U        R     0  ]
+[  0        0       -L     I  ]
+```
+
+with `U = Arw(wt)` and `R = Arw(rt)` the block-diagonal arrow matrices of
+the Jordan product (the `nd x nd` blocks), `L` the `n x nd` block-diagonal
+matrix of the blocks `(0, w_t_i / |w_t_i|)` (the semi-smooth derivative of
+`ell` at the modified vector: the tangential block is `mu sigma_i / |mu
+sigma_i| = sigma_i / |sigma_i|`, regularized as the paper: exact zeros of
+`sigma` are rare), and `E` the injection of `s` in the normal components.
+The friction coupling `J_u^f` of the augmented Lagrangian route and the
+consistent slip tangent have no counterpart here: the dependence of the
+friction force on the normal force is structural in the `(U, R)` blocks.
+
+## 4. The Mehrotra interior point iteration
+
+Instantiation of the paper's Algorithm 1 on the system of section 3.4
+(extended form; the reduced form is the same with `W` dense):
+
+1. **stopping test** (the paper, equation (38)): the max of
+   `|A du - B_t^T rt + res|_inf`, `|B_t du + w_t + E s - wt|_inf`,
+   `|s - ell(wt)|_inf`, `max_i |wt_i ∘ rt_i|` (the Jordan product norm);
+   the algorithm also fails on a step length below `1e-11`;
+2. **barrier**: `tau <- wt^T rt / n` (the duality gap; `n` the number of
+   candidate nodes; at the barrier iterates `wt ∘ rt = tau e`, so
+   `wt^T rt` is the sum of the scalar parts of the Jordan products);
+3. **predictor gate**: if `|s - ell(wt)|^2 >= c1 |wt ∘ rt|^2` (the paper,
+   step 3: the non-smooth residual stalls against the complementarity),
+   skip the predictor: `sigma <- 0.998`, no affine correction;
+4. **affine step**: solve the Jacobian system with the right-hand side
+   `-G(du, rt, wt, s)` (the residual of the barrier system with `tau = 0`
+   for the complementarity block); the fraction-to-the-boundary step length
+   `alpha_a` (the greatest `alpha` in `(0, 1]` keeping
+   `(rt, wt) + alpha (drt, dwt)` in the cones); `tau_a <- (wt + alpha_a
+   dwt)^T (rt + alpha_a drt) / n`;
+5. **centering**: `beta <- max(1, eta2 alpha_a^2)` if `tau > eta1`, else
+   `beta <- eta3`; `sigma <- 0.998 min(1, (tau_a/tau)^beta)`; if
+   `sigma >= c2`, cancel the affine correction (`dwt ∘ drt <- 0`);
+6. **corrector**: solve the same Jacobian with the right-hand side
+   `-G + (0, 0, -dwt ∘ drt + sigma tau e, 0)^T` (the paper, equation
+   (37)); the fraction-to-the-boundary step length `alpha` (the greatest
+   `alpha` keeping `(rt, wt) + alpha (drt, dwt)` in
+   `(1 - gamma)(rt, wt) + K`, the fraction-to-the-boundary rule);
+7. **update**: `gamma <- gamma1 + alpha gamma2`;
+   `(du, rt, ut, s) <- (du, rt, ut, s) + alpha (d du, drt, dut, ds)`.
+
+The parameters of the paper (section 5): `eta1 = 1e-10`, `eta2 = 3`,
+`eta3 = 1`, `gamma1 = 0.9`, `gamma2 = 0.09`, `c1 = 1`, `c2 = 0.5`,
+`gamma = 0.99` initially; the tolerances between `1e-3` and `1e-14`. The
+Jordan algebra primitives are those of the paper's appendix A, per cone of
+dimension `d` (`d = 2` in 2D, `d = 3` in 3D): the arrow matrix
+`Arw(x) = [[x_0, x̄^T], [x̄, x_0 I]]`, the product
+`x ∘ y = (x_0 y_0 + x̄·ȳ, x_0 ȳ + y_0 x̄)`, the determinant
+`det(x) = x_0^2 - |x̄|^2`, the inverse `x^-1 = det(x)^-1 (x_0, -x̄)` (the
+reflexion `R = diag(1, -1, ..., -1)`), the quadratic representation
+`Q_x = 2 x x^T - det(x) R`.
+
+## 5. The starting point
+
+The paper starts from `wt_i = rt_i = (1.0, 0.1, ..., 0.1)^T` (dimensionless,
+strictly interior: `|0.1...| < 1`), `s_i = |w_t_i|`, `du = M^-1 (B_t^T rt -
+res-ish)`. In the library's physical units the starting point must be built
+from the current state (the study note, risk 2):
+
+- the normal forces: `P_i` from the previous time step's multipliers (the
+  friction state carry-over of `initializeFrictionState`) or a characteris-
+  tic force scale (the row weights `h_i` times a typical traction), strictly
+  positive;
+- the semi-multipliers: `Lambda_i` carried over from the previous step,
+  re-interiorized: `T_i = mu P_i Lambda_i` with `|Lambda_i| < 1` strictly
+  (the return mapping of the AL state is the natural interior point: the
+  library stores the projected semi-multipliers, within the unit ball by
+  construction, the boundary case `|Lambda| = 1` being re-interiorized by a
+  factor `(1 - epsilon)`);
+- the slips: reset at the beginning of the step (`sigma_i = 0`), hence
+  `ut_i = (gamma_i, 0)`; the strict interiority of the normal component
+  requires `gamma_i > 0` or the barrier... the take-off nodes start with
+  `gamma_i > 0` (clearance) and `P_i` small but positive (the barrier keeps
+  `P_i > 0` until `tau -> 0`: the path brings the force to zero, the status
+  is never decided combinatorially);
+- the kinematic vector: `ut_i = (gamma_i, mu sigma_i)` with the slips reset
+  at the beginning of the step (`sigma_i = 0`, hence `wt_i = (gamma_i, 0)`),
+  `gamma_i` the refreshed clearance at `u_k` (strictly positive for the open
+  nodes; for the active nodes the row is an equality at the solution:
+  `gamma_i = 0` at the end, but the barrier iterates stay strictly
+  interior: the starting `gamma_i` is the clearance at `u_k`, positive
+  except at the nodes already on the surface, which start at
+  `gamma_i = epsilon_scale`);
+- `du = A^-1 (res - B_t^T rt)` (the paper: `v = M^-1 (H^T r - f)`).
+
+The Slater diagnostic (the paper, equation (25): the optimum of
+`maximize t` subject to `B_t du + w_t - t e = wt`, `t <= 1`, `wt in K` is
+`1` if and only if the Slater hypothesis holds) is implemented as a
+diagnostic of the resolution: a failure signals the strictly feasible set
+is empty (the friction coefficients too large for the configuration), which
+no interior point method can resolve.
+
+## 6. Phase 0 validation protocol
+
+The prototype (standalone, no mfem-mgis integration) implements sections
+3-5 on the reduced form (dense `W`, the subproblems of the paper are small)
+and is validated on:
+
+1. **manufactured problems with known solutions**: one to four contact
+   points, small linear systems, the three states and the transitions
+   (stick at the bound, slip, take-off, stick-to-slip flip), the reference
+   solutions by brute-force enumeration of the state combinations (the
+   combinatorial problem the paper solves without enumerating);
+2. **the Gauss-Seidel cross-check**: the condensed problems of
+   `RigidBodyCoulombFrictionTest` (the reference forces of the test are
+   given by a non-linear Gauss-Seidel algorithm on the condensed problem —
+   the same solver family as the paper's NSGS reference): the same
+   equilibrium/kinematics data, the IPM solution matched against the
+   Gauss-Seidel solution;
+3. **the convergence order**: the Mehrotra iteration is superlinear near
+   the solution (the paper: the semi-smooth Newton step gives at least
+   superlinear convergence): the residual history per iteration is recorded
+   and the order measured;
+4. **the path geometry**: the states emerge from the path (the cone
+   membership of `(rt_i, ut_i)` along the iterations): the take-off/stick/
+   slip sequence of a transition problem is recorded and compared with the
+   brute-force reference.
+
+## 7. Open points for the Phase 1 integration
+
+- the residual-side signs of section 3.1 item 1 (the equilibrium
+  `A du = res - sum_i (P_i n_r,i - T_i)` in the library's
+  `A x + C^T lambda = f` convention, the friction load entering the
+  residual as `+mu P tau`): to be fixed against the code at the
+  implementation, the mathematical content of sections 3.2-3.4 being
+  convention-free;
+- the row scaling: the library's rows are scaled by the node scale `h_i`
+  (the row norms); the rescaling `P_mu` of the tangential rows composes
+  with it (the tangent rows scaled by `mu_i h_i`);
+- the finite strain hypothesis: the gaps and the normals are refreshed at
+  each Newton iteration (`refreshConstraintRows`, branch 582): the SOCCP
+  data (`w_t`, `B_t`, the residuals) are rebuilt at each refresh, the path
+  following restarts from the current state (the outer Newton loop
+  re-linearizes, the paper's "linearization if needed");
+- the essential degrees of freedom: a candidate row wholly determined by
+  the Dirichlet boundary conditions is withheld (the library's rule): the
+  node carries no reaction unknown, its friction force is the boundary
+  reaction;
+- the parallel: the cone blocks are node-local, hence processor-local; the
+  extended system is assembled on the Lagrange multipliers route plumbing
+  (UMFPack sequential, MUMPS parallel); the Elimination route is not
+  available under the IPM resolution (the study note, risk 6);
+- the friction-aware prediction (issue #593) and the chatter layer: the
+  prediction would read the path state at the current `tau` (or the AL
+  state under the hybrid switch); the chatter detections become
+  observations of the path geometry (the study note, risk 7).
+
+## 8. Reading
+
+The specification is the contract between the paper and the library: the
+formulation of section 3 is the augmented Lagrangian law of section 2.1 in
+the conic variables of section 2.2 — the same fixed point, the same three
+states, the same Coulomb bound, resolved by path following instead of by
+projection. The equivalence of section 3.3 is the acceptance criterion of
+the implementation: the interior point solution must reproduce the
+disjunctive law of the paper (equation (15)) node by node, as the augmented
+Lagrangian fixed point does.
