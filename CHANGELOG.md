@@ -90,6 +90,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the Lagrange multiplier cases in parallel computations too; in parallel
   computations the per-node comparisons are skipped, as the dof numbering
   differs from the sequential one (see Issue 557)
+- the `MeshRigidBody2D` and `MeshRigidBody3D` classes, which build a rigid
+  body from the boundary facets of an `mfem::Mesh`: the signed distance is
+  the signed minimum distance to the facets, evaluated in the body frame,
+  and the normal is the facet normal at the closest point, piecewise
+  constant and exact within a facet. The Hessian of the signed distance
+  vanishes within a facet, so the consistent linearization of the contact
+  constraint is exact for the facet-interior contacts, and is not available
+  at the edges and at the corners, where the surface is genuinely
+  non-smooth. The bodies are registered in the `RigidBodyFactory` under the
+  name `Mesh` (`MeshFileName`, `BoundaryAttributes`, `ReverseNormals` and
+  `Motion` parameters), can be registered in the mesh discretization with
+  `MeshDiscretization::addRigidBody` and are provided to
+  `RigidBodyUnilateralContact` with the `defineRigidBody` method, including
+  a new overload taking the mesh (see Issue 587). The bodies are checked
+  against the analytic bodies and the Hertz solutions, with a tessellated
+  circular indenter, in `MeshRigidBodyTest`, `MeshRigidBodyContactTest`
+  and `RigidBodyUnilateralContactHertzTest`, and the Cast3M Coulomb3D
+  benchmark is reproduced with a facet floor in
+  `Cast3MCoulomb3DMeshFloorTest`
 
 ### Changed
 

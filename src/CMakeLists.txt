@@ -176,6 +176,9 @@ if(MGIS_HAVE_TFEL)
        Constraints/RigidBody/EllipseRigidBody2D.cxx
        Constraints/RigidBody/GeneralRigidBody3D.cxx
        Constraints/RigidBody/GeneralRigidBody2D.cxx
+       Constraints/RigidBody/MeshFacets.cxx
+       Constraints/RigidBody/MeshRigidBody2D.cxx
+       Constraints/RigidBody/MeshRigidBody3D.cxx
        Constraints/RigidBody/RigidBodyHandle.cxx
        Constraints/RigidBody/RigidBodyFactory.cxx
        RigidBodyUnilateralContact.cxx

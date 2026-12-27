@@ -5,19 +5,76 @@
  * \date   19/12/2026
  */
 
+#include <optional>
+#include <string>
 #include <tuple>
 
+#include "MGIS/Raise.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyFactory.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/CircleRigidBody2D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/EllipseRigidBody2D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/EllipsoidRigidBody3D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/LineRigidBody2D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/MeshRigidBody2D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/MeshRigidBody3D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/PlaneRigidBody3D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/SphereRigidBody3D.hxx"
 
 namespace mfem_mgis {
 
   AbstractRigidBodyGenerator::~AbstractRigidBodyGenerator() noexcept = default;
+
+  namespace {
+
+    /*!
+     * \brief generator of the mesh-based rigid bodies
+     *
+     * The spatial dimension of the body is read from the mesh file: the
+     * two-dimensional or the three-dimensional class is built accordingly.
+     * The mesh file is read once here to select the family and once again by
+     * the parameters constructor of the body: the mesh files of the rigid
+     * bodies are small surface meshes, hence the cost is negligible at the
+     * construction of the body.
+     */
+    struct MeshRigidBodyGenerator : AbstractRigidBodyGenerator {
+      [[nodiscard]] std::optional<RigidBodyHandle> operator()(
+          Context& ctx, const Parameters& params) noexcept override {
+        try {
+          const auto& file = get<std::string>(may_throw, params, "MeshFileName");
+          // the mesh file is read by MFEM, which aborts on a missing file:
+          // the file is checked first, so that a clean error is registered
+          // instead
+          checkMeshFileAvailability(file);
+          const mfem::Mesh mesh(file.c_str(), 0, 1);
+          if (mesh.SpaceDimension() == 2) {
+            auto body = make_unique<MeshRigidBody2D>(ctx, params);
+            if (isInvalid(body)) {
+              return {};
+            }
+            return RigidBodyHandle(std::move(body));
+          }
+          if (mesh.SpaceDimension() == 3) {
+            auto body = make_unique<MeshRigidBody3D>(ctx, params);
+            if (isInvalid(body)) {
+              return {};
+            }
+            return RigidBodyHandle(std::move(body));
+          }
+          raise("the spatial dimension of the mesh file '" + file + "' is " +
+                std::to_string(mesh.SpaceDimension()) +
+                ": the mesh-based rigid bodies are two- or three-dimensional");
+        } catch (...) {
+          std::ignore = registerExceptionInErrorBacktrace(ctx);
+          return {};
+        }
+      }  // end of operator()
+      //! \brief destructor
+      ~MeshRigidBodyGenerator() noexcept override;
+    };  // end of struct MeshRigidBodyGenerator
+
+    MeshRigidBodyGenerator::~MeshRigidBodyGenerator() noexcept = default;
+
+  }  // namespace
 
   RigidBodyFactory& RigidBodyFactory::get() noexcept {
     static RigidBodyFactory f;
@@ -48,6 +105,8 @@ namespace mfem_mgis {
     this->add(
         ctx, "Ellipsoid",
         make_unique<RigidBodyGenerator<EllipsoidRigidBody3D>>(ctx) | or_die) |
+        or_die;
+    this->add(ctx, "Mesh", make_unique<MeshRigidBodyGenerator>(ctx) | or_die) |
         or_die;
   }  // end of RigidBodyFactory::RigidBodyFactory
 

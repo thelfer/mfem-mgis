@@ -1597,6 +1597,31 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST Cast3MCoulomb3DTestEliminationP PROPERTY LABELS stress)
   endif(MFEM_USE_MPI)
 
+  # Cast3MCoulomb3DMeshFloorTest executable: the Cast3M test case Coulomb3D
+  # with a rigid floor built from the boundary of a mesh (issue #587): the
+  # analytic floor defined by the implicit surface f(x, y, z, t) = z is
+  # replaced by the thin slab [-6, 6] x [-1, 11] x [-0.1, 0] whose top face
+  # reads z = 0 with the upward normal (0, 0, 1). The floor being planar,
+  # the contact geometry is the one of Cast3MCoulomb3DTest and the reactions
+  # must match the ones recorded from Cast3M within the same tolerances.
+  add_test_executable(Cast3MCoulomb3DMeshFloorTest)
+  set(Cast3MCoulomb3DMeshFloorTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/coulomb3d-block.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME Cast3MCoulomb3DMeshFloorTest
+           COMMAND ./Cast3MCoulomb3DMeshFloorTest
+                   ${Cast3MCoulomb3DMeshFloorTestParameters} "--parallel" "0"
+                   "--linearsolver" "2" "--constraint-strategy"
+                   "LagrangeMultipliers")
+  set_property(TEST Cast3MCoulomb3DMeshFloorTest
+               PROPERTY DEPENDS BehaviourTest)
+  set_property(TEST Cast3MCoulomb3DMeshFloorTest PROPERTY TIMEOUT 5400)
+  set_property(TEST Cast3MCoulomb3DMeshFloorTest PROPERTY LABELS stress)
+
   # NonZeroDirichletWithConstraintTest executable: checks that the constrained
   # Newton solver preserves the values of non zero Dirichlet boundary conditions
   # in presence of multi-point constraints, by comparing the displacement field
@@ -1954,6 +1979,71 @@ if(MFEM_MGIS_HAVE_TFEL)
                      ${RigidBodyFactoryTestParameters} "--parallel"
                      "1" "--linearsolver" "3")
     set_property(TEST RigidBodyFactoryTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
+  # MeshRigidBodyTest executable: checks the mesh-based rigid bodies of
+  # issue #587: the two- and three-dimensional bodies built from the boundary
+  # facets of a mesh reproduce the analytic bodies (LineRigidBody2D and
+  # PlaneRigidBody3D), the Hessian of the signed distance vanishes within a
+  # facet and is not available at the edges and at the corners, the motion is
+  # composed with the facet queries, the facets extracted from a mesh file
+  # follow the orientation of the mesh and the bodies are built by the
+  # RigidBodyFactory and registered in the mesh discretization.
+  add_test_executable(MeshRigidBodyTest)
+  set(MeshRigidBodyTestParameters
+      "--mesh2d"
+      "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh"
+      "--mesh3d"
+      "${CMAKE_CURRENT_SOURCE_DIR}/cube.mesh")
+  add_test(NAME MeshRigidBodyTest
+           COMMAND ./MeshRigidBodyTest ${MeshRigidBodyTestParameters})
+
+  # MeshRigidBodyContactTest executable: checks the unilateral contact of the
+  # top boundary of a unit square on a flat rigid punch built from the
+  # boundary of a mesh (issue #587), against the analytical solutions of
+  # RigidBodyUnilateralContactTest: the analytic flat punch of the implicit
+  # surface is replaced by the bottom face of a rectangular mesh carrying the
+  # downward rigid-body motion. The body is provided to the constraint with
+  # both the mesh overload and the unique pointer overload of
+  # defineRigidBody.
+  add_test_executable(MeshRigidBodyContactTest)
+  set(MeshRigidBodyContactTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME MeshRigidBodyContactTest
+           COMMAND ./MeshRigidBodyContactTest
+                   ${MeshRigidBodyContactTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST MeshRigidBodyContactTest
+               PROPERTY DEPENDS BehaviourTest)
+  # MeshRigidBodyContactTestLM: same test, with the multi-point constraints
+  # enforced by Lagrange multipliers.
+  add_test(NAME MeshRigidBodyContactTestLM
+           COMMAND ./MeshRigidBodyContactTest
+                   ${MeshRigidBodyContactTestParameters} "--parallel" "0"
+                   "--linearsolver" "2" "--nonlinear-solver" "ConstrainedNewton"
+                   "--constraint-strategy" "LagrangeMultipliers")
+  set_property(TEST MeshRigidBodyContactTestLM
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME MeshRigidBodyContactTestP
+             COMMAND mpirun -n 2 ./MeshRigidBodyContactTest
+                     ${MeshRigidBodyContactTestParameters} "--parallel"
+                     "1" "--linearsolver" "3")
+    set_property(TEST MeshRigidBodyContactTestP
+                 PROPERTY DEPENDS BehaviourTest)
+    add_test(NAME MeshRigidBodyContactTestLMP
+             COMMAND mpirun -n 2 ./MeshRigidBodyContactTest
+                     ${MeshRigidBodyContactTestParameters} "--parallel"
+                     "1" "--linearsolver" "3" "--nonlinear-solver"
+                     "ConstrainedNewton" "--constraint-strategy"
+                     "LagrangeMultipliers")
+    set_property(TEST MeshRigidBodyContactTestLMP
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
