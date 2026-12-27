@@ -751,6 +751,26 @@ later). Completed increments (all pushed to
   `InteriorPointContactRowsTest` (exact entry checks d=2/d=3, invalid sizes).
   Note: clang-format also reflowed some pre-existing scope-1 signatures in
   `RigidBodyUnilateralContact.hxx/.cxx` (cosmetic, verified non-breaking).
+- **B4a.2 fix** (`672ba51c73`) — the RR-7727 construction resolved and
+  transcribed to the library's displacement-level incremental problem (spec
+  section 3.5): the projector `(I - e_k e_k^T)` of eq. (27) is the outer
+  product of the unit normal (the printed `e_k^T e_k` degenerates to 1:
+  Definition 1 and the sentence preceding eq. (27) fix the reading; the
+  contact-status selection reading is excluded), and the stick reference
+  `(I - e_k e_k^T) g_k` is encoded by the slip measured from `u_ref`, so
+  the kinematic equation `B_t du + w_t + E s = wt` reproduces the
+  linearized clearance and slip iff `w_t_i = (g_i, mu_i sigma_i^k . t_j)`:
+  the normal block carries the gap at the current estimate (the bias
+  `b(t_{k+1})`, the normal part of the previous gap projected out), the
+  tangential block mu times the slip at the current estimate. The normal
+  rows carry `-n_r,i` (the normal from the body into the structure: `H^T r`
+  is the contact action on the structure), the B4a.2 first cut (`+n_r,i`,
+  vanishing tangential block) contradicting both equations: corrected.
+  `buildInteriorPointContactRows` gains the `slips` argument;
+  `InteriorPointContactRowsTest` extended (slip projection on the tangent
+  basis, reversed normal rows, zero-slip reduction, invalid slips). Full
+  suite 254/254 (the 45-minute `Cast3MCoulomb3DTestIPM` stress case passes
+  at 2498 s, unaffected by the increment).
 
 ## RR-7727 (the paper's reference [5]) — the w construction
 
@@ -773,18 +793,28 @@ modified incremental gap `g̃_{k+1} = g_{k+1} - (I - eT_k e_k) g_k` (eq 27).
 a projection of the previous gap `g_k`. The B4a.2 first cut (normal = gap,
 tangential = 0) does not match this and must be corrected.
 
-**Open question (where I left off):** the exact reading of `eT_k e_k` — a
-tangent-plane projection `(I - n n^T)` vs. a contact-status selection — and its
-map to the library's displacement-level incremental problem. RR-7727 eq 26 is
-velocity-level (backward Euler, unknown `q_{k+1}`); the library solves for a
-displacement correction `du` with the slip measured from `u_ref`
-(`initializeFrictionState`). Resolve before correcting the `w_t` first cut; the
-B4a.4 end-to-end run ultimately locks the sign/slip convention.
+**Resolved (2026-12-27, `672ba51c73`):** the term is the tangent-plane
+projection — the outer product `e_k e_k^T`, the printed `e_k^T e_k` being a
+typographical slip (read as the inner product it degenerates to the scalar 1;
+Definition 1 defines `x_T = x - (x . e) e = (I - e e^T) x` and the sentence
+preceding eq. (27) requires the tangent part) — not a contact-status
+selection (the status is a consequence of the law, not an input to it). Its
+map to the library's displacement-level incremental problem: the stick
+reference `(I - e_k e_k^T) g_k` (the tangential position at the reference) is
+encoded by the slip measured from `u_ref` (`initializeFrictionState`), the
+total slip `sigma_i(u) = P^tau (u_i - u_ref,i)` being `g_T(u) - g_T(u_ref)`;
+at the Newton iterate the kinematic equation reproduces the linearized
+clearance `g_i - n.du` and slip `sigma_i + t.du` iff
+`w_t_i = (g_i, mu_i sigma_i^k . t_j)` (spec section 3.5), the normal row
+carrying `-n_r,i` so that `H^T r` is the contact action on the structure.
+The updated-Lagrangian approximation (the slip projected with the current
+basis rather than the reference normal `e_k`) and the residual-side signs of
+the solver convention remain to be locked end-to-end by B4a.4, as planned.
 
 ## Next steps
 
-1. Resolve the RR-7727 `w` construction (the `eT_k e_k` term) → correct the
-   B4a.2 `w_t` first cut.
+1. ~~Resolve the RR-7727 `w` construction (the `eT_k e_k` term) → correct the
+   B4a.2 `w_t` first cut~~ DONE (`672ba51c73`, spec section 3.5).
 2. B4a.3 — drive `InteriorPointContact` from the condensed system; map `rt` back
    to contact forces + a displacement correction.
 3. B4a.4 — wire into the Newton loop; validate on `RigidBodyCoulombFrictionTest`
