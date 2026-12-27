@@ -743,3 +743,50 @@ first step (root-caused against the prototype: the prototype's solver is
 non-destructive). The future sparse wiring shall carry the same
 invariant: one factorization per iteration, shared by the predictor and
 the corrector — which is what the paper does with SuperLU.
+
+## 10. Stage 2: the extended sparse assembly (design sketch)
+
+> Design sketch recorded at the end of the reduced route (B4a.4), not
+> implemented: the extended system of the paper (equation (34)/(35)) keeps
+> the sparsity of `A` and `B_t`, at the price of the indefinite coupled
+> system. The reduced dense Schur route (sections 3.4, 3.5) solves the same
+> problem and is the staged-first route; this section fixes what the extended
+> route shall carry when it is scheduled.
+
+- **Unknowns**: the displacement correction `du`, the reactions `rt` (one
+  block of `d` entries per candidate node), the modified kinematic vectors
+  `wt` (same layout) and the auxiliary variables `s` (one per node) — the
+  system of section 3.4 in its extended form, without condensation:
+  `A du - B_t^T rt = -res`, `B_t du + w_t + E s = wt`, `s = ell(wt)`,
+  `wt (.) rt = tau e`, `(wt, rt)` in the interior of the cones.
+- **Plumbing**: the same as the scope 1 friction unknowns (section 9.5):
+  the unknowns follow the multiplier rows of the sequential Lagrange
+  multipliers route (the extended coupled system of
+  `ConstraintEnforcement::assembleCoupledSystemWithFriction`), the Jordan
+  blocks `(U, R)` and the `s` rows entering the coupled matrix; the
+  elimination route and the parallel computations are rejected until the
+  parallel coupled assembly carries them (the friction blocks are not wired
+  in parallel yet).
+- **Linear algebra invariant** (section 9.6): one factorization per Mehrotra
+  iteration, shared by the predictor and the corrector steps (the paper:
+  SuperLU); the in-place elimination of the first port destroyed the Jacobian
+  and stalled the path — the solver must preserve it.
+- **Driver reuse**: the Jordan primitives, the stopping test, the predictor
+  gate, the centering exponent and the fraction-to-the-boundary rules are
+  those of `InteriorPointContact` (section 4); the extended route changes
+  the linear solve only, not the iteration.
+- **Starting point**: the physical starting point of section 5 (the paper's
+  dimensionless point is scale-free in the cone variables but the reaction
+  scale is physical); warm-start across Newton iterations is a phase 3 item
+  (the hybrid switch of the paper's conclusion).
+- **Validation**: the same battery as the reduced route
+  (`InteriorPointContactResolutionTest`, `InteriorPointContactTest`,
+  `RigidBodyUnilateralContactInteriorPointContactTest`), plus the
+  redundant-constraint cases of the study note (the rank-deficient `H` of
+  the paper, section 2.3) and the Cast3M `Coulomb3D` benchmark with a scope
+  2 mode switch in `Cast3MCoulomb3DTest`.
+- **Expected benefit**: the condensation cost `nd` solves of `A` plus the
+  dense `nd x nd` Schur complement (moderate node counts) is replaced by
+  one sparse factorization of the coupled system per iteration; the
+  benefit grows with the number of contact nodes and shrinks with the
+  cone dimension coupling.
