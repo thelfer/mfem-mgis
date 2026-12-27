@@ -116,8 +116,6 @@ namespace mfem_mgis {
 
    protected:
     //
-    [[nodiscard]] std::optional<real> computePrediction(
-        Context& ctx, const real t, const real dt) noexcept override;
     void markDegreesOfFreedomHandledByDirichletBoundaryConditions(
         std::vector<size_type> dofs) override;
     //! \brief registered post-processings
@@ -206,8 +204,6 @@ namespace mfem_mgis {
 
    protected:
     //
-    [[nodiscard]] std::optional<real> computePrediction(
-        Context& ctx, const real t, const real dt) noexcept override;
     void markDegreesOfFreedomHandledByDirichletBoundaryConditions(
         std::vector<size_type> dofs) override;
     //! \brief registered post-processings

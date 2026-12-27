@@ -172,11 +172,11 @@ namespace mfem_mgis {
     /*!
      * \brief return the loading evolution manager the boundary condition is
      * bound to
-     * \return the manager, null if the boundary condition has been built
+     * \return the manager, empty if the boundary condition has been built
      * without a problem
      */
-    [[nodiscard]] const LoadingEvolutionManager* getLoadingEvolutionManager()
-        const noexcept override;
+    [[nodiscard]] OptionalReference<const LoadingEvolutionManager>
+    getLoadingEvolutionManager() const noexcept override;
     //! \brief copy constructor (disabled)
     UniformImposedPressureBoundaryCondition(
         const UniformImposedPressureBoundaryCondition&) = delete;

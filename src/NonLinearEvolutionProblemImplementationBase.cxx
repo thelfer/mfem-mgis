@@ -6,7 +6,6 @@
  * \date   11/12/2020
  */
 
-#include <algorithm>
 #include <iostream>
 #include <optional>
 #include <set>
@@ -379,10 +378,10 @@ namespace mfem_mgis {
         dofs.insert(m.GetRowColumns(r), m.GetRowColumns(r) + m.RowSize(r));
       }
     };
-    const auto* const candidates = c.getCandidateConstraintMatrix();
+    const auto* const candidates = c.getCandidateConstraintMatrix().get();
     insert_columns(candidates != nullptr ? *candidates
                                          : c.getConstraintMatrix());
-    if (const auto* const row = c.getCoarseRow(); row != nullptr) {
+    if (const auto* const row = c.getCoarseRow().get(); row != nullptr) {
       insert_columns(*row);
     }
     // NOTE: the columns of the global rows are not inserted: they are numbered
@@ -565,84 +564,14 @@ namespace mfem_mgis {
     CatchTimeSection(ctx, "NLEPIB::setup");
     this->setTimeIncrement(dt);
     const auto success = [this, &ctx, t, dt] {
-      // multi-point constraints are enforced only by the solvers which support
-      // them, see AbstractNonLinearSolver::areMultiPointConstraintsEnforced
-      if (!this->constraints.empty() &&
-          !this->solver->areMultiPointConstraintsEnforced()) {
-        std::ignore = ctx.registerErrorMessage(
-            "setup: multi-point constraints are enforced only by the 'Newton' "
-            "(default) and 'ConstrainedNewton' nonlinear solvers");
+      // the consistency of the nonlinear solver, of the multi-point
+      // constraints and of the linear solvers is checked by the solver, see
+      // AbstractNonLinearSolver::checkSetup. The check is skipped when PETSc
+      // is used: the built-in solvers are then not available and multi-point
+      // constraints are rejected when PETSc is used
+      if (!usePETSc() && !this->solver->checkSetup(ctx)) {
         return false;
       }
-      // the solvers of hypre do not inherit from `mfem::IterativeSolver`
-      const bool main_linear_solver_is_iterative =
-          this->linear_solver != nullptr &&
-          isValid(getNumberOfIterationsAtConvergence(*(this->linear_solver)));
-      const auto is_elimination_used =
-          std::any_of(this->constraints.begin(), this->constraints.end(),
-                      [](const auto& c) noexcept {
-                        return c->getStrategy() == Strategy::Elimination;
-                      });
-      // the constraints may provide their own linear solver for the
-      // constrained resolution, via the LinearSolver method parameter: this
-      // solver is used in place of the linear solver of the problem, hence
-      // the elimination linear solver is not required
-      const bool constraints_have_their_own_linear_solver =
-          !this->constraints.empty() &&
-          !getMethodLinearSolver(ctx, *this->constraints.front())
-               .first.empty();
-      if (is_elimination_used && main_linear_solver_is_iterative &&
-          this->elimination_linear_solver == nullptr &&
-          !constraints_have_their_own_linear_solver) {
-        std::ignore = ctx.registerErrorMessage(
-            "setup: the linear solver used for the elimination of the "
-            "multi-point constraints must be provided when the main linear "
-            "solver is iterative");
-        return false;
-      }
-#ifdef MFEM_USE_MPI
-      // the options of BoomerAMG describe the unknowns of the finite element
-      // space (component of each unknown, rigid body modes): with the coupled
-      // system, which also has the rows of the multipliers, MFEM aborts or
-      // hypre reads the rigid body modes out of their bounds
-      const auto is_coupled_system_used =
-          std::any_of(this->constraints.begin(), this->constraints.end(),
-                      [](const auto& c) noexcept {
-                        return c->getStrategy() == Strategy::LagrangeMultipliers;
-                      });
-      if (is_coupled_system_used &&
-          (!constraints_have_their_own_linear_solver) &&
-          (dynamic_cast<const mfem::HypreBoomerAMG*>(
-               this->linear_solver_preconditioner.get()) != nullptr)) {
-        std::ignore = ctx.registerErrorMessage(
-            "setup: the preconditioner HypreBoomerAMG can't be used when "
-            "multi-point constraints are enforced by Lagrange multipliers");
-        return false;
-      }
-      // the coupled KKT system of the Lagrange multipliers route changes size
-      // with the active set, and it is larger than the reduced system solved
-      // during the prediction phase: the hypre Krylov solvers (HyprePCG,
-      // HypreGMRES, HypreFGMRES) allocate their internal vectors once, at the
-      // first setup, and never resize them, hence reusing them across changing
-      // sizes reads and writes out of bounds and corrupts the heap, see issue
-      // #592. MFEM's own iterative solvers allocate their work vectors at each
-      // Mult and are safe. The hypre Krylov solvers are thus rejected for the
-      // coupled route: a direct solver, or a linear solver provided by the
-      // constraints, must be used instead
-      if (is_coupled_system_used &&
-          (!constraints_have_their_own_linear_solver) &&
-          main_linear_solver_is_iterative &&
-          (dynamic_cast<const mfem::HypreSolver*>(
-               this->linear_solver.get()) != nullptr)) {
-        std::ignore = ctx.registerErrorMessage(
-            "setup: the hypre Krylov linear solvers can't be used when "
-            "multi-point constraints are enforced by Lagrange multipliers: "
-            "the coupled KKT system changes size with the active set and "
-            "these solvers do not resize their internal vectors, a direct "
-            "solver must be used, see issue #592");
-        return false;
-      }
-#endif /* MFEM_USE_MPI */
       // a boundary condition may have been added since the last resolution
       if (!this->dirichlet_boundary_conditions.empty()) {
         this->markDegreesOfFreedomHandledByDirichletBoundaryConditions(
@@ -843,28 +772,24 @@ namespace mfem_mgis {
 
     if (this->prediction_policy.strategy !=
         PredictionStrategy::DEFAULT_PREDICTION) {
-      const auto onorm = this->computePrediction(ctx, t, dt);
-      if (isInvalid(onorm)) {
-        // the prediction may have built the enforcement data with rows which
-        // the solver does not know: they must not be considered up to date by
-        // the next resolution
-        this->constraint_enforcement.reset();
+#ifdef MFEM_USE_PETSC
+      // the prediction requires a linear solver, which cannot be set when
+      // PETSc is used, so the prediction is not supported in that mode: the
+      // built-in solvers, which own the prediction, are not created
+      if (usePETSc()) {
+        std::ignore = ctx.registerErrorMessage(
+            "prediction is not supported when PETSc is used");
         output.status = false;
         return output;
       }
-      if (!usePETSc()) {
-        // the residual norm of the prediction can vanish, e.g. for a problem
-        // without external load whose state at the beginning of the time step
-        // is in equilibrium, as a problem loaded only by multi-point
-        // constraints, which the unconstrained linearized predictor ignores:
-        // the reference norm is then left unset and the default L2 criterion
-        // uses the residual evaluated at the first iteration
-        if ((*onorm > real{}) &&
-            !this->solver->setGlobalResidualReferenceNorm(ctx, *onorm)) {
-          this->constraint_enforcement.reset();
-          output.status = false;
-          return output;
-        }
+#endif /* MFEM_USE_PETSC */
+      // the prediction is owned by the nonlinear solver, see
+      // AbstractNonLinearSolver::computePrediction: it updates the unknowns
+      // at the end of the time step and sets the global reference norm of the
+      // residual from the norm of the prediction, provided it does not vanish
+      if (isInvalid(this->solver->computePrediction(ctx, t, dt))) {
+        output.status = false;
+        return output;
       }
     }
     // see `setup`: the additional convergence criteria are skipped when

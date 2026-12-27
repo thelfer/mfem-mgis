@@ -331,7 +331,8 @@ namespace {
       }
       return true;
     }  // end of updateConstraintValue
-    const mfem::SparseMatrix* getGlobalRows() const noexcept override {
+    mfem_mgis::OptionalReference<const mfem::SparseMatrix> getGlobalRows()
+        const noexcept override {
       return this->global_rows.get();
     }  // end of getGlobalRows
     const mfem::Vector& getGlobalRowsRHS() const noexcept override {
@@ -583,7 +584,7 @@ namespace {
                         const GlobalRowTieConstraint& c) {
     const auto& u = problem.getUnknowns(mfem_mgis::ets);
     auto fed = problem.getFiniteElementDiscretization();
-    const auto* const G = c.getGlobalRows();
+    const auto* const G = c.getGlobalRows().get();
     // the violation of the worst owned row and its imposed value: the
     // processes owning no row contribute zero
     auto violation = mfem_mgis::real{0};

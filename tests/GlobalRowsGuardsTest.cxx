@@ -167,7 +167,8 @@ namespace {
         mgis::Context&, const mfem_mgis::real) noexcept override {
       return true;
     }  // end of updateConstraintValue
-    const mfem::SparseMatrix* getGlobalRows() const noexcept override {
+    mfem_mgis::OptionalReference<const mfem::SparseMatrix> getGlobalRows()
+        const noexcept override {
       return this->global_rows.get();
     }  // end of getGlobalRows
     const mfem::Vector& getGlobalRowsRHS() const noexcept override {
