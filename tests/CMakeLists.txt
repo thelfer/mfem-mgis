@@ -2193,6 +2193,34 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # PredictionFrictionTest executable: checks that the friction-aware
+  # prediction of issue #593 finds the correct solution: at a time step at
+  # constant load following a slipping step, the state at the beginning of the
+  # step is in equilibrium, the prediction finds it and the Newton algorithm
+  # converges at the first iteration. It is the regression check of the
+  # round-off-level reference norm: before the fix the constant-load step was
+  # declared non-converged although the solution had been reached
+  add_test_executable(PredictionFrictionTest)
+  set(PredictionFrictionTestParameters
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity
+      "--constraint-strategy"
+      LagrangeMultipliers)
+  add_test(NAME PredictionFrictionTest
+           COMMAND ./PredictionFrictionTest
+                   ${PredictionFrictionTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST PredictionFrictionTest PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME PredictionFrictionTestP
+             COMMAND mpirun -n 2 ./PredictionFrictionTest
+                     ${PredictionFrictionTestParameters} "--parallel" "1"
+                     "--linearsolver" "6")
+    set_property(TEST PredictionFrictionTestP PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
   # ConstraintNonRegressionTest executable: non-regression tests of the
   # enforcement of the constraints, of the prediction and of the convergence
   # criteria. Three processes are needed to have a process which owns no

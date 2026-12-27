@@ -643,6 +643,14 @@ namespace mfem_mgis {
      * \param[in] u: current estimate of the unknowns
      * \param[out] A: coupled operator `[[reduced + B^T W B, B^T S], [S B, 0]]`
      * \param[out] b: right-hand side `[-r_p; S (d~ - B u_p)]`
+     * \param[in] coupling_estimate: estimate of the unknowns at which the
+     * slip direction of the friction coupling `J_uc^f` is evaluated, or a
+     * null pointer, in which case `u` is used. The prediction passes the
+     * beginning-of-step state: its friction loads are evaluated there, while
+     * the constraint right-hand side of the coupled system is the lifted
+     * right-hand side `d~`, measured from the particular solution, hence the
+     * two estimates differ, see finding 6.1 of the audit of the
+     * RigidBodyContact code
      * \note the multiplier rows are scaled, so that the system is well
      * conditioned for the iterative linear solvers whatever the units. The
      * increments of the multipliers are the solution of the second block row
@@ -650,9 +658,10 @@ namespace mfem_mgis {
      */
     void assembleCoupledSystem(const mfem::SparseMatrix& reduced,
                                const mfem::Vector& r_p,
-                               const mfem::Vector& u,
-                               mfem::SparseMatrix& A,
-                               mfem::Vector& b) const noexcept;
+                               const mfem::Vector& u, mfem::SparseMatrix& A,
+                               mfem::Vector& b,
+                               const mfem::Vector* coupling_estimate = nullptr)
+        const noexcept;
 #ifdef MFEM_USE_MPI
     /*!
      * \brief assemble the coupled KKT system of parallel computations
@@ -686,6 +695,10 @@ namespace mfem_mgis {
      * lifted right-hand side `d~`
      * \param[out] b: right-hand side of the coupled system, local vector
      * sized as the local degrees of freedom plus the local multiplier rows
+     * \param[in] coupling_estimate: estimate of the unknowns at which the
+     * slip direction of the friction coupling `J_uc^f` is evaluated, or a
+     * null pointer, in which case `u` is used. The prediction passes the
+     * beginning-of-step state, see `assembleCoupledSystem`
      * \return the coupled operator, owned by the enforcement
      * \note the coupled operator depends on the current estimate of the
      * unknowns and is assembled again at each call. The scaled and weighted
@@ -694,10 +707,9 @@ namespace mfem_mgis {
      * `buildWeightedCoupledMatrices`
      */
     [[nodiscard]] mfem::HypreParMatrix* assembleCoupledSystemParallel(
-        const mfem::HypreParMatrix& reduced,
-        const mfem::Vector& r_p,
-        const mfem::Vector& u,
-        mfem::Vector& b) const noexcept;
+        const mfem::HypreParMatrix& reduced, const mfem::Vector& r_p,
+        const mfem::Vector& u, mfem::Vector& b,
+        const mfem::Vector* coupling_estimate = nullptr) const noexcept;
 #endif /* MFEM_USE_MPI */
     /*!
      * \brief get the linear solver of the constrained resolution

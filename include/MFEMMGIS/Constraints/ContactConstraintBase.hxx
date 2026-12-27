@@ -98,7 +98,12 @@ namespace mfem_mgis {
      * rebuilt, i.e. if the friction state modifies the exposed rows
      * \return true on success
      * \note the default does nothing; only the contact constraints involving
-     * friction override it, see RigidBodyUnilateralContact
+     * friction override it, see RigidBodyUnilateralContact. The tolerances
+     * are guidance: an implementation may decide the significance of the
+     * forces and of the slips with its own criteria, see
+     * RigidBodyUnilateralContact::updateFrictionState, which detects the
+     * motion of the semi-multipliers against the tolerance of its friction
+     * model
      */
     [[nodiscard]] virtual bool updateFrictionState(
         Context& ctx,

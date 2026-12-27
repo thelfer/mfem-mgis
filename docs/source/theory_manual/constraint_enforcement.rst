@@ -545,6 +545,29 @@ iterations then converge at the first iteration, which is checked by
 ``PredictionWithConstraintsTest`` and by the first load case of
 ``FractureSurfaceTest``.
 
+The prediction is friction-aware, see
+`issue #593 <https://github.com/thelfer/mfem-mgis/issues/593>`__: the
+saturated loads of the slipping nodes and the consistent friction tangent
+are added to the prediction residual and to the prediction stiffness, by
+the shared friction accumulation
+(:cxx:`addFrictionContributions`,
+:cxx:`backComputeMultipliers` and :cxx:`finalizeFrictionTangent`, in
+:cxx:`MFEMMGIS/Constraints/FrictionAccumulation.hxx`) which the
+constrained Newton solver and the prediction share. The friction state is
+the one carried over from the previous resolution: the prediction does
+not initialize it, so the slip is measured from the reference state of
+the previous resolution and the stick/slip statuses are the converged
+ones, whereas the resolution re-initializes the friction state from the
+beginning-of-step state. The normal forces which set the friction bound
+are the multipliers of the constraints enforced by Lagrange multipliers,
+warm started by the previous resolution, and a back-computed estimate for
+the constraints enforced by elimination, recovered from the raw residual
+of the prediction. The final resolution is unaffected by the prediction,
+which only provides the initial guess and the reference norm of the time
+step error estimate: the two runs agree on the unknowns at every time
+step, which is checked at each node of each time step of the Coulomb
+friction cases by ``RigidBodyCoulombFrictionTest``.
+
 The active set of the unilateral constraints
 ============================================
 
@@ -674,7 +697,13 @@ foresee: the time steps in which the active set changes require at least
 one Newton iteration, the others converge at the first iteration for a
 linear problem, which is checked by the first load case of
 ``FractureSurfaceTest`` (the constraint is inactive and the active
-set is stable).
+set is stable). The friction state is carried over in the same way: the
+slip is measured from the reference state of the previous resolution and
+the stick/slip statuses are the converged ones, whereas the resolution
+re-initializes the friction state from the beginning-of-step state; the
+saturated loads of the slipping nodes and the consistent friction tangent
+enter the prediction system, see the friction paragraph of the prediction
+section above.
 
 Guards and limitations
 ======================

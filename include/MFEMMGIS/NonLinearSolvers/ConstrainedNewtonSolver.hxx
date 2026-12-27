@@ -367,7 +367,13 @@ namespace mfem_mgis {
      * the bound is self-consistent with the load it generates. A contact
      * constraint enforced by elimination for which no estimate is available
      * yet sees a zero friction bound.
-     * \note the friction law is added by the constraint itself, see
+     * \note this method is a thin adapter to the shared friction accumulation
+     * `addFrictionContributions`, see
+     * `MFEMMGIS/Constraints/FrictionAccumulation.hxx`: it supplies the
+     * execution context, the constraints of the problem, the enforcement and
+     * the multiplier estimate, and the accumulation itself is shared with
+     * the prediction of the unknowns at the beginning of a time step, see
+     * issue #593. The friction law is added by the constraint itself, see
      * `ContactConstraintBase::addFrictionContribution`. A failure is registered
      * in the execution context and surfaced by the non linear solver
      * convergence failure
@@ -380,8 +386,10 @@ namespace mfem_mgis {
      * `addFrictionContributions` and strip the essential degrees of freedom
      * from it, so that both branches of `getJacobian` share the same policy
      * \param[in, out] jacobian: friction tangent, not finalized
-     * \note the friction tangent is added to the collected matrix without
-     * finalizing it, see `ContactConstraintBase::addFrictionContribution`.
+     * \note thin adapter to the shared `finalizeFrictionTangent`, see
+     * `MFEMMGIS/Constraints/FrictionAccumulation.hxx`. The friction tangent
+     * is added to the collected matrix without finalizing it, see
+     * `ContactConstraintBase::addFrictionContribution`.
      * In parallel computations, the rows and the columns of the essential
      * degrees of freedom are eliminated from the jacobian of the problem,
      * hence from the friction tangent, as the friction residual is zeroed at
@@ -435,38 +443,6 @@ namespace mfem_mgis {
      */
     [[nodiscard]] mfem::Vector computeFrictionForces(
         const mfem::Vector& u) const noexcept;
-    /*!
-     * \brief fill the normal contact multipliers of a contact constraint,
-     * which set the friction bound
-     * \param[in] c: contact constraint
-     * \param[in] row_offset: global row offset of the constraint in the
-     * layout of the multiplier estimate
-     * \param[in] multiplier_row_offset: row offset of the constraint in the
-     * multiplier matrix of the constraints enforced by Lagrange multipliers
-     * \param[out] multipliers: normal forces supported by the contacted
-     * nodes, associated with the exposed rows of the constraint
-     */
-    void fillConstraintFrictionMultipliers(
-        const AbstractConstraint& c, int row_offset, int multiplier_row_offset,
-        mfem::Vector& multipliers) const noexcept;
-    /*!
-     * \brief recover the Lagrange multipliers from an estimate of the
-     * solution and of the residual
-     * \param[in] residual: residual associated with the estimate of the
-     * solution
-     * \param[out] lambda: multipliers conjugate to the exposed rows of all
-     * the constraints, ordered as in `getLagrangeMultipliers`
-     * \note for the constraints enforced by elimination, the multipliers are
-     * recovered from the components of the residual associated with the
-     * slaved degrees of freedom of each block, `lambda_k = -B_s^{-T} r_s`.
-     * This recovery is exact at the solution of the constrained problem,
-     * where the residual belongs to the range of `C^T`, and is an estimate
-     * of the multipliers at any other estimate of the solution. The
-     * multipliers of the constraints enforced by Lagrange multipliers are
-     * the multipliers stored in the enforcement, divided by the row norms.
-     */
-    void backComputeMultipliers(const mfem::Vector& residual,
-                                mfem::Vector& lambda) const noexcept;
     /*!
      * \brief check whether at least one contact constraint involves friction
      * and is enforced by elimination
@@ -542,13 +518,12 @@ namespace mfem_mgis {
     //! used to collect the friction forces, which are discarded where only
     //! the friction tangent matters
     mutable mfem::Vector work_friction_residual;
-    //! \brief estimate of the Lagrange multipliers associated with the rows
-    //! of all the constraints, ordered as in `getLagrangeMultipliers`. It
-    //! feeds the friction bound of the contact constraints enforced by
     //! \brief estimate of the normal contact multipliers of the constraints
-    //! enforced by elimination, refreshed at each Newton step from the
-    //! residual of the current iterate. It is kept across the rebuilds of
-    //! the constraint data
+    //! enforced by elimination, ordered as in `getLagrangeMultipliers`,
+    //! refreshed at each Newton step from the residual of the current
+    //! iterate. It feeds the friction bound of the contact constraints
+    //! enforced by elimination. It is kept across the rebuilds of the
+    //! constraint data
     mutable mfem::Vector multiplier_estimate;
   };  // end of struct ConstrainedNewtonSolver
 

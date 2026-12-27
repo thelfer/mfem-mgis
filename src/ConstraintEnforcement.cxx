@@ -1588,7 +1588,8 @@ namespace mfem_mgis {
       const mfem::HypreParMatrix& reduced,
       const mfem::Vector& r_p,
       const mfem::Vector& u,
-      mfem::Vector& b) const noexcept {
+      mfem::Vector& b,
+      const mfem::Vector* coupling_estimate) const noexcept {
     // NOTE: the coupled operator is not cached: it depends on the current
     // estimate of the unknowns and is assembled again at each call
     const auto N = static_cast<int>(r_p.Size());
@@ -1814,7 +1815,10 @@ namespace mfem_mgis {
     // inconsistent with the residual at the columns fixed by the Dirichlet
     // boundary conditions. The block itself is built by
     // buildRecordFrictionCoupling and skipped when it vanishes, e.g. during
-    // the compression phases, where no node slips
+    // the compression phases, where no node slips. The slip direction is
+    // evaluated at the coupling estimate, which the prediction sets to the
+    // beginning-of-step state, see finding 6.1 of the audit of the
+    // RigidBodyContact code
     auto essential = std::set<int>{};
     for (const auto d : this->essential_dofs) {
       essential.insert(static_cast<int>(d));
@@ -1827,9 +1831,11 @@ namespace mfem_mgis {
         slaved.insert(coarse.slaved_dof);
       }
     }
+    const auto& coupling_pt =
+        (coupling_estimate != nullptr) ? *coupling_estimate : u;
     for (const auto& record : this->multiplier_records) {
       auto coupling = mfem::SparseMatrix{};
-      if (!this->buildRecordFrictionCoupling(record, u, coupling)) {
+      if (!this->buildRecordFrictionCoupling(record, coupling_pt, coupling)) {
         continue;
       }
       auto& P = this->assembledProjection();
@@ -2483,7 +2489,8 @@ namespace mfem_mgis {
       const mfem::Vector& r_p,
       const mfem::Vector& u,
       mfem::SparseMatrix& A,
-      mfem::Vector& b) const noexcept {
+      mfem::Vector& b,
+      const mfem::Vector* coupling_estimate) const noexcept {
     const auto R = this->multiplier_matrix.Height();
     const auto Np = r_p.Size();
     A = mfem::SparseMatrix{Np + R, Np + R};
@@ -2541,15 +2548,18 @@ namespace mfem_mgis {
     // dependence of the load on the multiplier, else the inner Newton
     // iteration converges only linearly at the friction front. The entries
     // are lifted to the primary space, as the residual r_p, and scaled by
-    // the row scale: dP = S dlambda. Only the sequential coupled system
-    // carries the coupling: the friction path under LagrangeMultipliers is
-    // sequential, and the unsymmetric block requires a direct solver, as the
-    // generalized Newton of R5.03.52 solved by MUMPS. The block itself is
-    // built by buildRecordFrictionCoupling and skipped when it vanishes,
-    // e.g. during the compression phases, where no node slips
+    // the row scale: dP = S dlambda. The unsymmetric block requires a direct
+    // solver, as the generalized Newton of R5.03.52 solved by MUMPS. The
+    // block itself is built by buildRecordFrictionCoupling and skipped when
+    // it vanishes, e.g. during the compression phases, where no node slips.
+    // The slip direction is evaluated at the coupling estimate, which the
+    // prediction sets to the beginning-of-step state, see finding 6.1 of the
+    // audit of the RigidBodyContact code
+    const auto& coupling_pt =
+        (coupling_estimate != nullptr) ? *coupling_estimate : u;
     for (const auto& record : this->multiplier_records) {
       auto coupling = mfem::SparseMatrix{};
-      if (!this->buildRecordFrictionCoupling(record, u, coupling)) {
+      if (!this->buildRecordFrictionCoupling(record, coupling_pt, coupling)) {
         continue;
       }
       // lift to the primary space: (coupling T)[row, i] is the derivative of

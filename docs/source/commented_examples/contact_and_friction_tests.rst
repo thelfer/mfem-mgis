@@ -1132,6 +1132,15 @@ time step, the gap, the sign and the complementarity of the normal
 forces, the Coulomb bound and the saturation residual of the tangential
 forces are checked at each contacted node, with a tolerance of 1e-7.
 
+Each case is run twice: once with the default prediction and once with
+the prediction policy enabled. The prediction is friction-aware
+(`issue #593 <https://github.com/thelfer/mfem-mgis/issues/593>`__: the
+saturated loads of the slipping nodes and the consistent friction tangent
+enter the prediction system, with the friction state carried over from
+the previous resolution), but the final resolution is unaffected by it:
+the two runs must agree on the unknowns at every time step, and the
+contact and friction laws must be satisfied in both runs.
+
 The resolution route is selected through ``--constraint-strategy``:
 
 - ``LagrangeMultipliers`` (the acceptance route): the contact and the

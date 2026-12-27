@@ -55,13 +55,21 @@ namespace mfem_mgis {
         time_dependent(false) {}
 
   // NOTE: the functions provided by the user may throw. The distance and the
-  // normal are then not finite, which is reported by the contact constraint
+  // normal are then not finite, which is reported by the contact constraint.
+  // The signed distance and the normal are also not defined where the gradient
+  // of the implicit function vanishes: NaN is returned in that case, which the
+  // consumers of these methods detect, see finding 5.4 of the audit of the
+  // RigidBodyContact code
   real GeneralRigidBody2D::distance(const Point<2>& x,
                                     const real t) const noexcept {
     try {
       const Point<2> y = isValid(motion) ? motion->toLocal(x, t) : x;
       const Point<2> g = surface_gradient(y, t);
-      return surface_function(y, t) / norm(g);
+      const auto g_norm = norm(g);
+      if (!(g_norm > 0.0)) {
+        return std::numeric_limits<real>::quiet_NaN();
+      }
+      return surface_function(y, t) / g_norm;
     } catch (...) {
       return std::numeric_limits<real>::quiet_NaN();
     }
@@ -72,7 +80,12 @@ namespace mfem_mgis {
     try {
       const Point<2> y = isValid(motion) ? motion->toLocal(x, t) : x;
       const Point<2> g = surface_gradient(y, t);
-      const Point<2> n = g / norm(g);
+      const auto g_norm = norm(g);
+      if (!(g_norm > 0.0)) {
+        constexpr auto nan = std::numeric_limits<real>::quiet_NaN();
+        return tfel::math::makeTVector2D(nan, nan);
+      }
+      const Point<2> n = g / g_norm;
       if (isValid(motion)) {
         return motion->orientation(t) * n;
       }
