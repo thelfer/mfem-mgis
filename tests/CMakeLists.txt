@@ -70,6 +70,11 @@ add_simple_tfel_test(InteriorPointContactTest)
 # W = B_t A^-1 B_t^T and the gap-driven term q = w_t - B_t A^-1 res, validated
 # on the manufactured extended solution and the Schur symmetry
 add_simple_tfel_test(ContactSchurReductionTest)
+# InteriorPointContactRowsTest: the rescaled contact rows assembly of the
+# interior point contact resolution (issue #599, phase 2, ipm-soccp-spec.md
+# section 3.4): the normal rows (unit contact normal) and the mu-scaled
+# tangential rows, validated on synthetic geometry
+add_simple_tfel_test(InteriorPointContactRowsTest)
 add_tfel_test_executable(MaximumNumberOfTimeStepsTest)
 add_test(NAME MaximumNumberOfTimeStepsTest COMMAND ./MaximumNumberOfTimeStepsTest
          "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")

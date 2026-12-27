@@ -693,9 +693,9 @@ namespace mfem_mgis {
      * \return true on success
      * \see ContactConstraintBase::collectInteriorPointFrictionState
      */
-    bool collectInteriorPointFrictionState(std::vector<int>& active_rows,
-                                           std::size_t& n_t)
-        const noexcept override;
+    bool collectInteriorPointFrictionState(
+        std::vector<int>& active_rows,
+        std::size_t& n_t) const noexcept override;
     /*!
      * \brief build the interior point friction system of the constraint
      * \param[in, out] ctx: execution context
@@ -712,8 +712,11 @@ namespace mfem_mgis {
      * \see ContactConstraintBase::buildInteriorPointFrictionSystem
      */
     [[nodiscard]] bool buildInteriorPointFrictionSystem(
-        Context& ctx, const mfem::Vector& u, mfem::SparseMatrix& rows,
-        mfem::SparseMatrix& loads, mfem::SparseMatrix& hessian,
+        Context& ctx,
+        const mfem::Vector& u,
+        mfem::SparseMatrix& rows,
+        mfem::SparseMatrix& loads,
+        mfem::SparseMatrix& hessian,
         mfem::Vector& rhs) const noexcept override;
     /*!
      * \brief apply the friction force corrections of the coupled system
@@ -724,10 +727,10 @@ namespace mfem_mgis {
      * `n_t` entries per active candidate row, in the same order
      * \see ContactConstraintBase::addInteriorPointFrictionCorrections
      */
-    void addInteriorPointFrictionCorrections(const std::vector<int>& active_rows,
-                                             const std::size_t n_t,
-                                             const real* corrections)
-        const noexcept override;
+    void addInteriorPointFrictionCorrections(
+        const std::vector<int>& active_rows,
+        const std::size_t n_t,
+        const real* corrections) const noexcept override;
     /*!
      * \brief the interior point resolution component of the constraint
      * \return the component carrying the barrier parameter, the schedule
@@ -737,6 +740,44 @@ namespace mfem_mgis {
      */
     [[nodiscard]] InteriorPointFriction* interiorPointFriction()
         const noexcept override;
+    /*!
+     * \brief assemble the rescaled contact rows of the interior point
+     * contact resolution (issue #599, phase 2, ipm-soccp-spec.md section
+     * 3.4)
+     *
+     * For each candidate node, the normal row (the unit contact normal) and
+     * the tangential rows (the orthonormal tangent basis of the contact
+     * plane, scaled by the friction coefficient), placed at the degrees of
+     * freedom of the node: this is the rescaled row matrix `B_t` (normal rows
+     * unscaled, tangential rows scaled by mu), the geometry input of the
+     * Schur condensation ContactSchurReduction. The gap-driven kinematic term
+     * `w_t` is a first cut: the normal block carries the gap and the
+     * tangential block vanishes, the sign and the slip convention being
+     * locked by the end-to-end validation of phase 2. The method is static so
+     * that the assembly is validated on synthetic geometry, without a
+     * discretization.
+     * \param[in, out] ctx: execution context
+     * \param[in] d: cone dimension, mesh_dimension
+     * \param[in] mu: friction coefficient
+     * \param[in] normals: unit contact normal of each candidate node
+     * \param[in] node_dofs: degrees of freedom of each candidate node,
+     * ordered by component
+     * \param[in, out] B_t: the rescaled contact rows, `(n d) x N`,
+     * accumulated by the method
+     * \param[in] gaps: gap of each candidate node
+     * \param[out] w_t: the gap-driven kinematic term, `n d` entries
+     * \return true on success
+     * \see ContactSchurReduction, InteriorPointContact
+     */
+    [[nodiscard]] static bool buildInteriorPointContactRows(
+        Context& ctx,
+        const int d,
+        const real mu,
+        const std::vector<mfem::Vector>& normals,
+        const std::vector<std::vector<int>>& node_dofs,
+        mfem::SparseMatrix& B_t,
+        const std::vector<real>& gaps,
+        mfem::Vector& w_t);
     /*!
      * \brief restore the active set and the friction state of the beginning
      * of the time step and discard the row gaps and the cached time, which

@@ -944,14 +944,17 @@ namespace mfem_mgis {
         // conditions the first Newton step of the schedule when the cone
         // radii are of order one
         if (!is<real>(value)) {
-          raise("the InteriorPointBarrierStiffness parameter of the friction "
-                "model '" + model + "' must be a real");
+          raise(
+              "the InteriorPointBarrierStiffness parameter of the friction "
+              "model '" +
+              model + "' must be a real");
         }
-        const auto s =
-            get<real>(throwing, model_parameters, "InteriorPointBarrierStiffness");
+        const auto s = get<real>(throwing, model_parameters,
+                                 "InteriorPointBarrierStiffness");
         if (!(s > 0.0)) {
-          raise("the InteriorPointBarrierStiffness parameter must be "
-                "strictly positive");
+          raise(
+              "the InteriorPointBarrierStiffness parameter must be "
+              "strictly positive");
         }
         ipm_parameters.barrier_stiffness = s;
         ipm_params_found = true;
@@ -2284,8 +2287,7 @@ namespace mfem_mgis {
           return false;
         }
         const auto n_rows_ = this->candidate_matrix->Height();
-        this->ipf_friction_forces.SetSize(n_rows_ *
-                                          (this->mesh_dimension - 1));
+        this->ipf_friction_forces.SetSize(n_rows_ * (this->mesh_dimension - 1));
         this->ipf_friction_forces = 0.0;
         this->ipf_cone_radii.SetSize(n_rows_);
         this->ipf_cone_radii = 0.0;
@@ -2811,8 +2813,7 @@ namespace mfem_mgis {
     }
   }  // end of RigidBodyUnilateralContact::addFrictionContribution
 
-  bool RigidBodyUnilateralContact::hasInteriorPointFriction()
-      const noexcept {
+  bool RigidBodyUnilateralContact::hasInteriorPointFriction() const noexcept {
     return this->friction_method == "InteriorPoint";
   }
 
@@ -2839,8 +2840,11 @@ namespace mfem_mgis {
   }
 
   bool RigidBodyUnilateralContact::buildInteriorPointFrictionSystem(
-      Context& ctx, const mfem::Vector& u, mfem::SparseMatrix& rows,
-      mfem::SparseMatrix& loads, mfem::SparseMatrix& hessian,
+      Context& ctx,
+      const mfem::Vector& u,
+      mfem::SparseMatrix& rows,
+      mfem::SparseMatrix& loads,
+      mfem::SparseMatrix& hessian,
       mfem::Vector& rhs) const noexcept {
     std::vector<int> active;
     std::size_t n_t = 0;
@@ -2921,7 +2925,8 @@ namespace mfem_mgis {
   }
 
   void RigidBodyUnilateralContact::addInteriorPointFrictionCorrections(
-      const std::vector<int>& active_rows, const std::size_t n_t,
+      const std::vector<int>& active_rows,
+      const std::size_t n_t,
       const real* corrections) const noexcept {
     // the friction forces are corrected with the fraction-to-the-boundary
     // rule of the balls: the coupled Newton iteration carries no step length
@@ -2934,8 +2939,8 @@ namespace mfem_mgis {
     // (ipm-soccp-spec.md, section 4): the correction is assembled in the
     // candidate layout, the step length is the component ball bound, and the
     // limited correction is applied to the state
-    const auto size = static_cast<std::size_t>(
-        this->ipf_friction_forces.Size());
+    const auto size =
+        static_cast<std::size_t>(this->ipf_friction_forces.Size());
     if ((size == 0) || (active_rows.empty()) || (n_t == 0)) {
       return;
     }
@@ -2947,8 +2952,7 @@ namespace mfem_mgis {
         dT[r * n_t + k] = corrections[j * n_t + k];
       }
     }
-    const auto alpha =
-        this->ipf.ballStepBound(this->ipf_friction_forces, dT);
+    const auto alpha = this->ipf.ballStepBound(this->ipf_friction_forces, dT);
     for (std::size_t j = 0; j < active_rows.size(); ++j) {
       const auto r = static_cast<std::size_t>(active_rows[j]);
       for (std::size_t k = 0; k < n_t; ++k) {
@@ -2958,10 +2962,71 @@ namespace mfem_mgis {
     }
   }
 
-  InteriorPointFriction*
-  RigidBodyUnilateralContact::interiorPointFriction() const noexcept {
+  InteriorPointFriction* RigidBodyUnilateralContact::interiorPointFriction()
+      const noexcept {
     return this->hasInteriorPointFriction() ? &this->ipf : nullptr;
   }
+
+  bool RigidBodyUnilateralContact::buildInteriorPointContactRows(
+      Context& ctx,
+      const int d,
+      const real mu,
+      const std::vector<mfem::Vector>& normals,
+      const std::vector<std::vector<int>>& node_dofs,
+      mfem::SparseMatrix& B_t,
+      const std::vector<real>& gaps,
+      mfem::Vector& w_t) {
+    const auto n = static_cast<int>(normals.size());
+    if ((n <= 0) || (static_cast<int>(node_dofs.size()) != n) ||
+        (static_cast<int>(gaps.size()) != n) || (B_t.Height() != n * d) ||
+        (w_t.Size() != n * d)) {
+      std::ignore = ctx.registerErrorMessage(
+          "RigidBodyUnilateralContact::buildInteriorPointContactRows: the "
+          "sizes of normals, node_dofs, gaps, B_t and w_t are inconsistent");
+      return false;
+    }
+    const auto N = B_t.Width();
+    for (int i = 0; i < n; ++i) {
+      if ((static_cast<int>(normals[i].Size()) != d) ||
+          (static_cast<int>(node_dofs[i].size()) != d)) {
+        std::ignore = ctx.registerErrorMessage(
+            "RigidBodyUnilateralContact::buildInteriorPointContactRows: the "
+            "normal and the dofs of a node must have a size of d");
+        return false;
+      }
+      // the tangent basis of the contact plane
+      mfem::Vector t1(d), t2(d);
+      computeTangentBasis(normals[i], d, t1, t2);
+      // the normal row: the unit contact normal at the node dofs
+      for (int k = 0; k != d; ++k) {
+        const int dof = node_dofs[i][k];
+        if ((dof < 0) || (dof >= N)) {
+          std::ignore = ctx.registerErrorMessage(
+              "RigidBodyUnilateralContact::buildInteriorPointContactRows: a "
+              "node dof is out of the structural range");
+          return false;
+        }
+        B_t.Add(i * d + 0, dof, normals[i][k]);
+      }
+      // the tangential rows: the tangent basis, scaled by the friction
+      // coefficient
+      for (int j = 0; j != d - 1; ++j) {
+        const auto& t = (j == 0) ? t1 : t2;
+        for (int k = 0; k != d; ++k) {
+          const int dof = node_dofs[i][k];
+          B_t.Add(i * d + 1 + j, dof, mu * t[k]);
+        }
+      }
+      // w_t first cut: the normal block carries the gap, the tangential
+      // block vanishes; the sign and the slip convention are locked by the
+      // end-to-end validation of phase 2
+      w_t[i * d + 0] = gaps[i];
+      for (int j = 1; j != d; ++j) {
+        w_t[i * d + j] = 0.0;
+      }
+    }
+    return true;
+  }  // end of RigidBodyUnilateralContact::buildInteriorPointContactRows
 
   mfem::Vector RigidBodyUnilateralContact::computeContactReaction(
       const mfem::Vector& row_multipliers,
