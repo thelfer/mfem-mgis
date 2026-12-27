@@ -565,6 +565,49 @@ reference values. The schedule parameters are tuned by the optional
 `InteriorPointFloor`, `InteriorPointMargin` and
 `InteriorPointBarrierStiffness` keys of the model dictionary.
 
+Full contact-friction resolution (scope 2)
+------------------------------------------
+
+The `InteriorPointContact` value of the `Method` parameter resolves the full
+contact-friction problem by the same interior point machinery, the contact
+membership itself emerging from the path: the normal Signorini
+complementarity is a variable of the system, and no row of the constraint is
+exposed to the enforcement. At each Newton iterate of the constrained Newton
+solver, the linearized contact-friction problem is the reduced second-order
+cone complementarity problem of the specification (section 3.4):
+
+:math:`W rt + q + E s = wt`, :math:`s = ell(wt)`, :math:`wt circ rt = tau e`,
+
+with :math:`W = B_t A^{-1} B_t^T` the Schur complement of the contact rows
+(the rescaled row matrix :math:`B_t`: the normal rows carry the unit contact
+normal reversed, the tangent rows scaled by :math:`mu`) and the gap-driven
+kinematic term :math:`w_t` the construction of RR-7727 (Acary & Cadoux, the
+modified incremental gap): the normal block the gap at the current estimate,
+the tangential block :math:`mu` times the slip at the current estimate, the
+previous gap projected on the tangent plane being the stick reference of the
+slip. The Mehrotra predictor-corrector of the paper runs to an inner
+tolerance at the iterate, the Newton correction being the displacement
+correction of the SOCCP and the contact action entering the residual as the
+resolved loads; the outer Newton loop re-linearizes the materials and the
+geometry and re-runs the path following. The contact states emerge
+continuously from the path, as in the friction-only resolution above.
+
+The structural degrees of freedom are condensed out (the reduced dense Schur
+route, staged before the extended sparse assembly of the paper): the
+structural tangent is factorized once per resolution and reused for the
+:math:`nd` right-hand sides of the condensation. The resolution is available
+on the sequential Lagrange multipliers route only, with a single contact
+constraint and no other multiplier row (a second multiplier block would
+corrupt the condensation): the violations are rejected with an explicit
+message. The candidate rows acting on an essential degree of freedom are
+withheld: their contact force is the boundary reaction.
+
+Validation: ``RigidBodyUnilateralContactInteriorPointContactTest`` (a block
+pressed and sheared on a rigid plane) against the augmented Lagrangian
+reference of the same problem, and ``InteriorPointContactResolutionTest``
+and ``InteriorPointContactTest`` (the mapping back and the driver, on the
+manufactured states).
+
 See also
 ========
 

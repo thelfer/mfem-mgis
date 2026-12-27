@@ -110,6 +110,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   message. `RigidBodyCoulombFrictionTest` runs the deep shear and
   slip-then-stick cases in this resolution, against the same reference
   forces as the augmented Lagrangian route
+- the full contact-friction interior point resolution (issue #599, scope 2):
+  the `InteriorPointContact` value of the `Method` parameter of the `Coulomb`
+  friction model resolves the contact membership and the friction state by
+  the path following of the reduced second-order cone complementarity problem
+  (`InteriorPointContactResolution`, `ContactSchurReduction`,
+  `InteriorPointContact`): at each Newton iterate the Mehrotra
+  predictor-corrector runs to an inner tolerance, the Newton correction is
+  its displacement correction, and the contact action enters the residual as
+  the resolved loads. No row of the constraint is exposed to the enforcement.
+  The resolution is available on the sequential Lagrange multipliers route
+  only, with a single contact constraint (`ipm-soccp-spec.md`, section 3),
+  validated by `RigidBodyUnilateralContactInteriorPointContactTest` against
+  the augmented Lagrangian reference
 
 ### Changed
 
