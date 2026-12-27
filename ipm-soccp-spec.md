@@ -365,3 +365,126 @@ projection. The equivalence of section 3.3 is the acceptance criterion of
 the implementation: the interior point solution must reproduce the
 disjunctive law of the paper (equation (15)) node by node, as the augmented
 Lagrangian fixed point does.
+## 9. Phase 1 design: the friction-only resolution (scope 1)
+
+> Design fixed during the Phase 1 implementation. It refines the scope 1
+> description of the study note (`study-ipm-friction-contact.md`, section
+> 4.1), which predated the derivation below: with the normal rows exact,
+> the tangential object of the interior point method is a **ball section
+> of the cone**, not a Lorentz cone, and the Mehrotra predictor-corrector
+> of the paper does not apply verbatim. The faithful scope 1 scheme is the
+> log-barrier homotopy on the same central path; the full Mehrotra
+> machinery is recovered at scope 2 (section 4), where the normal
+> complementarity is a variable of the system.
+
+### 9.1 The tangential system at the Newton level
+
+With the contact statuses frozen (the active-set loop of the constrained
+Newton solver), the normal rows exact (the active nodes carry the equality
+`h_i n_r,i . u_i = h_i g_i`, the normal forces `P_i >= 0` read from the
+multipliers), and the friction resolved monolithically, the unknowns of
+the resolution are the displacement correction and the friction forces
+`T_i` of the active nodes (physical units, in the tangent basis, the force
+the rigid body exerts on the structure). With `r_0` the residual without
+the friction loads (the solver convention: `r = f_int - f_ext - F_contact`,
+the Newton correction `c = J^-1 r`, `x <- x - c`, the friction load
+entering `r` as `+mu P tau = -T`, see `addFrictionContribution`):
+
+- **equilibrium**: `A du + sum_i T_i = r_0` (`A` the structural tangent
+  condensed by the normal rows);
+- **kinematics**: the slip of the active node `i` at the corrected
+  displacement: `sigma_i(du) = sigma_i^k + S_i du` (`sigma_i^k` the slip
+  at the current estimate, `S_i` the tangential projection rows, the slip
+  being measured from the beginning of the time step);
+- **perturbed Coulomb law** (the log barrier of the ball `D(c_i)`,
+  `c_i = mu P_i` the cone radius frozen at the current normal force):
+  `sigma_i(du) + mu_b g(T_i) = 0`, `g(T) = 2 T / (c^2 - |T|^2)` (the
+  gradient of `-log(c^2 - |T|^2)` up to the factor 2), with
+  `|T_i| < c_i` at every iterate;
+- the nodes with `P_i <= 0` carry no friction (`c_i = 0`, `T_i = 0`,
+  excluded from the system), as in the augmented Lagrangian law.
+
+The system is square and smooth at fixed `mu_b > 0`: the Newton matrix is
+
+```
+[ A   D ]       D the load distribution (identity blocks)
+[ S  mu_b H ]   H = dg/dT = 2 [(c^2 - |T|^2) I + 2 T T^T] / (c^2 - |T|^2)^2
+```
+
+`A` symmetric positive definite and `H` symmetric positive definite at
+`|T| < c`: the coupled matrix is the saddle-point structure of the Lagrange
+multipliers route (indefinite, direct solver), the friction forces playing
+the role of the multiplier unknowns. The tangential rows of the augmented
+Lagrangian route (the stick rows), the saturated loads, the consistent
+slip tangent `J_u^f` and the coupling `J_u^c` have no counterpart here:
+the Coulomb law is the barrier equation, the stick/slip states are the
+limit `mu_b -> 0+` of the path (`sigma_i -> 0` with `|T_i| < c_i`: stick;
+`|T_i| -> c_i` with `sigma_i` opposite: slip).
+
+### 9.2 The barrier homotopy (the scope 1 algorithm)
+
+At each call (the active-set iteration, in place of the augmented
+Lagrangian state update):
+
+1. **start**: `T_i` warm-started from the previous state, re-interiorized
+   (`|T_i| <= (1 - eps) c_i`), `sigma_i` at the current estimate,
+   `mu_b^0 = theta max_i c_i^2` (`theta ~ 1e-1`: the barrier term
+   comparable to the slip scale at the start);
+2. **Newton** at fixed `mu_b`: the coupled system above, with the
+   fraction-to-the-boundary rule on the balls (the greatest step keeping
+   `|T_i + alpha dT_i| <= c_i`, the boundary reached at most at the
+   fraction `1 - eps_frac`);
+3. **schedule**: `mu_b <- kappa mu_b` (`kappa ~ 1e-1`), back to 2;
+4. **stop**: the barrier equations and the equilibrium residual below the
+   tolerances and `mu_b <= mu_min` (the target precision of the paper's
+   regime: `mu_min ~ 1e-12` in the units of `c^2`).
+
+The path `mu_b -> 0+` is the central path of section 3 restricted to the
+tangential section: at `mu_b > 0` the solution is the unique perturbed
+equilibrium (the system is strictly monotone: `A` and `mu_b H` positive
+definite), and its limit is the Coulomb solution of section 3.3. The
+convergence of the homotopy is the classical barrier-method one (linear
+in `mu_b`, the Newton iterations quadratic at fixed `mu_b`); the Mehrotra
+acceleration of the paper (section 4) requires the cone structure, where
+the complementarity system is smooth at `tau = 0`: it is the scope 2
+algorithm (section 4), not the scope 1 algorithm.
+
+### 9.3 The integration points (increment 2)
+
+- the driver is called by the constrained Newton solver at the active-set
+  iterations of the friction constraints whose friction model selects the
+  interior point resolution (the `Resolution` option of the `Coulomb`
+  model dictionary, section 4.4 of the study note), in place of
+  `ContactConstraintBase::updateFrictionState`;
+- the friction forces `T_i` of the active nodes enter the residual as the
+  saturated loads of the augmented Lagrangian route do (`addFrictionContribution`
+  becomes the load assembly of the driver state), and the friction tangent
+  is the barrier Hessian `mu_b H` of section 9.1 (the `J_u^f` coupling
+  disappears: the barrier equation couples `T` and `sigma` directly);
+- the normal forces `P_i` (the cone radii) are read from the multipliers
+  of the coupled system as today, refreshed at the active-set iterations;
+- the Elimination route: the driver system is indefinite (the barrier
+  Hessian block), hence the interior point resolution requires the
+  Lagrange multipliers route (the study note, risk 6);
+- the friction-aware prediction (issue #593) reads the driver state
+  (`T_i`, the statuses) at the current `mu_b`;
+- the states are saved and restored by `revert`/`update` as the
+  semi-multipliers are today.
+
+### 9.4 The validation of the design (increment 1)
+
+The standalone driver (no solver integration) is validated on the
+manufactured problems with known solutions, the acceptance criterion being
+the disjunctive law of section 3.3 at the output:
+
+- the 1D spring case: one active node, the tangential stiffness `k`, the
+  equilibrium `k sigma = r_0 - T` (the slip from the reference), the
+  stick solution `sigma = 0`, `T = r_0` (valid for `|r_0| <= c`), the slip
+  solution `|T| = c`, `sigma = (r_0 - T)/k` opposite to `T`: the homotopy
+  must recover both, the state being decided by `|r_0|` against `c`;
+- the multi-node coupled cases (2D and 3D tangent bases): the stick/slip/
+  mixed states, the friction forces opposite to the slips at the
+  saturation, the complementarity `(gamma + mu |sigma|) P + sigma . T = 0`
+  at `gamma = 0` (the active nodes);
+- the cone radius refresh: the states following the normal forces
+  refreshed between the runs (the friction bound self-consistency).
