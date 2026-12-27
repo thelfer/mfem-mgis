@@ -215,6 +215,14 @@ other two are equalities. The rigid bodies accepted by the
      - :cxx:`EllipsoidRigidBody3D`
      - ``Center`` (vector), ``SemiAxes`` (three positive reals), ``Motion``
        (optional)
+   * - ``Mesh`` (2D or 3D)
+     - :cxx:`MeshRigidBody2D` or :cxx:`MeshRigidBody3D`, depending on the
+       spatial dimension of the mesh file
+     - ``MeshFileName`` (mesh file whose boundary facets delimit the outer
+       surface of the body), ``BoundaryAttributes`` (optional: identifiers
+       of the boundary elements to extract, the whole boundary being
+       extracted by default), ``ReverseNormals`` (optional, boolean) and
+       ``Motion`` (optional)
 
 The ``Motion`` dictionary is optional and describes a prescribed rigid-body
 motion: ``Origin``, ``Velocity``, ``Angle`` and ``AngularVelocity`` in 2D,
@@ -616,11 +624,27 @@ available:
 - in both dimensions: :cxx:`GeneralRigidBody2D` and
   :cxx:`GeneralRigidBody3D`, whose outer surface is the zero level set of
   an implicit surface :math:`f(\vec{x}, t) = 0` provided by the user,
-  together with its spatial gradient.
+  together with its spatial gradient;
+- in both dimensions: :cxx:`MeshRigidBody2D` and :cxx:`MeshRigidBody3D`,
+  whose outer surface is the boundary of a mesh: the corner nodes of the
+  boundary elements selected with the ``BoundaryAttributes`` identifiers, or
+  the whole boundary, delimit the segments (2D) or the triangles (3D, a
+  quadrilateral face being split into two triangles) of the outer surface.
+  The signed distance is the signed minimum distance to the facets, the sign
+  being given by the normal of the facet at the closest point, and the normal
+  is the facet normal: it is piecewise constant and exact within a facet. The
+  Hessian of the signed distance vanishes within a facet, hence the consistent
+  linearization of the contact constraint is exact for the contacts lying in
+  the interior of a facet, and is not available at the edges and at the
+  corners, where the surface is genuinely non-smooth. The normals follow the
+  orientation of the boundary elements of the mesh: for a consistently
+  oriented mesh they point outward, else the ``ReverseNormals`` parameter of
+  the body reverses them. In parallel computations the body must be built
+  from a sequential mesh, replicated on all the processes.
 
-The analytic bodies and the rigid-body motions can also be built from a
-dictionary of parameters, using the constructor of the corresponding
-class; this is how the :cxx:`RigidBodyFactory` builds them.
+The analytic bodies, the mesh-based bodies and the rigid-body motions can
+also be built from a dictionary of parameters, using the constructor of the
+corresponding class; this is how the :cxx:`RigidBodyFactory` builds them.
 
 All these bodies may carry a prescribed rigid-body motion, described by
 :cxx:`RigidBodyMotion2D` or :cxx:`RigidBodyMotion3D`, which is a uniform

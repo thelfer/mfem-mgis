@@ -35,11 +35,17 @@ namespace mfem_mgis {
    * AbstractRigidBody2D or AbstractRigidBody3D, provided with the
    * `defineRigidBody` method: analytic bodies (line, circle and ellipse in
    * 2D, plane, sphere and ellipsoid in 3D), which may carry a prescribed
-   * rigid-body motion (RigidBodyMotion2D and RigidBodyMotion3D), and the
+   * rigid-body motion (RigidBodyMotion2D and RigidBodyMotion3D), the
    * general fallback defined by an implicit surface
    * (GeneralRigidBody2D and GeneralRigidBody3D), which is built by the
    * `defineRigidBodyOuterSurface` method and preserves the behaviour of the
-   * first versions of this constraint. The body provides, for a point `x` of
+   * first versions of this constraint, and the mesh-based bodies
+   * (MeshRigidBody2D and MeshRigidBody3D), whose outer surface is the
+   * boundary of a mesh: the signed distance is the signed minimum distance
+   * to the facets and the normal is the facet normal at the closest point,
+   * piecewise constant and exact within a facet, the Hessian of the signed
+   * distance vanishing within a facet and being unavailable at the edges
+   * and at the corners, see MeshRigidBody2D and MeshRigidBody3D. The body provides, for a point `x` of
    * the global frame and a time `t`, the signed distance `d(x, t)` to its
    * outer surface, positive as long as `x` does not penetrate the body, and
    * the outward unit normal `n(x, t)` of the outer surface.
@@ -290,6 +296,37 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool defineRigidBody(Context& ctx,
                                        RigidBodyHandle b) noexcept;
+    /*!
+     * \brief define the rigid body on which the contact is prescribed, from
+     * the boundary facets of a mesh
+     * \param[in, out] ctx: execution context
+     * \param[in] mesh: the mesh whose boundary facets delimit the outer
+     * surface of the rigid body
+     * \param[in] boundary_attributes: identifiers of the boundary elements to
+     * extract; the whole boundary is extracted if the list is empty
+     * \param[in] reverse_normals: if true, the normal of each facet is
+     * reversed
+     * \return true on success, false on failure
+     * \note this method is a convenience wrapper building a
+     * MeshRigidBody2D or MeshRigidBody3D from the mesh, depending on its
+     * spatial dimension; the rigid body may be defined with `defineRigidBody`
+     * instead. The mesh shall be a sequential mesh: in parallel computations
+     * the body is built from the same sequential mesh on all the processes,
+     * see MeshRigidBody2D and MeshRigidBody3D. A moving body is built with
+     * the overload taking a unique pointer, so that the motion can be given
+     * at construction time
+     * \warning it fails and a message is registered in the context if the
+     * spatial dimension of the mesh differs from the spatial dimension of the
+     * mesh of the constraint, if the mesh is a parallel mesh, if no facet can
+     * be extracted or if the normal of the rigid body vanishes or is
+     * orthogonal to the boundary normal at one of the constrained nodes
+     * \see MeshRigidBody2D, MeshRigidBody3D
+     */
+    [[nodiscard]] bool defineRigidBody(
+        Context& ctx,
+        const mfem::Mesh& mesh,
+        std::vector<size_type> boundary_attributes,
+        const bool reverse_normals = false) noexcept;
     /*!
      * \brief set the small strain hypothesis
      * \param[in] b: if true, the gap is measured at the reference position of

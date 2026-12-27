@@ -32,7 +32,12 @@
 #include "MFEMMGIS/Constraints/NormalConstraints.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/GeneralRigidBody2D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/GeneralRigidBody3D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/MeshRigidBody2D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/MeshRigidBody3D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyFactory.hxx"
+#ifdef MFEM_USE_MPI
+#include <mfem/mesh/pmesh.hpp>
+#endif /* MFEM_USE_MPI */
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 
 namespace mfem_mgis {
@@ -1002,6 +1007,52 @@ namespace mfem_mgis {
       return false;
     }
     return this->setRigidBody(ctx, std::move(b), false);
+  }  // end of defineRigidBody
+
+  bool RigidBodyUnilateralContact::defineRigidBody(
+      Context& ctx,
+      const mfem::Mesh& mesh,
+      std::vector<size_type> boundary_attributes,
+      const bool reverse_normals) noexcept {
+#ifdef MFEM_USE_MPI
+    // the boundary elements of a parallel mesh are distributed over the
+    // processes: the body would differ from one process to the next. The body
+    // shall be built from a sequential mesh, replicated on all the processes,
+    // see MeshRigidBody2D and MeshRigidBody3D
+    if (dynamic_cast<const mfem::ParMesh*>(&mesh) != nullptr) {
+      std::ignore = ctx.registerErrorMessage(
+          "RigidBodyUnilateralContact::defineRigidBody: a parallel mesh "
+          "cannot be used to build a rigid body: the body shall be built "
+          "from a sequential mesh, replicated on all the processes");
+      return false;
+    }
+#endif /* MFEM_USE_MPI */
+    if (mesh.SpaceDimension() != static_cast<int>(this->mesh_dimension)) {
+      std::ignore = ctx.registerErrorMessage(
+          "RigidBodyUnilateralContact::defineRigidBody: the spatial dimension "
+          "of the mesh is " +
+          std::to_string(mesh.SpaceDimension()) +
+          ", whereas the spatial dimension of the mesh of the constraint is " +
+          std::to_string(this->mesh_dimension));
+      return false;
+    }
+    // building the rigid body extracts the facets and allocates: an exception
+    // is reported here instead of terminating the process, see the A34 audit
+    // finding
+    try {
+      if (this->mesh_dimension == 2) {
+        auto body = std::make_unique<MeshRigidBody2D>(
+            mesh, boundary_attributes, reverse_normals, std::nullopt);
+        return this->setRigidBody(ctx, RigidBodyHandle(std::move(body)),
+                                  false);
+      }
+      auto body = std::make_unique<MeshRigidBody3D>(
+          mesh, boundary_attributes, reverse_normals, std::nullopt);
+      return this->setRigidBody(ctx, RigidBodyHandle(std::move(body)), false);
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
   }  // end of defineRigidBody
 
   bool RigidBodyUnilateralContact::setRigidBody(Context& ctx,

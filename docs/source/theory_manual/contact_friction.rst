@@ -127,11 +127,14 @@ accumulated into the :math:`(1,1)` block of the coupled system by
 the signed distance is provided by the analytic rigid bodies (circle and
 sphere :math:`(\mathbf{I} - \mathbf{n} \otimes \mathbf{n})/\rho`; ellipse
 and ellipsoid: the parallel-surface shape operator at the closest point),
-vanishes for the flat bodies and is not available for the general bodies
-defined by an implicit surface, which fall back to the quasi-Newton
-linearization: the contact normal still follows the deformed position of
-the nodes, so the fixed point of the active-set iteration, hence the
-solution, is unaffected.
+vanishes for the flat bodies, vanishes within a facet for the mesh-based
+rigid bodies, whose signed distance is affine in the body frame there, so
+that the linearization is exact for the contacts lying in the interior of a
+facet, and is not available at the edges and at the corners of these bodies
+and for the general bodies defined by an implicit surface, which fall back
+on the quasi-Newton linearization: the contact normal still follows the
+deformed position of the nodes, so the fixed point of the active-set
+iteration, hence the solution, is unaffected.
 
 In the reference algorithm, the contact status is the sign field
 :math:`S_u = [\,g_n < 0\,]`, evaluated before the Newton iteration and
