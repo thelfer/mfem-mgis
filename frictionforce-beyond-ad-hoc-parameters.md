@@ -47,7 +47,10 @@ The mapping of section 3 shows that the monolithic path **subsumes every
 mechanism** of the 558 FrictionForce method: nothing of the lagged method
 survives as an algorithm; what survives is its carrier (the saturated
 friction force as an external load for the slipping nodes), with the update
-law replaced.
+law replaced. Section 9 records the scope decision drawn from this:
+FrictionForce is not revived as an alternative `Method` of the `Coulomb`
+model — the name survives only as the force-as-load carrier of the splitting
+route of issue #594.
 
 ## 2. What the 558 FrictionForce method was, and why it needed ad hoc parameters
 
@@ -402,9 +405,43 @@ parameters did.
 - **`AugmentedLagrangian`**: the method of this branch, and the only one
   the grammar accepts (`Method` key, `RigidBodyUnilateralContact::
   parseFrictionModel`): the projected, accelerated force update of section
-  4, which is what "FrictionForce" must mean per the issue #594 verdict.
+  4, which is what "FrictionForce" must mean per the issue #594 verdict
+  (section 9 records the scope decision on the name).
 
-## 9. Connection with issue #594 and the work items
+## 9. The scope of the name: FrictionForce is not an alternative to the AL method
+
+Decision recorded on 2026-12-27 (issue #586): the `Method` grammar of the
+`Coulomb` model keeps `AugmentedLagrangian` as the only friction resolution
+method; **FrictionForce is not revived as an alternative method**.
+
+- **As a method, the name has no sound and distinct content.** The
+  non-lagged FrictionForce — the projected, accelerated force update the
+  #594 verdict says the name should mean — *is* the augmented Lagrangian
+  friction law itself (the dual update of section 4): there is no
+  algorithmic gap between the two. The lagged FrictionForce is the retired
+  diseased method (section 2): re-admitting it would re-open the
+  non-physical parameter surface this investigation emptied and re-introduce
+  the period-2 mechanism. Two entries would be either the same fixed point
+  under two names or a strictly worse algorithm. And the AL method already
+  *is* force-as-load on the slip side (the saturated load of the slipping
+  nodes, no tangential rows) while being exact on the stick side (the
+  tangential rows carry the friction force as a constraint force, not as an
+  iterate): it strictly dominates the pure force carrier as a resolution
+  method.
+- **The one sense in which the name survives** is the force-as-load
+  *carrier* of the splitting route of issue #594, where the genuinely new
+  content is the architecture — the frozen primal tangent, the constant
+  stiffness with its reused factorization, the normal contact force as a
+  dual variable, the stall safeguard — not a second friction law: the loop
+  driving the split primal solve is the AL dual update of section 4.
+  "FrictionForce" names that carrier/interface, per the #594 verdict, not a
+  value of the `Method` key.
+
+Grammar consequence: `Method: FrictionForce` stays rejected
+(`RigidBodyUnilateralContact::parseFrictionModel`; the rejection is asserted
+by `RigidBodyFrictionModelTest`).
+
+## 10. Connection with issue #594 and the work items
 
 The force-as-load carrier is the natural carrier of the constant-stiffness
 splitting of issue #594 (its primal solve uses the structural stiffness,
@@ -441,7 +478,7 @@ Recommended sequence for the issue #586 follow-up, in priority order
    parameter-unbounded convergence of section 4.3;
 4. the splitting-route work items above, tracked by issue #594.
 
-## 10. References
+## 11. References
 
 - issue #586 (this investigation), issue #594 (the constant-stiffness
   splitting, the force-as-load verdict), issue #587, issues #547/#549/#550/
