@@ -619,6 +619,29 @@ namespace mfem_mgis {
             "multi-point constraints are enforced by Lagrange multipliers");
         return false;
       }
+      // the coupled KKT system of the Lagrange multipliers route changes size
+      // with the active set, and it is larger than the reduced system solved
+      // during the prediction phase: the hypre Krylov solvers (HyprePCG,
+      // HypreGMRES, HypreFGMRES) allocate their internal vectors once, at the
+      // first setup, and never resize them, hence reusing them across changing
+      // sizes reads and writes out of bounds and corrupts the heap, see issue
+      // #592. MFEM's own iterative solvers allocate their work vectors at each
+      // Mult and are safe. The hypre Krylov solvers are thus rejected for the
+      // coupled route: a direct solver, or a linear solver provided by the
+      // constraints, must be used instead
+      if (is_coupled_system_used &&
+          (!constraints_have_their_own_linear_solver) &&
+          main_linear_solver_is_iterative &&
+          (dynamic_cast<const mfem::HypreSolver*>(
+               this->linear_solver.get()) != nullptr)) {
+        std::ignore = ctx.registerErrorMessage(
+            "setup: the hypre Krylov linear solvers can't be used when "
+            "multi-point constraints are enforced by Lagrange multipliers: "
+            "the coupled KKT system changes size with the active set and "
+            "these solvers do not resize their internal vectors, a direct "
+            "solver must be used, see issue #592");
+        return false;
+      }
 #endif /* MFEM_USE_MPI */
       // a boundary condition may have been added since the last resolution
       if (!this->dirichlet_boundary_conditions.empty()) {

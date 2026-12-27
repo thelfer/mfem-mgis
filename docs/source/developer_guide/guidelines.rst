@@ -427,6 +427,19 @@ Multi-point constraints
    its local and remote parts, so that it may act on degrees of freedom
    owned by several processes, see `issue #572 <https://github.com/thelfer/mfem-mgis/issues/572>`__ and the theory manual.
 
+4. **Linear solver of the coupled system**: the coupled KKT system of the
+   ``LagrangeMultipliers`` strategy is solved with the linear solver of the
+   problem (or the ``LinearSolver`` method parameter of the constraint) and
+   its size changes with the active set. The hypre Krylov solvers
+   (``HyprePCG``, ``HypreGMRES``, ``HypreFGMRES``) allocate their internal
+   vectors once, at the first setup, and never resize them, so reusing them
+   across changing sizes reads and writes out of bounds and corrupts the heap.
+   ``setup`` therefore rejects them for the coupled route: a direct solver
+   (MUMPS, UMFPack) or a linear solver provided by the constraints must be
+   used. MFEM's own iterative solvers reallocate their work vectors at each
+   ``Mult`` and remain usable, see
+   `issue #592 <https://github.com/thelfer/mfem-mgis/issues/592>`__.
+
 Time stepping: prediction, update, revert and repeated resolution
 -----------------------------------------------------------------
 
