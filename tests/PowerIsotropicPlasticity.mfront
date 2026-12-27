@@ -1,0 +1,20 @@
+@DSL IsotropicPlasticMisesFlow;
+@Behaviour PowerIsotropicPlasticity;
+@Author Thomas Helfer;
+@Date 27/12/2026;
+@Description {
+  J2 plasticity with a power-law isotropic hardening rule R(p) = R0 (p + p0)^exponent,
+  the hardening of the sheet in the Code_Aster NAFEMS benchmark SSNP155
+  (Hollomon: K = R0, exponent = n). The yield strength at p = 0 is R0 p0^exponent.
+  The flow rule is f = seq - R0 (p + p0)^exponent.
+}
+
+@MaterialProperty stress R0;
+@MaterialProperty real exponent;
+@MaterialProperty real p0;
+
+@FlowRule{
+  f = seq - R0 * std::pow(p + p0, exponent);
+  df_dseq = 1;
+  df_dp = -R0 * exponent * std::pow(p + p0, exponent - 1);
+}

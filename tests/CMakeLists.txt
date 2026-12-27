@@ -86,6 +86,8 @@ if(MFEM_MGIS_HAVE_TFEL)
     IsotropicLinearElasticity
     OrthotropicElasticity
     IsotropicLinearHardeningPlasticity
+    NeoHookeanElasticity
+    PowerIsotropicPlasticity
     Mazars
     SaintVenantKirchhoffElasticity
     SaintVenantKirchhoffElasticityV2
@@ -1596,6 +1598,38 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST Cast3MCoulomb3DTestEliminationP PROPERTY TIMEOUT 3600)
     set_property(TEST Cast3MCoulomb3DTestEliminationP PROPERTY LABELS stress)
   endif(MFEM_USE_MPI)
+
+  # SSNP157RollerOnRubberTest executable: reproduces the Code_Aster NAFEMS
+  # contact benchmark SSNP157, a steel roller dragging a neo-Hookean rubber
+  # belt by friction. The rubber is integrated with the FBar regularisation
+  # rather than sub-integrated elements.
+  add_test_executable(SSNP157RollerOnRubberTest)
+  set(SSNP157RollerOnRubberTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/ssnp157-belt.msh2"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      NeoHookeanElasticity)
+  # The ctest registration is left pending: the rolling stage falls into the
+  # period-2 Newton orbit of the friction front, which the chatter-treatment
+  # layer of R5.03.52 (not reproduced by mfem-mgis) breaks: see progress.md
+
+  # SSNP155SheetFormingTest executable: reproduces the Code_Aster NAFEMS
+  # contact benchmark SSNP155, a rigid punch pressing a plastic sheet into a
+  # rigid die, then removed. The contact is frictionless, as in the Modeling
+  # A of the benchmark, and the die profile is a reconstruction of the
+  # schematic figure of the manual, see the test documentation.
+  add_test_executable(SSNP155SheetFormingTest)
+  set(SSNP155SheetFormingTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/ssnp155-sheet.msh2"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      PowerIsotropicPlasticity)
+  # The ctest registration is left pending: the Newton iteration diverges at
+  # the first contact step of the forming stage: see progress.md
 
   # NonZeroDirichletWithConstraintTest executable: checks that the constrained
   # Newton solver preserves the values of non zero Dirichlet boundary conditions

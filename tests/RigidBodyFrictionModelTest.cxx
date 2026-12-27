@@ -237,6 +237,82 @@ int main(int argc, char** argv) {
                                {"FrictionCoefficient", 0.7},
                                {"Regularization", 1e-3}}}}}},
         false, std::string{}, 0.0, std::string{}, 0.0);
+  // the chatter-treatment layer: 'None' is the default and deactivates the
+  // layer, 'CodeAster2026' activates it, any other name is rejected by the
+  // parameter and by the setter
+  {
+    auto check_chatter = [&](const mfem_mgis::Parameters& extra,
+                             bool should_succeed, bool expected_active) {
+      auto p = extra;
+      p.replaceOrInsert("Body", body);
+      auto contact =
+          mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
+              ctx, fed, p);
+      if (!should_succeed) {
+        if (contact) {
+          mfem_mgis::getErrorStream()
+              << "the ChatterTreatment parameter should be rejected\n"
+              << ctx.getErrorMessage() << "\n";
+          success = false;
+        }
+        return;
+      }
+      if (!contact) {
+        mfem_mgis::getErrorStream()
+            << "the ChatterTreatment parameter should be accepted\n"
+            << ctx.getErrorMessage() << "\n";
+        success = false;
+        return;
+      }
+      if (contact->hasChatterTreatment() != expected_active) {
+        mfem_mgis::getErrorStream()
+            << "invalid chatter treatment activity: got "
+            << (contact->hasChatterTreatment() ? "active" : "inactive")
+            << ", expected " << (expected_active ? "active" : "inactive")
+            << "\n";
+        success = false;
+      }
+      if (contact->setChatterTreatment(ctx, "CodeAster2025")) {
+        mfem_mgis::getErrorStream()
+            << "the invalid chatter treatment name should be rejected by the "
+               "setter\n";
+        success = false;
+      }
+      if (!contact->setChatterTreatment(ctx, "CodeAster2026") ||
+          (!contact->hasChatterTreatment())) {
+        mfem_mgis::getErrorStream()
+            << "the chatter treatment 'CodeAster2026' should be accepted by "
+               "the setter\n";
+        success = false;
+      }
+      if (!contact->setChatterTreatment(ctx, "None") ||
+          contact->hasChatterTreatment() ||
+          (contact->getChatterTreatment() != "None")) {
+        mfem_mgis::getErrorStream()
+            << "the chatter treatment 'None' should deactivate the layer\n";
+        success = false;
+      }
+      if (contact->setChatterTreatment(ctx, "")) {
+        mfem_mgis::getErrorStream()
+            << "the empty chatter treatment name should be rejected by the "
+               "setter\n";
+        success = false;
+      }
+    };
+    check_chatter({{"Boundaries", mfem_mgis::list{4}}}, true, false);
+    check_chatter({{"Boundaries", mfem_mgis::list{4}},
+                   {"ChatterTreatment", "CodeAster2026"}},
+                   true, true);
+    check_chatter({{"Boundaries", mfem_mgis::list{4}},
+                   {"ChatterTreatment", "None"}},
+                   true, false);
+    check_chatter({{"Boundaries", mfem_mgis::list{4}},
+                   {"ChatterTreatment", "CodeAster2025"}},
+                   false, false);
+    check_chatter({{"Boundaries", mfem_mgis::list{4}},
+                   {"ChatterTreatment", 42}},
+                   false, false);
+  }
   if (!success) {
     mfem_mgis::getErrorStream() << "test failed\n";
     mfem_mgis::finalize();
