@@ -75,6 +75,13 @@ add_simple_tfel_test(ContactSchurReductionTest)
 # section 3.4): the normal rows (unit contact normal) and the mu-scaled
 # tangential rows, validated on synthetic geometry
 add_simple_tfel_test(InteriorPointContactRowsTest)
+# InteriorPointContactResolutionTest: the condensed resolution of the
+# contact-friction SOCCP at a Newton iterate (issue #599, phase 2,
+# ipm-soccp-spec.md sections 3.4 and 3.5): the composition of the rescaled
+# rows, the Schur condensation and the Mehrotra driver, and the mapping back
+# to the contact forces and the displacement correction, validated on the
+# hand-computed stick, slip and take-off states
+add_simple_tfel_test(InteriorPointContactResolutionTest)
 add_tfel_test_executable(MaximumNumberOfTimeStepsTest)
 add_test(NAME MaximumNumberOfTimeStepsTest COMMAND ./MaximumNumberOfTimeStepsTest
          "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")

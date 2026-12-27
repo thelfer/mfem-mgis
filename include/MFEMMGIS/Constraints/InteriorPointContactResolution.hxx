@@ -1,0 +1,160 @@
+/*!
+ * \file   include/MFEMMGIS/Constraints/InteriorPointContactResolution.hxx
+ * \brief  This file declares the `InteriorPointContactResolution` class
+ * \author Thomas Helfer
+ * \date   27/12/2026
+ */
+
+#ifndef LIB_MFEM_MGIS_CONSTRAINTS_INTERIORPOINTCONTACTRESOLUTION_HXX
+#define LIB_MFEM_MGIS_CONSTRAINTS_INTERIORPOINTCONTACTRESOLUTION_HXX
+
+#include <cstddef>
+#include <string>
+#include <vector>
+#include <mfem/linalg/sparsemat.hpp>
+#include <mfem/linalg/vector.hpp>
+#include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/Constraints/InteriorPointContact.hxx"
+
+namespace mfem {
+  // forward declaration: the linear solver is passed by reference
+  class Solver;
+}  // namespace mfem
+
+namespace mfem_mgis {
+
+  // forward declaration
+  struct Context;
+
+  /*!
+   * \brief the condensed resolution of the contact-friction SOCCP at a
+   * Newton iterate: rows, condensation, Mehrotra path following and mapping
+   * back to contact forces and a displacement correction
+   *
+   * This class composes the three pieces of the reduced route of the
+   * interior point resolution of the contact-friction problem (issue #599,
+   * phase 2, `ipm-soccp-spec.md`, sections 3.4 and 3.5):
+   *
+   * - the rescaled contact rows and the gap-driven kinematic term
+   *   `RigidBodyUnilateralContact::buildInteriorPointContactRows`
+   *   (`B_t`, `w_t = (g_i, mu_i sigma_i^k . t_j)`, the RR-7727
+   *   construction),
+   * - the condensation of the structural degrees of freedom
+   *   `ContactSchurReduction::reduce` (`W = B_t A^-1 B_t^T`,
+   *   `q = w_t - B_t A^-1 res`),
+   * - the Mehrotra path following of the reduced SOCCP
+   *   `InteriorPointContact::solve` (the contact states emerge from the
+   *   path: take-off, sticking, sliding),
+   *
+   * and maps the reactions back: the normal forces `P_i = rt_i0` (the
+   * compression, physical units), the friction forces `T_ij = mu_i rt_ij`
+   * in the tangent basis of the rows (physical units), the contact action
+   * of the body on the structure `load = B_t^T rt` (the normal part pushes
+   * the node away from the body, the friction part is opposite to the
+   * slip) and the displacement correction `du = A^-1 (B_t^T rt - res)` of
+   * the linearized problem, added to the current estimate.
+   *
+   * The structural tangent `A` is the free tangent at the current iterate
+   * (the Jacobian of the equilibrium without the contact rows imposed and
+   * without the friction loads, lifted by the essential degrees of freedom)
+   * and `res` the structural residual without the contact loads, in the
+   * solver convention (`r = f_int - f_ext - F_contact`, hence `res =
+   * f_int - f_ext` here): the equilibrium of the linearized problem reads
+   * `A du - B_t^T rt = -res`. The kinematics of the same system reproduces
+   * the clearance `g_i - n.du` and the slip `sigma_i + t.du` at the
+   * corrected displacement (section 3.5 of the specification).
+   *
+   * The linear solver is factorized once on `A` by the condensation and
+   * reused for the mapping back: the same solver must be passed, and it
+   * must not be re-factorized between the two calls (the reduced route
+   * factorizes `A` once per resolution, as the paper does with SuperLU).
+   *
+   * \see InteriorPointContact, ContactSchurReduction,
+   * RigidBodyUnilateralContact, ipm-soccp-spec.md
+   */
+  struct MFEM_MGIS_EXPORT InteriorPointContactResolution {
+    /*!
+     * \brief the result of the resolution
+     */
+    struct Result {
+      /// \brief the displacement correction `du = A^-1 (B_t^T rt - res)`,
+      /// added to the current estimate of the displacements; empty on
+      /// failure
+      mfem::Vector du;
+      /// \brief the reactions of the driver, flat, one block of `d` entries
+      /// per contact node, in the rescaled variables; empty on failure
+      mfem::Vector rt;
+      /// \brief the normal forces, one per contact node (the compression,
+      /// physical units: `rt_i0`); empty on failure
+      mfem::Vector P;
+      /// \brief the friction forces, `n (d - 1)` entries, in the tangent
+      /// basis of the rows (physical units: `mu rt_iT`); empty on failure
+      mfem::Vector T;
+      /// \brief the contact action of the body on the structure,
+      /// `B_t^T rt`, `N` entries; empty on failure
+      mfem::Vector load;
+      /// \brief the result of the driver (convergence, iteration count,
+      /// residual, trace)
+      InteriorPointContact::Result driver;
+      /// \brief the failure reason: "", the reason of the condensation or
+      /// of the driver
+      std::string failure;
+    };  // end of struct Result
+
+    /*!
+     * \brief resolve the contact-friction problem at a Newton iterate
+     * \param[in, out] ctx: execution context
+     * \param[in] ls: linear solver for the structural tangent `A`: the
+     * condensation factorizes it once (`SetOperator`) and this method
+     * reuses the factorization for the mapping back (it must not be
+     * re-factorized between the two calls)
+     * \param[in] A: the free structural tangent at the current iterate,
+     * `N x N`, symmetric positive definite on the constrained subspace
+     * \param[in] res: the structural residual without the contact loads,
+     * `N` entries, solver convention (`f_int - f_ext`)
+     * \param[in] d: cone dimension, mesh_dimension
+     * \param[in] mu: friction coefficient
+     * \param[in] normals: unit contact normal of each candidate node,
+     * pointing from the structure into the rigid body
+     * \param[in] node_dofs: degrees of freedom of each candidate node,
+     * ordered by component
+     * \param[in] gaps: gap of each candidate node at the current estimate
+     * (the clearance, positive when open)
+     * \param[in] slips: slip of each candidate node, the tangential
+     * displacement since the beginning of the time step in the physical
+     * space
+     * \param[in] tol: tolerance of the stopping test of the driver
+     * (equation (38) of the paper)
+     * \param[in] params: the Mehrotra heuristics
+     * \param[in] track: record the iteration trace of the driver
+     * \param[in] max_iter: maximum number of driver iterations
+     * \return the result: the reactions, the forces, the contact load and
+     * the displacement correction; on failure the outputs are empty and
+     * `failure` carries the reason
+     *
+     * A vanishing candidate set is not a failure: there is no contact row,
+     * the resolution reduces to the free equilibrium correction
+     * `du = -A^-1 res`.
+     */
+    [[nodiscard]] static Result solve(
+        Context& ctx,
+        mfem::Solver& ls,
+        const mfem::SparseMatrix& A,
+        const mfem::Vector& res,
+        const int d,
+        const real mu,
+        const std::vector<mfem::Vector>& normals,
+        const std::vector<std::vector<int>>& node_dofs,
+        const std::vector<real>& gaps,
+        const std::vector<mfem::Vector>& slips,
+        const real tol,
+        const InteriorPointContact::Parameters& params = {},
+        const bool track = false,
+        const std::size_t max_iter = 200);
+    //! \brief destructor
+    ~InteriorPointContactResolution() = default;
+  };  // end of struct InteriorPointContactResolution
+
+}  // namespace mfem_mgis
+
+#endif /* LIB_MFEM_MGIS_CONSTRAINTS_INTERIORPOINTCONTACTRESOLUTION_HXX */

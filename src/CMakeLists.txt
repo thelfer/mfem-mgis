@@ -36,6 +36,7 @@ list(APPEND MFEMMGIS_SOURCES
   InteriorPointFriction.cxx
   InteriorPointContact.cxx
   ContactSchurReduction.cxx
+  InteriorPointContactResolution.cxx
   NormalConstraints.cxx
   ImposedNormalDisplacementConstraint.cxx
   UniformNormalDisplacementConstraint.cxx
