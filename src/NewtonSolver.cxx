@@ -16,7 +16,7 @@ namespace mfem_mgis {
 
   NewtonSolver::NewtonSolver(NonLinearEvolutionProblemImplementation<true>& p)
       : AbstractNonLinearSolver(p),
-        problem_ptr(&p),
+        problem(p),
         constrained_solver(std::make_unique<ConstrainedNewtonSolver>(p)),
         unconstrained_solver(std::make_unique<UnconstrainedNewtonSolver>(p)) {
     this->height = p.Height();
@@ -27,7 +27,7 @@ namespace mfem_mgis {
 
   NewtonSolver::NewtonSolver(NonLinearEvolutionProblemImplementation<false>& p)
       : AbstractNonLinearSolver(p),
-        problem_ptr(&p),
+        problem(p),
         constrained_solver(std::make_unique<ConstrainedNewtonSolver>(p)),
         unconstrained_solver(std::make_unique<UnconstrainedNewtonSolver>(p)) {
     this->height = p.Height();
@@ -35,7 +35,7 @@ namespace mfem_mgis {
   }  // end of NewtonSolver
 
   AbstractNonLinearSolver& NewtonSolver::activeSolver() const noexcept {
-    if (this->problem_ptr->getConstraints().empty()) {
+    if (this->problem.getConstraints().empty()) {
       return *(this->unconstrained_solver);
     }
     return *(this->constrained_solver);
@@ -171,7 +171,7 @@ namespace mfem_mgis {
 
   bool NewtonSolver::getLagrangeMultipliers(
       Context& ctx, mfem::Vector& lambda) const noexcept {
-    if (this->problem_ptr->getConstraints().empty()) {
+    if (this->problem.getConstraints().empty()) {
       return ctx.registerErrorMessage(
           "NewtonSolver::getLagrangeMultipliers: the problem has no "
           "multi-point constraint");

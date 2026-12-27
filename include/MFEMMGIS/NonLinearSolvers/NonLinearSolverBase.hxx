@@ -149,12 +149,12 @@ namespace mfem_mgis {
 
    protected:
     /*!
-     * \brief pointer to the non linear evolution problem
+     * \brief reference to the non linear evolution problem
      *
      * \note the solver is owned by the problem: its lifetime is included in
      * the one of the problem
      */
-    NonLinearEvolutionProblemImplementationBase *const problem_ptr;
+    NonLinearEvolutionProblemImplementationBase &problem;
     //! \brief boolean stating if the computations are parallel
     const bool is_parallel_computation;
     /*!

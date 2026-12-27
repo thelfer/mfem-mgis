@@ -97,10 +97,10 @@ namespace mfem_mgis {
     auto& ctx = this->ctx_ptr != nullptr
                     ? *(this->ctx_ptr)
                     : *(fallback_ctx = std::make_unique<Context>());
-    const auto& constraints = this->problem_ptr->getConstraints();
+    const auto& constraints = this->problem.getConstraints();
     const auto essential_dofs =
-        this->problem_ptr->getEssentialDegreesOfFreedom();
-    const auto& fed = this->problem_ptr->getFiniteElementDiscretization();
+        this->problem.getEssentialDegreesOfFreedom();
+    const auto& fed = this->problem.getFiniteElementDiscretization();
     auto built = this->enforcement.build(ctx, constraints, fed, essential_dofs,
                                          this->is_parallel_computation);
 #ifdef MFEM_USE_MPI
@@ -168,10 +168,10 @@ namespace mfem_mgis {
   }  // end of haveSameEntries
 
   bool ConstrainedNewtonSolver::isConstraintDataUpToDate() const noexcept {
-    const auto& constraints = this->problem_ptr->getConstraints();
+    const auto& constraints = this->problem.getConstraints();
     // a Dirichlet boundary condition may have been added since the last build
     const auto essential_dofs =
-        this->problem_ptr->getEssentialDegreesOfFreedom();
+        this->problem.getEssentialDegreesOfFreedom();
     const auto up_to_date =
         this->constraint_data_is_built && this->enforcement.isBuilt() &&
         this->enforcement.hasEssentialDegreesOfFreedom(essential_dofs) &&
@@ -238,7 +238,7 @@ namespace mfem_mgis {
   void ConstrainedNewtonSolver::computeParticularSolution() const noexcept {
     // the right-hand side of the constraints may have been updated since the
     // last time step
-    const auto& constraints = this->problem_ptr->getConstraints();
+    const auto& constraints = this->problem.getConstraints();
     std::vector<const mfem::Vector*> rhs;
     std::vector<const mfem::Vector*> global_rhs;
     rhs.reserve(constraints.size());
@@ -397,7 +397,7 @@ namespace mfem_mgis {
           // the constraint of each significant row: the records give the range
           // of the rows of each constraint, in constraint order
           const auto& records = this->enforcement.multiplier_records;
-          const auto& cs = this->problem_ptr->getConstraints();
+          const auto& cs = this->problem.getConstraints();
           for (auto i = 0; i != m; ++i) {
             if (std::abs(w[i]) > 1e-8 * max_w) {
               for (const auto& record : records) {
@@ -551,7 +551,7 @@ namespace mfem_mgis {
       // the MultiplierResidualTolerance method parameter of the first
       // constraint enforced by Lagrange multipliers, when present, overrides
       // the absolute tolerance of the solver
-      const auto& cs = this->problem_ptr->getConstraints();
+      const auto& cs = this->problem.getConstraints();
       const auto first = std::find_if(cs.begin(), cs.end(), [](const auto& c) {
         return c->getStrategy() == Strategy::LagrangeMultipliers;
       });
@@ -660,7 +660,7 @@ namespace mfem_mgis {
       }
       return this->converged;
     };
-    const auto& constraints = this->problem_ptr->getConstraints();
+    const auto& constraints = this->problem.getConstraints();
     // maximum number of active-set iterations: the MaximumActiveSetIterations
     // method parameter of the first constraint, when present, overrides the
     // MaximumActiveSetIterations parameter of `setSolverParameters`
@@ -1017,7 +1017,7 @@ namespace mfem_mgis {
     }
     // reusing the main linear solver is sound when it is a direct solver, see
     // the validation performed by `AbstractNonLinearSolver::checkSetup`
-    auto* const s = this->problem_ptr->getEliminationLinearSolver().get();
+    auto* const s = this->problem.getEliminationLinearSolver().get();
     return this->enforcement.getLinearSolver((s != nullptr) ? *s
                                                             : *(this->prec));
   }  // end of getCorrectionLinearSolver
@@ -1049,7 +1049,7 @@ namespace mfem_mgis {
           "resolution did not converge, the Lagrange multipliers are not "
           "available");
     }
-    const auto& constraints = this->problem_ptr->getConstraints();
+    const auto& constraints = this->problem.getConstraints();
     // global row offset of each constraint
     auto off = 0;
     std::vector<int> offsets(constraints.size());

@@ -151,12 +151,12 @@ namespace mfem_mgis {
 
    private:
     /*!
-     * \brief pointer to the non linear evolution problem
+     * \brief reference to the non linear evolution problem
      *
      * \note the solver is owned by the problem: its lifetime is included in
      * the one of the problem
      */
-    NonLinearEvolutionProblemImplementationBase* const problem_ptr;
+    NonLinearEvolutionProblemImplementationBase& problem;
     //! \brief inner solver used for the problems with multi-point constraints
     std::unique_ptr<ConstrainedNewtonSolver> constrained_solver;
     //! \brief inner solver used for the problems without multi-point

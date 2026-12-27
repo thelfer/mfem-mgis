@@ -56,7 +56,7 @@ namespace mfem_mgis {
   NonLinearSolverBase::NonLinearSolverBase(
       NonLinearEvolutionProblemImplementation<true> &p)
       : AbstractNonLinearSolver(p),
-        problem_ptr(&p),
+        problem(p),
         is_parallel_computation(true) {
     this->oper = &p;
     this->height = p.Height();
@@ -80,7 +80,7 @@ namespace mfem_mgis {
   NonLinearSolverBase::NonLinearSolverBase(
       NonLinearEvolutionProblemImplementation<false> &p)
       : AbstractNonLinearSolver(p),
-        problem_ptr(&p),
+        problem(p),
         is_parallel_computation(false) {
     checkSolverOperator(p);
     this->oper = &p;
@@ -422,7 +422,7 @@ namespace mfem_mgis {
   }  // end of revert
 
   bool NonLinearSolverBase::checkSetup(Context &ctx) noexcept {
-    const auto& constraints = this->problem_ptr->getConstraints();
+    const auto& constraints = this->problem.getConstraints();
     // multi-point constraints are enforced only by the solvers which support
     // them, see AbstractNonLinearSolver::areMultiPointConstraintsEnforced
     if (!constraints.empty() && !this->areMultiPointConstraintsEnforced()) {
@@ -432,7 +432,7 @@ namespace mfem_mgis {
     }
     // the solvers of hypre do not inherit from `mfem::IterativeSolver`
     auto* const main_linear_solver =
-        this->problem_ptr->getLinearSolver().get();
+        this->problem.getLinearSolver().get();
     const bool main_linear_solver_is_iterative =
         main_linear_solver != nullptr &&
         isValid(getNumberOfIterationsAtConvergence(*main_linear_solver));
@@ -448,7 +448,7 @@ namespace mfem_mgis {
         !constraints.empty() &&
         !getMethodLinearSolver(ctx, *constraints.front()).first.empty();
     if (is_elimination_used && main_linear_solver_is_iterative &&
-        this->problem_ptr->getEliminationLinearSolver() == nullptr &&
+        this->problem.getEliminationLinearSolver() == nullptr &&
         !constraints_have_their_own_linear_solver) {
       return ctx.registerErrorMessage(
           "setup: the linear solver used for the elimination of the "
@@ -466,7 +466,7 @@ namespace mfem_mgis {
         });
     if (is_coupled_system_used && (!constraints_have_their_own_linear_solver) &&
         (dynamic_cast<const mfem::HypreBoomerAMG*>(
-             this->problem_ptr->getLinearSolverPreconditioner().get()) !=
+             this->problem.getLinearSolverPreconditioner().get()) !=
          nullptr)) {
       return ctx.registerErrorMessage(
           "setup: the preconditioner HypreBoomerAMG can't be used when "
@@ -1067,17 +1067,17 @@ namespace mfem_mgis {
 
   std::optional<real> NonLinearSolverBase::computePrediction(
       Context &ctx, const real t, const real dt) noexcept {
-    auto* const linear_solver = this->problem_ptr->getLinearSolver().get();
+    auto* const linear_solver = this->problem.getLinearSolver().get();
     if (linear_solver == nullptr) {
       return ctx.registerErrorMessage("linear solver not initialized");
     }
 #ifdef MFEM_USE_MPI
     if (this->is_parallel_computation) {
-      return computePredictionStep<true>(ctx, *(this->problem_ptr), *this,
+      return computePredictionStep<true>(ctx, this->problem, *this,
                                          *linear_solver, t, dt);
     }
 #endif /* MFEM_USE_MPI */
-    return computePredictionStep<false>(ctx, *(this->problem_ptr), *this,
+    return computePredictionStep<false>(ctx, this->problem, *this,
                                         *linear_solver, t, dt);
   }  // end of computePrediction
 
