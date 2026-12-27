@@ -53,6 +53,11 @@ set(MPIRUN_OVERSUBSCRIBE --oversubscribe)
 add_simple_test(UnitTestParameters)
 add_simple_tfel_test(ParametersValidatorTest)
 add_simple_tfel_test(TimeDiscretizationTest)
+# InteriorPointFrictionTest: the friction-only interior point resolution of
+# the Coulomb friction law (issue #599, ipm-soccp-spec.md section 9): the
+# barrier law, the schedule and the fraction-to-the-boundary rule of the
+# component, validated on the manufactured problems with known solutions
+add_simple_tfel_test(InteriorPointFrictionTest)
 add_tfel_test_executable(MaximumNumberOfTimeStepsTest)
 add_test(NAME MaximumNumberOfTimeStepsTest COMMAND ./MaximumNumberOfTimeStepsTest
          "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")
