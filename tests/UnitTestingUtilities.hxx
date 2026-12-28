@@ -12,6 +12,8 @@
 #include <cmath>
 #include <vector>
 #include <fstream>
+#include <iterator>
+#include <string>
 #include <string_view>
 #include "mfem/general/optparser.hpp"
 #include "MFEMMGIS/Config.hxx"
@@ -528,6 +530,63 @@ namespace mfem_mgis::unit_tests {
       extractResults(r, m1, parameters);
     }
     return r;
+  }
+
+  /*!
+   * \brief read the content of a file
+   * \param[in] path: path of the file
+   * \return the content of the file, empty if the file cannot be read
+   */
+  [[maybe_unused]] static std::string read_file(const std::string& path) {
+    std::ifstream in{path};
+    if (!in) {
+      return {};
+    }
+    return std::string{std::istreambuf_iterator<char>{in},
+                       std::istreambuf_iterator<char>{}};
+  }
+
+  /*!
+   * \brief check that a VTK collection exports the expected fields
+   * \param[in] directory: name of the directory holding the collection
+   * \param[in] cycles: expected number of exported cycles
+   * \param[in] fields: names of the fields to be exported. They are looked
+   * for in the first data file of the collection
+   * \return true on success
+   * \note this check guards against the regressions in which the export
+   * writes nothing or writes the wrong fields: it does not check the values
+   */
+  [[maybe_unused]] static bool checkExportedFields(
+      const std::string& directory,
+      const size_type cycles,
+      const std::vector<std::string>& fields) {
+    const auto pvd = read_file(directory + "/" + directory + ".pvd");
+    if (pvd.empty()) {
+      return false;
+    }
+    // the number of data sets shall match the expected number of cycles
+    auto n = size_type{0};
+    for (auto pos = pvd.find("<DataSet "); pos != std::string::npos;
+         pos = pvd.find("<DataSet ", pos + 1)) {
+      ++n;
+    }
+    if (n != cycles) {
+      return false;
+    }
+    // the fields are declared in the first data file of the collection
+    const auto pos = pvd.find("file=\"");
+    if (pos == std::string::npos) {
+      return false;
+    }
+    const auto end = pvd.find('"', pos + 6);
+    const auto data =
+        read_file(directory + "/" + pvd.substr(pos + 6, end - pos - 6));
+    for (const auto& field : fields) {
+      if (data.find("Name=\"" + field + "\"") == std::string::npos) {
+        return false;
+      }
+    }
+    return true;
   }
 
 }  // end of namespace mfem_mgis::unit_tests

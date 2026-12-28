@@ -21,6 +21,7 @@
 #include "mfem/general/optparser.hpp"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
+#include "UnitTestingUtilities.hxx"
 
 struct {
   const char* mesh_file = nullptr;
@@ -84,6 +85,10 @@ struct ParaviewExportL2ProjectionTest final : public tfel::tests::TestCase {
          {"Results", "EquivalentPlasticStrain"}}));
     TFEL_TESTS_CHECK(p.executeInitialPostProcessings(ctx, 0));
     TFEL_TESTS_CHECK(p.executePostProcessings(ctx, 0, 1));
+    // the collection holds the initial export and the export at the end of
+    // the time step and declares the exported field
+    TFEL_TESTS_CHECK(mfem_mgis::unit_tests::checkExportedFields(
+        prefix, 2, {"EquivalentPlasticStrain"}));
   }
   /*!
    * \brief an unsupported method and an unknown linear solver are reported

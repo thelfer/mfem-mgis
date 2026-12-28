@@ -26,6 +26,7 @@
 #include "MFEMMGIS/PartialQuadratureFunction.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/VTKExport.hxx"
+#include "UnitTestingUtilities.hxx"
 
 struct {
   const char* mesh_file = nullptr;
@@ -89,6 +90,13 @@ struct ParaviewExportSubMeshTest final : public tfel::tests::TestCase {
               (parameters.parallel ? "parallel" : "sequential")},
          {"Results", "Strain"}}));
     TFEL_TESTS_CHECK(p.executeInitialPostProcessings(ctx, 0));
+    const auto prefix = std::string{"ParaviewExportSubMeshTest-"} +
+                        (parameters.parallel ? "parallel" : "sequential");
+    // the collection holds the initial export and declares the exported
+    // field: the export would have failed if the post-processing had
+    // selected the whole mesh, as the material 2 has no behaviour integrator
+    TFEL_TESTS_CHECK(
+        unit_tests::checkExportedFields(prefix, 1, {"Strain"}));
   }
   /*!
    * \brief the Materials parameter selects the exported materials and a
@@ -140,6 +148,9 @@ struct ParaviewExportSubMeshTest final : public tfel::tests::TestCase {
         exportToVTK(ctx, fcts,
                     Parameters{{"OutputDirectory",
                                 "ParaviewExportSubMeshTest-VTK-Output"}}));
+    // the collection declares both exported fields
+    TFEL_TESTS_CHECK(mfem_mgis::unit_tests::checkExportedFields(
+        "ParaviewExportSubMeshTest-VTK-Output", 1, {"Strain", "Stress"}));
   }
 };
 

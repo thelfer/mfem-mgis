@@ -627,7 +627,10 @@ if(MFEM_MGIS_HAVE_TFEL)
   # PartialQuadratureFunctionTest executable
   add_tfel_test_executable(PartialQuadratureFunctionTest)
 
-  # Helper function for PartialQuadratureFunctionTest cases
+  # Helper function for PartialQuadratureFunctionTest cases. This test checks
+  # the structure of the partial quadrature functions, not their values: the
+  # numerical comparison against a reference file is made by
+  # UniaxialTensileTest
   function(add_partial_quadrature_function_test behaviour
            internal_state_variable)
     set(test "PartialQuadratureFunctionTest-${behaviour}")
@@ -638,8 +641,6 @@ if(MFEM_MGIS_HAVE_TFEL)
         "$<TARGET_FILE:BehaviourTest>"
         "--behaviour"
         "${behaviour}"
-        "--reference-file"
-        "${CMAKE_CURRENT_SOURCE_DIR}/references/${behaviour}.ref"
         "--internal-state-variable"
         "${internal_state_variable}")
     add_test(NAME ${test} COMMAND ./PartialQuadratureFunctionTest ${params}
