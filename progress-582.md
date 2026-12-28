@@ -918,13 +918,14 @@ the solver convention remain to be locked end-to-end by B4a.4, as planned.
   dimension set on existing storage), the long-function and duplicated-block
   refactorings, the physical ↔ scaled gap conversion helpers, and the
   `noexcept` allocation hardening pass.
-- Fast tier (`ctest -LE stress -j8`) 252/252 after the fixes. The whole
-  stress tier was re-run on the post-audit binary: `Cast3MCoulomb3DTestIPM`
-  passed (2282 s), then the three remaining stress cases
-  (`Cast3MCoulomb3DTest`, `Cast3MCoulomb3DTestP`,
-  `Cast3MCoulomb3DTestEliminationP` — the two parallel ones included) passed
-  (3/3, 392 s wall): the gated scope 2 wiring does not disturb the augmented
-  Lagrangian, scope 1 and parallel paths at FE scale.
+- Fast tier (`ctest -LE stress -j8`) 253/253 on the final binary. The whole
+  stress tier was re-run on the final binary: 4/4 passed
+  (`Cast3MCoulomb3DTest` 404 s, `Cast3MCoulomb3DTestP` 434 s,
+  `Cast3MCoulomb3DTestEliminationP` 461 s, `Cast3MCoulomb3DTestIPM` 2282 s,
+  ctest exit 0), together with the scope 2 case
+  (`Cast3MCoulomb3DTestIPMContact` 1426 s): the gated scope 2 wiring does
+  not disturb the augmented Lagrangian, scope 1 and parallel paths at FE
+  scale, and the scope 2 route reproduces the Coulomb3D benchmark.
 
 ## Next steps
 
