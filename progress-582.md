@@ -893,6 +893,25 @@ the solver convention remain to be locked end-to-end by B4a.4, as planned.
   sliding occurring, the Coulomb bound excess within tolerance, the
   per-node reactions read from the resolved state.
 
+- **Extended route wired into the solver** (`f894a5a9d6`) —
+  `InteriorPointContactResolution::Route`: the resolution runs on the
+  extended sparse coupled system by default (one sparse factorization per
+  Mehrotra iteration; no condensation, no dense elimination), the reduced
+  route remains the validation reference behind the parameter. Unit
+  validated (`InteriorPointContactResolutionTest` runs the extended route
+  end to end through the gather; `InteriorPointContactExtendedTest`
+  compares the two routes). FE-scale verdict: `Cast3MCoulomb3DTestIPMContact`
+  PASSES on the extended route in 500 s against 1426 s on the reduced route
+  (2.9x faster: one sparse factorization per Mehrotra iteration replaces
+  the 972-condensation solves and the dense elimination per iteration).
+- **Parallel support: design recorded, not implemented** — the IPM
+  resolutions remain rejected in parallel computations. Two designs are
+  recorded in `ipm-soccp-spec.md` section 10.1 with effort estimates: (a)
+  parallel reduced route (MUMPS right-hand sides + replicated dense Mehrotra
+  work, one to two sessions), (b) parallel extended assembly (the
+  interleaved partitioning extended with the `(rt, wt, s)` unknowns, three
+  to four sessions). Recommendation: (a) first.
+
 ### Deep audit of the constraint enforcement (2026-12-27)
 
 - Three exploration agents (header guidelines; solver + enforcement

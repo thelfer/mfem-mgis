@@ -803,12 +803,46 @@ the corrector — which is what the paper does with SuperLU.
   one sparse factorization of the coupled system per iteration; the
   benefit grows with the number of contact nodes and shrinks with the
   cone dimension coupling.
-- **Implementation status** (`2cbc1313d8`): the seam and both models are
-  implemented and validated (`InteriorPointContactExtendedTest`: the two
-  routes converge to the same solution blocks on the manufactured stick,
-  slip and take-off states in 2D and 3D, and the displacement correction of
-  the extended route is the free equilibrium correction at the reactions;
-  the shared-Jacobian invariant is carried by the cached factorization,
-  reset by `beginIteration`). The solver wiring (replacing the reduced
-  condensation by the coupled system in `InteriorPointContactResolution`,
-  and the parallel route) remains: it is the increment after this one.
+- **Implementation status** (`2cbc1313d8`, extended route wired by
+  `f894a5a9d6`): the seam and both models are implemented and validated
+  (`InteriorPointContactExtendedTest`: the two routes converge to the same
+  solution blocks on the manufactured stick, slip and take-off states in 2D
+  and 3D, and the displacement correction of the extended route is the free
+  equilibrium correction at the reactions; the shared-Jacobian invariant is
+  carried by the cached factorization, reset by `beginIteration`). The
+  solver resolves through the extended route by default
+  (`InteriorPointContactResolution::Route::extended`); the reduced route
+  remains the validation reference (`Route::reduced`).
+
+### 10.1 Parallel support (design, not implemented)
+
+The IPM resolutions (scope 1 and scope 2) are rejected in parallel
+computations (`ConstrainedNewtonSolver::buildConstraintData`). Two designs
+are recorded for the increment that removes the rejection:
+
+- **(a) parallel reduced route** (recommended first): the condensation
+  solves the `nd` right-hand sides of `B_t A^-1` with the parallel solver
+  (MUMPS on the reduced jacobian, factorization shared), `W` is replicated
+  (all-gather of `B_t`, dense `nd x nd`), the Mehrotra elimination is
+  replicated per rank, and the displacement correction is one more
+  right-hand side. Cost: `nd` MUMPS back-substitutions per Newton iteration
+  plus the replicated dense work. Obstacles: the right-hand side vectors of
+  rows with remote columns (the tie matrices, issue #572), the parallel
+  vector layout of `ContactSchurReduction::reduce` (the mfem solver Mult
+  with a hypre parcsr matrix exists), the all-gather of `W`. Effort: one to
+  two sessions.
+- **(b) parallel extended assembly** (the paper's method): the interleaved
+  partitioning of `assembleCoupledSystemParallel` extended with the
+  `(rt, wt, s)` unknowns (node-local blocks interleaved per owning process,
+  as the multiplier rows), the `[A, -B_t^T]` coupling with an off-diagonal
+  column map for the remote contact columns (the tie-matrix machinery), the
+  Jordan blocks `U`, `R`, `L` and `E` as node-local dense blocks inside the
+  parallel CSR, solved by MUMPS unsymmetric (linearsolver 6), the collective
+  decisions (factorization and tangent decisions OR-reduced) following the
+  A10/A21 pattern. Obstacles: the interleaving and parcsr construction of
+  `assembleCoupledSystemParallel` is specialized to the multiplier rows
+  (~450 lines). Effort: three to four sessions.
+
+Recommendation: (a) first (it reuses the parallel solver path as is and
+keeps the extended route sequential-only until (b) lands), validation: the
+parallel run agrees with the sequential run on the same problem.
