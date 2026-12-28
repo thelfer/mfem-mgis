@@ -147,7 +147,7 @@ namespace mfem_mgis {
     const mfem::Array<int>& getRowStarts() const noexcept override;
     const mfem::Vector& getConstraintRHS() const noexcept override;
     bool isUnilateral() const noexcept override;
-    const mfem::SparseMatrix* getCandidateConstraintMatrix()
+    OptionalReference<const mfem::SparseMatrix> getCandidateConstraintMatrix()
         const noexcept override;
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
     std::optional<bool> updateActiveSet(

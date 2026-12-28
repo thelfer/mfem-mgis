@@ -321,7 +321,7 @@ namespace {
     const auto n_per_comp = u.Size() / 2;
     const auto coords = nodeCoordinates<parallel>(problem);
     const auto& exposed = contact.getConstraintMatrix();
-    const auto* const candidates = contact.getCandidateConstraintMatrix();
+    const auto* const candidates = contact.getCandidateConstraintMatrix().get();
     check(exposed.Height() > 0,
           "RigidBodyUnilateralContactCurvatureTest: no active row: the hook "
           "check would be vacuous");

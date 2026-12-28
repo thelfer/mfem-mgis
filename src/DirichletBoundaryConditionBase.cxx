@@ -64,7 +64,7 @@ namespace mfem_mgis {
     return this->dofs;
   }  // end of getHandledDegreesOfFreedom
 
-  const LoadingEvolutionManager*
+  OptionalReference<const LoadingEvolutionManager>
   DirichletBoundaryConditionBase::getLoadingEvolutionManager() const noexcept {
     return nullptr;
   }  // end of getLoadingEvolutionManager

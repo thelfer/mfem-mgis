@@ -699,16 +699,20 @@ namespace mfem_mgis {
      * slip direction of the friction coupling `J_uc^f` is evaluated, or a
      * null pointer, in which case `u` is used. The prediction passes the
      * beginning-of-step state, see `assembleCoupledSystem`
-     * \return the coupled operator, owned by the enforcement
+     * \return the coupled operator, owned by the enforcement, or an empty
+     * optional reference if it could not be assembled
      * \note the coupled operator depends on the current estimate of the
      * unknowns and is assembled again at each call. The scaled and weighted
      * matrices of the extra rows path are rebuilt when the characteristic
      * stiffnesses of the multiplier rows change, see
      * `buildWeightedCoupledMatrices`
      */
-    [[nodiscard]] mfem::HypreParMatrix* assembleCoupledSystemParallel(
-        const mfem::HypreParMatrix& reduced, const mfem::Vector& r_p,
-        const mfem::Vector& u, mfem::Vector& b,
+    [[nodiscard]] OptionalReference<mfem::HypreParMatrix>
+    assembleCoupledSystemParallel(
+        const mfem::HypreParMatrix& reduced,
+        const mfem::Vector& r_p,
+        const mfem::Vector& u,
+        mfem::Vector& b,
         const mfem::Vector* coupling_estimate = nullptr) const noexcept;
 #endif /* MFEM_USE_MPI */
     /*!

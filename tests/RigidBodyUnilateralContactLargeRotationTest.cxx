@@ -274,7 +274,7 @@ namespace {
     {
       auto u_pert = u;
       auto pert_node = -1;
-      const auto* const cand0 = contact_ptr->getCandidateConstraintMatrix();
+      const auto* const cand0 = contact_ptr->getCandidateConstraintMatrix().get();
       for (int r = 0; r != cand0->Height(); ++r) {
         if (cand0->RowSize(r) != 0) {
           pert_node = cand0->GetRowColumns(r)[0] % n_per_comp;
@@ -365,7 +365,7 @@ namespace {
     }
     // the candidate matrix, re-acquired after the refreshes: the main checks
     // read the rows at the solution
-    const auto* candidates = contact_ptr->getCandidateConstraintMatrix();
+    const auto* candidates = contact_ptr->getCandidateConstraintMatrix().get();
     // largest deviation from the unit normal at the deformed position,
     // largest rotation of the normal between the reference and deformed
     // positions and largest rotation of the body configuration between the

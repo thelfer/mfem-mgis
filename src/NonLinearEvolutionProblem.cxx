@@ -154,6 +154,10 @@ namespace mfem_mgis {
     return this->pimpl->getFiniteElementDiscretization();
   }  // end of getFiniteElementDiscretization
 
+  Hypothesis NonLinearEvolutionProblem::getHypothesis() const noexcept {
+    return this->pimpl->getHypothesis();
+  }  // end of getHypothesis
+
   mfem::Vector& NonLinearEvolutionProblem::getUnknowns(
       const TimeStepStage ts) noexcept {
     return this->pimpl->getUnknowns(ts);

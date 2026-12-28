@@ -38,20 +38,16 @@ namespace mfem_mgis {
   ConstrainedNewtonSolver::ConstrainedNewtonSolver(
       NonLinearEvolutionProblemImplementation<true>& p)
       : NewtonSolverBase(p),
-        problem_ptr(&p),
-        is_parallel_computation(true),
-        enforcement(p.getConstraintEnforcement()) {}  // end of
-                                                      // ConstrainedNewtonSolver
+        enforcement(p.getConstraintEnforcement()) {
+  }  // end of ConstrainedNewtonSolver
 
 #endif /* MFEM_USE_MPI */
 
   ConstrainedNewtonSolver::ConstrainedNewtonSolver(
       NonLinearEvolutionProblemImplementation<false>& p)
       : NewtonSolverBase(p),
-        problem_ptr(&p),
-        is_parallel_computation(false),
-        enforcement(p.getConstraintEnforcement()) {}  // end of
-                                                      // ConstrainedNewtonSolver
+        enforcement(p.getConstraintEnforcement()) {
+  }  // end of ConstrainedNewtonSolver
 
   std::vector<std::string>
   ConstrainedNewtonSolver::getSpecificParametersList() noexcept {
@@ -104,10 +100,10 @@ namespace mfem_mgis {
     auto& ctx = this->ctx_ptr != nullptr
                     ? *(this->ctx_ptr)
                     : *(fallback_ctx = std::make_unique<Context>());
-    const auto& constraints = this->problem_ptr->getConstraints();
+    const auto& constraints = this->problem.getConstraints();
     const auto essential_dofs =
-        this->problem_ptr->getEssentialDegreesOfFreedom();
-    const auto& fed = this->problem_ptr->getFiniteElementDiscretization();
+        this->problem.getEssentialDegreesOfFreedom();
+    const auto& fed = this->problem.getFiniteElementDiscretization();
     auto built = this->enforcement.build(ctx, constraints, fed, essential_dofs,
                                          this->is_parallel_computation);
 #ifdef MFEM_USE_MPI
@@ -154,7 +150,7 @@ namespace mfem_mgis {
     auto& ctx = this->ctx_ptr != nullptr
                     ? *(this->ctx_ptr)
                     : *(fallback_ctx = std::make_unique<Context>());
-    const auto& constraints = this->problem_ptr->getConstraints();
+    const auto& constraints = this->problem.getConstraints();
     // the rows of the constraints enforced by Lagrange multipliers are
     // refreshed at the current estimate of the unknowns, without changing
     // the active set: the Newton iteration then drives the residual of the
@@ -219,10 +215,10 @@ namespace mfem_mgis {
   }  // end of haveSameEntries
 
   bool ConstrainedNewtonSolver::isConstraintDataUpToDate() const noexcept {
-    const auto& constraints = this->problem_ptr->getConstraints();
+    const auto& constraints = this->problem.getConstraints();
     // a Dirichlet boundary condition may have been added since the last build
     const auto essential_dofs =
-        this->problem_ptr->getEssentialDegreesOfFreedom();
+        this->problem.getEssentialDegreesOfFreedom();
     const auto up_to_date =
         this->constraint_data_is_built && this->enforcement.isBuilt() &&
         this->enforcement.hasEssentialDegreesOfFreedom(essential_dofs) &&
@@ -231,7 +227,7 @@ namespace mfem_mgis {
             this->constraint_records.begin(), this->constraint_records.end(),
             constraints.begin(), constraints.end(),
             [](const auto& record, const auto& c) {
-              const auto* const G = c->getGlobalRows();
+              const auto* const G = c->getGlobalRows().get();
               return (record.constraint_ptr == c.get()) &&
                      (record.strategy == c->getStrategy()) &&
                      (record.number_of_rows ==
@@ -312,7 +308,7 @@ namespace mfem_mgis {
   void ConstrainedNewtonSolver::computeParticularSolution() const noexcept {
     // the right-hand side of the constraints may have been updated since the
     // last time step
-    const auto& constraints = this->problem_ptr->getConstraints();
+    const auto& constraints = this->problem.getConstraints();
     std::vector<const mfem::Vector*> rhs;
     std::vector<const mfem::Vector*> global_rhs;
     rhs.reserve(constraints.size());
@@ -472,7 +468,7 @@ namespace mfem_mgis {
           // the constraint of each significant row: the records give the range
           // of the rows of each constraint, in constraint order
           const auto& records = this->enforcement.multiplier_records;
-          const auto& cs = this->problem_ptr->getConstraints();
+          const auto& cs = this->problem.getConstraints();
           for (auto i = 0; i != m; ++i) {
             if (std::abs(w[i]) > 1e-8 * max_w) {
               for (const auto& record : records) {
@@ -550,7 +546,7 @@ namespace mfem_mgis {
   }  // end of diagnoseMultiplierRowDependence
 
   bool ConstrainedNewtonSolver::hasFrictionContacts() const noexcept {
-    for (const auto& c : this->problem_ptr->getConstraints()) {
+    for (const auto& c : this->problem.getConstraints()) {
       if (const auto* const contact =
               dynamic_cast<const ContactConstraintBase*>(c.get())) {
         if (contact->hasFriction()) {
@@ -576,7 +572,7 @@ namespace mfem_mgis {
     // execution context, the constraints of the problem, the enforcement and
     // the multiplier estimate of the constraints enforced by elimination
     return mfem_mgis::addFrictionContributions(
-        ctx, this->problem_ptr->getConstraints(), u, residual, jacobian,
+        ctx, this->problem.getConstraints(), u, residual, jacobian,
         this->enforcement, &this->multiplier_estimate);
   }  // end of ConstrainedNewtonSolver::addFrictionContributions
 
@@ -586,13 +582,13 @@ namespace mfem_mgis {
     // shared with the prediction of the unknowns at the beginning of a time
     // step, see issue #593
     mfem_mgis::finalizeFrictionTangent(
-        jacobian, this->problem_ptr->getEssentialDegreesOfFreedom(),
+        jacobian, this->problem.getEssentialDegreesOfFreedom(),
         this->is_parallel_computation);
   }  // end of ConstrainedNewtonSolver::finalizeFrictionTangent
 
   bool ConstrainedNewtonSolver::initializeFrictionStates(
       Context& ctx, const mfem::Vector& u0) const noexcept {
-    const auto& constraints = this->problem_ptr->getConstraints();
+    const auto& constraints = this->problem.getConstraints();
     auto success = true;
     this->equilibrium_tolerance = this->last_residual_tolerance;
     for (const auto& c : constraints) {
@@ -639,7 +635,7 @@ namespace mfem_mgis {
     this->last_residual_tolerance = residual_tolerance;
     this->computeJacobianDiagonal(u);
     auto row_offset = 0;
-    for (const auto& c : this->problem_ptr->getConstraints()) {
+    for (const auto& c : this->problem.getConstraints()) {
       const auto& B = c->getConstraintMatrix();
       const auto n_rows = B.Height();
       auto* const contact = dynamic_cast<ContactConstraintBase*>(c.get());
@@ -697,7 +693,7 @@ namespace mfem_mgis {
 
   bool ConstrainedNewtonSolver::hasEliminationFrictionContacts()
       const noexcept {
-    for (const auto& c : this->problem_ptr->getConstraints()) {
+    for (const auto& c : this->problem.getConstraints()) {
       if (c->getStrategy() != Strategy::Elimination) {
         continue;
       }
@@ -814,7 +810,7 @@ namespace mfem_mgis {
       // the MultiplierResidualTolerance method parameter of the first
       // constraint enforced by Lagrange multipliers, when present, overrides
       // the absolute tolerance of the solver
-      const auto& cs = this->problem_ptr->getConstraints();
+      const auto& cs = this->problem.getConstraints();
       const auto first = std::find_if(cs.begin(), cs.end(), [](const auto& c) {
         return c->getStrategy() == Strategy::LagrangeMultipliers;
       });
@@ -924,7 +920,7 @@ namespace mfem_mgis {
       }
       return this->converged;
     };
-    const auto& constraints = this->problem_ptr->getConstraints();
+    const auto& constraints = this->problem.getConstraints();
     // maximum number of active-set iterations: the MaximumActiveSetIterations
     // method parameter of the first constraint, when present, overrides the
     // MaximumActiveSetIterations parameter of `setSolverParameters`
@@ -1190,7 +1186,7 @@ namespace mfem_mgis {
   void ConstrainedNewtonSolver::updateEliminationCurvature(
       const mfem::Vector& lambda, const mfem::Vector& u) const {
     this->elimination_curvature.reset();
-    const auto& constraints = this->problem_ptr->getConstraints();
+    const auto& constraints = this->problem.getConstraints();
     if (std::none_of(constraints.begin(), constraints.end(),
                      [](const auto& c) {
                        return c->isUnilateral() &&
@@ -1271,7 +1267,7 @@ namespace mfem_mgis {
         residual += this->computeFrictionForces(u);
         // the recovery is shared with the prediction of the unknowns at the
         // beginning of a time step, see issue #593
-        backComputeMultipliers(this->problem_ptr->getConstraints(),
+        backComputeMultipliers(this->problem.getConstraints(),
                                this->enforcement, residual,
                                this->multiplier_estimate);
       }
@@ -1289,7 +1285,7 @@ namespace mfem_mgis {
         // linear form, must not receive the friction forces, which the
         // essential boundary conditions balance
         for (const auto i :
-             this->problem_ptr->getEssentialDegreesOfFreedom()) {
+             this->problem.getEssentialDegreesOfFreedom()) {
           r[i] = real{0};
         }
       }
@@ -1490,7 +1486,7 @@ namespace mfem_mgis {
           }
           return false;
         }
-        auto* K = this->enforcement.assembleCoupledSystemParallel(
+        auto K = this->enforcement.assembleCoupledSystemParallel(
             *J_red, r, u, this->coupled_rhs);
         if (K == nullptr) {
           // the coupled KKT system could not be assembled: the resolution
@@ -1592,8 +1588,8 @@ namespace mfem_mgis {
       return this->enforcement.getLinearSolver(*(this->prec));
     }
     // reusing the main linear solver is sound when it is a direct solver, see
-    // the validation performed by the problem setup
-    auto* const s = this->problem_ptr->getEliminationLinearSolver();
+    // the validation performed by `AbstractNonLinearSolver::checkSetup`
+    auto* const s = this->problem.getEliminationLinearSolver().get();
     return this->enforcement.getLinearSolver((s != nullptr) ? *s
                                                             : *(this->prec));
   }  // end of getCorrectionLinearSolver
@@ -1625,7 +1621,7 @@ namespace mfem_mgis {
           "resolution did not converge, the Lagrange multipliers are not "
           "available");
     }
-    const auto& constraints = this->problem_ptr->getConstraints();
+    const auto& constraints = this->problem.getConstraints();
     // global row offset of each constraint
     auto off = 0;
     std::vector<int> offsets(constraints.size());

@@ -172,7 +172,7 @@ namespace mfem_mgis {
             std::make_shared<FunctionLoadingEvolution>(std::move(prvalues))),
         nfi(new UniformHeatSourceNonlinearFormIntegrator) {}
 
-  const LoadingEvolutionManager *
+  OptionalReference<const LoadingEvolutionManager>
   UniformHeatSourceBoundaryCondition::getLoadingEvolutionManager()
       const noexcept {
     return this->loading_evolution.getLoadingEvolutionManager();

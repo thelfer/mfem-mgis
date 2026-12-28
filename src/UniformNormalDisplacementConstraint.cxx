@@ -324,8 +324,8 @@ namespace mfem_mgis {
     return value[0];
   }  // end of getUniformNormalDisplacement
 
-  const mfem::SparseMatrix* UniformNormalDisplacementConstraint::getCoarseRow()
-      const noexcept {
+  OptionalReference<const mfem::SparseMatrix>
+  UniformNormalDisplacementConstraint::getCoarseRow() const noexcept {
     return &this->reference_row;
   }  // end of getCoarseRow
 

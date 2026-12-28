@@ -8,6 +8,7 @@
 #ifndef LIB_MFEMMGIS_NONLINEARSOLVERS_NONLINEARSOLVERBASE_HXX
 #define LIB_MFEMMGIS_NONLINEARSOLVERS_NONLINEARSOLVERBASE_HXX
 
+#include <optional>
 #include "mfem/linalg/solvers.hpp"
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolver.hxx"
@@ -16,6 +17,7 @@ namespace mfem_mgis {
 
   // forward declarations
   struct AbstractNonLinearSolverConvergenceCriterion;
+  struct NonLinearEvolutionProblemImplementationBase;
 
   //! \brief base class for nonlinear solvers
   struct MFEM_MGIS_EXPORT NonLinearSolverBase : public AbstractNonLinearSolver {
@@ -96,10 +98,65 @@ namespace mfem_mgis {
     void setContext(Context &ctx) noexcept override;
     void unsetContext() noexcept override;
     std::vector<Parameter> getIterationsInformation() const noexcept override;
+    //! \return false as the multi-point constraints are not enforced by this
+    //! solver
+    [[nodiscard]] bool areMultiPointConstraintsEnforced()
+        const noexcept override;
+    /*!
+     * \brief register an error: the Lagrange multipliers of the multi-point
+     * constraints are not available, since they are not enforced by this
+     * solver
+     * \param[in, out] ctx: execution context
+     * \param[out] lambda: unused
+     * \return false
+     * \note the solvers which enforce the multi-point constraints, such as
+     * `ConstrainedNewtonSolver`, override it
+     */
+    [[nodiscard]] bool getLagrangeMultipliers(
+        Context &ctx, mfem::Vector &lambda) const noexcept override;
+    //! \return 0 as no unilateral constraint is enforced by this solver
+    [[nodiscard]] size_type getActiveSetIterations() const noexcept override;
+    //! \brief do nothing: no transient state is cached by this solver
+    void revert() noexcept override;
+    /*!
+     * \brief check the consistency of the nonlinear solver, of the multi-point
+     * constraints and of the linear solvers
+     * \param[in, out] ctx: execution context
+     * \return true on success
+     * \note the solvers which do not enforce the multi-point constraints are
+     * rejected when the problem has such constraints; the elimination route
+     * requires an elimination linear solver when the main linear solver is
+     * iterative and the coupled KKT system of the Lagrange multipliers route
+     * is not compatible with the hypre solvers whose internal vectors are
+     * allocated once, see issue #592
+     */
+    [[nodiscard]] bool checkSetup(Context &ctx) noexcept override;
+    /*!
+     * \brief compute a prediction of the unknowns at the end of the time step
+     * \param[in, out] ctx: execution context
+     * \param[in] t: time at the beginning of the time step
+     * \param[in] dt: time increment
+     * \return the norm of the initial residual
+     * \note the unknowns at the end of the time step are updated and the
+     * global reference norm of the residual is set from the norm of the
+     * prediction, provided it does not vanish, see
+     * `AbstractNonLinearSolver::computePrediction`
+     */
+    [[nodiscard]] std::optional<real> computePrediction(
+        Context &ctx, const real t, const real dt) noexcept override;
     //! \brief destructor
     ~NonLinearSolverBase() noexcept;
 
    protected:
+    /*!
+     * \brief reference to the non linear evolution problem
+     *
+     * \note the solver is owned by the problem: its lifetime is included in
+     * the one of the problem
+     */
+    NonLinearEvolutionProblemImplementationBase &problem;
+    //! \brief boolean stating if the computations are parallel
+    const bool is_parallel_computation;
     /*!
      * \brief not supported, throws an exception
      * \param[in] s: preconditioner, unused

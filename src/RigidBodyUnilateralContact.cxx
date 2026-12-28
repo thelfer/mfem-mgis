@@ -2329,7 +2329,7 @@ namespace mfem_mgis {
     return this->friction_method;
   }  // end of RigidBodyUnilateralContact::getFrictionMethod
 
-  const mfem::SparseMatrix*
+  OptionalReference<const mfem::SparseMatrix>
   RigidBodyUnilateralContact::getCandidateConstraintMatrix() const noexcept {
     return this->candidate_matrix.get();
   }  // end of getCandidateConstraintMatrix
