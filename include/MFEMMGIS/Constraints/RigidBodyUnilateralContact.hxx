@@ -983,18 +983,6 @@ namespace mfem_mgis {
       return -scale * sigma * d;
     }
     /*!
-     * \brief the physical gap of a scaled row gap: the inverse of
-     * `scaledGap`
-     * \param[in] scale: row scale
-     * \param[in] sigma: orientation factor
-     * \param[in] scaled_gap: scaled row gap
-     */
-    [[nodiscard]] static real physicalGap(const real scale,
-                                          const real sigma,
-                                          const real scaled_gap) noexcept {
-      return -scaled_gap / (scale * sigma);
-    }
-    /*!
      * \brief compute the scaled gap `-h_i sigma_i d(x_i, t)` of each candidate
      * row, at the reference position of the boundary nodes
      * \param[in, out] ctx: execution context

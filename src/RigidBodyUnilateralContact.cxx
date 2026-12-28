@@ -2960,6 +2960,8 @@ namespace mfem_mgis {
       std::vector<std::vector<int>> node_dofs;
       std::vector<real> gaps;
       std::vector<mfem::Vector> slips;
+      mfem::Vector row_u(this->candidate_matrix->Width());
+      this->candidate_matrix->Mult(u, row_u);
       normals.reserve(n_rows);
       node_dofs.reserve(n_rows);
       gaps.reserve(n_rows);
@@ -2981,9 +2983,14 @@ namespace mfem_mgis {
           dofs[d] = primary_of[this->row_dofs[r][d]];
         }
         node_dofs.push_back(std::move(dofs));
-        // the physical gap: the inverse of the scaled row gap conversion
-        gaps.push_back(physicalGap(this->row_scales[r], this->row_sigmas[r],
-                                   this->row_gaps[r]));
+        // the physical gap at the current estimate: the stored row gaps
+        // read `row . u - h sigma d` (the refreshed ones) or `-h sigma d`
+        // (the frozen ones, small strain hypothesis): subtracting the row
+        // action at the current estimate recovers the distance in both
+        // cases. The row action is recomputed here: under the small strain
+        // hypothesis the stored work vector is not refreshed
+        gaps.push_back((row_u[r] - this->row_gaps[r]) /
+                       (this->row_scales[r] * this->row_sigmas[r]));
         slips.push_back(this->computeSlip(r, u));
       }
       result = InteriorPointContactResolution::solve(
@@ -3286,6 +3293,38 @@ namespace mfem_mgis {
       const mfem::Vector& row_multipliers,
       const mfem::Vector& u) const noexcept {
     mfem::Vector reaction(this->mesh_dimension);
+    // the reduced SOCCP (scope 2): no row is exposed, the multipliers do
+    // not exist, and the contact reaction is the action of the body on the
+    // structure assembled from the resolved forces: the normal reaction
+    // pushes the node away from the body (-P n_r) and the friction force is
+    // the stored tangential force, opposite to the slip
+    if (this->hasInteriorPointContactResolution()) {
+      const auto dim = this->mesh_dimension;
+      const auto n_t = dim - 1;
+      const auto n_rows = this->candidate_matrix->Height();
+      if ((this->ip_contact_normal_forces.Size() != n_rows) ||
+          (this->ip_contact_friction_forces.Size() != n_rows * n_t)) {
+        return reaction;
+      }
+      for (int r = 0; r != n_rows; ++r) {
+        const auto P = this->ip_contact_normal_forces[r];
+        const auto& n_r = this->row_normals[r];
+        for (int d = 0; d != dim; ++d) {
+          reaction[d] -= P * n_r[d];
+        }
+        mfem::Vector t1(dim), t2(dim);
+        computeTangentBasis(n_r, dim, t1, t2);
+        for (std::size_t k = 0; k < n_t; ++k) {
+          const auto Tk = this->ip_contact_friction_forces[
+              static_cast<std::size_t>(r) * n_t + k];
+          const auto& t = (k == 0) ? t1 : t2;
+          for (int d = 0; d != dim; ++d) {
+            reaction[d] += Tk * t[d];
+          }
+        }
+      }
+      return reaction;
+    }
     if (this->constraint_matrix == nullptr) {
       return reaction;
     }

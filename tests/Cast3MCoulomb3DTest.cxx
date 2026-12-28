@@ -324,6 +324,39 @@ namespace {
     auto lambda_max = mfem_mgis::real{0.0};
     auto bound_excess = mfem_mgis::real{0.0};
     auto n_active = 0;
+    // the reduced SOCCP (scope 2): no row is exposed and the multipliers do
+    // not exist: the per-node normal and tangential reactions are read from
+    // the forces resolved by the path following
+    mfem::Vector ip_P{};
+    mfem::Vector ip_T{};
+    const auto ip_contact =
+        contact_ptr->hasInteriorPointContactResolution() &&
+        contact_ptr->getInteriorPointContactForces(ip_P, ip_T);
+    if (ip_contact) {
+      for (std::size_t r = 0; r != ip_P.Size(); ++r) {
+        const auto p = ip_P[r];
+        if (p <= 0.0) {
+          continue;  // the node carries no contact
+        }
+        if (n_active == 0) {
+          lambda_min = p;
+          lambda_max = p;
+        } else {
+          lambda_min = std::min(lambda_min, p);
+          lambda_max = std::max(lambda_max, p);
+        }
+        ++n_active;
+        auto t2 = mfem_mgis::real{0.0};
+        for (int j = 0; j != static_cast<int>(dim) - 1; ++j) {
+          const auto tv = ip_T[r * (static_cast<int>(dim) - 1) + j];
+          t2 += tv * tv;
+        }
+        const auto excess = lambda_max > 0.0
+                                ? (std::sqrt(t2) - mu_f * p) / lambda_max
+                                : mfem_mgis::real{0.0};
+        bound_excess = std::max(bound_excess, excess);
+      }
+    } else
     for (std::size_t r = 0; r != normal_rows.size(); ++r) {
       if (normal_rows[r] < 0) {
         continue;
