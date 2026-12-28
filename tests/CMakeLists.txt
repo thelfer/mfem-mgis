@@ -2759,6 +2759,50 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST PredictionFrictionTestP PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # ContactFrictionExtraRowsTest executable: tests of the combination of the
+  # interior point resolution of the Coulomb friction law (issue #599,
+  # scope 1) with the extra rows path of the parallel coupled KKT system
+  # (issue #572): a block in unilateral contact with Coulomb friction is
+  # pressed onto a rigid foundation and sheared, while the horizontal
+  # displacements of two nodes owned by distinct processes are tied through
+  # a global row whose columns span the processes. The friction unknowns
+  # follow the multiplier rows of each process in the interleaved ordering,
+  # while the cached parallel matrices of the extra rows path number the
+  # multiplier rows without them
+  add_test_executable(ContactFrictionExtraRowsTest)
+  set(ContactFrictionExtraRowsTestParameters
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity
+      "--constraint-strategy"
+      LagrangeMultipliers)
+  add_test(NAME ContactFrictionExtraRowsTest
+           COMMAND ./ContactFrictionExtraRowsTest
+                   ${ContactFrictionExtraRowsTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST ContactFrictionExtraRowsTest PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME ContactFrictionExtraRowsTestP
+             COMMAND mpirun -n 2 ./ContactFrictionExtraRowsTest
+                     ${ContactFrictionExtraRowsTestParameters} "--parallel" "1"
+                     "--linearsolver" "6")
+    set_property(TEST ContactFrictionExtraRowsTestP PROPERTY DEPENDS
+                            BehaviourTest)
+    # ContactFrictionExtraRowsTestP3: the same test on three processes: the
+    # interleaved numbering of the extra rows is checked against a third
+    # process carrying its own multiplier rows and friction unknowns. The
+    # oversubscription is required because the continuous integration runners
+    # provide only two slots, see MPIRUN_OVERSUBSCRIBE
+    add_test(NAME ContactFrictionExtraRowsTestP3
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3
+                     ./ContactFrictionExtraRowsTest
+                     ${ContactFrictionExtraRowsTestParameters} "--parallel" "1"
+                     "--linearsolver" "6")
+    set_property(TEST ContactFrictionExtraRowsTestP3 PROPERTY DEPENDS
+                            BehaviourTest)
+  endif(MFEM_USE_MPI)
+
   # ConstraintNonRegressionTest executable: non-regression tests of the
   # enforcement of the constraints, of the prediction and of the convergence
   # criteria. Three processes are needed to have a process which owns no

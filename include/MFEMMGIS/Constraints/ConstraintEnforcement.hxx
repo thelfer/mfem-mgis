@@ -834,8 +834,10 @@ namespace mfem_mgis {
      * interleaved ordering: the friction blocks are processor-local (the
      * candidate rows of a node act on the degrees of freedom of the process
      * owning the node, and the barrier Hessian is block diagonal per row),
-     * hence they add no off-diagonal entry. The extra rows path and friction
-     * unknowns together are not supported: the failure is registered
+     * hence they add no off-diagonal entry, on the fast path and on the
+     * extra rows path alike: the cached parallel matrices of the extra rows
+     * path number the multiplier rows without the friction unknowns, and
+     * their remote rows are remapped to the interleaved numbering
      */
     [[nodiscard]] mfem::HypreParMatrix* assembleCoupledSystemParallel(
         Context& ctx,

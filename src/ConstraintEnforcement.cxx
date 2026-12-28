@@ -1625,15 +1625,6 @@ namespace mfem_mgis {
         with_friction
             ? static_cast<int>(this->interiorPointFrictionUnknownCount())
             : 0;
-    if ((F != 0) && this->has_remote_columns) {
-      // the friction rows would carry the remote columns of the extra rows:
-      // the combination is not supported, see the header
-      ctx.registerErrorMessage(
-          "ConstraintEnforcement::assembleCoupledSystemParallel: the "
-          "interior point friction unknowns are not supported on the extra "
-          "rows path, see issue #599");
-      return nullptr;
-    }
     const auto comm = reduced.GetComm();
     const auto rank = getMPIRank(comm);
     const auto size = getMPISize(comm);
@@ -1664,6 +1655,15 @@ namespace mfem_mgis {
     part[size] = reduced.GetGlobalNumRows() + part[size];
     // the matrix constructors expect the 2-element local partitioning
     HYPRE_BigInt my_part[2] = {part[rank], part[rank + 1]};
+    // global numbering of the multiplier rows in the cached parallel matrices
+    // of the extra rows path: the rows of each process are contiguous in
+    // process order and the friction unknowns are not part of this space
+    // (buildTieMatrices), so it differs from the interleaved numbering of the
+    // coupled system as soon as one process carries a friction unknown
+    auto row_offsets = std::vector<HYPRE_BigInt>(size + 1, 0);
+    for (int p = 0; p != size; ++p) {
+      row_offsets[p + 1] = row_offsets[p] + local_rows[p];
+    }
 
     // B = M P, the multiplier constraints expressed in the primary unknowns.
     // Fast path, no remote column: P is the processor-local projection
@@ -1953,16 +1953,18 @@ namespace mfem_mgis {
       const auto q = owner_of(col);
       return part[q] + (col - this->true_dof_offsets[q]);
     };
-    // global numbering of the multiplier rows: the rows of each process are
-    // contiguous in process order, part[p] - true_dof_offsets[p] is the first
-    // global row of process p. The columns of the off-diagonal entries of the
-    // transpose of the lifted rows are numbered in this space
+    // global numbering of the multiplier rows in the cached parallel matrices
+    // of the extra rows path (row_offsets): the columns of the off-diagonal
+    // entries of the transpose of the lifted rows are numbered in this space,
+    // which does not contain the friction unknowns. They are mapped to the
+    // interleaved numbering of the coupled system, in which the rows of the
+    // process q follow its true degrees of freedom
     auto owner_of_row = [&](HYPRE_BigInt row) noexcept {
       auto lo = 0;
       auto hi = size - 1;
       while (lo < hi) {
         const auto mid = (lo + hi + 1) / 2;
-        if ((part[mid] - this->true_dof_offsets[mid]) <= row) {
+        if (row_offsets[mid] <= row) {
           lo = mid;
         } else {
           hi = mid - 1;
@@ -1976,7 +1978,7 @@ namespace mfem_mgis {
       // freedom in the interleaved numbering
       const auto n_q =
           this->true_dof_offsets[q + 1] - this->true_dof_offsets[q];
-      return part[q] + n_q + (row - (part[q] - this->true_dof_offsets[q]));
+      return part[q] + n_q + (row - row_offsets[q]);
     };
     // off-diagonal entries of the coupled system in the extra rows path:
     // the local row of the coupled system, the interleaved column and the
@@ -2152,8 +2154,8 @@ namespace mfem_mgis {
     loads.Finalize();
     // (3, 1): the slip rows, lifted to the primary space by the local
     // projection operator: the candidate rows of a node act on the degrees
-    // of freedom of the process owning the node, hence no remote column
-    // (fast path, see the header)
+    // of freedom of the process owning the node, hence no remote column, on
+    // the fast path and on the extra rows path alike (see the header)
     auto* const rows_p = mfem::Mult(rows, projection);
     for (int j = 0; j < rows_p->Height(); ++j) {
       for (int k = 0; k < rows_p->RowSize(j); ++k) {
