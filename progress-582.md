@@ -1547,3 +1547,47 @@ at the tau turning points, root finding for `tau -> 0`, roll-back +
 guarded Newton refinement, radius `a_max = (tol ||x_1|| / ||x_N||)^{1/(N-1)}`);
 increment 4, the integration with the Mehrotra driver (stall detection ->
 ANM -> polish) and the validation on the SSNP157 step-16 stall.
+
+## Merge of origin/master (2026-12-28)
+
+`origin/master` (tip `ca69d63fc9`) was merged into the branch
+(`b900202a56`, merge-base `5d9a2fbbdf`). Master carried a structural
+refactor of the constrained-solver infrastructure which competed with
+the branch's interior point work: 15 conflict hunks across 8 files.
+
+Resolution principles:
+
+- **Master's interface refactor wins where the branch added nothing**:
+  `revert` is a pure virtual of `AbstractNonLinearSolver` with the
+  defaults in `NonLinearSolverBase`; the branch's overrides
+  (`ConstrainedNewtonSolver::revert` — warm-start invalidation,
+  `NewtonSolver::revert`) match master's versions and are kept.
+- **The prediction machinery moved**: master deleted ~860 lines of
+  `NonLinearEvolutionProblemImplementation.cxx` into
+  `NonLinearSolverBase.cxx`. The branch held no change to that block
+  beyond the merge-base content (verified by diff against the
+  merge-base), so master's version is taken; master's updated
+  friction-state and multiplier comments (second review) are
+  preserved.
+- **The branch's API extensions are re-applied onto master's
+  patterns**: `assembleCoupledSystemParallel` keeps the execution
+  context and `with_friction` with master's `OptionalReference`
+  return; the two prediction-path callers in `NonLinearSolverBase`
+  pass the context; `computeMultiplierRowStiffnesses` keeps its
+  context overload.
+- **`OptionalReference` conversions**: `getCandidateConstraintMatrix`
+  and `getGlobalRows` return `OptionalReference` on master; the
+  branch's call sites which deduce a pointer use `.get()`. The shared
+  test header `GlobalRowTieConstraint.hxx` ports master's issue #572
+  width fix (the global rows span all the global true dofs).
+- **Master's robustness guards are taken**: the `isfinite` checks on
+  the `FrictionCoefficient` and `AccelerationEpsilon` parameters sit
+  alongside the branch's tangent-basis cache, scatter fix and interior
+  point friction state.
+
+The SSNP157 work (uncommitted) was stashed across the merge and
+restored on the merged `tests/CMakeLists.txt` (purely additive).
+
+Validation: full build clean; fast tier 295/295 (master's new
+axisymmetrical and pressure-boundary-condition tests, the branch's
+interior point contact tests and `InteriorPointContactANMTest`).
