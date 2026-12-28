@@ -753,6 +753,11 @@ namespace mfem_mgis {
     return this->loading_evolution.getLoadingEvolutionManager();
   }  // end of getLoadingEvolutionManager
 
+  bool UniformImposedPressureBoundaryCondition::checkCompatibility(
+      const Hypothesis h) const noexcept {
+    return this->axisymmetrical == isAxisymmetrical(h);
+  }  // end of checkCompatibility
+
   [[nodiscard]] bool UniformImposedPressureBoundaryCondition::setup(
       Context &ctx, const real t, const real dt) noexcept {
     // The loading evolution may not be able to provide a value: the errors

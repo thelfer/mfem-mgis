@@ -135,6 +135,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   is available
 - the first coordinate of the points of the mesh shall be positive under the
   axisymmetrical modelling hypotheses (see Issue 220)
+- the `AbstractBoundaryCondition` class gains the `checkCompatibility`
+  virtual method, which takes the modelling hypothesis of the problem as
+  argument: `addBoundaryCondition` refuses a boundary condition which is
+  not compatible with it. The new `BoundaryConditionBase` class, from
+  which boundary conditions shall derive, implements the default method,
+  which refuses the axisymmetrical modelling hypotheses: boundary
+  conditions built from a finite element discretization are therefore
+  refused by axisymmetrical problems, where the boundary conditions shall
+  be built from the problem (see Issue 220)
 - the L2 projection machinery and the implicit gradient regularisation take
   the modelling hypothesis into account: when the projected partial
   quadrature functions are defined with an axisymmetrical modelling

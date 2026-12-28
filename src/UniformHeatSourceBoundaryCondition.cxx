@@ -211,6 +211,11 @@ namespace mfem_mgis {
     return this->loading_evolution.getLoadingEvolutionManager();
   }  // end of getLoadingEvolutionManager
 
+  bool UniformHeatSourceBoundaryCondition::checkCompatibility(
+      const Hypothesis h) const noexcept {
+    return this->axisymmetrical == isAxisymmetrical(h);
+  }  // end of checkCompatibility
+
   bool UniformHeatSourceBoundaryCondition::setup(Context &ctx,
                                                  const real t,
                                                  const real dt) noexcept {

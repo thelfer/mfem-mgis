@@ -168,7 +168,12 @@ directed towards the increasing radii.
 
    Boundary conditions built from a finite element discretization are not
    axisymmetrical: in an axisymmetrical problem, the boundary conditions shall
-   be built from the problem.
+   be built from the problem. :code:`addBoundaryCondition` refuses a boundary
+   condition which is not compatible with the modelling hypothesis of the
+   problem. The default implementation of :code:`checkCompatibility`, provided
+   by the :code:`BoundaryConditionBase` class, refuses the axisymmetrical
+   modelling hypotheses: a boundary condition which takes them into account
+   shall override this method.
 
 Heat transfer boundary conditions
 =================================

@@ -223,6 +223,16 @@ namespace mfem_mgis {
           "the boundary condition references another nonlinear evolution "
           "problem");
     }
+    // a boundary condition built from a finite element discretization is not
+    // axisymmetrical: its resultants would ignore the measure of the solid of
+    // revolution
+    if (!f->checkCompatibility(this->getHypothesis())) {
+      return ctx.registerErrorMessage(
+          "the boundary condition is not compatible with the modelling "
+          "hypothesis of the problem: boundary conditions built from a "
+          "finite element discretization are not axisymmetrical, they shall "
+          "be built from the problem");
+    }
     if (!f->addNonlinearFormIntegrator(ctx, *this, this->u1)) {
       return false;
     }
@@ -470,6 +480,16 @@ namespace mfem_mgis {
       return ctx.registerErrorMessage(
           "the boundary condition references another nonlinear evolution "
           "problem");
+    }
+    // a boundary condition built from a finite element discretization is not
+    // axisymmetrical: its resultants would ignore the measure of the solid of
+    // revolution
+    if (!f->checkCompatibility(this->getHypothesis())) {
+      return ctx.registerErrorMessage(
+          "the boundary condition is not compatible with the modelling "
+          "hypothesis of the problem: boundary conditions built from a "
+          "finite element discretization are not axisymmetrical, they shall "
+          "be built from the problem");
     }
     if (!f->addNonlinearFormIntegrator(ctx, *this, this->u1)) {
       return false;

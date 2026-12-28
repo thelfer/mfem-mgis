@@ -550,6 +550,9 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] f: boundary condition
      * \return true on success
+     * \note a boundary condition which is not compatible with the modelling
+     * hypothesis of the problem is refused, see
+     * `AbstractBoundaryCondition::checkCompatibility`
      */
     [[nodiscard]] virtual bool addBoundaryCondition(
         Context &ctx,

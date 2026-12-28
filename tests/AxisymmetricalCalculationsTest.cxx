@@ -139,6 +139,7 @@ struct AxisymmetricalCalculationsTest final : public tfel::tests::TestCase {
     this->testProjectionOfAnAffineFunction();
     this->testInvalidMesh();
     this->testImplicitGradientRegularization();
+    this->testDiscretizationBasedBoundaryConditions();
     if (!parameters.parallel) {
       this->testWorkOfThePressure();
       this->testImposedPressureSmallStrain();
@@ -874,6 +875,66 @@ struct AxisymmetricalCalculationsTest final : public tfel::tests::TestCase {
     TFEL_TESTS_CHECK(isValid(computeL2Projection<false>(ctx, s, {*f1, *f3})));
     TFEL_TESTS_CHECK(isInvalid(computeL2Projection<false>(ctx, s, {*f2, *f3})));
   }  // end of testMixedHypotheses
+  /*!
+   * \brief a boundary condition built from a finite element discretization
+   * does not take the axisymmetrical modelling hypotheses into account: an
+   * axisymmetrical problem refuses it, while a plane problem accepts it. A
+   * boundary condition built from the problem inherits the hypothesis of the
+   * problem and is accepted
+   * \tparam parallel: boolean stating if the computation is parallel
+   */
+  template <bool parallel>
+  void testDiscretizationBasedBoundaryConditions_impl() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto or_die = ctx.getThrowingFailureHandler();
+    auto fed =
+        buildRectangle<parallel>(ctx, mfem::Element::QUADRILATERAL, 1., 1, 2);
+    auto axisymmetrical_problem = NonLinearEvolutionProblem(
+        ctx, fed, Hypothesis::AXISYMMETRICAL,
+        Parameters{{"UseMultiMaterialNonLinearIntegrator", false}});
+    auto plane_problem = NonLinearEvolutionProblem(
+        ctx, fed, Hypothesis::PLANESTRAIN,
+        Parameters{{"UseMultiMaterialNonLinearIntegrator", false}});
+    // the pressure boundary condition built from the discretization is
+    // refused by the axisymmetrical problem
+    auto pressure = std::make_unique<UniformImposedPressureBoundaryCondition>(
+        fed, 1, [](const real) noexcept { return 1.; }, true);
+    TFEL_TESTS_CHECK(
+        !axisymmetrical_problem.addBoundaryCondition(ctx, std::move(pressure)));
+    // it can be added to a plane problem
+    auto plane_pressure =
+        std::make_unique<UniformImposedPressureBoundaryCondition>(
+            fed, 1, [](const real) noexcept { return 1.; }, true);
+    TFEL_TESTS_CHECK(
+        plane_problem.addBoundaryCondition(ctx, std::move(plane_pressure)));
+    // the heat source boundary condition built from the discretization is
+    // refused as well
+    auto heat_source = std::make_unique<UniformHeatSourceBoundaryCondition>(
+        fed, 1, [](const real) noexcept { return 1.; });
+    TFEL_TESTS_CHECK(!axisymmetrical_problem.addBoundaryCondition(
+        ctx, std::move(heat_source)));
+    // a boundary condition built from the problem is accepted
+    auto problem_pressure =
+        mfem_mgis::make_unique<UniformImposedPressureBoundaryCondition>(
+            ctx, axisymmetrical_problem,
+            Parameters{{"Boundary", 1},
+                       {"LoadingEvolution",
+                        std::function<real(const real)>{
+                            [](const real) noexcept { return 1.; }}}}) |
+        or_die;
+    TFEL_TESTS_CHECK(axisymmetrical_problem.addBoundaryCondition(
+        ctx, std::move(problem_pressure)));
+  }  // end of testDiscretizationBasedBoundaryConditions_impl
+  void testDiscretizationBasedBoundaryConditions() {
+#ifdef MFEM_USE_MPI
+    if (parameters.parallel) {
+      this->testDiscretizationBasedBoundaryConditions_impl<true>();
+      return;
+    }
+#endif /* MFEM_USE_MPI */
+    this->testDiscretizationBasedBoundaryConditions_impl<false>();
+  }  // end of testDiscretizationBasedBoundaryConditions
   /*!
    * \brief check the projections, by a resolution and element by element, of a
    * function which belongs to the finite element space. Its two components are
