@@ -54,6 +54,7 @@ struct InteriorPointContactExtendedTest final : public tfel::tests::TestCase {
   tfel::tests::TestResult execute() override {
     this->testTwoDimensions();
     this->testThreeDimensions();
+    this->testParallelPartition();
     return this->result;
   }
 
@@ -154,6 +155,41 @@ struct InteriorPointContactExtendedTest final : public tfel::tests::TestCase {
     // take-off: the node is clear of the body, no force
     this->runBoth(2, {makeVector({0.0, 1.0})}, {{0, 1}}, {0.5},
                   {makeVector({0.0, 0.0})}, {0.0, 5.0}, "take-off");
+  }
+
+  void testParallelPartition() {
+    // mock two-rank partitioning (no MPI: the partitioning is pure logic):
+    // rank 0 owns 3 primary dofs and 4 extended rows, rank 1 owns 2 and 3
+    const std::vector<int> local_primary = {3, 2};
+    const std::vector<int> local_rows = {4, 3};
+    const auto p0 =
+        InteriorPointContactExtendedModel::computeParallelPartition(
+            0, 2, local_primary, local_rows,
+            {{12, 2}, {10, 0}, {11, 1}});
+    // oprim = [0, 7, 12], orow = [3, 9], total = 12
+    TFEL_TESTS_CHECK(p0.oprim[0] == 0);
+    TFEL_TESTS_CHECK(p0.oprim[1] == 7);
+    TFEL_TESTS_CHECK(p0.oprim[2] == 12);
+    TFEL_TESTS_CHECK(p0.orow[0] == 3);
+    TFEL_TESTS_CHECK(p0.orow[1] == 9);
+    TFEL_TESTS_CHECK(p0.total == 12);
+    // the column map is sorted by true dof number: the out-of-order input is
+    // sorted, and the positions are the interleaved ones of rank 0
+    TFEL_TESTS_CHECK(p0.lookup.size() == 3);
+    TFEL_TESTS_CHECK(p0.lookup[0].first == 10);
+    TFEL_TESTS_CHECK(p0.lookup[0].second == 0);
+    TFEL_TESTS_CHECK(p0.lookup[1].first == 11);
+    TFEL_TESTS_CHECK(p0.lookup[1].second == 1);
+    TFEL_TESTS_CHECK(p0.lookup[2].first == 12);
+    TFEL_TESTS_CHECK(p0.lookup[2].second == 2);
+    const auto p1 =
+        InteriorPointContactExtendedModel::computeParallelPartition(
+            1, 2, local_primary, local_rows, {{21, 1}, {20, 0}});
+    // rank 1 positions start at its primary offset, 7
+    TFEL_TESTS_CHECK(p1.lookup[0].first == 20);
+    TFEL_TESTS_CHECK(p1.lookup[0].second == 7);
+    TFEL_TESTS_CHECK(p1.lookup[1].first == 21);
+    TFEL_TESTS_CHECK(p1.lookup[1].second == 8);
   }
 
   void testThreeDimensions() {

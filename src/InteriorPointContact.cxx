@@ -719,6 +719,34 @@ namespace mfem_mgis {
     return true;
   }
 
+  InteriorPointContactExtendedModel::ParallelPartition
+  InteriorPointContactExtendedModel::computeParallelPartition(
+      const int rank,
+      const int size,
+      const std::vector<int>& local_primary,
+      const std::vector<int>& local_rows,
+      const std::vector<std::pair<int, int>>& own_pairs) {
+    ParallelPartition partition;
+    partition.oprim.resize(size + 1, 0);
+    partition.orow.resize(size + 1, 0);
+    for (int p = 0; p != size; ++p) {
+      partition.oprim[p + 1] =
+          partition.oprim[p] + local_primary[p] + local_rows[p];
+    }
+    for (int p = 0; p != size; ++p) {
+      partition.orow[p] = partition.oprim[p] + local_primary[p];
+    }
+    partition.total = partition.oprim[size];
+    partition.lookup.reserve(own_pairs.size());
+    for (const auto& [g, pos] : own_pairs) {
+      partition.lookup.push_back(
+          {static_cast<std::int64_t>(g),
+           static_cast<std::int64_t>(partition.oprim[rank] + pos)});
+    }
+    std::sort(partition.lookup.begin(), partition.lookup.end());
+    return partition;
+  }  // end of InteriorPointContactExtendedModel::computeParallelPartition
+
   void InteriorPointContactExtendedModel::beginIteration() const noexcept {
     factorized = false;
   }

@@ -212,6 +212,46 @@ namespace mfem_mgis {
                                       const int n,
                                       const int d,
                                       mfem::SparseMatrix& K);
+    /*!
+     * \brief the interleaved partitioning of the parallel extended system
+     *
+     * The global row and column space is ordered as
+     * `[p0 primary dofs][p0 extended rows][p1 primary dofs][p1 extended rows]
+     * ...`, so that each process owns a contiguous range as required by
+     * `mfem::HypreParMatrix`: `oprim[p]` is the first global primary dof of
+     * process `p`, `orow[p]` the first global extended row, and `total` the
+     * global size. `lookup` maps the true dof number of a primary dof to its
+     * interleaved position (sorted by true dof number), for the off-diagonal
+     * column map of the structural tangent.
+     */
+    struct ParallelPartition {
+      //! \brief first global primary dof of each process, then the global size
+      std::vector<std::int64_t> oprim;
+      //! \brief first global extended row of each process
+      std::vector<std::int64_t> orow;
+      //! \brief the global size of the coupled system
+      std::int64_t total = 0;
+      //! \brief (true dof number, interleaved position), sorted by true dof
+      std::vector<std::pair<std::int64_t, std::int64_t>> lookup;
+    };
+    /*!
+     * \brief compute the interleaved partitioning and the column map
+     * \param[in] rank: rank of the process
+     * \param[in] size: number of processes
+     * \param[in] local_primary: number of primary dofs of each process
+     * \param[in] local_rows: number of extended rows of each process
+     * (2 n d + n per process)
+     * \param[in] own_pairs: (true dof number, local primary position) of the
+     * primary dofs owned by this process
+     * \return the partitioning and the column map: the pairs of the other
+     * processes are gathered by the caller before the call
+     */
+    static ParallelPartition computeParallelPartition(
+        const int rank,
+        const int size,
+        const std::vector<int>& local_primary,
+        const std::vector<int>& local_rows,
+        const std::vector<std::pair<int, int>>& own_pairs);
     [[nodiscard]] bool linearStep(const mfem::Vector& state,
                                   const mfem::Vector& rhs,
                                   mfem::Vector& delta) const override;
@@ -306,6 +346,46 @@ namespace mfem_mgis {
                                       const int n,
                                       const int d,
                                       mfem::SparseMatrix& K);
+    /*!
+     * \brief the interleaved partitioning of the parallel extended system
+     *
+     * The global row and column space is ordered as
+     * `[p0 primary dofs][p0 extended rows][p1 primary dofs][p1 extended rows]
+     * ...`, so that each process owns a contiguous range as required by
+     * `mfem::HypreParMatrix`: `oprim[p]` is the first global primary dof of
+     * process `p`, `orow[p]` the first global extended row, and `total` the
+     * global size. `lookup` maps the true dof number of a primary dof to its
+     * interleaved position (sorted by true dof number), for the off-diagonal
+     * column map of the structural tangent.
+     */
+    struct ParallelPartition {
+      //! \brief first global primary dof of each process, then the global size
+      std::vector<std::int64_t> oprim;
+      //! \brief first global extended row of each process
+      std::vector<std::int64_t> orow;
+      //! \brief the global size of the coupled system
+      std::int64_t total = 0;
+      //! \brief (true dof number, interleaved position), sorted by true dof
+      std::vector<std::pair<std::int64_t, std::int64_t>> lookup;
+    };
+    /*!
+     * \brief compute the interleaved partitioning and the column map
+     * \param[in] rank: rank of the process
+     * \param[in] size: number of processes
+     * \param[in] local_primary: number of primary dofs of each process
+     * \param[in] local_rows: number of extended rows of each process
+     * (2 n d + n per process)
+     * \param[in] own_pairs: (true dof number, local primary position) of the
+     * primary dofs owned by this process
+     * \return the partitioning and the column map: the pairs of the other
+     * processes are gathered by the caller before the call
+     */
+    static ParallelPartition computeParallelPartition(
+        const int rank,
+        const int size,
+        const std::vector<int>& local_primary,
+        const std::vector<int>& local_rows,
+        const std::vector<std::pair<int, int>>& own_pairs);
     [[nodiscard]] bool linearStep(const mfem::Vector& state,
                                   const mfem::Vector& rhs,
                                   mfem::Vector& delta) const override;
