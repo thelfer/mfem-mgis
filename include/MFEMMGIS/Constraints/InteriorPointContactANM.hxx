@@ -242,17 +242,20 @@ namespace mfem_mgis {
    * SOCCP path (issue #599, phase 3)
    *
    * This implements Algorithm 3 of the paper: starting from an expansion
-   * point `(x0, tau0)` — a Mehrotra iterate where the interior point driver
-   * stalls — it follows the central path toward the exact complementarity
-   * `tau -> 0` by a sequence of ANM steps (`InteriorPointContactANMStep`)
-   * and series evaluations. At each step the series is evaluated at
-   * `delta a_max`, the error is estimated, the direction `delta` is set from
+   * point `(x0, tau0)`, it follows the central path toward the exact
+   * complementarity `tau -> 0` by a sequence of ANM steps
+   * (`InteriorPointContactANMStep`) and series evaluations. At each step the
+   * series is evaluated at `delta a_max`, the direction `delta` is set from
    * the sign of the first-order term so that the barrier decreases, and if
    * the barrier becomes negative the root of `tau(a)` is found (the
-   * solution of the problem). A step is accepted when the state remains
-   * feasible (`s` positive, `(rt, wt)` in the cones) and its residual is
-   * below `tolANM`; otherwise the method rolls back to the last accepted
-   * point and refines it by a cone-guarded Newton iteration at fixed `tau`.
+   * solution of the problem). The series solves the shifted system of
+   * eq. (48), so a step is accepted when its residual with respect to that
+   * system — the residual on the central path — is below `tolANM` and the
+   * state remains feasible (`s` positive, `(rt, wt)` in the cones); the raw
+   * residual drives the success test, which is met when the path approaches
+   * the exact complementarity. Otherwise the method rolls back to the last
+   * accepted point and refines it by a cone-guarded Newton iteration at
+   * fixed `tau`.
    * \see InteriorPointContactANMStep, ipm-soccp-spec.md
    */
   struct InteriorPointContactANMContinuation {
@@ -263,7 +266,8 @@ namespace mfem_mgis {
       //! refinement
       real tol;
       //! \brief the acceptance tolerance: a feasible ANM step whose residual
-      //! is below it is accepted
+      //! on the central path — with respect to the shifted system of eq.
+      //! (48) — is below it is accepted
       real tolANM;
       //! \brief the expansion order of the ANM steps
       size_type N;
@@ -359,7 +363,9 @@ namespace mfem_mgis {
     /*!
      * \brief run the continuation (Algorithm 3)
      * \param[in] ctx: execution context
-     * \param[in] x0: the initial state, the stalled Mehrotra iterate
+     * \param[in] x0: the initial state, the expansion point of the first
+     * ANM step: the driver's starting point when the continuation rescues a
+     * stall
      * \param[in] tau0: the initial barrier parameter, strictly positive
      * \return the final state, the barrier, the success flag and the number
      * of steps, or an empty optional if the continuation could not start

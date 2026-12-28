@@ -520,9 +520,15 @@ namespace mfem_mgis {
     bool hasPrev = false;
     size_type steps = 0;
     mfem::Vector R(dim);
+    // the residual at the expansion point: the series solves the shifted
+    // system of eq. (48), whose residual is R - (tau/tau_anchor) r0
+    mfem::Vector r0(dim);
     InteriorPointContactANMStep anmStep(sys, params.N, params.tol);
     while (steps < params.maxSteps) {
       ++steps;
+      // the residual at the anchor point, the one the shift of eq. (48) is
+      // built from inside the ANM step
+      sys.residual(x, tau, r0);
       // the ANM step at the current expansion point: the barrier shift of
       // eq. (48) is applied inside, from the residual at (x, tau)
       const auto anm = anmStep.compute(ctx, x, tau, kappa);
@@ -572,8 +578,16 @@ namespace mfem_mgis {
           }
         }
       }
-      // the acceptance of the step, or the roll-back and the refinement
+      // the acceptance of the step, or the roll-back and the refinement: the
+      // series solves the shifted system of eq. (48), so a step is accepted
+      // when its residual with respect to that system — R - (tau/tau_anchor)
+      // r0 — is below tolANM and the state is feasible. The raw residual
+      // drives the success test above, not the acceptance.
       sys.residual(x_anm, tau_anm, R);
+      const real ratio = tau_anm / tau;
+      for (std::size_t i = 0; i != dim; ++i) {
+        R[i] -= ratio * r0[i];
+      }
       if ((R.Normlinf() > params.tolANM) || (!isFeasible(x_anm))) {
         x = history.back().first;
         tau = history.back().second;

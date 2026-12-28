@@ -10,10 +10,106 @@
 #include <mfem/linalg/operator.hpp>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Constraints/ContactSchurReduction.hxx"
+#include "MFEMMGIS/Constraints/InteriorPointContactANM.hxx"
 #include "MFEMMGIS/Constraints/InteriorPointContactResolution.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 
 namespace mfem_mgis {
+
+  namespace {
+
+    /*!
+     * \brief run the Asymptotic Numerical Method continuation when the
+     * Mehrotra driver stalled, and write the solution back into the driver
+     * result (issue #599, phase 3)
+     *
+     * Following the paper, the continuation runs from the same starting point
+     * as the driver (Algorithm 3): the dimensionless point of the cone blocks,
+     * with the free displacement correction. The stalled iterate is not a
+     * valid expansion point: it lies off the central path — its kinematic
+     * residual is large at the stall — and the series coefficients explode
+     * around it. The continuation follows the central path from the starting
+     * point toward the exact complementarity `tau -> 0`, which is robust to
+     * the non-monotone path sections that stall Mehrotra. The fallback is
+     * safe: when the continuation does not reach the solution, the driver
+     * result is left unchanged and its failure is reported by the caller.
+     * \param[in] ctx: execution context
+     * \param[in] A: the free structural tangent
+     * \param[in] B_t: the rescaled contact rows
+     * \param[in] res: the structural residual without the contact loads
+     * \param[in] w_t: the gap-driven kinematic term
+     * \param[in] n: the number of contact nodes
+     * \param[in] d: the cone dimension
+     * \param[in] tol: the driver tolerance, reused as the ANM tolerance
+     * \param[in, out] driver: the driver result, updated in place when the
+     * continuation succeeds
+     * \return true if the continuation reached the solution
+     */
+    bool runANMFallback(Context& ctx,
+                        const mfem::SparseMatrix& A,
+                        const mfem::SparseMatrix& B_t,
+                        const mfem::Vector& res,
+                        const mfem::Vector& w_t,
+                        const int n,
+                        const int d,
+                        const real tol,
+                        InteriorPointContact::Result& driver) {
+      // the expansion point: the driver's starting point, the same for both
+      // routes — the extended model provides it, with the free displacement
+      // correction
+      const InteriorPointContactExtendedModel start_model(A, B_t, res, w_t, n,
+                                                          d);
+      mfem::Vector x_start;
+      start_model.startingState(x_start);
+      const real* rt_start = nullptr;
+      const real* wt_start = nullptr;
+      start_model.coneBlocks(x_start, rt_start, wt_start);
+      const real tau_start = start_model.barrier(rt_start, wt_start);
+      if ((tau_start <= 0.0) || (!std::isfinite(tau_start))) {
+        return false;
+      }
+      const InteriorPointContactANMSystem sys(A, B_t, res, w_t, n, d);
+      InteriorPointContactANMContinuation::Parameters anm_params{
+          /*tol=*/tol,
+          /*tolANM=*/std::max<real>(1e-6, 1e3 * tol),
+          /*N=*/8,             /*kappa0=*/1.0,
+          /*tauMax=*/10.0 * tau_start,
+          /*maxSteps=*/300,    /*newtonMaxIter=*/50};
+      const InteriorPointContactANMContinuation cont(sys, anm_params);
+      const auto anm = cont.run(ctx, x_start, tau_start);
+      if (!anm || !anm->success) {
+        return false;
+      }
+      // write the solution back into the driver result: the state layout is
+      // [du (m); rt (nd); wt (nd); s (n)]
+      const std::size_t m = A.Width();
+      const std::size_t nd = static_cast<std::size_t>(n) * d;
+      const mfem::Vector& xs = anm->x;
+      if (static_cast<std::size_t>(xs.Size()) != m + 2 * nd + n) {
+        return false;
+      }
+      driver.du.SetSize(m);
+      for (std::size_t i = 0; i != m; ++i) {
+        driver.du[i] = xs[i];
+      }
+      driver.rt.SetSize(nd);
+      driver.wt.SetSize(nd);
+      for (std::size_t i = 0; i != nd; ++i) {
+        driver.rt[i] = xs[m + i];
+        driver.wt[i] = xs[m + nd + i];
+      }
+      driver.s.SetSize(n);
+      for (int i = 0; i != n; ++i) {
+        driver.s[i] = xs[m + 2 * nd + i];
+      }
+      driver.converged = true;
+      driver.failure.clear();
+      driver.iterations = anm->steps;
+      driver.residual = 0.0;
+      return true;
+    }  // end of runANMFallback
+
+  }  // namespace
 
   InteriorPointContactResolution::Result InteriorPointContactResolution::solve(
       Context& ctx,
@@ -78,6 +174,15 @@ namespace mfem_mgis {
       const InteriorPointContactExtendedModel model(A, B_t, res, w_t, n, d);
       result.driver = InteriorPointContact::solve(ctx, model, n, d, tol, params,
                                                   track, max_iter);
+      // when the Mehrotra driver stalls, the central path is followed with
+      // the Asymptotic Numerical Method from the driver's starting point
+      // (issue #599, phase 3; Algorithm 3 of the paper). The fallback is
+      // safe: when the continuation does not reach the solution, the driver
+      // result is left unchanged and its failure is reported below.
+      if (!result.driver.converged) {
+        std::ignore =
+            runANMFallback(ctx, A, B_t, res, w_t, n, d, tol, result.driver);
+      }
     } else {
       // the condensation factorizes the structural tangent once and reuses
       // the factorization for every right-hand side
@@ -89,6 +194,13 @@ namespace mfem_mgis {
       }
       result.driver = InteriorPointContact::solve(
           ctx, reduced.W, reduced.q, n, d, tol, params, track, max_iter);
+      // the same fallback for the reduced route: the continuation runs on
+      // the extended system from the driver's starting point, the extended
+      // model providing the displacement correction
+      if (!result.driver.converged) {
+        std::ignore =
+            runANMFallback(ctx, A, B_t, res, w_t, n, d, tol, result.driver);
+      }
     }
     if (!result.driver.converged) {
       result.failure = result.driver.failure.empty()
