@@ -886,6 +886,12 @@ the solver convention remain to be locked end-to-end by B4a.4, as planned.
   showed the gaps tracking the descent (0.1 -> 6e-3 -> 2.5e-13 at contact),
   the normal reaction sum reaching 53.0-53.2 against the Cast3M reference
   FZ = 53.0177, and no penetration.
+- **B4a.4 Cast3M verdict**: `Cast3MCoulomb3DTestIPMContact` PASSES on the
+  final binary (1426 s, ctest exit 0): the reduced SOCCP route reproduces
+  the Cast3M Coulomb3D benchmark end to end -- the reactions within the
+  test tolerances (FZ ~ 53.0 against the Cast3M 53.0177), no penetration,
+  sliding occurring, the Coulomb bound excess within tolerance, the
+  per-node reactions read from the resolved state.
 
 ### Deep audit of the constraint enforcement (2026-12-27)
 
