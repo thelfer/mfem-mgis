@@ -1591,3 +1591,40 @@ restored on the merged `tests/CMakeLists.txt` (purely additive).
 Validation: full build clean; fast tier 295/295 (master's new
 axisymmetrical and pressure-boundary-condition tests, the branch's
 interior point contact tests and `InteriorPointContactANMTest`).
+
+## ANM increment 2: the Taylor recurrence (2026-12-28)
+
+`6d193361da` implements the continuation step of Algorithm 2 of the
+paper on top of the increment-1 bilinear system.
+
+- `InteriorPointContactANMSystem::jacobianMatrix` assembles the
+  jacobian of the bilinear system as an explicit sparse matrix, with
+  the blocks of `jacobianApply`: constant equilibrium and kinematic
+  rows, Jordan rows carrying `Arw(wt)` and `Arw(rt)`, Hadamard rows
+  carrying `2 wt_T` and `2 diag(s)`. The explicit matrix lets the
+  recurrence factorise once (UMFPack) and reuse it at every order.
+- `InteriorPointContactANMStep::compute` runs the recurrence of eqs.
+  (47)-(56): the barrier vector is shifted by the residual at the
+  expansion point (eq. (48)); the first order solves `J xbar_1 = F~`
+  with `tau_1^2 + ||x_1||^2 = kappa^2`; the orders `k >= 2` carry the
+  bilinear terms of the lower orders with `x_k^T x_1 + tau_k tau_1 = 0`
+  fixing `tau_k`; the radius follows eq. (56) and `kappa` is rescaled
+  when the last coefficient degenerates.
+
+A subtle bug was caught by the orthogonality test: the first-order
+coefficient was moved into the result vector and then reused (moved-
+from) in the recurrence, which silently zeroed the higher-order barrier
+coefficients. The recurrence now reads the coefficient back from the
+result vector.
+
+The tests check the explicit jacobian against the matrix-free one, the
+recurrence identities and the radius of convergence, and the refusal of
+the inconsistent inputs. The ANM files are clang-formatted (increment 1
+had left them parameter-packed). Fast tier 295/295.
+
+**Next**: increment 3, the continuation loop (Algorithm 3): series
+evaluation at `delta a_max`, error estimate, direction reversal at the
+`tau` turning points, root finding for `tau -> 0`, roll-back + guarded
+Newton refinement and the stopping criteria; then increment 4, the
+integration with the Mehrotra driver and the validation on the SSNP157
+step-16 stall.
