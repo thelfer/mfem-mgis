@@ -241,13 +241,12 @@ namespace mfem_mgis {
      * mfem_mgis::dict{{"FrictionCoefficient", 0.7}}}}}`. The only valid model
      * is `Coulomb`, whose dictionary accepts the required
      * `FrictionCoefficient` key, associated with a strictly positive value,
-     * the optional `Method` key, selecting the friction resolution method,
-     * `AugmentedLagrangian` by default, and the required
-     * `AugmentationParameter` key, associated with a strictly positive
-     * value, which is the augmentation parameter of the augmented Lagrangian
-     * augmentation parameter of the augmented Lagrangian friction law. Any
-     * other form is rejected when the constraint is created. The contact is
-     * frictionless when the parameter is absent
+     * and the optional `Method` key, selecting the friction resolution
+     * method, `AugmentedLagrangian` by default. The augmentation parameter
+     * of the friction law is deduced from the stiffness of the contacted
+     * nodes and of their Coulomb bound, see `updateFrictionState`. Any
+     * other form is rejected when the constraint is created. The contact
+     * is frictionless when the parameter is absent
      * - `Strategy`: enforcement strategy, `Elimination` (the default) or
      * `LagrangeMultipliers`, see `AbstractConstraint::getStrategy`.
      * \warning an exception is thrown if the `Body` parameter is missing, if
@@ -346,16 +345,14 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] fm: the friction model, a dictionary with a single entry,
      * the name of the model, associated with a dictionary of the parameters
-     * of the model, e.g. `{"Coulomb", {{"FrictionCoefficient", 0.7},
-     * {"AugmentationParameter", 10.0}}}`. This is the value of the
-     * `FrictionModel` parameter of the constructor taking the parameters of
-     * the constraint; it shall be called before the constraint is added to
-     * the problem
+     * of the model, e.g. `{"Coulomb", {{"FrictionCoefficient", 0.7}}}`. This
+     * is the value of the `FrictionModel` parameter of the constructor
+     * taking the parameters of the constraint; it shall be called before
+     * the constraint is added to the problem
      * \return true on success
      * \warning an exception is registered in the context if the model name is
-     * not `Coulomb`, if the `FrictionCoefficient` or `AugmentationParameter`
-     * parameter is missing or not strictly positive, or if the dictionary has
-     * an unexpected shape
+     * not `Coulomb`, if the `FrictionCoefficient` parameter is missing or not
+     * strictly positive, or if the dictionary has an unexpected shape
      * \see hasFriction, getFrictionModel
      */
     [[nodiscard]] bool setFrictionModel(Context& ctx,
@@ -506,15 +503,6 @@ namespace mfem_mgis {
      */
     [[nodiscard]] const std::string& getFrictionMethod()
         const noexcept override;
-    /*!
-     * \brief get the augmentation parameter of the friction law
-     * \return the augmentation parameter `rho_t_bar` of the augmented
-     * Lagrangian friction law, zero when the contact is frictionless
-     * \see getFrictionMethod
-     */
-    [[nodiscard]] real getAugmentationParameter() const noexcept {
-      return this->augmentation_parameter;
-    }
     /*!
      * \brief get the fixed-point acceleration of the outer iteration of the
      * augmented Lagrangian friction method
@@ -1025,11 +1013,6 @@ namespace mfem_mgis {
     //! \brief name of the friction resolution method selected by the Method
     //! parameter of the friction model, `"AugmentedLagrangian"` by default
     std::string friction_method = "AugmentedLagrangian";
-    //! \brief value of the parameter `AugmentationParameter`. The resolution
-    //! uses `row_augmentations` instead.
-    //! It is the augmentation parameter `rho_t_bar` of the augmented Lagrangian
-    //! friction law, zero when the contact is frictionless
-    real augmentation_parameter = 0.0;
     //! \brief fixed-point acceleration of the outer Uzawa iteration resolving
     //! the lagged semi-multipliers of the augmented Lagrangian friction
     //! method, created by parseFrictionModel when an acceleration is selected:

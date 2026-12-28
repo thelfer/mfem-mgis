@@ -105,11 +105,9 @@ namespace {
     const auto first_lame =
         young * poisson / ((1.0 + poisson) * (1.0 - 2.0 * poisson));
     const auto shear = young / (2.0 * (1.0 + poisson));
-    // friction coefficient of the Cast3M test case (MU = 0.2) and augmented
-    // Lagrangian parameter of the friction law, as in the other friction
-    // tests of this suite
+    // friction coefficient of the Cast3M test case (MU = 0.2), as in the
+    // other friction tests of this suite
     constexpr const auto mu_f = mfem_mgis::real(0.2);
-    constexpr const auto augmentation_parameter = mfem_mgis::real(1000.0);
     // loading of the Cast3M test case: the vertical displacement is ramped
     // to -0.5 over [0, 1] and held (EV1), the horizontal displacement is
     // ramped to +0.6 over [1, 2] (EV2)
@@ -202,9 +200,7 @@ namespace {
     contact->setFrictionModel(
         ctx, mfem_mgis::dict{{"Coulomb",
                               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
-                                              {"FrictionCoefficient", mu_f},
-                                              {"AugmentationParameter",
-                                               augmentation_parameter}}}}) |
+                                              {"FrictionCoefficient", mu_f}}}}) |
         or_die;
     auto floor_mesh = buildFloorMesh();
     contact->defineRigidBody(

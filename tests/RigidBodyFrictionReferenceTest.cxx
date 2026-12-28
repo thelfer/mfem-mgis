@@ -129,8 +129,7 @@ namespace mfem_mgis::unit_tests {
                   Parameters{{"Origin", list{0., 0.}},
                              {"Velocity", list{-steps.front().top[0], 0.}}});
     }
-    auto friction = Parameters{{"FrictionCoefficient", 0.3},
-                               {"AugmentationParameter", 1000.}};
+    auto friction = Parameters{{"FrictionCoefficient", 0.3}};
     friction.insert(throwing, options);
     auto contact = std::make_unique<RigidBodyUnilateralContact>(
         ctx, fed,

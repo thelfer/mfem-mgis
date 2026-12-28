@@ -171,8 +171,7 @@ namespace mfem_mgis::unit_tests {
       contact->setStrategy(constraintStrategy(parameters));
       contact->setFrictionModel(
           ctx,
-          dict{{"Coulomb", dict{{"FrictionCoefficient", friction_coefficient},
-                                {"AugmentationParameter", real{10}}}}}) |
+          dict{{"Coulomb", dict{{"FrictionCoefficient", friction_coefficient}}}}) |
           or_die;
       contact->defineRigidBody(ctx, std::move(body)) | or_die;
       auto& r = *contact;

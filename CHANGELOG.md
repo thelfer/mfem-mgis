@@ -112,7 +112,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   prediction takes the friction into account (see Issue 593), and the total
   reaction is given by the `computeContactReaction` method. The slip is
   relative to the rigid body, whose motion must be given with the `Motion`
-  parameter or the `addMotion` method
+  parameter or the `addMotion` method. The augmentation parameter of the
+  friction law is deduced from the stiffness of the contacted nodes and of
+  their Coulomb bound
 
 ### Changed
 

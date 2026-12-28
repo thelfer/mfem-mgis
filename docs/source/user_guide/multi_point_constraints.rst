@@ -941,8 +941,10 @@ Lagrangian Coulomb friction reproduced from the Code_Aster R5.03.52
 algorithm: it is resolved by the monolithic Karush-Kuhn-Tucker system of
 the ``LagrangeMultipliers`` route or by the symmetric elimination route,
 and the algorithm is described in the theory manual, see
-:ref:`mfem_mgis_theory_contact_friction`. The contact is frictionless when
-the parameter is absent.
+:ref:`mfem_mgis_theory_contact_friction`. The augmentation parameter of
+the friction law is not a user parameter: it is deduced from the stiffness
+of the contacted nodes and of their Coulomb bound. The contact is
+frictionless when the parameter is absent.
 
 The value of ``FrictionModel`` is a dictionary with a unique entry, whose
 key is the name of the friction model and whose value is a dictionary of
@@ -958,14 +960,6 @@ the parameters of the model. The only valid model is ``Coulomb``:
    * - ``FrictionCoefficient``
      - yes
      - Friction coefficient :math:`\mu`, a strictly positive real
-   * - ``AugmentationParameter``
-     - yes
-     - Augmentation parameter of the augmented Lagrangian friction law, a
-       strictly positive real. The augmented tangential semi-multiplier
-       reads :math:`\Lambda + \rho_{\bar{t}}\, \vec{s}`, where
-       :math:`\vec{s}` is the slip. The value given here is checked but not
-       used: the resolution chooses :math:`\rho_{\bar{t}}` from the
-       stiffness of the nodes, see the theory manual
    * - ``Method``
      - no (``AugmentedLagrangian``)
      - Friction resolution method; the only valid value is
@@ -1026,8 +1020,7 @@ is ``1`` on the line :math:`y = 0`, in 2D, with a friction coefficient of
            {"FrictionModel",
             mfem_mgis::dict{
                 {"Coulomb",
-                 mfem_mgis::dict{{"FrictionCoefficient", 0.3},
-                                 {"AugmentationParameter", 1000.0}}}}}}) |
+                 mfem_mgis::dict{{"FrictionCoefficient", 0.3}}}}}}) |
        or_die;
 
 The same friction model is set on a constraint instantiated by hand with
@@ -1039,8 +1032,7 @@ the :cxx:`setFrictionModel` method:
        ctx,
        mfem_mgis::dict{
            {"Coulomb",
-            mfem_mgis::dict{{"FrictionCoefficient", 0.3},
-                            {"AugmentationParameter", 1000.0}}}}) |
+            mfem_mgis::dict{{"FrictionCoefficient", 0.3}}}}) |
        or_die;
 
 .. note::

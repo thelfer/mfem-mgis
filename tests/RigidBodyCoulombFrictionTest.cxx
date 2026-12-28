@@ -176,8 +176,7 @@ namespace mfem_mgis::unit_tests {
           ctx,
           dict{{"Coulomb",
                 dict{{"Method", c.method},
-                     {"FrictionCoefficient", c.friction_coefficient},
-                     {"AugmentationParameter", 1000.0}}}}) |
+                     {"FrictionCoefficient", c.friction_coefficient}}}}) |
           or_die;
     }
     if (d == 2) {

@@ -761,11 +761,9 @@ namespace mfem_mgis {
     // parameter of the model dictionary, AugmentedLagrangian by default
     auto method = std::string{"AugmentedLagrangian"};
     auto coefficient = real{};
-    auto augmentation = real{};
     auto friction_acceleration = std::string{"UAnderson"};
     auto uzawa_tolerance = real{1e-9};
     auto coefficient_found = false;
-    auto augmentation_found = false;
     auto acceleration_found = false;
     auto anderson_found = false;
     auto acceleration_params_found = false;
@@ -792,17 +790,6 @@ namespace mfem_mgis {
               "the FrictionCoefficient parameter must be strictly positive");
         }
         coefficient_found = true;
-      } else if (name == "AugmentationParameter") {
-        if (!is<real>(value)) {
-          raise("the AugmentationParameter parameter must be a real");
-        }
-        augmentation =
-            get<real>(throwing, model_parameters, "AugmentationParameter");
-        if (augmentation <= 0.0) {
-          raise(
-              "the AugmentationParameter parameter must be strictly positive");
-        }
-        augmentation_found = true;
       } else if (name == "Acceleration") {
         // the fixed-point acceleration of the outer Uzawa iteration resolving
         // the lagged semi-multipliers: UAnderson by default, None disables it
@@ -898,7 +885,7 @@ namespace mfem_mgis {
       } else {
         raise("unknown parameter '" + name + "' of the friction model '" +
               model + "': expected 'Method', 'FrictionCoefficient', "
-              "'AugmentationParameter', 'Acceleration', 'AndersonMethodOrder', "
+              "'Acceleration', 'AndersonMethodOrder', "
               "'AndersonAlternance', 'AccelerationTrigger', "
               "'AccelerationPeriod', 'AccelerationEpsilon' or 'UzawaTolerance'"
         );
@@ -908,14 +895,6 @@ namespace mfem_mgis {
       raise(
           "the Coulomb friction model requires the FrictionCoefficient "
           "parameter");
-    }
-    // the augmented Lagrangian friction law requires the augmentation
-    // parameter, which sets the rate of the fixed-point iteration on the
-    // friction semi-multiplier, see the class documentation
-    if (!augmentation_found) {
-      raise(
-          "the AugmentedLagrangian friction resolution method requires the "
-          "AugmentationParameter parameter");
     }
     // the Anderson parameters tune the UAnderson acceleration: they are only
     // meaningful when it is selected
@@ -948,7 +927,6 @@ namespace mfem_mgis {
     this->friction_model = model;
     this->friction_coefficient = coefficient;
     this->friction_method = method;
-    this->augmentation_parameter = augmentation;
     this->friction_acceleration = friction_acceleration;
     this->uzawa_tolerance = uzawa_tolerance;
     this->acceleration = std::move(new_acceleration);
