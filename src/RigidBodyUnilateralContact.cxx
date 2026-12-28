@@ -3498,6 +3498,10 @@ namespace mfem_mgis {
       std::vector<std::vector<int>> node_dofs;
       std::vector<real> gaps;
       std::vector<mfem::Vector> slips;
+      // the candidate row of each SOCCP node: the resolved forces are
+      // compacted (the essential rows are withheld), and they are scattered
+      // back to the candidate layout for the residual contribution
+      std::vector<int> row_of;
       mfem::Vector row_u(this->candidate_matrix->Width());
       this->candidate_matrix->Mult(u, row_u);
       normals.reserve(n_rows);
@@ -3515,6 +3519,7 @@ namespace mfem_mgis {
         if (any_essential) {
           continue;
         }
+        row_of.push_back(r);
         normals.push_back(this->row_normals[r]);
         std::vector<int> dofs(dim);
         for (int d = 0; d != dim; ++d) {
@@ -3532,6 +3537,27 @@ namespace mfem_mgis {
             this->row_sigmas[r]));
         slips.push_back(this->computeSlip(r, u));
       }
+      // the resolved forces are compacted: the essential rows are withheld
+      // from the SOCCP (their contact force is the boundary reaction). They
+      // are scattered back to the candidate layout for the residual
+      // contribution, which is indexed by candidate row: the withheld rows
+      // carry no contact load
+      const auto n_t_scatter = dim - 1;
+      auto scatter_contact_forces =
+          [&](const InteriorPointContactResolution::Result& res) {
+            this->ip_contact_normal_forces.SetSize(n_rows);
+            this->ip_contact_friction_forces.SetSize(n_rows * n_t_scatter);
+            this->ip_contact_normal_forces = 0.0;
+            this->ip_contact_friction_forces = 0.0;
+            for (std::size_t i = 0; i != row_of.size(); ++i) {
+              const auto r = row_of[i];
+              this->ip_contact_normal_forces[r] = res.P[i];
+              for (std::size_t k = 0; k != n_t_scatter; ++k) {
+                this->ip_contact_friction_forces[r * n_t_scatter + k] =
+                    res.T[i * n_t_scatter + k];
+              }
+            }
+          };
 #ifdef MFEM_USE_MPI
       const auto* A_par = dynamic_cast<const mfem::HypreParMatrix*>(&A);
 #endif
@@ -3602,8 +3628,7 @@ namespace mfem_mgis {
         result.load.SetSize(A_par->NumCols());
         B_t.MultTranspose(result.rt, result.load);
         result.du = result.driver.du;
-        this->ip_contact_normal_forces = result.P;
-        this->ip_contact_friction_forces = result.T;
+        scatter_contact_forces(result);
         return true;
       }
 #endif
@@ -3615,8 +3640,7 @@ namespace mfem_mgis {
             "RigidBodyUnilateralContact::resolveInteriorPointContact: " +
             result.failure);
       }
-      this->ip_contact_normal_forces = result.P;
-      this->ip_contact_friction_forces = result.T;
+      scatter_contact_forces(result);
       return true;
     } catch (...) {
       std::ignore = registerExceptionInErrorBacktrace(ctx);

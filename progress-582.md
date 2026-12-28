@@ -1453,3 +1453,44 @@ reintroduce a centering/gap mechanism, bound the friction-driven structural
 correction, or accept the limitation (the extended scope-1 route covers
 the tangentially-constrained structures; the friction-dominated free belts
 stay on the augmented Lagrangian route).
+
+### Scope-2 divergence: the essential-candidate-row force scatter (2026-12-28, session 4)
+
+The scope-2 (full contact-friction SOCCP, the paper's Algorithm 1)
+divergence of SSNP157 was diagnosed with temporary instrumentation and
+traced to a force-layout mismatch in the residual contribution.
+
+**The bug.** `resolveInteriorPointContact` withholds the candidate rows
+acting on an essential degree of freedom from the SOCCP (their contact
+force is the boundary reaction): the resolved normal and friction forces
+(`result.P`, `result.T`) are therefore compacted, one entry per withheld-
+free node. They were assigned directly to `ip_contact_normal_forces` /
+`ip_contact_friction_forces`, but `addFrictionContribution` — which adds
+the resolved contact action to the structural residual — expects them in
+the full candidate layout (`Size() == candidate_matrix->Height()`, indexed
+by candidate row). When a candidate row is essential the sizes differ, the
+guard "not resolved yet: no contact load" fires on every call, and the
+contact reaction never enters the residual: the Newton loop monitors the
+structural residual alone, which the SOCCP balances with a zero displacement
+correction (the driver's equilibrium reads `B_t^T rt = res`), so the
+residual froze at 0.677 and the resolution stalled at the first time step.
+Cast3M does not exhibit it: it has no essential candidate row, so the
+compacted layout coincides with the candidate layout.
+
+**The fix.** The candidate row of each SOCCP node is recorded while the
+node list is built (`row_of`), and the resolved forces are scattered back
+to the candidate layout before they are stored (the withheld rows carry no
+contact load). The scatter serves both the sequential and the parallel
+route.
+
+**Validation.** SSNP157 scope 2 progresses from the first time step (frozen
+residual) to the sixteenth; the fast tier is 288/288. Cast3M scope 2 is
+unaffected (no essential candidate row: the scatter is the identity).
+
+**Remaining.** At the sixteenth time step the Mehrotra driver stops
+converging (residual 0.83 after 200 iterations): the path following stalls
+on a contact configuration the plain predictor-corrector cannot follow.
+This is distinct from the fixed scatter bug and matches the failure mode
+the paper documents (section 1.4: the central path grazes the cone boundary;
+the remedy is the ANM continuation, phase 3, or the conservative centering
+strategy). It is the next investigation target.
