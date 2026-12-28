@@ -89,6 +89,13 @@ add_simple_tfel_test(InteriorPointContactResolutionTest)
 # to the same solution and the displacement correction of the extended route
 # is the free equilibrium correction at the reactions
 add_simple_tfel_test(InteriorPointContactExtendedTest)
+# InteriorPointContactANMTest: algebraic tests of the bilinear system of the
+# contact-friction SOCCP for the Asymptotic Numerical Method continuation
+# (issue #599, phase 3): the linear and bilinear parts of
+# R(x, tau) = A x + b + Q(x, x) - tau F are checked against an explicit
+# computation, the bilinear form against its linearity, and the Jacobian
+# against a finite-difference derivative of the residual
+add_simple_tfel_test(InteriorPointContactANMTest)
 # InteriorPointContactParallelTest: the parallel extended route of the
 # contact-friction SOCCP resolution (issue #599, stage 2,
 # ipm-soccp-spec.md section 10.1): on two processes, the coupled system

@@ -1494,3 +1494,56 @@ This is distinct from the fixed scatter bug and matches the failure mode
 the paper documents (section 1.4: the central path grazes the cone boundary;
 the remedy is the ANM continuation, phase 3, or the conservative centering
 strategy). It is the next investigation target.
+
+### ANM continuation: increment 1, the bilinear system (2026-12-28, session 4)
+
+The Asymptotic Numerical Method continuation of the interior point path
+following (issue #599, phase 3; the paper's Algorithms 2 and 3 and
+Appendix C, extracted from hal-05551912) is being built in verified
+increments on the model seam of the Mehrotra driver.
+
+**Increment 1 — the bilinear system** (`InteriorPointContactANMSystem`,
+`include/MFEMMGIS/Constraints/InteriorPointContactANM.hxx` +
+`src/InteriorPointContactANM.cxx`): the contact-friction SOCCP cast as
+`R(x, tau) = A x + b + Q(x, x) - tau F = 0` in the conventions of the
+library residual (the state `[du; rt; wt; s]` of the extended coupled
+system; the kinematic row is the opposite of the second row of the paper):
+
+- the linear part `A x + b`: the equilibrium row `A_struct du - B_t^T rt
+  + res` and the kinematic row `B_t du + w_t + E s - wt`;
+- the bilinear part `Q(x, xtilde)`: the Jordan row `wt ∘ rttilde` and the
+  Hadamard row `s . stilde - ell(wt) . ell(wttilde)` — the non-smooth
+  equation is cast as a difference of Hadamard products so that the series
+  expansion of the continuation is smooth at zero slip (the paper, eq.
+  (41) and the paragraph below it);
+- the barrier vector `F`: the unit of the Jordan algebra in the Jordan row
+  of each node;
+- the residual `R(x, tau)` and the action of the Jacobian `J(x) delta`:
+  the Jordan row carries the arrow matrices `Arw(wt)` and `Arw(rt)`
+  (`Arw(a) b = a ∘ b`), and the Hadamard row carries the derivative of
+  `ell(wt)^2`, which is twice the tangential part of `wt` contracted with
+  the tangential part of `delta_wt`, plus `2 diag(s)`.
+
+**Validation** (`tests/InteriorPointContactANMTest.cxx`, fast tier): the
+linear and bilinear parts are checked against an explicit row-major
+computation independent of the library matrix operators; the bilinear form
+against its linearity in the first argument; the barrier vector; the
+residual decomposition `R(x,0) = A x + b + Q(x,x)` and
+`R(x,tau) - R(x,0) = -tau F`; and the Jacobian against a central
+finite-difference derivative of the residual — the residual being piecewise
+quadratic in the state (affine linear part, quadratic bilinear part), the
+central difference is exact up to round-off, so this check validates the
+whole sign-sensitive assembly (arrow matrices, Hadamard block, kinematic
+signs). Fast tier 289/289.
+
+**Next increments** (the method is fully specified: Algorithms 2 and 3,
+eqs. (47)-(56)): increment 2, the Taylor recurrence (order 0 shift, eq.
+(48); order 1, `J xbar_1 = F`, `lambda_1 = kappa / sqrt(1 + ||xbar_1||^2)`,
+`x_1 = lambda_1 xbar_1`; order k >= 2, `J xbar_k = -sum Q(x_i, x_{k-i})`,
+`lambda_k = -lambda_1 (x_1^T xbar_k) / kappa^2`, `x_k = (lambda_k/lambda_1)
+x_1 + xbar_k`, from a single factorization of `J`); increment 3, the
+continuation loop (series evaluation at `delta a_max`, direction reversal
+at the tau turning points, root finding for `tau -> 0`, roll-back +
+guarded Newton refinement, radius `a_max = (tol ||x_1|| / ||x_N||)^{1/(N-1)}`);
+increment 4, the integration with the Mehrotra driver (stall detection ->
+ANM -> polish) and the validation on the SSNP157 step-16 stall.
