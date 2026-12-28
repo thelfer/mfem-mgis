@@ -213,6 +213,22 @@ namespace mfem_mgis {
                                       const int d,
                                       mfem::SparseMatrix& K);
     /*!
+     * \brief add the contact-coupling and Jordan blocks to the coupled
+     * system: the structural tangent block is added by the caller (in
+     * parallel computations it is copied from the parallel reduced jacobian
+     * instead of a local sparse matrix)
+     * \param[in] B_t: the rescaled contact rows
+     * \param[in] state: the state of the iteration
+     * \param[in] n: the number of contact nodes
+     * \param[in] d: the cone dimension
+     * \param[in, out] K: the coupled system, not finalized
+     */
+    static void addExtendedBlocks(const mfem::SparseMatrix& B_t,
+                                  const mfem::Vector& state,
+                                  const int n,
+                                  const int d,
+                                  mfem::SparseMatrix& K);
+    /*!
      * \brief the interleaved partitioning of the parallel extended system
      *
      * The global row and column space is ordered as
@@ -346,6 +362,22 @@ namespace mfem_mgis {
                                       const int n,
                                       const int d,
                                       mfem::SparseMatrix& K);
+    /*!
+     * \brief add the contact-coupling and Jordan blocks to the coupled
+     * system: the structural tangent block is added by the caller (in
+     * parallel computations it is copied from the parallel reduced jacobian
+     * instead of a local sparse matrix)
+     * \param[in] B_t: the rescaled contact rows
+     * \param[in] state: the state of the iteration
+     * \param[in] n: the number of contact nodes
+     * \param[in] d: the cone dimension
+     * \param[in, out] K: the coupled system, not finalized
+     */
+    static void addExtendedBlocks(const mfem::SparseMatrix& B_t,
+                                  const mfem::Vector& state,
+                                  const int n,
+                                  const int d,
+                                  mfem::SparseMatrix& K);
     /*!
      * \brief the interleaved partitioning of the parallel extended system
      *
