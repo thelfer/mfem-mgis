@@ -543,6 +543,27 @@ namespace mfem_mgis {
                 ? get<bool>(may_throw, params, "SmallStrainHypothesis")
                 : false),
         nfi(new UniformImposedPressureNonlinearFormIntegrator) {
+    auto validator = ParametersValidator{}
+        .addIncompatibleParametersList(
+            std::map<std::string, std::string>{
+                {"Boundary",
+                 "identifier, name or regular expression selecting the "
+                 "boundary on which the pressure is applied"},
+                {"Boundaries",
+                 "identifiers, names or regular expressions selecting the "
+                 "boundaries on which the pressure is applied"}},
+            {.required = true})
+        .add<std::string, std::function<real(const real)>>(
+            "LoadingEvolution",
+            "name of a loading evolution registered in the problem or "
+            "function returning the imposed pressure",
+            {.required = true})
+        .add<bool>(
+            "SmallStrainHypothesis",
+            "if true, the pressure is applied along the normals of the "
+            "boundary in the initial configuration and it does not follow "
+            "the deformation");
+    validator.validate(may_throw, params);
     if ((!this->small_strain_hypothesis) &&
         (p.getHypothesis() == Hypothesis::PLANESTRESS)) {
       raise("UniformImposedPressureBoundaryCondition: the finite strain "
