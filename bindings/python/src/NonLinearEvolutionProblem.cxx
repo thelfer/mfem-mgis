@@ -14,6 +14,7 @@
 #include "MFEMMGIS/PythonBindings.hxx"
 
 #include <pybind11/functional.h>
+#include <pybind11/numpy.h>
 #include <pybind11/operators.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -371,6 +372,23 @@ namespace mfem_mgis::python {
         "The unknowns at the beginning of the time step are replaced by the "
         "unknowns at the end of the time step and the state of the materials "
         "is updated. This is used to commit a time step.");
+
+    // returns the unknowns at the given time step stage: the returned array
+    // shares its memory with the unknowns of the problem, which is kept
+    // alive by the array
+    cls.def(
+        "getUnknowns",
+        [](NonLinearEvolutionProblem& self, TimeStepStage ts) {
+          auto& u = self.getUnknowns(ts);
+          return pybind11::array_t<real>(
+              {static_cast<pybind11::ssize_t>(u.Size())}, u.Read(),
+              pybind11::cast(&self));
+        },
+        py::arg("state"),
+        "returns the unknowns at the given time step stage as a numpy array. "
+        "The array shares its memory with the unknowns of the problem: it is "
+        "valid as long as the problem is alive and the size of the unknowns "
+        "does not change.");
 
     // returns the identifier of the material described by the given parameter,
     // i.e. by its index or by its name. The material descriptor is transparent

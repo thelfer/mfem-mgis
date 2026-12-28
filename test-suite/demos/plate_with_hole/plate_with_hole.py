@@ -19,7 +19,7 @@ The simulation generates two files:
   stress fields in paraview;
 - ``force-right.res``, which contains the reaction at the right boundary.
   For this linear problem, it is equal to the force produced by the imposed
-  pressure, i.e. ``p * H``, where ``H`` is the height of the plate.
+  pressure, i.e. ``-p * H``, where ``H`` is the height of the plate.
 """
 
 try:
@@ -40,6 +40,8 @@ except ImportError:
         glob.glob(os.path.join(prefix, "lib", "python*", "site-packages")))
     import mfem_mgis
 
+import mgis.behaviour
+
 # main parameters of the simulation
 young = 210.0e9  # Young's modulus [Pa]
 nu = 0.3         # Poisson's ratio
@@ -47,8 +49,8 @@ pr = 1.0e6       # imposed pressure [Pa]
 
 # declaration of the physical system. The mesh has been generated with gmsh
 # from plate_with_hole.geo. The material and the boundaries have been tagged
-# in the gmsh script: their names are read from the $PhysicalNames section of
-# the mesh file, so that no additional parameter is needed.
+# in the gmsh script: their names are read from the $PhysicalNames section
+# of the mesh file, so that no additional parameter is needed.
 problem = mfem_mgis.NonLinearEvolutionProblem({
     "MeshFileName": "plate_with_hole.msh",
     "FiniteElementFamily": "H1",
@@ -63,23 +65,24 @@ problem.addBehaviourIntegrator("Mechanics", "plate", "src/libBehaviour.so",
 
 # declaration of the material properties. The properties must be set on the
 # state of the material at the beginning (s0) and at the end (s1) of the time
-# step
+# step, with the functions of the mgis.behaviour module
 material = problem.getMaterial("plate", 0)
 for name, value in (("YoungModulus", young), ("PoissonRatio", nu)):
-    mfem_mgis.setMaterialProperty(material.s0, name, value)
-    mfem_mgis.setMaterialProperty(material.s1, name, value)
+    mgis.behaviour.setMaterialProperty(material.s0, name, value)
+    mgis.behaviour.setMaterialProperty(material.s1, name, value)
 
 # boundary conditions. Due to symmetry, the plate is blocked in the y
 # direction at the bottom and in the x direction on the left. A pressure is
-# imposed on the right boundary
-fed = problem.getFiniteElementDiscretization()
+# imposed on the right boundary: it is registered as a constant loading
+# evolution and referenced by the boundary condition
+problem.addLoadingEvolution("pressure", pr)
 problem.addBoundaryCondition(
-    mfem_mgis.UniformDirichletBoundaryCondition(fed, "bottom", 1))
+    "UniformDirichlet", {"Boundary": "bottom", "Component": 1})
 problem.addBoundaryCondition(
-    mfem_mgis.UniformDirichletBoundaryCondition(fed, "left", 0))
+    "UniformDirichlet", {"Boundary": "left", "Component": 0})
 problem.addBoundaryCondition(
-    mfem_mgis.UniformImposedPressureBoundaryCondition(fed, "right",
-                                                      lambda t: pr))
+    "UniformImposedPressure",
+    {"Boundary": "right", "LoadingEvolution": "pressure"})
 
 # solver parameters. A Newton algorithm is used by default; the convergence
 # tolerance is the one used in the manta example
@@ -96,9 +99,9 @@ problem.addPostProcessing(
     "ComputeResultantForceOnBoundary",
     {"Boundary": "right", "OutputFileName": "force-right.res"})
 
-# running the simulation. A single time step is enough for this linear problem.
-# The post-processings are executed at the end of the time step, i.e. with the
-# time at the beginning of the time step and the time increment
+# running the simulation. A single time step is enough for this linear
+# problem. The post-processings are executed at the end of the time step,
+# i.e. with the time at the beginning of the time step and the time increment
 t0 = 0.0
 tf = 1.0
 problem.executeInitialPostProcessings(t0)
