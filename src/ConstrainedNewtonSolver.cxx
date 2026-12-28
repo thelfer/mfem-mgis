@@ -34,6 +34,31 @@
 
 namespace mfem_mgis {
 
+namespace {
+
+  /*!
+   * \brief holder of the execution context used by the solver methods: the
+   * solver may be called without an execution context, in which case a
+   * fallback context is owned by the holder and outlives the reference it
+   * provides (the pattern repeated at every context use of the solver, see
+   * the audit of the constraint enforcement)
+   */
+  struct context_holder {
+    //! \brief the fallback context, owned when the solver has none
+    std::unique_ptr<Context> owned;
+    //! \brief the context the solver methods register their errors in
+    Context& ref;
+    //! \brief constructor
+    explicit context_holder(Context* ctx_ptr)
+        : ref(ctx_ptr != nullptr
+                  ? *ctx_ptr
+                  : *(owned = std::make_unique<Context>())) {}
+    //! \brief conversion to the context reference
+    operator Context&() noexcept { return ref; }
+  };  // end of struct context_holder
+
+}  // namespace
+
 #ifdef MFEM_USE_MPI
 
   ConstrainedNewtonSolver::ConstrainedNewtonSolver(
@@ -101,10 +126,10 @@ namespace mfem_mgis {
     this->constraint_data_is_built = false;
     // the enforcement registers its errors in an execution context; `Mult`
     // may be called without one, so a fallback context is created when needed
-    auto fallback_ctx = std::unique_ptr<Context>{};
-    auto& ctx = this->ctx_ptr != nullptr
-                    ? *(this->ctx_ptr)
-                    : *(fallback_ctx = std::make_unique<Context>());
+    auto ctx_holder = context_holder(this->ctx_ptr);
+    // the reference applies the holder's conversion: the downstream
+    // code uses the context unchanged
+    Context& ctx = ctx_holder;
     const auto& constraints = this->problem_ptr->getConstraints();
     // the interior point resolution of the Coulomb friction law (issue
     // #599): the extended coupled system, in which the friction forces are
@@ -209,10 +234,10 @@ namespace mfem_mgis {
     // the enforcement registers its errors in an execution context; `Mult`
     // may be called without one, so a fallback context is created when needed
     // (same pattern as buildConstraintData)
-    auto fallback_ctx = std::unique_ptr<Context>{};
-    auto& ctx = this->ctx_ptr != nullptr
-                    ? *(this->ctx_ptr)
-                    : *(fallback_ctx = std::make_unique<Context>());
+    auto ctx_holder = context_holder(this->ctx_ptr);
+    // the reference applies the holder's conversion: the downstream
+    // code uses the context unchanged
+    Context& ctx = ctx_holder;
     const auto& constraints = this->problem_ptr->getConstraints();
     // the rows of the constraints enforced by Lagrange multipliers are
     // refreshed at the current estimate of the unknowns, without changing
@@ -328,10 +353,10 @@ namespace mfem_mgis {
                   "the jacobian of the problem must be a hypre parallel "
                   "matrix");
       // the execution context may not exist: fallback pattern
-      auto fallback_ctx = std::unique_ptr<Context>{};
-      auto& stiff_ctx = this->ctx_ptr != nullptr
-                            ? *(this->ctx_ptr)
-                            : *(fallback_ctx = std::make_unique<Context>());
+      auto stiff_ctx_holder = context_holder(this->ctx_ptr);
+      // the reference applies the holder's conversion: the downstream
+      // code uses the context unchanged
+      Context& stiff_ctx = stiff_ctx_holder;
       enforcement.computeMultiplierRowStiffnesses(stiff_ctx, this->comm, *J);
       return;
     }
@@ -606,10 +631,10 @@ namespace mfem_mgis {
       mfem::SparseMatrix& jacobian) const noexcept {
     // the error messages require an execution context; this method may be
     // called without one, so a fallback context is created when needed
-    auto fallback_ctx = std::unique_ptr<Context>{};
-    auto& ctx = this->ctx_ptr != nullptr
-                    ? *(this->ctx_ptr)
-                    : *(fallback_ctx = std::make_unique<Context>());
+    auto ctx_holder = context_holder(this->ctx_ptr);
+    // the reference applies the holder's conversion: the downstream
+    // code uses the context unchanged
+    Context& ctx = ctx_holder;
     // the accumulation is shared with the prediction of the unknowns at the
     // beginning of a time step, see issue #593: this method supplies the
     // execution context, the constraints of the problem, the enforcement and
@@ -803,10 +828,10 @@ namespace mfem_mgis {
     this->enforcement.multiplier_row_stiffnesses.SetSize(0);
     // the error messages require an execution context; `Mult` may be called
     // without one, so a fallback context is created when needed
-    auto fallback_ctx = std::unique_ptr<Context>{};
-    auto& ctx = this->ctx_ptr != nullptr
-                    ? *(this->ctx_ptr)
-                    : *(fallback_ctx = std::make_unique<Context>());
+    auto ctx_holder = context_holder(this->ctx_ptr);
+    // the reference applies the holder's conversion: the downstream
+    // code uses the context unchanged
+    Context& ctx = ctx_holder;
     // the friction state is initialized at the beginning of the resolution,
     // from the solution at the beginning of the time step: the slip is the
     // tangential displacement since this state, see
@@ -1413,10 +1438,10 @@ namespace mfem_mgis {
         // iteration
         constexpr auto inner_tolerance = real{1e-10};
         // the execution context may not exist: fallback pattern
-        auto fallback_ctx = std::unique_ptr<Context>{};
-        auto& ipm_ctx = this->ctx_ptr != nullptr
-                            ? *(this->ctx_ptr)
-                            : *(fallback_ctx = std::make_unique<Context>());
+        auto ipm_ctx_holder = context_holder(this->ctx_ptr);
+        // the reference applies the holder's conversion: the downstream
+        // code uses the context unchanged
+        Context& ipm_ctx = ipm_ctx_holder;
         mfem::Vector r0(this->Height());
         NonLinearSolverBase::computeResidual(r0, u);
         for (std::size_t i = 0; i != this->work_primary.Size(); ++i) {
@@ -1459,10 +1484,10 @@ namespace mfem_mgis {
           // instead of aborting out of this noexcept function, see the A21
           // audit finding (the parallel branch and the interior point
           // contact branch already report it)
-          auto fallback_ctx = std::unique_ptr<Context>{};
-          auto& err_ctx = this->ctx_ptr != nullptr
-                              ? *(this->ctx_ptr)
-                              : *(fallback_ctx = std::make_unique<Context>());
+          auto err_ctx_holder = context_holder(this->ctx_ptr);
+          // the reference applies the holder's conversion: the downstream
+          // code uses the context unchanged
+          Context& err_ctx = err_ctx_holder;
           std::ignore = err_ctx.registerErrorMessage(
               "ConstrainedNewtonSolver::computeNewtonCorrection: the reduced "
               "jacobian must be a sparse matrix");

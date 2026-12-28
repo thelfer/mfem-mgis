@@ -61,6 +61,24 @@ namespace mfem_mgis {
      */
     constexpr const auto stagnation_tolerance = real{1e-6};
     constexpr const auto stagnation_position_tolerance = real{1e-9};
+    /*!
+     * \brief absolute threshold under which a vector component is discarded
+     * when the normal or the tangential direction of a candidate row is
+     * built: the threshold is absolute, whereas `buildNormalConstraints`
+     * normalizes the direction relatively
+     */
+    constexpr const auto discarded_component_tolerance = real{1e-10};
+    /*!
+     * \brief round-off amplification of the contact activation tolerance:
+     * the gap tolerance is the largest of a term relative to the
+     * displacement and this absolute round-off term
+     */
+    constexpr const auto contact_roundoff_amplification = real{100};
+    /*!
+     * \brief upper bound of the `InteriorPointMargin` parameter: the margin
+     * of the interior point balls is a small fraction of the contact plane
+     */
+    constexpr const auto interior_point_margin_max = real{1e-3};
 
     /*!
      * \brief orthonormal tangent basis of the contact plane: t1 (and t2 in
@@ -766,7 +784,7 @@ namespace mfem_mgis {
     auto coefficient = real{};
     auto augmentation = real{};
     auto friction_acceleration = std::string{"UAnderson"};
-    auto uzawa_tolerance = real{1e-9};
+    auto uzawa_tolerance = RigidBodyUnilateralContact::default_uzawa_tolerance;
     auto coefficient_found = false;
     auto augmentation_found = false;
     auto acceleration_found = false;
@@ -943,7 +961,7 @@ namespace mfem_mgis {
           }
           ipm_parameters.floor = v;
         } else {
-          if (!(v > 0.0 && v < 1e-3)) {
+          if (!(v > 0.0 && v < interior_point_margin_max)) {
             raise("the InteriorPointMargin parameter must be in (0, 1e-3)");
           }
           ipm_parameters.margin = v;
@@ -1356,7 +1374,7 @@ namespace mfem_mgis {
       for (int d = 0; d != this->mesh_dimension; ++d) {
         // the components of the unit normal which are only round-off errors
         // are dropped, see `buildNormalConstraints`
-        if (std::abs(n_r[d]) > 1e-10) {
+        if (std::abs(n_r[d]) > discarded_component_tolerance) {
           new_candidate_matrix->Add(r, this->row_dofs[r][d],
                                     this->row_scales[r] * n_r[d]);
         }
@@ -1452,7 +1470,7 @@ namespace mfem_mgis {
       for (int d = 0; d != this->mesh_dimension; ++d) {
         // the components of the unit normal which are only round-off errors
         // are dropped, as in buildCandidateRows
-        if (std::abs(n_r[d]) > 1e-10) {
+        if (std::abs(n_r[d]) > discarded_component_tolerance) {
           new_candidate_matrix->Add(r, this->row_dofs[r][d],
                                     this->row_scales[r] * n_r[d]);
         }
@@ -1667,7 +1685,7 @@ namespace mfem_mgis {
         for (int k = 0; k != this->mesh_dimension; ++k) {
           // the components of the unit normal which are only round-off errors
           // are dropped, as in buildCandidateRows
-          if (std::abs(new_normals[r][k]) > 1e-10) {
+          if (std::abs(new_normals[r][k]) > discarded_component_tolerance) {
             new_candidate_matrix->Add(r, this->row_dofs[r][k],
                                       this->row_scales[r] * new_normals[r][k]);
           }
@@ -1795,7 +1813,8 @@ namespace mfem_mgis {
           max_position = std::max(max_position, position);
           const auto tolerance =
               std::max(gap_tolerance * umax,
-                       100 * std::numeric_limits<real>::epsilon() * position);
+                       contact_roundoff_amplification * std::numeric_limits<real>::epsilon() *
+               position);
           if ((!this->active_rows[r]) && (gap < -tolerance)) {
             this->active_rows[r] = 1;
             // the friction state of the node is kept: a node which leaves
@@ -2090,7 +2109,7 @@ namespace mfem_mgis {
             const auto& t = (k == 0) ? t1 : t2;
             auto any_free = false;
             for (int d = 0; d != this->mesh_dimension; ++d) {
-              if ((std::abs(t[d]) > 1e-10) &&
+              if ((std::abs(t[d]) > discarded_component_tolerance) &&
                   !is_essential(this->row_dofs[r][d])) {
                 any_free = true;
                 break;
@@ -2166,7 +2185,7 @@ namespace mfem_mgis {
           for (int d = 0; d != this->mesh_dimension; ++d) {
             // the components of the tangent which are only round-off errors
             // are dropped, as for the normals, see buildCandidateRows
-            if (std::abs(t[d]) > 1e-10) {
+            if (std::abs(t[d]) > discarded_component_tolerance) {
               this->constraint_matrix->Add(new_row + k, this->row_dofs[r][d],
                                            this->row_scales[r] * t[d]);
             }
@@ -2526,8 +2545,15 @@ namespace mfem_mgis {
       // marginal friction front, and extrapolates the sequence of lagged
       // semi-multipliers toward its fixed point, cutting the number of external
       // solves, see the class documentation and R5.03.52
-      mfem::Vector al_lambda(n_rows * dim);
-      mfem::Vector al_lambda_new(n_rows * dim);
+      // the semi-multiplier workspaces are members (the `gap_work`
+      // pattern): the allocations are avoided across the calls and the
+      // values are zeroed, as a freshly constructed vector would be
+      this->al_lambda_work.SetSize(n_rows * dim);
+      this->al_lambda_work = 0.0;
+      this->al_lambda_new_work.SetSize(n_rows * dim);
+      this->al_lambda_new_work = 0.0;
+      mfem::Vector& al_lambda = this->al_lambda_work;
+      mfem::Vector& al_lambda_new = this->al_lambda_new_work;
       auto moved = false;
       auto membership_changed = false;
       // the contact membership is the active set of the exposed rows: the
@@ -2658,7 +2684,9 @@ namespace mfem_mgis {
       // iteration has settled, the return-mapped semi-multipliers are stored,
       // so that the friction force read by the user lies within the bound
       if (this->acceleration && moved) {
-        mfem::Vector al_lambda_acc(n_rows * dim);
+        this->al_lambda_acc_work.SetSize(n_rows * dim);
+        this->al_lambda_acc_work = 0.0;
+        mfem::Vector& al_lambda_acc = this->al_lambda_acc_work;
         this->acceleration->execute(al_lambda, al_lambda_new, al_lambda_acc,
                                     this->al_outer_iteration);
         for (int r = 0; r != n_rows; ++r) {
@@ -2994,8 +3022,9 @@ namespace mfem_mgis {
         // action at the current estimate recovers the distance in both
         // cases. The row action is recomputed here: under the small strain
         // hypothesis the stored work vector is not refreshed
-        gaps.push_back((row_u[r] - this->row_gaps[r]) /
-                       (this->row_scales[r] * this->row_sigmas[r]));
+        gaps.push_back(RigidBodyUnilateralContact::physicalGap(
+            row_u[r], this->row_gaps[r], this->row_scales[r],
+            this->row_sigmas[r]));
         slips.push_back(this->computeSlip(r, u));
       }
 #ifdef MFEM_USE_MPI

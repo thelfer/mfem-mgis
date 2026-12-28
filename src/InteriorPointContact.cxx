@@ -279,7 +279,7 @@ namespace mfem_mgis {
       const real tau = model.barrier(rt, wt);
       // the predictor gate (step 3 of Algorithm 1): the non-smooth residual
       // stalls against the complementarity: full centering
-      real sigma = 0.998;
+      real sigma = p.sigma_max;
       if (norm3 * norm3 < p.c1 * norm2 * norm2) {
         // the affine scaling step (step 4)
         rhs = r;
@@ -305,7 +305,7 @@ namespace mfem_mgis {
         const real tau_a = model.barrier(rt_a, wt_a);
         const real beta =
             (tau > p.eta1) ? std::max(1.0, p.eta2 * alpha_a * alpha_a) : p.eta3;
-        sigma = 0.998 * std::min(1.0, std::pow(tau_a / tau, beta));
+        sigma = p.sigma_max * std::min(1.0, std::pow(tau_a / tau, beta));
       }
       // the corrector (step 10, equation (37))
       rhs = r;

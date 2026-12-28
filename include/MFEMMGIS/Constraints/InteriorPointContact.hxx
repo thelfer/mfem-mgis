@@ -88,6 +88,10 @@ namespace mfem_mgis {
       real gamma0 = 0.99;
       /// \brief the step length below which the iteration fails
       real step_floor = 1e-11;
+      /// \brief the upper bound of the centering parameter: the predictor
+      /// gate and the affine scaling update cap the centering reduction at
+      /// this value (the Mehrotra 0.998 convention)
+      real sigma_max = 0.998;
     };  // end of struct Parameters
 
     /*!

@@ -983,6 +983,25 @@ namespace mfem_mgis {
       return -scale * sigma * d;
     }
     /*!
+     * \brief recover the physical gap from the stored row gap: the stored
+     * gap reads `row . u - h sigma d` (the refreshed rows, `u` the
+     * displacement at the refresh) or `-h sigma d` (the frozen rows, small
+     * strain hypothesis), so subtracting the row action at the current
+     * estimate and dividing by the row scale and the orientation factor
+     * recovers the distance in both cases. Inverse of \ref scaledGap
+     * \param[in] row_action: the row action `row . u` at the current
+     * estimate
+     * \param[in] stored_gap: the stored row gap
+     * \param[in] scale: row scale
+     * \param[in] sigma: orientation factor
+     */
+    [[nodiscard]] static real physicalGap(const real row_action,
+                                          const real stored_gap,
+                                          const real scale,
+                                          const real sigma) noexcept {
+      return (row_action - stored_gap) / (scale * sigma);
+    }
+    /*!
      * \brief compute the scaled gap `-h_i sigma_i d(x_i, t)` of each candidate
      * row, at the reference position of the boundary nodes
      * \param[in, out] ctx: execution context
@@ -1107,6 +1126,12 @@ namespace mfem_mgis {
     bool has_released_rows = false;
     //! \brief work vector used to compute the gaps `h_i n_r,i . u_i`
     mutable mfem::Vector gap_work;
+    //! \brief the semi-multiplier workspaces of `updateFrictionState`: the
+    //! vectors are allocated once and zeroed at the beginning of each call,
+    //! as a freshly constructed vector would be (the `gap_work` pattern)
+    mutable mfem::Vector al_lambda_work;
+    mutable mfem::Vector al_lambda_new_work;
+    mutable mfem::Vector al_lambda_acc_work;
     /*!
      * \brief compute the slip of a candidate row, i.e. the tangential
      * component, with respect to the contact normal at the deformed position
@@ -1144,8 +1169,11 @@ namespace mfem_mgis {
     //! \brief relative tolerance on the motion of the lagged semi-multipliers
     //! of the outer Uzawa iteration of the augmented Lagrangian friction
     //! method, selected by the UzawaTolerance parameter of the Coulomb
+    //! \brief default value of the Uzawa tolerance of the augmented
+    //! Lagrangian friction model
+    static constexpr real default_uzawa_tolerance = real{1e-9};
     //! friction model, 1e-9 by default
-    real uzawa_tolerance = 1e-9;
+    real uzawa_tolerance = default_uzawa_tolerance;
     //! \brief schedule parameters of the interior point resolution of the
     //! Coulomb friction law, selected by the Method parameter of the
     //! friction model, parsed by parseFrictionModel and committed on success
