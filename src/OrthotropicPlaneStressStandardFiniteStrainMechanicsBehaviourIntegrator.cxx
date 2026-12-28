@@ -46,12 +46,6 @@ namespace mfem_mgis {
   }  // end of
      // OrthotropicPlaneStressStandardFiniteStrainMechanicsBehaviourIntegrator
 
-  real OrthotropicPlaneStressStandardFiniteStrainMechanicsBehaviourIntegrator::
-      getIntegrationPointWeight(
-          mfem::ElementTransformation &tr,
-          const mfem::IntegrationPoint &ip) const noexcept {
-    return ip.weight * tr.Weight();
-  }
   const mfem::IntegrationRule &
   OrthotropicPlaneStressStandardFiniteStrainMechanicsBehaviourIntegrator::
       getIntegrationRule(const mfem::FiniteElement &e,

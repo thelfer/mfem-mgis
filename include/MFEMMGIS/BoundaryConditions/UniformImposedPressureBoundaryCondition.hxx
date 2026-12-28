@@ -15,7 +15,7 @@
 #include <mfem/linalg/densemat.hpp>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
-#include "MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/BoundaryConditionBase.hxx"
 #include "MFEMMGIS/Loading/LoadingEvolutionHandle.hxx"
 
 namespace mfem_mgis {
@@ -47,9 +47,20 @@ namespace mfem_mgis {
    * and it does not follow the deformation. The direct constructors of this
    * class also default to the finite strain formulation; the small strain
    * formulation is obtained by passing `true` as their last argument.
+   *
+   * When the non linear evolution problem the boundary condition is built
+   * from declares an axisymmetrical modelling hypothesis, the boundary is a
+   * surface of revolution whose axis is the z axis: the pressure load is
+   * weighted by the circumference of the circle described by the integration
+   * points, \f$ 2\pi r \f$, where \f$ r \f$ is their radius, i.e. the first
+   * coordinate of their position. Boundary conditions built from a finite
+   * element discretization are not axisymmetrical: axisymmetrical problems
+   * refuse them. One dimensional problems only support the small strain
+   * formulation, since the axial component of the deformation gradient is not
+   * known.
    */
   struct MFEM_MGIS_EXPORT UniformImposedPressureBoundaryCondition final
-      : public AbstractBoundaryCondition {
+      : public BoundaryConditionBase {
     /*!
      * \brief constructor
      * \param[in] p: non linear evolution problem
@@ -131,6 +142,18 @@ namespace mfem_mgis {
         const std::string_view bid,
         std::shared_ptr<AbstractLoadingEvolution> loading,
         const bool small_strain_hypothesis = false);
+    /*!
+     * \brief check the compatibility of the boundary condition with the
+     * modelling hypothesis of the problem it is added to
+     *
+     * The boundary condition built from an axisymmetrical problem is
+     * compatible with the axisymmetrical modelling hypotheses, while the
+     * boundary condition built from a finite element discretization is not
+     * axisymmetrical: it is compatible with the modelling hypotheses which
+     * are not axisymmetrical
+     */
+    [[nodiscard]] bool checkCompatibility(
+        const Hypothesis h) const noexcept override;
 #ifdef MFEM_USE_MPI
     /*!
      * \brief add the nonlinear form integrator describing the imposed
@@ -264,6 +287,13 @@ namespace mfem_mgis {
     //! follow the deformation and is applied along the normals of the boundary
     //! in the initial configuration
     bool small_strain_hypothesis = false;
+    //! \brief if the axisymmetrical hypothesis holds: the boundary is a
+    //! surface of revolution whose axis is the z axis, so the pressure load
+    //! is weighted by the circumference of the circle described by the
+    //! integration points, \f$ 2\pi r \f$. This flag is set by the constructor
+    //! taking a non linear evolution problem, from the modelling hypothesis of
+    //! the problem
+    bool axisymmetrical = false;
     //! \brief underlying integrator
     UniformImposedPressureNonlinearFormIntegrator* const nfi = nullptr;
     //! \brief if the integrator must be freed by the destructor

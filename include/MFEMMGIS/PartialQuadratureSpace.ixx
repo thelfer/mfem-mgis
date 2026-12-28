@@ -27,6 +27,11 @@ namespace mfem_mgis::internals {
     return this->location;
   }  // end of getLocation
 
+  inline std::optional<Hypothesis>
+  PartialQuadratureSpaceImplementation::getHypothesis() const noexcept {
+    return this->hypothesis;
+  }  // end of getHypothesis
+
   template <bool parallel>
   OptionalReference<const Mesh<parallel>>
   PartialQuadratureSpaceImplementation::getMesh(Context& ctx) const noexcept {
@@ -99,6 +104,11 @@ namespace mfem_mgis {
       const PartialQuadratureSpace& rhs) const noexcept {
     return this->pimpl.get() != rhs.pimpl.get();
   }  // end of operator!=
+
+  inline std::optional<Hypothesis> PartialQuadratureSpace::getHypothesis()
+      const noexcept {
+    return this->pimpl->getHypothesis();
+  }  // end of getHypothesis
 
   inline size_type getSpaceSize(const PartialQuadratureSpace& s) {
     return s.getNumberOfIntegrationPoints();

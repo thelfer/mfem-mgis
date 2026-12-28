@@ -420,6 +420,26 @@ if(MFEM_MGIS_HAVE_TFEL)
 
   add_behaviour_integrator_base_test()
 
+  # AxisymmetricalCalculationsTest executable
+  add_tfel_test_executable(AxisymmetricalCalculationsTest)
+
+  # Helper function for AxisymmetricalCalculationsTest cases
+  function(add_axisymmetrical_calculations_test)
+    set(test "AxisymmetricalCalculationsTest")
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/annulus2d.msh"
+               "--library" "$<TARGET_FILE:BehaviourTest>")
+    add_test(NAME ${test}
+             COMMAND ./AxisymmetricalCalculationsTest ${params} "--parallel" 0)
+    set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
+    if(MFEM_USE_MPI)
+      add_test(NAME Parallel${test}
+               COMMAND mpirun -n 2 ./AxisymmetricalCalculationsTest ${params} "--parallel" 1)
+      set_property(TEST Parallel${test} PROPERTY DEPENDS BehaviourTest)
+    endif(MFEM_USE_MPI)
+  endfunction()
+
+  add_axisymmetrical_calculations_test()
+
   # BehaviourIntegratorsSelectionTest executable
   add_test_executable(BehaviourIntegratorsSelectionTest)
 

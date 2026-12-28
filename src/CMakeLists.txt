@@ -11,6 +11,7 @@ list(APPEND MFEMMGIS_SOURCES
   FiniteElementDiscretization.cxx
   FiniteElementSpacesManager.cxx
   GridFunctionUtilities.cxx
+  AxisymmetricalUtilities.cxx
   PartialQuadratureSpace.cxx
   PartialQuadratureFunction.cxx
   PartialQuadratureFunctionUtilities.cxx
@@ -41,6 +42,7 @@ list(APPEND MFEMMGIS_SOURCES
   ConstraintEnforcement.cxx
   FrictionAccumulation.cxx
   AbstractBoundaryCondition.cxx
+  BoundaryConditionBase.cxx
   BoundaryConditionFactory.cxx
   AbstractLoadingEvolution.cxx
   FunctionLoadingEvolution.cxx

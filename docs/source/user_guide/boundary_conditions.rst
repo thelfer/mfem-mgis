@@ -132,6 +132,49 @@ The same behaviour is obtained from parameters by setting the
                              {"SmallStrainHypothesis", true}}) |
        or_die;
 
+Axisymmetrical hypotheses
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When the boundary condition is built from a non linear evolution problem
+whose modelling hypothesis is axisymmetrical (:code:`Axisymmetrical`,
+:code:`AxisymmetricalGeneralisedPlaneStrain` or
+:code:`AxisymmetricalGeneralisedPlaneStress`), the boundary is a surface of
+revolution whose axis is the :math:`z` axis: the pressure load is weighted by
+the circumference of the circle described by the integration points,
+:math:`2\pi r`, where :math:`r` is their radius, i.e. the first coordinate of
+their position. The residual is thus associated with the following variational
+operator:
+
+.. math::
+
+   -\int_{\partial\Omega_{r}} p\,2\pi r\,J\mathbf{F}^{-\top}\vec{N}\,\cdot\,\vec{u}^{\star}\,\mathrm{d}S
+
+where :math:`\mathbf{F}` is the deformation gradient in the meridian plane,
+:math:`J` its determinant and :math:`r` the radius in the deformed
+configuration. With the small strain formulation, :math:`r` is the radius in
+the initial configuration. The load stiffness matrix accounts for the
+dependence of the radius of the deformed integration points on the radial
+displacements.
+
+One dimensional problems (:code:`AxisymmetricalGeneralisedPlaneStrain` and
+:code:`AxisymmetricalGeneralisedPlaneStress`) only support the small strain
+formulation, since the axial component of the deformation gradient is not
+known by the boundary condition: the :code:`SmallStrainHypothesis` parameter
+shall be set to :code:`true`. The forces are then given per unit of height. The
+boundary shall be one of the ends of the mesh, and the elements shall be
+directed towards the increasing radii.
+
+.. warning::
+
+   Boundary conditions built from a finite element discretization are not
+   axisymmetrical: in an axisymmetrical problem, the boundary conditions shall
+   be built from the problem. :code:`addBoundaryCondition` refuses a boundary
+   condition which is not compatible with the modelling hypothesis of the
+   problem. The default implementation of :code:`checkCompatibility`, provided
+   by the :code:`BoundaryConditionBase` class, refuses the axisymmetrical
+   modelling hypotheses: a boundary condition which takes them into account
+   shall override this method.
+
 Heat transfer boundary conditions
 =================================
 
@@ -148,6 +191,20 @@ where:
   configuration,
 - :math:`q` is the heat source,
 - :math:`T^{\star}` is a virtual temperature.
+
+When the boundary condition is built from a non linear evolution problem
+whose modelling hypothesis is axisymmetrical, the domain is a solid of
+revolution whose axis is the :math:`z` axis: the volume measure is
+:math:`\mathrm{d}V = 2\pi r\,\mathrm{d}S`, where :math:`r` is the radius of
+the integration points, i.e. the first coordinate of their position, and the
+heat source is weighted by this circumference:
+
+.. math::
+
+   \int_{\Omega_{r}} q\,2\pi r\,T^{\star}\,\mathrm{d}S
+
+The warning given above on the boundary conditions built from a finite element
+discretization also holds.
 
 The following snippet imposes a uniform heat source, which evolves
 linearly with time, on the material named :code:`fuel`:
