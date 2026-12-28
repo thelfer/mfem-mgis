@@ -9,8 +9,11 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <optional>
+#include <tuple>
 #include <vector>
 #include <mfem/linalg/solvers.hpp>
+#include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Constraints/InteriorPointContact.hxx"
 
 namespace mfem_mgis {
@@ -724,6 +727,164 @@ namespace mfem_mgis {
     ls->Mult(rhs, delta);
     return true;
   }  // end of InteriorPointContactExtendedModel::linearStep
+
+#ifdef MFEM_USE_MPI
+  bool InteriorPointContactExtendedModel::assembleExtendedBlocksParallel(
+      Context& ctx,
+      MPI_Comm comm,
+      const mfem::HypreParMatrix& reduced,
+      const mfem::SparseMatrix& B_t,
+      const mfem::Vector& state,
+      const std::vector<int>& local_primary_dofs,
+      const int d,
+      mfem::SparseMatrix& D,
+      mfem::SparseMatrix& O,
+      std::vector<HYPRE_BigInt>& cmap) {
+    int rank = 0;
+    int size = 1;
+    MPI_Comm_rank(comm, &rank);
+    MPI_Comm_size(comm, &size);
+    const int m = reduced.NumRows();
+    const int nd = B_t.Height();
+    const int n = nd / d;
+    const int L = 2 * nd + n;
+    // the local sizes of the partitioning
+    std::vector<int> mc(size, 0);
+    std::vector<int> Lc(size, 0);
+    MPI_Allgather(&m, 1, mfem_mgis::mpi_type<int>, mc.data(), 1,
+                  mfem_mgis::mpi_type<int>, comm);
+    MPI_Allgather(&L, 1, mfem_mgis::mpi_type<int>, Lc.data(), 1,
+                  mfem_mgis::mpi_type<int>, comm);
+    // the (true dof, local position) pairs of the local primary dofs
+    std::vector<int> counts(size, 0);
+    counts[rank] = static_cast<int>(local_primary_dofs.size());
+    std::vector<int> disp(size + 1, 0);
+    for (int p = 0; p != size; ++p) {
+      disp[p + 1] = disp[p] + counts[p];
+    }
+    std::vector<int> allg(disp[size], 0);
+    MPI_Allgatherv(local_primary_dofs.data(),
+                   static_cast<int>(local_primary_dofs.size()),
+                   mfem_mgis::mpi_type<int>, allg.data(), counts.data(),
+                   disp.data(), mfem_mgis::mpi_type<int>, comm);
+    const auto part = computeParallelPartition(rank, size, mc, Lc, {});
+    // the column map: (true dof, interleaved position), sorted
+    std::vector<std::pair<std::int64_t, std::int64_t>> map;
+    map.reserve(disp[size]);
+    for (int r = 0; r != size; ++r) {
+      for (int k = disp[r]; k != disp[r + 1]; ++k) {
+        map.push_back(
+            {static_cast<std::int64_t>(allg[k]),
+             static_cast<std::int64_t>(part.oprim[r]) + (k - disp[r])});
+      }
+    }
+    std::sort(map.begin(), map.end());
+    const auto lookup =
+        [&map](const HYPRE_BigInt g) -> std::optional<HYPRE_BigInt> {
+      const auto it =
+          std::lower_bound(map.begin(), map.end(),
+                           std::pair<std::int64_t, std::int64_t>{
+                               g, std::numeric_limits<std::int64_t>::min()});
+      if ((it != map.end()) && (it->first == g)) {
+        return static_cast<HYPRE_BigInt>(it->second);
+      }
+      return std::nullopt;
+    };
+    // the diagonal block: the structural tangent (copied from the parallel
+    // reduced jacobian) and the contact-coupling and Jordan blocks
+    D = mfem::SparseMatrix(m + L, m + L);
+    reduced.HostRead();
+    // mfem exposes the hypre parcsr matrix through an implicit conversion
+    hypre_ParCSRMatrix* pc = reduced;
+    auto* dcsr = hypre_ParCSRMatrixDiag(pc);
+    for (int i = 0; i != m; ++i) {
+      for (int k = dcsr->i[i]; k != dcsr->i[i + 1]; ++k) {
+        D.Add(i, dcsr->j[k], dcsr->data[k]);
+      }
+    }
+    addExtendedBlocks(B_t, state, n, d, D);
+    D.Finalize();
+    // the off-diagonal block: the remote columns of the structural tangent,
+    // through the column map
+    auto* ocsr = hypre_ParCSRMatrixOffd(pc);
+    HYPRE_BigInt* ocolmap = hypre_ParCSRMatrixColMapOffd(pc);
+    std::vector<HYPRE_BigInt> cmap_values;
+    std::vector<std::tuple<int, int, HYPRE_BigInt>> oentries;
+    for (int i = 0; i != m; ++i) {
+      for (int k = ocsr->i[i]; k != ocsr->i[i + 1]; ++k) {
+        const HYPRE_BigInt g = ocolmap[ocsr->j[k]];
+        const auto pos = lookup(g);
+        if (!pos) {
+          std::ignore = ctx.registerErrorMessage(
+              "InteriorPointContactExtendedModel::"
+              "assembleCoupledSystemParallel: "
+              "an off-diagonal column of the reduced jacobian is missing "
+              "from the column map");
+          return false;
+        }
+        oentries.push_back({i, k, *pos});
+        cmap_values.push_back(*pos);
+      }
+    }
+    std::sort(cmap_values.begin(), cmap_values.end());
+    cmap_values.erase(std::unique(cmap_values.begin(), cmap_values.end()),
+                      cmap_values.end());
+    O = mfem::SparseMatrix(m + L, static_cast<int>(cmap_values.size()));
+    for (const auto& [i, k, pos] : oentries) {
+      const auto it =
+          std::lower_bound(cmap_values.begin(), cmap_values.end(), pos);
+      O.Add(i, static_cast<int>(it - cmap_values.begin()), ocsr->data[k]);
+    }
+    O.Finalize();
+    cmap = std::move(cmap_values);
+    return true;
+  }  // end of InteriorPointContactExtendedModel::assembleExtendedBlocksParallel
+
+  bool InteriorPointContactExtendedModel::assembleCoupledSystemParallel(
+      Context& ctx,
+      MPI_Comm comm,
+      const mfem::HypreParMatrix& reduced,
+      const mfem::SparseMatrix& B_t,
+      const mfem::Vector& state,
+      const std::vector<int>& local_primary_dofs,
+      const int d,
+      std::unique_ptr<mfem::HypreParMatrix>& K,
+      std::vector<HYPRE_BigInt>& cmap) {
+    // the local blocks: the diagonal and off-diagonal CSR of the coupled
+    // system in the interleaved ordering, then the parallel matrix wrapping
+    // them (the column map is borrowed by the matrix: the caller keeps it
+    // alive, the A20 pattern)
+    mfem::SparseMatrix D;
+    mfem::SparseMatrix O;
+    if (!assembleExtendedBlocksParallel(ctx, comm, reduced, B_t, state,
+                                        local_primary_dofs, d, D, O, cmap)) {
+      return false;
+    }
+    int rank = 0;
+    int size = 1;
+    MPI_Comm_rank(comm, &rank);
+    MPI_Comm_size(comm, &size);
+    std::vector<int> mc(size, 0);
+    std::vector<int> Lc(size, 0);
+    const int m_loc = reduced.NumRows();
+    const int nd_loc = B_t.Height();
+    MPI_Allgather(&m_loc, 1, mfem_mgis::mpi_type<int>, mc.data(), 1,
+                  mfem_mgis::mpi_type<int>, comm);
+    MPI_Allgather(&nd_loc, 1, mfem_mgis::mpi_type<int>, Lc.data(), 1,
+                  mfem_mgis::mpi_type<int>, comm);
+    for (auto& v : Lc) {
+      v = 2 * v + v / d;
+    }
+    const auto part = computeParallelPartition(rank, size, mc, Lc, {});
+    HYPRE_BigInt my_part[2] = {part.orow[rank], part.orow[rank] + Lc[rank]};
+    auto* D_ptr = new mfem::SparseMatrix(std::move(D));
+    auto* O_ptr = new mfem::SparseMatrix(std::move(O));
+    K.reset(new mfem::HypreParMatrix(comm, part.total, part.total, my_part,
+                                     my_part, D_ptr, O_ptr, cmap.data(), true));
+    return true;
+  }  // end of InteriorPointContactExtendedModel::assembleCoupledSystemParallel
+
+#endif /* MFEM_USE_MPI */
 
   InteriorPointContactExtendedModel::ParallelPartition
   InteriorPointContactExtendedModel::computeParallelPartition(

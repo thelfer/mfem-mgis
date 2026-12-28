@@ -20,12 +20,36 @@
 #include "MFEMMGIS/Constraints/InteriorPointContactModel.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 #include <mfem/linalg/sparsemat.hpp>
+#ifdef MFEM_USE_MPI
+#include <mfem/linalg/hypre.hpp>
+#endif
 #include <mfem/linalg/solvers.hpp>
 #include <mfem/linalg/vector.hpp>
 
 using namespace mfem_mgis;
 
 namespace {
+
+  // a two-dof structural tangent and a two-row contact matrix: any
+  // consistent pair works for the equality check
+  mfem::SparseMatrix makeA2() {
+    mfem::SparseMatrix A(2, 2);
+    A.Add(0, 0, 2.0);
+    A.Add(0, 1, -0.5);
+    A.Add(1, 0, -0.5);
+    A.Add(1, 1, 2.0);
+    A.Finalize();
+    return A;
+  }
+
+  mfem::SparseMatrix makeBt2() {
+    mfem::SparseMatrix B(2, 2);
+    B.Add(0, 0, 1.0);
+    B.Add(1, 0, 0.3);
+    B.Add(1, 1, -0.4);
+    B.Finalize();
+    return B;
+  }
 
   mfem::Vector makeVector(const std::vector<real>& v) {
     mfem::Vector x(v.size());
@@ -55,6 +79,9 @@ struct InteriorPointContactExtendedTest final : public tfel::tests::TestCase {
     this->testTwoDimensions();
     this->testThreeDimensions();
     this->testParallelPartition();
+#ifdef MFEM_USE_MPI
+    this->testParallelAssemblyOneRank();
+#endif
     return this->result;
   }
 
@@ -157,15 +184,64 @@ struct InteriorPointContactExtendedTest final : public tfel::tests::TestCase {
                   {makeVector({0.0, 0.0})}, {0.0, 5.0}, "take-off");
   }
 
+  void testParallelAssemblyOneRank() {
+    // on a single rank the local blocks of the parallel assembler must
+    // reproduce the sequential coupled system exactly (the interleaved
+    // ordering degenerates to the sequential layout, and there is no
+    // off-diagonal block)
+    const int n = 1, d = 2, m = 2;
+    const mfem::SparseMatrix A = makeA2();
+    const mfem::SparseMatrix B_t = makeBt2();
+    const int dim = m + 2 * n * d + n;
+    mfem::Vector state(dim);
+    state = 0.0;
+    // an interior point: rt and wt in the cone, s the tangential norm
+    state[0] = 1.0;
+    state[1] = 0.2;
+    state[2] = 1.0;
+    state[3] = 0.1;
+    state[5] = 0.1;
+    mfem::SparseMatrix K_seq;
+    InteriorPointContactExtendedModel::assembleCoupledSystem(A, B_t, state, n,
+                                                             d, K_seq);
+    K_seq.Finalize();
+    HYPRE_BigInt row_starts[2] = {0, m};
+    HYPRE_BigInt col_starts[2] = {0, m};
+    auto* diag = new mfem::SparseMatrix(A);
+    const mfem::HypreParMatrix reduced(MPI_COMM_WORLD, m, m, row_starts,
+                                       col_starts, diag);
+    mfem::SparseMatrix D;
+    mfem::SparseMatrix O;
+    std::vector<HYPRE_BigInt> cmap;
+    auto ctx = Context{};
+    TFEL_TESTS_ASSERT(
+        InteriorPointContactExtendedModel::assembleExtendedBlocksParallel(
+            ctx, MPI_COMM_WORLD, reduced, B_t, state, {0, 1}, d, D, O, cmap));
+    D.Finalize();
+    O.Finalize();
+    // no off-diagonal block and no column map on a single rank
+    TFEL_TESTS_CHECK(O.NumCols() == 0);
+    TFEL_TESTS_CHECK(cmap.empty());
+    TFEL_TESTS_CHECK(D.Height() == dim);
+    TFEL_TESTS_CHECK(D.Width() == dim);
+    mfem::Vector x(dim), y_seq(dim), y_par(dim);
+    for (int i = 0; i != dim; ++i) {
+      x[i] = 0.3 + 0.11 * i;
+    }
+    K_seq.Mult(x, y_seq);
+    D.Mult(x, y_par);
+    for (int i = 0; i != dim; ++i) {
+      TFEL_TESTS_CHECK(std::abs(y_seq[i] - y_par[i]) < 1e-14);
+    }
+  }
+
   void testParallelPartition() {
     // mock two-rank partitioning (no MPI: the partitioning is pure logic):
     // rank 0 owns 3 primary dofs and 4 extended rows, rank 1 owns 2 and 3
     const std::vector<int> local_primary = {3, 2};
     const std::vector<int> local_rows = {4, 3};
-    const auto p0 =
-        InteriorPointContactExtendedModel::computeParallelPartition(
-            0, 2, local_primary, local_rows,
-            {{12, 2}, {10, 0}, {11, 1}});
+    const auto p0 = InteriorPointContactExtendedModel::computeParallelPartition(
+        0, 2, local_primary, local_rows, {{12, 2}, {10, 0}, {11, 1}});
     // oprim = [0, 7, 12], orow = [3, 9], total = 12
     TFEL_TESTS_CHECK(p0.oprim[0] == 0);
     TFEL_TESTS_CHECK(p0.oprim[1] == 7);
@@ -182,9 +258,8 @@ struct InteriorPointContactExtendedTest final : public tfel::tests::TestCase {
     TFEL_TESTS_CHECK(p0.lookup[1].second == 1);
     TFEL_TESTS_CHECK(p0.lookup[2].first == 12);
     TFEL_TESTS_CHECK(p0.lookup[2].second == 2);
-    const auto p1 =
-        InteriorPointContactExtendedModel::computeParallelPartition(
-            1, 2, local_primary, local_rows, {{21, 1}, {20, 0}});
+    const auto p1 = InteriorPointContactExtendedModel::computeParallelPartition(
+        1, 2, local_primary, local_rows, {{21, 1}, {20, 0}});
     // rank 1 positions start at its primary offset, 7
     TFEL_TESTS_CHECK(p1.lookup[0].first == 20);
     TFEL_TESTS_CHECK(p1.lookup[0].second == 7);

@@ -15,6 +15,9 @@
 #include <mfem/linalg/sparsemat.hpp>
 #include <mfem/linalg/vector.hpp>
 #include "MFEMMGIS/Config.hxx"
+#ifdef MFEM_USE_MPI
+#include <mfem/linalg/hypre.hpp>
+#endif
 
 namespace mfem {
   // forward declaration: the linear solver is held by the extended model
@@ -193,81 +196,6 @@ namespace mfem_mgis {
                        const bool include_affine,
                        const real sigma_tau,
                        mfem::Vector& rhs) const override;
-    /*!
-     * \brief assemble the coupled system of the paper (equation (34)): the
-     * structural tangent, the contact rows and the node-local Jordan blocks
-     * over the state layout `[du (m); rt (nd); wt (nd); s (n)]`
-     * \param[in] A: the free structural tangent, `m x m`
-     * \param[in] B_t: the rescaled contact rows, `(n d) x m`
-     * \param[in] state: the state of the iteration
-     * \param[in] n: the number of contact nodes
-     * \param[in] d: the cone dimension
-     * \param[out] K: the coupled system, not finalized by this method
-     * \note the parallel assembler of the extended route mirrors this
-     * decomposition block by block (ipm-soccp-spec.md section 10.1)
-     */
-    static void assembleCoupledSystem(const mfem::SparseMatrix& A,
-                                      const mfem::SparseMatrix& B_t,
-                                      const mfem::Vector& state,
-                                      const int n,
-                                      const int d,
-                                      mfem::SparseMatrix& K);
-    /*!
-     * \brief add the contact-coupling and Jordan blocks to the coupled
-     * system: the structural tangent block is added by the caller (in
-     * parallel computations it is copied from the parallel reduced jacobian
-     * instead of a local sparse matrix)
-     * \param[in] B_t: the rescaled contact rows
-     * \param[in] state: the state of the iteration
-     * \param[in] n: the number of contact nodes
-     * \param[in] d: the cone dimension
-     * \param[in, out] K: the coupled system, not finalized
-     */
-    static void addExtendedBlocks(const mfem::SparseMatrix& B_t,
-                                  const mfem::Vector& state,
-                                  const int n,
-                                  const int d,
-                                  mfem::SparseMatrix& K);
-    /*!
-     * \brief the interleaved partitioning of the parallel extended system
-     *
-     * The global row and column space is ordered as
-     * `[p0 primary dofs][p0 extended rows][p1 primary dofs][p1 extended rows]
-     * ...`, so that each process owns a contiguous range as required by
-     * `mfem::HypreParMatrix`: `oprim[p]` is the first global primary dof of
-     * process `p`, `orow[p]` the first global extended row, and `total` the
-     * global size. `lookup` maps the true dof number of a primary dof to its
-     * interleaved position (sorted by true dof number), for the off-diagonal
-     * column map of the structural tangent.
-     */
-    struct ParallelPartition {
-      //! \brief first global primary dof of each process, then the global size
-      std::vector<std::int64_t> oprim;
-      //! \brief first global extended row of each process
-      std::vector<std::int64_t> orow;
-      //! \brief the global size of the coupled system
-      std::int64_t total = 0;
-      //! \brief (true dof number, interleaved position), sorted by true dof
-      std::vector<std::pair<std::int64_t, std::int64_t>> lookup;
-    };
-    /*!
-     * \brief compute the interleaved partitioning and the column map
-     * \param[in] rank: rank of the process
-     * \param[in] size: number of processes
-     * \param[in] local_primary: number of primary dofs of each process
-     * \param[in] local_rows: number of extended rows of each process
-     * (2 n d + n per process)
-     * \param[in] own_pairs: (true dof number, local primary position) of the
-     * primary dofs owned by this process
-     * \return the partitioning and the column map: the pairs of the other
-     * processes are gathered by the caller before the call
-     */
-    static ParallelPartition computeParallelPartition(
-        const int rank,
-        const int size,
-        const std::vector<int>& local_primary,
-        const std::vector<int>& local_rows,
-        const std::vector<std::pair<int, int>>& own_pairs);
     [[nodiscard]] bool linearStep(const mfem::Vector& state,
                                   const mfem::Vector& rhs,
                                   mfem::Vector& delta) const override;
@@ -378,6 +306,80 @@ namespace mfem_mgis {
                                   const int n,
                                   const int d,
                                   mfem::SparseMatrix& K);
+#ifdef MFEM_USE_MPI
+    /*!
+     * \brief assemble the local blocks of the parallel coupled system: the
+     * diagonal and off-diagonal CSR of the coupled system in the interleaved
+     * ordering (see computeParallelPartition), the diagonal block carrying
+     * the structural tangent (copied from the parallel reduced jacobian) and
+     * the contact-coupling and Jordan blocks, the off-diagonal block carrying
+     * the remote columns of the structural tangent through the column map
+     * \param[in, out] ctx: execution context
+     * \param[in] comm: communicator
+     * \param[in] reduced: the parallel reduced jacobian (primary space)
+     * \param[in] B_t: the rescaled contact rows of this process
+     * \param[in] state: the state of the iteration, local layout
+     * \param[in] local_primary_dofs: true dof numbers of the primary dofs of
+     * this process, in local order
+     * \param[in] d: the cone dimension
+     * \param[out] D: the diagonal block, not finalized by this method
+     * \param[out] O: the off-diagonal block, not finalized by this method
+     * \param[out] cmap: the column map (sorted and unique)
+     * \return false on failure (an off-diagonal column missing from the
+     * column map): the message is registered in the context
+     * \note the per-node contact rows make every contact coupling diagonal
+     * on the owner rank (a node's dofs belong to the owner rank), so no tie
+     * matrix is needed here (issue #572 applies to global rows only)
+     */
+    static bool assembleExtendedBlocksParallel(
+        Context& ctx,
+        MPI_Comm comm,
+        const mfem::HypreParMatrix& reduced,
+        const mfem::SparseMatrix& B_t,
+        const mfem::Vector& state,
+        const std::vector<int>& local_primary_dofs,
+        const int d,
+        mfem::SparseMatrix& D,
+        mfem::SparseMatrix& O,
+        std::vector<HYPRE_BigInt>& cmap);
+#endif
+#ifdef MFEM_USE_MPI
+    /*!
+     * \brief assemble the coupled system as a parallel matrix: the
+     * interleaved ordering `[p0 primary dofs][p0 extended rows][p1 primary
+     * dofs][p1 extended rows] ...` (see computeParallelPartition), the
+     * diagonal block carrying the structural tangent (copied from the
+     * parallel reduced jacobian) and the contact-coupling and Jordan blocks,
+     * the off-diagonal block carrying the remote columns of the structural
+     * tangent through the column map
+     * \param[in, out] ctx: execution context
+     * \param[in] comm: communicator
+     * \param[in] reduced: the parallel reduced jacobian (primary space)
+     * \param[in] B_t: the rescaled contact rows of this process
+     * \param[in] state: the state of the iteration, local layout
+     * \param[in] local_primary_dofs: true dof numbers of the primary dofs of
+     * this process, in local order
+     * \param[in] d: the cone dimension
+     * \param[out] K: the parallel coupled system
+     * \param[out] cmap: the column map, borrowed by K: the caller keeps it
+     * alive for as long as K (the A20 pattern)
+     * \return false on failure (an off-diagonal column missing from the
+     * column map): the message is registered in the context
+     * \note the per-node contact rows make every contact coupling diagonal
+     * on the owner rank (a node's dofs belong to the owner rank), so no tie
+     * matrix is needed here (issue #572 applies to global rows only)
+     */
+    static bool assembleCoupledSystemParallel(
+        Context& ctx,
+        MPI_Comm comm,
+        const mfem::HypreParMatrix& reduced,
+        const mfem::SparseMatrix& B_t,
+        const mfem::Vector& state,
+        const std::vector<int>& local_primary_dofs,
+        const int d,
+        std::unique_ptr<mfem::HypreParMatrix>& K,
+        std::vector<HYPRE_BigInt>& cmap);
+#endif
     /*!
      * \brief the interleaved partitioning of the parallel extended system
      *
