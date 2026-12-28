@@ -40,6 +40,7 @@ of advanced boundary conditions. It provides a high level of abstraction
 focused on the physics to be treated.
 
 .. figure:: img/mfem-mgis-illustration.png
+    :align: center
 
 Statement of need
 =================

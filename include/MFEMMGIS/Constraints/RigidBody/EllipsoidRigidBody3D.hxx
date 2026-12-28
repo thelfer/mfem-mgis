@@ -85,6 +85,17 @@ namespace mfem_mgis {
     real distance(const Point<3>& x, const real t) const noexcept override;
     //! \brief outward unit normal of the ellipsoid at time `t`
     Point<3> normal(const Point<3>& x, const real t) const noexcept override;
+    //! \brief Hessian of the signed distance to the ellipsoid at time `t`:
+    //! `sum_i kappa_i / (1 + d kappa_i) e_i ⊗ e_i`, mapped to the global
+    //! frame, where `kappa_i` and `e_i` are the principal curvatures and the
+    //! principal directions of the ellipsoid at the point closest to `x` and
+    //! `d` the signed distance. This is the shape operator of the parallel
+    //! surface at distance `d`: it is exact for the points lying outside the
+    //! ellipsoid and, for the interior points, as long as `x` does not reach
+    //! a centre of curvature along the normal, an empty optional being
+    //! returned otherwise. See AbstractRigidBody3D::distanceHessian
+    std::optional<tfel::math::tmatrix<3, 3, real>> distanceHessian(
+        const Point<3>& x, const real t) const noexcept override;
     //! \brief velocity of the body material point at the contact at time `t`
     Point<3> velocity(const Point<3>& x, const real t) const noexcept override;
     //! \brief reports whether the ellipsoid carries a rigid-body motion

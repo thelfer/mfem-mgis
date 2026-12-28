@@ -34,6 +34,7 @@ evolution problem for visualization in :code:`paraview`:
 **Results**
 
 .. figure:: img/SatohTest.png
+    :align: center
 
 It is also possible to extract only portions of the mesh by defining either the boundary zones or the materials (domain attributes). This is particularly useful for reducing the size of output files when only a small part is to be studied.
 
@@ -84,6 +85,7 @@ It is also possible to extract only portions of the mesh by defining either the 
 **Results**
 
 .. figure:: img/ExportDataAtNodes.png
+    :align: center
 
 
 +------------------------------+--------------------------------------------------------------------------------------------+
@@ -132,10 +134,13 @@ exported using high-order elements (``false`` by default).
 **Results**
 
 .. figure:: img/SatohTestStress.png
+    :align: center
 
 .. figure:: img/SatohTestTemperature.png
+    :align: center
 
 .. figure:: img/SatohTestPressure.png
+    :align: center
 
 
 Compute Mean Thermodynamic Forces
@@ -167,6 +172,7 @@ the average stress SZZ over the RVE and plot it:
   plot "res-mfem-mgis.txt" u 1:2 w l title "mfem-mgis"
 
 .. figure:: img/avgStress.png
+    :align: center
 
 
 Compute Stored Energy

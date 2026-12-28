@@ -49,6 +49,13 @@ namespace mfem_mgis::unit_tests {
     int order = 1;
     //! \brief serial if 0, parallel if 1
     int parallel = 0;
+    //! \brief relative tolerance on the L2 norm of the residual, i.e. the
+    //! convergence criterion of the non linear solver; a non positive value
+    //! lets the test use its own default
+    real relative_tolerance = 0.0;
+    //! \brief number of time steps of the time loop; a non positive value
+    //! lets the test use its own default
+    int number_of_steps = 0;
   };  // end of struct TestParameters
 
   //! \brief results of a uniaxial test
@@ -100,7 +107,8 @@ namespace mfem_mgis::unit_tests {
                    "identifier of the linear solver. Serial: 0 -> CG, "
                    "1 -> GMRES, 2 -> UMFPack. Parallel: 0 -> CG, 1 -> GMRES, "
                    "2 -> HypreFGMRES, 3 -> MUMPS (HyprePCG without MUMPS), "
-                   "4 -> HypreGMRES");
+                   "4 -> HypreGMRES, 6 -> MUMPS unsymmetric, "
+                   "7 -> HyprePCG + BoomerAMG");
     args.AddOption(&params.nonlinear_solver, "-nls", "--nonlinear-solver",
                    "Name of the nonlinear solver.");
     args.AddOption(&params.constraint_strategy, "-cs", "--constraint-strategy",
@@ -110,6 +118,12 @@ namespace mfem_mgis::unit_tests {
                    "Finite element order (polynomial degree).");
     args.AddOption(&params.parallel, "-p", "--parallel",
                    "choose between serial (-p 0) and parallel (-p 1)");
+    args.AddOption(&params.relative_tolerance, "", "--relative-tolerance",
+                   "relative tolerance on the L2 norm of the residual, i.e. "
+                   "the convergence criterion of the non linear solver");
+    args.AddOption(&params.number_of_steps, "", "--number-of-steps",
+                   "number of time steps of the time loop; a non positive "
+                   "value lets the test use its own default");
     args.Parse();
     if (args.Help()) {
       args.PrintUsage(mfem_mgis::getOutputStream());
@@ -220,6 +234,31 @@ namespace mfem_mgis::unit_tests {
                         {{"VerbosityLevel", 1},
                          {"Tolerance", 1e-12},
                          {"MaximumNumberOfIterations", 5000}});
+    } else if (parallel && parameters.linearsolver == 6) {
+      // the unsymmetric MUMPS: the coupled KKT system carrying the friction
+      // coupling J_uc^f is unsymmetric ((1,2)-only block) and shall not be
+      // factorized as a symmetric matrix, see issue #585
+#ifdef MFEM_USE_MUMPS
+      return f.generate(ctx, "MUMPSSolver", fespace, {{"Symmetric", false}});
+#else
+      return ctx.registerErrorMessage(
+          "unsupported linear solver: MUMPS is not available");
+#endif
+    } else if (parallel && parameters.linearsolver == 7) {
+      // HyprePCG + BoomerAMG: the symmetric multiplier-free route of the
+      // friction (issue #588): the reduced system of the Elimination
+      // strategy has no multiplier unknown and is symmetric positive
+      // definite, hence solvable by CG preconditioned by BoomerAMG. The
+      // System strategy of BoomerAMG is used: it is the system AMG, which
+      // does not require the unknowns to be ordered by vector dimension
+      const auto amg = mfem_mgis::Parameters{{"Strategy", "System"}};
+      return f.generate(ctx, "HyprePCG", fespace,
+                        {{"VerbosityLevel", 0},
+                         {"Tolerance", 1e-12},
+                         {"MaximumNumberOfIterations", 5000},
+                         {"Preconditioner",
+                          mfem_mgis::Parameters{{"Name", "HypreBoomerAMG"},
+                                                {"Options", amg}}}});
     }
     return ctx.registerErrorMessage("unsupported linear solver");
   }  // end of getLinearSolver

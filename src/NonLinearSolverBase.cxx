@@ -34,6 +34,8 @@
 #include "MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx"
 #include "MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
+#include "MFEMMGIS/Constraints/ContactConstraintBase.hxx"
+#include "MFEMMGIS/Constraints/FrictionAccumulation.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementationBase.hxx"
 #include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolverConvergenceCriterion.hxx"
@@ -543,6 +545,16 @@ namespace mfem_mgis {
                     const real t,
                     const real dt,
                     const bool discardLinearSolverFailure) noexcept {
+    // the prediction is friction-aware, see issue #593: the saturated loads
+    // of the slipping nodes and the consistent friction tangent are added to
+    // the prediction system, with the friction state carried over from the
+    // previous resolution. The final resolution is unaffected: it
+    // initializes the friction state from the beginning-of-step state and
+    // overwrites the prediction. The friction machinery of the coupled
+    // assemblies which the prediction shares with the resolution is present
+    // (the tangential rows of the sticking nodes and the J_uc^f coupling
+    // block): the sticking nodes are handled by the constraint rows, and
+    // only the slipping nodes see their saturated load added here
     auto fed = p.getFiniteElementDiscretization();
     auto& fespace = fed.template getFiniteElementSpace<parallel>();
     const auto& u0 = p.getUnknowns(mfem_mgis::bts);
@@ -787,7 +799,11 @@ namespace mfem_mgis {
     for (std::size_t k = 0; k != constraints.size(); ++k) {
       const auto& Bc = constraints[k]->getConstraintMatrix();
       dd[k].SetSize(Bc.Height());
-      Bc.Mult(u0_true, dd[k]);
+      // a constraint may have no local row, and its matrix may then have no
+      // column either, see AbstractConstraint::getGlobalRows
+      if (Bc.Height() != 0) {
+        Bc.Mult(u0_true, dd[k]);
+      }
       const auto& d1 = constraints[k]->getConstraintRHS();
       for (int r = 0; r != Bc.Height(); ++r) {
         dd[k][r] = d1[r] - dd[k][r];
@@ -823,6 +839,107 @@ namespace mfem_mgis {
     mfem::Vector r(N_true);
     A.Mult(g, r);
     r += B;
+    // snapshot of the residual at the beginning of the time step, before the
+    // friction loads are added: it feeds the reference norm, which must not
+    // be cancelled down to round-off by the friction loads, see below
+    auto r_pre_fric = r;
+    // === the friction contributions of the contact constraints involving
+    // friction are added to the prediction residual and to the prediction
+    // stiffness, see issue #593. The saturated loads of the slipping nodes
+    // enter the residual, and the consistent friction tangent enters the
+    // stiffness. The friction state has been initialized from the solution at
+    // the beginning of the time step, see
+    // NonLinearEvolutionProblemImplementationBase::setup: the stick/slip
+    // statuses are the converged ones and the directions of the friction
+    // forces are frozen, hence the tangent currently vanishes. The normal
+    // forces which set the friction bound are the multipliers of the
+    // constraints enforced by Lagrange multipliers, warm started by the
+    // previous resolution, and a back-computed estimate for the constraints
+    // enforced by elimination, recovered from the raw residual of the
+    // prediction, the estimate of the solver not being available at
+    // prediction time
+    mfem::SparseMatrix* friction_tangent = nullptr;
+    auto friction_tangent_storage = std::unique_ptr<mfem::SparseMatrix>{};
+    auto has_friction_contacts = false;
+    auto has_elimination_friction_contacts = false;
+    for (const auto& c : constraints) {
+      if (const auto* const contact =
+              dynamic_cast<const ContactConstraintBase*>(c.get())) {
+        if (contact->hasFriction()) {
+          has_friction_contacts = true;
+          if (c->getStrategy() == Strategy::Elimination) {
+            has_elimination_friction_contacts = true;
+          }
+        }
+      }
+    }
+    if (has_friction_contacts) {
+      // the friction forces are evaluated at the beginning of the time step
+      auto friction_forces = mfem::Vector(N_true);
+      friction_forces = 0.0;
+      friction_tangent_storage =
+          std::make_unique<mfem::SparseMatrix>(N_true, N_true);
+      auto estimate = mfem::Vector{};
+      if (has_elimination_friction_contacts) {
+        // the normal forces of the constraints enforced by elimination are
+        // back-computed from the raw residual, as the multiplier estimate of
+        // the constrained Newton solver is not available at prediction time
+        backComputeMultipliers(constraints, enforcement, r, estimate);
+      }
+      auto friction_success = addFrictionContributions(
+          ctx, constraints, u0_true, friction_forces,
+          *friction_tangent_storage, enforcement,
+          has_elimination_friction_contacts ? &estimate : nullptr);
+#ifdef MFEM_USE_MPI
+      if constexpr (parallel) {
+        // the failure may be detected by some processes only: it is
+        // synchronized, else the failing process would return while the
+        // others enter the collective assembly
+        friction_success = isTrueOnAllProcesses(fed, friction_success);
+      }
+#endif /* MFEM_USE_MPI */
+      if (!friction_success) {
+        return ctx.registerErrorMessage(
+            "computePrediction: the friction contributions could not be "
+            "added");
+      }
+#ifdef MFEM_USE_MPI
+      if constexpr (parallel) {
+        // in parallel computations, the essential degrees of freedom are
+        // primary degrees of freedom: their residual, zeroed by the
+        // prediction system, must not receive the friction forces, which
+        // the essential boundary conditions balance, as in
+        // ConstrainedNewtonSolver::computeResidual
+        for (const auto i : essential_dofs) {
+          friction_forces[i] = real{0};
+        }
+      }
+#endif /* MFEM_USE_MPI */
+      r += friction_forces;
+      // the decision to reduce and add the friction tangent in
+      // reducedJacobianParallel is collective: it must be the same on all
+      // the processes, a process whose friction tangent vanishes, e.g.
+      // because all its contacted nodes stick, carrying an empty matrix,
+      // which contributes nothing to the sum, as in
+      // ConstrainedNewtonSolver::getJacobian
+      auto local_tangent =
+          (friction_tangent_storage->MaxNorm() != real{}) ? 1 : 0;
+      auto any_tangent = local_tangent;
+#ifdef MFEM_USE_MPI
+      if constexpr (parallel) {
+        any_tangent = isTrueOnAnyProcess(fespace.GetComm(), local_tangent != 0)
+                          ? 1
+                          : 0;
+      }
+#endif /* MFEM_USE_MPI */
+      if (any_tangent != 0) {
+        // finalize the friction tangent and strip the essential degrees of
+        // freedom from it in parallel computations, as in the solver
+        finalizeFrictionTangent(*friction_tangent_storage, essential_dofs,
+                                parallel);
+        friction_tangent = friction_tangent_storage.get();
+      }
+    }
     // the branch must be the same on all the processes, else the collective
     // calls would not be synchronized: a process may own no multiplier row
     // even though another process does, e.g. when the rows of a constraint
@@ -855,12 +972,9 @@ namespace mfem_mgis {
         A.GetDiag(diagonal);
         enforcement.computeMultiplierRowStiffnesses(diagonal);
       }
-    // the reference residual: completed by the contribution of the
-    // constraints enforced by Lagrange multipliers, which is processor-local.
-    // In parallel computations the contribution must not enter the right-hand
-    // side of the coupled system, which is assembled processor-locally: a
-    // process owning no multiplier row would solve a different system
-    mfem::Vector r_norm = r;
+    // the augmented multiplier contribution of the constraints enforced by
+    // Lagrange multipliers, which is processor-local. Its transpose product
+    // completes the residual, which is the right-hand side of the prediction
     mfem::Vector v;
     if (R != 0) {
       v = enforcement.multipliers;
@@ -874,24 +988,49 @@ namespace mfem_mgis {
     // #572. It is called unconditionally in parallel computations, as it
     // is collective in that case, even on a process owning no multiplier
     // row
+    //
+    // The reference norm is the norm of the residual at the beginning of the
+    // time step, before the friction loads are added: the friction loads and
+    // the constraint lifting can cancel it down to round-off, when the
+    // beginning-of-step state is in equilibrium with the carried-over
+    // friction, e.g. a time step at constant load after a slip, and a
+    // round-off-level reference norm would make the convergence goal
+    // unreachable, the Newton residual stalling at the machine precision
+    // above it, see issue #593. The reactions of the constraints and the
+    // essential degrees of freedom, which are not primary degrees of freedom
+    // in sequential computations, are excluded from it
+    mfem::Vector r_ref = r_pre_fric;
+    enforcement.multiplierTransposeAction(v, r_ref);
+    auto r_p_ref =
+        mfem::Vector(parallel ? N_true : enforcement.primaryDofs().Size());
+    enforcement.projectTranspose(r_ref, r_p_ref);
+    const auto norm = [&r_p_ref, &fespace, &essential_dofs] {
+      if constexpr (parallel) {
+        for (const auto i : essential_dofs) {
+          r_p_ref[i] = real{0};
+        }
+        return std::sqrt(
+            mfem::InnerProduct(fespace.GetComm(), r_p_ref, r_p_ref));
+      } else {
+        return std::sqrt(mfem::InnerProduct(r_p_ref, r_p_ref));
+      }
+    }();
+    // the residual of the prediction system: completed by the friction loads
+    // added to r above, and by the augmented multiplier contribution
+    mfem::Vector r_norm = r;
     enforcement.multiplierTransposeAction(v, r_norm);
     auto r_p =
         mfem::Vector(parallel ? N_true : enforcement.primaryDofs().Size());
     enforcement.projectTranspose(r_norm, r_p);
-    // the reference norm is the one of the constrained Newton solver: the
-    // reactions of the constraints and the essential degrees of freedom, which
-    // are not primary degrees of freedom in sequential computations, are
-    // excluded
-    const auto norm = [&r_p, &fespace, &essential_dofs] {
-      if constexpr (parallel) {
-        for (const auto i : essential_dofs) {
-          r_p[i] = real{0};
-        }
-        return std::sqrt(mfem::InnerProduct(fespace.GetComm(), r_p, r_p));
-      } else {
-        return std::sqrt(mfem::InnerProduct(r_p, r_p));
+#ifdef MFEM_USE_MPI
+    if constexpr (parallel) {
+      // the essential degrees of freedom are excluded from the right-hand side
+      // of the prediction system: their values are imposed exactly afterwards
+      for (const auto i : essential_dofs) {
+        r_p[i] = real{0};
       }
-    }();
+    }
+#endif /* MFEM_USE_MPI */
     // same choice of the linear solver as the constrained Newton solver: the
     // elimination linear solver of the problem when present, the main one
     // otherwise, for the reduced system arising from the elimination of the
@@ -914,10 +1053,18 @@ namespace mfem_mgis {
       // reduced system
       if constexpr (parallel) {
 #ifdef MFEM_USE_MPI
-        reduced_solver.SetOperator(*enforcement.reducedJacobianParallel(A));
-#endif
+        // the consistent friction tangent of the slipping nodes, if any, is
+        // reduced with the same elimination operator and added to the
+        // reduced jacobian, as in ConstrainedNewtonSolver::getJacobian
+        reduced_solver.SetOperator(
+            *enforcement.reducedJacobianParallel(A, friction_tangent));
+#endif /* MFEM_USE_MPI */
       } else {
-        reduced_solver.SetOperator(*enforcement.reducedJacobian(A));
+        auto* const J_red = enforcement.reducedJacobian(A);
+        if (friction_tangent != nullptr) {
+          enforcement.addToReducedJacobian(*friction_tangent);
+        }
+        reduced_solver.SetOperator(*J_red);
       }
       r_p *= real{-1};
       reduced_solver.Mult(r_p, du_p);
@@ -934,21 +1081,28 @@ namespace mfem_mgis {
       if constexpr (parallel) {
 #ifdef MFEM_USE_MPI
         enforcement.prepareProjector(A);
-        auto* J_red = enforcement.reducedJacobianParallel(A);
+        // the consistent friction tangent of the slipping nodes, if any, is
+        // reduced with the same elimination operator and added to the
+        // reduced jacobian, as in ConstrainedNewtonSolver::getJacobian
+        auto* J_red = enforcement.reducedJacobianParallel(A, friction_tangent);
         mfem::Vector b_coupled;
-        // the first block right-hand side follows from the stationarity of
-        // the prediction system at the predicted unknowns, as in the
-        // sequential case: the residual of the problem at u_0 is B, the
-        // residual of the prediction system at u_0 + g + P du_p is
-        // B + A (g + P du_p), whose projection is P^T (B + A g) + P^T A P du_p;
-        // the processor-local multiplier contribution is excluded, see above
-        // the multiplier right-hand side is the lifted right-hand side `d~`:
+        // the right-hand side is the one of the sequential branch: the
+        // projected residual completed by the contribution of the current
+        // multipliers, whose transpose product is carried by the parallel
+        // multiplier matrix. The unknowns of the multiplier block are then the
+        // increments of the multipliers. This is required by the friction
+        // coupling, which is the derivative of the friction loads with respect
+        // to the multipliers: these loads, evaluated with the current
+        // multipliers, are already in the residual, and an unknown equal to
+        // the whole multipliers would count them twice.
+        // The second block right-hand side is the lifted right-hand side `d~`:
         // the particular solution is passed as the current estimate of the
-        // unknowns, so that `d_M - M u` reduces to `d~`
-        auto r_p_kkt = mfem::Vector(N_true);
-        enforcement.projectTranspose(r, r_p_kkt);
-        auto K = enforcement.assembleCoupledSystemParallel(*J_red, r_p_kkt, g,
-                                                           b_coupled);
+        // unknowns, so that `d_M - M u` reduces to `d~`, while the slip
+        // direction of the friction coupling is evaluated at the beginning of
+        // the time step, where the friction loads of the prediction are
+        // evaluated, see finding 6.1 of the audit of the RigidBodyContact code
+        auto K = enforcement.assembleCoupledSystemParallel(
+            *J_red, r_p, g, b_coupled, &u0_true);
         if (K == nullptr) {
           // the coupled KKT system could not be assembled, see the A10 audit
           // finding
@@ -965,17 +1119,10 @@ namespace mfem_mgis {
         if ((!discardLinearSolverFailure) && (!hasConverged(reduced_solver))) {
           return ctx.registerErrorMessage("linear solver did not converge");
         }
-        // the predicted Lagrange multipliers warm start the next resolution.
-        // The first block of the coupled system reads
-        // `K du_p + B^T W B du_p + B^T S x = -P^T r` and its second block
-        // enforces `B du_p = d~`, hence the residual of the constrained
-        // Newton solver at the predicted unknowns vanishes if and only if
-        // the multipliers are set to `W d~ + S x`: the same convention as
-        // the sequential branch
+        // the predicted Lagrange multipliers warm start the next resolution, as
+        // in the sequential branch
         for (int row = 0; row != R; ++row) {
-          enforcement.multipliers[row] =
-              enforcement.getMultiplierRowWeight(row) *
-                  enforcement.lifted_multiplier_rhs[row] +
+          enforcement.multipliers[row] +=
               enforcement.getMultiplierRowScale(row) * x_coupled[N_true + row];
         }
         for (int i = 0; i != du_p.Size(); ++i) {
@@ -990,13 +1137,23 @@ namespace mfem_mgis {
         // system is well conditioned for the iterative linear solvers whatever
         // the units. The right-hand side passed to the enforcement being the
         // increment of the imposed values, the increment of the unknowns is
-        // computed from zero: a null solution is passed
+        // computed from zero: a null solution is passed, while the slip
+        // direction of the friction coupling is evaluated at the beginning of
+        // the time step, where the friction loads of the prediction are
+        // evaluated, see finding 6.1 of the audit of the RigidBodyContact code
         mfem::SparseMatrix A_coupled;
         mfem::Vector b_coupled;
         auto u_null = mfem::Vector(N_true);
         u_null = 0.0;
-        enforcement.assembleCoupledSystem(*enforcement.reducedJacobian(A), r_p,
-                                          u_null, A_coupled, b_coupled);
+        auto* const J_red = enforcement.reducedJacobian(A);
+        if (friction_tangent != nullptr) {
+          // the consistent friction tangent of the slipping nodes is added
+          // to the reduced jacobian, as in
+          // ConstrainedNewtonSolver::getJacobian
+          enforcement.addToReducedJacobian(*friction_tangent);
+        }
+        enforcement.assembleCoupledSystem(*J_red, r_p, u_null, A_coupled,
+                                          b_coupled, &u0_true);
         reduced_solver.SetOperator(A_coupled);
         auto x_coupled = mfem::Vector(r_p.Size() + R);
         reduced_solver.Mult(b_coupled, x_coupled);

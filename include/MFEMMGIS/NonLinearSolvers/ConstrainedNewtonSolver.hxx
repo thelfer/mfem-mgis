@@ -74,7 +74,14 @@ namespace mfem_mgis {
    * each iteration. The residual monitored by the Newton iterations is
    * the projected augmented residual `T^T ( R(u) + M^T lambda + M^T W (M u -
    * d_M) )`, which vanishes only at a solution satisfying both the
-   * equilibrium equations and the multiplier constraints. `W` is a diagonal
+   * equilibrium equations and the multiplier constraints. The rows `M` of
+   * the multiplier constraints may depend on the unknowns, e.g. the contact
+   * normal of a unilateral contact evaluated at the deformed position of
+   * the nodes: they are refreshed at the current estimate at each Newton
+   * iteration, see `refreshConstraintRows`, so that the monitored residual
+   * is the residual of the continuous constraint and the tangent assembled
+   * for the coupled system, curvature term included, is its exact tangent.
+   * `W` is a diagonal
    * matrix built from the diagonal terms of `J` associated with each row of `M`
    * and from the norms of these rows: the residual of the constraints is then a
    * force, which can be compared to `R(u)` whatever the units. The rows `B` of
@@ -112,9 +119,13 @@ namespace mfem_mgis {
    *
    * \warning the right-hand side `d` of the constraints may depend on the
    * time at the end of the time step, through the `updateConstraintValue`
-   * method, but must not depend on the solution; the exception is made for
+   * method, but must not depend on the solution; the exceptions are the
    * unilateral constraints, whose active-set rows are refreshed by
-   * `updateActiveSet` between the active-set iterations
+   * `updateActiveSet` between the active-set iterations, and the rows of
+   * the constraints enforced by Lagrange multipliers whose geometry
+   * depends on the unknowns, which are refreshed at each Newton iteration
+   * by `refreshConstraintRows`, see
+   * `AbstractConstraint::refreshConstraintRows`
    * \warning the constrained degrees of freedom must not be handled by
    * Dirichlet boundary conditions
    * \see AbstractConstraint
@@ -184,12 +195,11 @@ namespace mfem_mgis {
     [[nodiscard]] static std::vector<std::string>
     getSpecificParametersList() noexcept;
     /*!
-     * \brief return the number of active-set iterations carried out during the
-     * last resolution to stabilise the active sets of the unilateral constraints
+     * \brief return the number of active-set iterations carried out during
+     * the last resolution to stabilise the active sets of the unilateral
+     * constraints
      */
-    [[nodiscard]] size_type getActiveSetIterations() const noexcept override {
-      return this->active_set_iterations;
-    }
+    [[nodiscard]] size_type getActiveSetIterations() const noexcept override;
     /*!
      * \brief discard the warm-start state built during the last resolution, so
      * that a retry after a `revert`, e.g. by substepping, does not start from
@@ -237,6 +247,12 @@ namespace mfem_mgis {
      */
     [[nodiscard]] LinearSolver& getCorrectionLinearSolver()
         const noexcept override;
+    /*!
+     * \note the residual is the sum of the internal forces and of the forces
+     * of the constraints, whose norms are equal at the solution: the round-off
+     * errors are proportional to them
+     */
+    [[nodiscard]] real getMinimalReferenceNorm() const noexcept override;
 
    private:
     /*!
@@ -246,6 +262,27 @@ namespace mfem_mgis {
      * yet or is not up to date, see `isConstraintDataUpToDate`
      */
     [[nodiscard]] bool buildConstraintData() const noexcept;
+    /*!
+     * \brief refresh the rows of the constraints enforced by Lagrange
+     * multipliers at the current estimate of the unknowns, and sync the
+     * enforcement data and the records with them
+     * \param[in] u: current estimate of the unknowns
+     * \return true on success
+     * \note this method is called at each Newton iteration by
+     * `computeResidual`: the residual driven to zero is then the residual of
+     * the continuous constraint, whose tangent contains the curvature term
+     * assembled by the enforcement, so that the Newton iteration on the
+     * coupled system is consistent, issue #582. The rows of the constraints
+     * enforced by elimination are left untouched: they enter the lifting
+     * map, which is rebuilt only at the active-set iterations, see
+     * `buildConstraintData`. The records are re-snapshotted, so that
+     * `isConstraintDataUpToDate` keeps reporting that the constraint data is
+     * up to date: the enforcement data are synced with the refreshed rows
+     * \see AbstractConstraint::refreshConstraintRows,
+     * ConstraintEnforcement::refreshMultiplierRows
+     */
+    [[nodiscard]] bool refreshConstraintRows(
+        const mfem::Vector& u) const noexcept;
     //! \brief set the sizes of the work vectors from the enforcement data
     void resizeWorkVectors() const noexcept;
     /*!
@@ -261,6 +298,13 @@ namespace mfem_mgis {
      * changed. The result is the same on all the processes
      */
     [[nodiscard]] bool isConstraintDataUpToDate() const noexcept;
+    /*!
+     * \brief compute the diagonal of the jacobian of the problem, once per
+     * resolution
+     * \param[in] u: current estimate of the unknowns
+     * \note this call is collective in parallel computations
+     */
+    void computeJacobianDiagonal(const mfem::Vector& u) const;
     /*!
      * \brief compute the characteristic stiffness of each row of
      * `multiplier_matrix`, if not already done, i.e. the largest diagonal term
@@ -317,6 +361,132 @@ namespace mfem_mgis {
      * `solveConstrainedProblem` only
      */
     void diagnoseMultiplierRowDependence(Context& ctx) const;
+    /*!
+     * \brief add the friction contributions of the contact constraints
+     * involving friction to the residual and to the jacobian
+     * \param[in] u: current estimate of the solution
+     * \param[out] residual: residual, to which the friction force is added
+     * \param[out] jacobian: jacobian, to which the consistent friction
+     * tangent is added
+     * \return true on success
+     * \note the normal contact multipliers, which set the friction bound, are
+     * the normal forces supported by the contacted nodes. For the contact
+     * constraints enforced by Lagrange multipliers, they are the multipliers
+     * of the coupled system, stored in `ConstraintEnforcement::multipliers`.
+     * For the contact constraints enforced by elimination, they are read from
+     * the estimate of the multipliers maintained by this solver and refreshed
+     * at each Newton step from the residual of the current iterate, so that
+     * the bound is self-consistent with the load it generates. A contact
+     * constraint enforced by elimination for which no estimate is available
+     * yet sees a zero friction bound.
+     * \note this method is a thin adapter to the shared friction accumulation
+     * `addFrictionContributions`, see
+     * `MFEMMGIS/Constraints/FrictionAccumulation.hxx`: it supplies the
+     * execution context, the constraints of the problem, the enforcement and
+     * the multiplier estimate, and the accumulation itself is shared with
+     * the prediction of the unknowns at the beginning of a time step, see
+     * issue #593. The friction law is added by the constraint itself, see
+     * `ContactConstraintBase::addFrictionContribution`. A failure is registered
+     * in the execution context and surfaced by the non linear solver
+     * convergence failure
+     */
+    [[nodiscard]] bool addFrictionContributions(
+        const mfem::Vector& u, mfem::Vector& residual,
+        mfem::SparseMatrix& jacobian) const noexcept;
+    /*!
+     * \brief finalize the friction tangent collected by
+     * `addFrictionContributions` and strip the essential degrees of freedom
+     * from it, so that both branches of `getJacobian` share the same policy
+     * \param[in, out] jacobian: friction tangent, not finalized
+     * \note thin adapter to the shared `finalizeFrictionTangent`, see
+     * `MFEMMGIS/Constraints/FrictionAccumulation.hxx`. The friction tangent
+     * is added to the collected matrix without finalizing it, see
+     * `ContactConstraintBase::addFrictionContribution`.
+     * In parallel computations, the rows and the columns of the essential
+     * degrees of freedom are eliminated from the jacobian of the problem,
+     * hence from the friction tangent, as the friction residual is zeroed at
+     * the essential degrees of freedom by `computeResidual`. In sequential
+     * computations there is nothing to strip: the essential degrees of
+     * freedom are not primary degrees of freedom, the rows which act on them
+     * are withheld by
+     * `RigidBodyUnilateralContact::notifyEssentialContactDofs`, and the
+     * partial cases hit the enforcement guard
+     */
+    void finalizeFrictionTangent(mfem::SparseMatrix& jacobian) const noexcept;
+    /*!
+     * \brief check whether at least one contact constraint involves friction
+     * \note this cheap scan allows the solver to skip the friction machinery
+     * entirely when no contact involves friction
+     */
+    [[nodiscard]] bool hasFrictionContacts() const noexcept;
+    /*!
+     * \brief initialize the friction state of the contact constraints at the
+     * beginning of a resolution
+     * \param[in, out] ctx: execution context
+     * \param[in] u0: solution at the beginning of the time step
+     * \return true on success
+     */
+    [[nodiscard]] bool initializeFrictionStates(
+        Context& ctx, const mfem::Vector& u0) const noexcept;
+    /*!
+     * \brief update the friction state of the contact constraints involving
+     * friction from the solution and the multipliers of the last internal
+     * solve
+     * \param[in, out] ctx: execution context
+     * \param[in] u: solution provided by the last internal solve
+     * \param[in] lambda: multipliers provided by the last internal solve
+     * \param[in] residual_tolerance: tolerance on the residual, below which a
+     * friction force is not significant
+     * \param[out] changed: set to true if the exposed constraint data must be
+     * rebuilt
+     * \param[out] moved: set to true if the friction forces moved, so that
+     * the active-set loop must iterate again
+     * \return true on success
+     */
+    [[nodiscard]] bool updateFrictionStates(Context& ctx,
+                                            const mfem::Vector& u,
+                                            const mfem::Vector& lambda,
+                                            const real residual_tolerance,
+                                            bool& changed,
+                                            bool& moved) const noexcept;
+    /*!
+     * \brief compute the friction forces, as added to the residual
+     * \param[in] u: current estimate of the unknowns
+     */
+    [[nodiscard]] mfem::Vector computeFrictionForces(
+        const mfem::Vector& u) const noexcept;
+    /*!
+     * \brief check whether at least one contact constraint involves friction
+     * and is enforced by elimination
+     * \note the estimate of the normal contact forces maintained by this
+     * solver is refreshed at each Newton step only in this case: the
+     * multipliers of the constraints enforced by Lagrange multipliers are
+     * the exact unknowns of the coupled system, see
+     * `ConstraintEnforcement::multipliers`
+     */
+    [[nodiscard]] bool hasEliminationFrictionContacts() const noexcept;
+    /*!
+     * \brief update the curvature term of the unilateral constraints enforced
+     * by elimination
+     * \param[in] lambda: Lagrange multipliers, see `getLagrangeMultipliers`
+     * \param[in] u: solution of the last internal solve
+     * \note the rows eliminated during an internal solve are frozen: they are
+     * linearized at the solution `u_k` of the previous one. The forces
+     * `H (u - u_k)`, where `H = sum_i lambda_i grad^2 c_i`, are added to the
+     * residual, so that the active-set iteration is a Newton iteration on the
+     * position of the nodes along the curved surface. They vanish at the
+     * solution, as `u = u_k`
+     */
+    void updateEliminationCurvature(const mfem::Vector& lambda,
+                                    const mfem::Vector& u) const;
+    /*!
+     * \brief add the forces `H (u - u_k)` to a residual
+     * \param[in, out] r: residual
+     * \param[in] u: current estimate of the unknowns
+     * \see updateEliminationCurvature
+     */
+    void addEliminationCurvatureForces(mfem::Vector& r,
+                                       const mfem::Vector& u) const;
     //! \brief boolean stating if the constraint data has been built
     mutable bool constraint_data_is_built = false;
     //! \brief record of a constraint, in constraint order
@@ -345,8 +515,8 @@ namespace mfem_mgis {
     //! when present
     int max_active_set_iterations = 100;
     //! \brief diagonal of the jacobian of the problem, computed at the first
-    //! call to `computeMultiplierRowStiffnesses` and cleared at the beginning
-    //! of each call to `Mult`
+    //! call to `computeJacobianDiagonal` and cleared at the beginning of each
+    //! call to `Mult`
     mutable mfem::Vector jacobian_diagonal;
     //! \brief the multi-point constraint enforcement mechanism, shared with
     //! the prediction and the future solvers which do not require the
@@ -354,7 +524,8 @@ namespace mfem_mgis {
     ConstraintEnforcement& enforcement;
     //! \brief solution provided by the last call to `Mult`
     mutable mfem::Vector last_solution;
-    //! \brief number of active-set iterations carried out during the last resolution
+    //! \brief number of active-set iterations carried out during the last
+    //! resolution
     mutable size_type active_set_iterations = 0;
     //! \brief work vector, sized as the number of primary degrees of freedom
     //! in sequential computations and as the local vector size in parallel
@@ -373,6 +544,33 @@ namespace mfem_mgis {
     mutable mfem::Vector coupled_solution;
     //! \brief work vector, sized as the number of multiplier constraint rows
     mutable mfem::Vector work_multiplier_rows;
+    //! \brief work vector, sized as the number of true degrees of freedom,
+    //! used to collect the friction forces, which are discarded where only
+    //! the friction tangent matters
+    mutable mfem::Vector work_friction_residual;
+    //! \brief estimate of the normal contact multipliers of the constraints
+    //! enforced by elimination, ordered as in `getLagrangeMultipliers`,
+    //! refreshed at each Newton step from the residual of the current
+    //! iterate. It feeds the friction bound of the contact constraints
+    //! enforced by elimination. It is kept across the rebuilds of the
+    //! constraint data
+    mutable mfem::Vector multiplier_estimate;
+    //! \brief norm of the internal forces at the last evaluation of the
+    //! residual: at the solution, it is the norm of the forces of the
+    //! constraints
+    mutable real internal_forces_norm = real{};
+    //! \brief tolerance on the residual during the last call to
+    //! `updateFrictionStates`
+    mutable real last_residual_tolerance = real{};
+    //! \brief tolerance on the residual of the previous resolution, i.e. the
+    //! error on the equilibrium at the beginning of the current one, see
+    //! `updateFrictionStates`
+    mutable real equilibrium_tolerance = real{};
+    //! \brief curvature term of the constraints enforced by elimination, null
+    //! if there is none, see `updateEliminationCurvature`
+    mutable std::unique_ptr<mfem::SparseMatrix> elimination_curvature;
+    //! \brief unknowns at which the curvature term has been evaluated
+    mutable mfem::Vector elimination_curvature_origin;
   };  // end of struct ConstrainedNewtonSolver
 
 }  // end of namespace mfem_mgis

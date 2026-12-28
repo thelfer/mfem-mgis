@@ -73,18 +73,24 @@ namespace mfem_mgis {
    * assembly of the coupled KKT system
    *
    * ```
-   * [ T^T J T + B^T W B   B^T S ] [ du_p         ]   [ -r_p             ]
-   * [ S B                 0     ] [ S^-1 dlambda ] = [ S ( d~ - B u_p ) ]
+   * [ T^T ( J + H ) T + B^T W B   B^T S ] [ du_p         ]   [ -r_p             ]
+   * [ S B                         0     ] [ S^-1 dlambda ] = [ S ( d~ - B u_p ) ]
    * ```
    *
    * where `B = M T`, `r_p = T^T ( r + M^T ( lambda + W ( M u - d_M ) ) )`, `r`
    * is the residual of the problem, `d~` the lifted right-hand side of the
    * multiplier constraints, `W` the weights of the rows, see
    * `getMultiplierRowWeight`, and `S` their scale factors, see
-   * `getMultiplierRowScale`. The rows of the multiplier matrix are
-   * equilibrated in `build`: each row is divided by its norm, the multipliers
-   * of the equilibrated rows are conjugate to the coupled system and divided
-   * by the stored norms when the multipliers are returned, see
+   * `getMultiplierRowScale`. `H` is the curvature term of the consistent
+   * linearization of the constraints enforced by Lagrange multipliers,
+   * `H = sum_i lambda_i grad^2 c_i`, see `assembleCurvatureHessian`: it makes
+   * the Newton iteration on the coupled system consistent with the
+   * dependence of the constraint rows on the unknowns. It is optional: the
+   * constraints which do not provide the curvature of their rows contribute
+   * nothing, which is the quasi-Newton fallback. The rows of the multiplier
+   * matrix are equilibrated in `build`: each row is divided by its norm, the
+   * multipliers of the equilibrated rows are conjugate to the coupled system
+   * and divided by the stored norms when the multipliers are returned, see
    * `multiplier_row_scales`.
    *
    * \warning the constrained degrees of freedom must not be handled by
@@ -215,6 +221,11 @@ namespace mfem_mgis {
     //! \brief projection operator associated with the elimination, parallel
     //! computations; it is built by `prepareProjector`
     std::unique_ptr<mfem::EliminationProjection> projector;
+    //! \brief the sparse matrix assembled by `projector->AssembleExact`,
+    //! cached by `assembledProjection`: it depends on the eliminators built
+    //! by `build` only, not on the current estimate of the unknowns. It is
+    //! reset by `build`, together with the projector
+    mutable std::unique_ptr<mfem::SparseMatrix> assembled_projection;
 #ifdef MFEM_USE_MPI
     //! \brief constraints which tie degrees of freedom of several processes
     std::vector<CoarseCoupling> coarse_couplings;
@@ -474,18 +485,34 @@ namespace mfem_mgis {
      */
     [[nodiscard]] mfem::SparseMatrix* reducedJacobian(
         const mfem::SparseMatrix& J) const noexcept;
+    /*!
+     * \brief add a jacobian to the reduced jacobian owned by the enforcement
+     * \param[in] J: jacobian to add, sparse matrix, reduced by `T^T J T`
+     * \note the jacobian is added in place to the reduced jacobian computed
+     * by `reducedJacobian`, so that contributions which are not part of the
+     * problem jacobian, e.g. the consistent tangent of a friction law, do not
+     * require duplicating the problem jacobian. It shall be called after
+     * `reducedJacobian` and the added jacobian shall be finalized
+     */
+    void addToReducedJacobian(const mfem::SparseMatrix& J) const noexcept;
 #ifdef MFEM_USE_MPI
     /*!
      * \brief compute the reduced jacobian `P^T J P` of parallel computations,
      * the zero rows associated with the slaved degrees of freedom being
      * replaced by identity rows
      * \param[in] J: jacobian of the problem, hypre parallel matrix
+     * \param[in] J_extra: additional jacobian, e.g. the consistent tangent of
+     * a friction law which is not part of the problem jacobian: it is reduced
+     * with the same elimination operator and added to the reduced jacobian.
+     * It shall be a processor-local sparse matrix sharing the row partitioning
+     * of the problem jacobian, finalized, or `nullptr`
      * \return the reduced jacobian, owned by the enforcement
      * \note the reduced jacobian depends on the current estimate of the
      * unknowns and is computed again at each call
      */
     [[nodiscard]] mfem::HypreParMatrix* reducedJacobianParallel(
-        const mfem::HypreParMatrix& J) const noexcept;
+        const mfem::HypreParMatrix& J,
+        mfem::SparseMatrix* J_extra = nullptr) const noexcept;
     /*!
      * \brief build the processor-local projection operator associated with
      * the elimination
@@ -493,6 +520,17 @@ namespace mfem_mgis {
      * or the assembled prediction matrix
      */
     void prepareProjector(const mfem::Operator& oper) noexcept;
+    /*!
+     * \brief the projection matrix of the elimination, assembled and cached:
+     * it depends on the eliminators built by `build` and on the operator
+     * given to `prepareProjector` only, not on the current estimate of the
+     * unknowns, so the coupled assemblies reuse it instead of assembling it
+     * at each Newton iteration
+     * \return the projection matrix
+     * \note the matrix is assembled on the first call and is reset by
+     * `build`, together with the projector
+     */
+    [[nodiscard]] mfem::SparseMatrix& assembledProjection() const noexcept;
     /*!
      * \brief build the matrix `P` used in parallel computations, such that
      * `u = g + P u_p` satisfies the constraints, including the coarse couplings
@@ -570,6 +608,34 @@ namespace mfem_mgis {
       return multiplier_row_stiffnesses[row] / multiplier_row_norms[row];
     }
     /*!
+     * \brief sync the multiplier matrix and the right-hand sides derived
+     * from it with the rows of the constraints enforced by Lagrange
+     * multipliers, after their geometry has been refreshed at the current
+     * estimate of the unknowns, see
+     * `AbstractConstraint::refreshConstraintRows`
+     * \param[in, out] ctx: execution context
+     * \return true on success
+     * \note the rows of the constraint matrices are re-copied into the
+     * multiplier matrix, divided by the stored equilibration scales: the
+     * norm of a refreshed row is the row scale times the norm of the unit
+     * normal of the row, hence invariant under a geometry refresh, up to the
+     * dropped components of the normal: the equilibration of `build` is kept
+     * and the multipliers stay conjugate to the equilibrated rows. The
+     * lifted right-hand side `d~ = d_M − M g` of the refreshed rows is
+     * recomputed, the particular solution `g` being left unchanged by the
+     * refresh of the constraints enforced by Lagrange multipliers, and the
+     * lifted rows `B = M T` are recomputed in sequential computations. In
+     * parallel computations, the cached parallel matrix of the extra rows
+     * path is rebuilt collectively, since the multiplier actions use it
+     * until the next assembly; the scaled and weighted matrices are rebuilt
+     * by the next collective assembly, see
+     * `assembleCoupledSystemParallel`. The method shall be called
+     * identically on all the processes: it is called at each Newton
+     * iteration by `ConstrainedNewtonSolver`, from `computeResidual`
+     * \see AbstractConstraint::refreshConstraintRows
+     */
+    [[nodiscard]] bool refreshMultiplierRows(Context& ctx) noexcept;
+    /*!
      * \brief assemble the coupled KKT system
      * \param[in] reduced: reduced jacobian `T^T J T`, sequential computations
      * \param[in] r_p: projected residual, including the contribution of the
@@ -577,6 +643,14 @@ namespace mfem_mgis {
      * \param[in] u: current estimate of the unknowns
      * \param[out] A: coupled operator `[[reduced + B^T W B, B^T S], [S B, 0]]`
      * \param[out] b: right-hand side `[-r_p; S (d~ - B u_p)]`
+     * \param[in] coupling_estimate: estimate of the unknowns at which the
+     * slip direction of the friction coupling `J_uc^f` is evaluated, or a
+     * null pointer, in which case `u` is used. The prediction passes the
+     * beginning-of-step state: its friction loads are evaluated there, while
+     * the constraint right-hand side of the coupled system is the lifted
+     * right-hand side `d~`, measured from the particular solution, hence the
+     * two estimates differ, see finding 6.1 of the audit of the
+     * RigidBodyContact code
      * \note the multiplier rows are scaled, so that the system is well
      * conditioned for the iterative linear solvers whatever the units. The
      * increments of the multipliers are the solution of the second block row
@@ -584,9 +658,10 @@ namespace mfem_mgis {
      */
     void assembleCoupledSystem(const mfem::SparseMatrix& reduced,
                                const mfem::Vector& r_p,
-                               const mfem::Vector& u,
-                               mfem::SparseMatrix& A,
-                               mfem::Vector& b) const noexcept;
+                               const mfem::Vector& u, mfem::SparseMatrix& A,
+                               mfem::Vector& b,
+                               const mfem::Vector* coupling_estimate = nullptr)
+        const noexcept;
 #ifdef MFEM_USE_MPI
     /*!
      * \brief assemble the coupled KKT system of parallel computations
@@ -620,6 +695,10 @@ namespace mfem_mgis {
      * lifted right-hand side `d~`
      * \param[out] b: right-hand side of the coupled system, local vector
      * sized as the local degrees of freedom plus the local multiplier rows
+     * \param[in] coupling_estimate: estimate of the unknowns at which the
+     * slip direction of the friction coupling `J_uc^f` is evaluated, or a
+     * null pointer, in which case `u` is used. The prediction passes the
+     * beginning-of-step state, see `assembleCoupledSystem`
      * \return the coupled operator, owned by the enforcement, or an empty
      * optional reference if it could not be assembled
      * \note the coupled operator depends on the current estimate of the
@@ -633,7 +712,8 @@ namespace mfem_mgis {
         const mfem::HypreParMatrix& reduced,
         const mfem::Vector& r_p,
         const mfem::Vector& u,
-        mfem::Vector& b) const noexcept;
+        mfem::Vector& b,
+        const mfem::Vector* coupling_estimate = nullptr) const noexcept;
 #endif /* MFEM_USE_MPI */
     /*!
      * \brief get the linear solver of the constrained resolution
@@ -653,6 +733,41 @@ namespace mfem_mgis {
    private:
     //! \brief linear solver selected by the LinearSolver method parameter
     std::optional<LinearSolverHandler> method_linear_solver;
+    /*!
+     * \brief assemble the curvature term of the consistent linearization of
+     * the constraints enforced by Lagrange multipliers
+     * \param[in] u: current estimate of the unknowns
+     * \return the matrix `H = sum_i lambda_i grad^2 c_i`, where `c_i(u)` is
+     * the residual of the `i`-th row of a constraint enforced by Lagrange
+     * multipliers as a function of the unknowns, `lambda_i` the multiplier of
+     * the row in physical units and `grad^2 c_i` its Hessian with respect to
+     * `u`, or `nullptr` if no constraint provides the curvature of its rows:
+     * the linearization is then incomplete (quasi-Newton). The multipliers
+     * are the current values of the enforcement, so that the term is the
+     * Hessian of the Lagrangian of the constraint part at the current
+     * estimate of the solution
+     * \see AbstractConstraint::accumulateCurvatureHessian
+     */
+    [[nodiscard]] std::unique_ptr<mfem::SparseMatrix>
+    assembleCurvatureHessian(const mfem::Vector& u) const noexcept;
+    /*!
+     * \brief build the friction coupling block of one multiplier record: the
+     * (1, 2) block `J_uc^f` of the variant 5 linearization, shared by the
+     * sequential and the parallel coupled assemblies, see
+     * `ContactConstraintBase::accumulateFrictionCoupling`
+     * \param[in] record: multiplier record of the contact constraint
+     * \param[in] u: current estimate of the unknowns
+     * \param[in, out] coupling: the coupling block, sized and built by the
+     * method
+     * \return true if the record carries a non-vanishing coupling, i.e. if at
+     * least one node slips with a positive normal contact force. It is false
+     * during the compression phases, where no node slips: the caller can then
+     * skip the lift and the placement of the block, which would produce
+     * nothing
+     */
+    [[nodiscard]] bool buildRecordFrictionCoupling(
+        const MultiplierRecord& record, const mfem::Vector& u,
+        mfem::SparseMatrix& coupling) const noexcept;
     /*!
      * \brief Lagrange multipliers sorted by constraint and by the degrees of
      * freedom on which their rows act. This description remains valid when the

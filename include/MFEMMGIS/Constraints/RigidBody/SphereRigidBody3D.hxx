@@ -73,6 +73,14 @@ namespace mfem_mgis {
     real distance(const Point<3>& x, const real t) const noexcept override;
     //! \brief outward unit normal of the sphere at time `t`
     Point<3> normal(const Point<3>& x, const real t) const noexcept override;
+    //! \brief Hessian of the signed distance to the sphere at time `t`:
+    //! `(I - n ⊗ n) / |x_l - center|`, where `n` is the outward unit normal of
+    //! the sphere at `x` and `x_l` is `x` in the body frame; on the outer
+    //! surface `|x_l - center|` is the radius. See
+    //! AbstractRigidBody3D::distanceHessian. An empty optional is returned at
+    //! the centre of the sphere, where the normal is undefined
+    std::optional<tfel::math::tmatrix<3, 3, real>> distanceHessian(
+        const Point<3>& x, const real t) const noexcept override;
     //! \brief velocity of the body material point at the contact at time `t`
     Point<3> velocity(const Point<3>& x, const real t) const noexcept override;
     //! \brief reports whether the sphere carries a rigid-body motion

@@ -74,7 +74,14 @@ namespace mfem_mgis {
       q[k] = a[k] * std::sqrt(1.0 - level(0.0));
       return q;
     }
-    for (auto s = std::midpoint(lower, upper); (lower < s) && (s < upper);
+    // the bisection is stopped at a tolerance relative to the solution, whose
+    // order of magnitude is the square of the smallest semi-axis for a point
+    // close to the surface and which may be much smaller for an inner point: an
+    // absolute tolerance would be wrong for the small bodies
+    constexpr auto bracket_tolerance = real{1e-15};
+    for (auto s = std::midpoint(lower, upper);
+         (lower < s) && (s < upper) &&
+         ((upper - lower) > bracket_tolerance * upper);
          s = std::midpoint(lower, upper)) {
       if (level(s) > 1.0) {
         lower = s;

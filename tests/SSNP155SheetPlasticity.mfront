@@ -1,0 +1,63 @@
+@DSL Default;
+@Behaviour SSNP155SheetPlasticity;
+@StrainMeasure Hencky;
+@Description{
+  "Von Mises plasticity, isotropic hardening given by points, and a linear "
+  "viscosity in parallel, used to stabilise a quasi-static resolution"
+}
+@ProvidesSymmetricTangentOperator;
+@MaterialProperty stress young;
+young.setGlossaryName("YoungModulus");
+@MaterialProperty real nu;
+nu.setGlossaryName("PoissonRatio");
+@MaterialProperty real eta;
+eta.setEntryName("Viscosity");
+@StateVariable StrainStensor eel;
+eel.setGlossaryName("ElasticStrain");
+@StateVariable strain p;
+p.setGlossaryName("EquivalentPlasticStrain");
+@PredictionOperator {
+  static_cast<void>(smt);
+  Dt = computeLambda(young, nu) * Stensor4::IxI() +
+       (2 * computeMu(young, nu) + ((dt > 0) ? real(eta / dt) : real(0))) * Stensor4::Id();
+}
+@Integrator {
+  constexpr real tp[19] = {0.000000e+00, 1.999998e-02, 4.000005e-02, 6.000005e-02, 8.000002e-02, 1.000002e-01, 2.000002e-01, 3.000002e-01, 3.999997e-01, 5.000000e-01, 6.000005e-01, 6.999998e-01, 7.999999e-01, 9.000002e-01, 1.000003e+00, 1.099995e+00, 1.199999e+00, 1.300002e+00, 1.400005e+00};
+  constexpr real ts[19] = {1.940000e+02, 2.300430e+02, 2.684960e+02, 2.939040e+02, 3.133780e+02, 3.293650e+02, 3.844230e+02, 4.208020e+02, 4.486810e+02, 4.715730e+02, 4.911400e+02, 5.083170e+02, 5.236820e+02, 5.376190e+02, 5.503990e+02, 5.622240e+02, 5.732390e+02, 5.835640e+02, 5.932870e+02};
+  const auto lambda = computeLambda(young, nu);
+  const auto mu = computeMu(young, nu);
+  const auto visc = (dt > 0) ? real(eta / dt) : real(0);
+  eel += deto;
+  const StressStensor sdev = 2 * mu * deviator(eel);
+  const auto seq = sigmaeq(sdev);
+  auto dlam = real(0);
+  auto h = real(0);
+  // hardening: value and slope
+  auto R = [&](const real q) {
+    int i = 0;
+    while ((i != 17) && (q > tp[i + 1])) { ++i; }
+    h = (ts[i + 1] - ts[i]) / (tp[i + 1] - tp[i]);
+    return ts[i] + h * (q - tp[i]);
+  };
+  const auto plastic = seq > R(p);
+  auto n = StrainStensor(real(0));
+  if (plastic) {
+    // the hardening is concave and piecewise linear: finite convergence
+    for (int k = 0; k != 50; ++k) {
+      const auto r = seq - 3 * mu * dlam - R(p + dlam);
+      if (std::abs(r) < 1e-12 * young) { break; }
+      dlam += r / (3 * mu + h);
+    }
+    n = 3 * sdev / (2 * seq);
+    eel -= dlam * n;
+    p += dlam;
+  }
+  sig = lambda * trace(eel) * StrainStensor::Id() + 2 * mu * eel + visc * deto;
+  if (computeTangentOperator_) {
+    using namespace tfel::material;
+    Dt = lambda * Stensor4::IxI() + (2 * mu + visc) * Stensor4::Id();
+    if (plastic && (smt == CONSISTENTTANGENTOPERATOR)) {
+      Dt -= 4 * mu * mu * (dlam / seq * (Stensor4::M() - (n ^ n)) + (n ^ n) / (3 * mu + h));
+    }
+  }
+}

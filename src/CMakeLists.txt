@@ -33,12 +33,14 @@ list(APPEND MFEMMGIS_SOURCES
   UniformDirichletBoundaryCondition.cxx
   AbstractConstraint.cxx
   ConstraintBase.cxx
+  ContactConstraintBase.cxx
   NormalConstraints.cxx
   ImposedNormalDisplacementConstraint.cxx
   UniformNormalDisplacementConstraint.cxx
   FractureSurfaceConstraint.cxx
   ConstraintFactory.cxx
   ConstraintEnforcement.cxx
+  FrictionAccumulation.cxx
   AbstractBoundaryCondition.cxx
   BoundaryConditionBase.cxx
   BoundaryConditionFactory.cxx
@@ -75,6 +77,18 @@ list(APPEND MFEMMGIS_SOURCES
   NewtonSolverBase.cxx
   UnconstrainedNewtonSolver.cxx
   ConstrainedNewtonSolver.cxx
+  AccelerationAlgorithm.cxx
+  Alternate2DeltaAcceleration.cxx
+  AlternateDelta2Acceleration.cxx
+  AlternateSecantAcceleration.cxx
+  CastemAcceleration.cxx
+  CrossSecantAcceleration.cxx
+  Crossed2DeltaAcceleration.cxx
+  CrossedDelta2Acceleration.cxx
+  IronsTuckAcceleration.cxx
+  SecantAcceleration.cxx
+  SteffensenAcceleration.cxx
+  UAndersonAcceleration.cxx
   NewtonSolver.cxx
   AnalyticalTests.cxx
   IsotropicTridimensionalStandardFiniteStrainMechanicsBehaviourIntegrator.cxx
@@ -154,6 +168,8 @@ if(MGIS_HAVE_TFEL)
        FBarOrthotropicTridimensionalBehaviourIntegrator.cxx
        Constraints/RigidBody/RigidBodyMotion2D.cxx
        Constraints/RigidBody/RigidBodyMotion3D.cxx
+       Constraints/RigidBody/AbstractRigidBody2D.cxx
+       Constraints/RigidBody/AbstractRigidBody3D.cxx
        Constraints/RigidBody/PlaneRigidBody3D.cxx
        Constraints/RigidBody/LineRigidBody2D.cxx
        Constraints/RigidBody/SphereRigidBody3D.cxx
@@ -162,6 +178,9 @@ if(MGIS_HAVE_TFEL)
        Constraints/RigidBody/EllipseRigidBody2D.cxx
        Constraints/RigidBody/GeneralRigidBody3D.cxx
        Constraints/RigidBody/GeneralRigidBody2D.cxx
+       Constraints/RigidBody/MeshFacets.cxx
+       Constraints/RigidBody/MeshRigidBody2D.cxx
+       Constraints/RigidBody/MeshRigidBody3D.cxx
        Constraints/RigidBody/RigidBodyHandle.cxx
        Constraints/RigidBody/RigidBodyFactory.cxx
        RigidBodyUnilateralContact.cxx

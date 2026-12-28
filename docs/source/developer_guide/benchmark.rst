@@ -105,6 +105,7 @@ Regarding the specificities of the simulations, we use the ``HyprePCG`` solver w
 
 
 .. figure:: img/634.jpeg
+   :align: center
    :alt: Illustration of a RVE with 634 spheres after 5 seconds.
 
 
@@ -120,6 +121,7 @@ We performed tests on 3 problem sizes: 80M ddl, 190M ddl and 664M ddl.
 -------
 
 .. figure:: img/80MDofMFEMMGIS.png
+   :align: center
    :alt: Time, Memory footprint and speedup of a MOX RVE with 80M ddl.
 
 
@@ -127,12 +129,14 @@ We performed tests on 3 problem sizes: 80M ddl, 190M ddl and 664M ddl.
 --------
 
 .. figure:: img/190MDofMFEM-MGIS.png
+   :align: center
    :alt: Time, Memory footprint and speedup of a MOX RVE with 190M ddl.
 
 664M ddl
 ---------
 
 .. figure:: img/664MDofMFEM-MGIS.png
+   :align: center
    :alt: Time, Memory footprint and speedup of a MOX RVE with 664M ddl.
 
 
@@ -149,6 +153,7 @@ Details:
 - Boundary conditions: we impose a uniform Dirichlet condition U = (0,0,0) at left and U = (0,0,1) at right.
 
 .. figure:: img/bench-perf.png
+   :align: center
 
 
 

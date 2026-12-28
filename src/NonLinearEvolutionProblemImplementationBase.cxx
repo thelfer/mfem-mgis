@@ -20,6 +20,7 @@
 #include "MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/BoundaryConditions/BoundaryConditionFactory.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
+#include "MFEMMGIS/Constraints/ContactConstraintBase.hxx"
 #include "MFEMMGIS/Constraints/ConstraintFactory.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/MultiMaterialNonLinearIntegrator.hxx"
@@ -598,8 +599,39 @@ namespace mfem_mgis {
       }
       auto constraints_success = true;
       for (const auto& c : this->constraints) {
+        // the slip of a contact with friction is relative to the displacement
+        // of the rigid body during the time step
+        auto* const contact = dynamic_cast<ContactConstraintBase*>(c.get());
+        if (contact != nullptr) {
+          contact->setTimeIncrement(dt);
+        }
         if (!c->updateConstraintValue(ctx, t + dt)) {
           constraints_success = false;
+        } else if (!c->refreshConstraintRows(ctx, this->u0)) {
+          // the rows of a constraint which depends on the unknowns are
+          // linearized at the beginning of the time step, and not at the reference
+          // position: the prediction and the first projection of the
+          // elimination use them before the first active-set iteration
+          constraints_success = false;
+        }
+        if (contact != nullptr) {
+          // the active set must not be empty if the structure already touches
+          // the rigid body, and the prediction must measure the slip from the
+          // beginning of this time step, not of the previous one: a node which
+          // sticks to a moving body would otherwise be predicted to stay where
+          // it is. The solver initializes the friction state again, from the
+          // same solution. The initialization of the active set needs the
+          // degrees of freedom handled by the Dirichlet boundary conditions,
+          // which are otherwise only known when the enforcement is built
+          contact->notifyEssentialContactDofs(
+              this->getEssentialDegreesOfFreedom());
+          if (!contact->initializeActiveSet(ctx, this->u0)) {
+            constraints_success = false;
+          }
+          if (contact->hasFriction() &&
+              (!contact->initializeFrictionState(ctx, this->u0))) {
+            constraints_success = false;
+          }
         }
       }
       auto boundary_conditions_success = true;
@@ -791,7 +823,10 @@ namespace mfem_mgis {
       // the prediction is owned by the nonlinear solver, see
       // AbstractNonLinearSolver::computePrediction: it updates the unknowns
       // at the end of the time step and sets the global reference norm of the
-      // residual from the norm of the prediction, provided it does not vanish
+      // residual from the norm of the prediction, provided it does not vanish. The
+      // prediction is friction-aware: its residual norm, which feeds the time
+      // step error estimate, accounts for the friction loads of the slipping
+      // nodes
       if (isInvalid(this->solver->computePrediction(ctx, t, dt))) {
         output.status = false;
         return output;

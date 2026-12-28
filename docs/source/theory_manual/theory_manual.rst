@@ -8,3 +8,4 @@ Theory manual
    :maxdepth: 2
 
    constraint_enforcement.rst
+   contact_friction.rst
