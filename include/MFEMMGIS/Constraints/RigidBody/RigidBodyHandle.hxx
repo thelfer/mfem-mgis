@@ -47,7 +47,7 @@ namespace mfem_mgis {
      */
     RigidBodyHandle(std::unique_ptr<AbstractRigidBody3D> b);
     //! \brief reports whether the wrapped body carries a rigid-body motion
-    bool hasMotion() const noexcept;
+    [[nodiscard]] bool hasMotion() const noexcept;
     /*!
      * \brief set the rigid body motion of the wrapped body
      * \param[in, out] ctx: execution context

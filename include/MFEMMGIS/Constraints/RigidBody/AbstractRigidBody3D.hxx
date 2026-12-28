@@ -65,7 +65,7 @@ namespace mfem_mgis {
     //! \brief declares whether the body carries a prescribed rigid-body
     //! motion; the friction models rely on it to skip the rigid-body velocity
     //! when there is none
-    virtual bool hasMotion() const noexcept = 0;
+    [[nodiscard]] virtual bool hasMotion() const noexcept = 0;
     /*!
      * \brief set the rigid body motion
      * \param[in, out] ctx: execution context
