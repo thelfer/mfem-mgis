@@ -48,6 +48,25 @@ namespace mfem_mgis {
     return std::sqrt(norm2);
   }  // end of InteriorPointContact::tangentialNorm
 
+  bool InteriorPointContact::isConeStateFeasible(const real* rt,
+                                                 const real* wt,
+                                                 const real* s,
+                                                 const int n,
+                                                 const int d) {
+    for (int i = 0; i != n; ++i) {
+      if (s[i] <= 0.0) {
+        return false;
+      }
+      if ((rt[i * d] <= 0.0) || (coneDet(rt + i * d, d) <= 0.0)) {
+        return false;
+      }
+      if ((wt[i * d] <= 0.0) || (coneDet(wt + i * d, d) <= 0.0)) {
+        return false;
+      }
+    }
+    return true;
+  }  // end of InteriorPointContact::isConeStateFeasible
+
   real InteriorPointContact::coneStepBound(const real* x,
                                            const real* dx,
                                            const real shrink,

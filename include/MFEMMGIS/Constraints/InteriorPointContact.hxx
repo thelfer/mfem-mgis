@@ -160,6 +160,23 @@ namespace mfem_mgis {
      */
     [[nodiscard]] static real tangentialNorm(const real* wt, int d);
     /*!
+     * \brief true if the contact state is feasible: the auxiliary variables
+     * `s` are positive and, at each node, the reaction and kinematic cone
+     * vectors are strictly in the cone (positive normal component and
+     * positive cone determinant)
+     * \param[in] rt: the reactions, flat, one block of `d` entries per node
+     * \param[in] wt: the kinematic vectors, same layout as rt
+     * \param[in] s: the auxiliary variables, `n` entries
+     * \param[in] n: the number of contact nodes
+     * \param[in] d: the cone dimension
+     * \return the feasibility flag
+     */
+    [[nodiscard]] static bool isConeStateFeasible(const real* rt,
+                                                  const real* wt,
+                                                  const real* s,
+                                                  int n,
+                                                  int d);
+    /*!
      * \brief the greatest alpha in [0, 1] such that
      * `shrink*x + alpha*dx` is in the cone of dimension d
      *

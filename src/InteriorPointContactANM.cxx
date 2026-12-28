@@ -219,6 +219,68 @@ namespace mfem_mgis {
     out.Finalize();
   }  // end of jacobianMatrix
 
+  bool InteriorPointContactANMSystem::factorize(Context&,
+                                                const mfem::Vector& x) const {
+    // the jacobian of the recurrence is assembled and factorized once per
+    // expansion point: the orders of the series reuse the factorization
+    jacobianMatrix(x, anm_J);
+    if (!anm_ls) {
+      anm_ls = std::make_unique<mfem::UMFPackSolver>();
+    }
+    anm_ls->SetOperator(anm_J);
+    return true;
+  }  // end of InteriorPointContactANMSystem::factorize
+
+  bool InteriorPointContactANMSystem::solve(const mfem::Vector& rhs,
+                                            mfem::Vector& delta) const {
+    if (!anm_ls) {
+      return false;
+    }
+    anm_ls->Mult(rhs, delta);
+    return true;
+  }  // end of InteriorPointContactANMSystem::solve
+
+  real InteriorPointContactANMSystem::dot(const mfem::Vector& a,
+                                          const mfem::Vector& b) const {
+    return a * b;
+  }  // end of InteriorPointContactANMSystem::dot
+
+  real InteriorPointContactANMSystem::squaredNorm(
+      const mfem::Vector& v) const {
+    return v * v;
+  }  // end of InteriorPointContactANMSystem::squaredNorm
+
+  real InteriorPointContactANMSystem::infNorm(
+      const mfem::Vector& r) const {
+    return r.Normlinf();
+  }  // end of InteriorPointContactANMSystem::infNorm
+
+  bool InteriorPointContactANMSystem::isFeasible(
+      const mfem::Vector& x) const {
+    const std::size_t nd = static_cast<std::size_t>(n) * d;
+    const std::size_t m = A.Width();
+    return InteriorPointContact::isConeStateFeasible(
+        x.GetData() + m, x.GetData() + m + nd, x.GetData() + m + 2 * nd, n, d);
+  }  // end of InteriorPointContactANMSystem::isFeasible
+
+  real InteriorPointContactANMSystem::coneStepLimit(
+      const mfem::Vector& x, const mfem::Vector& delta) const {
+    const std::size_t nd = static_cast<std::size_t>(n) * d;
+    const std::size_t m = A.Width();
+    // the cone blocks through the fraction to the boundary, and s through
+    // its positivity
+    real alpha = InteriorPointContact::fractionToBoundary(
+        x.GetData() + m, x.GetData() + m + nd, delta.GetData() + m,
+        delta.GetData() + m + nd, 1.0, n, d);
+    for (int i = 0; i != n; ++i) {
+      const real ds = delta[m + 2 * nd + i];
+      if (ds < 0.0) {
+        alpha = std::min(alpha, x[m + 2 * nd + i] / (-ds));
+      }
+    }
+    return alpha;
+  }  // end of InteriorPointContactANMSystem::coneStepLimit
+
   std::optional<InteriorPointContactANMStep::Result>
   InteriorPointContactANMStep::compute(Context& ctx,
                                        const mfem::Vector& x0,
@@ -260,10 +322,12 @@ namespace mfem_mgis {
       F_tilde[i] = F[i] + r0[i] / tau0;
     }
     // the jacobian at the expansion point, factorized once (Algorithm 2)
-    mfem::SparseMatrix J;
-    sys.jacobianMatrix(x0, J);
-    mfem::UMFPackSolver ls;
-    ls.SetOperator(J);
+    if (!sys.factorize(ctx, x0)) {
+      ctx.registerErrorMessage(
+          "InteriorPointContactANMStep::compute: the jacobian of the "
+          "bilinear system at the expansion point could not be factorized");
+      return std::nullopt;
+    }
     Result res;
     res.x.reserve(N);
     res.tau.reserve(N);
@@ -272,7 +336,12 @@ namespace mfem_mgis {
     // (51)-(52))
     mfem::Vector xbar1;
     xbar1.SetSize(dim);
-    ls.Mult(F_tilde, xbar1);
+    if (!sys.solve(F_tilde, xbar1)) {
+      ctx.registerErrorMessage(
+          "InteriorPointContactANMStep::compute: the linear solve of the "
+          "bilinear system failed at the expansion point");
+      return std::nullopt;
+    }
     for (std::size_t i = 0; i != dim; ++i) {
       if (!std::isfinite(xbar1[i])) {
         ctx.registerErrorMessage(
@@ -281,7 +350,8 @@ namespace mfem_mgis {
         return std::nullopt;
       }
     }
-    const real tau1 = kappa / std::sqrt(1.0 + xbar1.Norml2() * xbar1.Norml2());
+    const real tau1 =
+        kappa / std::sqrt(1.0 + sys.squaredNorm(xbar1));
     mfem::Vector x1 = xbar1;
     x1 *= tau1;
     // the first-order coefficient is moved into res.x[0]; the recurrence
@@ -299,7 +369,12 @@ namespace mfem_mgis {
         rhs.Add(-1.0, q);
       }
       mfem::Vector xbar(dim);
-      ls.Mult(rhs, xbar);
+      if (!sys.solve(rhs, xbar)) {
+        ctx.registerErrorMessage(
+            "InteriorPointContactANMStep::compute: the linear solve of the "
+            "bilinear system failed at the expansion point");
+        return std::nullopt;
+      }
       for (std::size_t i = 0; i != dim; ++i) {
         if (!std::isfinite(xbar[i])) {
           ctx.registerErrorMessage(
@@ -308,15 +383,15 @@ namespace mfem_mgis {
           return std::nullopt;
         }
       }
-      const real tk = -tau1 * (res.x[0] * xbar) / (kappa * kappa);
+      const real tk = -tau1 * sys.dot(res.x[0], xbar) / (kappa * kappa);
       mfem::Vector xk = xbar;
       xk.Add(tk / tau1, res.x[0]);
       res.x.push_back(std::move(xk));
       res.tau.push_back(tk);
     }
     // the radius of convergence, eq. (56)
-    const real nx1 = res.x.front().Norml2();
-    const real nxN = res.x.back().Norml2();
+    const real nx1 = std::sqrt(sys.squaredNorm(res.x.front()));
+    const real nxN = std::sqrt(sys.squaredNorm(res.x.back()));
     if ((nx1 <= 0.0) || (nxN <= 0.0)) {
       ctx.registerErrorMessage(
           "InteriorPointContactANMStep::compute: the Taylor coefficients "
@@ -408,51 +483,36 @@ namespace mfem_mgis {
 
   bool InteriorPointContactANMContinuation::isFeasible(
       const mfem::Vector& x) const {
-    const std::size_t nd = static_cast<std::size_t>(sys.n) * sys.d;
-    const std::size_t m = sys.A.Width();
-    // s must remain positive
-    for (int i = 0; i != sys.n; ++i) {
-      if (x[m + 2 * nd + i] <= 0.0) {
-        return false;
-      }
-    }
-    // (rt, wt) must remain in the cone: the normal component and the cone
-    // determinant are positive
-    for (int i = 0; i != sys.n; ++i) {
-      const real* rt = x.GetData() + m + static_cast<std::size_t>(i) * sys.d;
-      const real* wt =
-          x.GetData() + m + nd + static_cast<std::size_t>(i) * sys.d;
-      if ((rt[0] <= 0.0) || (InteriorPointContact::coneDet(rt, sys.d) <= 0.0)) {
-        return false;
-      }
-      if ((wt[0] <= 0.0) || (InteriorPointContact::coneDet(wt, sys.d) <= 0.0)) {
-        return false;
-      }
-    }
-    return true;
+    return sys.isFeasible(x);
   }  // end of InteriorPointContactANMContinuation::isFeasible
 
   std::optional<mfem::Vector> InteriorPointContactANMContinuation::refine(
       Context& ctx, const mfem::Vector& x_in, const real tau) const {
     const std::size_t dim = sys.stateSize();
-    const std::size_t nd = static_cast<std::size_t>(sys.n) * sys.d;
-    const std::size_t m = sys.A.Width();
     mfem::Vector x = x_in;
     mfem::Vector R(dim), negR(dim), delta(dim);
     for (size_type it = 0; it != params.newtonMaxIter; ++it) {
       sys.residual(x, tau, R);
-      if (R.Normlinf() < params.tol) {
+      if (sys.infNorm(R) < params.tol) {
         return x;
       }
-      // the Newton correction of R(., tau): J delta = -R
-      mfem::SparseMatrix J;
-      sys.jacobianMatrix(x, J);
-      mfem::UMFPackSolver ls;
-      ls.SetOperator(J);
+      // the Newton correction of R(., tau): J delta = -R, the jacobian
+      // factorized at the current state
+      if (!sys.factorize(ctx, x)) {
+        ctx.registerErrorMessage(
+            "InteriorPointContactANMContinuation::refine: the jacobian of "
+            "the bilinear system is singular during the refinement");
+        return std::nullopt;
+      }
       for (std::size_t i = 0; i != dim; ++i) {
         negR[i] = -R[i];
       }
-      ls.Mult(negR, delta);
+      if (!sys.solve(negR, delta)) {
+        ctx.registerErrorMessage(
+            "InteriorPointContactANMContinuation::refine: the jacobian of "
+            "the bilinear system is singular during the refinement");
+        return std::nullopt;
+      }
       for (std::size_t i = 0; i != dim; ++i) {
         if (!std::isfinite(delta[i])) {
           ctx.registerErrorMessage(
@@ -461,25 +521,15 @@ namespace mfem_mgis {
           return std::nullopt;
         }
       }
-      // the cone guard: the greatest step keeping (rt, wt) in the cones
-      real alpha = InteriorPointContact::fractionToBoundary(
-          x.GetData() + m, x.GetData() + m + nd, delta.GetData() + m,
-          delta.GetData() + m + nd, 1.0, sys.n, sys.d);
-      // s must remain positive
-      for (int i = 0; i != sys.n; ++i) {
-        const real ds = delta[m + 2 * nd + i];
-        if (ds < 0.0) {
-          alpha = std::min(alpha, x[m + 2 * nd + i] / (-ds));
-        }
-      }
-      alpha = std::min(alpha, 1.0);
+      // the cone guard: the greatest step keeping the state feasible
+      real alpha = std::min(sys.coneStepLimit(x, delta), 1.0);
       if (alpha <= 0.0) {
         break;  // the state is on the cone boundary: no feasible step
       }
       x.Add(alpha, delta);
     }
     sys.residual(x, tau, R);
-    if (R.Normlinf() < params.tol) {
+    if (sys.infNorm(R) < params.tol) {
       return x;
     }
     return std::nullopt;
@@ -549,7 +599,7 @@ namespace mfem_mgis {
       evalSeries(xs, taus, x, tau, a, x_anm, tau_anm);
       // the error estimate, eq. (38): the residual at the ANM point
       sys.residual(x_anm, tau_anm, R);
-      if (R.Normlinf() < params.tol) {
+      if (sys.infNorm(R) < params.tol) {
         return Result{x_anm, tau_anm, true, steps};
       }
       // the flat curve check: the derivative of the barrier at the evaluation
@@ -573,7 +623,7 @@ namespace mfem_mgis {
           real tau_root;
           evalSeries(xs, taus, x, tau, *root, x_root, tau_root);
           sys.residual(x_root, tau_root, R);
-          if (R.Normlinf() < params.tol) {
+          if (sys.infNorm(R) < params.tol) {
             return Result{x_root, tau_root, true, steps};
           }
         }
@@ -588,7 +638,7 @@ namespace mfem_mgis {
       for (std::size_t i = 0; i != dim; ++i) {
         R[i] -= ratio * r0[i];
       }
-      if ((R.Normlinf() > params.tolANM) || (!isFeasible(x_anm))) {
+      if ((sys.infNorm(R) > params.tolANM) || (!isFeasible(x_anm))) {
         x = history.back().first;
         tau = history.back().second;
         if (const auto refined = refine(ctx, x, tau)) {
@@ -612,8 +662,8 @@ namespace mfem_mgis {
         for (std::size_t i = 0; i != dim; ++i) {
           dx[i] = x[i] - prevX[i];
         }
-        const real nx = x.Norml2();
-        if ((dx.Norml2() / std::max(nx, 1e-300)) < 1e-20) {
+        const real nx = std::sqrt(sys.squaredNorm(x));
+        if ((std::sqrt(sys.squaredNorm(dx)) / std::max(nx, 1e-300)) < 1e-20) {
           return Result{x, tau, false, steps};
         }
       }

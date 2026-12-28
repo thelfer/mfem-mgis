@@ -17,6 +17,7 @@
 #define LIB_MFEMMGIS_CONSTRAINTS_INTERIORPOINTCONTACTANM_HXX
 
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <vector>
 #include "MFEMMGIS/Config.hxx"
@@ -24,6 +25,113 @@
 #include <mfem/linalg/vector.hpp>
 
 namespace mfem_mgis {
+
+  /*!
+   * \brief the linear model seam of the Asymptotic Numerical Method
+   * continuation of the contact-friction SOCCP path (issue #599, phase 3)
+   *
+   * The continuation step (`InteriorPointContactANMStep`) and the
+   * continuation loop (`InteriorPointContactANMContinuation`) are written
+   * against this seam: the sequential bilinear system
+   * (`InteriorPointContactANMSystem`) and the parallel coupled system
+   * implement it, as the Mehrotra iteration does through
+   * `InteriorPointContactModel`. The reduction hooks (`dot`, `squaredNorm`,
+   * `infNorm`, `isFeasible`) are the identity in sequential computations and
+   * the global reductions in parallel computations, so that the scalar
+   * arithmetic of the recurrence — the barrier coefficients, the scaling and
+   * the radius — is the same on every process.
+   * \see InteriorPointContactModel, ipm-soccp-spec.md
+   */
+  struct MFEM_MGIS_EXPORT InteriorPointContactANMModel {
+    //! \brief destructor
+    virtual ~InteriorPointContactANMModel() = default;
+    /*!
+     * \brief the number of entries of the state vector
+     * \return the state size
+     */
+    [[nodiscard]] virtual std::size_t stateSize() const noexcept = 0;
+    /*!
+     * \brief the residual of the system: `R(x, tau) = A x + b + Q(x, x) - tau F`
+     * \param[in] x: the state vector
+     * \param[in] tau: the barrier parameter
+     * \param[out] out: the residual, of the state layout
+     */
+    virtual void residual(const mfem::Vector& x, const real tau,
+                          mfem::Vector& out) const = 0;
+    /*!
+     * \brief the bilinear part of the system: `Q(x, xtilde)`
+     * \param[in] x: the first state vector
+     * \param[in] xtilde: the second state vector
+     * \param[out] out: the bilinear part, of the state layout
+     */
+    virtual void bilinearPart(const mfem::Vector& x,
+                              const mfem::Vector& xtilde,
+                              mfem::Vector& out) const = 0;
+    /*!
+     * \brief the barrier vector `F`: the unit of the Jordan algebra in the
+     * Jordan row of each node, zero elsewhere
+     * \param[out] out: the barrier vector, of the state layout
+     */
+    virtual void barrierVector(mfem::Vector& out) const = 0;
+    /*!
+     * \brief assemble and factorize the jacobian of the system at `x`: the
+     * factorization is reused by the successive `solve` calls of the
+     * recurrence, at every order. The factorization is an internal cache:
+     * the method is const.
+     * \param[in] ctx: execution context
+     * \param[in] x: the state at which the jacobian is computed
+     * \return false if the assembly or the factorization failed
+     */
+    [[nodiscard]] virtual bool factorize(Context& ctx,
+                                         const mfem::Vector& x) const = 0;
+    /*!
+     * \brief solve the linear system with the factorization of `factorize`
+     * \param[in] rhs: the right-hand side
+     * \param[out] delta: the solution
+     * \return false if the solve failed
+     */
+    [[nodiscard]] virtual bool solve(const mfem::Vector& rhs,
+                                     mfem::Vector& delta) const = 0;
+    /*!
+     * \brief the global dot product of two state vectors
+     * \param[in] a: the first vector
+     * \param[in] b: the second vector
+     * \return the dot product
+     */
+    [[nodiscard]] virtual real dot(const mfem::Vector& a,
+                                   const mfem::Vector& b) const = 0;
+    /*!
+     * \brief the global squared Euclidean norm of a state vector
+     * \param[in] v: the vector
+     * \return the squared norm
+     */
+    [[nodiscard]] virtual real squaredNorm(const mfem::Vector& v) const = 0;
+    /*!
+     * \brief the global maximum absolute entry of a residual vector
+     * \param[in] r: the residual
+     * \return the maximum absolute entry
+     */
+    [[nodiscard]] virtual real infNorm(const mfem::Vector& r) const = 0;
+    /*!
+     * \brief true if the state is feasible: `s` positive and, at each node
+     * owned by the process, the reaction and kinematic cone vectors strictly
+     * in the cone. In parallel computations the flag is the global
+     * conjunction.
+     * \param[in] x: the state, of the state layout
+     * \return the feasibility flag
+     */
+    [[nodiscard]] virtual bool isFeasible(const mfem::Vector& x) const = 0;
+    /*!
+     * \brief the greatest step fraction in [0, 1] keeping the state
+     * feasible: the cone blocks through `InteriorPointContact::
+     * fractionToBoundary` and the positivity of `s`
+     * \param[in] x: the current state
+     * \param[in] delta: the correction direction
+     * \return the step fraction
+     */
+    [[nodiscard]] virtual real coneStepLimit(const mfem::Vector& x,
+                                             const mfem::Vector& delta) const = 0;
+  };  // end of struct InteriorPointContactANMModel
 
   /*!
    * \brief the bilinear system of the contact-friction SOCCP for the Asymptotic
@@ -57,7 +165,7 @@ namespace mfem_mgis {
    *
    * \see InteriorPointContactExtendedModel, ipm-soccp-spec.md section 10
    */
-  struct InteriorPointContactANMSystem {
+  struct InteriorPointContactANMSystem : public InteriorPointContactANMModel {
     /*!
      * \brief constructor
      * \param[in] A_: the free structural tangent, `m x m`
@@ -91,7 +199,7 @@ namespace mfem_mgis {
      * \brief the number of entries of the state vector: `m + 2 n d + n`
      * \return the state size
      */
-    [[nodiscard]] std::size_t stateSize() const noexcept {
+    [[nodiscard]] std::size_t stateSize() const noexcept override {
       return A.Width() + 2 * static_cast<std::size_t>(n) * d + n;
     }
     /*!
@@ -117,13 +225,13 @@ namespace mfem_mgis {
      */
     void bilinearPart(const mfem::Vector& x,
                       const mfem::Vector& xtilde,
-                      mfem::Vector& out) const;
+                      mfem::Vector& out) const override;
     /*!
      * \brief the barrier vector `F`: the unit of the Jordan algebra in the
      * Jordan row of each node, zero elsewhere
      * \param[out] out: the barrier vector, of the state layout
      */
-    void barrierVector(mfem::Vector& out) const;
+    void barrierVector(mfem::Vector& out) const override;
     /*!
      * \brief the residual of the system: `R(x, tau) = A x + b + Q(x, x) - tau
      * F`
@@ -133,7 +241,7 @@ namespace mfem_mgis {
      */
     void residual(const mfem::Vector& x,
                   const real tau,
-                  mfem::Vector& out) const;
+                  mfem::Vector& out) const override;
     /*!
      * \brief the action of the Jacobian of the system with respect to the
      * state at `x`: `J(x) delta`
@@ -164,6 +272,26 @@ namespace mfem_mgis {
      * factorization of this matrix, see `InteriorPointContactANMStep`
      */
     void jacobianMatrix(const mfem::Vector& x, mfem::SparseMatrix& out) const;
+    // the `InteriorPointContactANMModel` interface: the factorization shared
+    // by the orders of the recurrence and the sequential reductions, which
+    // are the identity
+    [[nodiscard]] bool factorize(Context& ctx,
+                                 const mfem::Vector& x) const override;
+    [[nodiscard]] bool solve(const mfem::Vector& rhs,
+                             mfem::Vector& delta) const override;
+    [[nodiscard]] real dot(const mfem::Vector& a,
+                           const mfem::Vector& b) const override;
+    [[nodiscard]] real squaredNorm(const mfem::Vector& v) const override;
+    [[nodiscard]] real infNorm(const mfem::Vector& r) const override;
+    [[nodiscard]] bool isFeasible(const mfem::Vector& x) const override;
+    [[nodiscard]] real coneStepLimit(const mfem::Vector& x,
+                                     const mfem::Vector& delta) const override;
+    //! \brief the jacobian of the recurrence: assembled by `factorize`,
+    //! reused by the successive `solve` calls of all the orders. It is an
+    //! internal cache: `factorize` is const
+    mutable mfem::SparseMatrix anm_J;
+    //! \brief the factorization of `anm_J`
+    mutable std::unique_ptr<mfem::Solver> anm_ls;
   };  // end of struct InteriorPointContactANMSystem
 
   /*!
@@ -196,7 +324,7 @@ namespace mfem_mgis {
      * to be defined
      * \param[in] tol_: the tolerance of the radius of convergence estimate
      */
-    InteriorPointContactANMStep(const InteriorPointContactANMSystem& sys_,
+    InteriorPointContactANMStep(const InteriorPointContactANMModel& sys_,
                                 const size_type N_,
                                 const real tol_)
         : sys(sys_), N(N_), tol(tol_) {}
@@ -230,7 +358,7 @@ namespace mfem_mgis {
                                                 const real tau0,
                                                 const real kappa) const;
     //! \brief the bilinear system of the continuation
-    const InteriorPointContactANMSystem& sys;
+    const InteriorPointContactANMModel& sys;
     //! \brief the expansion order
     const size_type N;
     //! \brief the tolerance of the radius of convergence estimate
@@ -298,7 +426,7 @@ namespace mfem_mgis {
      * \param[in] params_: the parameters of the continuation
      */
     InteriorPointContactANMContinuation(
-        const InteriorPointContactANMSystem& sys_, const Parameters& params_)
+        const InteriorPointContactANMModel& sys_, const Parameters& params_)
         : sys(sys_), params(params_) {}
     /*!
      * \brief evaluate the truncated series at `a` (Horner's scheme)
@@ -374,7 +502,7 @@ namespace mfem_mgis {
                                             const mfem::Vector& x0,
                                             const real tau0) const;
     //! \brief the bilinear system of the continuation
-    const InteriorPointContactANMSystem& sys;
+    const InteriorPointContactANMModel& sys;
     //! \brief the parameters of the continuation
     Parameters params;
   };  // end of struct InteriorPointContactANMContinuation
