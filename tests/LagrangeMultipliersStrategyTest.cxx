@@ -121,7 +121,7 @@ namespace mfem_mgis::unit_tests {
                  p.getFiniteElementDiscretization(), 3,
                  [moduli](const real t) noexcept {
                    return moduli * pressure * t;
-                 })) |
+                 }, true)) |
         or_die;
     p.setLinearSolver(ctx, "GMRESSolver",
                       {{"RelativeTolerance", 1e-6},

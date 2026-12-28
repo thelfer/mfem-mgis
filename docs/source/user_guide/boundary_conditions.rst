@@ -102,8 +102,10 @@ variational operator:
 
 The pressure is applied along the normals of the boundary in the reference
 configuration and it does not follow the deformation. The load stiffness
-matrix is zero. This formulation is the one imposed by the direct
-constructors of the :code:`UniformImposedPressureBoundaryCondition` class:
+matrix is zero. The direct constructors of the
+:code:`UniformImposedPressureBoundaryCondition` class default to the finite
+strain formulation; the small strain formulation is obtained by passing
+:code:`true` as their last argument:
 
 .. code:: c++
 
@@ -111,7 +113,8 @@ constructors of the :code:`UniformImposedPressureBoundaryCondition` class:
        ctx,
        std::make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
            problem.getFiniteElementDiscretization(), 3,
-           [](const mfem_mgis::real t) noexcept { return 150e6 * t; })) |
+           [](const mfem_mgis::real t) noexcept { return 150e6 * t; },
+           true)) |
        or_die;
 
 The same behaviour is obtained from parameters by setting the

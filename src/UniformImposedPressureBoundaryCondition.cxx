@@ -553,15 +553,14 @@ namespace mfem_mgis {
       UniformImposedPressureBoundaryCondition(
           const FiniteElementDiscretization &fed,
           const size_type bid,
-          std::function<real(const real)> prvalues)
+          std::function<real(const real)> prvalues,
+          const bool small_strain)
       : finiteElementDiscretization(fed),
         bids(1, bid),
         loading_evolution(
             std::make_shared<FunctionLoadingEvolution>(std::move(prvalues))),
+        small_strain_hypothesis(small_strain),
         nfi(new UniformImposedPressureNonlinearFormIntegrator) {
-    // the direct constructors impose the small strain formulation, so that
-    // the boundary condition does not follow the deformation, as in the
-    // previous versions of the library
     this->nfi->setSmallStrainHypothesis(this->small_strain_hypothesis);
   }
 
@@ -569,10 +568,12 @@ namespace mfem_mgis {
       UniformImposedPressureBoundaryCondition(
           const FiniteElementDiscretization &fed,
           const size_type bid,
-          std::shared_ptr<AbstractLoadingEvolution> loading)
+          std::shared_ptr<AbstractLoadingEvolution> loading,
+          const bool small_strain)
       : finiteElementDiscretization(fed),
         bids(1, bid),
         loading_evolution(std::move(loading)),
+        small_strain_hypothesis(small_strain),
         nfi(new UniformImposedPressureNonlinearFormIntegrator) {
     this->nfi->setSmallStrainHypothesis(this->small_strain_hypothesis);
   }
@@ -581,11 +582,13 @@ namespace mfem_mgis {
       UniformImposedPressureBoundaryCondition(
           const FiniteElementDiscretization &fed,
           const std::string_view bid,
-          std::function<real(const real)> prvalues)
+          std::function<real(const real)> prvalues,
+          const bool small_strain)
       : finiteElementDiscretization(fed),
         bids(getBoundariesIdentifiers(throwing, fed, bid)),
         loading_evolution(
             std::make_shared<FunctionLoadingEvolution>(std::move(prvalues))),
+        small_strain_hypothesis(small_strain),
         nfi(new UniformImposedPressureNonlinearFormIntegrator) {
     this->nfi->setSmallStrainHypothesis(this->small_strain_hypothesis);
   }
@@ -594,10 +597,12 @@ namespace mfem_mgis {
       UniformImposedPressureBoundaryCondition(
           const FiniteElementDiscretization &fed,
           const std::string_view bid,
-          std::shared_ptr<AbstractLoadingEvolution> loading)
+          std::shared_ptr<AbstractLoadingEvolution> loading,
+          const bool small_strain)
       : finiteElementDiscretization(fed),
         bids(getBoundariesIdentifiers(throwing, fed, bid)),
         loading_evolution(std::move(loading)),
+        small_strain_hypothesis(small_strain),
         nfi(new UniformImposedPressureNonlinearFormIntegrator) {
     this->nfi->setSmallStrainHypothesis(this->small_strain_hypothesis);
   }

@@ -419,7 +419,7 @@ int main(int argc, char** argv) {
                  ctx, problem.getFiniteElementDiscretization(), 4,
                  [p_max](const mfem_mgis::real t) noexcept {
                    return p_max * t;
-                 }) |
+                 }, true) |
                  or_die) |
         or_die;
     // multi-point constraints:
