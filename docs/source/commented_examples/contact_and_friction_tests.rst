@@ -1519,6 +1519,12 @@ the reference position of the nodes gives a false slip which grows up to
 the 175 mm of the displacement of the belt. No chatter treatment is needed:
 with these corrections the results are the same with and without it.
 
+.. figure:: img/SSNP157RollerOnRubberScheme.png
+    :alt: Scheme of the problem: a rigid roller touches the belt at the point A, the bottom is pushed up during the pressing, then the roller rotates and drags the belt by friction.
+
+.. figure:: img/SSNP157RollerOnRubberResult.png
+    :alt: Schematic deformed state after one revolution: the belt is dragged by the roller, its horizontal displacement is compared with the reference.
+
 Run the simulation
 ~~~~~~~~~~~~~~~~~~
 
@@ -1570,6 +1576,12 @@ the angles at 15 mm and after the removal of the punch are those of an
 independent computation with beam elements, since the NAFEMS value after
 the removal, 45.53 degrees, is not reproduced: the corrected computation
 gives 48.19 degrees, as the beam model (48.20) and OptiStruct (48.38).
+
+.. figure:: img/SSNP155SheetFormingScheme.png
+    :alt: Scheme of the problem: a rigid punch touches the sheet at the point A, the die has a groove of radius 25 and a fillet of radius 4.
+
+.. figure:: img/SSNP155SheetFormingResult.png
+    :alt: Schematic deformed state at the end of the stroke: the sheet is bent into the die around the punch, the angle between its wings is the checked quantity.
 
 Run the simulation
 ~~~~~~~~~~~~~~~~~~
