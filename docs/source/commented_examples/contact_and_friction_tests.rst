@@ -1397,7 +1397,8 @@ friction coefficient is ``mu = 0.2``. The three components of the
 displacement are prescribed on the top face: the vertical displacement
 is ramped to -0.5 over the time interval [0, 1] and held, then the
 horizontal displacement is ramped to +0.6 over [1, 2]. The time loop
-covers [0, 2] with 32 steps.
+covers [0, 2] with the 8 time steps of the Cast3M test case: the
+``--number-of-steps`` option changes this number.
 
 .. figure:: img/Cast3MCoulomb3DScheme.png
     :alt: Scheme of the block pressed onto the rigid floor then sheared.
