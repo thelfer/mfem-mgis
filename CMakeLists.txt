@@ -117,9 +117,8 @@ add_custom_target(build-tests)
 # `check` runs the standard tier of the tests (the tests labeled `stress` are
 # excluded): it is the fast everyday regression target. `check-all` runs every
 # test (standard + stress): the stress tier gathers the slow contact
-# benchmarks, the Cast3M Coulomb3D reproductions, which dominate the test
-# time (94% of it: 750 s and 866 s on two cores, against 38 s for the next
-# slowest test), see progress-friction-impl.md §15.8
+# benchmarks, i.e. the four reproductions of the Cast3M test case Coulomb3D,
+# which take most of the test time
 if(CMAKE_CONFIGURATION_TYPES)
    add_custom_target(check COMMAND 
      ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE stress -C $<CONFIGURATION>

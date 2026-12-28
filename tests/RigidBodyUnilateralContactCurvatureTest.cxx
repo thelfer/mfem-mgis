@@ -42,11 +42,7 @@
  * must leave the solution untouched, the fixed point of the active-set
  * iteration being independent of the linearization.
  *
- * The bodies without curvature (flat bodies, general bodies defined by an
- * implicit surface) contribute nothing to the term: the linearization is then
- * incomplete (quasi-Newton), the contact normal still following the deformed
- * position of the nodes. This fallback is checked end to end by
- * RigidBodyUnilateralContactActiveSetTestLM, which runs on a general body.
+ * The flat bodies contribute nothing to the term.
  *
  * \author Thomas Helfer
  * \date   25/12/2026
@@ -265,9 +261,8 @@ namespace {
   std::vector<std::vector<mfem_mgis::real>> nodeCoordinates(
       mfem_mgis::NonLinearEvolutionProblem& problem) {
     auto fed = problem.getFiniteElementDiscretization();
-    const auto n_per_comp =
-        parallel ? fed.getFiniteElementSpace<true>().GetTrueVSize() / 2
-                 : fed.getMesh<false>().GetNV();
+    // the unknowns are the true degrees of freedom, numbered by component
+    const auto n_per_comp = problem.getUnknowns(mfem_mgis::ets).Size() / 2;
     auto coords = std::vector<std::vector<mfem_mgis::real>>(
         2, std::vector<mfem_mgis::real>(n_per_comp));
 #ifdef MFEM_USE_MPI
@@ -322,10 +317,8 @@ namespace {
       RecordingContact& contact,
       const mfem::Vector& u,
       Checker& check) {
-    auto fed = problem.getFiniteElementDiscretization();
-    const auto n_per_comp =
-        parallel ? fed.getFiniteElementSpace<true>().GetTrueVSize() / 2
-                 : fed.getMesh<false>().GetNV();
+    // the unknowns are the true degrees of freedom, numbered by component
+    const auto n_per_comp = u.Size() / 2;
     const auto coords = nodeCoordinates<parallel>(problem);
     const auto& exposed = contact.getConstraintMatrix();
     const auto* const candidates = contact.getCandidateConstraintMatrix();

@@ -47,19 +47,19 @@ namespace mfem_mgis {
     //! respect to `x`, which drives the curvature term of the consistent
     //! linearization of the contact constraint, see
     //! RigidBodyUnilateralContact. An empty optional is returned when the
-    //! curvature is not available — general bodies defined by an implicit
-    //! surface — or vanishes — flat bodies. In both cases the linearization of
-    //! the contact constraint is incomplete (quasi-Newton): the contact normal
-    //! still follows the deformed position of the nodes, see the warning of
-    //! RigidBodyUnilateralContact
+    //! curvature vanishes (flat bodies) or is not available (edges and corners
+    //! of the bodies built from a mesh). In the second case, the linearization
+    //! of the contact constraint is incomplete (quasi-Newton): the contact
+    //! normal still follows the deformed position of the nodes, but the
+    //! iterations converge linearly, or diverge if the surface is concave
     [[nodiscard]] virtual std::optional<tfel::math::tmatrix<2, 2, real>>
     distanceHessian(const Point<2>& x, real t) const noexcept;
     //! \brief velocity of the body material point at the contact, at time `t`
     [[nodiscard]] virtual Point<2> velocity(const Point<2>& x,
                                             real t) const noexcept = 0;
     //! \brief declares whether the body carries a prescribed rigid-body
-    //! motion; the friction models rely on it to skip the rigid-body velocity
-    //! when there is none
+    //! motion. The slip of the friction models is relative to the body: its
+    //! velocity is not evaluated when there is no motion
     virtual bool hasMotion() const noexcept = 0;
     /*!
      * \brief set the rigid body motion

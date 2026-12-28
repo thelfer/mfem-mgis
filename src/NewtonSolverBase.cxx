@@ -115,6 +115,35 @@ namespace mfem_mgis {
     if (!isValid(this->global_residual_reference_norm)) {
       this->global_residual_reference_norm = norm;
     }
+    // the convergence criteria require an execution context. `Mult` may be
+    // called without one (see `setContext`), so a fallback context is created
+    // when needed
+    auto fallback_ctx = std::unique_ptr<Context>{};
+    if (this->ctx_ptr == nullptr) {
+      fallback_ctx = std::make_unique<Context>();
+    }
+    // the resolution may start from the solution, e.g. when a time step is
+    // solved again: the residual is then made of round-off errors, and no
+    // relative precision can be reached with respect to its norm
+    if (const auto minimal_norm = this->getMinimalReferenceNorm();
+        *(this->global_residual_reference_norm) < minimal_norm) {
+      auto& reference_ctx =
+          this->ctx_ptr != nullptr ? *(this->ctx_ptr) : *(fallback_ctx);
+      const auto set_norm = [&reference_ctx,
+                             minimal_norm](const auto& criteria) {
+        return std::all_of(criteria.begin(), criteria.end(),
+                           [&reference_ctx, minimal_norm](const auto& c) {
+                             return c->setGlobalResidualReferenceNorm(
+                                 reference_ctx, minimal_norm);
+                           });
+      };
+      if (!(set_norm(this->convergence_criteria) &&
+            set_norm(this->additional_convergence_criteria))) {
+        this->converged = 0;
+        return;
+      }
+      this->global_residual_reference_norm = minimal_norm;
+    }
     // this data member is not used, but we define it by
     // consistency
     this->initial_norm = *(this->global_residual_reference_norm);
@@ -123,13 +152,6 @@ namespace mfem_mgis {
 
     const auto norm_goal =
         std::max(rel_tol * (*(this->global_residual_reference_norm)), abs_tol);
-    // the convergence criteria require an execution context. `Mult` may be
-    // called without one (see `setContext`), so a fallback context is created
-    // when needed
-    auto fallback_ctx = std::unique_ptr<Context>{};
-    if (this->ctx_ptr == nullptr) {
-      fallback_ctx = std::make_unique<Context>();
-    }
     auto it = size_type{};
 
     this->converged = 0;
@@ -304,6 +326,10 @@ namespace mfem_mgis {
   LinearSolver &NewtonSolverBase::getCorrectionLinearSolver() const noexcept {
     return *(this->prec);
   }  // end of getCorrectionLinearSolver
+
+  real NewtonSolverBase::getMinimalReferenceNorm() const noexcept {
+    return real{};
+  }  // end of getMinimalReferenceNorm
 
   NewtonSolverBase::~NewtonSolverBase() = default;
 

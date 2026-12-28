@@ -5,6 +5,8 @@
  * \date   18/12/2026
  */
 
+#include <algorithm>
+#include <cmath>
 #include <limits>
 #include <string>
 #include <tuple>
@@ -95,6 +97,56 @@ namespace mfem_mgis {
       return tfel::math::makeTVector2D(nan, nan);
     }
   }
+
+  std::optional<tfel::math::tmatrix<2, 2, real>>
+  GeneralRigidBody2D::distanceHessian(const Point<2>& x,
+                                      const real t) const noexcept {
+    // the step is relative to the coordinates, whose round-off errors limit
+    // the precision of the differences
+    auto length = std::abs(this->distance(x, t));
+    for (auto i = 0; i != 2; ++i) {
+      length = std::max(length, std::abs(x[i]));
+    }
+    const auto eps = 1e-7 * length;
+    const Point<2> n = this->normal(x, t);
+    if (!(eps > 0) || !std::isfinite(norm(n))) {
+      return std::nullopt;
+    }
+    // gradient of the normal
+    auto g = tfel::math::tmatrix<2, 2, real>{};
+    for (auto j = 0; j != 2; ++j) {
+      auto xp = x;
+      auto xm = x;
+      xp[j] += eps;
+      xm[j] -= eps;
+      const Point<2> dn = this->normal(xp, t) - this->normal(xm, t);
+      for (auto i = 0; i != 2; ++i) {
+        g(i, j) = dn[i] / (2 * eps);
+        if (!std::isfinite(g(i, j))) {
+          return std::nullopt;
+        }
+      }
+    }
+    // P . sym(g) . P, P = I - n x n being the projection onto the tangent plane
+    auto p = tfel::math::tmatrix<2, 2, real>{};
+    for (auto i = 0; i != 2; ++i) {
+      for (auto j = 0; j != 2; ++j) {
+        p(i, j) = ((i == j) ? 1.0 : 0.0) - n[i] * n[j];
+      }
+    }
+    auto h = tfel::math::tmatrix<2, 2, real>{};
+    for (auto i = 0; i != 2; ++i) {
+      for (auto j = 0; j != 2; ++j) {
+        h(i, j) = 0.0;
+        for (auto k = 0; k != 2; ++k) {
+          for (auto l = 0; l != 2; ++l) {
+            h(i, j) += p(i, k) * (g(k, l) + g(l, k)) * p(l, j) / 2;
+          }
+        }
+      }
+    }
+    return h;
+  }  // end of GeneralRigidBody2D::distanceHessian
 
   Point<2> GeneralRigidBody2D::velocity(const Point<2>& x,
                                         const real t) const noexcept {

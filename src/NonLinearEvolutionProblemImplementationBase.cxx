@@ -21,6 +21,7 @@
 #include "MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/BoundaryConditions/BoundaryConditionFactory.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
+#include "MFEMMGIS/Constraints/ContactConstraintBase.hxx"
 #include "MFEMMGIS/Constraints/ConstraintFactory.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/MultiMaterialNonLinearIntegrator.hxx"
@@ -641,8 +642,35 @@ namespace mfem_mgis {
       }
       auto constraints_success = true;
       for (const auto& c : this->constraints) {
+        // the slip of a contact with friction is relative to the displacement
+        // of the rigid body during the time step
+        auto* const contact = dynamic_cast<ContactConstraintBase*>(c.get());
+        if (contact != nullptr) {
+          contact->setTimeIncrement(dt);
+        }
         if (!c->updateConstraintValue(ctx, t + dt)) {
           constraints_success = false;
+        } else if (!c->refreshConstraintRows(ctx, this->u0)) {
+          // the rows of a constraint which depends on the unknowns are
+          // linearized at the beginning of the time step, and not at the reference
+          // position: the prediction and the first projection of the
+          // elimination use them before the first active-set iteration
+          constraints_success = false;
+        }
+        if (contact != nullptr) {
+          // the active set must not be empty if the structure already touches
+          // the rigid body, and the prediction must measure the slip from the
+          // beginning of this time step, not of the previous one: a node which
+          // sticks to a moving body would otherwise be predicted to stay where
+          // it is. The solver initializes the friction state again, from the
+          // same solution
+          if (!contact->initializeActiveSet(ctx, this->u0)) {
+            constraints_success = false;
+          }
+          if (contact->hasFriction() &&
+              (!contact->initializeFrictionState(ctx, this->u0))) {
+            constraints_success = false;
+          }
         }
       }
       auto boundary_conditions_success = true;

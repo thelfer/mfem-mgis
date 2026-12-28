@@ -501,12 +501,11 @@ namespace {
    */
   mfem::Mesh buildQuadraticIndenterMesh() {
     mfem::Mesh mesh(2, quadratic_indenter_segments + 1,
-                    quadratic_indenter_segments,
-                    quadratic_indenter_segments, 2);
+                    quadratic_indenter_segments, quadratic_indenter_segments,
+                    2);
     mesh.AddVertex(cx, cy0);
     for (int k = 0; k != quadratic_indenter_segments; ++k) {
-      const auto theta =
-          2.0 * M_PI * (k + 0.5) / quadratic_indenter_segments;
+      const auto theta = 2.0 * M_PI * (k + 0.5) / quadratic_indenter_segments;
       mesh.AddVertex(cx + R * std::cos(theta), cy0 + R * std::sin(theta));
     }
     for (int k = 0; k != quadratic_indenter_segments; ++k) {
@@ -703,8 +702,8 @@ namespace {
         // variant
         auto indenter_mesh = buildQuadraticIndenterMesh();
         const mfem_mgis::RigidBodyMotion2D motion(
-            mfem_mgis::makePoint<2>(0.0, 0.0),
-            mfem_mgis::makePoint<2>(0.0, -v), 0.0, 0.0);
+            mfem_mgis::makePoint<2>(0.0, 0.0), mfem_mgis::makePoint<2>(0.0, -v),
+            0.0, 0.0);
         auto body = mfem_mgis::make_unique<mfem_mgis::MeshRigidBody2D>(
             ctx, indenter_mesh, std::vector<mfem_mgis::size_type>{}, false,
             motion);
@@ -851,9 +850,8 @@ int main(int argc, char** argv) {
   // every indenter variant is exercised: the analytic body built by the
   // factory, the implicit surface, the tessellated mesh body and the
   // parabolic tessellated mesh body (issue #604)
-  for (const auto indenter :
-       {Indenter::factory, Indenter::general, Indenter::mesh,
-        Indenter::mesh2}) {
+  for (const auto indenter : {Indenter::factory, Indenter::general,
+                              Indenter::mesh, Indenter::mesh2}) {
     if (!runHertzTest(ctx, parameters, indenter, success)) {
       return EXIT_FAILURE;
     }

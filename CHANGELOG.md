@@ -53,9 +53,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   outward
 - the `RigidBodyUnilateralContact` multi-point constraint: the unilateral
   contact of a boundary on a rigid body, handled by the same active-set
-  method as the `FractureSurface` constraint. The contact normal is frozen
-  at its initial evaluation and the gap is measured at the deformed
-  position of the nodes, unless the small strain hypothesis is chosen
+  method as the `FractureSurface` constraint. The gap is measured at the
+  deformed position of the nodes, unless the small strain hypothesis is chosen
 - rigid bodies (line, circle and ellipse in 2D, plane, sphere and ellipsoid
   in 3D, or any implicit surface), which may carry a rigid-body motion.
   They are built by the `RigidBodyFactory` or by hand and can be registered
@@ -93,14 +92,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - the `MeshRigidBody2D` and `MeshRigidBody3D` classes, which build a rigid
   body from the boundary facets of an `mfem::Mesh`: the signed distance is
   the signed minimum distance to the facets, evaluated in the body frame,
-  and the normal is the facet normal at the closest point, piecewise
-  constant and exact within a facet. The Hessian of the signed distance
-  vanishes within a facet, so the consistent linearization of the contact
-  constraint is exact for the facet-interior contacts, and is not available
-  at the edges and at the corners, where the surface is genuinely
-  non-smooth. The bodies are registered in the `RigidBodyFactory` under the
-  name `Mesh` (`MeshFileName`, `BoundaryAttributes`, `ReverseNormals` and
-  `Motion` parameters), can be registered in the mesh discretization with
+  and the normal is the facet normal at the closest point. It is
+  interpolated between the facets, which is required by the concave bodies,
+  if the `SmoothingAngle` parameter is given. The bodies are registered in the `RigidBodyFactory` under the
+  name `Mesh` (`MeshFileName`, `BoundaryAttributes`, `ReverseNormals`,
+  `SmoothingAngle` and `Motion` parameters), can be registered in the mesh discretization with
   `MeshDiscretization::addRigidBody` and are provided to
   `RigidBodyUnilateralContact` with the `defineRigidBody` method, including
   a new overload taking the mesh (see Issue 587). The bodies are checked
@@ -109,27 +105,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   and `RigidBodyUnilateralContactHertzTest`, and the Cast3M Coulomb3D
   benchmark is reproduced with a facet floor in
   `Cast3MCoulomb3DMeshFloorTest`
-- the mesh-based rigid bodies describe their boundary facets
-  isoparametrically (Issue 604): a second-order boundary element gives the
-  parabolic segment (2D) or the curved patch going through all the nodes of
-  the element (3D, a second-order quadrilateral face being a biquadratic
-  patch), the second-order geometry being read from the nodal grid function
-  of the mesh. The closest-point search is exact: the stationary points of
-  the squared distance on a parabolic segment are the roots of a cubic,
-  computed in closed form, and on a curved patch they are found by damped
-  Newton issued from the flat-facet solution, with the exact minima over
-  the edges and the corners of the patch as candidates. The normal and the
-  curvature at the closest point are analytic, and the Hessian of the
-  signed distance within a second-order facet is the Weingarten map of the
-  patch plus the parallel-surface correction, exactly as for the
-  ellipsoid: the consistent linearization of the contact constraint stays
-  exact. The checks are the parabolic segments against the analytic circle,
-  the curved patches against the analytic sphere, in `MeshRigidBodyTest`,
-  the Hertz solution with a parabolic tessellated indenter, in
-  `RigidBodyUnilateralContactHertzTest`, and the Cast3M Coulomb3D benchmark
-  with a second-order floor, whose parabolic degeneracy to the straight
-  line keeps the reactions of Issue 587, in
-  `Cast3MCoulomb3DMeshFloorSecondOrderTest`
+- Coulomb friction in `RigidBodyUnilateralContact`, set with the
+  `FrictionModel` parameter or the `setFrictionModel` method: augmented
+  Lagrangian law, for the `LagrangeMultipliers` and the `Elimination`
+  strategies, in sequential and in parallel computations (see Issue 547). The
+  prediction takes the friction into account (see Issue 593), and the total
+  reaction is given by the `computeContactReaction` method. The slip is
+  relative to the rigid body, whose motion must be given with the `Motion`
+  parameter or the `addMotion` method. The augmentation parameter of the
+  friction law is deduced from the stiffness of the contacted nodes and of
+  their Coulomb bound
+- `MeshRigidBody2D` and `MeshRigidBody3D` follow the geometry of the meshes of
+  second order (see Issue 604): their facets are parabolas in 2D, 6-node
+  triangles and 9-node quadrilaterals in 3D. The normal and the Hessian of the
+  distance are the ones of the curved facet. The meshes of higher order and the
+  NURBS meshes are refused
 
 ### Changed
 
@@ -173,12 +163,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the constraints involved in the dependence instead of only reporting the
   non convergence
 - the contact normal of `RigidBodyUnilateralContact` follows the motion of
-  the rigid body under the finite strain hypothesis, which is the default:
-  it is evaluated again at the beginning of each resolution, at the
-  reference position of the nodes and at the time at the end of the time
-  step, as the gap. It is frozen at its initial evaluation under the small
-  strain hypothesis only: the results of the contact computations with a
-  moving body and the finite strain hypothesis change
+  the rigid body and the deformation of the boundary under the finite strain
+  hypothesis, which is the default: it is evaluated at the deformed position
+  of the nodes and at the time at the end of the time step, as the gap, and
+  it is refreshed during the resolution. It is frozen at its initial
+  evaluation under the small strain hypothesis only: the results of the
+  contact computations with the finite strain hypothesis change, except for a
+  flat body which does not rotate (see Issue 582)
+- once the active sets of the unilateral constraints are stable, the solution
+  is corrected until its residual is small with respect to the inner forces,
+  if the reference norm of the residual is larger. The displacements imposed by
+  the active rows raised this norm, and a state which was not in balance, or a
+  contact in traction, was accepted for slender structures. The resolution
+  fails if the balance can not be reached
 - the degeneracy check of the rows of the constraints enforced by Lagrange
   multipliers compares the entries of each row to the norm of the row: the
   entries are proportional to the area of the faces, hence very small meshes

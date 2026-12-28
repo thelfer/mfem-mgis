@@ -89,7 +89,7 @@ New functions and methods
 
 - :cxx:`getUnknownsAsGridFunction` has been added to
   :cxx:`NonLinearEvolutionProblemImplementation<true>` and
-  :cxx:`NonLinearEvolutionProblemImplementation<false>`.` See `Issue 168 <https://github.com/thelfer/mfem-mgis/issues/168>`__
+  :cxx:`NonLinearEvolutionProblemImplementation<false>`. See `Issue 168 <https://github.com/thelfer/mfem-mgis/issues/168>`__
   for details.
 - The :cxx:`update` allows updating the values for a
   `PartialQuadratureFunction` from the values of a `GridFunction`. See

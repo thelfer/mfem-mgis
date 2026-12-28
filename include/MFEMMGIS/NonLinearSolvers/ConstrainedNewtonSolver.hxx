@@ -248,6 +248,12 @@ namespace mfem_mgis {
      */
     [[nodiscard]] LinearSolver& getCorrectionLinearSolver()
         const noexcept override;
+    /*!
+     * \note the residual is the sum of the internal forces and of the forces
+     * of the constraints, whose norms are equal at the solution: the round-off
+     * errors are proportional to them
+     */
+    [[nodiscard]] real getMinimalReferenceNorm() const noexcept override;
 
    private:
     /*!
@@ -293,6 +299,13 @@ namespace mfem_mgis {
      * changed. The result is the same on all the processes
      */
     [[nodiscard]] bool isConstraintDataUpToDate() const noexcept;
+    /*!
+     * \brief compute the diagonal of the jacobian of the problem, once per
+     * resolution
+     * \param[in] u: current estimate of the unknowns
+     * \note this call is collective in parallel computations
+     */
+    void computeJacobianDiagonal(const mfem::Vector& u) const;
     /*!
      * \brief compute the characteristic stiffness of each row of
      * `multiplier_matrix`, if not already done, i.e. the largest diagonal term
@@ -423,8 +436,8 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] u: solution provided by the last internal solve
      * \param[in] lambda: multipliers provided by the last internal solve
-     * \param[in] tolerance: tolerance on the residual, below which a friction
-     * force is not significant
+     * \param[in] residual_tolerance: tolerance on the residual, below which a
+     * friction force is not significant
      * \param[out] changed: set to true if the exposed constraint data must be
      * rebuilt
      * \param[out] moved: set to true if the friction forces moved, so that
@@ -434,7 +447,7 @@ namespace mfem_mgis {
     [[nodiscard]] bool updateFrictionStates(Context& ctx,
                                             const mfem::Vector& u,
                                             const mfem::Vector& lambda,
-                                            const real tolerance,
+                                            const real residual_tolerance,
                                             bool& changed,
                                             bool& moved) const noexcept;
     /*!
@@ -453,6 +466,28 @@ namespace mfem_mgis {
      * `ConstraintEnforcement::multipliers`
      */
     [[nodiscard]] bool hasEliminationFrictionContacts() const noexcept;
+    /*!
+     * \brief update the curvature term of the unilateral constraints enforced
+     * by elimination
+     * \param[in] lambda: Lagrange multipliers, see `getLagrangeMultipliers`
+     * \param[in] u: solution of the last internal solve
+     * \note the rows eliminated during an internal solve are frozen: they are
+     * linearized at the solution `u_k` of the previous one. The forces
+     * `H (u - u_k)`, where `H = sum_i lambda_i grad^2 c_i`, are added to the
+     * residual, so that the active-set iteration is a Newton iteration on the
+     * position of the nodes along the curved surface. They vanish at the
+     * solution, as `u = u_k`
+     */
+    void updateEliminationCurvature(const mfem::Vector& lambda,
+                                    const mfem::Vector& u) const;
+    /*!
+     * \brief add the forces `H (u - u_k)` to a residual
+     * \param[in, out] r: residual
+     * \param[in] u: current estimate of the unknowns
+     * \see updateEliminationCurvature
+     */
+    void addEliminationCurvatureForces(mfem::Vector& r,
+                                       const mfem::Vector& u) const;
     //! \brief pointer to the non linear evolution problem
     NonLinearEvolutionProblemImplementationBase* const problem_ptr;
     //! \brief boolean stating if the computations are parallel
@@ -485,8 +520,8 @@ namespace mfem_mgis {
     //! when present
     int max_active_set_iterations = 100;
     //! \brief diagonal of the jacobian of the problem, computed at the first
-    //! call to `computeMultiplierRowStiffnesses` and cleared at the beginning
-    //! of each call to `Mult`
+    //! call to `computeJacobianDiagonal` and cleared at the beginning of each
+    //! call to `Mult`
     mutable mfem::Vector jacobian_diagonal;
     //! \brief the multi-point constraint enforcement mechanism, shared with
     //! the prediction and the future solvers which do not require the
@@ -525,6 +560,22 @@ namespace mfem_mgis {
     //! enforced by elimination. It is kept across the rebuilds of the
     //! constraint data
     mutable mfem::Vector multiplier_estimate;
+    //! \brief norm of the internal forces at the last evaluation of the
+    //! residual: at the solution, it is the norm of the forces of the
+    //! constraints
+    mutable real internal_forces_norm = real{};
+    //! \brief tolerance on the residual during the last call to
+    //! `updateFrictionStates`
+    mutable real last_residual_tolerance = real{};
+    //! \brief tolerance on the residual of the previous resolution, i.e. the
+    //! error on the equilibrium at the beginning of the current one, see
+    //! `updateFrictionStates`
+    mutable real equilibrium_tolerance = real{};
+    //! \brief curvature term of the constraints enforced by elimination, null
+    //! if there is none, see `updateEliminationCurvature`
+    mutable std::unique_ptr<mfem::SparseMatrix> elimination_curvature;
+    //! \brief unknowns at which the curvature term has been evaluated
+    mutable mfem::Vector elimination_curvature_origin;
   };  // end of struct ConstrainedNewtonSolver
 
 }  // end of namespace mfem_mgis

@@ -155,8 +155,7 @@ namespace mfem_mgis::unit_tests {
     contact->setFrictionModel(
         ctx,
         dict{{"Coulomb",
-              dict{{"FrictionCoefficient", 0.3},
-                   {"AugmentationParameter", 1000.0}}}}) |
+              dict{{"FrictionCoefficient", 0.3}}}}) |
         or_die;
     contact->defineRigidBodyOuterSurface(
         ctx, [](const real, const real y, const real) { return y; },

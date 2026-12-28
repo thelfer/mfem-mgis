@@ -103,35 +103,38 @@ namespace mfem_mgis {
    * normal contact force, `mu` the friction coefficient and `rho_t_bar` the
    * augmentation parameter, the law reads, with `s_i` the slip, i.e. the
    * tangential component, with respect to `n_r,i`, of the displacement since
-   * the beginning of the time step, `Lambda_i` the friction semi-multiplier,
-   * lagged across the internal solves, and `h_i = Lambda_i + rho_t_bar s_i`
-   * the augmented tangential semi-multiplier:
+   * the beginning of the time step relative to the rigid body, `Lambda_i` the
+   * friction semi-multiplier, lagged across the internal solves, and
+   * `h_i = Lambda_i + rho_t_bar s_i` the augmented tangential semi-multiplier:
    *
-   * - the node sticks when `|h_i| <= 1` and slips otherwise: a sticking
-   *   node exposes its `dim - 1` tangential rows `t_k . u = t_k . u_ref`,
-   *   whose multipliers are the tangential constraint forces, the
+   * - a sticking node slips when its tangential force exceeds `mu P_i`, and a
+   *   slipping node sticks when it moves backward, see `updateFrictionState`: a
+   *   sticking node exposes its `dim - 1` tangential rows
+   *   `t_k . u = t_k . (u_ref + v dt)`, `v` being the velocity of the rigid
+   *   body, whose multipliers are the tangential constraint forces, the
    *   monolithic stick friction force of R5.03.52; a slipping node carries
    *   the saturated friction force `mu P_i h_i / |h_i|`, added to the
    *   residual, with the direction evaluated LIVE at the current estimate
    *   of the unknowns, as in the production mode of R5.03.52
    *   (ALGO_RESO_FROT='NEWTON'): the friction force opposes the slip and
    *   saturates at the Coulomb bound `mu P_i`;
-   * - the semi-multiplier is updated by the projection onto the unit ball
-   *   `Lambda_i <- Proj(h_i)` after each internal solve, which is the fixed
+   * - the semi-multiplier of a slipping node is updated by
+   *   `Lambda_i <- h_i / |h_i|` after each internal solve, which is the fixed
    *   point of the augmented Lagrangian iteration: at the fixed point the
    *   slip vanishes in stick and the friction force saturates at the bound,
    *   opposite to the slip, in slip, so that the Coulomb law is exact; the
    *   stick semi-multiplier is read from the tangential multipliers of the
    *   coupled system, not lagged;
-   * - the consistent tangent of the friction force, added to the jacobian,
-   *   reads `mu P_i rho_t_bar P_i^tau` in stick and
-   *   `mu P_i rho_t_bar (P_i^tau - tau_i (x) tau_i) / |h_i|` in slip,
+   * - the consistent tangent of the friction force of a slipping node, added
+   *   to the jacobian, reads
+   *   `mu P_i rho_t_bar (P_i^tau - tau_i (x) tau_i) / |h_i|`,
    *   `P_i^tau = I - n_r,i (x) n_r,i^T` the tangent plane projector and
-   *   `tau_i = h_i / |h_i|`: both terms are positive semi-definite. The
+   *   `tau_i = h_i / |h_i|`: it is positive semi-definite. A sticking node adds
+   *   nothing, its friction force being carried by its tangential rows. The
    *   rotation of the tangent plane with the displacement is neglected, as
-   *   in R5.03.52, and the stick/slip status and the normal force setting
-   *   the bound are updated at the active-set iterations, like the contact
-   *   status; see `ConstrainedNewtonSolver` and issue #582.
+   *   in R5.03.52, and the stick/slip status is updated at the active-set
+   *   iterations, like the contact status; see `ConstrainedNewtonSolver` and
+   *   issue #582.
    *
    * The normal force `P_i` is an unknown of the coupled system when the
    * constraint is enforced by Lagrange multipliers. When it is enforced by
@@ -238,13 +241,12 @@ namespace mfem_mgis {
      * mfem_mgis::dict{{"FrictionCoefficient", 0.7}}}}}`. The only valid model
      * is `Coulomb`, whose dictionary accepts the required
      * `FrictionCoefficient` key, associated with a strictly positive value,
-     * the optional `Method` key, selecting the friction resolution method,
-     * `AugmentedLagrangian` by default, and the required
-     * `AugmentationParameter` key, associated with a strictly positive
-     * value, which is the augmentation parameter of the augmented Lagrangian
-     * augmentation parameter of the augmented Lagrangian friction law. Any
-     * other form is rejected when the constraint is created. The contact is
-     * frictionless when the parameter is absent
+     * and the optional `Method` key, selecting the friction resolution
+     * method, `AugmentedLagrangian` by default. The augmentation parameter
+     * of the friction law is deduced from the stiffness of the contacted
+     * nodes and of their Coulomb bound, see `updateFrictionState`. Any
+     * other form is rejected when the constraint is created. The contact
+     * is frictionless when the parameter is absent
      * - `Strategy`: enforcement strategy, `Elimination` (the default) or
      * `LagrangeMultipliers`, see `AbstractConstraint::getStrategy`.
      * \warning an exception is thrown if the `Body` parameter is missing, if
@@ -343,16 +345,14 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] fm: the friction model, a dictionary with a single entry,
      * the name of the model, associated with a dictionary of the parameters
-     * of the model, e.g. `{"Coulomb", {{"FrictionCoefficient", 0.7},
-     * {"AugmentationParameter", 10.0}}}`. This is the value of the
-     * `FrictionModel` parameter of the constructor taking the parameters of
-     * the constraint; it shall be called before the constraint is added to
-     * the problem
+     * of the model, e.g. `{"Coulomb", {{"FrictionCoefficient", 0.7}}}`. This
+     * is the value of the `FrictionModel` parameter of the constructor
+     * taking the parameters of the constraint; it shall be called before
+     * the constraint is added to the problem
      * \return true on success
      * \warning an exception is registered in the context if the model name is
-     * not `Coulomb`, if the `FrictionCoefficient` or `AugmentationParameter`
-     * parameter is missing or not strictly positive, or if the dictionary has
-     * an unexpected shape
+     * not `Coulomb`, if the `FrictionCoefficient` parameter is missing or not
+     * strictly positive, or if the dictionary has an unexpected shape
      * \see hasFriction, getFrictionModel
      */
     [[nodiscard]] bool setFrictionModel(Context& ctx,
@@ -463,11 +463,10 @@ namespace mfem_mgis {
      * \param[in] u: current estimate of the unknowns
      * \note the term vanishes under the small strain hypothesis, the gap
      * being measured at the reference position of the nodes, and for the
-     * bodies which do not provide the curvature of the signed distance, such
-     * as the flat bodies and the general bodies: the linearization is then
-     * incomplete (quasi-Newton), the contact normal still following the
-     * deformed position of the nodes, see the class documentation and
-     * AbstractRigidBody2D::distanceHessian
+     * flat bodies. The linearization is incomplete (quasi-Newton) if the
+     * curvature is not available, see AbstractRigidBody2D::distanceHessian.
+     * This term is only assembled for the constraints enforced by Lagrange
+     * multipliers
      */
     void accumulateCurvatureHessian(mfem::SparseMatrix& hessian,
                                     const mfem::Vector& row_multipliers,
@@ -505,15 +504,6 @@ namespace mfem_mgis {
     [[nodiscard]] const std::string& getFrictionMethod()
         const noexcept override;
     /*!
-     * \brief get the augmentation parameter of the friction law
-     * \return the augmentation parameter `rho_t_bar` of the augmented
-     * Lagrangian friction law, zero when the contact is frictionless
-     * \see getFrictionMethod
-     */
-    [[nodiscard]] real getAugmentationParameter() const noexcept {
-      return this->augmentation_parameter;
-    }
-    /*!
      * \brief get the fixed-point acceleration of the outer iteration of the
      * augmented Lagrangian friction method
      * \return the acceleration selected by the `Acceleration` parameter of
@@ -526,11 +516,11 @@ namespace mfem_mgis {
       return this->friction_acceleration;
     }
     /*!
-     * \brief get the relative tolerance of the outer Uzawa iteration
+     * \brief get the tolerance of the acceleration of the friction directions
      * \return the tolerance selected by the `UzawaTolerance` parameter of the
-     * Coulomb friction model, 1e-9 by default: the outer iteration of the
-     * augmented Lagrangian friction method converges when the lagged
-     * semi-multipliers stop moving, within this relative tolerance
+     * Coulomb friction model, 1e-9 by default: change of the semi-multipliers
+     * under which they are no longer extrapolated. The convergence is decided
+     * by the change of the friction forces, see `updateFrictionState`
      * \see getFrictionMethod
      */
     [[nodiscard]] real getUzawaTolerance() const noexcept {
@@ -603,6 +593,21 @@ namespace mfem_mgis {
         mfem::Vector& residual,
         mfem::SparseMatrix& jacobian) noexcept override;
     /*!
+     * \brief initialize the active set at the beginning of a time step
+     * \param[in, out] ctx: execution context
+     * \param[in] u0: solution at the beginning of the time step
+     * \return true on success
+     * \note nothing is done if a node of any process is already in contact, or
+     * if the displacements vanish. Otherwise, the problem starts from the
+     * solution of another problem, whose active set is unknown: the nodes which
+     * touch or penetrate the rigid body are added to the active set. The first
+     * internal solve would otherwise see a structure without contact, which may
+     * be free to move. The nodes which should not be in contact are released by
+     * `releaseTensileRows`, as usual
+     */
+    bool initializeActiveSet(Context& ctx,
+                             const mfem::Vector& u0) noexcept override;
+    /*!
      * \brief initialize the friction state at the beginning of a resolution
      * \param[in, out] ctx: execution context
      * \param[in] u0: solution at the beginning of the time step. The slip is
@@ -629,32 +634,35 @@ namespace mfem_mgis {
      * nodes, then the tangential constraint forces of the sticking nodes.
      * The augmented Lagrangian law reads the Coulomb bound from the normal
      * forces and the stick semi-multiplier from the tangential ones
+     * \param[in] stiffnesses: diagonal of the jacobian of the problem, which
+     * gives the augmentation of each node, see `computeNodeStiffnesses`
      * \param[in] force_tolerance: the forces smaller than this value are not
-     * significant; this implementation does not use it, see the note below
+     * significant: a node slips when its tangential force exceeds the Coulomb
+     * bound by more than this value
      * \param[in] slip_tolerance: the slips smaller than this value are not
-     * significant; this implementation does not use it, see the note below
+     * significant: a node sticks when it moves backward by more than this value
      * \param[out] changed: true when a stick/slip status flipped: the
-     * tangential rows of the flipping nodes were exposed or removed, the
-     * exposed data rebuilt, and the solver shall rebuild the enforcement
-     * data. The normal membership is not modified here, it is decided by
-     * `updateActiveSet` and `releaseTensileRows`
+     * tangential rows of the flipping nodes will be exposed or removed by the
+     * next call to `updateActiveSet`, and the solver shall rebuild the
+     * enforcement data. The normal membership is not modified here, it is
+     * decided by `updateActiveSet` and `releaseTensileRows`
+     * \param[out] variation: square of the norm of the variation of the
+     * friction forces due to the update of their directions, before any
+     * acceleration. It is local to the process in parallel computations
      * \return true on success
      * \note the semi-multipliers are updated by the projection onto the unit
      * ball of the augmented tangential semi-multipliers, which is the fixed
      * point of the augmented Lagrangian iteration, see the class
      * documentation
-     * \note the tolerances passed by the solver are not used: the motion of
-     * the semi-multipliers is detected against the Uzawa tolerance of the
-     * friction model, and the significance of the normal force is decided by
-     * its sign, a non-positive normal force carrying no friction, see
-     * `addFrictionContribution`
      */
     bool updateFrictionState(Context& ctx,
                              const mfem::Vector& u,
                              const mfem::Vector& forces,
+                             const mfem::Vector& stiffnesses,
                              const real force_tolerance,
                              const real slip_tolerance,
-                             bool& changed) noexcept override;
+                             bool& changed,
+                             real& variation) noexcept override;
     /*!
      * \brief accumulate the coupling of the friction loads to the normal
      * contact multipliers, see ContactConstraintBase
@@ -863,6 +871,22 @@ namespace mfem_mgis {
     std::vector<char> active_rows;
     //! \brief the active set at the beginning of the time step
     std::vector<char> saved_active_rows;
+    /*!
+     * \brief active sets already submitted to a resolution since the
+     * beginning of the current one, with the stick/slip statuses of their nodes
+     * (0: open, 1: stick or no friction, 2: slip): finding one of them again
+     * means that the updates of the whole set cycle
+     */
+    std::vector<std::vector<char>> visited_active_sets;
+    /*!
+     * \brief if true, a single row is added or released per update: the row
+     * with the largest penetration, or the row with the largest traction. This
+     * is the rule of the active set method of R5.03.50, section 5.2.3, which
+     * converges in a finite number of iterations for a linear problem. It
+     * needs as many iterations as rows to change: it is only used once the
+     * updates of the whole set have failed
+     */
+    bool single_row_updates = false;
     //! \brief the friction state saved by the last accepted time step: the
     //! augmented tangential semi-multipliers, the stick states and the slip
     //! directions, one entry per candidate row, aligned with
@@ -873,6 +897,15 @@ namespace mfem_mgis {
     std::vector<mfem::Vector> saved_row_semi_multipliers;
     std::vector<char> saved_sticking_rows;
     std::vector<mfem::Vector> saved_row_slip_directions;
+    //! \brief part of the slip of each slipping node which is opposite to its
+    //! friction force direction and too small to be significant, see
+    //! updateFrictionState
+    std::vector<mfem::Vector> row_backward_slips;
+    //! \brief value of `row_backward_slips` at the end of the last accepted
+    //! time step. These slips are added to the ones of the next time step, see
+    //! initializeFrictionState: else, a node which moves backward during a
+    //! succession of small time steps would never stick
+    std::vector<mfem::Vector> saved_row_backward_slips;
     //! \brief the rigid body on which the contact is prescribed, if defined
     std::optional<RigidBodyHandle> rigid_body;
     //! \brief motion version of the rigid body when the candidate rows were
@@ -918,11 +951,59 @@ namespace mfem_mgis {
      * \brief compute the slip of a candidate row, i.e. the tangential
      * component, with respect to the contact normal at the deformed position
      * of the node, of the displacement since the beginning of the time step
+     * relative to the rigid body
      * \param[in] r: index of the candidate row
      * \param[in] u: current estimate of the solution
      * \return the slip of the node, tangential to the contact plane
      */
     [[nodiscard]] mfem::Vector computeSlip(int r, const mfem::Vector& u) const;
+    /*!
+     * \brief compute the direction of the friction load of a slipping node,
+     * conjugate to the residual, i.e. the direction of its slip
+     * \param[in] r: index of the candidate row
+     * \param[in] u: current estimate of the solution
+     * \param[out] tau: unit vector, tangential to the contact plane
+     * \param[out] discarded: unit vector along the part of the slip which is
+     * discarded, or zero
+     * \return the norm of the augmented semi-multiplier; the direction is not
+     * defined if it vanishes
+     */
+    [[nodiscard]] real computeSlipDirection(int r,
+                                            const mfem::Vector& u,
+                                            mfem::Vector& tau,
+                                            mfem::Vector& discarded) const;
+    /*!
+     * \brief update the displacements of the rigid body at the nodes, see
+     * row_body_displacements
+     * \param[in] u: current estimate of the solution
+     */
+    void updateRowBodyDisplacements(const mfem::Vector& u);
+    /*!
+     * \return the index of the largest value if it is positive, -1 otherwise.
+     * In parallel, a single process returns an index
+     * \param[in] values: values associated with the candidate rows
+     */
+    [[nodiscard]] int selectSingleRow(
+        const std::vector<real>& values) const noexcept;
+    /*!
+     * \return the rows to be added to the active set: all the penetrating
+     * rows, or a single one once the updates of the whole set have been found
+     * to cycle
+     * \param[in] penetrations: penetration of the inactive rows, zero if the
+     * row does not penetrate
+     */
+    [[nodiscard]] std::vector<int> selectPenetratingRows(
+        const std::vector<real>& penetrations);
+    /*!
+     * \brief set the stick/slip status of a node which enters the contact
+     * \param[in] r: index of the candidate row
+     * \param[in] u: current estimate of the solution
+     * \param[in] slip_tolerance: the slips smaller than this value are not
+     * significant
+     */
+    void initializeRowStatus(const int r,
+                             const mfem::Vector& u,
+                             const real slip_tolerance);
     //! \brief name of the friction model, the empty string when the contact
     //! is frictionless
     std::string friction_model;
@@ -932,9 +1013,6 @@ namespace mfem_mgis {
     //! \brief name of the friction resolution method selected by the Method
     //! parameter of the friction model, `"AugmentedLagrangian"` by default
     std::string friction_method = "AugmentedLagrangian";
-    //! \brief augmentation parameter `rho_t_bar` of the augmented Lagrangian
-    //! friction law, zero when the contact is frictionless
-    real augmentation_parameter = 0.0;
     //! \brief fixed-point acceleration of the outer Uzawa iteration resolving
     //! the lagged semi-multipliers of the augmented Lagrangian friction
     //! method, created by parseFrictionModel when an acceleration is selected:
@@ -944,18 +1022,36 @@ namespace mfem_mgis {
     //! the augmented Lagrangian friction method, selected by the Acceleration
     //! parameter of the Coulomb friction model, `UAnderson` by default
     std::string friction_acceleration = "UAnderson";
-    //! \brief counter of the outer updates of the augmented Lagrangian
-    //! friction method: it drives the acceleration trigger and is reset at
+    //! \brief number of iterates recorded by the acceleration of the augmented
+    //! Lagrangian friction method: it drives its trigger and is reset at
     //! the beginning of each resolution, see initializeFrictionState
     size_type al_outer_iteration = 0;
-    //! \brief relative tolerance on the motion of the lagged semi-multipliers
-    //! of the outer Uzawa iteration of the augmented Lagrangian friction
-    //! method, selected by the UzawaTolerance parameter of the Coulomb
+    //! \brief change of the semi-multipliers under which they are no longer
+    //! extrapolated, selected by the UzawaTolerance parameter of the Coulomb
     //! friction model, 1e-9 by default
     real uzawa_tolerance = 1e-9;
     //! \brief displacement of the boundary node associated with each candidate
     //! row at the beginning of the time step, set by `initializeFrictionState`
     std::vector<mfem::Vector> row_reference_displacements;
+    //! \brief displacement during the time step of the material point of the
+    //! rigid body located at each node, see updateRowBodyDisplacements
+    std::vector<mfem::Vector> row_body_displacements;
+    //! \brief largest change of `row_body_displacements` at the nodes in
+    //! contact during its last update
+    real body_displacement_change = real{};
+    //! \brief augmentation parameter of the friction law of each candidate row
+    //! during the next internal solve: ratio of the stiffness of the node and
+    //! of twice its Coulomb bound, see updateFrictionState. A null value
+    //! freezes the direction of the friction force
+    std::vector<real> row_augmentations;
+    //! \brief factor applied to `row_augmentations`, see updateFrictionState
+    real augmentation_factor = real{1};
+    //! \brief rows released during the current resolution, see
+    //! initializeRowStatus
+    std::vector<char> released_rows;
+    //! \brief true if a stick/slip status has changed since the last call to
+    //! rebuildExposedData
+    bool are_exposed_data_outdated = false;
     //! \brief augmented tangential semi-multiplier of each candidate row, i.e.
     //! the projection of the friction traction onto the unit ball, scaled by
     //! the product of the friction coefficient and of the normal contact
@@ -997,6 +1093,27 @@ namespace mfem_mgis {
     //! tangential row: the friction force is then the saturated load
     //! mu P tau, see addFrictionContribution
     std::vector<int> exposed_tangential_rows;
+    //! \brief for each candidate row, bit `k` is set if the `k`-th tangential
+    //! row is withheld because it only acts on essential degrees of freedom,
+    //! e.g. for a node of a symmetry plane, see getExposedTangentRow
+    std::vector<char> withheld_tangents;
+    /*!
+     * \brief compute the stiffness of the node associated with each candidate
+     * row, i.e. the largest diagonal term of its free degrees of freedom
+     * \param[in] diagonal: diagonal of the jacobian of the problem
+     * \return the stiffnesses, which are positive. The largest stiffness of the
+     * contact is used for the nodes whose displacement is imposed
+     * \note this call is collective in parallel computations
+     */
+    [[nodiscard]] std::vector<real> computeNodeStiffnesses(
+        const mfem::Vector& diagonal) const;
+    /*!
+     * \return the exposed row of a tangential direction of a node, or -1
+     * \param[in] r: index of the candidate row
+     * \param[in] k: index of the direction in the tangent basis
+     */
+    [[nodiscard]] int getExposedTangentRow(const int r,
+                                           const int k) const noexcept;
     //! \brief the essential degrees of freedom of the problem, set by
     //! notifyEssentialContactDofs at the beginning of each enforcement build:
     //! the exposed rows acting only on these degrees of freedom are withheld,

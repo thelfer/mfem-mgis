@@ -22,35 +22,28 @@ namespace mfem_mgis {
    *
    * The body wraps the boundary facets of a two-dimensional `mfem::Mesh`: the
    * boundary elements selected with the `boundary_attributes` identifiers, or
-   * the whole boundary if the list is empty, delimit the segments of the
-   * outer surface, described isoparametrically: a first-order boundary element
-   * gives a straight segment and a second-order boundary element gives the
-   * parabolic segment going through all its nodes, as in the isoparametric
-   * description of the elastic side. The facets are extracted once, at the
-   * construction of the body, so that the body outlives the mesh and can be
-   * given to several constraints.
+   * the whole boundary if the list is empty. An element of first order is a
+   * segment, an element of second order is a parabola, see MeshFacet2D. The
+   * facets are extracted once, at the construction of the body, so that the
+   * body outlives the mesh and can be given to several constraints.
    *
    * The signed distance of a global point `x` is the signed minimum distance
-   * from `x` to the segments, evaluated in the body frame: the point is mapped
+   * from `x` to the facets, evaluated in the body frame: the point is mapped
    * to the body frame with `motion->toLocal(x, t)` when the body carries a
-   * rigid-body motion, as in GeneralRigidBody2D. The sign is given by the
-   * normal of the segment at the closest point: the distance is positive as
-   * long as `x` lies on the outward side of that segment. The outward unit
-   * normal of the outer surface is the normal of the segment at the closest
-   * point: it is constant within a straight segment and varies over a
-   * parabolic one, where it is analytic.
+   * rigid-body motion, as in GeneralRigidBody2D. The distance
+   * is positive if `x` lies outside the body, or beside the surface if this one
+   * is open. If the closest point is an edge or a corner, the sign is given by
+   * the normals of all the facets sharing it, see MeshFacetTree.
    *
-   * The Hessian of the signed distance vanishes within a straight segment,
-   * the signed distance being affine in the body frame there: the consistent
-   * linearization of the contact constraint is then exact for the contacts
-   * lying in the interior of a straight segment. Within a parabolic segment
-   * it is the shape operator of the parallel surface at the closest point,
-   * the curvature being analytic, exactly as in CircleRigidBody2D, so that
-   * the linearization stays exact. At the endpoints of the segments the
-   * surface is genuinely non-smooth: the normal jumps from one segment to the
-   * next and an empty optional is returned, which falls back on the
-   * quasi-Newton linearization, as for the general bodies defined by an
-   * implicit surface, see AbstractRigidBody2D::distanceHessian.
+   * By default, the outward unit normal is the one of the closest facet at the
+   * closest point: it jumps at the edges and at the corners. The Hessian of the
+   * signed distance is its derivative, which vanishes within a flat facet. It
+   * is not available at the edges and at the corners, nor beyond a center of
+   * curvature of a facet, where an empty optional is returned, see
+   * AbstractRigidBody2D::distanceHessian. If a smoothing angle is given, the
+   * normal is interpolated between the averaged normals at the nodes of the
+   * facets, except at the true edges of the body, and the Hessian is the
+   * derivative of this normal.
    *
    * The orientation of the facets follows the orientation of the boundary
    * elements of the mesh: for a consistently oriented mesh the normals point
@@ -77,6 +70,9 @@ namespace mfem_mgis {
       std::vector<MeshFacet2D> facets;
       //! \brief the rigid body motion; \c std::nullopt for a fixed body
       std::optional<RigidBodyMotion2D> motion;
+      //! \brief angle, in radians, between two neighbouring facets under which
+      //! the normal is interpolated, see MeshFacetTree::build
+      real smoothing_angle = 0;
     };
     /*!
      * \brief constructor from named arguments
@@ -94,6 +90,8 @@ namespace mfem_mgis {
      * reversed
      * \param[in] motion: the rigid body motion; \c std::nullopt for a fixed
      * body
+     * \param[in] smoothing_angle: angle, in radians, between two neighbouring
+     * facets under which the normal is interpolated, see MeshFacetTree::build
      * \warning an exception is thrown if the spatial dimension of the mesh
      * differs from two, if no facet can be extracted or if one of the
      * extracted facets is degenerate
@@ -101,7 +99,8 @@ namespace mfem_mgis {
     MeshRigidBody2D(const mfem::Mesh& mesh,
                     const std::vector<size_type>& boundary_attributes = {},
                     const bool reverse_normals = false,
-                    std::optional<RigidBodyMotion2D> motion = std::nullopt);
+                    std::optional<RigidBodyMotion2D> motion = std::nullopt,
+                    const real smoothing_angle = 0);
     /*!
      * \brief constructor from parameters
      * \param[in, out] ctx: execution context
@@ -113,6 +112,13 @@ namespace mfem_mgis {
      * boundary is extracted if the key is missing;
      * - `ReverseNormals` (optional, boolean): if true, the normal of each
      * facet is reversed;
+     * - `SmoothingAngle` (optional): angle, in degrees, between two
+     * neighbouring facets under which their common edge is considered as an
+     * artefact of the discretization of a smooth surface. The normal is then
+     * interpolated between the averaged normals at the nodes. No smoothing by
+     * default. It is required by the concave parts of a curved tool described
+     * by a mesh of first order: the nodes are attracted by the corners of the
+     * facets, where a piecewise constant normal does not allow the equilibrium;
      * - `Motion` (optional): parameters of the rigid body motion, see
      * RigidBodyMotion2D.
      * \warning an exception is thrown if a parameter is invalid, if the mesh
@@ -128,14 +134,11 @@ namespace mfem_mgis {
     Point<2> normal(const Point<2>& x, const real t) const noexcept override;
     /*!
      * \brief Hessian of the signed distance to the outer surface at time `t`
-     * \note the Hessian vanishes within a straight segment, the signed
-     * distance being affine in the body frame there, and is the shape
-     * operator of the parallel surface within a parabolic segment, the
-     * curvature being analytic: the consistent linearization of the contact
-     * constraint is then exact for the contacts lying in the interior of a
-     * segment. An empty optional is returned at the endpoints of the
-     * segments, where the surface is genuinely non-smooth, and past the
-     * evolute of a parabolic segment, see
+     * \note this is the derivative of the normal, which vanishes within a flat
+     * facet if the surface is not smoothed: the consistent linearization of the
+     * contact constraint is exact for the contacts lying in the interior of a
+     * facet. An empty optional is returned at the edges and at the corners,
+     * where the surface is genuinely non-smooth, see
      * AbstractRigidBody2D::distanceHessian
      */
     std::optional<tfel::math::tmatrix<2, 2, real>> distanceHessian(

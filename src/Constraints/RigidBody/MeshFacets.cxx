@@ -1,7 +1,6 @@
 /*!
  * \file   src/Constraints/RigidBody/MeshFacets.cxx
  * \brief  implementation of the extraction of the boundary facets of a mesh
- * and of the isoparametric closest-point search
  * \author Thomas Helfer
  * \date   27/12/2026
  */
@@ -10,12 +9,17 @@
 #include <array>
 #include <cmath>
 #include <fstream>
+#include <limits>
+#include <map>
+#include <numbers>
 #include <string>
-#include <utility>
 #include <vector>
-#include <mfem/mesh/mesh.hpp>
+#include "mfem/fem/gridfunc.hpp"
+#include "mfem/mesh/mesh.hpp"
+#ifdef MFEM_USE_MPI
+#include "mfem/mesh/pmesh.hpp"
+#endif
 #include "MGIS/Raise.hxx"
-#include "TFEL/Math/General/IEEE754.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/MeshFacets.hxx"
 
 namespace mfem_mgis {
@@ -44,991 +48,885 @@ namespace mfem_mgis {
     }
 
     /*!
-     * \brief all the real roots of the cubic equation A s^3 + B s^2 + C s + D
-     * = 0
-     * \param[in] A: cubic coefficient, non vanishing
-     * \param[in] B: quadratic coefficient
-     * \param[in] C: linear coefficient
-     * \param[in] D: constant coefficient
-     * \param[out] roots: the roots, sorted neither
-     * \return the number of distinct real roots written in \a roots, -1 if the
-     * cubic coefficient vanishes (the equation is not a cubic)
-     * \note the roots are computed in closed form: the cubic is depressed and
-     * its discriminant rules on the trigonometric formula (three real roots)
-     * or on the Cardano formula (one real root). A double root is reported
-     * once: the stationary points of the squared distance which are missed
-     * this way are inflexion points, not extrema, and the endpoints of the
-     * segment are always candidates of the closest-point search
+     * \brief check that the facets can be extracted from the mesh
+     * \param[in] f: name of the calling function
+     * \param[in] mesh: finite element mesh
+     * \param[in] boundary_attributes: identifiers of the boundary elements
      */
-    int solveCubic(const real A, const real B, const real C, const real D,
-                   std::array<real, 3>& roots) noexcept {
-      if (!(std::fabs(A) > 0.0)) {
-        return -1;
+    void checkMesh(const std::string& f,
+                   const mfem::Mesh& mesh,
+                   const std::vector<size_type>& boundary_attributes) {
+#ifdef MFEM_USE_MPI
+      if (dynamic_cast<const mfem::ParMesh*>(&mesh) != nullptr) {
+        raise(f +
+              ": the mesh is a parallel mesh, each process would only see its "
+              "own part of the surface of the body. A sequential mesh is "
+              "required");
       }
-      const real b = B / A;
-      const real c = C / A;
-      const real d = D / A;
-      // depressed cubic t^3 + p t + q = 0 with s = t - b/3
-      const real p = c - b * b / 3.0;
-      const real q = d - b * c / 3.0 + 2.0 * b * b * b / 27.0;
-      const real disc = q * q / 4.0 + p * p * p / 27.0;
-      const real shift = -b / 3.0;
-      if (disc > 0.0) {
-        // one real root: Cardano
-        const auto cbrt = [](const real v) noexcept {
-          return std::copysign(std::pow(std::fabs(v), 1.0 / 3.0), v);
-        };
-        const real sq = std::sqrt(disc);
-        roots[0] = shift + cbrt(-q / 2.0 + sq) + cbrt(-q / 2.0 - sq);
-        return 1;
-      }
-      if (disc < 0.0) {
-        // three distinct real roots: p < 0 and the trigonometric formula
-        const real m = 2.0 * std::sqrt(-p / 3.0);
-        real arg = (3.0 * q) / (2.0 * p) * std::sqrt(-3.0 / p);
-        arg = std::clamp(arg, -1.0, 1.0);
-        const real phi = std::acos(arg) / 3.0;
-        for (auto k = 0; k != 3; ++k) {
-          roots[k] = shift + m * std::cos(phi - 2.0 * M_PI * k / 3.0);
+#endif
+      for (const auto a : boundary_attributes) {
+        auto found = false;
+        for (int i = 0; (i != mesh.GetNBE()) && (!found); ++i) {
+          found = mesh.GetBdrAttribute(i) == a;
         }
-        return 3;
+        if (!found) {
+          raise(f + ": no boundary element has the identifier " +
+                std::to_string(a));
+        }
       }
-      // disc == 0: repeated roots
-      if (!(std::fabs(p) > 0.0)) {
-        roots[0] = shift;
+    }  // end of checkMesh
+
+    //! \brief nodes of a boundary element
+    struct BoundaryElementNodes {
+      //! \brief corners, then midside nodes of the edges, then interior node. A
+      //! linear element only has corners
+      std::array<std::array<real, 3>, 9> positions{};
+      //! \brief true if the element is of second order
+      bool curved = false;
+    };
+
+    /*!
+     * \brief nodes of the boundary elements
+     *
+     * If the mesh has nodes (curved or moved mesh), they define the geometry
+     * and the vertices are not up to date: `mfem::Mesh::MoveNodes` and
+     * `mfem::Mesh::Transform` only modify the nodes.
+     *
+     * The nodal function of the mesh may be discontinuous (periodic mesh), use
+     * the Bernstein basis, etc. The number of its degrees of freedom, their
+     * order and their meaning depend on this choice: the positions are thus
+     * given by the transformation of the element.
+     */
+    struct NodesExtractor {
+      NodesExtractor(const std::string& f, const mfem::Mesh& m)
+          : caller(f), mesh(m) {}
+      /*!
+       * \brief nodes of a boundary element
+       * \param[in] i: index of the boundary element
+       */
+      BoundaryElementNodes operator()(const int i) {
+        const auto dim = this->mesh.SpaceDimension();
+        const auto geometry = this->mesh.GetBdrElementGeometry(i);
+        auto r = BoundaryElementNodes{};
+        this->mesh.GetBdrElementVertices(i, this->vertices);
+        const auto* const nodes = this->mesh.GetNodes();
+        if (nodes == nullptr) {
+          for (int k = 0; k != this->vertices.Size(); ++k) {
+            const auto* const v = this->mesh.GetVertex(this->vertices[k]);
+            std::copy(v, v + dim, r.positions[k].begin());
+          }
+          return r;
+        }
+        this->mesh.GetBdrElementTransformation(i, &(this->transformation));
+        const auto order = this->transformation.GetFE()->GetOrder();
+        const auto is_nurbs = dynamic_cast<const mfem::NURBSFECollection*>(
+                                  nodes->FESpace()->FEColl()) != nullptr;
+        if ((order > 2) || (is_nurbs)) {
+          raise(this->caller + ": the boundary element " + std::to_string(i) +
+                " is " +
+                (is_nurbs ? std::string{"a NURBS"}
+                          : "of order " + std::to_string(order)) +
+                ": only the elements of first and second order are supported");
+        }
+        r.curved = order == 2;
+        this->transformation.Transform(getReferenceNodes(geometry, r.curved),
+                                       this->points);
+        for (int k = 0; k != this->points.Width(); ++k) {
+          for (int d = 0; d != dim; ++d) {
+            r.positions[k][d] = this->points(d, k);
+          }
+        }
+        // two elements sharing a vertex may give slightly different positions:
+        // the first one is used by both, so that the facets are exactly joined.
+        // A vertex of a periodic mesh has several positions
+        const auto distance = [dim](const auto& a, const auto& b) {
+          auto d2 = real{};
+          for (int d = 0; d != dim; ++d) {
+            d2 += (a[d] - b[d]) * (a[d] - b[d]);
+          }
+          return std::sqrt(d2);
+        };
+        const auto size = distance(r.positions[0], r.positions[1]);
+        for (int k = 0; k != this->vertices.Size(); ++k) {
+          auto& x = r.positions[k];
+          auto& known_positions = this->positions[this->vertices[k]];
+          const auto p = std::find_if(
+              known_positions.begin(), known_positions.end(),
+              [&](const auto& y) { return distance(x, y) < 1e-8 * size; });
+          if (p != known_positions.end()) {
+            x = *p;
+          } else {
+            known_positions.push_back(x);
+          }
+        }
+        return r;
+      }
+
+     private:
+      /*!
+       * \brief nodes of the reference elements, in the order of
+       * `BoundaryElementNodes`
+       */
+      static const mfem::IntegrationRule& getReferenceNodes(
+          const mfem::Geometry::Type geometry, const bool curved) {
+        if (!curved) {
+          return *(mfem::Geometries.GetVertices(geometry));
+        }
+        const auto build = [](const std::vector<std::array<real, 2>>& nodes) {
+          auto rule = mfem::IntegrationRule(static_cast<int>(nodes.size()));
+          for (int k = 0; k != rule.Size(); ++k) {
+            rule.IntPoint(k).Set2(nodes[k][0], nodes[k][1]);
+          }
+          return rule;
+        };
+        static const auto segment = build({{0, 0}, {1, 0}, {0.5, 0}});
+        static const auto triangle =
+            build({{0, 0}, {1, 0}, {0, 1}, {0.5, 0}, {0.5, 0.5}, {0, 0.5}});
+        static const auto square = build({{0, 0},
+                                          {1, 0},
+                                          {1, 1},
+                                          {0, 1},
+                                          {0.5, 0},
+                                          {1, 0.5},
+                                          {0.5, 1},
+                                          {0, 0.5},
+                                          {0.5, 0.5}});
+        if (geometry == mfem::Geometry::SEGMENT) {
+          return segment;
+        }
+        return geometry == mfem::Geometry::TRIANGLE ? triangle : square;
+      }
+      const std::string caller;
+      const mfem::Mesh& mesh;
+      mfem::Array<int> vertices;
+      mfem::IsoparametricTransformation transformation;
+      mfem::DenseMatrix points;
+      std::map<int, std::vector<std::array<real, 3>>> positions;
+    };
+
+    /*!
+     * \brief states if a boundary element is ignored because it lies inside the
+     * mesh, such as the interface between two materials. It is only extracted if
+     * its identifier is explicitly given
+     */
+    bool isIgnored(const mfem::Mesh& mesh,
+                   const int i,
+                   const std::vector<size_type>& boundary_attributes) {
+      return boundary_attributes.empty() &&
+             mesh.FaceIsInterior(mesh.GetBdrElementFaceIndex(i));
+    }
+
+    /*!
+     * \brief real roots of A s^3 + B s^2 + C s + D
+     * \param[out] roots: roots
+     * \return the number of distinct real roots
+     */
+    int solveCubic(const real A,
+                   const real B,
+                   const real C,
+                   const real D,
+                   std::array<real, 3>& roots) noexcept {
+      if (!(std::abs(A) > 0)) {
+        if (std::abs(C) > 0) {
+          // B is negligible if A is, see `projectOnParabola`
+          roots[0] = -D / C;
+          return 1;
+        }
+        return 0;
+      }
+      // t^3 + p t + q = 0, with s = t + shift
+      const auto b = B / A;
+      const auto c = C / A;
+      const auto d = D / A;
+      const auto p = c - b * b / 3;
+      const auto q = d - b * c / 3 + 2 * b * b * b / 27;
+      const auto delta = q * q / 4 + p * p * p / 27;
+      const auto shift = -b / 3;
+      if (delta >= 0) {
+        // one real root, or a double one, which is an inflexion point of the
+        // distance and not a minimum
+        const auto e = std::sqrt(delta);
+        roots[0] = shift + std::cbrt(-q / 2 + e) + std::cbrt(-q / 2 - e);
         return 1;
       }
-      roots[0] = shift + 3.0 * q / p;
-      roots[1] = shift - 3.0 * q / (2.0 * p);
-      return 2;
+      const auto m = 2 * std::sqrt(-p / 3);
+      const auto phi =
+          std::acos(std::clamp(3 * q / (p * m), real{-1}, real{1})) / 3;
+      for (int k = 0; k != 3; ++k) {
+        roots[k] =
+            shift + m * std::cos(phi - 2 * std::numbers::pi_v<real> * k / 3);
+      }
+      return 3;
     }  // end of solveCubic
 
-    // ------------------------------------------------------------- 2D facets
-
-    /*!
-     * \brief quadratic coefficients of the parabolic segment
-     *
-     * The segment is the Lagrange parabola going through p0 at s = 0, p1 at
-     * s = 1 and pm at s = 1/2: x(s) = p0 + b s + a s^2 with
-     * b = 4 pm - 3 p0 - p1 and a = 2 p0 + 2 p1 - 4 pm. For a flat facet the
-     * chord is used: a = 0 and b = p1 - p0.
-     */
-    struct Segment2D {
-      //! \brief linear coefficient of x(s)
-      Point<2> b{};
-      //! \brief quadratic coefficient of x(s)
-      Point<2> a{};
-    };
-
-    /*!
-     * \brief quadratic coefficients of the segment of a facet
-     * \param[in] f: the facet
-     * \return the coefficients b and a of x(s) = p0 + b s + a s^2
-     */
-    Segment2D segment2DCoeffs(const MeshFacet2D& f) noexcept {
-      if (!f.curved) {
-        return Segment2D{.b = f.p1 - f.p0, .a = Point<2>{}};
-      }
-      return Segment2D{.b = f.pm * 4.0 - f.p0 * 3.0 - f.p1,
-                       .a = f.p0 * 2.0 + f.p1 * 2.0 - f.pm * 4.0};
-    }
-
-    /*!
-     * \brief point of the segment at the parameter s
-     * \param[in] f: the facet
-     * \param[in] s: the parameter, in [0, 1]
-     * \return the point x(s)
-     */
-    Point<2> segment2DPoint(const MeshFacet2D& f, const real s) noexcept {
-      const auto c = segment2DCoeffs(f);
-      return f.p0 + c.b * s + c.a * s * s;
-    }
-
-    /*!
-     * \brief derivative of the segment at the parameter s
-     * \param[in] f: the facet
-     * \param[in] s: the parameter
-     * \return the derivative x'(s) = b + 2 a s
-     */
-    Point<2> segment2DDeriv(const MeshFacet2D& f, const real s) noexcept {
-      const auto c = segment2DCoeffs(f);
-      return c.b + c.a * s * 2.0;
-    }
-
-    /*!
-     * \brief second derivative of the segment (constant)
-     * \param[in] f: the facet
-     * \return the derivative x''(s) = 2 a
-     */
-    Point<2> segment2DDeriv2(const MeshFacet2D& f) noexcept {
-      return segment2DCoeffs(f).a * 2.0;
-    }
-
-    /*!
-     * \brief result of the closest-point search on a segment
-     */
-    struct Segment2DResult {
-      //! \brief parameter of the closest point
-      real s = real{};
-      //! \brief the closest point
-      Point<2> y{};
-      //! \brief squared distance from the query point to the segment
+    //! \brief closest point of a curve
+    template <size_type N>
+    struct CurveProjection {
+      Point<N> point{};
+      real parameter = 0;
       real squared_distance = std::numeric_limits<real>::max();
-      //! \brief true if the closest point lies in the relative interior
-      bool interior = false;
     };
 
-    /*!
-     * \brief closest point of the segment of a facet to a point
-     * \param[in] x: the query point, in the body frame
-     * \param[in] f: the facet
-     * \return the result of the search
-     * \note the search is exact. For a flat segment the projection onto the
-     * chord is clamped to the segment. For a parabolic segment the stationary
-     * points of the squared distance are the roots of the cubic
-     * g(s) = (x(s) - x) . x'(s) = 2 (a|a) s^3 + 3 (a|b) s^2 +
-     * (2 (a|p0 - x) + (b|b)) s + ((p0 - x)|b), which are computed in closed
-     * form and polished by Newton steps; the minimum is taken over the roots
-     * lying in the open segment, the two endpoints and the projection onto
-     * the chord, the last one being exact when the parabola degenerates to
-     * the chord. The chord projection also protects the cubic solver against
-     * the ill-conditioning of a nearly straight segment.
-     */
-    Segment2DResult closestPointSegment2D(const Point<2>& x,
-                                          const MeshFacet2D& f) noexcept {
-      const auto c = segment2DCoeffs(f);
-      Segment2DResult best{};
-      const auto consider = [&](const real s) noexcept {
-        const Point<2> y = segment2DPoint(f, s);
-        const Point<2> r = x - y;
-        const auto e2 = r | r;
-        // the first candidate is always accepted: the best squared distance
-        // starts at the maximum representable value
-        if (e2 < best.squared_distance) {
-          best.s = s;
-          best.y = y;
-          best.squared_distance = e2;
-        }
-      };
-      // the endpoints are always candidates: the minimum over the closed
-      // segment lies either at an endpoint or at a stationary point
-      consider(real{});
-      consider(real{1.0});
-      // the projection onto the chord
-      const Point<2> chord = f.p1 - f.p0;
-      const auto l2 = chord | chord;
-      if (l2 > 0.0) {
-        consider(std::clamp(((x - f.p0) | chord) / l2, real{}, real{1.0}));
-      }
-      if (f.curved) {
-        // the stationary points of the squared distance: roots of the cubic
-        const Point<2> d = f.p0 - x;
-        const auto A = real{2.0} * (c.a | c.a);
-        const auto B = real{3.0} * (c.a | c.b);
-        const auto C = real{2.0} * (c.a | d) + (c.b | c.b);
-        const auto D = (d | c.b);
-        std::array<real, 3> roots{};
-        const auto n = solveCubic(A, B, C, D, roots);
-        if (n > 0) {
-          for (auto k = 0; k != n; ++k) {
-            // Newton polish: the closed-form root of a nearly straight segment
-            // is affected by the cancellation of the depressed cubic
-            real s = roots[k];
-            for (auto it = 0; it != 3; ++it) {
-              const auto gs = A * s * s * s + B * s * s + C * s + D;
-              const auto dgs = real{3.0} * A * s * s + real{2.0} * B * s + C;
-              if (!(std::fabs(dgs) > 0.0)) {
-                break;
-              }
-              s -= gs / dgs;
-            }
-            if ((s > real{}) && (s < real{1.0})) {
-              consider(s);
-            }
-          }
-        } else if (std::fabs(C) > 0.0) {
-          // degenerate parabola (a vanishing): the cubic rule is linear
-          const auto s = -D / C;
-          if ((s > real{}) && (s < real{1.0})) {
-            consider(s);
-          }
-        }
-      }
-      // the closest point lies in the relative interior of the segment when
-      // its parameter is neither 0 nor 1, up to a small relative tolerance
-      // which biases the edge classification towards the quasi-Newton
-      // fallback, the safe direction
-      constexpr const auto tol = real(1e-10);
-      best.interior = (best.s > tol) && (best.s < 1.0 - tol);
-      return best;
-    }  // end of closestPointSegment2D
-
-    // ------------------------------------------------------------- 3D facets
+    //! \brief tolerance on the reference coordinates in favour of the edges and
+    //! of the corners
+    constexpr const auto border_tolerance = real{1e-10};
 
     /*!
-     * \brief evaluation of a patch and of its first and second derivatives
+     * \brief closest point of the parabola going through `p0`, `pm` and `p1`,
+     * for the parameters 0, 1/2 and 1
      *
-     * The patch is the isoparametric map of a boundary element: x(xi, eta),
-     * its tangent vectors x_xi and x_eta and its second derivatives
-     * x_xixi, x_xieta and x_etaeta. The reference domain is the triangle
-     * (xi >= 0, eta >= 0, xi + eta <= 1) for a triangular facet and the
-     * square [-1, 1]^2 for a quadrilateral facet.
+     * The parabola is s -> p0 + b s + a s^2. The derivative of the squared
+     * distance is a cubic polynomial, whose roots are given by a closed form,
+     * and then improved by Newton steps: this formula is not accurate if
+     * the parabola is almost straight.
      */
-    struct Patch3D {
-      //! \brief the point x(xi, eta)
-      Point<3> x{};
-      //! \brief the tangent vector x_xi
-      Point<3> dxi{};
-      //! \brief the tangent vector x_eta
-      Point<3> deta{};
-      //! \brief the second derivative x_xixi
-      Point<3> dxxi{};
-      //! \brief the mixed second derivative x_xieta
-      Point<3> dxyeta{};
-      //! \brief the second derivative x_etaeta
-      Point<3> detaeta{};
+    template <size_type N>
+    CurveProjection<N> projectOnParabola(const Point<N>& x,
+                                         const Point<N>& p0,
+                                         const Point<N>& pm,
+                                         const Point<N>& p1) noexcept {
+      const Point<N> a = 2 * p0 + 2 * p1 - 4 * pm;
+      const Point<N> b = 4 * pm - 3 * p0 - p1;
+      const Point<N> d = p0 - x;
+      auto r = CurveProjection<N>{};
+      const auto consider = [&](const Point<N>& y, const real s) noexcept {
+        const auto d2 = (x - y) | (x - y);
+        if (d2 < r.squared_distance) {
+          r = {.point = y, .parameter = s, .squared_distance = d2};
+        }
+      };
+      consider(p0, 0);
+      consider(p1, 1);
+      const auto A = 2 * (a | a);
+      const auto B = 3 * (a | b);
+      const auto C = 2 * (a | d) + (b | b);
+      const auto D = d | b;
+      // the closed formulae overflow if the parabola is straight up to the
+      // round-off errors
+      const auto is_straight = (a | a) < 1e-30 * (b | b);
+      auto roots = std::array<real, 3>{};
+      const auto n = solveCubic(is_straight ? 0 : A, B, C, D, roots);
+      for (int k = 0; k != n; ++k) {
+        // the round-off errors of the closed formulae are removed by a few
+        // iterations of Newton's method
+        auto s = roots[k];
+        for (int i = 0; i != 20; ++i) {
+          const auto derivative = (3 * A * s + 2 * B) * s + C;
+          if (!(std::abs(derivative) > 0)) {
+            break;
+          }
+          const auto step = (((A * s + B) * s + C) * s + D) / derivative;
+          s -= step;
+          if (!(std::abs(step) > 1e-14)) {
+            break;
+          }
+        }
+        if ((s > border_tolerance) && (s < 1 - border_tolerance)) {
+          consider(p0 + s * (b + s * a), s);
+        }
+      }
+      return r;
+    }  // end of projectOnParabola
+
+    /*!
+     * \brief middle control point, in the Bernstein basis, of the parabola
+     * going through `a`, `m` and `b`
+     */
+    template <typename Point>
+    Point getControlPoint(const Point& a, const Point& m, const Point& b) {
+      return 2 * m - (a + b) / 2;
+    }
+
+    //! \brief compute the bounding box of a set of points
+    template <typename Facet, typename Points>
+    void computeBoundingBox(Facet& f, const Points& points) noexcept {
+      f.lower = f.upper = *(points.begin());
+      for (const auto& p : points) {
+        for (size_type d = 0; d != static_cast<size_type>(p.size()); ++d) {
+          f.lower[d] = std::min(f.lower[d], p[d]);
+          f.upper[d] = std::max(f.upper[d], p[d]);
+        }
+      }
+    }
+
+    /*!
+     * \brief quadratic interpolation functions on [0, 1], whose nodes are 0, 1
+     * and 1/2, and their first and second derivatives
+     */
+    struct QuadraticFunctions {
+      constexpr QuadraticFunctions(const real s) noexcept
+          : values{(1 - s) * (1 - 2 * s), s * (2 * s - 1), 4 * s * (1 - s)},
+            derivatives{4 * s - 3, 4 * s - 1, 4 - 8 * s} {}
+      static constexpr std::array<real, 3> second_derivatives{4, 4, -8};
+      std::array<real, 3> values;
+      std::array<real, 3> derivatives;
     };
 
     /*!
-     * \brief column of the point matrix of a second-order quadrilateral face
-     * \param[in] i: first grid index, xi = -1, 0 or 1
-     * \param[in] j: second grid index, eta = -1, 0 or 1
-     * \return the index of the column of the node at (xi, eta)
-     * \note the ordering is the one of the tensor-product finite element space
-     * of the mesh: the four corner nodes, then the four midside nodes of the
-     * edges (p0, p1), (p1, p2), (p2, p3) and (p3, p0), then the interior node
+     * \brief indices, in `QuadraticFunctions`, of the functions whose product
+     * is associated with each node of a biquadratic facet
      */
-    constexpr int biquadraticColumn(const int i, const int j) noexcept {
-      if ((i == 0) && (j == 0)) return 0;
-      if ((i == 2) && (j == 0)) return 1;
-      if ((i == 2) && (j == 2)) return 2;
-      if ((i == 0) && (j == 2)) return 3;
-      if ((i == 1) && (j == 0)) return 4;
-      if ((i == 2) && (j == 1)) return 5;
-      if ((i == 1) && (j == 2)) return 6;
-      if ((i == 0) && (j == 1)) return 7;
-      return 8;  // (1, 1): the interior node
+    constexpr auto biquadratic_nodes =
+        std::array<std::array<int, 2>, 9>{std::array<int, 2>{0, 0},
+                                          {1, 0},
+                                          {1, 1},
+                                          {0, 1},
+                                          {2, 0},
+                                          {1, 2},
+                                          {2, 1},
+                                          {0, 2},
+                                          {2, 2}};
+
+    //! \brief node of a curved facet: corners, then midside nodes, then
+    //! interior node
+    const Point<3>& getNode(const MeshFacet3D& f, const int i) noexcept {
+      const auto n = f.quad ? 4 : 3;
+      return i < n ? f.p[i] : (i < 2 * n ? f.m[i - n] : f.center);
     }
 
-    /*!
-     * \brief values and first and second derivatives of the quadratic
-     * Lagrange basis over the reference segment [-1, 1] at the parameter t
-     * \param[out] l: the basis values L(-1), L(0) and L(1)
-     * \param[out] dl: the basis derivatives
-     * \param[out] ddl: the basis second derivatives (constant)
-     */
-    void lagrange2Values(const real t, std::array<real, 3>& l,
-                         std::array<real, 3>& dl,
-                         std::array<real, 3>& ddl) noexcept {
-      l[0] = t * (t - 1.0) / 2.0;
-      l[1] = 1.0 - t * t;
-      l[2] = t * (t + 1.0) / 2.0;
-      dl[0] = (2.0 * t - 1.0) / 2.0;
-      dl[1] = -2.0 * t;
-      dl[2] = (2.0 * t + 1.0) / 2.0;
-      ddl[0] = 1.0;
-      ddl[1] = -2.0;
-      ddl[2] = 1.0;
-    }
-
-    /*!
-     * \brief evaluation of the patch of a facet and of its derivatives
-     * \param[in] f: the facet
-     * \param[in] xi: first reference coordinate
-     * \param[in] eta: second reference coordinate
-     * \return the evaluation
-     * \note the second derivatives are exact: the shape functions of the
-     * supported geometries are polynomials of degree <= 2, whose second
-     * derivatives are constant (triangles) or linear (quadrilaterals) in the
-     * reference coordinates
-     */
-    Patch3D evalPatch3D(const MeshFacet3D& f,
-                        const real xi,
-                        const real eta) noexcept {
-      Patch3D p{};
-      if (!f.quad) {
-        // triangular facet: barycentric coordinates (1 - xi - eta, xi, eta)
-        const auto& p0 = f.p[0];
-        const auto& p1 = f.p[1];
-        const auto& p2 = f.p[2];
-        if (!f.curved) {
-          p.x = p0 + (p1 - p0) * xi + (p2 - p0) * eta;
-          p.dxi = p1 - p0;
-          p.deta = p2 - p0;
-          return p;
-        }
-        // second-order triangle: the Lagrange P2 map
-        const auto l0 = 1.0 - xi - eta;
-        const auto l1 = xi;
-        const auto l2 = eta;
-        const auto& m0 = f.m[0];
-        const auto& m1 = f.m[1];
-        const auto& m2 = f.m[2];
-        p.x = p0 * (l0 * (2.0 * l0 - 1.0)) + p1 * (l1 * (2.0 * l1 - 1.0)) +
-              p2 * (l2 * (2.0 * l2 - 1.0)) + m0 * (4.0 * l0 * l1) +
-              m1 * (4.0 * l1 * l2) + m2 * (4.0 * l2 * l0);
-        p.dxi = p0 * (1.0 - 4.0 * l0) + p1 * (4.0 * l1 - 1.0) +
-                m0 * (4.0 * (l0 - l1)) + m1 * (4.0 * l2) +
-                m2 * (-4.0 * l2);
-        p.deta = p0 * (1.0 - 4.0 * l0) + p2 * (4.0 * l2 - 1.0) +
-                 m0 * (-4.0 * l1) + m1 * (4.0 * l1) + m2 * (4.0 * (l0 - l2));
-        // the second derivatives are constant
-        p.dxxi = p0 * 4.0 + p1 * 4.0 + m0 * (-8.0);
-        p.dxyeta = p0 * 4.0 + m0 * (-4.0) + m1 * 4.0 + m2 * (-4.0);
-        p.detaeta = p0 * 4.0 + p2 * 4.0 + m2 * (-8.0);
-        return p;
-      }
-      // quadrilateral facet: reference square [-1, 1]^2
-      const auto& p0 = f.p[0];
-      const auto& p1 = f.p[1];
-      const auto& p2 = f.p[2];
-      const auto& p3 = f.p[3];
-      if (!f.curved) {
-        // first-order quadrilateral: the bilinear map
-        p.x = p0 * ((1.0 - xi) * (1.0 - eta) / 4.0) +
-              p1 * ((1.0 + xi) * (1.0 - eta) / 4.0) +
-              p2 * ((1.0 + xi) * (1.0 + eta) / 4.0) +
-              p3 * ((1.0 - xi) * (1.0 + eta) / 4.0);
-        p.dxi = p0 * (-(1.0 - eta) / 4.0) + p1 * ((1.0 - eta) / 4.0) +
-                p2 * ((1.0 + eta) / 4.0) + p3 * (-(1.0 + eta) / 4.0);
-        p.deta = p0 * (-(1.0 - xi) / 4.0) + p1 * (-(1.0 + xi) / 4.0) +
-                 p2 * ((1.0 + xi) / 4.0) + p3 * ((1.0 - xi) / 4.0);
-        // the pure second derivatives vanish; the mixed one is constant: a
-        // non planar bilinear patch is curved in the mixed direction
-        p.dxyeta = p0 * 0.25 - p1 * 0.25 + p2 * 0.25 - p3 * 0.25;
-        return p;
-      }
-      // second-order quadrilateral: the biquadratic tensor map over the nine
-      // nodes of the boundary face
-      std::array<real, 3> lx{}, dlx{}, ddlx{};
-      std::array<real, 3> ly{}, dly{}, ddly{};
-      lagrange2Values(xi, lx, dlx, ddlx);
-      lagrange2Values(eta, ly, dly, ddly);
-      const auto node = [&](const int i, const int j) noexcept {
-        const auto col = biquadraticColumn(i, j);
-        if (col < 4) {
-          return f.p[col];
-        }
-        if (col < 8) {
-          return f.m[col - 4];
-        }
-        return f.center;
+    //! \brief closest point on a triangle, see `MeshFacetTraits::project`
+    MeshFacetProjection<3> projectOnTriangle(const Point<3>& x,
+                                             const MeshFacet3D& f) noexcept {
+      using traits = MeshFacetTraits<MeshFacet3D>;
+      // the algorithm is the one of section 5.1.5 of Real-Time Collision
+      // Detection (C. Ericson): x is projected onto the plane of the triangle
+      // and the projection is clamped onto the Voronoi regions of the corners
+      // and of the edges
+      const auto on_corner = [&x, &f](const int k) noexcept {
+        const Point<3> v = x - f.p[k];
+        return MeshFacetProjection<3>{
+            .point = f.p[k],
+            .coordinates = traits::getCornerCoordinates(f, k),
+            .squared_distance = v | v,
+            .feature = 1 + k,
+            .interior = false};
       };
-      p.x = Point<3>{};
-      p.dxi = Point<3>{};
-      p.deta = Point<3>{};
-      p.dxxi = Point<3>{};
-      p.dxyeta = Point<3>{};
-      p.detaeta = Point<3>{};
-      for (auto i = 0; i != 3; ++i) {
-        for (auto j = 0; j != 3; ++j) {
-          const auto& xij = node(i, j);
-          p.x = p.x + xij * (lx[i] * ly[j]);
-          p.dxi = p.dxi + xij * (dlx[i] * ly[j]);
-          p.deta = p.deta + xij * (lx[i] * dly[j]);
-          p.dxxi = p.dxxi + xij * (ddlx[i] * ly[j]);
-          p.dxyeta = p.dxyeta + xij * (dlx[i] * dly[j]);
-          p.detaeta = p.detaeta + xij * (lx[i] * ddly[j]);
-        }
-      }
-      return p;
-    }  // end of evalPatch3D
-
-    /*!
-     * \brief clamp reference coordinates onto the triangle
-     * \param[in, out] xi: first reference coordinate
-     * \param[in, out] eta: second reference coordinate
-     */
-    void clampTriangle(real& xi, real& eta) noexcept {
-      if (xi < real{}) xi = real{};
-      if (eta < real{}) eta = real{};
-      if (xi + eta > 1.0) {
-        // shrink onto the edge xi + eta = 1
-        const auto s = 0.5 * (xi + eta);
-        if (s > 0.0) {
-          xi /= 2.0 * s;
-          eta /= 2.0 * s;
-        }
-      }
-    }
-
-    /*!
-     * \brief clamp reference coordinates onto the square [-1, 1]^2
-     * \param[in, out] xi: first reference coordinate
-     * \param[in, out] eta: second reference coordinate
-     */
-    void clampSquare(real& xi, real& eta) noexcept {
-      xi = std::clamp(xi, -1.0, 1.0);
-      eta = std::clamp(eta, -1.0, 1.0);
-    }
-
-    /*!
-     * \brief clamp reference coordinates onto the domain of a facet
-     * \param[in] f: the facet
-     * \param[in, out] xi: first reference coordinate
-     * \param[in, out] eta: second reference coordinate
-     */
-    void clampDomain(const MeshFacet3D& f, real& xi, real& eta) noexcept {
-      if (f.quad) {
-        clampSquare(xi, eta);
-      } else {
-        clampTriangle(xi, eta);
-      }
-    }
-
-    /*!
-     * \brief true if the reference coordinates lie in the relative interior of
-     * the domain of a facet
-     * \param[in] f: the facet
-     * \param[in] xi: first reference coordinate
-     * \param[in] eta: second reference coordinate
-     * \return true if the coordinates are strictly inside the domain, up to a
-     * small tolerance which biases the edge classification towards the
-     * quasi-Newton fallback, the safe direction
-     */
-    bool domainInterior(const MeshFacet3D& f,
-                        const real xi,
-                        const real eta) noexcept {
-      constexpr const auto tol = real(1e-10);
-      if (f.quad) {
-        return (xi > -1.0 + tol) && (xi < 1.0 - tol) && (eta > -1.0 + tol) &&
-               (eta < 1.0 - tol);
-      }
-      return (xi > tol) && (eta > tol) && (xi + eta < 1.0 - tol);
-    }
-
-    /*!
-     * \brief closest point on a triangle to a point: the projection onto the
-     * plane of the triangle, clamped onto the Voronoi regions of the corners
-     * and of the edges (section 5.1.5 of the real-time collision rendering
-     * literature)
-     * \param[in] x: the query point, in the body frame
-     * \param[in] a: first corner
-     * \param[in] b: second corner
-     * \param[in] c: third corner
-     * \param[out] y: the closest point of the triangle
-     * \param[out] interior: true if the closest point lies in the relative
-     * interior of the triangle
-     * \return the squared distance from the query point to the triangle
-     */
-    real closestPointTriangle(const Point<3>& x,
-                              const Point<3>& a,
-                              const Point<3>& b,
-                              const Point<3>& c,
-                              Point<3>& y,
-                              bool& interior) noexcept {
-      const Point<3> ab = b - a;
-      const Point<3> ac = c - a;
-      const Point<3> ap = x - a;
+      const auto on_edge = [&x, &f](const int k, const real t) noexcept {
+        const auto& a = f.p[k];
+        const Point<3> y = a + t * (f.p[(k + 1) % 3] - a);
+        const Point<3> v = x - y;
+        return MeshFacetProjection<3>{
+            .point = y,
+            .coordinates = traits::getEdgeCoordinates(f, k, t),
+            .squared_distance = v | v,
+            .feature = 1 + static_cast<int>(traits::max_corners) + k,
+            .interior = false};
+      };
+      const Point<3> ab = f.p[1] - f.p[0];
+      const Point<3> ac = f.p[2] - f.p[0];
+      const Point<3> ap = x - f.p[0];
       const auto d1 = ab | ap;
       const auto d2 = ac | ap;
-      // region of the corner a: both projections onto the edges fall outside
-      if ((d1 <= 0.0) && (d2 <= 0.0)) {
-        y = a;
-        interior = false;
-        return (x - y) | (x - y);
+      if ((d1 <= 0) && (d2 <= 0)) {
+        return on_corner(0);
       }
-      const Point<3> bp = x - b;
+      const Point<3> bp = x - f.p[1];
       const auto d3 = ab | bp;
       const auto d4 = ac | bp;
-      // region of the corner b
-      if ((d3 >= 0.0) && (d4 <= d3)) {
-        y = b;
-        interior = false;
-        return (x - y) | (x - y);
+      if ((d3 >= 0) && (d4 <= d3)) {
+        return on_corner(1);
       }
-      const Point<3> cp = x - c;
+      const Point<3> cp = x - f.p[2];
       const auto d5 = ab | cp;
       const auto d6 = ac | cp;
-      // region of the corner c
-      if ((d6 >= 0.0) && (d5 <= d6)) {
-        y = c;
-        interior = false;
-        return (x - y) | (x - y);
+      if ((d6 >= 0) && (d5 <= d6)) {
+        return on_corner(2);
       }
       const auto vc = d1 * d4 - d3 * d2;
-      // region of the edge ab
-      if ((vc <= 0.0) && (d1 >= 0.0) && (d3 <= 0.0)) {
-        const auto v = d1 / (d1 - d3);
-        y = a + v * ab;
-        interior = false;
-        return (x - y) | (x - y);
+      if ((vc <= 0) && (d1 >= 0) && (d3 <= 0)) {
+        return on_edge(0, d1 / (d1 - d3));
       }
       const auto vb = d5 * d2 - d1 * d6;
-      // region of the edge ac
-      if ((vb <= 0.0) && (d2 >= 0.0) && (d6 <= 0.0)) {
-        const auto w = d2 / (d2 - d6);
-        y = a + w * ac;
-        interior = false;
-        return (x - y) | (x - y);
+      if ((vb <= 0) && (d2 >= 0) && (d6 <= 0)) {
+        return on_edge(2, 1 - d2 / (d2 - d6));
       }
       const auto va = d3 * d6 - d5 * d4;
-      // region of the edge bc
-      if ((va <= 0.0) && ((d4 - d3) >= 0.0) && ((d5 - d6) >= 0.0)) {
-        const auto w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
-        y = b + w * (c - b);
-        interior = false;
-        return (x - y) | (x - y);
+      if ((va <= 0) && ((d4 - d3) >= 0) && ((d5 - d6) >= 0)) {
+        return on_edge(1, (d4 - d3) / ((d4 - d3) + (d5 - d6)));
       }
-      // region of the interior of the triangle: the projection falls inside
-      // the triangle, its barycentric coordinates read (1 - v - w, v, w)
       const auto denominator = va + vb + vc;
-      if (!(denominator > 0.0)) {
+      if (!(denominator > 0)) {
         // degenerate triangle: ruled out at the extraction, defensive guard
-        y = a;
-        interior = false;
-        return (x - y) | (x - y);
+        return on_corner(0);
       }
-      const auto inv = 1.0 / denominator;
-      const auto v = vb * inv;
-      const auto w = vc * inv;
-      y = a + v * ab + w * ac;
-      // the closest point lies in the relative interior of the triangle when
-      // the three barycentric coordinates are strictly positive, up to a small
-      // relative tolerance which biases the edge classification towards the
-      // quasi-Newton fallback, the safe direction
-      constexpr const auto tol = real(1e-10);
-      interior = (v > tol) && (w > tol) && (1.0 - v - w > tol);
-      return (x - y) | (x - y);
-    }  // end of closestPointTriangle
+      const auto v = vb / denominator;
+      const auto w = vc / denominator;
+      const Point<3> y = f.p[0] + v * ab + w * ac;
+      return {.point = y,
+              .coordinates = {v, w},
+              .squared_distance = (x - y) | (x - y),
+              .feature = 0,
+              .interior = (v > border_tolerance) && (w > border_tolerance) &&
+                          (1 - v - w > border_tolerance)};
+    }  // end of projectOnTriangle
 
     /*!
-     * \brief result of the closest-point search on a patch
+     * \brief points of the interior of a curved facet, used to initialize the
+     * search of the closest one
      */
-    struct Patch3DResult {
-      //! \brief the closest point
-      Point<3> y{};
-      //! \brief squared distance from the query point to the patch
-      real squared_distance = std::numeric_limits<real>::max();
-      //! \brief true if the closest point lies in the relative interior
-      bool interior = false;
-      //! \brief first reference coordinate of the closest point
-      real xi = real{};
-      //! \brief second reference coordinate of the closest point
-      real eta = real{};
+    struct StartingPoints {
+      StartingPoints(const bool quad) {
+        constexpr const auto n = 4;
+        auto f = MeshFacet3D{};
+        f.curved = true;
+        f.quad = quad;
+        for (int i = 0; i != n; ++i) {
+          for (int j = 0; j != (quad ? n : n - i); ++j) {
+            const auto c =
+                quad ? std::array<real, 2>{(i + 0.5) / n, (j + 0.5) / n}
+                     : std::array<real, 2>{(i + 1. / 3) / n, (j + 1. / 3) / n};
+            this->coordinates.push_back(c);
+            this->functions.push_back(
+                MeshFacetTraits<MeshFacet3D>::computeShapeFunctions(f, c)
+                    .values);
+          }
+        }
+      }
+      std::vector<std::array<real, 2>> coordinates;
+      std::vector<std::array<real, 9>> functions;
     };
 
     /*!
-     * \brief closest point on a flat patch to a point
-     * \param[in] x: the query point, in the body frame
-     * \param[in] f: the facet, flat (first-order boundary element)
-     * \return the result of the search
-     * \note a triangular facet is handled by the Voronoi algorithm; a
-     * quadrilateral facet is split into the two triangles (p0, p1, p2) and
-     * (p0, p2, p3), which keep the orientation of the element: for a planar
-     * quadrilateral the split does not change the closest point, the two
-     * triangles covering the quadrilateral
+     * \brief local minimum of the distance to a curved facet
+     * \param[in] x: point
+     * \param[in] f: facet
+     * \param[in, out] c: reference coordinates
+     * \param[out] y: closest point
+     * \return the squared distance
+     *
+     * The algorithm is a Newton one on the reference coordinates, or a
+     * Gauss-Newton one if the matrix is not positive definite, with a line
+     * search. All the criteria are relative to the size of the facet: they
+     * apply to the reference coordinates.
      */
-    Patch3DResult closestPointFlatPatch(const Point<3>& x,
-                                        const MeshFacet3D& f) noexcept {
-      Patch3DResult best{};
-      const auto consider = [&](const Point<3>& y, const bool interior,
-                                const real xi, const real eta) noexcept {
-        const Point<3> r = x - y;
-        const auto e2 = r | r;
-        // the first candidate is always accepted: the best squared distance
-        // starts at the maximum representable value
-        if (e2 < best.squared_distance) {
-          best.y = y;
-          best.squared_distance = e2;
-          best.interior = interior;
-          best.xi = xi;
-          best.eta = eta;
+    real minimiseDistance(const Point<3>& x,
+                          const MeshFacet3D& f,
+                          std::array<real, 2>& c,
+                          Point<3>& y) noexcept {
+      using traits = MeshFacetTraits<MeshFacet3D>;
+      constexpr const auto max_iterations = 50;
+      constexpr const auto max_reductions = 30;
+      // below this value, the quadratic convergence makes the next step
+      // negligible, and the decrease of the distance is lost in its round-off
+      // errors
+      constexpr const auto small_step = real{1e-6};
+      // projection on the reference element
+      const auto clamp = [&f](std::array<real, 2> v) noexcept {
+        if (f.quad) {
+          return std::array<real, 2>{std::clamp(v[0], real{}, real{1}),
+                                     std::clamp(v[1], real{}, real{1})};
         }
+        if (const auto e = v[0] + v[1] - 1; e > 0) {
+          v[0] -= e / 2;
+          v[1] -= e / 2;
+          if (v[0] < 0) {
+            return std::array<real, 2>{0, 1};
+          }
+          if (v[1] < 0) {
+            return std::array<real, 2>{1, 0};
+          }
+          return v;
+        }
+        return std::array<real, 2>{std::clamp(v[0], real{}, real{1}),
+                                   std::clamp(v[1], real{}, real{1})};
       };
-      if (!f.quad) {
-        Point<3> y{};
-        auto interior = false;
-        std::ignore = closestPointTriangle(x, f.p[0], f.p[1], f.p[2], y,
-                                           interior);
-        // the reference coordinates of the closest point: the projection onto
-        // the plane of the corner triangle, recovered by the inverse map
-        const Point<3> u1 = f.p[1] - f.p[0];
-        const Point<3> u2 = f.p[2] - f.p[0];
-        const Point<3> r = y - f.p[0];
-        const auto h00 = u1 | u1;
-        const auto h01 = u1 | u2;
-        const auto h11 = u2 | u2;
-        const auto det = h00 * h11 - h01 * h01;
-        real xi{}, eta{};
-        if (std::fabs(det) > 0.0) {
-          xi = ((r | u1) * h11 - (r | u2) * h01) / det;
-          eta = (-(r | u1) * h01 + (r | u2) * h00) / det;
+      auto g = traits::computeGeometry(f, c);
+      Point<3> v = g.point - x;
+      auto d2 = v | v;
+      for (int i = 0; i != max_iterations; ++i) {
+        const auto& t = g.tangents;
+        const auto r0 = v | t[0];
+        const auto r1 = v | t[1];
+        const auto a00 = t[0] | t[0];
+        const auto a01 = t[0] | t[1];
+        const auto a11 = t[1] | t[1];
+        auto m00 = a00 + (v | g.second_derivatives[0]);
+        auto m01 = a01 + (v | g.second_derivatives[1]);
+        auto m11 = a11 + (v | g.second_derivatives[2]);
+        auto det = m00 * m11 - m01 * m01;
+        constexpr const auto eps = real{1e-3};
+        const auto da = a00 * a11 - a01 * a01;
+        const auto newton = (m00 > eps * a00) && (det > eps * da);
+        if (!newton) {
+          m00 = a00;
+          m01 = a01;
+          m11 = a11;
+          det = da;
         }
-        consider(y, interior, xi, eta);
-        return best;
-      }
-      // quadrilateral: the two triangles (p0, p1, p2) and (p0, p2, p3)
-      for (const auto& t : {std::array<int, 3>{0, 1, 2},
-                            std::array<int, 3>{0, 2, 3}}) {
-        Point<3> y{};
-        auto interior = false;
-        std::ignore = closestPointTriangle(x, f.p[t[0]], f.p[t[1]], f.p[t[2]],
-                                           y, interior);
-        consider(y, interior, real{}, real{});
-      }
-      // recover the reference coordinates of the closest point over the
-      // bilinear map of the corners: they initialize the Newton runs of the
-      // second-order patch search
-      if (best.squared_distance < std::numeric_limits<real>::max()) {
-        real xi{}, eta{};
-        for (auto it = 0; it != 8; ++it) {
-          const auto p = evalPatch3D(f, xi, eta);
-          const Point<3> r = p.x - best.y;
-          const auto g0 = p.dxi | r;
-          const auto g1 = p.deta | r;
-          const auto h00 = p.dxi | p.dxi;
-          const auto h01 = p.dxi | p.deta;
-          const auto h11 = p.deta | p.deta;
-          const auto det = h00 * h11 - h01 * h01;
-          if (!(std::fabs(det) > 1e-14)) {
-            break;
-          }
-          const auto dxi = -(h11 * g0 - h01 * g1) / det;
-          const auto deta = -(-h01 * g0 + h00 * g1) / det;
-          xi += dxi;
-          eta += deta;
-          clampSquare(xi, eta);
-          if ((std::fabs(dxi) + std::fabs(deta)) < 1e-12) {
-            break;
-          }
-        }
-        best.xi = xi;
-        best.eta = eta;
-      }
-      return best;
-    }  // end of closestPointFlatPatch
-
-    /*!
-     * \brief closest point on a quadratic curve to a point
-     * \param[in] q: the query point, in the body frame
-     * \param[in] c0: first corner of the curve
-     * \param[in] m: midside node of the curve
-     * \param[in] c1: second corner of the curve
-     * \return the parameter, the point and the squared distance of the closest
-     * point
-     * \note the curve is the Lagrange parabola going through c0 at t = 0, c1
-     * at t = 1 and m at t = 1/2: x(t) = c0 + b t + a t^2 with
-     * b = 4 m - 3 c0 - c1 and a = 2 c0 + 2 c1 - 4 m. The search is the one of
-     * the two-dimensional segment, embedded in the ambient space: the
-     * stationary points are the roots of a cubic, computed in closed form and
-     * polished, and the minimum is taken over the roots lying in the open
-     * segment, the two endpoints and the projection onto the chord
-     */
-    struct CurveResult {
-      //! \brief parameter of the closest point
-      real t = real{};
-      //! \brief the closest point
-      Point<3> y{};
-      //! \brief squared distance from the query point to the curve
-      real squared_distance = std::numeric_limits<real>::max();
-    };
-
-    CurveResult closestPointQuadraticCurve(const Point<3>& q,
-                                           const Point<3>& c0,
-                                           const Point<3>& m,
-                                           const Point<3>& c1) noexcept {
-      const Point<3> b = m * 4.0 - c0 * 3.0 - c1;
-      const Point<3> a = c0 * 2.0 + c1 * 2.0 - m * 4.0;
-      const Point<3> d = c0 - q;
-      const auto A = real{2.0} * (a | a);
-      const auto B = real{3.0} * (a | b);
-      const auto C = real{2.0} * (a | d) + (b | b);
-      const auto D = (d | b);
-      CurveResult best{};
-      const auto consider = [&](const real t) noexcept {
-        const Point<3> y = c0 + b * t + a * t * t;
-        const Point<3> r = q - y;
-        const auto e2 = r | r;
-        // the first candidate is always accepted: the best squared distance
-        // starts at the maximum representable value
-        if (e2 < best.squared_distance) {
-          best.t = t;
-          best.y = y;
-          best.squared_distance = e2;
-        }
-      };
-      consider(real{});
-      consider(real{1.0});
-      const Point<3> chord = c1 - c0;
-      const auto l2 = chord | chord;
-      if (l2 > 0.0) {
-        consider(std::clamp(((q - c0) | chord) / l2, real{}, real{1.0}));
-      }
-      std::array<real, 3> roots{};
-      const auto n = solveCubic(A, B, C, D, roots);
-      if (n > 0) {
-        for (auto k = 0; k != n; ++k) {
-          real t = roots[k];
-          for (auto it = 0; it != 3; ++it) {
-            const auto gs = A * t * t * t + B * t * t + C * t + D;
-            const auto dts = real{3.0} * A * t * t + real{2.0} * B * t + C;
-            if (!(std::fabs(dts) > 0.0)) {
-              break;
-            }
-            t -= gs / dts;
-          }
-          if ((t > real{}) && (t < real{1.0})) {
-            consider(t);
-          }
-        }
-      } else if (std::fabs(C) > 0.0) {
-        const auto t = -D / C;
-        if ((t > real{}) && (t < real{1.0})) {
-          consider(t);
-        }
-      }
-      return best;
-    }  // end of closestPointQuadraticCurve
-
-    /*!
-     * \brief reference coordinates of a point of an edge of a facet
-     * \param[in] f: the facet
-     * \param[in] k: index of the edge, from the corner p[k] to the corner
-     * p[k+1], the index being taken modulo the number of corners
-     * \param[in] t: parameter of the point over the edge, in [0, 1]
-     * \return the reference coordinates of the point
-     */
-    std::pair<real, real> edgeParams(const MeshFacet3D& f,
-                                     const int k,
-                                     const real t) noexcept {
-      if (!f.quad) {
-        switch (k) {
-          case 0:
-            return {t, real{}};
-          case 1:
-            return {1.0 - t, t};
-          default:
-            return {real{}, 1.0 - t};
-        }
-      }
-      switch (k) {
-        case 0:
-          return {-1.0 + 2.0 * t, -1.0};
-        case 1:
-          return {1.0, -1.0 + 2.0 * t};
-        case 2:
-          return {1.0 - 2.0 * t, 1.0};
-        default:
-          return {-1.0, 1.0 - 2.0 * t};
-      }
-    }
-
-    /*!
-     * \brief reference coordinates of a corner of a facet
-     * \param[in] f: the facet
-     * \param[in] k: index of the corner
-     * \return the reference coordinates of the corner
-     */
-    std::pair<real, real> cornerParams(const MeshFacet3D& f,
-                                       const int k) noexcept {
-      if (!f.quad) {
-        switch (k) {
-          case 0:
-            return {real{}, real{}};
-          case 1:
-            return {1.0, real{}};
-          default:
-            return {real{}, 1.0};
-        }
-      }
-      switch (k) {
-        case 0:
-          return {-1.0, -1.0};
-        case 1:
-          return {1.0, -1.0};
-        case 2:
-          return {1.0, 1.0};
-        default:
-          return {-1.0, 1.0};
-      }
-    }
-
-    /*!
-     * \brief result of a damped Newton run on a patch
-     */
-    struct NewtonResult {
-      //! \brief first reference coordinate of the converged point
-      real xi = real{};
-      //! \brief second reference coordinate of the converged point
-      real eta = real{};
-      //! \brief squared distance at the converged point
-      real squared_distance = std::numeric_limits<real>::max();
-      //! \brief true if a stationary point of the squared distance was reached
-      bool ok = false;
-    };
-
-    /*!
-     * \brief damped Newton run on the squared distance over a patch
-     * \param[in] f: the facet
-     * \param[in] q: the query point, in the body frame
-     * \param[in] xi0: first reference coordinate of the initial guess
-     * \param[in] eta0: second reference coordinate of the initial guess
-     * \return the result of the run
-     * \note the iteration solves J^T (x - q) = 0, J being the Jacobian of the
-     * patch, with the Hessian of the squared distance
-     * J^T J + sum_k (x - q)_k x_,kk as the Newton matrix. The step is halved
-     * until the squared distance decreases and the reference coordinates are
-     * clamped onto the domain of the patch, so that the run cannot leave the
-     * patch. The run stops at a stationary point (the gradient of the squared
-     * distance vanishes), at a stuck iteration or after thirty iterations; a
-     * curved patch may hold several stationary points, hence the closest-point
-     * search runs the iteration from several initializations and keeps the
-     * best stationary point lying in the relative interior of the patch
-     */
-    NewtonResult newtonPatch3D(const MeshFacet3D& f,
-                               const Point<3>& q,
-                               const real xi0,
-                               const real eta0) noexcept {
-      real xi = xi0;
-      real eta = eta0;
-      clampDomain(f, xi, eta);
-      auto p = evalPatch3D(f, xi, eta);
-      Point<3> r = p.x - q;
-      auto g0 = p.dxi | r;
-      auto g1 = p.deta | r;
-      auto e2 = r | r;
-      for (auto it = 0; it != 30; ++it) {
-        const auto scale = std::max(real{1.0}, std::fabs(g0) + std::fabs(g1));
-        if ((std::fabs(g0) < 1e-12 * scale) && (std::fabs(g1) < 1e-12 * scale)) {
+        if (!(det > 0)) {
           break;
         }
-        // Newton matrix: J^T J + (x - q) . H_x
-        const auto h00 = (p.dxi | p.dxi) + (r | p.dxxi);
-        const auto h01 = (p.dxi | p.deta) + (r | p.dxyeta);
-        const auto h11 = (p.deta | p.deta) + (r | p.detaeta);
-        const auto det = h00 * h11 - h01 * h01;
-        if (!(std::fabs(det) > 1e-14)) {
-          break;  // singular Newton matrix: keep the best point found
-        }
-        const auto sxi = -(h11 * g0 - h01 * g1) / det;
-        const auto seta = -(-h01 * g0 + h00 * g1) / det;
-        // damped step: halved until the squared distance decreases
-        auto step = real{1.0};
+        const auto s0 = -(m11 * r0 - m01 * r1) / det;
+        const auto s1 = -(m00 * r1 - m01 * r0) / det;
+        const auto is_small =
+            newton && (std::max(std::abs(s0), std::abs(s1)) < small_step);
+        auto step = real{1};
         auto accepted = false;
-        for (auto k = 0; k != 30; ++k) {
-          const real nx = xi + step * sxi;
-          const real ne = eta + step * seta;
-          real cx = nx;
-          real ce = ne;
-          clampDomain(f, cx, ce);
-          auto pn = evalPatch3D(f, cx, ce);
-          const Point<3> rn = pn.x - q;
-          const auto e2n = rn | rn;
-          if (e2n < e2) {
-            xi = cx;
-            eta = ce;
-            p = pn;
-            r = rn;
-            g0 = p.dxi | r;
-            g1 = p.deta | r;
-            e2 = e2n;
-            accepted = true;
-            break;
+        for (int j = 0; (j != max_reductions) && (!accepted); ++j) {
+          const auto c2 = clamp({c[0] + step * s0, c[1] + step * s1});
+          const auto g2 = traits::computeGeometry(f, c2);
+          const Point<3> v2 = g2.point - x;
+          const auto e2 = v2 | v2;
+          accepted = is_small || (e2 < d2);
+          if (accepted) {
+            c = c2;
+            g = g2;
+            v = v2;
+            d2 = e2;
           }
-          step *= 0.5;
+          step /= 2;
         }
-        if (!accepted) {
-          break;  // stuck: the current point is the best found
+        if ((!accepted) || (is_small)) {
+          break;
         }
       }
-      NewtonResult res{};
-      res.xi = xi;
-      res.eta = eta;
-      res.squared_distance = e2;
-      const auto scale = std::max(real{1.0}, std::fabs(g0) + std::fabs(g1));
-      res.ok = (std::fabs(g0) < 1e-10 * scale) && (std::fabs(g1) < 1e-10 * scale);
-      return res;
-    }  // end of newtonPatch3D
+      y = g.point;
+      return d2;
+    }  // end of minimiseDistance
 
-    /*!
-     * \brief closest point on a second-order patch to a point
-     * \param[in] x: the query point, in the body frame
-     * \param[in] f: the facet, second-order (curved)
-     * \return the result of the search
-     * \note the closest point is the minimum over the candidate set made of
-     * the exact minima over the edges of the patch (quadratic curves, see
-     * closestPointQuadraticCurve) and over its corners, and the stationary
-     * points of the squared distance found by damped Newton runs issued from
-     * the flat-facet solution, from the center of the patch and from the
-     * midpoints of its edges. The flat-facet solution lies within O(h^2) of
-     * the curved solution, hence the Newton runs issued from it and from the
-     * center of the patch cover the stationary point lying near the query
-     * point; the global minimum is returned whenever it is reached by one of
-     * the runs or lies on the boundary of the patch, the boundary minima
-     * being computed exactly
-     */
-    Patch3DResult closestPointCurvedPatch(const Point<3>& x,
-                                          const MeshFacet3D& f) noexcept {
-      Patch3DResult best{};
-      const auto consider = [&](const Point<3>& y, const bool interior,
-                                const real xi, const real eta) noexcept {
-        const Point<3> r = x - y;
-        const auto e2 = r | r;
-        // the first candidate is always accepted: the best squared distance
-        // starts at the maximum representable value
-        if (e2 < best.squared_distance) {
-          best.y = y;
-          best.squared_distance = e2;
-          best.interior = interior;
-          best.xi = xi;
-          best.eta = eta;
-        }
-      };
-      const auto nc = f.quad ? 4 : 3;
-      // the flat-facet solution: its reference coordinates initialize the
-      // Newton runs
-      MeshFacet3D flat = f;
-      flat.curved = false;
-      const auto flatres = closestPointFlatPatch(x, flat);
-      // boundary candidates: the edges and the corners, exactly
-      for (auto k = 0; k != nc; ++k) {
-        const auto e = closestPointQuadraticCurve(x, f.p[k], f.m[k],
-                                                  f.p[(k + 1) % nc]);
-        const auto [xi, eta] = edgeParams(f, k, e.t);
-        consider(e.y, false, xi, eta);
-      }
-      for (auto k = 0; k != nc; ++k) {
-        const auto [xi, eta] = cornerParams(f, k);
-        consider(f.p[k], false, xi, eta);
-      }
-      // interior candidates: damped Newton runs
-      std::vector<std::pair<real, real>> inits{};
-      inits.push_back({flatres.xi, flatres.eta});
-      if (f.quad) {
-        inits.push_back({real{}, real{}});  // center of the patch
-        inits.push_back({real{0.0}, -1.0});
-        inits.push_back({1.0, real{}});
-        inits.push_back({real{}, 1.0});
-        inits.push_back({-1.0, real{}});  // midpoints of the edges
-      } else {
-        inits.push_back({1.0 / 3.0, 1.0 / 3.0});  // center of the patch
-        inits.push_back({0.5, real{}});
-        inits.push_back({0.5, 0.5});
-        inits.push_back({real{}, 0.5});  // midpoints of the edges
-      }
-      for (const auto& [xi0, eta0] : inits) {
-        const auto res = newtonPatch3D(f, x, xi0, eta0);
-        if (res.ok && domainInterior(f, res.xi, res.eta)) {
-          consider(evalPatch3D(f, res.xi, res.eta).x, true, res.xi, res.eta);
+    //! \brief closest point on a curved facet, see `MeshFacetTraits::project`
+    MeshFacetProjection<3> projectOnCurvedFacet(const Point<3>& x,
+                                                const MeshFacet3D& f) noexcept {
+      using traits = MeshFacetTraits<MeshFacet3D>;
+      const auto n = traits::getNumberOfCorners(f);
+      auto r = MeshFacetProjection<3>{};
+      for (int k = 0; k != n; ++k) {
+        const auto e =
+            projectOnParabola<3>(x, f.p[k], f.m[k], f.p[(k + 1) % n]);
+        if (e.squared_distance < r.squared_distance) {
+          const auto is_corner = !((e.parameter > 0) && (e.parameter < 1));
+          const auto corner = (e.parameter > 0) ? (k + 1) % n : k;
+          r = {.point = e.point,
+               .coordinates = traits::getEdgeCoordinates(f, k, e.parameter),
+               .squared_distance = e.squared_distance,
+               .feature = is_corner
+                              ? 1 + corner
+                              : 1 + static_cast<int>(traits::max_corners) + k,
+               .interior = false};
         }
       }
-      return best;
-    }  // end of closestPointCurvedPatch
-
-    /*!
-     * \brief closest point on a patch to a point, flat or second-order
-     * \param[in] x: the query point, in the body frame
-     * \param[in] f: the facet
-     * \return the result of the search
-     */
-    Patch3DResult closestPointPatch3D(const Point<3>& x,
-                                      const MeshFacet3D& f) noexcept {
-      return f.curved ? closestPointCurvedPatch(x, f)
-                      : closestPointFlatPatch(x, f);
-    }
+      static const auto triangle_points = StartingPoints(false);
+      static const auto quadrilateral_points = StartingPoints(true);
+      const auto& points = f.quad ? quadrilateral_points : triangle_points;
+      auto best = std::size_t{};
+      auto best_d2 = std::numeric_limits<real>::max();
+      for (std::size_t i = 0; i != points.coordinates.size(); ++i) {
+        Point<3> v = -x;
+        for (int j = 0; j != 2 * n + (f.quad ? 1 : 0); ++j) {
+          v += points.functions[i][j] * getNode(f, j);
+        }
+        if (const auto d2 = v | v; d2 < best_d2) {
+          best = i;
+          best_d2 = d2;
+        }
+      }
+      auto c = points.coordinates[best];
+      auto y = Point<3>{};
+      const auto d2 = minimiseDistance(x, f, c, y);
+      const auto interior =
+          (c[0] > border_tolerance) && (c[1] > border_tolerance) &&
+          (f.quad
+               ? (c[0] < 1 - border_tolerance) && (c[1] < 1 - border_tolerance)
+               : c[0] + c[1] < 1 - border_tolerance);
+      if (interior && (d2 < r.squared_distance)) {
+        r = {.point = y,
+             .coordinates = c,
+             .squared_distance = d2,
+             .feature = 0,
+             .interior = true};
+      }
+      return r;
+    }  // end of projectOnCurvedFacet
 
   }  // namespace
+
+  void MeshFacetTraits<MeshFacet2D>::computeBounds(MeshFacet2D& f) noexcept {
+    // A parabola may go out of the box of its nodes. It is contained in the
+    // convex hull of its control points in the Bernstein basis, whose functions
+    // are positive
+    computeBoundingBox(
+        f,
+        std::array<Point<2>, 3>{
+            f.p0, f.p1, f.curved ? getControlPoint(f.p0, f.pm, f.p1) : f.p1});
+  }
+
+  int MeshFacetTraits<MeshFacet2D>::getOrientation(
+      const MeshFacet2D& f) noexcept {
+    const Point<2> d = f.p1 - f.p0;
+    return f.normal[0] * d[1] - f.normal[1] * d[0] > 0 ? 1 : -1;
+  }
+
+  MeshFacetProjection<2> MeshFacetTraits<MeshFacet2D>::project(
+      const Point<2>& x, const MeshFacet2D& f) noexcept {
+    if (f.curved) {
+      const auto r = projectOnParabola<2>(x, f.p0, f.pm, f.p1);
+      const auto s = r.parameter;
+      const auto interior = (s > 0) && (s < 1);
+      return {.point = r.point,
+              .coordinates = {s},
+              .squared_distance = r.squared_distance,
+              .feature = interior ? 0 : (s > 0 ? 2 : 1),
+              .interior = interior};
+    }
+    const Point<2> d = f.p1 - f.p0;
+    // the extraction rejects the degenerate segments
+    const auto s = ((x - f.p0) | d) / (d | d);
+    if (s >= 1) {
+      return {.point = f.p1,
+              .coordinates = {1},
+              .squared_distance = (x - f.p1) | (x - f.p1),
+              .feature = 2,
+              .interior = false};
+    }
+    if (!(s > 0)) {
+      return {.point = f.p0,
+              .coordinates = {0},
+              .squared_distance = (x - f.p0) | (x - f.p0),
+              .feature = 1,
+              .interior = false};
+    }
+    const Point<2> y = f.p0 + s * d;
+    return {.point = y,
+            .coordinates = {s},
+            .squared_distance = (x - y) | (x - y),
+            .feature = 0,
+            .interior = (s > border_tolerance) && (s < 1 - border_tolerance)};
+  }
+
+  MeshFacetShapeFunctions<2>
+  MeshFacetTraits<MeshFacet2D>::computeShapeFunctions(
+      const MeshFacet2D& f, const std::array<real, 1>& c) noexcept {
+    auto r = MeshFacetShapeFunctions<2>{};
+    if (!f.curved) {
+      r.size = 2;
+      r.values = {1 - c[0], c[0], 0};
+      r.gradients = {std::array<real, 1>{-1}, {1}, {0}};
+      return r;
+    }
+    const auto q = QuadraticFunctions{c[0]};
+    r.size = 3;
+    r.values = q.values;
+    for (int i = 0; i != 3; ++i) {
+      r.gradients[i] = {q.derivatives[i]};
+    }
+    return r;
+  }
+
+  MeshFacetGeometry<2> MeshFacetTraits<MeshFacet2D>::computeGeometry(
+      const MeshFacet2D& f, const std::array<real, 1>& c) noexcept {
+    if (!f.curved) {
+      const Point<2> d = f.p1 - f.p0;
+      return {.point = f.p0 + c[0] * d, .tangents = {d}};
+    }
+    const Point<2> a = 2 * f.p0 + 2 * f.p1 - 4 * f.pm;
+    const Point<2> b = 4 * f.pm - 3 * f.p0 - f.p1;
+    return {.point = f.p0 + c[0] * (b + c[0] * a),
+            .tangents = {b + 2 * c[0] * a},
+            .second_derivatives = {2 * a}};
+  }
+
+  Point<2> MeshFacetTraits<MeshFacet2D>::computeNormal(
+      const MeshFacet2D& f, const std::array<real, 1>& c) noexcept {
+    if (!f.curved) {
+      return f.normal;
+    }
+    const auto t = computeGeometry(f, c).tangents[0];
+    const auto n = makeVector<2>(t[1], -t[0]);
+    const auto l = norm(n);
+    if (!(l > 0)) {
+      return f.normal;
+    }
+    // the elements at the border of a disc may be slightly folded at their
+    // corners: the side is given by the normal at the center
+    return ((n | f.normal) >= 0 ? 1 : -1) * n / l;
+  }
+
+  void MeshFacetTraits<MeshFacet3D>::computeBounds(MeshFacet3D& f) noexcept {
+    if (!f.curved) {
+      computeBoundingBox(f, std::array<Point<3>, 3>{f.p[0], f.p[1], f.p[2]});
+      return;
+    }
+    // A curved facet may go out of the box of its nodes. It is contained in the
+    // convex hull of its control points in the Bernstein basis, whose functions
+    // are positive
+    const auto n = getNumberOfCorners(f);
+    auto points = std::array<Point<3>, 9>{};
+    points.fill(f.p[0]);
+    for (int k = 0; k != n; ++k) {
+      points[k] = f.p[k];
+      points[n + k] = getControlPoint(f.p[k], f.m[k], f.p[(k + 1) % n]);
+    }
+    if (f.quad) {
+      points[8] = 4 * f.center - (f.m[0] + f.m[1] + f.m[2] + f.m[3]) +
+                  (f.p[0] + f.p[1] + f.p[2] + f.p[3]) / 4;
+    }
+    computeBoundingBox(f, points);
+  }
+
+  int MeshFacetTraits<MeshFacet3D>::getOrientation(
+      const MeshFacet3D& f) noexcept {
+    const auto t =
+        computeGeometry(f, f.quad ? std::array<real, 2>{0.5, 0.5}
+                                  : std::array<real, 2>{1. / 3, 1. / 3})
+            .tangents;
+    return (cross_product(t[0], t[1]) | f.normal) > 0 ? 1 : -1;
+  }
+
+  MeshFacetProjection<3> MeshFacetTraits<MeshFacet3D>::project(
+      const Point<3>& x, const MeshFacet3D& f) noexcept {
+    return f.curved ? projectOnCurvedFacet(x, f) : projectOnTriangle(x, f);
+  }
+
+  MeshFacetShapeFunctions<3>
+  MeshFacetTraits<MeshFacet3D>::computeShapeFunctions(
+      const MeshFacet3D& f, const std::array<real, 2>& c) noexcept {
+    auto r = MeshFacetShapeFunctions<3>{};
+    const auto l = std::array<real, 3>{1 - c[0] - c[1], c[0], c[1]};
+    constexpr auto dl = std::array<std::array<real, 2>, 3>{
+        std::array<real, 2>{-1, -1}, {1, 0}, {0, 1}};
+    if (!f.curved) {
+      r.size = 3;
+      for (int i = 0; i != 3; ++i) {
+        r.values[i] = l[i];
+        r.gradients[i] = dl[i];
+      }
+      return r;
+    }
+    if (!f.quad) {
+      r.size = 6;
+      for (int i = 0; i != 3; ++i) {
+        const auto j = (i + 1) % 3;
+        r.values[i] = l[i] * (2 * l[i] - 1);
+        r.values[3 + i] = 4 * l[i] * l[j];
+        for (int a = 0; a != 2; ++a) {
+          r.gradients[i][a] = (4 * l[i] - 1) * dl[i][a];
+          r.gradients[3 + i][a] = 4 * (l[i] * dl[j][a] + l[j] * dl[i][a]);
+        }
+      }
+      return r;
+    }
+    const auto q0 = QuadraticFunctions{c[0]};
+    const auto q1 = QuadraticFunctions{c[1]};
+    r.size = 9;
+    for (int i = 0; i != 9; ++i) {
+      const auto [a, b] = biquadratic_nodes[i];
+      r.values[i] = q0.values[a] * q1.values[b];
+      r.gradients[i] = {q0.derivatives[a] * q1.values[b],
+                        q0.values[a] * q1.derivatives[b]};
+    }
+    return r;
+  }
+
+  MeshFacetGeometry<3> MeshFacetTraits<MeshFacet3D>::computeGeometry(
+      const MeshFacet3D& f, const std::array<real, 2>& c) noexcept {
+    auto r = MeshFacetGeometry<3>{};
+    if (!f.curved) {
+      r.tangents = {f.p[1] - f.p[0], f.p[2] - f.p[0]};
+      r.point = f.p[0] + c[0] * r.tangents[0] + c[1] * r.tangents[1];
+      return r;
+    }
+    const auto s = computeShapeFunctions(f, c);
+    for (int i = 0; i != s.size; ++i) {
+      const auto& p = getNode(f, i);
+      r.point += s.values[i] * p;
+      r.tangents[0] += s.gradients[i][0] * p;
+      r.tangents[1] += s.gradients[i][1] * p;
+    }
+    if (!f.quad) {
+      r.second_derivatives = {4 * (f.p[0] + f.p[1] - 2 * f.m[0]),
+                              4 * (f.p[0] - f.m[0] + f.m[1] - f.m[2]),
+                              4 * (f.p[0] + f.p[2] - 2 * f.m[2])};
+      return r;
+    }
+    const auto q0 = QuadraticFunctions{c[0]};
+    const auto q1 = QuadraticFunctions{c[1]};
+    for (int i = 0; i != 9; ++i) {
+      const auto [a, b] = biquadratic_nodes[i];
+      const auto& p = getNode(f, i);
+      r.second_derivatives[0] +=
+          QuadraticFunctions::second_derivatives[a] * q1.values[b] * p;
+      r.second_derivatives[1] += q0.derivatives[a] * q1.derivatives[b] * p;
+      r.second_derivatives[2] +=
+          q0.values[a] * QuadraticFunctions::second_derivatives[b] * p;
+    }
+    return r;
+  }
+
+  Point<3> MeshFacetTraits<MeshFacet3D>::computeNormal(
+      const MeshFacet3D& f, const std::array<real, 2>& c) noexcept {
+    if (!f.curved) {
+      return f.normal;
+    }
+    const auto t = computeGeometry(f, c).tangents;
+    const Point<3> n = cross_product(t[0], t[1]);
+    const auto l = norm(n);
+    if (!(l > 0)) {
+      return f.normal;
+    }
+    // the elements at the border of a disc may be slightly folded at their
+    // corners: the side is given by the normal at the center
+    return ((n | f.normal) >= 0 ? 1 : -1) * n / l;
+  }
+
+  std::array<real, 2> MeshFacetTraits<MeshFacet3D>::getCornerCoordinates(
+      const MeshFacet3D& f, const int k) noexcept {
+    return getEdgeCoordinates(f, k, 0);
+  }
+
+  std::array<real, 2> MeshFacetTraits<MeshFacet3D>::getEdgeCoordinates(
+      const MeshFacet3D& f, const int k, const real t) noexcept {
+    if (f.quad) {
+      switch (k) {
+        case 0:
+          return {t, 0};
+        case 1:
+          return {1, t};
+        case 2:
+          return {1 - t, 1};
+        default:
+          return {0, 1 - t};
+      }
+    }
+    switch (k) {
+      case 0:
+        return {t, 0};
+      case 1:
+        return {1 - t, t};
+      default:
+        return {0, 1 - t};
+    }
+  }
+
+  real MeshFacetTraits<MeshFacet3D>::getEdgeParameter(
+      const MeshFacet3D& f,
+      const int k,
+      const std::array<real, 2>& c) noexcept {
+    switch (k) {
+      case 0:
+        return c[0];
+      case 1:
+        return c[1];
+      case 2:
+        return f.quad ? 1 - c[0] : 1 - c[1];
+      default:
+        return 1 - c[1];
+    }
+  }
+
+  real MeshFacetTraits<MeshFacet3D>::getCornerAngle(const MeshFacet3D& f,
+                                                    const int k) noexcept {
+    const auto n = getNumberOfCorners(f);
+    const auto next = (k + 1) % n;
+    const auto previous = (k + n - 1) % n;
+    // tangents of the edges
+    Point<3> a = f.p[next] - f.p[k];
+    Point<3> b = f.p[previous] - f.p[k];
+    if (f.curved) {
+      a = 4 * f.m[k] - 3 * f.p[k] - f.p[next];
+      b = 4 * f.m[previous] - 3 * f.p[k] - f.p[previous];
+    }
+    return std::atan2(norm(cross_product(a, b)), a | b);
+  }
 
   std::vector<MeshFacet2D> extractMeshFacets2D(
       const mfem::Mesh& mesh,
@@ -1039,9 +937,12 @@ namespace mfem_mgis {
             std::to_string(mesh.SpaceDimension()) +
             ", whereas two is expected");
     }
+    checkMesh("extractMeshFacets2D", mesh, boundary_attributes);
     std::vector<MeshFacet2D> facets;
+    auto get_nodes = NodesExtractor{"extractMeshFacets2D", mesh};
     for (int i = 0; i != mesh.GetNBE(); ++i) {
-      if (!isSelected(mesh.GetBdrAttribute(i), boundary_attributes)) {
+      if ((!isSelected(mesh.GetBdrAttribute(i), boundary_attributes)) ||
+          (isIgnored(mesh, i, boundary_attributes))) {
         continue;
       }
       const auto geometry = mesh.GetBdrElementGeometry(i);
@@ -1050,37 +951,17 @@ namespace mfem_mgis {
               " is not a segment: the two-dimensional rigid bodies are built "
               "from segments");
       }
-      // the control points of the boundary element: all its nodes, in the
-      // dof ordering of the mesh transformation, corner nodes first and
-      // midside node last for a second-order segment. The second-order
-      // geometry is read from the nodal grid function of the mesh, as in the
-      // isoparametric machinery of the elastic side
-      mfem::IsoparametricTransformation tr;
-      mesh.GetBdrElementTransformation(i, &tr);
-      const auto& pm = tr.GetPointMat();
-      const auto nnodes = pm.Width();
       MeshFacet2D facet{};
-      const auto column = [&pm](const int j) noexcept {
-        return makePoint<2>(pm(0, j), pm(1, j));
-      };
-      if (nnodes == 2) {
-        facet.p0 = column(0);
-        facet.p1 = column(1);
-      } else if (nnodes == 3) {
-        facet.p0 = column(0);
-        facet.p1 = column(1);
-        facet.pm = column(2);
-        facet.curved = true;
-      } else {
-        raise("extractMeshFacets2D: the boundary element " + std::to_string(i) +
-              " holds " + std::to_string(nnodes) +
-              " nodes: only first- and second-order segments are supported");
-      }
+      const auto nodes = get_nodes(i);
+      const auto& v = nodes.positions;
+      facet.p0 = makePoint<2>(v[0][0], v[0][1]);
+      facet.p1 = makePoint<2>(v[1][0], v[1][1]);
+      facet.pm = makePoint<2>(v[2][0], v[2][1]);
+      facet.curved = nodes.curved;
       // normal of the segment: the boundary elements of a consistently
       // oriented mesh are oriented so that the direction from p0 to p1 leaves
-      // the domain on the left, hence the outward normal reads (dy, -dx). For
-      // a parabolic segment the tangent at the midside node is parallel to the
-      // chord, so the normal of the chord is the normal at the midside node
+      // the domain on the left, hence the outward normal reads (dy, -dx). The
+      // tangent of a parabola at its midside node is parallel to the chord
       const auto d = facet.p1 - facet.p0;
       auto n = makeVector<2>(d[1], -d[0]);
       const auto n_norm = norm(n);
@@ -1093,18 +974,7 @@ namespace mfem_mgis {
         n = -n;
       }
       facet.normal = n;
-      // the bounding box of the control points: the segment lies within the
-      // convex hull of its control points, hence the bound is exact
-      for (size_type k = 0; k != 2; ++k) {
-        auto lo = std::min(facet.p0[k], facet.p1[k]);
-        auto hi = std::max(facet.p0[k], facet.p1[k]);
-        if (facet.curved) {
-          lo = std::min(lo, facet.pm[k]);
-          hi = std::max(hi, facet.pm[k]);
-        }
-        facet.lower[k] = lo;
-        facet.upper[k] = hi;
-      }
+      MeshFacetTraits<MeshFacet2D>::computeBounds(facet);
       facets.push_back(facet);
     }
     if (facets.empty()) {
@@ -1124,9 +994,44 @@ namespace mfem_mgis {
             std::to_string(mesh.SpaceDimension()) +
             ", whereas three is expected");
     }
+    checkMesh("extractMeshFacets3D", mesh, boundary_attributes);
     std::vector<MeshFacet3D> facets;
+    auto get_nodes = NodesExtractor{"extractMeshFacets3D", mesh};
+    const auto add = [&facets, reverse_normals](MeshFacet3D facet,
+                                                const int i) {
+      // the right-hand rule gives a normal which points outward for a
+      // consistently oriented mesh
+      const auto c = facet.quad ? std::array<real, 2>{0.5, 0.5}
+                                : std::array<real, 2>{1. / 3, 1. / 3};
+      const auto t =
+          MeshFacetTraits<MeshFacet3D>::computeGeometry(facet, c).tangents;
+      auto n = cross_product(t[0], t[1]);
+      const auto n_norm = norm(n);
+      // lengths of the edges: a quadrilateral may be collapsed on a triangle
+      const auto nc = MeshFacetTraits<MeshFacet3D>::getNumberOfCorners(facet);
+      auto shortest = std::numeric_limits<real>::max();
+      auto longest = real{};
+      for (int k = 0; k != nc; ++k) {
+        const auto l = norm(Point<3>(facet.p[(k + 1) % nc] - facet.p[k]));
+        shortest = std::min(shortest, l);
+        longest = std::max(longest, l);
+      }
+      constexpr const auto eps = real{1e-10};
+      if (!((n_norm > eps * longest * longest) && (shortest > eps * longest))) {
+        raise("extractMeshFacets3D: the boundary element " + std::to_string(i) +
+              " is degenerate");
+      }
+      n /= n_norm;
+      if (reverse_normals) {
+        n = -n;
+      }
+      facet.normal = n;
+      MeshFacetTraits<MeshFacet3D>::computeBounds(facet);
+      facets.push_back(facet);
+    };
     for (int i = 0; i != mesh.GetNBE(); ++i) {
-      if (!isSelected(mesh.GetBdrAttribute(i), boundary_attributes)) {
+      if ((!isSelected(mesh.GetBdrAttribute(i), boundary_attributes)) ||
+          (isIgnored(mesh, i, boundary_attributes))) {
         continue;
       }
       const auto geometry = mesh.GetBdrElementGeometry(i);
@@ -1137,109 +1042,33 @@ namespace mfem_mgis {
               "three-dimensional rigid bodies are built from triangles and "
               "quadrilaterals");
       }
-      // the control points of the boundary element: all its nodes, in the dof
-      // ordering of the mesh transformation: corner nodes first, then the
-      // midside nodes of the edges (p0, p1), (p1, p2), ... and, for a
-      // second-order quadrilateral face, the interior node. A quadrilateral
-      // face is kept as a single patch: splitting it into two triangles would
-      // crease the surface along the diagonal
-      mfem::IsoparametricTransformation tr;
-      mesh.GetBdrElementTransformation(i, &tr);
-      const auto& pm = tr.GetPointMat();
-      const auto nnodes = pm.Width();
-      MeshFacet3D facet{};
-      facet.quad = (geometry == mfem::Geometry::SQUARE);
-      const auto column = [&pm](const int j) noexcept {
-        return makePoint<3>(pm(0, j), pm(1, j), pm(2, j));
+      const auto nodes = get_nodes(i);
+      const auto get_node = [&nodes](const int k) {
+        const auto& v = nodes.positions[k];
+        return makePoint<3>(v[0], v[1], v[2]);
       };
-      if (!facet.quad) {
-        if (nnodes == 3) {
-          for (auto k = 0; k != 3; ++k) {
-            facet.p[k] = column(k);
-          }
-        } else if (nnodes == 6) {
-          for (auto k = 0; k != 3; ++k) {
-            facet.p[k] = column(k);
-            facet.m[k] = column(3 + k);
-          }
-          facet.curved = true;
-        } else {
-          raise("extractMeshFacets3D: the boundary element " +
-                std::to_string(i) + " holds " + std::to_string(nnodes) +
-                " nodes: only first- and second-order triangles are supported");
+      const auto n = mfem::Geometry::NumVerts[geometry];
+      if (nodes.curved) {
+        auto facet = MeshFacet3D{};
+        facet.curved = true;
+        facet.quad = n == 4;
+        for (int k = 0; k != n; ++k) {
+          facet.p[k] = get_node(k);
+          facet.m[k] = get_node(n + k);
         }
-      } else {
-        if (nnodes == 4) {
-          for (auto k = 0; k != 4; ++k) {
-            facet.p[k] = column(k);
-          }
-        } else if (nnodes == 9) {
-          for (auto k = 0; k != 4; ++k) {
-            facet.p[k] = column(k);
-            facet.m[k] = column(4 + k);
-          }
-          facet.center = column(8);
-          facet.curved = true;
-        } else {
-          raise("extractMeshFacets3D: the boundary element " +
-                std::to_string(i) + " holds " + std::to_string(nnodes) +
-                " nodes: only first- and second-order quadrilaterals are "
-                "supported");
+        if (facet.quad) {
+          facet.center = get_node(8);
         }
+        add(facet, i);
+        continue;
       }
-      // normal of the patch: the right-hand rule over the tangent plane,
-      // which points outward for a consistently oriented mesh. A first-order
-      // quadrilateral is handled as the two triangles (p0, p1, p2) and
-      // (p0, p2, p3) of issue #587, hence its normal reads the right-hand
-      // rule over the first triangle: the bilinear map of the corners
-      // degenerates at the center of the patch when the corners are not
-      // stored in cyclic order, while the split does not
-      Point<3> n{};
-      if (!facet.curved && facet.quad) {
-        const Point<3> e1 = facet.p[1] - facet.p[0];
-        const Point<3> e2 = facet.p[2] - facet.p[0];
-        n = cross_product(e1, e2);
-      } else {
-        const auto pc = evalPatch3D(facet,
-                                    facet.quad ? real{0.0} : real{1.0 / 3.0},
-                                    facet.quad ? real{0.0} : real{1.0 / 3.0});
-        n = cross_product(pc.dxi, pc.deta);
+      // a quadrilateral is split into the two triangles (p0, p1, p2) and (p0,
+      // p2, p3), which keep the orientation of the element
+      for (int k = 1; k != n - 1; ++k) {
+        auto facet = MeshFacet3D{};
+        facet.p = {get_node(0), get_node(k), get_node(k + 1), Point<3>{}};
+        add(facet, i);
       }
-      const auto n_norm = norm(n);
-      if (!(n_norm > 0.0)) {
-        raise("extractMeshFacets3D: the boundary element " + std::to_string(i) +
-              " is degenerate");
-      }
-      n /= n_norm;
-      if (reverse_normals) {
-        n = -n;
-      }
-      facet.normal = n;
-      // the bounding box of the control points: the patch lies within the
-      // convex hull of its control points, hence the bound is exact
-      const auto nc = facet.quad ? 4 : 3;
-      for (size_type k = 0; k != 3; ++k) {
-        auto lo = facet.p[0][k];
-        auto hi = facet.p[0][k];
-        for (auto j = 1; j != nc; ++j) {
-          lo = std::min(lo, facet.p[j][k]);
-          hi = std::max(hi, facet.p[j][k]);
-        }
-        if (facet.curved) {
-          const auto nm = facet.quad ? 4 : 3;
-          for (auto j = 0; j != nm; ++j) {
-            lo = std::min(lo, facet.m[j][k]);
-            hi = std::max(hi, facet.m[j][k]);
-          }
-          if (facet.quad) {
-            lo = std::min(lo, facet.center[k]);
-            hi = std::max(hi, facet.center[k]);
-          }
-        }
-        facet.lower[k] = lo;
-        facet.upper[k] = hi;
-      }
-      facets.push_back(facet);
     }
     if (facets.empty()) {
       raise(
@@ -1248,155 +1077,5 @@ namespace mfem_mgis {
     }
     return facets;
   }  // end of extractMeshFacets3D
-
-  real MeshFacetTraits<MeshFacet2D>::closestPoint(const Point<2>& x,
-                                                  const MeshFacet2D& f,
-                                                  Point<2>& y,
-                                                  bool& interior) noexcept {
-    const auto res = closestPointSegment2D(x, f);
-    y = res.y;
-    interior = res.interior;
-    return res.squared_distance;
-  }  // end of MeshFacetTraits<MeshFacet2D>::closestPoint
-
-  MeshFacetQuery2D MeshFacetTraits<MeshFacet2D>::query(const Point<2>& x,
-                                                       const MeshFacet2D& f)
-      noexcept {
-    MeshFacetQuery2D q{};
-    const auto res = closestPointSegment2D(x, f);
-    q.y = res.y;
-    q.interior = res.interior;
-    q.squared_distance = res.squared_distance;
-    if (!f.curved) {
-      // flat facet: the normal is the constant normal of the segment and the
-      // curvature vanishes, as in the mesh-based rigid bodies of issue #587
-      q.normal = f.normal;
-      const Point<2> d = f.p1 - f.p0;
-      const auto l = norm(d);
-      q.tangent = (l > 0.0) ? d / l : Point<2>{};
-      q.curvature = real{};
-      return q;
-    }
-    // parabolic segment: the local frame at the closest point, which varies
-    // along the segment
-    const Point<2> xp = segment2DDeriv(f, res.s);
-    const Point<2> xpp = segment2DDeriv2(f);
-    const auto lp = norm(xp);
-    if (!(lp > 0.0)) {
-      // degenerate tangent: ruled out at the extraction, defensive guard
-      q.normal = f.normal;
-      return q;
-    }
-    const Point<2> tau = xp / lp;
-    // the normal rotated by a right angle from the tangent follows the
-    // orientation of the boundary element; the stored normal fixes the
-    // orientation flag, reversed by the reverse_normals flag of the extraction
-    const Point<2> n0 = makeVector<2>(tau[1], -tau[0]);
-    const auto sigma = ((f.normal | n0) >= 0.0) ? 1.0 : -1.0;
-    q.normal = n0 * sigma;
-    q.tangent = tau;
-    // the curvature reads (x' x x'') / |x'|^3, oriented as the normal: it is
-    // positive for a convex body, as the principal curvatures of
-    // EllipsoidRigidBody3D
-    const auto cross = xp[0] * xpp[1] - xp[1] * xpp[0];
-    q.curvature = sigma * cross / (lp * lp * lp);
-    return q;
-  }  // end of MeshFacetTraits<MeshFacet2D>::query
-
-  real MeshFacetTraits<MeshFacet3D>::closestPoint(const Point<3>& x,
-                                                  const MeshFacet3D& f,
-                                                  Point<3>& y,
-                                                  bool& interior) noexcept {
-    const auto res = closestPointPatch3D(x, f);
-    y = res.y;
-    interior = res.interior;
-    return res.squared_distance;
-  }  // end of MeshFacetTraits<MeshFacet3D>::closestPoint
-
-  MeshFacetQuery3D MeshFacetTraits<MeshFacet3D>::query(const Point<3>& x,
-                                                       const MeshFacet3D& f)
-      noexcept {
-    MeshFacetQuery3D q{};
-    const auto res = closestPointPatch3D(x, f);
-    q.y = res.y;
-    q.interior = res.interior;
-    q.squared_distance = res.squared_distance;
-    if (!f.curved) {
-      // flat facet: the normal is the constant normal of the patch and the
-      // curvatures vanish, as in the mesh-based rigid bodies of issue #587
-      q.normal = f.normal;
-      return q;
-    }
-    // second-order patch: the local frame at the closest point, from the
-    // fundamental forms of the patch
-    const auto p = evalPatch3D(f, res.xi, res.eta);
-    auto n0 = cross_product(p.dxi, p.deta);
-    const auto n_norm = norm(n0);
-    const auto l1 = norm(p.dxi);
-    if ((n_norm <= 0.0) || (l1 <= 0.0)) {
-      // degenerate tangent plane: ruled out at the extraction, defensive guard
-      q.normal = f.normal;
-      return q;
-    }
-    n0 /= n_norm;
-    // the stored normal fixes the orientation flag, reversed by the
-    // reverse_normals flag of the extraction
-    const auto sigma = ((f.normal | n0) >= 0.0) ? 1.0 : -1.0;
-    const Point<3> n = n0 * sigma;
-    q.normal = n;
-    // orthonormal tangent basis: Gram-Schmidt over (x_xi, x_eta)
-    const Point<3> e1 = p.dxi / l1;
-    Point<3> e2p = p.deta - e1 * (p.deta | e1);
-    const auto l2 = norm(e2p);
-    if (!(l2 > 0.0)) {
-      // degenerate tangent basis: defensive guard
-      q.normal = f.normal;
-      return q;
-    }
-    const Point<3> e2 = e2p / l2;
-    // second fundamental form: II_ab = n . x_ab, in the reference basis and
-    // then in the orthonormal basis, the tangent vectors reading
-    // e1 = (1/l1, 0) and e2 = (-proj / (l1 l2), 1/l2) in the reference basis
-    const auto II00 = n | p.dxxi;
-    const auto II01 = n | p.dxyeta;
-    const auto II11 = n | p.detaeta;
-    const auto c10 = 1.0 / l1;
-    const auto c20 = -(p.deta | e1) / (l1 * l2);
-    const auto c21 = 1.0 / l2;
-    const auto w00 = c10 * c10 * II00;
-    const auto w01 = c10 * c20 * II00 + c10 * c21 * II01;
-    const auto w11 = c20 * c20 * II00 + 2.0 * c20 * c21 * II01 + c21 * c21 * II11;
-    // eigenvalues of the symmetric 2x2 Weingarten map, closed form: the
-    // curvatures are the opposite of the eigenvalues of the second fundamental
-    // form, so that they are positive for a convex body, as in
-    // EllipsoidRigidBody3D
-    const auto half_diff = (w00 - w11) / 2.0;
-    const auto disc = std::sqrt(half_diff * half_diff + w01 * w01);
-    const auto k1 = -((w00 + w11) / 2.0 + disc);
-    const auto k2 = -((w00 + w11) / 2.0 - disc);
-    q.curvature1 = k1;
-    q.curvature2 = k2;
-    // principal directions: eigenvectors of the 2x2 map, the one of the first
-    // eigenvalue reading (w01, -k1 - w00)... the eigenvalue of the map
-    // associated with k1 is -k1: the eigenvector reads (w01, -k1 - w00) up to
-    // a scale. It vanishes when the map is diagonal and the eigenvalue
-    // belongs to the largest diagonal entry
-    auto f0 = w01;
-    auto f1 = -k1 - w00;
-    if ((tfel::math::ieee754::fpclassify(f0) == FP_ZERO) &&
-        (tfel::math::ieee754::fpclassify(f1) == FP_ZERO)) {
-      f0 = (w00 >= w11) ? 1.0 : 0.0;
-      f1 = (w00 >= w11) ? 0.0 : 1.0;
-    }
-    const auto f_norm = std::hypot(f0, f1);
-    f0 /= f_norm;
-    f1 /= f_norm;
-    // the second principal direction is orthogonal to the first
-    const auto g0 = -f1;
-    const auto g1 = f0;
-    q.direction1 = e1 * f0 + e2 * f1;
-    q.direction2 = e1 * g0 + e2 * g1;
-    return q;
-  }  // end of MeshFacetTraits<MeshFacet3D>::query
 
 }  // end of namespace mfem_mgis

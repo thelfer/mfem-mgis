@@ -5,7 +5,7 @@
  * \date   27/12/2026
  */
 
-#include <limits>
+#include <numbers>
 #include <string>
 #include <utility>
 #include <vector>
@@ -64,6 +64,9 @@ namespace mfem_mgis {
                 "extracted if the key is missing")
             .add<bool>("ReverseNormals",
                        "reverse the orientation of the normals of the facets")
+            .add<real>("SmoothingAngle",
+                       "angle, in degrees, between two neighbouring facets "
+                       "under which the normal is interpolated")
             .add<Parameters>("Motion", "rigid-body motion of the body");
     validator.validate(ctx, params) | or_raise;
     MeshRigidBody2D::Arguments args{};
@@ -76,6 +79,9 @@ namespace mfem_mgis {
         get_if<bool>(may_throw, params, "ReverseNormals", false);
     args.facets = extractMeshFacets2D(
         mesh, readBoundaryAttributes(may_throw, params), reverse_normals);
+    args.smoothing_angle =
+        get_if<real>(may_throw, params, "SmoothingAngle", 0.0) *
+        std::numbers::pi_v<real> / 180;
     if (contains(params, "Motion")) {
       args.motion =
           RigidBodyMotion2D(ctx, get<Parameters>(may_throw, params, "Motion"));
@@ -90,18 +96,26 @@ namespace mfem_mgis {
           "MeshRigidBody2D::MeshRigidBody2D: the rigid body shall be built "
           "from at least one boundary facet");
     }
-    this->facet_tree.build(this->facets);
+    if (!((args.smoothing_angle >= 0) &&
+          (args.smoothing_angle < std::numbers::pi_v<real> / 2))) {
+      raise(
+          "MeshRigidBody2D::MeshRigidBody2D: the smoothing angle must be "
+          "positive and lower than 90 degrees");
+    }
+    this->facet_tree.build(this->facets, args.smoothing_angle);
   }
 
   MeshRigidBody2D::MeshRigidBody2D(
       const mfem::Mesh& mesh,
       const std::vector<size_type>& boundary_attributes,
       const bool reverse_normals,
-      std::optional<RigidBodyMotion2D> m)
+      std::optional<RigidBodyMotion2D> m,
+      const real smoothing_angle)
       : MeshRigidBody2D(Arguments{
             .facets =
                 extractMeshFacets2D(mesh, boundary_attributes, reverse_normals),
-            .motion = std::move(m)}) {}
+            .motion = std::move(m),
+            .smoothing_angle = smoothing_angle}) {}
 
   MeshRigidBody2D::MeshRigidBody2D(Context& ctx, const Parameters& params)
       : MeshRigidBody2D(mesh2D_arguments(may_throw, ctx, params)) {}
@@ -109,33 +123,18 @@ namespace mfem_mgis {
   real MeshRigidBody2D::distance(const Point<2>& x,
                                  const real t) const noexcept {
     const Point<2> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
-    const auto res = this->facet_tree.closest(this->facets, x_l);
-    if (res.facet < 0) {
-      // the body is built from at least one facet, hence this branch is
-      // defensive only
-      return std::numeric_limits<real>::quiet_NaN();
-    }
-    const auto q =
-        MeshFacetTraits<MeshFacet2D>::query(x_l, this->facets[res.facet]);
-    const auto d = std::sqrt(q.squared_distance);
-    // the sign is given by the normal of the facet at the closest point: the
-    // distance is positive as long as x lies on the outward side of the facet
-    const auto dot = (x_l - q.y) | q.normal;
-    return dot >= 0.0 ? d : -d;
+    // NaN if no facet is found, i.e. if x is not finite
+    return this->facet_tree.closest(this->facets, x_l).signed_distance;
   }
 
   Point<2> MeshRigidBody2D::normal(const Point<2>& x,
                                    const real t) const noexcept {
     const Point<2> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
-    const auto res = this->facet_tree.closest(this->facets, x_l);
-    if (res.facet < 0) {
-      // defensive branch, see distance
-      return Point<2>{};
-    }
-    // the normal of the facet at the closest point, in the body frame, then
-    // in the global frame: for a parabolic segment it varies along the facet
+    // gradient of the signed distance in the body frame, then in the global
+    // frame. It is the normal of the facet if the closest point lies in its
+    // interior
     const Point<2> n =
-        MeshFacetTraits<MeshFacet2D>::query(x_l, this->facets[res.facet]).normal;
+        this->facet_tree.closest(this->facets, x_l).normal;
     if (isValid(motion)) {
       return motion->orientation(t) * n;
     }
@@ -147,41 +146,15 @@ namespace mfem_mgis {
                                    const real t) const noexcept {
     const Point<2> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
     const auto res = this->facet_tree.closest(this->facets, x_l);
-    if (!res.interior) {
-      // the closest point lies on an endpoint of the facet: the surface is
-      // genuinely non-smooth there, the normal jumps from one facet to the
-      // next and the Hessian of the signed distance is not available: the
-      // linearization of the contact constraint falls back on the
-      // deformed-position normal, quasi-Newton
-      return std::nullopt;
-    }
-    const auto q =
-        MeshFacetTraits<MeshFacet2D>::query(x_l, this->facets[res.facet]);
-    // the signed distance, as in distance
-    const auto d0 = std::sqrt(q.squared_distance);
-    const auto d = ((x_l - q.y) | q.normal) >= 0.0 ? d0 : -d0;
-    // the Hessian of the signed distance is the shape operator of the
-    // parallel surface at distance d: kappa / (1 + d kappa) tau ⊗ tau, kappa
-    // and tau being the curvature and the unit tangent of the segment at the
-    // closest point. For a flat segment the curvature vanishes and the
-    // Hessian vanishes, the signed distance being affine in the neighborhood
-    // of x, as in the mesh-based rigid bodies of issue #587; for a parabolic
-    // segment the curvature is analytic and the linearization stays exact.
-    // The empty optional is returned past the evolute of the segment, i.e.
-    // when 1 + d kappa vanishes, as in EllipsoidRigidBody3D
-    const auto den = 1.0 + d * q.curvature;
-    if (!(den > 0.0)) {
-      return std::nullopt;
-    }
-    const auto phi = q.curvature / den;
+    // derivative of the normal in the body frame, which vanishes if the facet
+    // is flat and if the surface is not smoothed. It is not available if the
+    // closest point is on an edge or on a corner, where the normal jumps from
+    // one facet to the next: the linearization of the contact constraint falls
+    // back on the deformed-position normal, quasi-Newton
     auto h = tfel::math::tmatrix<2, 2, real>{};
-    for (auto i = 0; i != 2; ++i) {
-      for (auto j = 0; j != 2; ++j) {
-        h(i, j) = phi * q.tangent[i] * q.tangent[j];
-      }
+    if (!this->facet_tree.computeNormalDerivative(this->facets, x_l, res, h)) {
+      return std::nullopt;
     }
-    // the rigid body motion maps the body frame to the global frame by a
-    // rotation: the Hessian in the global frame reads O h O^T
     if (isValid(motion)) {
       const auto O = motion->orientation(t);
       return O * h * transpose(O);

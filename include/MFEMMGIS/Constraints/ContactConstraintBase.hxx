@@ -16,9 +16,6 @@
 
 namespace mfem_mgis {
 
-  // forward declarations
-  struct Context;
-
   /*!
    * \brief base class for contact constraints
    *
@@ -71,6 +68,17 @@ namespace mfem_mgis {
         mfem::Vector& residual,
         mfem::SparseMatrix& jacobian) noexcept;
     /*!
+     * \brief initialize the active set at the beginning of a time step, if it
+     * is empty, with the nodes of the deformed structure which touch the body
+     * \param[in, out] ctx: execution context
+     * \param[in] u0: solution at the beginning of the time step
+     * \return true on success
+     * \note this method is called before the prediction, on all the processes.
+     * The default does nothing, see RigidBodyUnilateralContact
+     */
+    [[nodiscard]] virtual bool initializeActiveSet(
+        Context& ctx, const mfem::Vector& u0) noexcept;
+    /*!
      * \brief initialize the friction state at the beginning of a resolution:
      * the slip is measured from the state at the beginning of the time step
      * \param[in, out] ctx: execution context
@@ -90,28 +98,31 @@ namespace mfem_mgis {
      * \param[in] u: solution provided by the last internal solve
      * \param[in] forces: normal forces supported by the contacted nodes,
      * associated with the exposed rows of the constraint
+     * \param[in] stiffnesses: diagonal of the jacobian of the problem
      * \param[in] force_tolerance: the forces smaller than this value are not
      * significant
      * \param[in] slip_tolerance: the slips smaller than this value are not
      * significant
      * \param[out] changed: set to true if the exposed constraint data must be
      * rebuilt, i.e. if the friction state modifies the exposed rows
+     * \param[out] variation: square of the norm of the variation of the
+     * friction forces due to the update of their directions, before any
+     * acceleration. It is local to the process in parallel computations
      * \return true on success
      * \note the default does nothing; only the contact constraints involving
      * friction override it, see RigidBodyUnilateralContact. The tolerances
      * are guidance: an implementation may decide the significance of the
-     * forces and of the slips with its own criteria, see
-     * RigidBodyUnilateralContact::updateFrictionState, which detects the
-     * motion of the semi-multipliers against the tolerance of its friction
-     * model
+     * forces and of the slips with its own criteria
      */
     [[nodiscard]] virtual bool updateFrictionState(
         Context& ctx,
         const mfem::Vector& u,
         const mfem::Vector& forces,
+        const mfem::Vector& stiffnesses,
         const real force_tolerance,
         const real slip_tolerance,
-        bool& changed) noexcept;
+        bool& changed,
+        real& variation) noexcept;
     /*!
      * \brief accumulate the coupling of the friction loads to the normal
      * contact multipliers into a sparse matrix
@@ -151,8 +162,20 @@ namespace mfem_mgis {
      */
     virtual void notifyEssentialContactDofs(
         const std::vector<size_type>& dofs) noexcept;
+    /*!
+     * \brief set the time increment of the current time step
+     * \param[in] dt: time increment
+     * \note this method is called at the beginning of each time step, before
+     * `updateConstraintValue`. The displacement of the rigid body during the
+     * time step, to which the slip is relative, depends on it
+     */
+    void setTimeIncrement(const real dt) noexcept;
     //! \brief destructor
     ~ContactConstraintBase() override;
+
+   protected:
+    //! \brief time increment of the current time step
+    real time_increment = real{};
   };  // end of struct ContactConstraintBase
 
 }  // end of namespace mfem_mgis
