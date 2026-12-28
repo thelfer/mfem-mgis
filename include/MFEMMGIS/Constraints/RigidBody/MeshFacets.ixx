@@ -262,6 +262,7 @@ namespace mfem_mgis {
       }
     };
     this->pseudo_normals.assign(facets.size(), {});
+    this->averaged_normals.assign(facets.size(), {});
     if constexpr (dimension == 2) {
       for (const auto& f : facets) {
         const point_type d = f.p1 - f.p0;
@@ -283,6 +284,7 @@ namespace mfem_mgis {
         for (const auto& [j, p] : {std::pair{1, f.p0}, {2, f.p1}}) {
           const auto& c = corners.at(key(p, p));
           n[j] = is_border(c) ? point_type{} : c.normal;
+          this->averaged_normals[i][j - 1] = c.normal;
         }
       }
     } else {
@@ -333,6 +335,7 @@ namespace mfem_mgis {
              {std::pair{1, f.p0}, {2, f.p1}, {3, f.p2}}) {
           const auto& c = corners.at(key(p, p));
           n[j] = c.border ? point_type{} : c.normal;
+          this->averaged_normals[i][j - 1] = c.normal;
         }
         for (const auto& [j, a, b] :
              {std::tuple{4, f.p0, f.p1}, {5, f.p0, f.p2}, {6, f.p1, f.p2}}) {
@@ -341,14 +344,61 @@ namespace mfem_mgis {
         }
       }
     }
-    for (auto& normals : this->pseudo_normals) {
-      for (auto& n : normals) {
-        if (const auto l = tfel::math::norm(n); l > 0.0) {
-          n /= l;
+    const auto normalise = [](auto& values) {
+      for (auto& normals : values) {
+        for (auto& n : normals) {
+          if (const auto l = tfel::math::norm(n); l > 0.0) {
+            n /= l;
+          }
         }
       }
-    }
+    };
+    normalise(this->pseudo_normals);
+    normalise(this->averaged_normals);
   }  // end of MeshFacetTree::computePseudoNormals
+
+  template <typename Facet>
+  template <typename Point>
+  bool MeshFacetTree<Facet>::isBehindBorder(const std::vector<Facet>& facets,
+                                            const Point& x,
+                                            const Result& r) const noexcept {
+    constexpr const auto dimension =
+        static_cast<int>(MeshFacetTraits<Facet>::dimension);
+    // tolerance on the round-off errors, relative to the size of the facet
+    constexpr const auto tolerance = real{1e-6};
+    const auto& f = facets[r.facet];
+    const auto& normals = this->averaged_normals[r.facet];
+    const auto is_corner = (r.feature >= 1) && (r.feature <= dimension);
+    const Point v = x - r.closest_point;
+    const Point n = is_corner ? normals[r.feature - 1] : f.normal;
+    // component of v which is tangent to the surface, directed outside it
+    const Point t = v - (v | n) * n;
+    const auto l = tfel::math::norm(t);
+    if (l <= tolerance * tfel::math::norm(Point(f.upper - f.lower))) {
+      return true;
+    }
+    const auto corners = [&f] {
+      if constexpr (dimension == 2) {
+        return std::array<Point, 2>{f.p0, f.p1};
+      } else {
+        return std::array<Point, 3>{f.p0, f.p1, f.p2};
+      }
+    }();
+    auto turn = real{};
+    for (int k = 0; k != dimension; ++k) {
+      // half of the angle with the next facets, unless this is a true edge of
+      // the body. The factor covers the irregular meshes
+      const auto& m = normals[k];
+      if ((m | n) > 0.85) {
+        const auto c = 4 * (m | t) / l;
+        // if the surface is concave, v may also be tilted along its border
+        const auto concave =
+            (Point(m - n) | Point(corners[k] - r.closest_point)) < 0;
+        turn = std::max(turn, concave ? std::abs(c) : c);
+      }
+    }
+    return ((v | n) <= 0) && (l <= turn * std::abs(v | n));
+  }  // end of MeshFacetTree::isBehindBorder
 
   template <typename Facet>
   template <typename Point>
@@ -387,24 +437,16 @@ namespace mfem_mgis {
     }
     // size of the facet, to which the round-off errors are compared
     const auto size = tfel::math::norm(Point(f.upper - f.lower));
-    const auto& n = this->pseudo_normals[best.facet][best.feature];
+    Point n = this->pseudo_normals[best.facet][best.feature];
     const auto is_border = !((n | n) > 0.0);
     if (is_border) {
-      // the point is seen by the facet if it is on the border up to the
-      // round-off errors, as the nodes of a plane of symmetry, else it is beside
-      // the surface
-      constexpr const auto border_tolerance = real{1e-6};
-      const auto vn = v | f.normal;
-      if (tfel::math::norm(Point(v - vn * f.normal)) <=
-          border_tolerance * size) {
-        best.normal = f.normal;
-        best.signed_distance = (vn >= 0.0) ? d : -d;
-        smooth();
+      if (!this->isBehindBorder(facets, x, best)) {
+        // the point is beside the surface
+        best.normal = v / d;
+        best.signed_distance = d;
         return;
       }
-      best.normal = v / d;
-      best.signed_distance = d;
-      return;
+      n = f.normal;
     }
     best.signed_distance = ((v | n) >= 0.0) ? d : -d;
     // the normal is the gradient of the signed distance, which is not defined

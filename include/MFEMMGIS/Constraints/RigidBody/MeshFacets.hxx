@@ -363,18 +363,20 @@ namespace mfem_mgis {
    * documented by MeshRigidBody2D and MeshRigidBody3D.
    *
    * The sign of the distance can not be given by the normal of the closest
-   * facet if the closest point is a corner or an edge: the facets sharing it are
-   * all at the same distance and their normals may disagree on the side the
+   * facet if the closest point is a corner or an edge: the facets sharing it
+   * are all at the same distance and their normals may disagree on the side the
    * point lies on, e.g. if the angle between two of them is greater than 90
-   * degrees. The tree associates a pseudo-normal with each corner and each edge,
-   * the sum of the normals of the facets sharing it, weighted in 3D by the angle
-   * of the facet at the corner, which always gives the sign of the distance to a
-   * closed surface (J. A. Baerentzen and H. Aanaes, Signed distance computation
-   * using the angle weighted pseudonormal, IEEE TVCG 11 (3), 2005).
+   * degrees. The tree associates a pseudo-normal with each corner and each
+   * edge, the sum of the normals of the facets sharing it, weighted in 3D by
+   * the angle of the facet at the corner, which always gives the sign of the
+   * distance to a closed surface (J. A. Baerentzen and H. Aanaes, Signed
+   * distance computation using the angle weighted pseudonormal, IEEE TVCG 11
+   * (3), 2005).
    *
-   * The surface may be open, e.g. if only the face of a tool which is in contact
-   * is extracted. A point whose closest point lies on the free border of the
-   * surface is beside the surface, not behind it: its distance is positive.
+   * The surface may be open, e.g. if only the face of a tool which is in
+   * contact is extracted. A point whose closest point lies on the free border
+   * of the surface is beside the surface, and its distance is positive, unless
+   * it is behind it along the normal, see `isBehindBorder`.
    *
    * \tparam Facet: facet type, `MeshFacet2D` or `MeshFacet3D`
    */
@@ -490,6 +492,11 @@ namespace mfem_mgis {
     std::vector<std::array<typename MeshFacetTraits<Facet>::point_type,
                            MeshFacetTraits<Facet>::number_of_features>>
         pseudo_normals;
+    //! \brief averages of the normals of the facets sharing each corner, which
+    //! are also defined on the free border of the surface
+    std::vector<std::array<typename MeshFacetTraits<Facet>::point_type,
+                           MeshFacetTraits<Facet>::dimension>>
+        averaged_normals;
     //! \brief averaged normals at the corners of each facet, empty if the
     //! surface is not smoothed
     std::vector<std::array<typename MeshFacetTraits<Facet>::point_type,
@@ -510,6 +517,26 @@ namespace mfem_mgis {
      * \brief compute the pseudo-normals of the corners and of the edges
      */
     void computePseudoNormals(const std::vector<Facet>& facets);
+    /*!
+     * \brief state if a point, whose closest point belongs to the free border
+     * of the surface, is behind the surface rather than beside it
+     *
+     * The first case is the one of the points of a plane of symmetry which
+     * limits the surface: they are behind the surface along the normal, which
+     * is only known up to the angle between two neighbouring facets. This angle
+     * is mostly required by a concave surface: the closest point of these
+     * points generally belongs to the interior of the surface if it is convex.
+     * It vanishes for a plane surface, such as the lower face of a punch.
+     * \note an edge of a first-order mesh whose angle is lower than about 60
+     * degrees cannot be distinguished from the edges of a coarse mesh of a
+     * smooth surface. If it is concave and belongs to a facet of the free
+     * border, a point beside this border may be seen as being behind it: the
+     * neighbouring faces of the body should also be selected.
+     */
+    template <typename Point>
+    bool isBehindBorder(const std::vector<Facet>& facets,
+                        const Point& x,
+                        const Result& r) const noexcept;
     /*!
      * \brief compute the signed distance and the normal of the result of a query
      */

@@ -8,7 +8,8 @@
  * 2. the Hessian of the distance to an ellipsoid at points which lie in a plane
  *    of symmetry, up to round-off errors;
  * 3. the bodies described by a mesh: sign of the distance when the closest
- *    point is a corner or an edge, partially selected boundary, orientation;
+ *    point is a corner or an edge, partially selected boundary, surface limited
+ *    by planes of symmetry, orientation;
  * 4. the extraction of the facets of a mesh which is moved, which contains an
  *    interface, and unknown boundary attributes;
  * 5. the smoothing of the normals of the bodies described by a mesh.
@@ -215,6 +216,78 @@ namespace mfem_mgis::unit_tests {
     }
     return is_inside ? -d : d;
   }  // end of computeDistance
+
+  /*!
+   * \brief quarter of a concave surface limited by planes of symmetry: the
+   * points of these planes which penetrate the body are not beside the surface
+   */
+  template <size_type N>
+  static void checkPlanesOfSymmetry(bool& success) {
+    // the face of attribute 1 of the grid becomes the surface of radius 1
+    auto m = N == 2 ? mfem::Mesh::MakeCartesian2D(
+                          4, 1, mfem::Element::QUADRILATERAL, false, 0.8, 1)
+                    : mfem::Mesh::MakeCartesian3D(
+                          4, 4, 1, mfem::Element::HEXAHEDRON, 0.8, 0.8, 1);
+    for (int i = 0; i != m.GetNV(); ++i) {
+      auto x = mfem::Vector(m.GetVertex(i), N);
+      const auto r = 1 + x[N - 1];
+      x[N - 1] = 1;
+      x *= r / x.Norml2();
+    }
+    const auto b = [&m] {
+      if constexpr (N == 2) {
+        return MeshRigidBody2D(m, {1});
+      } else {
+        return MeshRigidBody3D(m, {1});
+      }
+    }();
+    auto is_valid = true;
+    for (const auto d : {0.005, 0.02, 0.05}) {
+      for (int i = 0; i != (N == 2 ? 1 : 400); ++i) {
+        auto x = Point<N>{};
+        x[N - 1] = 1;
+        if constexpr (N == 3) {
+          x[i % 2] = 0.00175 * i;
+        }
+        x /= tfel::math::norm(x);
+        const Point<N> x1 = (1 + d) * x;
+        const Point<N> x2 = (0.98 - d) * x;
+        is_valid =
+            is_valid && (b.distance(x1, 0) < 0) && (b.distance(x2, 0) > 0);
+      }
+    }
+    check(is_valid,
+          "wrong sign of the distance near a plane of symmetry in dimension " +
+              std::to_string(N),
+          success);
+    // a point which is really beside the surface
+    auto x = Point<N>{};
+    x[0] = -0.1;
+    x[N - 1] = 1.05;
+    check(b.distance(x, 0) > 0, "invalid distance beside a concave surface",
+          success);
+  }  // end of checkPlanesOfSymmetry
+
+  /*!
+   * \brief lower face and chamfer of a punch, without its sides: the points
+   * beside the punch are outside the body
+   */
+  static void checkOpenPunch(bool& success) {
+    const auto b = MeshRigidBody2D(
+        buildPolygon({{-0.35, 0.35}, {0, 0}, {1, 0}, {1, 2}, {-0.35, 2}},
+                     {0.4, 1}),
+        {1, 2});
+    for (const auto d : {0.01, 0.03, 0.05, 0.1}) {
+      check(b.distance(makePoint<2>(1 + d, 0.1), 0) > 0,
+            "a point beside a punch is inside the body", success);
+      check(b.distance(makePoint<2>(1 - d, 0.1), 0) < 0,
+            "a point above the lower face of a punch is outside the body",
+            success);
+    }
+    // a node of a plane of symmetry x = 1, up to the round-off errors
+    check(b.distance(makePoint<2>(1 + 1e-9, 0.1), 0) < 0,
+          "a point above the border of a punch is outside the body", success);
+  }  // end of checkOpenPunch
 
   static void checkMeshes(bool& success) {
     struct Polygon {
@@ -427,6 +500,9 @@ int main(int argc, char** argv) {
   checkEllipses(success);
   checkEllipsoidHessian(success);
   checkMeshes(success);
+  checkPlanesOfSymmetry<2>(success);
+  checkPlanesOfSymmetry<3>(success);
+  checkOpenPunch(success);
   checkExtraction(success);
   checkSmoothing(success);
   mfem_mgis::finalize();
