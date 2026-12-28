@@ -170,13 +170,16 @@ class SimulationTest(unittest.TestCase):
         self.assertFalse(hasattr(cls, "addMonitor"))
         self.assertFalse(hasattr(cls, "addTimeIncrementComputer"))
 
-    def test_physical_system_is_not_supported(self):
-        # the physical system is exposed, but the simulation only supports
-        # non linear evolution problems: passing a physical system is
-        # rejected
+    def test_physical_system_is_supported(self):
+        # the simulation drives the coupling scheme set in the physical
+        # system: the constructors taking a physical system are exposed. A
+        # physical system without a coupling scheme fails at run time with a
+        # clean error
         ps = mfem_mgis.PhysicalSystem({"MeshFileName": MESH_FILE})
-        with self.assertRaises(TypeError):
-            mfem_mgis.Simulation(ps, [0.0, 1.0])
+        simulation = mfem_mgis.Simulation(ps, [0.0, 1.0])
+        with self.assertRaises(mfem_mgis.UnrecoverableError) as cm:
+            simulation.run()
+        self.assertIn("no coupling scheme", str(cm.exception))
 
 
 if __name__ == "__main__":
