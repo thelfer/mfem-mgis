@@ -136,6 +136,40 @@ namespace mfem_mgis {
      * the resolution reduces to the free equilibrium correction
      * `du = -A^-1 res`.
      */
+    //! \brief the linear route of the resolution
+    enum class Route {
+      //! \brief the reduced route: the structural degrees of freedom are
+      //! condensed out (the dense Schur complement, the validation route)
+      reduced,
+      //! \brief the extended route: the sparse coupled system of the paper
+      //! (the scalable route, ipm-soccp-spec.md section 10)
+      extended,
+    };
+    /*!
+     * \brief resolve the contact-friction SOCCP at a Newton iterate
+     * \param[in, out] ctx: execution context
+     * \param[in] ls: linear solver of the structural tangent: factorized by
+     * the condensation of the reduced route and reused for the mapping back
+     * \param[in] A: the free structural tangent (reduced jacobian without
+     * the friction tangent and without the contact rows), primary space
+     * \param[in] res: the structural residual without the contact loads,
+     * primary space
+     * \param[in] d: cone dimension, mesh_dimension
+     * \param[in] mu: friction coefficient
+     * \param[in] normals: unit contact normal of each candidate node
+     * \param[in] node_dofs: degrees of freedom of each candidate node
+     * \param[in] gaps: physical gap of each candidate node at the current
+     * estimate
+     * \param[in] slips: slip of each candidate node (computeSlip)
+     * \param[in] tol: tolerance of the driver stopping test
+     * \param[in] params: the Mehrotra heuristics
+     * \param[in] track: record the iteration trace
+     * \param[in] max_iter: maximum number of driver iterations
+     * \param[in] route: the linear route of the resolution
+     * \return the result: the reactions, the contact load and the
+     * displacement correction
+     * \see InteriorPointContactModel, ipm-soccp-spec.md sections 3.4 and 10
+     */
     [[nodiscard]] static Result solve(
         Context& ctx,
         mfem::Solver& ls,
@@ -150,7 +184,8 @@ namespace mfem_mgis {
         const real tol,
         const InteriorPointContact::Parameters& params = {},
         const bool track = false,
-        const std::size_t max_iter = 200);
+        const std::size_t max_iter = 200,
+        const Route route = Route::extended);
     //! \brief destructor
     ~InteriorPointContactResolution() = default;
   };  // end of struct InteriorPointContactResolution
