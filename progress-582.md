@@ -985,3 +985,104 @@ make InteriorPointContactTest ContactSchurReductionTest InteriorPointContactRows
 
 Use at most 8 cores (`-j8`). Rebuild the library and the test targets before
 running (stale binaries mask library changes).
+## Parallel route status (2026-12-28, session continuation)
+
+Branch `582-ipm-friction-contact-study`. The parallel extended route (option
+(b) of the ordering correction: the reduced route stays sequential-only) is
+committed up to the model + solver wiring:
+
+- B-1 (`e33a422172` and before): coupled-system assembly split into
+  `addExtendedBlocks` + the structural block.
+- B-2a: `computeParallelPartition` + column map as pure functions, mock
+  two-rank unit test.
+- B-2b (`c56973186c`): `assembleExtendedBlocksParallel` (diagonal block =
+  structural tangent copied from the parallel reduced jacobian + contact
+  couplings + Jordan blocks; off-diagonal block = remote columns through the
+  column map; collectives: two `Allgather`s + one `Allgatherv` + the dof
+  count `Allgather`) and the `HypreParMatrix` wrapper; one-rank equality
+  test against the sequential coupled system.
+- B-2c part 1 (`279a07b362`): `InteriorPointContactParallelModel` (state,
+  residual, corrector, barrier and stopping test reduced over the processes;
+  the free correction of the starting point solved with the passed linear
+  solver), wired into `RigidBodyUnilateralContact::resolveInteriorPointContact`
+  (the jacobian dispatched between the sparse and the hypre parallel
+  matrices; the comm taken from `HypreParMatrix::GetComm`, no MPI type in
+  the base header so the sequential-only build stays valid) and into
+  `ConstrainedNewtonSolver` (the scope-2 parallel rejection removed).
+  MUMPS factorizes the coupled system when available (the sequential
+  extended route factorizes with UMFPack; the iterative solver of the
+  problem is not robust on the indefinite KKT system).
+  Verified: `InteriorPointContactParallelTestP` (mpirun -n 2) — the parallel
+  route reaches the same solution as the sequential extended route on the
+  global problem (du, rt, wt, s, 1e-6). Fast tier 254/254.
+
+Bugs found and fixed on the way (all in the new code or its test):
+
+1. the `#ifdef MFEM_USE_MPI` guards sat before the mfem includes that define
+   the macro (the files preprocessed to nothing): the includes must precede
+   the guard;
+2. `mfem::Vector` has no `Data()` in this mfem version: `GetData()`;
+3. the wrapper row range: `orow[rank]` is the first extended row, the owned
+   range starts at `oprim[rank]` (primary dofs first);
+4. the `Allgatherv` receive counts of the dof gathering were only set for
+   the local rank: the counts are gathered first;
+5. test data: the local diag/off-diagonal blocks must match the global
+   matrix (a missing coupling and a wrong column-map position made the two
+   routes disagree; the column map position of a dof is its index in the
+   sorted map of the remote dofs).
+
+### B-3 IN PROGRESS: the Cast3M parallel scope-2 run crashes
+
+`mpirun -n 2 ./Cast3MCoulomb3DTest ... --parallel 1 --linearsolver 2
+--constraint-strategy LagrangeMultipliers` with `MFEM_MGIS_IPM_CONTACT=1`
+crashes after a few Newton iterations: glibc heap corruption
+(`_int_malloc: Assertion 'chunk_main_arena (fwd)' failed`), the crash
+surfaces in `ConstraintEnforcement::lift` (parcsr matvec) under gdb, i.e.
+the corruption happened earlier, in the parallel scope-2 path.
+
+Diagnosis in progress: an ASAN build (`build-asan`, Debug +
+`-fsanitize=address`, same dependencies) is being compiled to pinpoint the
+invalid access. Conventions checked and found consistent while waiting:
+the dof numbering of the candidate rows is the local true dof numbering
+(`GetLocalTDofNumber`) on both sides; the off-diagonal columns of the
+parallel jacobians are numbered by global true dof numbers (the enforcement
+convention, same as the IPM assembler lookup).
+
+Remaining suspects (unchecked): the model destruction order (`cmap` declared
+after `K`: the map is destroyed first while K borrows it — mfem's
+`HypreParMatrix::Destroy` only nulls the borrowed pointer, so probably
+benign, but the enforcement resets its operator before replacing its map,
+the A20 pattern, and the IPM assembler replaces the map before resetting K);
+the MUMPS factorization of the interleaved coupled system; a rank with zero
+local contact rows (the driver runs with n = 0 there, collectives uniform).
+
+### The Cast3M parallel crash is a pre-existing defect, not the IPM work
+
+The augmented Lagrangian route (no `MFEM_MGIS_IPM_CONTACT`, the IPM code
+paths not reached at all) crashes identically on two processes with
+`--linearsolver 2`: same iteration count, same `_int_malloc` heap
+corruption. The identifier 2 is the direct UMFPack solver in sequential
+computations and HypreFGMRES in parallel ones: the sequential registration
+of the Cast3M test was written with the sequential semantics, and parallel
+FGMRES on the indefinite coupled system was never exercised (it stagnates
+at the 5000-iteration cap before the corruption). With `--linearsolver 6`
+(MUMPS, the parallel direct solver) the augmented Lagrangian route runs to
+completion on two processes and checks the Cast3M reference reactions
+(FX = -10.5383, FZ = 52.6979, Coulomb bound excess 0). The parallel FGMRES
+defect is out of the scope of issue #599 (it predates it and is independent
+of it); the parallel IPM registration uses MUMPS accordingly.
+
+### Next steps
+
+1. ~~Finish the ASAN diagnosis~~ superseded: the corruption is in the
+   parallel FGMRES configuration (pre-existing), not in the IPM route.
+2. ~~Re-run the Cast3M parallel scope-2 test (B-3) with `--linearsolver 6`~~
+   DONE: the parallel interior point contact run completes on two processes
+   and its contact reactions are identical to the parallel augmented
+   Lagrangian run (FX = -10.5383, FY = 2.45318e-08, FZ = 52.6979; 324 active
+   rows, zero Coulomb bound excess): two constraint resolutions agreeing on
+   the Cast3M benchmark. The `Cast3MCoulomb3DTestIPMContactP` variant is
+   registered in the stress tier (mpirun -n 2, MUMPS).
+3. Optional: re-run the sequential stress tier (the sequential paths were
+   not modified by the parallel work, the fast tier covers them).
+4. Deferred audit items if budget remains (dirty-flag/change-signal first).

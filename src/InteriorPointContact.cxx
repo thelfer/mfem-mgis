@@ -860,6 +860,9 @@ namespace mfem_mgis {
     // alive, the A20 pattern)
     mfem::SparseMatrix D;
     mfem::SparseMatrix O;
+    // the previous operator borrows the column map: it is destroyed before
+    // the map is replaced, see the A20 audit finding
+    K.reset();
     if (!assembleExtendedBlocksParallel(ctx, comm, reduced, B_t, state,
                                         local_primary_dofs, d, D, O, cmap)) {
       return false;

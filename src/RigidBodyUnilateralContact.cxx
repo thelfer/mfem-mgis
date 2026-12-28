@@ -20,6 +20,9 @@
 #include <mfem/fem/pfespace.hpp>
 #include <mfem/linalg/hypre.hpp>
 #include <mpi.h>
+#ifdef MFEM_USE_MUMPS
+#include <mfem/linalg/mumps.hpp>
+#endif
 #endif /* MFEM_USE_MPI */
 #include <TFEL/Math/General/IEEE754.hxx>
 #include <TFEL/Math/tvector.hxx>
@@ -3028,9 +3031,21 @@ namespace mfem_mgis {
               "invalid contact rows");
         }
         B_t.Finalize();
+#ifdef MFEM_USE_MUMPS
+        // the coupled system is factorized by MUMPS (the parallel direct
+        // solver): the iterative solver of the problem is not robust on
+        // the indefinite KKT system of the interior point iteration, and
+        // the sequential extended route factorizes the coupled system with
+        // a direct solver as well (UMFPack)
+        mfem::MUMPSSolver coupled_ls(A_par->GetComm());
+        const InteriorPointContactParallelModel model(
+            ctx, A_par->GetComm(), *A_par, B_t, res_primary, w_t, primary_dofs,
+            n_loc, dim, coupled_ls);
+#else
         const InteriorPointContactParallelModel model(
             ctx, A_par->GetComm(), *A_par, B_t, res_primary, w_t, primary_dofs,
             n_loc, dim, ls);
+#endif
         result.driver =
             InteriorPointContact::solve(ctx, model, n_loc, dim, tol);
         if (!result.driver.converged) {

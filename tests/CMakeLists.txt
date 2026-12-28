@@ -1671,6 +1671,28 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST Cast3MCoulomb3DTestIPMContact PROPERTY LABELS stress)
   set_property(TEST Cast3MCoulomb3DTestIPMContact
                PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_CONTACT=1")
+  # Cast3MCoulomb3DTestIPMContactP: the same benchmark on two processes,
+  # the interior point contact resolution of the parallel extended route
+  # (issue #599, stage 2, ipm-soccp-spec.md section 10.1). The linear
+  # solver is MUMPS (identifier 6) and not the identifier 2 of the
+  # sequential registration: in parallel computations the identifier 2 is
+  # HypreFGMRES, which stagnates on the indefinite coupled system (and
+  # corrupts the heap, a pre-existing defect reproduced on the augmented
+  # Lagrangian route alone), whereas the identifier 2 of the sequential
+  # computations is the direct UMFPack solver
+  if(MFEM_USE_MPI)
+    add_test(NAME Cast3MCoulomb3DTestIPMContactP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2 ./Cast3MCoulomb3DTest
+                     ${Cast3MCoulomb3DTestParameters} "--parallel" "1"
+                     "--linearsolver" "6" "--constraint-strategy"
+                     "LagrangeMultipliers")
+    set_property(TEST Cast3MCoulomb3DTestIPMContactP PROPERTY DEPENDS
+                 BehaviourTest)
+    set_property(TEST Cast3MCoulomb3DTestIPMContactP PROPERTY TIMEOUT 5400)
+    set_property(TEST Cast3MCoulomb3DTestIPMContactP PROPERTY LABELS stress)
+    set_property(TEST Cast3MCoulomb3DTestIPMContactP
+                 PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_CONTACT=1")
+  endif()
   if(MFEM_USE_MPI)
     add_test(NAME Cast3MCoulomb3DTestP
              COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2 ./Cast3MCoulomb3DTest

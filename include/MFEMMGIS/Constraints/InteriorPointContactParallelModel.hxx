@@ -124,10 +124,11 @@ namespace mfem_mgis {
     mfem::Solver& ls;
     //! \brief the global number of contact nodes (barrier normalisation)
     int n_global;
+    //! \brief the column map, borrowed by K (the A20 pattern): it is
+    //! declared before K so that K is destroyed first
+    mutable std::vector<HYPRE_BigInt> cmap;
     //! \brief the parallel coupled system, assembled once per iteration
     mutable std::unique_ptr<mfem::HypreParMatrix> K;
-    //! \brief the column map, borrowed by K (the A20 pattern)
-    mutable std::vector<HYPRE_BigInt> cmap;
     //! \brief the factorization of the current iteration is valid
     mutable bool factorized = false;
   };  // end of struct InteriorPointContactParallelModel
