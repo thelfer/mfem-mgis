@@ -72,11 +72,11 @@ namespace mfem_mgis {
         Context& ctx) const noexcept;
     /*!
      * \brief return the loading evolution manager the handle is bound to
-     * \return the manager, null if the handle is bound to a loading evolution
+     * \return the manager, empty if the handle is bound to a loading evolution
      * directly
      */
-    [[nodiscard]] const LoadingEvolutionManager* getLoadingEvolutionManager()
-        const noexcept;
+    [[nodiscard]] OptionalReference<const LoadingEvolutionManager>
+    getLoadingEvolutionManager() const noexcept;
     //! \brief destructor
     ~LoadingEvolutionHandle();
 

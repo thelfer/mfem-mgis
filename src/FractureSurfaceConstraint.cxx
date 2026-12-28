@@ -810,7 +810,7 @@ namespace mfem_mgis {
     return true;
   }  // end of isUnilateral
 
-  const mfem::SparseMatrix*
+  OptionalReference<const mfem::SparseMatrix>
   FractureSurfaceConstraint::getCandidateConstraintMatrix() const noexcept {
     return this->candidate_matrix.get();
   }  // end of getCandidateConstraintMatrix

@@ -354,7 +354,8 @@ namespace mfem_mgis::unit_tests {
     const mfem::Vector& getConstraintRHS() const noexcept override {
       return this->rhs;
     }
-    const mfem::SparseMatrix* getGlobalRows() const noexcept override {
+    OptionalReference<const mfem::SparseMatrix> getGlobalRows()
+        const noexcept override {
       return this->global_rows.get();
     }
     const mfem::Vector& getGlobalRowsRHS() const noexcept override {

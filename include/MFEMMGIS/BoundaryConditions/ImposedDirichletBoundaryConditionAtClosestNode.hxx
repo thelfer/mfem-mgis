@@ -20,6 +20,7 @@ namespace mfem_mgis {
 
   // forwar declaration
   struct AbstractNonLinearEvolutionProblem;
+  struct LoadingEvolutionManager;
   struct Parameters;
 
   /*!
@@ -103,6 +104,9 @@ namespace mfem_mgis {
         const real ti,
         const real te,
         const real f) const noexcept override;
+    //! \return empty as this boundary condition is not bound to a problem
+    [[nodiscard]] OptionalReference<const LoadingEvolutionManager>
+    getLoadingEvolutionManager() const noexcept override;
     //! \brief destructor
     ~ImposedDirichletBoundaryConditionAtClosestNode() override;
 
