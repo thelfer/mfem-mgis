@@ -15,7 +15,7 @@ the reference solutions are taken from the papers of Pham et al.
 
 .. math::
 
-   \int_\Omega (d^* + l_0^2\,\mat{grad}\,d^* \cdot \mat{grad}\,d^*)\, dV
+   \int_\Omega (d^* + l_0^2\,\nabla d^* \cdot \nabla d^*)\, dV
 
 on a domain :math:`\Omega` under the constraint :math:`0 \le d(x) \le 1` and
 some boundary conditions. The constraint is handled by a micromorphic
@@ -47,7 +47,7 @@ problem is replaced by the unconstrained minimization of
 
 .. math::
 
-   \int_\Omega \left(d^* + l_0^2\,\mat{grad}\,d_\chi^* \cdot \mat{grad}\,d_\chi^*
+   \int_\Omega \left(d^* + l_0^2\,\nabla d_\chi^* \cdot \nabla d_\chi^*
    + \beta\left(d^* - d_\chi^*\right)^2\right) dV
 
 with appropriate boundary conditions. The behaviour computes the damage from
@@ -57,7 +57,7 @@ the micromorphic damage and the associated thermodynamic forces:
 
    \begin{aligned}
    a &= -\beta\left(d - d_\chi\right)\\
-   \vec{b} &= 2\,l_0^2\,\mat{grad}\,d_\chi
+   \vec{b} &= 2\,l_0^2\,\nabla d_\chi
    \end{aligned}
 
 where :math:`a` is the thermodynamic force associated with :math:`d_\chi` and
