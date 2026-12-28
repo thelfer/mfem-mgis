@@ -237,6 +237,60 @@ int main(int argc, char** argv) {
                                {"FrictionCoefficient", 0.7},
                                {"Regularization", 1e-3}}}}}},
         false, std::string{}, 0.0, std::string{}, 0.0);
+  // the parameters of the outer iteration and of its acceleration: the valid
+  // ones, then the invalid ones with a part of the expected error message. A
+  // failure must not modify the friction model
+  auto checkParameters = [&](const mfem_mgis::Parameters& options,
+                             const std::string& expected_message) {
+    auto lctx = mfem_mgis::Context{};
+    auto contact = mfem_mgis::RigidBodyUnilateralContact(
+        lctx, fed, {{"Body", body}, {"Boundaries", mfem_mgis::list{4}}});
+    auto coulomb = mfem_mgis::Parameters{{"FrictionCoefficient", 0.7},
+                                         {"AugmentationParameter", 10.0}};
+    coulomb.insert(mfem_mgis::throwing, options);
+    const auto accepted = contact.setFrictionModel(
+        lctx, mfem_mgis::Parameters{{"Coulomb", coulomb}});
+    const auto message = lctx.getErrorMessage();
+    const auto expected_model =
+        expected_message.empty() ? std::string{"Coulomb"} : std::string{};
+    if ((accepted != expected_message.empty()) ||
+        (message.find(expected_message) == std::string::npos) ||
+        (contact.getFrictionModel() != expected_model)) {
+      mfem_mgis::getErrorStream()
+          << "friction parameters: expected message '" << expected_message
+          << "', got '" << message << "', friction model '"
+          << contact.getFrictionModel() << "'\n";
+      success = false;
+    }
+  };
+  for (const auto* const a :
+       {"None", "UAnderson", "Secant", "CrossSecant", "AlternateSecant",
+        "Alternate2Delta", "AlternateDelta2", "CrossedDelta2", "Crossed2Delta",
+        "IronsTuck", "Steffensen", "Castem"}) {
+    checkParameters({{"Acceleration", a}}, "");
+  }
+  checkParameters({{"AndersonMethodOrder", 5}, {"AndersonAlternance", 3}}, "");
+  checkParameters({{"Acceleration", "Castem"},
+                   {"AccelerationTrigger", 4},
+                   {"AccelerationPeriod", 3},
+                   {"AccelerationEpsilon", 1e-10}},
+                  "");
+  checkParameters({{"UzawaTolerance", 1e-8}}, "");
+  checkParameters({{"Acceleration", "Aitken"}}, "invalid Acceleration");
+  checkParameters({{"Acceleration", 1.0}}, "must be a string");
+  checkParameters({{"AndersonMethodOrder", 1.5}}, "must be an integer");
+  checkParameters({{"AndersonAlternance", 0}}, "must be an integer");
+  checkParameters({{"Acceleration", "Secant"}, {"AndersonMethodOrder", 4}},
+                  "only meaningful for the UAnderson");
+  checkParameters({{"Acceleration", "None"}, {"AccelerationTrigger", 4}},
+                  "meaningful for the acceleration algorithms");
+  checkParameters({{"Acceleration", "Castem"}, {"AccelerationTrigger", 2}},
+                  "greater than or equal to 3");
+  checkParameters({{"Acceleration", "Castem"}, {"AccelerationPeriod", 0}},
+                  "must be an integer");
+  checkParameters({{"Acceleration", "Castem"}, {"AccelerationEpsilon", 0.0}},
+                  "strictly positive");
+  checkParameters({{"UzawaTolerance", -1e-8}}, "strictly positive");
   if (!success) {
     mfem_mgis::getErrorStream() << "test failed\n";
     mfem_mgis::finalize();

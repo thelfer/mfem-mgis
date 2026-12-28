@@ -172,52 +172,34 @@ namespace mfem_mgis {
         m[i][j] = s / n_norm;
       }
     }
-    // eigenvalues of the 2x2 symmetric Weingarten map, closed form
-    const auto half_diff = (m[0][0] - m[1][1]) / 2.0;
-    const auto disc = std::sqrt(half_diff * half_diff + m[0][1] * m[0][1]);
-    const auto k1 = (m[0][0] + m[1][1]) / 2.0 + disc;
-    const auto k2 = (m[0][0] + m[1][1]) / 2.0 - disc;
     // the Hessian of the signed distance is the shape operator of the
-    // parallel surface at distance d: sum_i kappa_i / (1 + d kappa_i) e_i
-    // ⊗ e_i. It is exact for the points lying outside the ellipsoid; for
-    // the interior points, the signed distance is no longer the distance to
-    // the closest point once a centre of curvature along the normal is
-    // crossed, i.e. when 1 + d kappa_i vanishes: an empty optional is
-    // returned then, and the linearization of the contact constraint falls
-    // back on the deformed-position normal, quasi-Newton
-    const auto den1 = 1.0 + d * k1;
-    const auto den2 = 1.0 + d * k2;
-    if (!((den1 > 0.0) && (den2 > 0.0))) {
+    // parallel surface at distance d, W . (I + d W)^-1, W being the Weingarten
+    // map. For a 2x2 map, the Cayley-Hamilton theorem gives
+    // (W + d det(W) I) / det(I + d W), which does not require the principal
+    // directions: those are ill-defined if the curvatures are close to each
+    // other and can not be computed accurately from the off-diagonal term if
+    // this term is a round-off error. The Hessian is exact outside the
+    // ellipsoid; for the interior points, the signed distance is no longer the
+    // distance to the closest point once a centre of curvature along the normal
+    // is crossed, i.e. when 1 + d kappa_i vanishes: an empty optional is
+    // returned then, and the linearization of the contact constraint falls back
+    // on the deformed-position normal, quasi-Newton
+    const auto tr = m[0][0] + m[1][1];
+    const auto det = m[0][0] * m[1][1] - m[0][1] * m[1][0];
+    const auto denominator = 1.0 + d * (tr + d * det);
+    // both 1 + d kappa_i are positive if their product and their sum are
+    if (!((denominator > 0.0) && (2.0 + d * tr > 0.0))) {
       return std::nullopt;
     }
-    // principal directions in the tangent plane: eigenvectors of the 2x2 map,
-    // the one of k1 reading (m01, k1 - m00) up to a scale. It vanishes when
-    // the map is diagonal and k1 belongs to the largest diagonal entry
-    auto f0 = m[0][1];
-    auto f1 = k1 - m[0][0];
-    if ((tfel::math::ieee754::fpclassify(f0) == FP_ZERO) &&
-        (tfel::math::ieee754::fpclassify(f1) == FP_ZERO)) {
-      f0 = (m[0][0] >= m[1][1]) ? 1.0 : 0.0;
-      f1 = (m[0][0] >= m[1][1]) ? 0.0 : 1.0;
-    }
-    const auto f_norm = std::hypot(f0, f1);
-    f0 /= f_norm;
-    f1 /= f_norm;
-    // the second principal direction is orthogonal to the first
-    const auto g0 = -f1;
-    const auto g1 = f0;
-    // Hessian in the principal frame: the principal directions read
-    // f = f0 e1 + f1 e2 and g = g0 e1 + g1 e2
-    const auto phi1 = k1 / den1;
-    const auto phi2 = k2 / den2;
+    const auto w00 = (m[0][0] + d * det) / denominator;
+    const auto w11 = (m[1][1] + d * det) / denominator;
+    const auto w01 = m[0][1] / denominator;
+    // Hessian in the principal frame
     auto h = tfel::math::tmatrix<3, 3, real>{};
     for (auto i = 0; i != 3; ++i) {
-      const auto fi = f0 * e1[i] + f1 * e2[i];
-      const auto gi = g0 * e1[i] + g1 * e2[i];
       for (auto j = 0; j != 3; ++j) {
-        const auto fj = f0 * e1[j] + f1 * e2[j];
-        const auto gj = g0 * e1[j] + g1 * e2[j];
-        h(i, j) = phi1 * fi * fj + phi2 * gi * gj;
+        h(i, j) = w00 * e1[i] * e1[j] + w11 * e2[i] * e2[j] +
+                  w01 * (e1[i] * e2[j] + e2[i] * e1[j]);
       }
     }
     // principal frame -> body frame -> global frame: p = axes^T (x_l -

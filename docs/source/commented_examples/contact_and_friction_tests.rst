@@ -713,11 +713,8 @@ the top boundary is equal to the gap and the solution is
 
 where :math:`h(t) = 1 + g_0 - v\, t` is the height of the punch. The
 recovered Lagrange multipliers are the positive contact pressures
-:math:`p_c = 8\, (v\, t - g_0) / 3`. The contact normal is evaluated at the
-beginning of each resolution at the reference position of the nodes and at
-the time at the end of the time step, which corresponds to a small sliding
-linearization; for this rigid body translating without rotating the normal
-does not change.
+:math:`p_c = 8\, (v\, t - g_0) / 3`. The contact normal does not change, as
+this flat rigid body translates without rotating.
 
 .. figure:: img/RigidBodyUnilateralContactScheme.png
     :alt: Scheme of the descending rigid punch.
@@ -800,6 +797,28 @@ Run the simulation
 
 The options are the same as for ``ConstrainedSlidingTest``, except that
 no mesh is given: the meshes are built by the test.
+
+RigidBodyUnilateralContactSphereTest
+------------------------------------
+
+The sources of this test live in mfem-mgis, in
+``tests/RigidBodyUnilateralContactSphereTest.cxx``.
+
+Description:
+
+An elastic cube is pressed on a rigid sphere, without friction, in one time
+step. The indentation is not small: the normal at the deformed position of a
+node differs from the one at its initial position. The test checks that no node
+penetrates the sphere, that the nodes which carry a force lie on it, and that
+these forces are normal to the sphere at the deformed position. With the
+``LagrangeMultipliers`` strategy, it also checks that the number of Newton
+iterations is the one of a quadratic convergence, which requires the curvature
+of the sphere in the tangent operator.
+
+The variants ``RigidBodyUnilateralContactSphereTestP``,
+``RigidBodyUnilateralContactSphereTestElimination`` and
+``RigidBodyUnilateralContactSphereTestEliminationP`` run the same case on three
+processes and with the ``Elimination`` strategy.
 
 RigidBodyUnilateralContactMotionTest
 ------------------------------------
@@ -897,10 +916,8 @@ piecewise constant and exact within a facet. The two- and
 three-dimensional bodies reproduce ``LineRigidBody2D`` and
 ``PlaneRigidBody3D``: the distance and the normal are checked against
 the analytic values, above, below and beyond the floor; the Hessian of
-the signed distance vanishes within a facet, the consistent
-linearization of the contact constraint being then exact for the
-facet-interior contacts, and is not available at the edges and at the
-corners, where the surface is genuinely non-smooth. The rigid-body
+the signed distance vanishes within a facet, and is not available at the
+edges and at the corners, where the normal jumps. The rigid-body
 motion, a uniform translation plus a rotation, is composed with the
 facet queries as in the analytic bodies, and can be added after the
 construction of the body. The facets extracted from a mesh file follow
@@ -959,6 +976,54 @@ Run the simulation
        --linearsolver 2
 
 The options are the same as for ``RigidBodyUnilateralContactTest``.
+
+RigidBodySignedDistanceTest
+---------------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/RigidBodySignedDistanceTest.cxx``.
+
+Description:
+
+This test compares the signed distance, the normal and the Hessian of the
+rigid bodies to exact values: ellipses and ellipsoids of any size; Hessian of
+the distance to an ellipsoid in a plane of symmetry; bodies described by a mesh
+when the closest point is an edge or a corner, when only a part of the boundary
+is selected, when the mesh has been moved or contains an interface between two
+materials; smoothing of the normals of the facets.
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./RigidBodySignedDistanceTest
+
+This test does not solve a mechanical problem.
+
+MeshRigidBodyActiveSetTest
+--------------------------
+
+The sources of this example live in mfem-mgis, in
+``tests/MeshRigidBodyActiveSetTest.cxx``.
+
+Description:
+
+This test checks the convergence of the contact of a block on bodies described
+by a mesh whose edges and corners matter: a sharp wedge which does not touch the
+block, a rectangular punch whose sides are aligned with nodes of the block, and
+whose solution must not depend on the numbering of its sides, and a cylindrical
+die made of facets, whose normals are smoothed and whose reaction is compared to
+the one of the exact cylinder.
+
+Run the simulation
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   ./MeshRigidBodyActiveSetTest --library libBehaviourTest.so \
+       --behaviour IsotropicLinearElasticity --parallel 0 \
+       --linearsolver 2
 
 RigidBodyUnilateralContactHertzTest
 -----------------------------------
@@ -1126,7 +1191,7 @@ KKT system contains the term
    \mathbf{u}_i, t)
 
 accumulated by ``accumulateCurvatureHessian``. The test checks the
-signed-distance Hessian of the analytic rigid bodies against the
+signed-distance Hessian of the circle against the
 finite-difference Hessian of the normal field (relative error ~2e-11),
 the weights of the enforcement against the converged multipliers
 (~2e-9), the no-op of the curvature term under the small strain
@@ -1205,8 +1270,7 @@ Description:
 This test checks the contact and the friction laws at each node of the
 contact boundary, in 2D and 3D, of the augmented Lagrangian Coulomb
 friction of the ``RigidBodyUnilateralContact`` constraint, reproduced
-from the Code_Aster R5.03.52 algorithm (``aster-algorithm-spec.md`` at
-the root of the repository). The cases are: the deep shear load case,
+from the Code_Aster R5.03.52 algorithm. The cases are: the deep shear load case,
 whose load sits exactly at the Coulomb saturation bound; the slip and
 restick case; the turning rigid plane, with ``mu = 0`` and
 ``mu = 0.3``; the 3D slip-direction change; and the Dirichlet boundary
@@ -1232,7 +1296,7 @@ The resolution route is selected through ``--constraint-strategy``:
   friction are a single monolithic Karush-Kuhn-Tucker system whose
   multipliers are the exact normal and tangential contact forces; the
   default Newton relative tolerance is 1e-5;
-- ``Elimination`` `(the symmetric, multiplier-free route, `issue #588 <https://github.com/thelfer/mfem-mgis/issues/588>`__): the
+- ``Elimination`` (the symmetric, multiplier-free route, `issue #588 <https://github.com/thelfer/mfem-mgis/issues/588>`__): the
   rows are slaved, the reduced system is symmetric positive definite and
   solvable by CG, the friction bound reads the back-computed multiplier
   estimates, refreshed at each Newton step from the residual of the current
@@ -1252,11 +1316,38 @@ Run the simulation
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2 --constraint-strategy LagrangeMultipliers
 
-The registered variants are ``RigidBodyCoulombFrictionTestP`` (two
+The registered variants are ``RigidBodyCoulombFrictionTestP`` (three
 ranks, unsymmetric MUMPS, ``--linearsolver 6``),
 ``RigidBodyCoulombFrictionTestElimination`` (sequential UMFPack) and
 ``RigidBodyCoulombFrictionTestEliminationP`` (two ranks, HyprePCG
 preconditioned by BoomerAMG, ``--linearsolver 7``).
+
+RigidBodyFrictionReferenceTest
+------------------------------
+
+The sources of this test live in mfem-mgis, in
+``tests/RigidBodyFrictionReferenceTest.cxx``.
+
+Description:
+
+An elastic block is pressed and sheared on a rigid plane, with a friction
+coefficient of 0.3. The total force is compared with the one given by an
+independent resolution of the same discrete problem: the stiffness is condensed
+on the nodes of the contact boundary and the contact and friction laws are
+solved at each of them to 1e-14. The cases are:
+
+- in 3D, a partial slip, then a full slip in another direction;
+- in 3D, a change of the direction of the slip, for each value of the
+  ``Acceleration`` parameter;
+- in 2D, a block pressed and sheared at the same time, by the displacement of
+  its top or by the one of the plane. Both give the same forces.
+
+The variants ``RigidBodyFrictionReferenceTestP``,
+``RigidBodyFrictionReferenceTestElimination`` and
+``RigidBodyFrictionReferenceTestEliminationP`` run the same cases on three
+processes and with the ``Elimination`` strategy. In parallel computations, a
+single acceleration is used and the case of the moving top is omitted, to limit
+the duration of the tests.
 
 RigidBodyFrictionModelTest
 --------------------------
@@ -1267,7 +1358,7 @@ The sources of this test live in mfem-mgis, in
 Description:
 
 This test checks the grammar of the ``FrictionModel`` parameter of the
-`RigidBodyUnilateralContact`` `constraint, `issue #547 <https://github.com/thelfer/mfem-mgis/issues/547>`__: the value of the
+``RigidBodyUnilateralContact`` constraint, `issue #547 <https://github.com/thelfer/mfem-mgis/issues/547>`__: the value of the
 parameter is a dictionary with a single key, the name of the friction
 model, associated with a dictionary of the parameters of the model. The
 only valid key is ``Coulomb`` and its dictionary accepts the required
@@ -1275,10 +1366,11 @@ only valid key is ``Coulomb`` and its dictionary accepts the required
 the optional ``Method`` key, selecting the friction resolution method,
 ``AugmentedLagrangian`` by default, and the required
 ``AugmentationParameter`` key, associated with a strictly positive
-value. Every accepted and rejected form is asserted, with exact error
-message fragments; the contact is frictionless when the parameter is
-absent. The parallel variant is registered as
-``RigidBodyFrictionModelTestP``.
+value. The optional parameters of the acceleration of the friction and of the
+Uzawa iterations are checked too. The test checks that the invalid forms are
+refused, that a refused model leaves the constraint unchanged, and that the
+contact is frictionless when the parameter is absent. The parallel variant is
+registered as ``RigidBodyFrictionModelTestP``.
 
 .. figure:: img/RigidBodyFrictionModelScheme.png
     :alt: Scheme of the block on the rigid foundation with the Coulomb friction model.
@@ -1319,9 +1411,9 @@ face does not transverse the floor and sliding does occur. In addition,
 the total contact reaction is compared with the values recorded from
 Cast3M with ``castem24``: FX = -10.5788, FY = -2.2881e-4 and FZ =
 53.0177, with normal reactions within [0.0104, 0.2959]. The reactions
-are recovered within 0.4-0.6%, the residual of the difference being the
-time integration: the PASAPAS sub-iterations of Cast3M against the
-Newton steps of this test.
+are recovered within 0.4-0.6%. This difference does not come from the time
+steps: an independent resolution of the same discrete problem gives the
+reactions of this test, FX = -10.5383 and FZ = 52.6979.
 
 Run the simulation
 ~~~~~~~~~~~~~~~~~~
@@ -1338,7 +1430,7 @@ The run takes about 12 minutes on a core. The registered variants are
 6``) and ``Cast3MCoulomb3DTestEliminationP`` (two ranks, HyprePCG
 preconditioned by BoomerAMG, ``--linearsolver 7``, about 30 minutes):
 both are in the stress tier, excluded from ``make check`` and run by
-`make check-all``,` see `issue #589 <https://github.com/thelfer/mfem-mgis/issues/589>`__.
+``make check-all``, see `issue #589 <https://github.com/thelfer/mfem-mgis/issues/589>`__.
 
 Cast3MCoulomb3DMeshFloorTest
 ----------------------------

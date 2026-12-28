@@ -96,7 +96,7 @@ Highlights
   sequential and parallel computations (see Issues 557 and 572).
 
 - The multi-point constraint enforcement mechanism is exposed through the
-  new ``ConstraintEnforcement`` `class (see `Issue 541 <https://github.com/thelfer/mfem-mgis/issues/541>`__): it encapsulates
+  new ``ConstraintEnforcement`` class (see `Issue 541 <https://github.com/thelfer/mfem-mgis/issues/541>`__): it encapsulates
   the split of the constraints by strategy, the blocks and eliminators,
   the lifting map, the particular solution, the projections, the reduced
   Jacobians and the assembly of the coupled KKT system. It is owned by
@@ -266,15 +266,22 @@ contact condition reads
 its deformed position, and the rigid body outer surface. The constraint is
 handled by the same active-set method as :cxx:`FractureSurfaceConstraint`.
 Under the finite strain hypothesis, which is the default, the contact
-normal follows the motion of the rigid body: it is evaluated at the
-beginning of each resolution at the reference position of the nodes and at
-the time at the end of the time step; under the small strain hypothesis,
-where the gap is measured at the reference position of the nodes, an option
-set with the :cxx:`setSmallStrainHypothesis` method, the normal is frozen
-at this evaluation. In both cases the normal corresponds to a small sliding
-linearization, the right-hand side of the active rows being refreshed at
-each active-set iteration so that the nodes lie on the rigid body outer
-surface.
+normal follows the motion of the rigid body and the deformation of the
+boundary: it is evaluated, as the gap, at the deformed position of the nodes
+and at the time at the end of the time step, and it is refreshed during the
+resolution (see `Issue 582 <https://github.com/thelfer/mfem-mgis/issues/582>`__).
+Under the small strain hypothesis, an option set with the
+:cxx:`setSmallStrainHypothesis` method, the gap is measured at the reference
+position of the nodes and the normal is frozen at its initial evaluation.
+
+The contact may be completed by Coulomb friction, with the ``FrictionModel``
+parameter or the :cxx:`setFrictionModel` method (see `Issue 547
+<https://github.com/thelfer/mfem-mgis/issues/547>`__). The friction law is
+described in the theory manual, see
+:ref:`mfem_mgis_theory_contact_friction`. The rigid bodies can also be built
+from the boundary of a mesh, see :cxx:`MeshRigidBody2D` and
+:cxx:`MeshRigidBody3D` (see `Issue 587
+<https://github.com/thelfer/mfem-mgis/issues/587>`__).
 
 The rigid bodies can be built from parameters by the
 :cxx:`RigidBodyFactory`, and a rigid-body motion can be provided at
@@ -300,6 +307,9 @@ analytical relations of the Hertz theory, with a 5% relative tolerance.
 Issues fixed
 ============
 
+- `Issue 587 <https://github.com/thelfer/mfem-mgis/issues/587>`__: Add rigid bodies built from the boundary of a mesh
+- `Issue 582 <https://github.com/thelfer/mfem-mgis/issues/582>`__: Linearize the contact constraint consistently
+- `Issue 547 <https://github.com/thelfer/mfem-mgis/issues/547>`__: Add Coulomb friction to the unilateral contact
 - `Issue 524 <https://github.com/thelfer/mfem-mgis/issues/524>`__: Add the RigidBodyUnilateralContact constraint
 - `Issue 522 <https://github.com/thelfer/mfem-mgis/issues/522>`__: Add the FractureSurface constraint
 

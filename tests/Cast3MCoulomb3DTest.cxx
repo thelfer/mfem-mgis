@@ -25,7 +25,7 @@
  * Cast3M test case, which PASAPAS sub-iterates.
  *
  * The friction is resolved by the monolithic augmented Lagrangian method
- * of R5.03.52 reproduced on this branch (aster-algorithm-spec.md): the
+ * of R5.03.52 reproduced on this branch: the
  * contact and the friction are a single Karush-Kuhn-Tucker system whose
  * multipliers are the normal and the tangential contact forces in physical
  * units, so the reactions of the test are exact and can be compared to the
@@ -45,10 +45,9 @@
  * deformed bottom face does not transverse the floor), the Coulomb law
  * `|T| <= mu N` is satisfied at the nodes which stick, and sliding does
  * occur, so that the resolution actually exercises the friction law. The
- * comparison to the Cast3M reactions is subject to the discretization
- * difference between the two resolutions: the same spatial grid, but the
- * time integration of Cast3M (PASAPAS sub-iterations) differs from the
- * Newton steps of this test, hence the tolerances of the comparison.
+ * reactions differ from the ones of Cast3M by 0.4 % and 0.6 %. This is not
+ * a time discretization error: the results change by less than 0.2 %
+ * between 4 and 128 time steps. The cause is not known.
  *
  * \author Thomas Helfer
  * \date   26/12/2026

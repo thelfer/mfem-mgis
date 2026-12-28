@@ -1362,6 +1362,130 @@ if(MFEM_MGIS_HAVE_TFEL)
                          PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
   endif(MFEM_USE_MPI)
 
+  # RigidBodyUnilateralContactSphereTest executable: checks the positions of
+  # the nodes, the directions of the forces and the number of Newton iterations
+  # of the contact of a cube on a sphere, at an indentation which is not small.
+  add_test_executable(RigidBodyUnilateralContactSphereTest)
+  set(RigidBodyUnilateralContactSphereTestParameters "--library"
+      "$<TARGET_FILE:BehaviourTest>" "--behaviour" IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactSphereTest
+           COMMAND ./RigidBodyUnilateralContactSphereTest
+                   ${RigidBodyUnilateralContactSphereTestParameters}
+                   "--parallel" "0" "--linearsolver" "2"
+                   "--constraint-strategy" "LagrangeMultipliers")
+  set_property(TEST RigidBodyUnilateralContactSphereTest
+               PROPERTY DEPENDS BehaviourTest)
+  add_test(NAME RigidBodyUnilateralContactSphereTestElimination
+           COMMAND ./RigidBodyUnilateralContactSphereTest
+                   ${RigidBodyUnilateralContactSphereTestParameters}
+                   "--parallel" "0" "--linearsolver" "2"
+                   "--constraint-strategy" "Elimination")
+  set_property(TEST RigidBodyUnilateralContactSphereTestElimination
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME RigidBodyUnilateralContactSphereTestP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3
+                     ./RigidBodyUnilateralContactSphereTest
+                     ${RigidBodyUnilateralContactSphereTestParameters}
+                     "--parallel" "1" "--linearsolver" "6"
+                     "--constraint-strategy" "LagrangeMultipliers")
+    set_tests_properties(RigidBodyUnilateralContactSphereTestP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+    add_test(NAME RigidBodyUnilateralContactSphereTestEliminationP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3
+                     ./RigidBodyUnilateralContactSphereTest
+                     ${RigidBodyUnilateralContactSphereTestParameters}
+                     "--parallel" "1" "--linearsolver" "7"
+                     "--constraint-strategy" "Elimination")
+    set_tests_properties(RigidBodyUnilateralContactSphereTestEliminationP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+  endif(MFEM_USE_MPI)
+
+  # RigidBodyUnilateralContactNonRegressionTest executable: checks a deep
+  # indentation, with and without prediction, the contact of nodes whose
+  # displacement is imposed, a concave die and the contact reaction in 3D.
+  add_test_executable(RigidBodyUnilateralContactNonRegressionTest)
+  set(RigidBodyUnilateralContactNonRegressionTestParameters "--library"
+      "$<TARGET_FILE:BehaviourTest>" "--behaviour" IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactNonRegressionTest
+           COMMAND ./RigidBodyUnilateralContactNonRegressionTest
+                   ${RigidBodyUnilateralContactNonRegressionTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactNonRegressionTest
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactNonRegressionTestLM: same test, with the contact
+  # enforced by Lagrange multipliers.
+  add_test(NAME RigidBodyUnilateralContactNonRegressionTestLM
+           COMMAND ./RigidBodyUnilateralContactNonRegressionTest
+                   ${RigidBodyUnilateralContactNonRegressionTestParameters}
+                   "--parallel" "0" "--linearsolver" "2"
+                   "--constraint-strategy" "LagrangeMultipliers")
+  set_property(TEST RigidBodyUnilateralContactNonRegressionTestLM
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME RigidBodyUnilateralContactNonRegressionTestP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3
+                     ./RigidBodyUnilateralContactNonRegressionTest
+                     ${RigidBodyUnilateralContactNonRegressionTestParameters}
+                     "--parallel" "1" "--linearsolver" "3")
+    set_tests_properties(RigidBodyUnilateralContactNonRegressionTestP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+    # RigidBodyUnilateralContactNonRegressionTestLMP: parallel variant of
+    # RigidBodyUnilateralContactNonRegressionTestLM.
+    add_test(NAME RigidBodyUnilateralContactNonRegressionTestLMP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3
+                     ./RigidBodyUnilateralContactNonRegressionTest
+                     ${RigidBodyUnilateralContactNonRegressionTestParameters}
+                     "--parallel" "1" "--linearsolver" "3"
+                     "--constraint-strategy" "LagrangeMultipliers")
+    set_tests_properties(RigidBodyUnilateralContactNonRegressionTestLMP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+  endif(MFEM_USE_MPI)
+
+  # RigidBodyFrictionNonRegressionTest executable: checks the reaction of the
+  # slipping nodes on a curved rigid body and the sticking nodes of a plane of
+  # symmetry, in 3D. The coupled system of the friction is not symmetric, hence
+  # the unsymmetric MUMPS solver in parallel computations.
+  add_test_executable(RigidBodyFrictionNonRegressionTest)
+  set(RigidBodyFrictionNonRegressionTestParameters "--library"
+      "$<TARGET_FILE:BehaviourTest>" "--behaviour" IsotropicLinearElasticity)
+  add_test(NAME RigidBodyFrictionNonRegressionTest
+           COMMAND ./RigidBodyFrictionNonRegressionTest
+                   ${RigidBodyFrictionNonRegressionTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyFrictionNonRegressionTest
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyFrictionNonRegressionTestLM: same test, with the contact enforced
+  # by Lagrange multipliers.
+  add_test(NAME RigidBodyFrictionNonRegressionTestLM
+           COMMAND ./RigidBodyFrictionNonRegressionTest
+                   ${RigidBodyFrictionNonRegressionTestParameters}
+                   "--parallel" "0" "--linearsolver" "2"
+                   "--constraint-strategy" "LagrangeMultipliers")
+  set_property(TEST RigidBodyFrictionNonRegressionTestLM
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    # RigidBodyFrictionNonRegressionTestP: parallel variant of
+    # RigidBodyFrictionNonRegressionTest.
+    add_test(NAME RigidBodyFrictionNonRegressionTestP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3
+                     ./RigidBodyFrictionNonRegressionTest
+                     ${RigidBodyFrictionNonRegressionTestParameters}
+                     "--parallel" "1" "--linearsolver" "6")
+    set_tests_properties(RigidBodyFrictionNonRegressionTestP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+    # RigidBodyFrictionNonRegressionTestLMP: parallel variant of
+    # RigidBodyFrictionNonRegressionTestLM.
+    add_test(NAME RigidBodyFrictionNonRegressionTestLMP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3
+                     ./RigidBodyFrictionNonRegressionTest
+                     ${RigidBodyFrictionNonRegressionTestParameters}
+                     "--parallel" "1" "--linearsolver" "6"
+                     "--constraint-strategy" "LagrangeMultipliers")
+    set_tests_properties(RigidBodyFrictionNonRegressionTestLMP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+  endif(MFEM_USE_MPI)
+
   # FractureSurfaceActiveSetTest executable: checks that the nodes of the
   # fracture surface are released when the surface opens, and that the results
   # do not depend on the previous time steps.
@@ -1484,7 +1608,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # friction of the RigidBodyUnilateralContact constraint, and the forces
   # given by an independent solver, see issue #547. The friction is resolved
   # by the monolithic augmented Lagrangian method of Code_Aster R5.03.52
-  # reproduced on this branch (aster-algorithm-spec.md): the deep shear load
+  # reproduced on this branch: the deep shear load
   # case, which sits exactly at the Coulomb saturation bound and used to
   # cycle the contact active set, is resolved: the history of the
   # reproduction records the diagnosis of the orbit.
@@ -1508,10 +1632,11 @@ if(MFEM_MGIS_HAVE_TFEL)
   # its decision is now OR-reduced over the processes.)
   if(MFEM_USE_MPI)
     add_test(NAME RigidBodyCoulombFrictionTestP
-             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3
                      ./RigidBodyCoulombFrictionTest
                      ${RigidBodyCoulombFrictionTestParameters} "--parallel" "1"
-                     "--linearsolver" "6")
+                     "--linearsolver" "6" "--constraint-strategy"
+                     "LagrangeMultipliers")
     set_property(TEST RigidBodyCoulombFrictionTestP
                  PROPERTY DEPENDS BehaviourTest)
     set_property(TEST RigidBodyCoulombFrictionTestP PROPERTY TIMEOUT 1800)
@@ -1544,6 +1669,46 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
     set_property(TEST RigidBodyCoulombFrictionTestEliminationP
                  PROPERTY TIMEOUT 1800)
+  endif(MFEM_USE_MPI)
+
+  # RigidBodyFrictionReferenceTest executable: compares the forces of a block
+  # pressed and sheared on a rigid plane, in 2D and 3D, with the ones of an
+  # independent resolution of the same discrete problem, for each acceleration
+  # of the friction and when the block or the plane moves.
+  add_test_executable(RigidBodyFrictionReferenceTest)
+  set(RigidBodyFrictionReferenceTestParameters "--library"
+      "$<TARGET_FILE:BehaviourTest>" "--behaviour" IsotropicLinearElasticity)
+  add_test(NAME RigidBodyFrictionReferenceTest
+           COMMAND ./RigidBodyFrictionReferenceTest
+                   ${RigidBodyFrictionReferenceTestParameters}
+                   "--parallel" "0" "--linearsolver" "2"
+                   "--constraint-strategy" "LagrangeMultipliers")
+  set_property(TEST RigidBodyFrictionReferenceTest
+               PROPERTY DEPENDS BehaviourTest)
+  add_test(NAME RigidBodyFrictionReferenceTestElimination
+           COMMAND ./RigidBodyFrictionReferenceTest
+                   ${RigidBodyFrictionReferenceTestParameters}
+                   "--parallel" "0" "--linearsolver" "2"
+                   "--constraint-strategy" "Elimination")
+  set_property(TEST RigidBodyFrictionReferenceTestElimination
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME RigidBodyFrictionReferenceTestP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3
+                     ./RigidBodyFrictionReferenceTest
+                     ${RigidBodyFrictionReferenceTestParameters}
+                     "--parallel" "1" "--linearsolver" "6"
+                     "--constraint-strategy" "LagrangeMultipliers")
+    set_tests_properties(RigidBodyFrictionReferenceTestP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+    add_test(NAME RigidBodyFrictionReferenceTestEliminationP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3
+                     ./RigidBodyFrictionReferenceTest
+                     ${RigidBodyFrictionReferenceTestParameters}
+                     "--parallel" "1" "--linearsolver" "7"
+                     "--constraint-strategy" "Elimination")
+    set_tests_properties(RigidBodyFrictionReferenceTestEliminationP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
   endif(MFEM_USE_MPI)
 
   # Cast3MCoulomb3DTest executable: reproduces the Cast3M test case
@@ -1888,6 +2053,30 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST RigidBodyUnilateralContactLargeRotationTestLM
                PROPERTY DEPENDS BehaviourTest)
 
+  # RigidBodyUnilateralContactDeepIndentationTest executable: penetration
+  # larger than the radius of the indenter, both enforcement strategies, with
+  # and without prediction, issue #595
+  add_test_executable(RigidBodyUnilateralContactDeepIndentationTest)
+  add_test(NAME
+           RigidBodyUnilateralContactDeepIndentationTest
+           COMMAND
+           ./RigidBodyUnilateralContactDeepIndentationTest
+           "$<TARGET_FILE:BehaviourTest>")
+  set_property(TEST RigidBodyUnilateralContactDeepIndentationTest
+               PROPERTY DEPENDS BehaviourTest)
+
+  # RigidBodyUnilateralContactSlenderBeamTest executable: the solution must be in
+  # balance with respect to the contact force, and not only with respect to the
+  # first residual, which is larger by orders of magnitude for a slender beam
+  add_test_executable(RigidBodyUnilateralContactSlenderBeamTest)
+  add_test(NAME
+           RigidBodyUnilateralContactSlenderBeamTest
+           COMMAND
+           ./RigidBodyUnilateralContactSlenderBeamTest
+           "$<TARGET_FILE:BehaviourTest>")
+  set_property(TEST RigidBodyUnilateralContactSlenderBeamTest
+               PROPERTY DEPENDS BehaviourTest)
+
   # RigidBodyUnilateralContactCurvatureTest executable: verifies the curvature
   # term of the KKT tangent of the unilateral contact constraint with an
   # analytic rigid body (issue #582): the hook accumulateCurvatureHessian is
@@ -2045,6 +2234,55 @@ if(MFEM_MGIS_HAVE_TFEL)
                      "LagrangeMultipliers")
     set_property(TEST MeshRigidBodyContactTestLMP
                  PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
+  # RigidBodySignedDistanceTest executable: checks the signed distance, the
+  # normal and the Hessian of the rigid bodies against exact values: ellipses and
+  # ellipsoids of any size, edges and corners of the bodies described by a mesh,
+  # extraction of the facets and smoothing of the normals.
+  add_test_executable(RigidBodySignedDistanceTest)
+  add_test(NAME RigidBodySignedDistanceTest
+           COMMAND ./RigidBodySignedDistanceTest)
+
+  # MeshRigidBodyActiveSetTest executable: checks the convergence of the
+  # unilateral contact on bodies described by a mesh whose edges and corners
+  # matter: wedge, punch aligned with nodes, cylindrical die made of facets.
+  add_test_executable(MeshRigidBodyActiveSetTest)
+  set(MeshRigidBodyActiveSetTestParameters "--library"
+      "$<TARGET_FILE:BehaviourTest>" "--behaviour" IsotropicLinearElasticity)
+  add_test(NAME MeshRigidBodyActiveSetTest
+           COMMAND ./MeshRigidBodyActiveSetTest
+                   ${MeshRigidBodyActiveSetTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST MeshRigidBodyActiveSetTest
+               PROPERTY DEPENDS BehaviourTest)
+  # MeshRigidBodyActiveSetTestLM: same test, with the contact enforced by
+  # Lagrange multipliers.
+  add_test(NAME MeshRigidBodyActiveSetTestLM
+           COMMAND ./MeshRigidBodyActiveSetTest
+                   ${MeshRigidBodyActiveSetTestParameters}
+                   "--parallel" "0" "--linearsolver" "2"
+                   "--constraint-strategy" "LagrangeMultipliers")
+  set_property(TEST MeshRigidBodyActiveSetTestLM
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME MeshRigidBodyActiveSetTestP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3
+                     ./MeshRigidBodyActiveSetTest
+                     ${MeshRigidBodyActiveSetTestParameters}
+                     "--parallel" "1" "--linearsolver" "3")
+    set_tests_properties(MeshRigidBodyActiveSetTestP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+    # MeshRigidBodyActiveSetTestLMP: parallel variant of
+    # MeshRigidBodyActiveSetTestLM.
+    add_test(NAME MeshRigidBodyActiveSetTestLMP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3
+                     ./MeshRigidBodyActiveSetTest
+                     ${MeshRigidBodyActiveSetTestParameters}
+                     "--parallel" "1" "--linearsolver" "3"
+                     "--constraint-strategy" "LagrangeMultipliers")
+    set_tests_properties(MeshRigidBodyActiveSetTestLMP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
   endif(MFEM_USE_MPI)
 
   # Timeout of the Hertz tests, the slowest tests of the suite: the

@@ -84,7 +84,7 @@ The methods of the elimination strategy are:
 - ``LiftingMap`` (the default): the rows of the constraint are eliminated
   with the lifting map / the projection operator and the reduced system
   is solved, as described below;
-- ``SchurComplement`` `(not implemented yet, see `issue #543 <https://github.com/thelfer/mfem-mgis/issues/543>`__): the
+- ``SchurComplement`` (not implemented yet, see `issue #543 <https://github.com/thelfer/mfem-mgis/issues/543>`__): the
   constraint block is eliminated at the linear-solve level with the Schur
   complement formulation of MFEM.
 
@@ -492,7 +492,7 @@ process couple exclusively to the degrees of freedom of that process.
 A custom constraint may go beyond the coarse-row mechanism, which is
 restricted to a single scalar quantity tied across the processes, and
 supply rows with global columns through
-:cxx:`AbstractConstraint::getGlobalRows`,` see `issue #572 <https://github.com/thelfer/mfem-mgis/issues/572>`__: a global row is
+:cxx:`AbstractConstraint::getGlobalRows`, see `issue #572 <https://github.com/thelfer/mfem-mgis/issues/572>`__: a global row is
 a constraint row whose columns are numbered in the global true degrees of
 freedom, emitted on the process owning it, and whose right-hand side is
 provided by :cxx:`AbstractConstraint::getGlobalRowsRHS`. The enforcement
@@ -645,7 +645,15 @@ stabilizes:
    (:cxx:`ConstraintEnforcement::build`) and the iteration restarts at
    step 1, at most
    ``MaximumActiveSetIterations`` times;
-   otherwise the iteration stops.
+5. otherwise, if a unilateral constraint was active during the resolution,
+   the balance of the forces is checked. The reference norm of the residual
+   contains the displacement imposed by the active rows, multiplied by a
+   stiffness. For a slender structure, this is larger than the forces of the
+   solution by orders of magnitude. If the reference norm is more than twice
+   the norm of the inner forces, the solution is corrected by Newton
+   iterations until its residual is small with respect to these forces, which
+   become the reference, and the active sets are checked again. The resolution
+   fails if this is not possible. The iteration then stops.
 
 An empty active set is valid: it corresponds to a constraint which is
 inactive everywhere, and in parallel computations a process may own no

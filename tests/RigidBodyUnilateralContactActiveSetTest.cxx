@@ -18,9 +18,11 @@
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/GeneralRigidBody2D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/LineRigidBody2D.hxx"
 #include "UnitTestingUtilities.hxx"
 
 namespace mfem_mgis::unit_tests {
@@ -211,8 +213,86 @@ namespace mfem_mgis::unit_tests {
     }
   }  // end of checkContact
 
+  /*!
+   * \brief a square is stretched along x. Its lower left corner touches an
+   * inclined line, without any force. The normal of the line acts on the
+   * displacement of the corner along x, which is imposed: this node must not be
+   * activated at the beginning of a time step.
+   */
+  template <bool parallel>
+  static void checkTouchingNode(Context& ctx,
+                                const TestParameters& parameters) {
+    auto or_die = ctx.getFatalFailureHandler();
+    const auto fed = construct<FiniteElementDiscretization>(
+                         ctx, buildMesh<parallel>(),
+                         Parameters{{"FiniteElementFamily", "H1"},
+                                    {"FiniteElementOrder", parameters.order},
+                                    {"UnknownsSize", 2}}) |
+                     or_die;
+    auto p =
+        construct<NonLinearEvolutionProblem>(
+            ctx, fed,
+            Parameters{{"Hypothesis", "PlaneStrain"},
+                       {"NonLinearSolver",
+                        Parameters{{"ConstrainedNewton", Parameters{}}}}}) |
+        or_die;
+    p.addBehaviourIntegrator(ctx, "Mechanics", 1, parameters.library,
+                             parameters.behaviour) |
+        or_die;
+    auto& m = p.getMaterial(ctx, 1, 0) | or_die;
+    for (auto* const s : {&m.s0, &m.s1}) {
+      // there is no lateral contraction, so the corner does not move
+      mgis::behaviour::setMaterialProperty(ctx, *s, "FirstLameCoefficient", 0) |
+          or_die;
+      mgis::behaviour::setMaterialProperty(ctx, *s, "ShearModulus", 1) | or_die;
+      mgis::behaviour::setExternalStateVariable(ctx, *s, "Temperature",
+                                                293.15) |
+          or_die;
+    }
+    p.addBoundaryCondition(
+        ctx, std::make_unique<UniformDirichletBoundaryCondition>(fed, 4, 0)) |
+        or_die;
+    p.addBoundaryCondition(
+        ctx, std::make_unique<UniformDirichletBoundaryCondition>(fed, 3, 1)) |
+        or_die;
+    p.addBoundaryCondition(
+        ctx, std::make_unique<UniformDirichletBoundaryCondition>(
+                 fed, 2, 0, [](const real t) noexcept { return 0.05 * t; })) |
+        or_die;
+    auto contact = std::make_unique<RigidBodyUnilateralContact>(
+        fed, std::vector<size_type>{1});
+    contact->setStrategy(constraintStrategy(parameters));
+    auto& active_rows = *contact;
+    contact->defineRigidBody(
+        ctx, std::make_unique<LineRigidBody2D>(
+                 makePoint<2>(0, 0), makePoint<2>(0.5, std::sqrt(0.75)),
+                 std::nullopt)) |
+        or_die;
+    p.addBoundaryCondition(ctx, std::move(contact)) | or_die;
+    setLinearSolver(may_abort, ctx, p, parameters);
+    p.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                {"RelativeTolerance", 1e-10},
+                                {"AbsoluteTolerance", 1e-14},
+                                {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+    for (int i = 0; i != 3; ++i) {
+      const auto solved = p.solve(ctx, static_cast<real>(i), 1);
+      if (!solved) {
+        mfem_mgis::getErrorStream()
+            << "RigidBodyUnilateralContactActiveSetTest: step " << i
+            << " of the stretched square: " << ctx.getErrorMessage() << "\n";
+      }
+      check(solved, "the resolution of the stretched square failed");
+      p.update(ctx) | or_die;
+      check(isTrueOnAllProcesses(
+                fed, active_rows.getConstraintMatrix().Height() == 0),
+            "a node which carries no force must not be in contact");
+    }
+  }  // end of checkTouchingNode
+
   template <bool parallel>
   static void execute(Context& ctx, const TestParameters& parameters) {
+    checkTouchingNode<parallel>(ctx, parameters);
     // displacement of the rigid body along its normal
     const auto h = [](const real t, const std::vector<real>& values) {
       return values[std::max(std::lround(t), 1l) - 1];

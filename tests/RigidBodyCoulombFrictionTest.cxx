@@ -385,7 +385,7 @@ namespace mfem_mgis::unit_tests {
     // strategies and methods. The acceptance route of the friction
     // reproduction is LagrangeMultipliers: the monolithic multipliers of the
     // coupled system are the faithful reproduction of the Code_Aster R5.03.52
-    // algorithm (aster-algorithm-spec.md), and they are what resolves the
+    // algorithm, and they are what resolves the
     // exact-saturation front. The Elimination strategy is the symmetric
     // multiplier-free route (issue #588): the reduced system has no
     // multiplier unknown and is symmetric positive definite, hence solvable

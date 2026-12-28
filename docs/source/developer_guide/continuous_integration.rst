@@ -81,9 +81,9 @@ MUMPS with several MPI processes, and MUMPS spawns internal threads when
 The test suite is split in two tiers: ``make check`` runs the standard tier,
 the fast everyday regression tests, and excludes the tests labeled
 ``stress``; ``make check-all`` runs every test. The stress tier gathers the
-slow contact benchmarks -- the two Cast3M Coulomb3D reproductions, which
-account for 94% of the test time (about 13 and 15 minutes on two cores) --
-and is run by the workflow on the ``Release`` build type only.
+slow contact benchmarks, i.e. the four reproductions of the Cast3M test case
+``Coulomb3D``, which take most of the test time, and is run by the workflow on
+the ``Release`` build type only.
 
 The ``Coverage`` job uploads its report as the ``code-coverage-report``
 artifact.
