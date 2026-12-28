@@ -118,7 +118,7 @@ namespace mfem_mgis {
    * \param[in] s: selection of the state considered (beginning of time step,
    * end of time step)
    */
-  MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
+  [[nodiscard]] MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
   computeEigenStresses(
       Context& ctx,
       const AbstractBehaviourIntegrator& bi,
@@ -179,7 +179,7 @@ namespace mfem_mgis {
    * \param[in] s: selection of the state considered (beginning of time step,
    * end of time step)
    */
-  MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
+  [[nodiscard]] MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
   computeFirstEigenStress(
       Context& ctx,
       const AbstractBehaviourIntegrator& bi,
@@ -238,7 +238,7 @@ namespace mfem_mgis {
    * \param[in] s: selection of the state considered (beginning of time step,
    * end of time step)
    */
-  MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
+  [[nodiscard]] MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
   computeStressInGlobalFrame(
       Context& ctx,
       const AbstractBehaviourIntegrator& bi,
@@ -297,7 +297,7 @@ namespace mfem_mgis {
    * \param[in] s: selection of the state considered (beginning of time step,
    * end of time step)
    */
-  MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
+  [[nodiscard]] MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction>
   computeCauchyStressInGlobalFrame(
       Context& ctx,
       const AbstractBehaviourIntegrator& bi,
@@ -353,7 +353,7 @@ namespace mfem_mgis {
    * \param[in] s: selection of the state considered (beginning of time step,
    * end of time step)
    */
-  MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction> computeCauchyStress(
+  [[nodiscard]] MFEM_MGIS_EXPORT std::optional<PartialQuadratureFunction> computeCauchyStress(
       Context& ctx,
       const AbstractBehaviourIntegrator& bi,
       const Material::StateSelection s = Material::END_OF_TIME_STEP);

@@ -919,14 +919,14 @@ namespace mfem_mgis {
       validator.validate(ctx, params) | or_raise;
       const auto parallel =
           get_if<bool>(throwing, params, MeshDiscretization::Parallel, false);
-      const auto use_generator =
-          ::mfem_mgis::contains(params, MeshDiscretization::MeshGenerator);
       const auto nrefinement = get_if<int>(
           throwing, params, MeshDiscretization::NumberOfUniformRefinements, 0);
       const auto mesh_mode = get_if<std::string>(
           throwing, params, MeshDiscretization::MeshReadMode, "FromScratch");
       if (parallel) {
 #ifdef MFEM_USE_MPI
+        const auto use_generator =
+            ::mfem_mgis::contains(params, MeshDiscretization::MeshGenerator);
         size_type ref_level = 0;
         if ((!use_generator) && (mesh_mode == "Restart")) {
           const auto& mesh_file = get<std::string>(

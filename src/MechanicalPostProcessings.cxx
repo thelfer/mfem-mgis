@@ -723,7 +723,7 @@ namespace mfem_mgis {
       return {};
     }
     return sig;
-  }  // end of computeCauchyStressInGlobalFrame
+  }  // end of computeCauchyStress
 
   std::optional<PartialQuadratureFunction> computeCauchyStress(
       Context& ctx,

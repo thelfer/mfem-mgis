@@ -75,8 +75,11 @@ for functions whose **first argument** is a ``Context&``:
 
    using namespace mfem_mgis::python;
 
+   // std::optional<PartialQuadratureFunction> computeStress(
+   //     Context&, const Material&, Material::StateSelection)
    // exposed in the module `m`
-   def(m, "exportToVTK", &exportToVTK, py::arg("functions"), py::arg("params"));
+   def(m, "computeStress", &computeStress, py::arg("material"),
+       py::arg("state"));
 
 The ``def`` functions detect whether the result type of the exposed function is
 *monadic*, i.e. whether it carries the information stating whether the call

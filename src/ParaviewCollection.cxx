@@ -12,10 +12,10 @@
 
 namespace mfem_mgis {
 
-  ParaviewCollection::ParaviewCollection(std::string directory,
-                                         const MeshDiscretization& fed)
-      : directory(std::move(directory)),
-        fed(fed),
+  ParaviewCollection::ParaviewCollection(std::string directory_name,
+                                         const MeshDiscretization& discretization)
+      : directory(std::move(directory_name)),
+        fed(discretization),
         collection(std::make_unique<mfem::ParaViewDataCollection>(
             this->directory)) {
     this->collection->SetDataFormat(mfem::VTKFormat::BINARY);

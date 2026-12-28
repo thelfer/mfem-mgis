@@ -293,6 +293,8 @@ namespace mfem_mgis {
      * \return an optional reference to the name of the function
      * \param[in, out] ctx: execution context
      * \note an invalid reference is returned if the function has no name
+     * \note the returned reference refers to the name held by the view: it
+     * becomes dangling if the view is moved or destroyed
      */
     [[nodiscard]] OptionalReference<const std::string> getName(
         Context& ctx) const noexcept;

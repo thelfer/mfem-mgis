@@ -56,26 +56,26 @@ namespace mfem_mgis {
           "otherwise");
     }
     if (has_times) {
-      const auto& times =
+      const auto& given_times =
           get<std::vector<Parameter>>(may_throw, params, "Times");
-      const auto& values =
+      const auto& given_values =
           get<std::vector<Parameter>>(may_throw, params, "Values");
-      if (times.size() != values.size()) {
+      if (given_times.size() != given_values.size()) {
         raise(
             "DataLoadingEvolution::DataLoadingEvolution: parameters 'Times' "
             "and 'Values' must have the same size");
       }
-      data.reserve(times.size());
-      for (std::size_t i = 0u; i != times.size(); ++i) {
-        if ((!is<real>(times[i])) || (!is<real>(values[i]))) {
+      data.reserve(given_times.size());
+      for (std::size_t i = 0u; i != given_times.size(); ++i) {
+        if ((!is<real>(given_times[i])) || (!is<real>(given_values[i]))) {
           raise(
               "DataLoadingEvolution::DataLoadingEvolution: parameters "
               "'Times' and 'Values' must hold real values: the value at "
               "index " +
               std::to_string(i) + " is invalid");
         }
-        data.emplace_back(get<real>(may_throw, times[i]),
-                          get<real>(may_throw, values[i]));
+        data.emplace_back(get<real>(may_throw, given_times[i]),
+                          get<real>(may_throw, given_values[i]));
       }
     } else {
       const auto& values_dict = get<Parameters>(may_throw, params, "Values");
