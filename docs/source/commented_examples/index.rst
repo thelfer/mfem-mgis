@@ -4,8 +4,8 @@ Commented Examples
 
 The examples come from several sources.
 
-Basic Tests
-===========
+Basic test
+==========
 
 The basic tests of the library are documented here: their sources live in
 the ``tests`` directory of MFEM/MGIS and they are installed in
