@@ -199,6 +199,17 @@ provides GCC 12. It uses Spack 1.2.2 and the <code class="docutils literal notra
 packages. The compilers are restricted to GCC 12.4. TFEL and MGIS are built
 from their <code class="docutils literal notranslate"><span class="pre">master</span></code> branches, without Python. The <code class="docutils literal notranslate"><span class="pre">Debug</span></code> job also uses a
 debug build of MFEM.</p>
+<p>The runners provide two cores. <code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS</span></code> is set to 1 for every
+step of the workflow: the tests which use MUMPS (<code class="docutils literal notranslate"><span class="pre">--linearsolver</span> <span class="pre">3</span></code>) run
+MUMPS with several MPI processes, and MUMPS spawns internal threads when
+<code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS</span></code> is greater than one, which oversubscribes the two cores
+(see the warning of <code class="docutils literal notranslate"><span class="pre">LinearSolverFactory</span></code>).</p>
+<p>The test suite is split in two tiers: <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">check</span></code> runs the standard tier,
+the fast everyday regression tests, and excludes the tests labeled
+<code class="docutils literal notranslate"><span class="pre">stress</span></code>; <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">check-all</span></code> runs every test. The stress tier gathers the
+slow contact benchmarks, i.e. the four reproductions of the Cast3M test case
+<code class="docutils literal notranslate"><span class="pre">Coulomb3D</span></code>, which take most of the test time, and is run by the workflow on
+the <code class="docutils literal notranslate"><span class="pre">Release</span></code> build type only.</p>
 <p>The <code class="docutils literal notranslate"><span class="pre">Coverage</span></code> job uploads its report as the <code class="docutils literal notranslate"><span class="pre">code-coverage-report</span></code>
 artifact.</p>
 </section>

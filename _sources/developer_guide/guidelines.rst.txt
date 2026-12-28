@@ -278,8 +278,11 @@ Class Design
 
 9. **Pure virtual abstract classes**: Virtual functions of an abstract class shall always
    be pure virtual. Default implementations shall be provided by the concrete base classes
-   rather than by the abstract class itself.
-
+   rather than by the abstract class itself. By convention, an abstract class is named
+   ``Abstract*`` and defines the interface without any implementation, while the concrete
+   base class providing the default implementations is named ``*Base`` and inherits from
+   the abstract class. Concrete classes shall derive from the concrete base class rather
+   than from the abstract class directly.
 10. **Never inline a virtual function**: The definition of a virtual function shall not be
     placed inline in a header; only its declaration belongs there. The definition shall be
     placed in the corresponding ``.cxx`` file, **even if it is trivial**. The only exception
@@ -296,7 +299,13 @@ Class Design
        // in the .cxx file: definition, even if trivial
        bool ConcreteBody::hasMotion() const noexcept { return true; }
 
-11. **No nullable pointer returns**: Methods shall not return nullable raw
+11. **Separation of concerns**: A generic class shall not gather features belonging to a
+    specific domain, e.g. an abstract constraint shall not contain anything related to
+    friction or to any other physical modelling. Features specific to a domain shall be
+    grouped in a dedicated intermediate base class, e.g. ``ContactConstraintBase`` gathers
+    the features related to friction and inherits from ``ConstraintBase``.
+
+12. **No nullable pointer returns**: Methods shall not return nullable raw
     pointers: a method that may have no object to return shall return
     ``OptionalReference<T>``, which is made for this purpose. An
     ``OptionalReference`` expresses the absence of a value without implying
@@ -429,13 +438,13 @@ Multi-point constraints
    is the opposite of the coarse row of the reference process, numbered in
    the global true dof numbering. The tie rows are equilibrated with the norm
    of the whole row, local and remote parts, and assembled as the off-diagonal
-   entries of the coupled KKT system, see issue #572 and the theory manual. A custom constraint may
+   entries of the coupled KKT system, see `issue #572 <https://github.com/thelfer/mfem-mgis/issues/572>`__ and the theory manual. A custom constraint may
    go beyond the coarse-row mechanism and supply rows with global columns
    through ``AbstractConstraint::getGlobalRows`` and their right-hand
    sides through ``AbstractConstraint::getGlobalRowsRHS``: each row is
    emitted on the process owning it and is split by the enforcement into
    its local and remote parts, so that it may act on degrees of freedom
-   owned by several processes, see issue #572 and the theory manual.
+   owned by several processes, see `issue #572 <https://github.com/thelfer/mfem-mgis/issues/572>`__ and the theory manual.
 
 4. **Linear solver of the coupled system**: the coupled KKT system of the
    ``LagrangeMultipliers`` strategy is solved with the linear solver of the

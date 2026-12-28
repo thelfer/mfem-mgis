@@ -56,6 +56,8 @@
 <li class="toctree-l2"><a class="reference internal" href="boundary_conditions.html">Boundary conditions</a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#">Multi-point constraints</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#general-purpose">General purpose</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#available-constraints">Available constraints</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#choosing-an-enforcement-strategy">Choosing an enforcement strategy</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#the-imposednormaldisplacementconstraint-class">The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code> class</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#an-evolving-constraint-value">An evolving constraint value</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#creation-from-parameters">Creation from parameters</a></li>
@@ -114,17 +116,23 @@
 <ul class="simple">
 <li><p><a class="reference internal" href="#general-purpose" id="id1">General purpose</a></p>
 <ul>
-<li><p><a class="reference internal" href="#the-imposednormaldisplacementconstraint-class" id="id2">The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code> class</a></p></li>
-<li><p><a class="reference internal" href="#an-evolving-constraint-value" id="id3">An evolving constraint value</a></p></li>
-<li><p><a class="reference internal" href="#creation-from-parameters" id="id4">Creation from parameters</a></p></li>
-<li><p><a class="reference internal" href="#uniform-normal-displacement" id="id5">Uniform normal displacement</a></p></li>
-<li><p><a class="reference internal" href="#fracture-surface" id="id6">Fracture surface</a></p></li>
-<li><p><a class="reference internal" href="#rigid-body-unilateral-contact" id="id7">Rigid body unilateral contact</a></p></li>
-<li><p><a class="reference internal" href="#lagrange-multipliers" id="id8">Lagrange multipliers</a></p></li>
-<li><p><a class="reference internal" href="#writing-a-custom-constraint" id="id9">Writing a custom constraint</a></p></li>
+<li><p><a class="reference internal" href="#available-constraints" id="id2">Available constraints</a></p></li>
+<li><p><a class="reference internal" href="#choosing-an-enforcement-strategy" id="id3">Choosing an enforcement strategy</a></p></li>
+<li><p><a class="reference internal" href="#the-imposednormaldisplacementconstraint-class" id="id4">The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code> class</a></p></li>
+<li><p><a class="reference internal" href="#an-evolving-constraint-value" id="id5">An evolving constraint value</a></p></li>
+<li><p><a class="reference internal" href="#creation-from-parameters" id="id6">Creation from parameters</a></p></li>
+<li><p><a class="reference internal" href="#uniform-normal-displacement" id="id7">Uniform normal displacement</a></p></li>
+<li><p><a class="reference internal" href="#fracture-surface" id="id8">Fracture surface</a></p></li>
+<li><p><a class="reference internal" href="#rigid-body-unilateral-contact" id="id9">Rigid body unilateral contact</a></p>
+<ul>
+<li><p><a class="reference internal" href="#coulomb-friction" id="id10">Coulomb friction</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#limitations" id="id10">Limitations</a></p></li>
+<li><p><a class="reference internal" href="#lagrange-multipliers" id="id11">Lagrange multipliers</a></p></li>
+<li><p><a class="reference internal" href="#writing-a-custom-constraint" id="id12">Writing a custom constraint</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#limitations" id="id13">Limitations</a></p></li>
 </ul>
 </nav>
 <section id="general-purpose">
@@ -195,7 +203,7 @@ the <code class="docutils literal notranslate"><span class="pre">Strategy</span>
 dictionary does not contain <code class="docutils literal notranslate"><span class="pre">Method</span></code>. The <code class="docutils literal notranslate"><span class="pre">SchurComplement</span></code> method
 of the <code class="docutils literal notranslate"><span class="pre">Elimination</span></code> strategy is accepted by the parameter parsing but
 is not implemented yet: the enforcement machinery rejects it with a
-meaningful error message, see issue #543.</p>
+meaningful error message, see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/543">issue #543</a>.</p>
 <p>Each method exposes the parameters which parametrize its resolution:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">Elimination</span></code> with <code class="docutils literal notranslate"><span class="pre">LiftingMap</span></code> or <code class="docutils literal notranslate"><span class="pre">SchurComplement</span></code>: <code class="docutils literal notranslate"><span class="pre">Method</span></code>,
@@ -250,6 +258,169 @@ another multi-point constraint. An error is reported when this is not
 the case. A unilateral constraint may however share nodes with a Dirichlet
 boundary condition, as long as these nodes do not come into contact.</p>
 </div>
+<section id="available-constraints">
+<h3>Available constraints<a class="headerlink" href="#available-constraints" title="Link to this heading"></a></h3>
+<p>The following constraints are registered in the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstraintFactory</span></code>
+and can be built from their name and their parameters, or instantiated by
+hand:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 26.0%" />
+<col style="width: 46.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Factory name</p></th>
+<th class="head"><p>Class</p></th>
+<th class="head"><p>Purpose</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ImposedNormalDisplacement</span></code></p></td>
+<td><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code></p></td>
+<td><p>Imposed normal displacement on a set of boundaries, the tangential
+displacement being free: the multi-point counterpart of the sliding
+boundary conditions</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">UniformNormalDisplacement</span></code></p></td>
+<td><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">UniformNormalDisplacementConstraint</span></code></p></td>
+<td><p>Uniform normal displacement on a set of boundaries, the common value
+being unknown and resulting from the solution</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">FractureSurface</span></code></p></td>
+<td><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">FractureSurfaceConstraint</span></code></p></td>
+<td><p>Unilateral constraint forbidding the interpenetration of a fracture
+surface</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">RigidBodyUnilateralContact</span></code></p></td>
+<td><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">RigidBodyUnilateralContact</span></code></p></td>
+<td><p>Unilateral contact of a boundary on a rigid body, with optional
+Coulomb friction</p></td>
+</tr>
+</tbody>
+</table>
+<p>The unilateral constraints (<code class="docutils literal notranslate"><span class="pre">FractureSurface</span></code> and
+<code class="docutils literal notranslate"><span class="pre">RigidBodyUnilateralContact</span></code>) are handled by an active-set method; the
+other two are equalities. The rigid bodies accepted by the
+<code class="docutils literal notranslate"><span class="pre">Body</span></code> parameter of <code class="docutils literal notranslate"><span class="pre">RigidBodyUnilateralContact</span></code> are built by the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">RigidBodyFactory</span></code>:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 16.0%" />
+<col style="width: 30.0%" />
+<col style="width: 54.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Name</p></th>
+<th class="head"><p>Class</p></th>
+<th class="head"><p>Parameters</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Line</span></code> (2D)</p></td>
+<td><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">LineRigidBody2D</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Origin</span></code> and <code class="docutils literal notranslate"><span class="pre">Normal</span></code> (vectors), <code class="docutils literal notranslate"><span class="pre">Motion</span></code> (optional)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Circle</span></code> (2D)</p></td>
+<td><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">CircleRigidBody2D</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Center</span></code> (vector), <code class="docutils literal notranslate"><span class="pre">Radius</span></code> (positive real), <code class="docutils literal notranslate"><span class="pre">Motion</span></code>
+(optional)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Ellipse</span></code> (2D)</p></td>
+<td><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">EllipseRigidBody2D</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Center</span></code> (vector), <code class="docutils literal notranslate"><span class="pre">SemiAxes</span></code> (two positive reals), <code class="docutils literal notranslate"><span class="pre">Motion</span></code>
+(optional)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Plane</span></code> (3D)</p></td>
+<td><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">PlaneRigidBody3D</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Origin</span></code> and <code class="docutils literal notranslate"><span class="pre">Normal</span></code> (vectors), <code class="docutils literal notranslate"><span class="pre">Motion</span></code> (optional)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Sphere</span></code> (3D)</p></td>
+<td><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">SphereRigidBody3D</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Center</span></code> (vector), <code class="docutils literal notranslate"><span class="pre">Radius</span></code> (positive real), <code class="docutils literal notranslate"><span class="pre">Motion</span></code>
+(optional)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Ellipsoid</span></code> (3D)</p></td>
+<td><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">EllipsoidRigidBody3D</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Center</span></code> (vector), <code class="docutils literal notranslate"><span class="pre">SemiAxes</span></code> (three positive reals), <code class="docutils literal notranslate"><span class="pre">Motion</span></code>
+(optional)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Mesh</span></code> (2D or 3D)</p></td>
+<td><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">MeshRigidBody2D</span></code> or <code class="code highlight c++ docutils literal highlight-c++"><span class="n">MeshRigidBody3D</span></code>, depending on the
+spatial dimension of the mesh file</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">MeshFileName</span></code> (mesh file whose boundary facets delimit the outer
+surface of the body), <code class="docutils literal notranslate"><span class="pre">BoundaryAttributes</span></code> (optional: identifiers
+of the boundary elements to extract, the whole boundary being
+extracted by default), <code class="docutils literal notranslate"><span class="pre">ReverseNormals</span></code> (optional, boolean),
+<code class="docutils literal notranslate"><span class="pre">SmoothingAngle</span></code> (optional, in degrees, see
+<a class="reference internal" href="#rigid-body-unilateral-contact">Rigid body unilateral contact</a>) and <code class="docutils literal notranslate"><span class="pre">Motion</span></code> (optional)</p></td>
+</tr>
+</tbody>
+</table>
+<p>The <code class="docutils literal notranslate"><span class="pre">Motion</span></code> dictionary is optional and describes a prescribed rigid-body
+motion: <code class="docutils literal notranslate"><span class="pre">Origin</span></code>, <code class="docutils literal notranslate"><span class="pre">Velocity</span></code>, <code class="docutils literal notranslate"><span class="pre">Angle</span></code> and <code class="docutils literal notranslate"><span class="pre">AngularVelocity</span></code> in 2D,
+<code class="docutils literal notranslate"><span class="pre">Origin</span></code>, <code class="docutils literal notranslate"><span class="pre">Velocity</span></code> and <code class="docutils literal notranslate"><span class="pre">AngularVelocity</span></code> in 3D, all vanishing by
+default. The general rigid bodies, whose outer surface is an implicit
+surface provided by the user, cannot be built from parameters: they are
+provided with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">defineRigidBody</span></code> or
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">defineRigidBodyOuterSurface</span></code> method, see <cite>Rigid body unilateral
+contact</cite>.</p>
+</section>
+<section id="choosing-an-enforcement-strategy">
+<h3>Choosing an enforcement strategy<a class="headerlink" href="#choosing-an-enforcement-strategy" title="Link to this heading"></a></h3>
+<p>Each constraint accepts a <code class="docutils literal notranslate"><span class="pre">Strategy</span></code> parameter; the strategies can be
+mixed freely in a single problem. Their respective merits are the following:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 18.0%" />
+<col style="width: 41.0%" />
+<col style="width: 41.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Aspect</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">Elimination</span></code> (default)</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>System</p></td>
+<td><p>The rows are slaved: the reduced system has no multiplier unknown
+and stays symmetric; with a symmetric positive definite problem it
+can be solved by a preconditioned conjugate gradient, e.g. CG
+preconditioned by BoomerAMG, which scales to large problems</p></td>
+<td><p>The rows are the rows of the coupled Karush-Kuhn-Tucker system and
+the multipliers are its unknowns: the system is larger and
+indefinite, and unsymmetric when the friction coupling is present,
+hence a direct solver is required (UMFPack in sequential, MUMPS in
+parallel)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Multipliers</p></td>
+<td><p>Not unknowns: the contact forces are recovered a posteriori from
+the residual, as estimates whose accuracy is proportional to the
+nonlinear tolerance</p></td>
+<td><p>Exact: the multipliers of the coupled system are the contact forces
+in physical units, which set the Coulomb bound and the reactions</p></td>
+</tr>
+<tr class="row-even"><td><p>Tolerances</p></td>
+<td><p>The friction bound of the <code class="docutils literal notranslate"><span class="pre">Elimination</span></code> route reads these
+estimates: a tighter nonlinear tolerance is required (1e-8 by
+default for the friction tests, against 1e-5 for the
+<code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code> route)</p></td>
+<td><p>The monolithic fixed point is strongly attracting: 1e-5 is the
+practical floor of the physical checks</p></td>
+</tr>
+<tr class="row-odd"><td><p>Best for</p></td>
+<td><p>Large frictionless contact and fracture problems, and the
+multiplier-free symmetric route of the friction when the iterative
+solvers are available</p></td>
+<td><p>The acceptance route of the friction reproduction and every problem
+whose reactions or contact forces are the output of interest</p></td>
+</tr>
+</tbody>
+</table>
+<p>The friction algorithms and their validation are described in the theory
+manual, see <a class="reference internal" href="../theory_manual/contact_friction.html#mfem-mgis-theory-contact-friction"><span class="std std-ref">Unilateral contact and Coulomb friction</span></a>.</p>
+</section>
 <section id="the-imposednormaldisplacementconstraint-class">
 <h3>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code> class<a class="headerlink" href="#the-imposednormaldisplacementconstraint-class" title="Link to this heading"></a></h3>
 <p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code> class constrains the normal component
@@ -359,16 +530,39 @@ snippet is equivalent to the snippet above:</p>
 </div>
 <p>The parameters accepted by the <code class="docutils literal notranslate"><span class="pre">ImposedNormalDisplacement</span></code> constraint are
 the following:</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">Boundary</span></code> or <code class="docutils literal notranslate"><span class="pre">Boundaries</span></code>: identifiers or names of the boundaries on
-which the normal displacement is constrained. Integers are interpreted as
-boundary identifiers and strings as regular expressions selecting
-boundaries by names, as for the other objects built from parameters; both
-parameters are mutually exclusive;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">NormalDisplacement</span></code>: function returning the imposed normal displacement
-at the end of the time step, see <cite>An evolving constraint value</cite>. The normal
-displacement is zero if this parameter is absent.</p></li>
-</ul>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 26.0%" />
+<col style="width: 16.0%" />
+<col style="width: 58.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Parameter</p></th>
+<th class="head"><p>Required</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Boundary</span></code> / <code class="docutils literal notranslate"><span class="pre">Boundaries</span></code></p></td>
+<td><p>yes (exclusive)</p></td>
+<td><p>Identifiers or names of the boundaries on which the normal
+displacement is constrained. Integers are interpreted as boundary
+identifiers and strings as regular expressions selecting boundaries
+by names, as for the other objects built from parameters; the two
+parameters are mutually exclusive</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">NormalDisplacement</span></code></p></td>
+<td><p>no (zero)</p></td>
+<td><p>Function returning the imposed normal displacement at the end of
+the time step, see <cite>An evolving constraint value</cite>. The normal
+displacement is zero if this parameter is absent</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Strategy</span></code></p></td>
+<td><p>no (<code class="docutils literal notranslate"><span class="pre">Elimination</span></code>)</p></td>
+<td><p>Enforcement strategy, see <cite>Choosing an enforcement strategy</cite></p></td>
+</tr>
+</tbody>
+</table>
 <p>This overload builds the constraint with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstraintFactory</span></code> class,
 which mirrors <code class="code highlight c++ docutils literal highlight-c++"><span class="n">NonLinearSolverFactory</span></code> and can be used directly, e.g.
 to build a constraint that is not attached to a problem. New constraints can
@@ -421,6 +615,10 @@ whose attribute is <code class="docutils literal notranslate"><span class="pre">
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
 </div>
+<p>The parameters accepted by the <code class="docutils literal notranslate"><span class="pre">UniformNormalDisplacement</span></code> constraint are
+<code class="docutils literal notranslate"><span class="pre">Boundary</span></code> / <code class="docutils literal notranslate"><span class="pre">Boundaries</span></code> (required, exclusive, as for
+<code class="docutils literal notranslate"><span class="pre">ImposedNormalDisplacement</span></code>) and <code class="docutils literal notranslate"><span class="pre">Strategy</span></code> (optional, <code class="docutils literal notranslate"><span class="pre">Elimination</span></code>
+by default), see <cite>Choosing an enforcement strategy</cite>.</p>
 </section>
 <section id="fracture-surface">
 <h3>Fracture surface<a class="headerlink" href="#fracture-surface" title="Link to this heading"></a></h3>
@@ -488,6 +686,12 @@ displacement is zero:</p>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
 </div>
+<p>The parameters accepted by the <code class="docutils literal notranslate"><span class="pre">FractureSurface</span></code> constraint are
+<code class="docutils literal notranslate"><span class="pre">Boundary</span></code> / <code class="docutils literal notranslate"><span class="pre">Boundaries</span></code> (required, exclusive, as for
+<code class="docutils literal notranslate"><span class="pre">ImposedNormalDisplacement</span></code>) and <code class="docutils literal notranslate"><span class="pre">Strategy</span></code> (optional, <code class="docutils literal notranslate"><span class="pre">Elimination</span></code>
+by default), see <cite>Choosing an enforcement strategy</cite>. The admissible maximal
+normal displacement cannot be set from parameters: it requires the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">addGap</span></code> method, hence a manual instantiation, see below.</p>
 <p>A non zero admissible maximal normal displacement is set with the
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">addGap</span></code> method, which accepts the gap function
 <span class="math notranslate nohighlight">\(g(x, y, t)\)</span> in 2D and <span class="math notranslate nohighlight">\(g(x, y, z, t)\)</span> in 3D; a gap which
@@ -531,19 +735,54 @@ available:</p>
 <li><p>in both dimensions: <code class="code highlight c++ docutils literal highlight-c++"><span class="n">GeneralRigidBody2D</span></code> and
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">GeneralRigidBody3D</span></code>, whose outer surface is the zero level set of
 an implicit surface <span class="math notranslate nohighlight">\(f(\vec{x}, t) = 0\)</span> provided by the user,
-together with its spatial gradient.</p></li>
+together with its spatial gradient;</p></li>
+<li><p>in both dimensions: <code class="code highlight c++ docutils literal highlight-c++"><span class="n">MeshRigidBody2D</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">MeshRigidBody3D</span></code>,
+whose outer surface is the boundary of a mesh: the boundary elements selected
+with the <code class="docutils literal notranslate"><span class="pre">BoundaryAttributes</span></code> identifiers, or the whole boundary without the
+internal interfaces. A mesh of first order gives segments (2D) or triangles (3D,
+a quadrilateral face being split into two triangles), a mesh of second order
+gives curved facets, which follow its geometry: parabolas (2D), 6-node triangles
+or 9-node quadrilaterals (3D). The meshes of higher order and the NURBS meshes
+are refused.
+The normal is the one of the closest facet: it jumps at the edges and at the
+corners, and is constant within a facet of first order. If the closest point
+is an edge or a corner, the sign of the distance is given by the average of
+the normals of the facets sharing it. If only a part of the boundary is
+selected, the points beside this part are outside the body. If a plane of
+symmetry limits the deformable body, the mesh of the rigid body should
+describe the whole tool rather than its half, with a symmetric mesh and a
+facet centred on this plane: the normal at a node of the plane must belong to
+it, as a contact condition which acts on an imposed displacement is refused.
+In 3D, a doubly curved tool requires quadrilaterals of second order for this
+purpose. If the mesh describes a smooth surface, the <code class="docutils literal notranslate"><span class="pre">SmoothingAngle</span></code>
+parameter, in degrees and null by default, makes the normal continuous: it is
+interpolated between the averaged normals at the nodes of the facets, except
+at the edges between two facets whose angle is greater than this parameter.
+This angle must thus be greater than the angle between two neighbouring facets
+of the curved parts and lower than the angle at the true edges of the body,
+for instance 30 degrees. The distance remains the distance to the facets. A
+mesh of second order is the best choice for a curved body: it is much more
+accurate, and the jumps of its normal are small. A concave body of first
+order, such as a die, must be smoothed: the resolution often fails otherwise,
+however fine the mesh is. The normals follow the
+orientation of the boundary elements of the mesh: for a consistently
+oriented mesh they point outward, else the <code class="docutils literal notranslate"><span class="pre">ReverseNormals</span></code> parameter of
+the body reverses them; two neighbouring facets with opposite orientations are
+refused. In parallel computations the body must be built
+from a sequential mesh, replicated on all the processes.</p></li>
 </ul>
-<p>The analytic bodies and the rigid-body motions can also be built from a
-dictionary of parameters, using the constructor of the corresponding
-class; this is how the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">RigidBodyFactory</span></code> builds them.</p>
+<p>The analytic bodies, the mesh-based bodies and the rigid-body motions can
+also be built from a dictionary of parameters, using the constructor of the
+corresponding class; this is how the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">RigidBodyFactory</span></code> builds them.</p>
 <p>All these bodies may carry a prescribed rigid-body motion, described by
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">RigidBodyMotion2D</span></code> or <code class="code highlight c++ docutils literal highlight-c++"><span class="n">RigidBodyMotion3D</span></code>, which is a uniform
-translation plus a rotation; the motion supplies the velocity of the body
-material point at the contact, which the future friction models will rely
-on. The motion is provided at construction time, or with the
-<code class="code highlight c++ docutils literal highlight-c++"><span class="n">addMotion</span></code> method, which makes it possible to define the motion after
-the construction of the body. This is how the bodies built by the
-<code class="code highlight c++ docutils literal highlight-c++"><span class="n">RigidBodyFactory</span></code> are given their motion.</p>
+translation plus a rotation. The motion supplies the velocity of the material
+point of the body at the contact: with Coulomb friction, the slip is relative to
+the body, and a node which sticks follows it. The motion is
+provided at construction time, or with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">addMotion</span></code> method, which
+makes it possible to define the motion after the construction of the
+body. This is how the bodies built by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">RigidBodyFactory</span></code> are
+given their motion.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">addMotion</span></code> only works for <code class="code highlight c++ docutils literal highlight-c++"><span class="n">GeneralRigidBody2D</span></code> and
@@ -590,6 +829,55 @@ the mesh discretization with <code class="code highlight c++ docutils literal hi
 general rigid body built by an implicit surface cannot be described by the
 parameters of the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstraintFactory</span></code>; it shall be provided with the
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">defineRigidBody</span></code> or <code class="code highlight c++ docutils literal highlight-c++"><span class="n">defineRigidBodyOuterSurface</span></code> method.</p>
+<p>The parameters accepted by the <code class="docutils literal notranslate"><span class="pre">RigidBodyUnilateralContact</span></code> constraint
+are the following:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 26.0%" />
+<col style="width: 16.0%" />
+<col style="width: 58.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Parameter</p></th>
+<th class="head"><p>Required</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Body</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>The rigid body on which the contact is prescribed: either a
+dictionary with a unique entry, whose key is the name of a body
+registered in the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">RigidBodyFactory</span></code> and whose value is the
+dictionary of the parameters of this body, or the name of a rigid
+body registered in the mesh discretization with
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">MeshDiscretization</span><span class="o">::</span><span class="n">addRigidBody</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Boundary</span></code> / <code class="docutils literal notranslate"><span class="pre">Boundaries</span></code></p></td>
+<td><p>yes (exclusive)</p></td>
+<td><p>Identifiers or names of the contacted boundaries, as for
+<code class="docutils literal notranslate"><span class="pre">ImposedNormalDisplacement</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SmallStrainHypothesis</span></code></p></td>
+<td><p>no (<code class="docutils literal notranslate"><span class="pre">false</span></code>)</p></td>
+<td><p>If true, the gap is measured at the reference position of the nodes
+and the contact normal is frozen, see the warning below; it can also
+be set with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setSmallStrainHypothesis</span></code> method</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">FrictionModel</span></code></p></td>
+<td><p>no (frictionless)</p></td>
+<td><p>Coulomb friction model, see <cite>Coulomb friction</cite> below; it can also be
+set with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setFrictionModel</span></code> method</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Strategy</span></code></p></td>
+<td><p>no (<code class="docutils literal notranslate"><span class="pre">Elimination</span></code>)</p></td>
+<td><p>Enforcement strategy, see <cite>Choosing an enforcement strategy</cite>. The
+<code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code> route is the acceptance route of the friction
+reproduction: the friction law is resolved monolithically and the
+Coulomb bound reads the exact multipliers</p></td>
+</tr>
+</tbody>
+</table>
 <p>For each node <span class="math notranslate nohighlight">\(i\)</span> of the contacted boundary, with <span class="math notranslate nohighlight">\(\vec{x}_i\)</span>
 the reference position of the node, the contact normal is</p>
 <div class="math notranslate nohighlight">
@@ -637,13 +925,13 @@ set with the <code class="code highlight c++ docutils literal highlight-c++"><sp
 under the small strain hypothesis, it is frozen: it is evaluated once,
 at the reference position of each node and at the initial time. Under
 the finite strain hypothesis, which is the default, it follows the
-motion of the rigid body: it is evaluated again at the beginning of each
-resolution, at the reference position of the nodes and at the time at
-the end of the time step, as the gap. In both cases the normal
-corresponds to a small sliding linearization: it is not evaluated at the
-deformed position of the contact, which is however taken into account by
-the gap. The normal is exact for a flat punch translating without
-rotating. Under the small strain hypothesis, if the rigid body starts
+deformed position of the nodes, as the gap. It is evaluated again at each
+active-set iteration and, with the <code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code> strategy, at each
+Newton iteration. The tangent operator then contains the curvature of the
+outer surface, which is computed by finite differences for the bodies
+defined by an implicit surface: their gradient must be accurate and
+differentiable. Under the small strain
+hypothesis, if the rigid body starts
 far from its final position, e.g. if it translates or rotates toward
 the structure, the frozen normal can differ from the normal of the outer
 surface at the contact point and the result can be significantly wrong.</p>
@@ -740,6 +1028,144 @@ as a dictionary with a unique entry:</p>
 <p>In parallel computations, the candidate rows are node-local, hence no
 coarse stage is required and the stability of the active-set iteration
 is synchronized across the processes of the communicator.</p>
+<section id="coulomb-friction">
+<h4>Coulomb friction<a class="headerlink" href="#coulomb-friction" title="Link to this heading"></a></h4>
+<p>The contact can be provided with Coulomb friction through the
+<code class="docutils literal notranslate"><span class="pre">FrictionModel</span></code> parameter, or with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setFrictionModel</span></code> method
+for a constraint instantiated by hand. The friction law is the augmented
+Lagrangian Coulomb friction reproduced from the Code_Aster R5.03.52
+algorithm: it is resolved by the monolithic Karush-Kuhn-Tucker system of
+the <code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code> route or by the symmetric elimination route,
+and the algorithm is described in the theory manual, see
+<a class="reference internal" href="../theory_manual/contact_friction.html#mfem-mgis-theory-contact-friction"><span class="std std-ref">Unilateral contact and Coulomb friction</span></a>. The augmentation parameter of
+the friction law is not a user parameter: it is deduced from the stiffness
+of the contacted nodes and of their Coulomb bound. The contact is
+frictionless when the parameter is absent.</p>
+<p>The value of <code class="docutils literal notranslate"><span class="pre">FrictionModel</span></code> is a dictionary with a unique entry, whose
+key is the name of the friction model and whose value is a dictionary of
+the parameters of the model. The only valid model is <code class="docutils literal notranslate"><span class="pre">Coulomb</span></code>:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 16.0%" />
+<col style="width: 54.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Parameter</p></th>
+<th class="head"><p>Required</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">FrictionCoefficient</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>Friction coefficient <span class="math notranslate nohighlight">\(\mu\)</span>, a strictly positive real</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Method</span></code></p></td>
+<td><p>no (<code class="docutils literal notranslate"><span class="pre">AugmentedLagrangian</span></code>)</p></td>
+<td><p>Friction resolution method; the only valid value is
+<code class="docutils literal notranslate"><span class="pre">AugmentedLagrangian</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Acceleration</span></code></p></td>
+<td><p>no (<code class="docutils literal notranslate"><span class="pre">UAnderson</span></code>)</p></td>
+<td><p>Fixed-point acceleration of the outer Uzawa iteration of the
+friction: <code class="docutils literal notranslate"><span class="pre">None</span></code>, <code class="docutils literal notranslate"><span class="pre">CrossSecant</span></code>, <code class="docutils literal notranslate"><span class="pre">UAnderson</span></code>, <code class="docutils literal notranslate"><span class="pre">Steffensen</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Secant</span></code>, <code class="docutils literal notranslate"><span class="pre">AlternateSecant</span></code>, <code class="docutils literal notranslate"><span class="pre">Alternate2Delta</span></code>,
+<code class="docutils literal notranslate"><span class="pre">AlternateDelta2</span></code>, <code class="docutils literal notranslate"><span class="pre">CrossedDelta2</span></code>, <code class="docutils literal notranslate"><span class="pre">Crossed2Delta</span></code>,
+<code class="docutils literal notranslate"><span class="pre">IronsTuck</span></code> or <code class="docutils literal notranslate"><span class="pre">Castem</span></code>. It extrapolates the directions of the
+friction forces of the slipping nodes. An extrapolation which is too far
+from the last computed direction is discarded, hence the solution does
+not depend on it</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">AndersonMethodOrder</span></code> / <code class="docutils literal notranslate"><span class="pre">AndersonAlternance</span></code></p></td>
+<td><p>no</p></td>
+<td><p>Positive integers (4 and 2 by default), meaningful only with the
+<code class="docutils literal notranslate"><span class="pre">UAnderson</span></code> acceleration: the order of the Anderson method, i.e. the number of
+stored iterates combined, and the alternance order, i.e. the mixing
+period</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">AccelerationTrigger</span></code> / <code class="docutils literal notranslate"><span class="pre">AccelerationPeriod</span></code></p></td>
+<td><p>no</p></td>
+<td><p>Positive integers, meaningful only when an acceleration is selected:
+iterate at which the first extrapolation is made (2 by default for
+<code class="docutils literal notranslate"><span class="pre">CrossSecant</span></code>, <code class="docutils literal notranslate"><span class="pre">AlternateSecant</span></code>, <code class="docutils literal notranslate"><span class="pre">Alternate2Delta</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Crossed2Delta</span></code> and <code class="docutils literal notranslate"><span class="pre">IronsTuck</span></code>, 4 for <code class="docutils literal notranslate"><span class="pre">Castem</span></code> and 3 for the
+others), and number of iterates between two extrapolations (2 by
+default). <code class="docutils literal notranslate"><span class="pre">UAnderson</span></code> ignores both, and the period is only used by
+<code class="docutils literal notranslate"><span class="pre">Castem</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">AccelerationEpsilon</span></code></p></td>
+<td><p>no</p></td>
+<td><p>Strictly positive real, meaningful only when an acceleration is
+selected: the scale of the underlying iteration tolerance entering
+the degeneracy guards of the extrapolation formulas</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">UzawaTolerance</span></code></p></td>
+<td><p>no (1e-9)</p></td>
+<td><p>Change of the directions of the friction forces, which are unit
+vectors, under which they are no longer extrapolated. The convergence of
+the resolution is decided by the change of the friction forces, compared
+to the tolerance on the residual</p></td>
+</tr>
+</tbody>
+</table>
+<p>The following snippet prescribes the contact of the boundary whose attribute
+is <code class="docutils literal notranslate"><span class="pre">1</span></code> on the line <span class="math notranslate nohighlight">\(y = 0\)</span>, in 2D, with a friction coefficient of
+0.3:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"RigidBodyUnilateralContact"</span><span class="p">,</span>
+<span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
+<span class="w">        </span><span class="p">{</span><span class="s">"Body"</span><span class="p">,</span>
+<span class="w">         </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
+<span class="w">             </span><span class="p">{</span><span class="s">"Line"</span><span class="p">,</span>
+<span class="w">              </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"Origin"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">}},</span>
+<span class="w">                                    </span><span class="p">{</span><span class="s">"Normal"</span><span class="p">,</span>
+<span class="w">                                     </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">}}}}}},</span>
+<span class="w">        </span><span class="p">{</span><span class="s">"Boundaries"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mi">1</span><span class="p">}},</span>
+<span class="w">        </span><span class="p">{</span><span class="s">"FrictionModel"</span><span class="p">,</span>
+<span class="w">         </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{</span>
+<span class="w">             </span><span class="p">{</span><span class="s">"Coulomb"</span><span class="p">,</span>
+<span class="w">              </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{{</span><span class="s">"FrictionCoefficient"</span><span class="p">,</span><span class="w"> </span><span class="mf">0.3</span><span class="p">}}}}}})</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+<p>The same friction model is set on a constraint instantiated by hand with
+the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setFrictionModel</span></code> method:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">contact</span><span class="o">-&gt;</span><span class="n">setFrictionModel</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span>
+<span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{</span>
+<span class="w">        </span><span class="p">{</span><span class="s">"Coulomb"</span><span class="p">,</span>
+<span class="w">         </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{{</span><span class="s">"FrictionCoefficient"</span><span class="p">,</span><span class="w"> </span><span class="mf">0.3</span><span class="p">}}}})</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The Coulomb bound <span class="math notranslate nohighlight">\(\mu P_i\)</span> is read from the normal contact force
+<span class="math notranslate nohighlight">\(P_i\)</span> of the node: the exact multiplier of the normal row of the
+coupled system with the <code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code> route, the back-computed
+estimate with the <code class="docutils literal notranslate"><span class="pre">Elimination</span></code> route. With the <code class="docutils literal notranslate"><span class="pre">Elimination</span></code> route,
+the estimate is refreshed at each Newton step from the residual of the
+current iterate, which makes the bound self-consistent with the load it
+generates: a lagged estimate, refreshed at the active-set iterations
+only, locked the marginal nodes of the shear front into a period-2
+release/reactivation orbit, hence the Newton-step refresh is the only
+behavior. The nonlinear tolerance
+shall be tighter with this route (1e-8 by default for the friction
+tests, against 1e-5 for the <code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code> route), the accuracy
+of the estimate being proportional to it. See the theory manual.</p>
+</div>
+<p>The total contact reaction, i.e. the force exerted by the rigid body on
+the structure through the contact, is recovered with the
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">computeContactReaction</span></code> method of the constraint, which sums the
+normal row multipliers, the tangential row multipliers of the sticking
+nodes and the saturated friction forces of the slipping nodes, at the
+current estimate of the unknowns. In parallel computations, the reaction
+is local to the process and shall be summed over the processes by the
+caller. The sign convention: the terms accumulated from the rows and from
+the friction forces are the forces conjugate to the residual of the
+coupled system, and the physical reaction of the rigid body on the
+structure is their opposite.</p>
 <p>The constraint is validated against the analytical Hertz solutions in
 <code class="docutils literal notranslate"><span class="pre">tests/RigidBodyUnilateralContactHertzTest.cxx</span></code> and
 <code class="docutils literal notranslate"><span class="pre">tests/RigidBodyUnilateralContactHertzTest3D.cxx</span></code>: a rigid
@@ -751,6 +1177,7 @@ force, recovered from the Lagrange multipliers of the active rows, and the
 vertical displacement of the contacted nodes are compared with the analytical
 relations of the Hertz theory, with a 5% relative tolerance. See the
 <a class="reference internal" href="tests/unit_tests.html#mfem-mgis-list-unit-tests"><span class="std std-ref">List of unit tests</span></a> for the description of these tests.</p>
+</section>
 </section>
 <section id="lagrange-multipliers">
 <h3>Lagrange multipliers<a class="headerlink" href="#lagrange-multipliers" title="Link to this heading"></a></h3>
@@ -814,7 +1241,18 @@ solvers of the library.</p></li>
 <li><p>The constraints are enforced by elimination or by Lagrange multipliers. The
 other constraint enforcement strategies provided
 by mfem, in particular the Schur complement and the penalty methods, are
-not supported for the moment, see Issue 543.</p></li>
+not supported for the moment, see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/543">Issue 543</a>.</p></li>
+<li><p>The unilateral contact on a rigid body is validated for indentation depths
+small compared to the indenter radius (the Hertz regime) and for the
+moderate-indentation friction cases. For a deeper indentation, the
+<code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code> strategy is advised: the <code class="docutils literal notranslate"><span class="pre">Elimination</span></code> strategy
+requires smaller time steps or a prediction of the unknowns, see
+<a class="reference internal" href="../theory_manual/contact_friction.html#mfem-mgis-theory-contact-friction"><span class="std std-ref">Unilateral contact and Coulomb friction</span></a>. A Newton correction which increases
+the residual is accepted as computed: the line search which prevents this is
+tracked as <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/596">issue #596</a>.</p></li>
+<li><p>The motion of a rigid body described by an implicit surface which depends on
+the time is ignored by the friction: the motion must be given with the
+<code class="docutils literal notranslate"><span class="pre">Motion</span></code> parameter or the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">addMotion</span></code> method.</p></li>
 </ul>
 </section>
 </section>

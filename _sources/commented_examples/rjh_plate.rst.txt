@@ -83,9 +83,11 @@ The figures show the results at t = 2e6 s. They are computed with
 amplified 100 times. The cladding bulges between the stiffeners.
 
 .. figure:: img/ex8-3d.png
+    :align: center
     :alt: Radial displacement at t = 2e6 s, amplified 100 times.
 
 .. figure:: img/ex8-section.png
+    :align: center
     :alt: Radial displacement at mid-height at t = 2e6 s, amplified 100 times.
 
 At the end of the simulation, the swelling is compared to its exact value. The

@@ -162,7 +162,7 @@ submeshes of materials or boundaries.</p></li>
 through the <code class="docutils literal notranslate"><span class="pre">ConvergenceCriterion</span></code> parameter of the solver. The
 element-wise convergence criterion, which relies on reference
 residuals computed from the behaviour integrators, has been
-implemented (see Issue 505). The reference residuals are computed
+implemented (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/505">Issue 505</a>). The reference residuals are computed
 from the <code class="docutils literal notranslate"><span class="pre">ReferenceThermodynamicForceAmplitude</span></code> parameter of the
 mechanical behaviour integrators, see
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractBehaviourIntegrator</span><span class="o">::</span><span class="n">canComputeReferenceElementaryResidualNorm</span></code>.</p></li>
@@ -184,7 +184,7 @@ been removed, as well as the deprecated functions <code class="code highlight c+
 which did not take a <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Context</span></code>. The overloads taking a
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Context</span></code> as first argument shall be used instead.</p></li>
 <li><p>Partial quadrature spaces are now associated with a location, i.e. a
-material or a boundary (see Issue 466):</p>
+material or a boundary (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/466">Issue 466</a>):</p>
 <ul>
 <li><p>the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getId</span></code> method of <code class="code highlight c++ docutils literal highlight-c++"><span class="n">PartialQuadratureSpace</span></code> has been
 removed, the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getLocation</span></code> method shall be used instead.</p></li>
@@ -230,18 +230,18 @@ element spaces manager. Those calls are now collective.</p></li>
 </ul>
 </li>
 <li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">updateGridFunction</span></code> now takes a <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Context</span></code> as first
-argument and returns a boolean (see Issue 475).</p></li>
+argument and returns a boolean (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/475">Issue 475</a>).</p></li>
 <li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">assign_values</span></code> now reports an error if both views are not
 defined on the same mesh discretization, even if both discretizations
-are built from the same mesh (see Issue 476). Two problems
+are built from the same mesh (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/476">Issue 476</a>). Two problems
 exchanging values must be built on the same mesh discretization, for
 instance by sharing a finite element spaces manager.</p></li>
 <li><p>the deprecated functions <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getMPIrank</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getMPIsize</span></code> have
 been removed. <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getMPIRankForDefaultCommunicator</span></code> and
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getMPISizeForDefaultCommunicator</span></code> shall be used instead (see
-Issue 474).</p></li>
+<a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/474">Issue 474</a>).</p></li>
 <li><p>partial quadrature spaces are now handled by value: copies share the
-same data and compare equal (see Issue 488). Constructors and
+same data and compare equal (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/488">Issue 488</a>). Constructors and
 functions taking a <code class="code highlight c++ docutils literal highlight-c++"><span class="n">std</span><span class="o">::</span><span class="n">shared_ptr</span><span class="o">&lt;</span><span class="k">const</span><span class="w"> </span><span class="n">PartialQuadratureSpace</span><span class="o">&gt;</span></code>
 now take a <code class="code highlight c++ docutils literal highlight-c++"><span class="k">const</span><span class="w"> </span><span class="n">PartialQuadratureSpace</span><span class="o">&amp;</span></code>, the
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">buildQuadratureSpace</span></code> methods of the behaviour integrators
@@ -252,8 +252,7 @@ can no longer be default constructed nor assigned.</p></li>
 <li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractNonLinearEvolutionProblem</span><span class="o">::</span><span class="n">getFiniteElementDiscretizationPointer</span></code>
 has been removed and
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractNonLinearEvolutionProblem</span><span class="o">::</span><span class="n">getFiniteElementDiscretization</span></code>
-now returns the finite element discretization by value (see Issue
-490).</p></li>
+now returns the finite element discretization by value (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/490">Issue 490</a>).</p></li>
 </ul>
 </section>
 <section id="new-features">
@@ -529,7 +528,7 @@ case of divergence, allowing sub-stepping.</p></li>
 </ul>
 <p>It also calls user-defined initialization tasks and the post-processings
 of the physical system. The numbers of iterations of the linear solvers
-are reported in the output of the simulation (see Issue 335).</p>
+are reported in the output of the simulation (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/335">Issue 335</a>).</p>
 <p>See <a class="reference internal" href="../simulation/simulation_class_overview.html#simulation-class-overview"><span class="std std-ref">Overview of the simulation class</span></a> for details.</p>
 </section>
 <section id="physical-system-coupling-schemes-and-models">
@@ -542,7 +541,7 @@ deriving from <code class="code highlight c++ docutils literal highlight-c++"><s
 <ul class="simple">
 <li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">NonLinearModel</span></code>, which wraps a nonlinear evolution problem,</p></li>
 <li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">PointWiseModel</span></code>, which integrates a model, e.g. a model
-generated by MFront, at each integration point (see Issue 155).</p></li>
+generated by MFront, at each integration point (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/155">Issue 155</a>).</p></li>
 </ul>
 <p>The following coupling schemes are available:</p>
 <ul class="simple">
@@ -562,7 +561,7 @@ model once per time step is used.</p>
 <p>The nonlinear solvers now derive from <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractNonLinearSolver</span></code>
 and are built by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">NonLinearSolverFactory</span></code>. The nonlinear solver
 used by a nonlinear evolution problem can be selected through the
-<code class="docutils literal notranslate"><span class="pre">NonLinearSolver</span></code> parameter (see Issue 294). The <code class="docutils literal notranslate"><span class="pre">Newton</span></code> solver is
+<code class="docutils literal notranslate"><span class="pre">NonLinearSolver</span></code> parameter (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/294">Issue 294</a>). The <code class="docutils literal notranslate"><span class="pre">Newton</span></code> solver is
 used by default.</p>
 </section>
 <section id="line-search-like-handling-of-behaviour-integration-failures">
@@ -574,7 +573,7 @@ equilibrium iterations. Such failures are reported by the
 <p>In this case, the Newton solver keeps the current direction of the
 correction but divides its amplitude by two, until the behaviour
 integration succeeds or the maximum number of iterations is reached
-(see Issue 206).</p>
+(see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/206">Issue 206</a>).</p>
 </section>
 <section id="profiling-toolkit">
 <h3>Profiling Toolkit<a class="headerlink" href="#profiling-toolkit" title="Link to this heading"></a></h3>
@@ -603,8 +602,7 @@ integration succeeds or the maximum number of iterations is reached
 <h3>Partial quadrature functions defined on another mesh<a class="headerlink" href="#partial-quadrature-functions-defined-on-another-mesh" title="Link to this heading"></a></h3>
 <p>A partial quadrature function can be updated from a grid function
 defined on another mesh of the same discretization, i.e. the whole
-mesh, a submesh of materials or a submesh of boundaries (see Issue
-466). The correspondence between the elements of both meshes is given
+mesh, a submesh of materials or a submesh of boundaries (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/466">Issue 466</a>). The correspondence between the elements of both meshes is given
 by <code class="code highlight c++ docutils literal highlight-c++"><span class="n">MeshDiscretization</span><span class="o">::</span><span class="n">getElementsMapping</span></code>.</p>
 <p>A partial quadrature space defined on a boundary can be built on the
 boundary elements of the whole mesh or of a submesh of materials.
@@ -613,8 +611,7 @@ in the whole mesh are refused.</p>
 <p>The values of a partial quadrature function can be copied by
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">assign_values</span></code> into a function defined on the same location of
 another mesh of the same discretization. The values are then copied
-element by element, and the call is collective in parallel (see Issue
-476).</p>
+element by element, and the call is collective in parallel (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/476">Issue 476</a>).</p>
 </section>
 <section id="search-of-the-behaviour-integrator-providing-a-quantity">
 <h3>Search of the behaviour integrator providing a quantity<a class="headerlink" href="#search-of-the-behaviour-integrator-providing-a-quantity" title="Link to this heading"></a></h3>
@@ -652,49 +649,49 @@ Otherwise, each message is preceded by the rank of its process:</p>
 values of grid functions along sets of points, such as lines, defined
 in the mesh discretization through the <code class="docutils literal notranslate"><span class="pre">Points</span></code> and <code class="docutils literal notranslate"><span class="pre">PointsSets</span></code>
 parameters. The values are interpolated using mfem’s interface to the
-<cite>gslib</cite> library (see Issue 250). The points are only searched once
-(see Issue 454).</p>
+<cite>gslib</cite> library (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/250">Issue 250</a>). The points are only searched once
+(see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/454">Issue 454</a>).</p>
 </section>
 <section id="export-of-high-order-results">
 <h3>Export of high-order results<a class="headerlink" href="#export-of-high-order-results" title="Link to this heading"></a></h3>
 <p>The <code class="docutils literal notranslate"><span class="pre">ParaviewExportResults</span></code> and
 <code class="docutils literal notranslate"><span class="pre">ParaviewExportIntegrationPointResultsAtNodes</span></code> post-processings accept
 the <code class="docutils literal notranslate"><span class="pre">HighOrderOutput</span></code> boolean parameter, to export the results using
-high-order elements (see Issue 507).</p>
+high-order elements (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/507">Issue 507</a>).</p>
 </section>
 <section id="post-processings-with-several-behaviour-integrators-per-material">
 <h3>Post-processings with several behaviour integrators per material<a class="headerlink" href="#post-processings-with-several-behaviour-integrators-per-material" title="Link to this heading"></a></h3>
 <p>The resultant of the inner forces on a boundary, the mean thermodynamic
 forces and the stored and dissipated energies now sum the contributions
-of all the behaviour integrators defined on a material (see Issue 452).</p>
+of all the behaviour integrators defined on a material (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/452">Issue 452</a>).</p>
 </section>
 <section id="ordering-of-the-degrees-of-freedom">
 <h3>Ordering of the degrees of freedom<a class="headerlink" href="#ordering-of-the-degrees-of-freedom" title="Link to this heading"></a></h3>
 <p>The <code class="docutils literal notranslate"><span class="pre">FiniteElementSpaceOrdering</span></code> parameter allows ordering the degrees
 of freedom by vector dimension (<code class="docutils literal notranslate"><span class="pre">byVDIM</span></code>) instead of by nodes
 (<code class="docutils literal notranslate"><span class="pre">byNODES</span></code>, the default). The <code class="docutils literal notranslate"><span class="pre">Elasticity</span></code> strategy of the
-<code class="docutils literal notranslate"><span class="pre">HypreBoomerAMG</span></code> preconditioner requires <code class="docutils literal notranslate"><span class="pre">byVDIM</span></code> (see Issue 471).</p>
+<code class="docutils literal notranslate"><span class="pre">HypreBoomerAMG</span></code> preconditioner requires <code class="docutils literal notranslate"><span class="pre">byVDIM</span></code> (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/471">Issue 471</a>).</p>
 </section>
 <section id="linear-solvers">
 <h3>Linear solvers<a class="headerlink" href="#linear-solvers" title="Link to this heading"></a></h3>
 <ul class="simple">
 <li><p>The <code class="docutils literal notranslate"><span class="pre">StrongThreshold</span></code> parameter of the <code class="docutils literal notranslate"><span class="pre">HypreBoomerAMG</span></code>
-preconditioner has been added (see Issue 495). For elasticity
+preconditioner has been added (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/495">Issue 495</a>). For elasticity
 problems, a large value, such as 0.9, is often better.</p></li>
 <li><p>The system options of the <code class="docutils literal notranslate"><span class="pre">HypreBoomerAMG</span></code> preconditioner are now
-taken into account (see Issue 460).</p></li>
+taken into account (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/460">Issue 460</a>).</p></li>
 <li><p>The <code class="docutils literal notranslate"><span class="pre">MUMPSSolver</span></code> warns, on the main MPI process, when it is used
 with more than one MPI process and <code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS</span></code> greater than 1,
 because this configuration may lead to an oversubscription of the
-computational resources (see Issue 506).</p></li>
+computational resources (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/506">Issue 506</a>).</p></li>
 </ul>
 </section>
 <section id="validation-of-parameters">
 <h3>Validation of parameters<a class="headerlink" href="#validation-of-parameters" title="Link to this heading"></a></h3>
 <p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ParametersValidator</span></code> class eases the parsing and the
-validation of parameters (see Issue 293). Unknown parameters are now
+validation of parameters (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/293">Issue 293</a>). Unknown parameters are now
 reported on the main entry points instead of being silently ignored
-(see Issue 380).</p>
+(see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/380">Issue 380</a>).</p>
 </section>
 <section id="convergence-criteria-of-the-nonlinear-solvers">
 <h3>Convergence criteria of the nonlinear solvers<a class="headerlink" href="#convergence-criteria-of-the-nonlinear-solvers" title="Link to this heading"></a></h3>
@@ -718,7 +715,7 @@ parameters, as criteria carry their own tolerances.</p>
 <code class="docutils literal notranslate"><span class="pre">ConvergenceCriteria</span></code> parameter, which accepts a list of criteria.
 The nonlinear solver converges when all of them are satisfied. This
 parameter is mutually exclusive with <code class="docutils literal notranslate"><span class="pre">ConvergenceCriterion</span></code> (see
-Issue 512):</p>
+<a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/512">Issue 512</a>):</p>
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">setSolverParameters</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="p">{{</span><span class="s">"MaximumNumberOfIterations"</span><span class="p">,</span><span class="w"> </span><span class="mi">50</span><span class="p">},</span>
 <span class="w">          </span><span class="p">{</span><span class="s">"ConvergenceCriteria"</span><span class="p">,</span>
@@ -807,7 +804,7 @@ convergence criteria, deriving from
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractNonLinearSolverConvergenceCriterion</span></code>, can be registered
 on the nonlinear solver of a problem using
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractNonLinearEvolutionProblem</span><span class="o">::</span><span class="n">addAdditionalConvergenceCriterion</span></code>
-(see Issue 268):</p>
+(see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/268">Issue 268</a>):</p>
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addAdditionalConvergenceCriterion</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">make_shared</span><span class="o">&lt;</span><span class="n">MyCriterion</span><span class="o">&gt;</span><span class="p">())</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
@@ -826,244 +823,244 @@ by <cite>PETSc</cite>.</p>
 <section id="issues-fixed">
 <h2>Issues fixed<a class="headerlink" href="#issues-fixed" title="Link to this heading"></a></h2>
 <ul class="simple">
-<li><p>Issue 512: Allow to set several convergence criteria to a non linear
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/512">Issue 512</a>: Allow to set several convergence criteria to a non linear
 solver</p></li>
-<li><p>Issue 511: Potential null-pointer dereference of <cite>this-&gt;solver</cite> in
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/511">Issue 511</a>: Potential null-pointer dereference of <cite>this-&gt;solver</cite> in
 <cite>computePrediction</cite> when PETSc is used</p></li>
-<li><p>Issue 507: Exporting higher order results</p></li>
-<li><p>Issue 506: Add a warning when using the MUMPS solver with more than
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/507">Issue 507</a>: Exporting higher order results</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/506">Issue 506</a>: Add a warning when using the MUMPS solver with more than
 one MPI process and <cite>OMP_NUM_THREADS</cite> is greater than 1</p></li>
-<li><p>Issue 505: Element-wise convergence criteria</p></li>
-<li><p>Issue 503: Add correction to HypreILU fix</p></li>
-<li><p>Issue 501: HypreILU preconditioner doesn’t retain parameters</p></li>
-<li><p>Issue 498: <cite>LAST_ITERATE_OPERATOR</cite> is identical to <cite>ELASTIC</cite></p></li>
-<li><p>Issue 495: Add <cite>StrongThreshold</cite> option to BoomerAMG preconditioner</p></li>
-<li><p>Issue 494: Inconsistent iterative solver convergence checking in
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/505">Issue 505</a>: Element-wise convergence criteria</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/503">Issue 503</a>: Add correction to HypreILU fix</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/501">Issue 501</a>: HypreILU preconditioner doesn’t retain parameters</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/498">Issue 498</a>: <cite>LAST_ITERATE_OPERATOR</cite> is identical to <cite>ELASTIC</cite></p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/495">Issue 495</a>: Add <cite>StrongThreshold</cite> option to BoomerAMG preconditioner</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/494">Issue 494</a>: Inconsistent iterative solver convergence checking in
 <cite>L2Projection.cxx</cite></p></li>
-<li><p>Issue 491: Simulation: the message of a failed time step describes
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/491">Issue 491</a>: Simulation: the message of a failed time step describes
 its first sub-step</p></li>
-<li><p>Issue 490: Remove
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/490">Issue 490</a>: Remove
 <cite>AbstractNonLinearEvolutionProblem::getFiniteElementDiscretizationPointer</cite></p></li>
-<li><p>Issue 488: Handle partial quadrature spaces by value rather than using
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/488">Issue 488</a>: Handle partial quadrature spaces by value rather than using
 shared pointers</p></li>
-<li><p>Issue 486: Memoize the results of <cite>areEquivalent</cite> in the finite
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/486">Issue 486</a>: Memoize the results of <cite>areEquivalent</cite> in the finite
 element discretization</p></li>
-<li><p>Issue 482: MPI functions on a MeshDiscretization and
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/482">Issue 482</a>: MPI functions on a MeshDiscretization and
 updateGridFunction with no function</p></li>
-<li><p>Issue 478: Memoize the results of <cite>getElementsMapping</cite></p></li>
-<li><p>Issue 477: synchronize <cite>Context</cite> to merge error messages on MPI
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/478">Issue 478</a>: Memoize the results of <cite>getElementsMapping</cite></p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/477">Issue 477</a>: synchronize <cite>Context</cite> to merge error messages on MPI
 processes</p></li>
-<li><p>Issue 476: Fix <code class="code highlight c++ docutils literal highlight-c++"><span class="n">assign_values</span></code></p></li>
-<li><p>Issue 475: Error handling in <code class="code highlight c++ docutils literal highlight-c++"><span class="n">updateGridFunction</span></code></p></li>
-<li><p>Issue 474: Add function <code class="code highlight c++ docutils literal highlight-c++"><span class="n">isMPIRootProcess</span></code> and remove tests
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/476">Issue 476</a>: Fix <code class="code highlight c++ docutils literal highlight-c++"><span class="n">assign_values</span></code></p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/475">Issue 475</a>: Error handling in <code class="code highlight c++ docutils literal highlight-c++"><span class="n">updateGridFunction</span></code></p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/474">Issue 474</a>: Add function <code class="code highlight c++ docutils literal highlight-c++"><span class="n">isMPIRootProcess</span></code> and remove tests
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getMPIrank</span><span class="p">()</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span></code></p></li>
-<li><p>Issue 471: Allow ordering the degrees of freedom by vector dimension
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/471">Issue 471</a>: Allow ordering the degrees of freedom by vector dimension
 (<cite>byVDIM</cite>)</p></li>
-<li><p>Issue 469: Prediction: the reference residual norm includes the
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/469">Issue 469</a>: Prediction: the reference residual norm includes the
 essential dofs</p></li>
-<li><p>Issue 467: Prediction: wrong imposed values with an iterative linear
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/467">Issue 467</a>: Prediction: wrong imposed values with an iterative linear
 solver</p></li>
-<li><p>Issue 466: Refactor partial quadrature space to better support spaces
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/466">Issue 466</a>: Refactor partial quadrature space to better support spaces
 on boundaries</p></li>
-<li><p>Issue 463: <cite>run()</cite> called again: initialization tasks and initial
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/463">Issue 463</a>: <cite>run()</cite> called again: initialization tasks and initial
 post-processings re-executed at each call</p></li>
-<li><p>Issue 462: <cite>Simulation</cite> built on a problem implementation: <cite>setup</cite>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/462">Issue 462</a>: <cite>Simulation</cite> built on a problem implementation: <cite>setup</cite>
 never called, loading never applied</p></li>
-<li><p>Issue 460: BoomerAMG system options have no effect on mfem-mgis spaces</p></li>
-<li><p>Issue 458: Missing checks on behaviours and projected functions</p></li>
-<li><p>Issue 456: Coupling schemes: an element that fails on a single rank
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/460">Issue 460</a>: BoomerAMG system options have no effect on mfem-mgis spaces</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/458">Issue 458</a>: Missing checks on behaviours and projected functions</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/456">Issue 456</a>: Coupling schemes: an element that fails on a single rank
 makes that rank exit while the others call the following elements</p></li>
-<li><p>Issue 454: The GSLIB interpolator searches the points again at each
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/454">Issue 454</a>: The GSLIB interpolator searches the points again at each
 call</p></li>
-<li><p>Issue 452: Post-processings only consider the first behaviour
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/452">Issue 452</a>: Post-processings only consider the first behaviour
 integrator of a material</p></li>
-<li><p>Issue 450: Curve post-processings change the integration rules of the
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/450">Issue 450</a>: Curve post-processings change the integration rules of the
 computational mesh</p></li>
-<li><p>Issue 445: Simulation aborts at the last time step when
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/445">Issue 445</a>: Simulation aborts at the last time step when
 <cite>BalanceTimeIncrement</cite> is false</p></li>
-<li><p>Issue 444: A failed hypre Krylov solver makes the next hypre solver
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/444">Issue 444</a>: A failed hypre Krylov solver makes the next hypre solver
 abort</p></li>
-<li><p>Issue 443: Periodic problem: the corner detection threshold depends on
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/443">Issue 443</a>: Periodic problem: the corner detection threshold depends on
 the unit of the mesh</p></li>
-<li><p>Issue 442: <cite>computeStressInGlobalFrame</cite> returns zeros for orthotropic
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/442">Issue 442</a>: <cite>computeStressInGlobalFrame</cite> returns zeros for orthotropic
 materials</p></li>
-<li><p>Issue 440: In parallel, the resultant force on a boundary depends on
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/440">Issue 440</a>: In parallel, the resultant force on a boundary depends on
 the partitioning</p></li>
-<li><p>Issue 433: Fix crashes, undefined behaviour and inverted conditions</p></li>
-<li><p>Issue 431: CI ignores doxygen warnings</p></li>
-<li><p>Issue 429: ex1 and ex3 sources shall only live in mm</p></li>
-<li><p>Issue 427: satoh, rve and mox examples are duplicates from mm-examples</p></li>
-<li><p>Issue 424: Documentation of MM-examples is outdated</p></li>
-<li><p>Issue 421: <cite>initialize</cite> does not initialize hypre</p></li>
-<li><p>Issue 420: Follow-up of PR 417</p></li>
-<li><p>Issue 418: <cite>solve</cite> does not report why it failed</p></li>
-<li><p>Issue 416: ex2 is computed in small strain and its test checks
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/433">Issue 433</a>: Fix crashes, undefined behaviour and inverted conditions</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/431">Issue 431</a>: CI ignores doxygen warnings</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/429">Issue 429</a>: ex1 and ex3 sources shall only live in mm</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/427">Issue 427</a>: satoh, rve and mox examples are duplicates from mm-examples</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/424">Issue 424</a>: Documentation of MM-examples is outdated</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/421">Issue 421</a>: <cite>initialize</cite> does not initialize hypre</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/420">Issue 420</a>: Follow-up of PR 417</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/418">Issue 418</a>: <cite>solve</cite> does not report why it failed</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/416">Issue 416</a>: ex2 is computed in small strain and its test checks
 nothing</p></li>
-<li><p>Issue 414: ex1 uses deprecated stuff</p></li>
-<li><p>Issue 412: <cite>mfem_mgis::abort</cite> loses the pending output</p></li>
-<li><p>Issue 409: ex1 never checks its results</p></li>
-<li><p>Issue 407: Spack install guide is outdated</p></li>
-<li><p>Issue 405: CI could be faster</p></li>
-<li><p>Issue 404: Remove deprecated methods of <cite>AbstractNonLinearEvolutionProblem</cite></p></li>
-<li><p>Issue 401: Add <cite>debug</cite> build to CI</p></li>
-<li><p>Issue 399: CI: use spack-packages develop and the mfem-mgis recipe</p></li>
-<li><p>Issue 396: HypreBoomerAMG <cite>Elasticity</cite> strategy aborts with MFEM 4.10</p></li>
-<li><p>Issue 395: Various fixes - I</p></li>
-<li><p>Issue 393: Build without MPI fails</p></li>
-<li><p>Issue 390: CI: remove unused steps</p></li>
-<li><p>Issue 388: CI: bump spack to 1.2.2</p></li>
-<li><p>Issue 385: CI: doxygen rebuilds all dependencies and outdated runs
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/414">Issue 414</a>: ex1 uses deprecated stuff</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/412">Issue 412</a>: <cite>mfem_mgis::abort</cite> loses the pending output</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/409">Issue 409</a>: ex1 never checks its results</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/407">Issue 407</a>: Spack install guide is outdated</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/405">Issue 405</a>: CI could be faster</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/404">Issue 404</a>: Remove deprecated methods of <cite>AbstractNonLinearEvolutionProblem</cite></p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/401">Issue 401</a>: Add <cite>debug</cite> build to CI</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/399">Issue 399</a>: CI: use spack-packages develop and the mfem-mgis recipe</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/396">Issue 396</a>: HypreBoomerAMG <cite>Elasticity</cite> strategy aborts with MFEM 4.10</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/395">Issue 395</a>: Various fixes - I</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/393">Issue 393</a>: Build without MPI fails</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/390">Issue 390</a>: CI: remove unused steps</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/388">Issue 388</a>: CI: bump spack to 1.2.2</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/385">Issue 385</a>: CI: doxygen rebuilds all dependencies and outdated runs
 are not cancelled</p></li>
-<li><p>Issue 383: Some tests cannot fail</p></li>
-<li><p>Issue 382: Various fixes</p></li>
-<li><p>Issue 380: Unknown parameters silently ignored on the main entry
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/383">Issue 383</a>: Some tests cannot fail</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/382">Issue 382</a>: Various fixes</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/380">Issue 380</a>: Unknown parameters silently ignored on the main entry
 points</p></li>
-<li><p>Issue 379: <cite>addBehaviourIntegrator(ctx, …)</cite> calls two throwing
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/379">Issue 379</a>: <cite>addBehaviourIntegrator(ctx, …)</cite> calls two throwing
 helpers from a <cite>noexcept</cite> function</p></li>
-<li><p>Issue 377: <cite>UseMultiMaterialNonLinearIntegrator = false</cite> is ignored</p></li>
-<li><p>Issue 375: <cite>solve(ctx, …)</cite> calls the deprecated overload of <cite>setup</cite>,
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/377">Issue 377</a>: <cite>UseMultiMaterialNonLinearIntegrator = false</cite> is ignored</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/375">Issue 375</a>: <cite>solve(ctx, …)</cite> calls the deprecated overload of <cite>setup</cite>,
 which throws; <cite>setup</cite> executed several times per solve</p></li>
-<li><p>Issue 374: Residual lambda testing the Jacobian predicate: empty
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/374">Issue 374</a>: Residual lambda testing the Jacobian predicate: empty
 unknowns vector for the Faltus integrator</p></li>
-<li><p>Issue 373: Construction of a <cite>std::span&lt;const real, N&gt;</cite> without
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/373">Issue 373</a>: Construction of a <cite>std::span&lt;const real, N&gt;</cite> without
 checking the data size</p></li>
-<li><p>Issue 370: Default size <cite>max()</cite> in the quadrature function views:
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/370">Issue 370</a>: Default size <cite>max()</cite> in the quadrature function views:
 <cite>getStoredEnergy</cite> and <cite>getDissipatedEnergy</cite> always fail</p></li>
-<li><p>Issue 368: Uniform external variables and properties: the size is
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/368">Issue 368</a>: Uniform external variables and properties: the size is
 compared to that of all the variables</p></li>
-<li><p>Issue 366: No check of the hypothesis or of the kinematics of a
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/366">Issue 366</a>: No check of the hypothesis or of the kinematics of a
 behaviour supplied to an integrator</p></li>
-<li><p>Issue 362: Out-of-line members of the public API not exported with the
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/362">Issue 362</a>: Out-of-line members of the public API not exported with the
 default visibility</p></li>
-<li><p>Issue 360: View returned on a destroyed storage in the function-based
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/360">Issue 360</a>: View returned on a destroyed storage in the function-based
 evaluators</p></li>
-<li><p>Issue 358: Uniform heat source: material identifiers resolved as
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/358">Issue 358</a>: Uniform heat source: material identifiers resolved as
 boundaries</p></li>
-<li><p>Issue 356: <cite>copy&lt;N&gt;</cite> does not compile for N ≥ 5 and loses the first
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/356">Issue 356</a>: <cite>copy&lt;N&gt;</cite> does not compile for N ≥ 5 and loses the first
 value</p></li>
-<li><p>Issue 354: <cite>PartialQuadratureFunctionsSet</cite>: the material duplicate
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/354">Issue 354</a>: <cite>PartialQuadratureFunctionsSet</cite>: the material duplicate
 check is dead</p></li>
-<li><p>Issue 352: <cite>computeMeasure</cite> and <cite>computeIntegral</cite> return 0 on all
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/352">Issue 352</a>: <cite>computeMeasure</cite> and <cite>computeIntegral</cite> return 0 on all
 ranks other than 0</p></li>
-<li><p>Issue 350: Factory of finite strain integrators: null pointer
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/350">Issue 350</a>: Factory of finite strain integrators: null pointer
 dereference</p></li>
-<li><p>Issue 348: <cite>RotationMatrixEvaluator::check</cite> returns false on the
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/348">Issue 348</a>: <cite>RotationMatrixEvaluator::check</cite> returns false on the
 success path</p></li>
-<li><p>Issue 346: Sub-stepping not allowed: the temporal sequence is silently
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/346">Issue 346</a>: Sub-stepping not allowed: the temporal sequence is silently
 abandoned</p></li>
-<li><p>Issue 344: <cite>Simulation</cite> calls the deprecated overload of <cite>setup</cite>,
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/344">Issue 344</a>: <cite>Simulation</cite> calls the deprecated overload of <cite>setup</cite>,
 which throws, from a <cite>noexcept</cite> function</p></li>
-<li><p>Issue 341: PETSc path: the behaviour is only integrated if a material
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/341">Issue 341</a>: PETSc path: the behaviour is only integrated if a material
 carries at least two integrators</p></li>
-<li><p>Issue 339: The quadrature space identifier is never incremented</p></li>
-<li><p>Issue 338: Any non-uniform external variable or material property
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/339">Issue 339</a>: The quadrature space identifier is never incremented</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/338">Issue 338</a>: Any non-uniform external variable or material property
 makes <cite>setup</cite> fail</p></li>
-<li><p>Issue 336: Inverted <cite>if constexpr</cite> condition: the rotation of the
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/336">Issue 336</a>: Inverted <cite>if constexpr</cite> condition: the rotation of the
 thermodynamic forces writes to the null address</p></li>
-<li><p>Issue 335: Add linear solver information to the <cite>SimulationOutput</cite></p></li>
-<li><p>Issue 333: Fix Faltus correction</p></li>
-<li><p>Issue 331: Fix <cite>IterativeCouplingScheme</cite></p></li>
-<li><p>Issue 329: The number of time steps may become larger than the
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/335">Issue 335</a>: Add linear solver information to the <cite>SimulationOutput</cite></p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/333">Issue 333</a>: Fix Faltus correction</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/331">Issue 331</a>: Fix <cite>IterativeCouplingScheme</cite></p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/329">Issue 329</a>: The number of time steps may become larger than the
 maximum number of time steps</p></li>
-<li><p>Issue 327: Fix spelling of <cite>TimeIncrementComputer</cite> in <cite>Simulation</cite></p></li>
-<li><p>Issue 325: Increase the robustness of the prediction of the next time
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/327">Issue 327</a>: Fix spelling of <cite>TimeIncrementComputer</cite> in <cite>Simulation</cite></p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/325">Issue 325</a>: Increase the robustness of the prediction of the next time
 step in <cite>Simulation</cite></p></li>
-<li><p>Issue 323: Fix outputs of the <cite>Simulation</cite> class</p></li>
-<li><p>Issue 321: Fix handling of parameter <cite>MaximalRelativeRemainder</cite> in
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/323">Issue 323</a>: Fix outputs of the <cite>Simulation</cite> class</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/321">Issue 321</a>: Fix handling of parameter <cite>MaximalRelativeRemainder</cite> in
 <cite>Simulation</cite></p></li>
-<li><p>Issue 319: Fix <cite>OrthotropicBidimensionalMicromorphicDamageBehaviourIntegrator</cite></p></li>
-<li><p>Issue 317: Fix computation of the rotation matrix in
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/319">Issue 319</a>: Fix <cite>OrthotropicBidimensionalMicromorphicDamageBehaviourIntegrator</cite></p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/317">Issue 317</a>: Fix computation of the rotation matrix in
 <cite>FBarOrthotropicPlaneStrainBehaviourIntegrator</cite></p></li>
-<li><p>Issue 315: Fix computation of the heat source when predicting the
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/315">Issue 315</a>: Fix computation of the heat source when predicting the
 solution</p></li>
-<li><p>Issue 313: Fix export of coordinates in <cite>PointsSetCurves</cite></p></li>
-<li><p>Issue 310: Fix <cite>assign_values</cite></p></li>
-<li><p>Issue 309: Fix <cite>computeStressInGlobalFrame</cite></p></li>
-<li><p>Issue 307: Fix <cite>checkIfBehaviourIntegratorsAreDefined</cite></p></li>
-<li><p>Issue 305: [heat-transfer] <cite>setup</cite> always fails in plane stress</p></li>
-<li><p>Issue 303: [heat-transfer] Fix temperature interpolation in
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/313">Issue 313</a>: Fix export of coordinates in <cite>PointsSetCurves</cite></p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/310">Issue 310</a>: Fix <cite>assign_values</cite></p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/309">Issue 309</a>: Fix <cite>computeStressInGlobalFrame</cite></p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/307">Issue 307</a>: Fix <cite>checkIfBehaviourIntegratorsAreDefined</cite></p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/305">Issue 305</a>: [heat-transfer] <cite>setup</cite> always fails in plane stress</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/303">Issue 303</a>: [heat-transfer] Fix temperature interpolation in
 <cite>TransientHeatTransferBehaviourIntegrator</cite></p></li>
-<li><p>Issue 301: Fix assembly when several behaviour integrators are defined</p></li>
-<li><p>Issue 300: Compilation bug with gcc 11.2.0</p></li>
-<li><p>Issue 296: Add a developer guideline in the developer’s guide</p></li>
-<li><p>Issue 294: Add an abstract class for nonlinear solvers</p></li>
-<li><p>Issue 293: Add <cite>ParametersValidator</cite> to ease parsing of parameters</p></li>
-<li><p>Issue 292: Remove deprecated usage of <cite>getMaterial</cite> in
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/301">Issue 301</a>: Fix assembly when several behaviour integrators are defined</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/300">Issue 300</a>: Compilation bug with gcc 11.2.0</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/296">Issue 296</a>: Add a developer guideline in the developer’s guide</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/294">Issue 294</a>: Add an abstract class for nonlinear solvers</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/293">Issue 293</a>: Add <cite>ParametersValidator</cite> to ease parsing of parameters</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/292">Issue 292</a>: Remove deprecated usage of <cite>getMaterial</cite> in
 <cite>ParaviewExportIntegrationPointResultsAtNodesBase::getPartialQuadratureFunctionViews</cite>
 and <cite>ParaviewExportIntegrationPointResultsAtNodesBase::getResultDescription</cite></p></li>
-<li><p>Issue 290: Add support for partial quadratures spaces on boundaries</p></li>
-<li><p>Issue 288: master doesn’t build without MPI</p></li>
-<li><p>Issue 286: updateGridFunction dilutes interface values when the
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/290">Issue 290</a>: Add support for partial quadratures spaces on boundaries</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/288">Issue 288</a>: master doesn’t build without MPI</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/286">Issue 286</a>: updateGridFunction dilutes interface values when the
 functions do not cover all the materials of the mesh</p></li>
-<li><p>Issue 284: NonLinearModel does not export the initial state</p></li>
-<li><p>Issue 281: Nodal export of integration point results uses the node
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/284">Issue 284</a>: NonLinearModel does not export the initial state</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/281">Issue 281</a>: Nodal export of integration point results uses the node
 index as an integration point index</p></li>
-<li><p>Issue 279: ParaviewExportResults silently ignores unknown parameters</p></li>
-<li><p>Issue 277: NonLinearModel calls the deprecated solve and loses the
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/279">Issue 279</a>: ParaviewExportResults silently ignores unknown parameters</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/277">Issue 277</a>: NonLinearModel calls the deprecated solve and loses the
 caller’s context</p></li>
-<li><p>Issue 275: UniformHeatSourceBoundaryCondition: only the last
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/275">Issue 275</a>: UniformHeatSourceBoundaryCondition: only the last
 integration point contributes to the residual</p></li>
-<li><p>Issue 273: Fix forgotten change while parallel execution bug in
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/273">Issue 273</a>: Fix forgotten change while parallel execution bug in
 behaviour integration</p></li>
-<li><p>Issue 270: FirstIterationConvergenceCriterion never triggers coupling
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/270">Issue 270</a>: FirstIterationConvergenceCriterion never triggers coupling
 iterations + wrong post-processing time</p></li>
-<li><p>Issue 268: Add additional convergence checks to the Newton solver</p></li>
-<li><p>Issue 266: Parallel execution bug in behaviour integration</p></li>
-<li><p>Issue 264: Installation from the doc fails on a fresh setup</p></li>
-<li><p>Issue 262: Refactor creation of submeshes and associated finite
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/268">Issue 268</a>: Add additional convergence checks to the Newton solver</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/266">Issue 266</a>: Parallel execution bug in behaviour integration</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/264">Issue 264</a>: Installation from the doc fails on a fresh setup</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/262">Issue 262</a>: Refactor creation of submeshes and associated finite
 element spaces to handle it through MeshDiscretization and
 FiniteElementSpacesManager</p></li>
-<li><p>Issue 260: Refactor commented examples documentation</p></li>
-<li><p>Issue 257: Allow NewtonSolver to discard linear solver failures</p></li>
-<li><p>Issue 254: Missing parameter option for GMRESSolver</p></li>
-<li><p>Issue 253: Incomplete linear solver convergence checks in
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/260">Issue 260</a>: Refactor commented examples documentation</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/257">Issue 257</a>: Allow NewtonSolver to discard linear solver failures</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/254">Issue 254</a>: Missing parameter option for GMRESSolver</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/253">Issue 253</a>: Incomplete linear solver convergence checks in
 NonLinearEvolutionProblemImplementation.cxx and NewtonSolver.cxx</p></li>
-<li><p>Issue 250: Add <cite>Curve</cite> and <cite>LineCurve</cite> using <cite>gslib</cite></p></li>
-<li><p>Issue 248: Improve <cite>PartialQuadratureFunction</cite> interface</p></li>
-<li><p>Issue 246: Fix the definition of the data stride in one constructor
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/250">Issue 250</a>: Add <cite>Curve</cite> and <cite>LineCurve</cite> using <cite>gslib</cite></p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/248">Issue 248</a>: Improve <cite>PartialQuadratureFunction</cite> interface</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/246">Issue 246</a>: Fix the definition of the data stride in one constructor
 of <cite>ImmutablePartialQuadratureFunctionView</cite></p></li>
-<li><p>Issue 245: Check the size of the unknown when defining bricks</p></li>
-<li><p>Issue 243: [cmake] Remove useless and buggy
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/245">Issue 245</a>: Check the size of the unknown when defining bricks</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/243">Issue 243</a>: [cmake] Remove useless and buggy
 <cite>FindMFrontGenericInterface.cmake</cite></p></li>
-<li><p>Issue 240: Small bug in <cite>LinearSolverFactory.cxx</cite></p></li>
-<li><p>Issue 239: Use <cite>mfem::out</cite> as the default output stream in
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/240">Issue 240</a>: Small bug in <cite>LinearSolverFactory.cxx</cite></p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/239">Issue 239</a>: Use <cite>mfem::out</cite> as the default output stream in
 <cite>mgis::Context</cite>, disable logging in non <cite>MPI-root</cite> processes</p></li>
-<li><p>Issue 237: [cmake] Add a build-tests target</p></li>
-<li><p>Issue 233: Enable <cite>FirstIterationConvergenceCriterion</cite> for multi-model
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/237">Issue 237</a>: [cmake] Add a build-tests target</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/233">Issue 233</a>: Enable <cite>FirstIterationConvergenceCriterion</cite> for multi-model
 simulations</p></li>
-<li><p>Issue 228: Improve the timer management by using <cite>Context</cite> instead of
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/228">Issue 228</a>: Improve the timer management by using <cite>Context</cite> instead of
 a global variable</p></li>
-<li><p>Issue 226: Enabling the use of an encapsulating model when designing
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/226">Issue 226</a>: Enabling the use of an encapsulating model when designing
 point-wise models</p></li>
-<li><p>Issue 224: Add timers for multiphysics separation</p></li>
-<li><p>Issue 221: Compiling issue - TBB is now required</p></li>
-<li><p>Issue 217: [performance] synchronize success of the <cite>setup</cite> methods
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/224">Issue 224</a>: Add timers for multiphysics separation</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/221">Issue 221</a>: Compiling issue - TBB is now required</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/217">Issue 217</a>: [performance] synchronize success of the <cite>setup</cite> methods
 at a higher level to minimize collective communications</p></li>
-<li><p>Issue 215: [mechanics] Implement Faltus 2026 regularization</p></li>
-<li><p>Issue 214: [mechanics] Add F-Bar finite elements</p></li>
-<li><p>Issue 213:  Add a simple way to resolve dependencies (material
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/215">Issue 215</a>: [mechanics] Implement Faltus 2026 regularization</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/214">Issue 214</a>: [mechanics] Add F-Bar finite elements</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/213">Issue 213</a>:  Add a simple way to resolve dependencies (material
 properties, external state variables) of a <code class="code highlight c++ docutils literal highlight-c++"><span class="n">NonLinearEvolutionProblem</span></code>
 using the gradients, thermodynamic forces and internal state variables
 of another one.</p></li>
-<li><p>Issue 211: Add coupling schemes and models</p></li>
-<li><p>Issue 209: Introduce the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Simulation</span></code> class</p></li>
-<li><p>Issue 206: Line-search-like handling of behaviour integration failures</p></li>
-<li><p>Issue 203: Fix CI and OperaHPC tests</p></li>
-<li><p>Issue 200: automatically assign materials and boundaries’s names from
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/211">Issue 211</a>: Add coupling schemes and models</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/209">Issue 209</a>: Introduce the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Simulation</span></code> class</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/206">Issue 206</a>: Line-search-like handling of behaviour integration failures</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/203">Issue 203</a>: Fix CI and OperaHPC tests</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/200">Issue 200</a>: automatically assign materials and boundaries’s names from
 mfem’s attributes</p></li>
-<li><p>Issue 198: Add the ability to define multiple behaviour integrators on
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/198">Issue 198</a>: Add the ability to define multiple behaviour integrators on
 the same material</p></li>
-<li><p>Issue 193: Add support for other types of search operators for
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/193">Issue 193</a>: Add support for other types of search operators for
 computing a prediction of the solution at the end of the time step</p></li>
-<li><p>Issue 192: Take external forces into account when computing the
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/192">Issue 192</a>: Take external forces into account when computing the
 prediction of the solution</p></li>
-<li><p>Issue 188: retrieve information about a quadrature space</p></li>
-<li><p>Issue 185: [post-processing] Strange result with
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/188">Issue 188</a>: retrieve information about a quadrature space</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/185">Issue 185</a>: [post-processing] Strange result with
 <cite>ParaviewExportIntegrationPointResultsAtNodes</cite></p></li>
-<li><p>Issue 164: [post-processing] Add the ability to retrieve the value of
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/164">Issue 164</a>: [post-processing] Add the ability to retrieve the value of
 a <cite>GridFunction</cite> at a given point</p></li>
-<li><p>Issue 155: Support for point-wise models</p></li>
-<li><p>Issue 149: work on the prediction of the solution</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/155">Issue 155</a>: Support for point-wise models</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/149">Issue 149</a>: work on the prediction of the solution</p></li>
 </ul>
 </section>
 </section>

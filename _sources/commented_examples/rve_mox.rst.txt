@@ -47,6 +47,7 @@ The matrix is the material 1 of the meshes. The inclusions are the
 material 2. Their stress threshold is high enough for them to remain elastic.
 
 .. figure:: img/mox-order2.png
+    :align: center
     :alt: Illustration of a RVE with 634 spheres after 5 seconds.
 
     Illustration of a RVE with 634 spheres after 5 seconds.
