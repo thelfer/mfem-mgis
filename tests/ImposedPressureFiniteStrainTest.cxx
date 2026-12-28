@@ -32,12 +32,9 @@
  * \date   28/12/2026
  */
 
-#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <functional>
-#include <iostream>
-#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -58,6 +55,10 @@
 
 //! \brief pressure applied at the end of the time step
 constexpr mfem_mgis::real pressure = 150e6;
+
+//! \brief integration type used to bring the behaviour up to date
+constexpr mfem_mgis::IntegrationType integration_type =
+    mfem_mgis::IntegrationType::INTEGRATION_CONSISTENT_TANGENT_OPERATOR;
 
 /*!
  * \brief build a tridimensional problem loaded by a constant pressure
@@ -97,11 +98,13 @@ static std::optional<mfem_mgis::NonLinearEvolutionProblem> buildPressureProblem(
                                  "IsotropicLinearElasticity") |
       or_die;
   auto& m1 = problem.getMaterial(ctx, 1, 0) | or_die;
-  mgis::behaviour::setMaterialProperty(ctx, m1.s0, "FirstLameCoefficient", 0.0) |
+  mgis::behaviour::setMaterialProperty(ctx, m1.s0, "FirstLameCoefficient",
+                                       0.0) |
       or_die;
   mgis::behaviour::setMaterialProperty(ctx, m1.s0, "ShearModulus", 0.0) |
       or_die;
-  mgis::behaviour::setMaterialProperty(ctx, m1.s1, "FirstLameCoefficient", 0.0) |
+  mgis::behaviour::setMaterialProperty(ctx, m1.s1, "FirstLameCoefficient",
+                                       0.0) |
       or_die;
   mgis::behaviour::setMaterialProperty(ctx, m1.s1, "ShearModulus", 0.0) |
       or_die;
@@ -203,12 +206,15 @@ static bool testAnalyticalSolution(mgis::Context& ctx,
           {"Boundary", 3},
           {"LoadingEvolution",
            std::function<mfem_mgis::real(const mfem_mgis::real)>(
-               [](const mfem_mgis::real t) noexcept { return pressure * t; })}}) |
+               [](const mfem_mgis::real t) noexcept {
+                 return pressure * t;
+               })}}) |
       or_die;
   // the prediction step exercises the linear and bilinear form integrators
   // built for the prediction system
-  problem.setPredictionPolicy({.strategy =
-                                   mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
+  constexpr auto prediction_strategy =
+      mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION;
+  problem.setPredictionPolicy({.strategy = prediction_strategy});
   // the load stiffness matrix is not symmetric, hence an unsymmetric linear
   // solver is required
   auto ls_parameters = parameters;
@@ -231,17 +237,20 @@ static bool testAnalyticalSolution(mgis::Context& ctx,
   // (lambda + 2 mu) (1 - alpha) (alpha - alpha^2/2) = p
   const mfem_mgis::real lambda = young * nu / ((1 + nu) * (1 - 2 * nu));
   const mfem_mgis::real mu = young / (2 * (1 + nu));
-  const auto equilibrium = [&lambda, &mu](const mfem_mgis::real alpha) noexcept {
-    return (lambda + 2 * mu) * (1 - alpha) * (alpha - alpha * alpha / 2) - pressure;
-  };
+  const auto lambda_plus_2mu = lambda + 2 * mu;
+  const auto equilibrium =
+      [&lambda_plus_2mu](const mfem_mgis::real alpha) noexcept {
+        return lambda_plus_2mu * (1 - alpha) * (alpha - alpha * alpha / 2) -
+               pressure;
+      };
   const auto equilibrium_derivative =
-      [&lambda, &mu](const mfem_mgis::real alpha) noexcept {
-        return (lambda + 2 * mu) *
+      [&lambda_plus_2mu](const mfem_mgis::real alpha) noexcept {
+        return lambda_plus_2mu *
                ((1 - alpha) * (1 - alpha) - alpha + alpha * alpha / 2);
       };
   // the equation is solved by the Newton method, starting from the small
   // strain solution
-  auto alpha = pressure / (lambda + 2 * mu);
+  auto alpha = pressure / lambda_plus_2mu;
   for (int i = 0; i != 20; ++i) {
     const auto step = equilibrium(alpha) / equilibrium_derivative(alpha);
     alpha -= step;
@@ -379,12 +388,8 @@ static bool testFollowerTractionAndTangent(
   // compare the nodal forces induced by the two formulations: the behaviour
   // must be integrated so that the internal forces and the stiffness matrix
   // are up to date
-  if ((!pf.integrate(u_f,
-                     mfem_mgis::IntegrationType::INTEGRATION_CONSISTENT_TANGENT_OPERATOR,
-                     {})) ||
-      (!ps.integrate(u_s,
-                     mfem_mgis::IntegrationType::INTEGRATION_CONSISTENT_TANGENT_OPERATOR,
-                     {}))) {
+  if ((!pf.integrate(u_f, integration_type, {})) ||
+      (!ps.integrate(u_s, integration_type, {}))) {
     return false;
   }
   auto R_f = mfem::Vector(u_f.Size());
@@ -407,12 +412,17 @@ static bool testFollowerTractionAndTangent(
   // check that the jacobian of the residual is the derivative of the residual
   // by finite differences, see
   // bibliography/finite-strain-pressure-bc-initial-config.md
-  set_field(u_f, [](const auto x, const auto y, const auto) { return 0.05 * x * y; },
-            [](const auto, const auto y, const auto z) { return -0.03 * y * z; },
-            [](const auto z, const auto, const auto) { return 0.02 * z; });
-  if (!pf.integrate(u_f,
-                    mfem_mgis::IntegrationType::INTEGRATION_CONSISTENT_TANGENT_OPERATOR,
-                    {})) {
+  const auto fd_x = [](const auto x, const auto y, const auto) {
+    return 0.05 * x * y;
+  };
+  const auto fd_y = [](const auto, const auto y, const auto z) {
+    return -0.03 * y * z;
+  };
+  const auto fd_z = [](const auto z, const auto, const auto) {
+    return 0.02 * z;
+  };
+  set_field(u_f, fd_x, fd_y, fd_z);
+  if (!pf.integrate(u_f, integration_type, {})) {
     return false;
   }
   auto& u = u_f;

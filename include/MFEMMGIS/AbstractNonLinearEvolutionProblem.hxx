@@ -247,10 +247,7 @@ namespace mfem_mgis {
     //! \return the underlying finite element discretization
     [[nodiscard]] virtual FiniteElementDiscretization
     getFiniteElementDiscretization() const noexcept = 0;
-    /*!
-     * \brief return the modelling hypothesis
-     * \return the modelling hypothesis
-     */
+    //! \return the modelling hypothesis
     [[nodiscard]] virtual Hypothesis getHypothesis() const noexcept = 0;
     /*!
      * \brief return the unknowns at the given time step stage

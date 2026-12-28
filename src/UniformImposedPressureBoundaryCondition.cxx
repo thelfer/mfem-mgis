@@ -6,6 +6,7 @@
  * \date   27/09/2024
  */
 
+#include <array>
 #include <iterator>
 #include <iostream>
 
@@ -36,9 +37,9 @@ namespace mfem_mgis {
    * \param[in] b: second vector
    * \param[out] out: cross product of `a` and `b`
    */
-  static void crossProduct(const real a[3],
-                           const real b[3],
-                           real out[3]) noexcept {
+  static void crossProduct(const std::array<real, 3>& a,
+                           const std::array<real, 3>& b,
+                           std::array<real, 3>& out) noexcept {
     out[0] = a[1] * b[2] - a[2] * b[1];
     out[1] = a[2] * b[0] - a[0] * b[2];
     out[2] = a[0] * b[1] - a[1] * b[0];
@@ -163,9 +164,15 @@ namespace mfem_mgis {
         // \f$ \vec{n}\,\mathrm{d}\Gamma = \partial\vec{x}/\partial\xi_0
         // \times\partial\vec{x}/\partial\xi_1\,\mathrm{d}\xi_0\,\mathrm{d}
         // \xi_1 \f$
-        const real t0[3] = {tangents(0, 0), tangents(1, 0), tangents(2, 0)};
-        const real t1[3] = {tangents(0, 1), tangents(1, 1), tangents(2, 1)};
-        crossProduct(t0, t1, area.GetData());
+        const std::array<real, 3> t0 = {tangents(0, 0), tangents(1, 0),
+                                        tangents(2, 0)};
+        const std::array<real, 3> t1 = {tangents(0, 1), tangents(1, 1),
+                                        tangents(2, 1)};
+        std::array<real, 3> cross{};
+        crossProduct(t0, t1, cross);
+        for (int k = 0; k != 3; ++k) {
+          area[k] = cross[k];
+        }
       } else {  // dim == 2
         // the orientation of the normal is the one of mfem::CalcOrtho:
         // \f$ \vec{n}\,\mathrm{d}\Gamma = (t_y, -t_x) \f$
@@ -266,8 +273,10 @@ namespace mfem_mgis {
         e.CalcDShape(ip, dshape);
         const auto w = ip.weight * this->pressure;
         if (dim == 3) {
-          const real t0[3] = {tangents(0, 0), tangents(1, 0), tangents(2, 0)};
-          const real t1[3] = {tangents(0, 1), tangents(1, 1), tangents(2, 1)};
+          const std::array<real, 3> t0 = {tangents(0, 0), tangents(1, 0),
+                                          tangents(2, 0)};
+          const std::array<real, 3> t1 = {tangents(0, 1), tangents(1, 1),
+                                          tangents(2, 1)};
           // \f$ \partial(\vec{t}_0\times\vec{t}_1)/\partial u_{b,j} =
           // \partial N_b/\partial\xi_0\,(\vec{e}_j\times\vec{t}_1) +
           // \partial N_b/\partial\xi_1\,(\vec{t}_0\times\vec{e}_j) \f$
@@ -275,10 +284,10 @@ namespace mfem_mgis {
             const auto ds0 = dshape(b, 0);
             const auto ds1 = dshape(b, 1);
             for (int j = 0; j != 3; ++j) {
-              real ej[3] = {0.0, 0.0, 0.0};
+              std::array<real, 3> ej{};
               ej[j] = 1.0;
-              real c1[3];
-              real c2[3];
+              std::array<real, 3> c1{};
+              std::array<real, 3> c2{};
               crossProduct(ej, t1, c1);  // \f$ \vec{e}_j\times\vec{t}_1 \f$
               crossProduct(t0, ej, c2);  // \f$ \vec{t}_0\times\vec{e}_j \f$
               for (int a = 0; a != nnodes; ++a) {
@@ -408,9 +417,8 @@ namespace mfem_mgis {
     //! \brief constructor (serial computations)
     UniformImposedPressureLinearFormIntegrator(
         const FiniteElementSpace<false> *fes, const mfem::Vector *u0)
-        : UniformImposedPressurePredictionFormIntegratorBase(fes,
-                                                             u0) {}  // end of
-                                                                    // UniformImposedPressureLinearFormIntegrator
+        : UniformImposedPressurePredictionFormIntegratorBase(fes, u0) {
+  }  // end of UniformImposedPressureLinearFormIntegrator
     // MFEM API
     void AssembleRHSElementVect(const mfem::FiniteElement &e,
                                 mfem::ElementTransformation &tr,
@@ -456,9 +464,8 @@ namespace mfem_mgis {
     //! \brief constructor (serial computations)
     UniformImposedPressureBilinearFormIntegrator(
         const FiniteElementSpace<false> *fes, const mfem::Vector *u0)
-        : UniformImposedPressurePredictionFormIntegratorBase(fes,
-                                                             u0) {}  // end of
-                                                                    // UniformImposedPressureBilinearFormIntegrator
+        : UniformImposedPressurePredictionFormIntegratorBase(fes, u0) {
+  }  // end of UniformImposedPressureBilinearFormIntegrator
     // MFEM API
     void AssembleElementMatrix(const mfem::FiniteElement &e,
                                mfem::ElementTransformation &tr,
