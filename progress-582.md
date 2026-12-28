@@ -1628,3 +1628,42 @@ evaluation at `delta a_max`, error estimate, direction reversal at the
 Newton refinement and the stopping criteria; then increment 4, the
 integration with the Mehrotra driver and the validation on the SSNP157
 step-16 stall.
+
+## ANM increment 3: the continuation loop (2026-12-28)
+
+`20c8c5df06` implements Algorithm 3 of the paper on top of the
+increment-2 recurrence: `InteriorPointContactANMContinuation` follows
+the central path from a stalled Mehrotra iterate toward the exact
+complementarity `tau -> 0`.
+
+Per step: the Taylor coefficients are computed, the series is
+evaluated at `delta a_max`, the error is the residual (eq. (38)), and
+the direction is set from the sign of the first-order barrier term so
+that `tau` decreases. When the barrier becomes negative, the first root
+of `tau(a)` is found by bisection (the solution). A step is accepted
+when the state stays feasible (`s` positive, `(rt, wt)` in the cones,
+via `InteriorPointContact::coneDet`) and its residual is below
+`tolANM`; otherwise the method rolls back to the last accepted state
+and refines it by a cone-guarded Newton iteration at fixed `tau`, the
+correction being clipped by `InteriorPointContact::fractionToBoundary`.
+Stopping criteria: radius collapse, barrier divergence above its
+smallest value, its maximum, state stagnation.
+
+The helpers `evalSeries` (Horner), `findTauRoot` (bisection),
+`isFeasible` and `refine` are exposed for testing. The tests check the
+series evaluation against the explicit sum, the root finder against
+known roots and a sign-change-free bracket, the feasibility test, the
+refinement (converged state feasible, below tolerance, a fixed point)
+and the loop (terminates, drives the barrier down, refuses the
+inconsistent inputs). On the small algebraic test system the first
+step is rolled back and refined (its ANM point is inaccurate) and the
+following steps are accepted with a monotonically decreasing barrier;
+the test system's path is slow to reach `tau = 0`, so convergence on
+the real problem is left to the driver integration.
+
+**Next**: increment 4, the integration with the Mehrotra driver (stall
+detection -> ANM -> polish) and the validation on the SSNP157 step-16
+stall. The integration points to study: where the driver detects the
+stall, how the ANM system is built from the driver state (the extended
+assembly of `InteriorPointContactExtendedModel`), and how the ANM
+solution is polished and returned.
