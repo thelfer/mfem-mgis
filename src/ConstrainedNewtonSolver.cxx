@@ -34,30 +34,29 @@
 
 namespace mfem_mgis {
 
-namespace {
+  namespace {
 
-  /*!
-   * \brief holder of the execution context used by the solver methods: the
-   * solver may be called without an execution context, in which case a
-   * fallback context is owned by the holder and outlives the reference it
-   * provides (the pattern repeated at every context use of the solver, see
-   * the audit of the constraint enforcement)
-   */
-  struct context_holder {
-    //! \brief the fallback context, owned when the solver has none
-    std::unique_ptr<Context> owned;
-    //! \brief the context the solver methods register their errors in
-    Context& ref;
-    //! \brief constructor
-    explicit context_holder(Context* ctx_ptr)
-        : ref(ctx_ptr != nullptr
-                  ? *ctx_ptr
-                  : *(owned = std::make_unique<Context>())) {}
-    //! \brief conversion to the context reference
-    operator Context&() noexcept { return ref; }
-  };  // end of struct context_holder
+    /*!
+     * \brief holder of the execution context used by the solver methods: the
+     * solver may be called without an execution context, in which case a
+     * fallback context is owned by the holder and outlives the reference it
+     * provides (the pattern repeated at every context use of the solver, see
+     * the audit of the constraint enforcement)
+     */
+    struct context_holder {
+      //! \brief the fallback context, owned when the solver has none
+      std::unique_ptr<Context> owned;
+      //! \brief the context the solver methods register their errors in
+      Context& ref;
+      //! \brief constructor
+      explicit context_holder(Context* ctx_ptr)
+          : ref(ctx_ptr != nullptr ? *ctx_ptr
+                                   : *(owned = std::make_unique<Context>())) {}
+      //! \brief conversion to the context reference
+      operator Context&() noexcept { return ref; }
+    };  // end of struct context_holder
 
-}  // namespace
+  }  // namespace
 
 #ifdef MFEM_USE_MPI
 
@@ -148,13 +147,11 @@ namespace {
                 "LagrangeMultipliers strategy");
             return false;
           }
-          if (this->is_parallel_computation) {
-            std::ignore = ctx.registerErrorMessage(
-                "ConstrainedNewtonSolver::buildConstraintData: the interior "
-                "point resolution of the Coulomb friction is not yet wired "
-                "into parallel computations, see issue #599");
-            return false;
-          }
+          // the parallel computations are supported: the friction unknowns
+          // follow the multiplier rows of each process in the interleaved
+          // ordering of the parallel coupled system (issue #599,
+          // ipm-soccp-spec.md section 9), the barrier schedule is driven in
+          // lockstep (the pending flag is synchronized across the processes)
         }
         if (contact->hasInteriorPointContactResolution()) {
           if (c->getStrategy() != Strategy::LagrangeMultipliers) {
@@ -738,6 +735,14 @@ namespace {
     if (this->is_parallel_computation) {
       success = isTrueOnAllProcesses(this->comm, success);
       changed = isTrueOnAnyProcess(this->comm, changed);
+      // the interior point schedule must be pending on the same number of
+      // iterations on all the processes: the barrier homotopy is driven by
+      // the active-set iteration, whose control flow is collective (the
+      // coupled system solve of the next iteration), and the homotopy is
+      // not finished while any process is still following its barrier
+      // path (a process may own no friction row: its schedule is done
+      // immediately, see InteriorPointFriction::startResolution)
+      ipm_pending = isTrueOnAnyProcess(this->comm, ipm_pending);
     }
 #endif /* MFEM_USE_MPI */
     if (changed || !success) {
@@ -1336,6 +1341,70 @@ namespace {
     // linear solver of the problem otherwise, else the linear solver of the
     // problem
     auto& ls = this->getCorrectionLinearSolver();
+    // scope 2 (reduced SOCCP, ipm-soccp-spec.md section 3): dispatched in
+    // both modes, the Newton correction of the resolution is the displacement
+    // correction of the contact-friction SOCCP: the contact membership, the
+    // friction state and the contact forces emerge from the path following
+    // at each Newton iterate, the outer Newton loop re-linearizing the
+    // materials and the geometry and re-running the path following (study
+    // note, phase 2). The free structural tangent is the reduced jacobian
+    // without the friction tangent (the constraint contributes none to it)
+    // and without the rows of the constraint (no row is exposed); the
+    // structural residual without the contact loads is the base residual,
+    // primary part. The jacobian is dispatched inside the constraint between
+    // the sparse matrix (sequential computations) and the hypre parallel
+    // matrix (parallel computations), where the coupled system is assembled
+    // in the interleaved ordering, see issue #599
+    ContactConstraintBase* ip_contact = nullptr;
+    for (const auto& c : this->problem_ptr->getConstraints()) {
+      // the constraints are not const objects: the pointer is non-const
+      // even in a const method (unique_ptr::get)
+      if (auto* const contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
+        if (contact->hasInteriorPointContactResolution()) {
+          ip_contact = contact;
+          break;
+        }
+      }
+    }
+    if (ip_contact != nullptr) {
+      // the inner tolerance of the driver at each Newton iterate: the
+      // path following is run to this tolerance within the Newton
+      // iteration, the outer loop re-linearizing and re-running it. The
+      // tolerance is tight because the contact laws are only enforced
+      // here: the solver convergence criterion monitors the structural
+      // residual, so the laws are sharp only at the root of the Newton
+      // iteration
+      constexpr auto inner_tolerance = real{1e-10};
+      // the execution context may not exist: the holder owns the fallback
+      auto ipm_ctx_holder = context_holder(this->ctx_ptr);
+      // the reference applies the holder's conversion: the downstream code
+      // uses the context unchanged
+      Context& ipm_ctx = ipm_ctx_holder;
+      mfem::Vector r0(this->Height());
+      NonLinearSolverBase::computeResidual(r0, u);
+      // the primary dofs of this process: in parallel computations the work
+      // vector is sized as the local space, which may be larger than the
+      // primary space (the coarse couplings are bypassed by the scope 2
+      // resolution): the loop is bounded by the primary dofs
+      std::vector<int> primary_dofs(this->enforcement.primaryDofs().begin(),
+                                    this->enforcement.primaryDofs().end());
+      for (std::size_t i = 0; i != primary_dofs.size(); ++i) {
+        this->work_primary[i] = r0[primary_dofs[i]];
+      }
+      auto& J_ref = this->getJacobian(u);
+      InteriorPointContactResolution::Result result;
+      if (!ip_contact->resolveInteriorPointContact(
+              ipm_ctx, u, ls, J_ref, this->work_primary, primary_dofs,
+              inner_tolerance, result)) {
+        return false;
+      }
+      // the caller computes x <- x - c: the correction is -du
+      for (std::size_t i = 0; i != primary_dofs.size(); ++i) {
+        this->work_correction[i] = -result.du[i];
+      }
+      this->enforcement.lift(this->work_correction, c);
+      return true;
+    }
 #ifdef MFEM_USE_MPI
     if (this->is_parallel_computation) {
       const auto R = this->enforcement.multiplier_matrix.Height();
@@ -1373,8 +1442,16 @@ namespace {
           }
           return false;
         }
+        // the assembly registers its failures in an execution context, which
+        // may not exist: the holder owns the fallback (same pattern as the
+        // sequential branch)
+        auto k_ctx_holder = context_holder(this->ctx_ptr);
+        // the reference applies the holder's conversion: the downstream code
+        // uses the context unchanged
+        Context& k_ctx = k_ctx_holder;
         auto* K = this->enforcement.assembleCoupledSystemParallel(
-            *J_red, r, u, this->coupled_rhs);
+            k_ctx, *J_red, r, u, this->coupled_rhs, nullptr,
+            /*with_friction=*/true);
         if (K == nullptr) {
           // the coupled KKT system could not be assembled: the resolution
           // fails gracefully, see the A10 audit finding
@@ -1385,8 +1462,14 @@ namespace {
           }
           return false;
         }
+        // the interior point friction unknowns of this process (issue #599,
+        // scope 1): they follow the multiplier rows of the process in the
+        // interleaved ordering, see ConstraintEnforcement::
+        // assembleCoupledSystemParallel
+        const auto n_friction =
+            this->enforcement.interiorPointFrictionUnknownCount();
         ls.SetOperator(*K);
-        this->coupled_solution.SetSize(this->Height() + R);
+        this->coupled_solution.SetSize(this->Height() + R + n_friction);
         ls.Mult(this->coupled_rhs, this->coupled_solution);
         // updating the Lagrange multipliers and extracting the correction:
         // the caller computes x <- x − c, hence c = −P du_p. The multiplier
@@ -1397,6 +1480,14 @@ namespace {
               this->enforcement.getMultiplierRowScale(row) *
               this->coupled_solution[this->Height() + row];
         }
+        // the friction force corrections of the interior point resolution:
+        // the friction forces are corrected along with the multipliers, at
+        // the local offsets of the coupled system (the scatter works in the
+        // local layout: primary dofs, multiplier rows, friction unknowns)
+        if (n_friction > 0) {
+          this->enforcement.scatterInteriorPointFrictionCorrections(
+              k_ctx, this->coupled_solution);
+        }
         for (int i = 0; i != this->Height(); ++i) {
           this->work_correction[i] = -this->coupled_solution[i];
         }
@@ -1405,66 +1496,6 @@ namespace {
     } else
 #endif /* MFEM_USE_MPI */
     {
-      // scope 2 (reduced SOCCP, ipm-soccp-spec.md section 3): the Newton
-      // correction of the resolution is the displacement correction of the
-      // reduced contact-friction SOCCP: the contact membership, the
-      // friction state and the contact forces emerge from the path
-      // following at each Newton iterate, the outer Newton loop
-      // re-linearizing the materials and the geometry and re-running the
-      // path following (study note, phase 2). The free structural tangent
-      // is the reduced jacobian without the friction tangent (the
-      // constraint contributes none to it) and without the rows of the
-      // constraint (no row is exposed); the structural residual without
-      // the contact loads is the base residual, primary part
-      ContactConstraintBase* ip_contact = nullptr;
-      for (const auto& c : this->problem_ptr->getConstraints()) {
-        // the constraints are not const objects: the pointer is non-const
-        // even in a const method (unique_ptr::get)
-        if (auto* const contact =
-                dynamic_cast<ContactConstraintBase*>(c.get())) {
-          if (contact->hasInteriorPointContactResolution()) {
-            ip_contact = contact;
-            break;
-          }
-        }
-      }
-      if (ip_contact != nullptr) {
-        // the inner tolerance of the driver at each Newton iterate: the
-        // path following is run to this tolerance within the Newton
-        // iteration, the outer loop re-linearizing and re-running it. The
-        // tolerance is tight because the contact laws are only enforced
-        // here: the solver convergence criterion monitors the structural
-        // residual, so the laws are sharp only at the root of the Newton
-        // iteration
-        constexpr auto inner_tolerance = real{1e-10};
-        // the execution context may not exist: fallback pattern
-        auto ipm_ctx_holder = context_holder(this->ctx_ptr);
-        // the reference applies the holder's conversion: the downstream
-        // code uses the context unchanged
-        Context& ipm_ctx = ipm_ctx_holder;
-        mfem::Vector r0(this->Height());
-        NonLinearSolverBase::computeResidual(r0, u);
-        for (std::size_t i = 0; i != this->work_primary.Size(); ++i) {
-          this->work_primary[i] = r0[this->enforcement.primaryDofs()[i]];
-        }
-        // the jacobian is dispatched inside the constraint: sparse matrix
-        // (sequential) or hypre parallel matrix (parallel computations)
-        auto& J_ref = this->getJacobian(u);
-        std::vector<int> primary_dofs(this->enforcement.primaryDofs().begin(),
-                                      this->enforcement.primaryDofs().end());
-        InteriorPointContactResolution::Result result;
-        if (!ip_contact->resolveInteriorPointContact(
-                ipm_ctx, u, ls, J_ref, this->work_primary, primary_dofs,
-                inner_tolerance, result)) {
-          return false;
-        }
-        // the caller computes x <- x - c: the correction is -du
-        for (std::size_t i = 0; i != this->work_primary.Size(); ++i) {
-          this->work_correction[i] = -result.du[i];
-        }
-        this->enforcement.lift(this->work_correction, c);
-        return true;
-      }
       // extracting the primary part of the residual
       for (int i = 0; i != this->work_primary.Size(); ++i) {
         this->work_primary[i] = r[this->enforcement.primaryDofs()[i]];

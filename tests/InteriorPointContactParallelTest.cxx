@@ -115,8 +115,12 @@ struct InteriorPointContactParallelTest final : public tfel::tests::TestCase {
           InteriorPointContact::solve(ctx, seq_model, n, d, 1e-10);
       TFEL_TESTS_ASSERT(r_seq.converged);
       const auto m_loc = m / size;
-      // the local data of this process
-      const std::vector<int> local_primary = {2 * rank, 2 * rank + 1};
+      // the local data of this process: the primary dofs are numbered in
+      // the local true dof numbering (the convention of
+      // `enforcement.primaryDofs`: the column map of the assembler shifts
+      // them to the global numbering by the global column offset of the
+      // process): this process owns the local positions 0 and 1
+      const std::vector<int> local_primary = {0, 1};
       // the local block of the structural tangent: the rows and the columns
       // 2r, 2r+1 are local, the couplings with the dofs of the other rank
       // live in the off-diagonal block through the column map

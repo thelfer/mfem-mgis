@@ -105,8 +105,9 @@ endif()
 # 2, ipm-soccp-spec.md section 3): a block pressed and sheared on a rigid
 # plane, resolved by the reduced SOCCP path following and by the augmented
 # Lagrangian law of the same problem, the two runs agreeing on the unknowns
-# and on the contact forces. The sequential computations only (the parallel
-# route is not wired yet)
+# and on the contact forces. The test is registered for the sequential
+# computations: the parallel route is covered by
+# Cast3MCoulomb3DTestIPMContactP
 add_test_executable(RigidBodyUnilateralContactInteriorPointContactTest)
 set(RigidBodyUnilateralContactInteriorPointContactTestParameters
     "--library" "$<TARGET_FILE:BehaviourTest>" "--behaviour"
@@ -1642,7 +1643,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # the extended coupled system, resolved by the log-barrier homotopy of
   # the ball section of the cone. The same reference reactions are
   # checked; the method is selected by the environment variable, the
-  # sequential Lagrange multipliers route only
+  # Lagrange multipliers route (the two-process variant is registered below)
   add_test(NAME Cast3MCoulomb3DTestIPM
            COMMAND ./Cast3MCoulomb3DTest
                    ${Cast3MCoulomb3DTestParameters} "--parallel" "0"
@@ -1653,13 +1654,30 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST Cast3MCoulomb3DTestIPM PROPERTY LABELS stress)
   set_property(TEST Cast3MCoulomb3DTestIPM
                PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
+  # Cast3MCoulomb3DTestIPMP: the same benchmark on two processes, the
+  # friction unknowns following the multiplier rows of each process in the
+  # interleaved ordering of the parallel coupled system (issue #599, scope
+  # 1). The linear solver is MUMPS (identifier 6), for the reason documented
+  # on Cast3MCoulomb3DTestIPMContactP
+  if(MFEM_USE_MPI)
+    add_test(NAME Cast3MCoulomb3DTestIPMP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2 ./Cast3MCoulomb3DTest
+                     ${Cast3MCoulomb3DTestParameters} "--parallel" "1"
+                     "--linearsolver" "6" "--constraint-strategy"
+                     "LagrangeMultipliers")
+    set_property(TEST Cast3MCoulomb3DTestIPMP PROPERTY DEPENDS BehaviourTest)
+    set_property(TEST Cast3MCoulomb3DTestIPMP PROPERTY TIMEOUT 5400)
+    set_property(TEST Cast3MCoulomb3DTestIPMP PROPERTY LABELS stress)
+    set_property(TEST Cast3MCoulomb3DTestIPMP
+                 PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
+  endif()
   # Cast3MCoulomb3DTestIPMContact: the full contact-friction interior point
   # resolution (issue #599, scope 2, ipm-soccp-spec.md section 3): the
   # reduced SOCCP path following resolves the contact membership and the
   # friction state together, the reactions checked against the same Cast3M
-  # reference values as the augmented Lagrangian runs. Sequential Lagrange
-  # multipliers route only, stress tier (the FE-scale path following is the
-  # slowest of the four)
+  # reference values as the augmented Lagrangian runs. Lagrange multipliers
+  # route, stress tier (the FE-scale path following is the slowest of the
+  # four); the two-process variant is registered below
   add_test(NAME Cast3MCoulomb3DTestIPMContact
            COMMAND ./Cast3MCoulomb3DTest
                    ${Cast3MCoulomb3DTestParameters} "--parallel" "0"

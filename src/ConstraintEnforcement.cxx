@@ -1606,15 +1606,34 @@ namespace mfem_mgis {
     return true;
   }  // end of buildWeightedCoupledMatrices
   mfem::HypreParMatrix* ConstraintEnforcement::assembleCoupledSystemParallel(
+      Context& ctx,
       const mfem::HypreParMatrix& reduced,
       const mfem::Vector& r_p,
       const mfem::Vector& u,
       mfem::Vector& b,
-      const mfem::Vector* coupling_estimate) const noexcept {
+      const mfem::Vector* coupling_estimate,
+      const bool with_friction) const noexcept {
     // NOTE: the coupled operator is not cached: it depends on the current
     // estimate of the unknowns and is assembled again at each call
     const auto N = static_cast<int>(r_p.Size());
     const auto R = this->multiplier_matrix.Height();
+    // the interior point friction unknowns of this process (issue #599,
+    // scope 1): they follow the multiplier rows of the process in the
+    // interleaved ordering. The prediction excludes them, as the sequential
+    // prediction uses the base coupled system
+    const auto F =
+        with_friction
+            ? static_cast<int>(this->interiorPointFrictionUnknownCount())
+            : 0;
+    if ((F != 0) && this->has_remote_columns) {
+      // the friction rows would carry the remote columns of the extra rows:
+      // the combination is not supported, see the header
+      ctx.registerErrorMessage(
+          "ConstraintEnforcement::assembleCoupledSystemParallel: the "
+          "interior point friction unknowns are not supported on the extra "
+          "rows path, see issue #599");
+      return nullptr;
+    }
     const auto comm = reduced.GetComm();
     const auto rank = getMPIRank(comm);
     const auto size = getMPISize(comm);
@@ -1629,9 +1648,15 @@ namespace mfem_mgis {
     auto local_rows = std::vector<int>(size, 0);
     MPI_Allgather(&R, 1, mpi_type<int>, local_rows.data(), 1, mpi_type<int>,
                   comm);
+    // the friction unknown counts of each process: the layout is consistent
+    // even when a process carries no friction unknown (its count is zero)
+    auto local_friction = std::vector<int>(size, 0);
+    MPI_Allgather(&F, 1, mpi_type<int>, local_friction.data(), 1, mpi_type<int>,
+                  comm);
     auto part = std::vector<HYPRE_BigInt>(size + 1, 0);
     for (int p = 0; p != size; ++p) {
-      part[p + 1] = part[p] + static_cast<HYPRE_BigInt>(local_rows[p]);
+      part[p + 1] = part[p] + static_cast<HYPRE_BigInt>(local_rows[p] +
+                                                        local_friction[p]);
     }
     for (int p = 0; p != size; ++p) {
       part[p] += this->true_dof_offsets[p];
@@ -1717,7 +1742,7 @@ namespace mfem_mgis {
     // nothing in that mode and skips the sync-back that would otherwise tie
     // the block memory to these local objects, which are destroyed when this
     // function returns while the coupled operator outlives it
-    auto* D_ptr = new mfem::SparseMatrix(N + R, N + R);
+    auto* D_ptr = new mfem::SparseMatrix(N + R + F, N + R + F);
     auto& D = *D_ptr;
     for (int i = 0; i != N; ++i) {
       for (int k = diag_csr->i[i]; k != diag_csr->i[i + 1]; ++k) {
@@ -1873,6 +1898,27 @@ namespace mfem_mgis {
       }
       delete coupling_p;
     }
+    // the interior point friction blocks (issue #599, scope 1): the friction
+    // unknowns follow the multiplier rows of this process, the blocks are
+    // processor-local (the candidate rows of a node act on the degrees of
+    // freedom of the process owning the node, and the barrier Hessian is
+    // block diagonal per row), hence they add no off-diagonal entry. The
+    // right-hand side is sized and zeroed here: the records whose friction
+    // system cannot be built leave their blocks empty, as in the sequential
+    // assembly
+    b.SetSize(N + R + F);
+    for (int i = N + R; i != N + R + F; ++i) {
+      b[i] = 0.0;
+    }
+    if (F != 0) {
+      auto& P = this->assembledProjection();
+      auto off = N + R;
+      for (const auto& record : this->multiplier_records) {
+        std::ignore =
+            this->assembleParallelFrictionRecord(ctx, record, u, P, off, D, b);
+        off += static_cast<int>(record.ipm_number_of_unknowns);
+      }
+    }
     D.Finalize();
 
     // the local off-diagonal block: the off-diagonal entries of the reduced
@@ -2000,7 +2046,7 @@ namespace mfem_mgis {
     cmap_values.erase(std::unique(cmap_values.begin(), cmap_values.end()),
                       cmap_values.end());
     auto* O_ptr =
-        new mfem::SparseMatrix(N + R, static_cast<int>(cmap_values.size()));
+        new mfem::SparseMatrix(N + R + F, static_cast<int>(cmap_values.size()));
     auto& O = *O_ptr;
     if (!this->has_remote_columns) {
       if (col_map != nullptr) {
@@ -2035,7 +2081,8 @@ namespace mfem_mgis {
     // multiplierAction and issue #572. The multiplier block is scaled by the
     // row scale factor, as in the sequential assembly, so that the constraint
     // rows are well conditioned for the iterative linear solvers
-    b.SetSize(N + R);
+    // b is sized and zeroed in the friction section above (the right-hand
+    // side of the friction unknowns is written there as well)
     for (int i = 0; i != N; ++i) {
       b[i] = -r_p[i];
     }
@@ -2057,6 +2104,93 @@ namespace mfem_mgis {
         this->coupled_cmap.data(), true));
     return this->coupled_operator_parallel.get();
   }  // end of assembleCoupledSystemParallel
+
+  bool ConstraintEnforcement::assembleParallelFrictionRecord(
+      Context& ctx,
+      const MultiplierRecord& record,
+      const mfem::Vector& u,
+      const mfem::SparseMatrix& projection,
+      int off,
+      mfem::SparseMatrix& D,
+      mfem::Vector& b) const noexcept {
+    if ((record.ipm_number_of_unknowns == 0) || (record.ipm_n_t == 0)) {
+      return true;
+    }
+    const auto* const contact =
+        dynamic_cast<const ContactConstraintBase*>(record.constraint);
+    if ((contact == nullptr) || (!contact->hasInteriorPointFriction())) {
+      return true;
+    }
+    const auto n_u = static_cast<int>(record.ipm_number_of_unknowns);
+    const auto n_t = record.ipm_n_t;
+    // the candidate rows: the barrier equations are laid out per candidate
+    // row, as in the constraint state
+    const auto* const candidate =
+        record.constraint->getCandidateConstraintMatrix();
+    const auto n_rows =
+        (candidate != nullptr) ? candidate->Height() : record.number_of_rows;
+    // the rows and the loads are indexed by the local true dof numbering:
+    // this->N is the local true vsize in parallel computations
+    auto rows = mfem::SparseMatrix{n_u, this->N};
+    auto loads = mfem::SparseMatrix{this->N, n_u};
+    auto hessian = mfem::SparseMatrix{n_u, n_u};
+    auto rhs = mfem::Vector(static_cast<int>(n_rows) * static_cast<int>(n_t));
+    if (!contact->buildInteriorPointFrictionSystem(ctx, u, rows, loads, hessian,
+                                                   rhs)) {
+      // the failure is registered by the constraint: the friction blocks
+      // are left empty and the resolution fails on the residual, as in the
+      // sequential assembly
+      return false;
+    }
+    // the matrices accumulated by the constraint are finalized before being
+    // read by the products
+    rows.Finalize();
+    loads.Finalize();
+    // (3, 1): the slip rows, lifted to the primary space by the local
+    // projection operator: the candidate rows of a node act on the degrees
+    // of freedom of the process owning the node, hence no remote column
+    // (fast path, see the header)
+    auto* const rows_p = mfem::Mult(rows, projection);
+    for (int j = 0; j < rows_p->Height(); ++j) {
+      for (int k = 0; k < rows_p->RowSize(j); ++k) {
+        D.Add(off + j, rows_p->GetRowColumns(j)[k],
+              rows_p->GetRowEntries(j)[k]);
+      }
+    }
+    delete rows_p;
+    // (1, 3): the loads, lifted to the primary space: the friction forces
+    // enter the residual as the loads of the structure
+    auto* const loads_p = mfem::TransposeMult(projection, loads);
+    for (int i = 0; i != loads_p->Height(); ++i) {
+      for (int k = 0; k < loads_p->RowSize(i); ++k) {
+        D.Add(i, off + loads_p->GetRowColumns(i)[k],
+              loads_p->GetRowEntries(i)[k]);
+      }
+    }
+    delete loads_p;
+    // (3, 3): the barrier Hessian, symmetric positive definite at the
+    // interior of the balls and block diagonal per row: the entries are
+    // read row major, the zero entries of the block diagonal not being
+    // stored
+    hessian.Finalize();
+    const auto* h_rows = hessian.GetI();
+    const auto* h_cols = hessian.GetJ();
+    const auto* h_vals = hessian.GetData();
+    for (int j1 = 0; j1 != n_u; ++j1) {
+      for (int e = h_rows[j1]; e != h_rows[j1 + 1]; ++e) {
+        D.Add(off + j1, off + h_cols[e], h_vals[e]);
+      }
+    }
+    // the friction rows of the right-hand side: -E2, in the convention of
+    // the multiplier rows: the barrier equations are enforced at the
+    // updated iterate. The unknown j is the block (active row, k)
+    for (int j = 0; j != n_u; ++j) {
+      const auto r = record.ipm_active_rows[static_cast<std::size_t>(j) / n_t];
+      const auto k = static_cast<std::size_t>(j) % n_t;
+      b[off + j] = -rhs[static_cast<std::size_t>(r) * n_t + k];
+    }
+    return true;
+  }  // end of assembleParallelFrictionRecord
 
 #endif /* MFEM_USE_MPI */
 

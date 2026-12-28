@@ -775,13 +775,26 @@ namespace mfem_mgis {
                    mfem_mgis::mpi_type<int>, allg.data(), counts.data(),
                    disp.data(), mfem_mgis::mpi_type<int>, comm);
     const auto part = computeParallelPartition(rank, size, mc, Lc, {});
-    // the column map: (true dof, interleaved position), sorted
+    // the column map: (true dof, interleaved position), sorted. The local
+    // primary dofs are numbered in the local true dof numbering, while the
+    // off-diagonal columns of the reduced jacobian are numbered in the
+    // global true dof numbering (the convention of the enforcement, see
+    // assembleCoupledSystemParallel): the local numbers are shifted by the
+    // global offset of the process, the cumulative count of the columns of
+    // the reduced jacobian. The shift is the true dof offset of the
+    // enforcement when the primary space spans the true space, which the
+    // scope 2 resolution requires (the reduced jacobian acts on the primary
+    // displacements)
+    std::vector<std::int64_t> col_offset(size + 1, 0);
+    for (int p = 0; p != size; ++p) {
+      col_offset[p + 1] = col_offset[p] + static_cast<std::int64_t>(mc[p]);
+    }
     std::vector<std::pair<std::int64_t, std::int64_t>> map;
     map.reserve(disp[size]);
     for (int r = 0; r != size; ++r) {
       for (int k = disp[r]; k != disp[r + 1]; ++k) {
         map.push_back(
-            {static_cast<std::int64_t>(allg[k]),
+            {col_offset[r] + static_cast<std::int64_t>(allg[k]),
              static_cast<std::int64_t>(part.oprim[r]) + (k - disp[r])});
       }
     }
@@ -824,7 +837,7 @@ namespace mfem_mgis {
         if (!pos) {
           std::ignore = ctx.registerErrorMessage(
               "InteriorPointContactExtendedModel::"
-              "assembleCoupledSystemParallel: "
+              "assembleExtendedBlocksParallel: "
               "an off-diagonal column of the reduced jacobian is missing "
               "from the column map");
           return false;

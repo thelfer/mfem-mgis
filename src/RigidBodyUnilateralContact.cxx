@@ -1813,8 +1813,8 @@ namespace mfem_mgis {
           max_position = std::max(max_position, position);
           const auto tolerance =
               std::max(gap_tolerance * umax,
-                       contact_roundoff_amplification * std::numeric_limits<real>::epsilon() *
-               position);
+                       contact_roundoff_amplification *
+                           std::numeric_limits<real>::epsilon() * position);
           if ((!this->active_rows[r]) && (gap < -tolerance)) {
             this->active_rows[r] = 1;
             // the friction state of the node is kept: a node which leaves

@@ -662,7 +662,7 @@ namespace mfem_mgis {
         auto r_p_kkt = mfem::Vector(N_true);
         enforcement.projectTranspose(r, r_p_kkt);
         auto* K = enforcement.assembleCoupledSystemParallel(
-            *J_red, r_p_kkt, g, b_coupled, &u0_true);
+            ctx, *J_red, r_p_kkt, g, b_coupled, &u0_true);
         if (K == nullptr) {
           // the coupled KKT system could not be assembled, see the A10 audit
           // finding

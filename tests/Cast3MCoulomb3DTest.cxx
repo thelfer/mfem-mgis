@@ -187,18 +187,21 @@ namespace {
     // the interior point resolution of the Coulomb friction law (issue
     // #599, ipm-soccp-spec.md section 9): selected by the
     // MFEM_MGIS_IPM_FRICTION environment variable (the registration with
-    // the environment variable is Cast3MCoulomb3DTestIPM), sequential
-    // Lagrange multipliers route only: the barrier law carries no
-    // augmentation parameter, and the reactions are checked against the
-    // same Cast3M reference values as the augmented Lagrangian runs
-    const bool ipm_friction = (getenv("MFEM_MGIS_IPM_FRICTION") != nullptr) &&
-                              (!is_elimination) && (!parallel);
+    // the environment variable is Cast3MCoulomb3DTestIPM), Lagrange
+    // multipliers route: the barrier law carries no augmentation parameter,
+    // and the reactions are checked against the same Cast3M reference values
+    // as the augmented Lagrangian runs. Both routes are available in the
+    // sequential and in the parallel computations (the friction unknowns and
+    // the contact SOCCP are resolved per process, the barrier schedule and
+    // the SOCCP driver are driven in lockstep), see issue #599
+    const bool ipm_friction =
+        (getenv("MFEM_MGIS_IPM_FRICTION") != nullptr) && (!is_elimination);
     // the full contact-friction interior point resolution (issue #599,
     // scope 2, ipm-soccp-spec.md section 3): the same environment variable
     // pattern, selecting the reduced SOCCP path following that resolves the
     // contact membership and the friction state together
-    const bool ipm_contact = (getenv("MFEM_MGIS_IPM_CONTACT") != nullptr) &&
-                             (!is_elimination) && (!parallel);
+    const bool ipm_contact =
+        (getenv("MFEM_MGIS_IPM_CONTACT") != nullptr) && (!is_elimination);
     if (ipm_contact) {
       contact->setFrictionModel(
           ctx,

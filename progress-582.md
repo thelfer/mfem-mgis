@@ -1086,3 +1086,124 @@ of it); the parallel IPM registration uses MUMPS accordingly.
 3. Optional: re-run the sequential stress tier (the sequential paths were
    not modified by the parallel work, the fast tier covers them).
 4. Deferred audit items if budget remains (dirty-flag/change-signal first).
+
+## Full parallel resolution (2026-12-28, session 3)
+
+### The B-3 validation was invalid — found and corrected
+
+The "parallel scope-2 verified" run of the previous session was in fact the
+**augmented Lagrangian route**: the scope-2 dispatch (`ip_contact` branch of
+`ConstrainedNewtonSolver::computeNewtonCorrection`) sat in the
+sequential-only body, after the `is_parallel_computation` split. The parallel
+branch never called `resolveInteriorPointContact`; with `MFEM_MGIS_IPM_CONTACT`
+set, the constraint switched to scope-2 mode but the solver still assembled
+the AL coupled system — which is exactly why the reactions were identical to
+the AL run (FX = -10.5383, FZ = 52.6979). The two-rank model test
+(`InteriorPointContactParallelTestP`) remains valid (it drives the parallel
+model and assembler directly); the solver-level parallel dispatch was the gap.
+
+Fingerprint for the real thing: the sequential scope-2 run gives FZ ~ 53.0
+(the Cast3M reference 53.0177), the AL route gives 52.6979 — a parallel run
+printing ~53.0 engages the IPM route, 52.6979 does not.
+
+### The work (uncommitted, fast tier 254/254)
+
+1. **Scope-2 dispatch hoisted**: the `ip_contact` search + resolution moved
+   from the sequential-only body to a prologue shared by both modes. The
+   primary-dof loops are bounded by `primary_dofs.size()` (in parallel
+   computations the work vector is sized as the local space, which may be
+   larger). The jacobian is dispatched inside the constraint (sparse / hypre
+   parallel matrix); the parallel branch of `resolveInteriorPointContact`
+   (model + assembler + MUMPS) was already in place and model-tested.
+2. **Scope-1 friction parallel**: `assembleCoupledSystemParallel` extended by
+   the interior point friction unknowns (`with_friction` flag; the prediction
+   passes false, as the sequential prediction uses the base coupled system):
+   the friction unknowns follow the multiplier rows of each process in the
+   interleaved ordering (the counts are gathered, the layout is consistent
+   even for a process without friction unknowns); the friction blocks are
+   processor-local (the candidate rows of a node act on the dofs of the
+   process owning the node; the barrier Hessian is block diagonal per row),
+   hence no off-diagonal entry; the extra rows path + friction unknowns is
+   registered unsupported. New helper
+   `ConstraintEnforcement::assembleParallelFrictionRecord`. The solver
+   parallel KKT branch sizes the coupled solution with the friction unknowns
+   and scatters the corrections (the scatter already works in the local
+   layout). The scope-1 parallel rejection removed.
+3. **Schedule lockstep**: `ipm_pending` synchronized with `isTrueOnAnyProcess`
+   (the barrier homotopy is driven by the collective active-set iteration; a
+   process without friction rows finishes its schedule immediately).
+4. **Issue #610 filed** (the parallel HypreFGMRES defect), deferred audit
+   items handled (commit before this section): friction workspaces, fallback
+   context holder, `physicalGap` helper, named constants, IPM hot-path
+   allocations.
+
+### Verification status
+
+- fast tier 254/254 (sequential preserved by the hoist).
+- parallel Cast3M scope-2 (IPM contact, mpirun -n 2, MUMPS): running — the
+  verdict is the FZ fingerprint (~53.0 = IPM engaged).
+- parallel Cast3M scope-1 (IPM friction): to run after.
+- sequential stress tier: to re-run before the final commit.
+
+### The column-map numbering bug (found by the parallel run, fixed)
+
+The first real parallel scope-2 run died with `singular Jacobian` at the
+first Mehrotra iteration: the column map of the parallel assembler was built
+from `enforcement.primaryDofs()`, which are **local** true dof numbers per
+rank, while the off-diagonal columns of the reduced jacobian are numbered in
+the **global** true dof numbering (the enforcement convention). Rank 0 looked
+up global column 14870 in a map whose keys only spanned [0, 9125]. Fix: the
+map keys are shifted by the global column offset of each process (the
+cumulative count of the reduced jacobian columns — the true dof offset of
+the enforcement when the primary space spans the true space, which the
+scope-2 resolution requires).
+
+Diagnosis method worth keeping: the deadlock showed as both ranks at 100%
+CPU (MPI busy-wait inside a collective the other rank never reached); the
+asymmetric driver return was localized with two stderr traces (driver
+start/done with the failure message), then the failure branch of the
+assembler printed the missing column and the map range.
+
+Note on the reaction fingerprint: FZ is equilibrium-dominated (the total
+normal reaction is fixed by the applied loads whatever the friction law), so
+it does NOT discriminate the routes; the pressure range does (the IPM run
+gives [0.0138656, ...] against [0.0138654, ...] for the AL run — a different
+solution, as expected from a different law). The sequential IPMContact run
+is the cross-check.
+
+### Runs in flight
+
+- sequential `Cast3MCoulomb3DTestIPMContact` (regression after the hoist +
+  fingerprint cross-check).
+- parallel `Cast3MCoulomb3DTest` with `MFEM_MGIS_IPM_FRICTION=1` (scope 1:
+  the friction-aware parallel coupled system, the schedule lockstep, the
+  scatter).
+
+### Verification verdicts (full parallel resolution)
+
+- **Parallel scope-2** (IPM contact, `MFEM_MGIS_IPM_CONTACT=1`, mpirun -n 2,
+  MUMPS): completed, internal Cast3M reference checks passed (exit 0),
+  pressure range [0.0138656, 0.279098] — distinct from the AL solution
+  ([0.0138654, ...]), as expected from a different law. The route is proven
+  engaged by the column-map failure of the first attempt (the assembler runs
+  only inside the scope-2 branch).
+- **Parallel scope-1** (IPM friction, `MFEM_MGIS_IPM_FRICTION=1`, mpirun -n 2,
+  MUMPS): completed (2007 Newton iterations), maximum relative Coulomb bound
+  excess 0, internal reference checks passed (exit 0), pressure range
+  [0.0138669, 0.279098] — distinct from both other solutions.
+- **Sequential regression**: `Cast3MCoulomb3DTestIPMContact` passed after the
+  dispatch hoist (529 s).
+- fast tier: re-run after the final build.
+
+The test-side gate (`(!parallel)` on the two environment variables in
+`Cast3MCoulomb3DTest.cxx`) was removed: the IPM modes are now selectable in
+the parallel computations too. `Cast3MCoulomb3DTestIPMP` (scope-1 friction,
+two processes) is registered in the stress tier next to
+`Cast3MCoulomb3DTestIPMContactP`.
+
+Remaining known limitation (documented in the header of
+`assembleCoupledSystemParallel`): the extra rows path (constraints with
+remote columns, issue #572) together with interior point friction unknowns
+is registered unsupported. The scope-2 column-map shift assumes the primary
+space spans the true space (the scope-2 resolution requires it: the reduced
+jacobian acts on the primary displacements).

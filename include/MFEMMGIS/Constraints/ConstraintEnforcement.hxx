@@ -330,6 +330,35 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool buildTieMatrices(MPI_Comm comm) const noexcept;
     /*!
+     * \brief add the interior point friction blocks of a record to the local
+     * diagonal block and the right-hand side of the parallel coupled system
+     * (issue #599, scope 1): the slip rows and the loads are lifted to the
+     * primary space by the local projection operator of the elimination and
+     * the barrier Hessian is block diagonal per row, hence all the entries
+     * are processor-local and no off-diagonal entry is added
+     * \param[in] ctx: execution context
+     * \param[in] record: the multiplier record of the constraint carrying
+     * the interior point friction unknowns
+     * \param[in] u: current estimate of the unknowns, local vector
+     * \param[in] projection: the local projection operator of the elimination
+     * \param[in] off: local position of the first friction unknown of the
+     * record in the coupled system
+     * \param[in, out] D: local diagonal block of the coupled system
+     * \param[in, out] b: right-hand side of the coupled system
+     * \return false when the constraint could not build its friction system
+     * (the failure is registered by the constraint): the friction blocks are
+     * left empty and the resolution fails on the residual, as in the
+     * sequential assembly
+     */
+    [[nodiscard]] bool assembleParallelFrictionRecord(
+        Context& ctx,
+        const MultiplierRecord& record,
+        const mfem::Vector& u,
+        const mfem::SparseMatrix& projection,
+        int off,
+        mfem::SparseMatrix& D,
+        mfem::Vector& b) const noexcept;
+    /*!
      * \brief (re)build the scaled and weighted lifted matrices of the extra
      * rows path: the coupling rows `S B` and their transpose, feeding the
      * off-diagonal blocks of the coupled KKT system, and the weighted square
@@ -774,6 +803,8 @@ namespace mfem_mgis {
      * rows divided by the squared and by the single row norms, so that the
      * rows of the coupled system are weighted and scaled exactly as in the
      * sequential assembly, see issue #577
+     * \param[in] ctx: execution context (the interior point friction systems
+     * of the records register their failures in it)
      * \param[in] reduced: reduced jacobian `P^T J P`, hypre parallel matrix
      * in the true degrees of freedom
      * \param[in] r_p: projected residual, local vector
@@ -783,23 +814,37 @@ namespace mfem_mgis {
      * lifted right-hand side `d~`
      * \param[out] b: right-hand side of the coupled system, local vector
      * sized as the local degrees of freedom plus the local multiplier rows
+     * plus the local interior point friction unknowns
      * \param[in] coupling_estimate: estimate of the unknowns at which the
      * slip direction of the friction coupling `J_uc^f` is evaluated, or a
      * null pointer, in which case `u` is used. The prediction passes the
      * beginning-of-step state, see `assembleCoupledSystem`
+     * \param[in] with_friction: extend the coupled system by the interior
+     * point friction unknowns of the records (issue #599, scope 1): the
+     * Newton resolution passes true, the prediction passes false, as the
+     * sequential prediction uses the base coupled system
      * \return the coupled operator, owned by the enforcement
      * \note the coupled operator depends on the current estimate of the
      * unknowns and is assembled again at each call. The scaled and weighted
      * matrices of the extra rows path are rebuilt when the characteristic
      * stiffnesses of the multiplier rows change, see
      * `buildWeightedCoupledMatrices`
+     * \note the interior point friction unknowns of the records (issue
+     * #599, scope 1) follow the multiplier rows of each process in the
+     * interleaved ordering: the friction blocks are processor-local (the
+     * candidate rows of a node act on the degrees of freedom of the process
+     * owning the node, and the barrier Hessian is block diagonal per row),
+     * hence they add no off-diagonal entry. The extra rows path and friction
+     * unknowns together are not supported: the failure is registered
      */
     [[nodiscard]] mfem::HypreParMatrix* assembleCoupledSystemParallel(
+        Context& ctx,
         const mfem::HypreParMatrix& reduced,
         const mfem::Vector& r_p,
         const mfem::Vector& u,
         mfem::Vector& b,
-        const mfem::Vector* coupling_estimate = nullptr) const noexcept;
+        const mfem::Vector* coupling_estimate = nullptr,
+        const bool with_friction = false) const noexcept;
 #endif /* MFEM_USE_MPI */
     /*!
      * \brief get the linear solver of the constrained resolution
