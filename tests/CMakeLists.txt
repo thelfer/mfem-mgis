@@ -86,9 +86,11 @@ if(MFEM_MGIS_HAVE_TFEL)
     IsotropicLinearElasticity
     OrthotropicElasticity
     IsotropicLinearHardeningPlasticity
+    NeoHookeanElasticity
     Mazars
     SaintVenantKirchhoffElasticity
     SaintVenantKirchhoffElasticityV2
+    SSNP155SheetPlasticity
     MiehePhaseFieldDamage
     MicromorphicDamageI_SpectralSplit
     MicromorphicDamageII
@@ -1787,6 +1789,35 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST Cast3MCoulomb3DMeshFloorTest PROPERTY TIMEOUT 5400)
   set_property(TEST Cast3MCoulomb3DMeshFloorTest PROPERTY LABELS stress)
 
+  # SSNP157RollerOnRubberTest executable: NAFEMS contact benchmark 5, test case
+  # SSNP157 of Code_Aster, a rigid roller which drags a rubber belt by friction.
+  # The displacement of the belt is compared to the reference, -175 mm. The
+  # standard tier uses a coarse mesh, the stress tier the mesh of the benchmark
+  add_test_executable(SSNP157RollerOnRubberTest)
+  set(SSNP157RollerOnRubberTestParameters
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      NeoHookeanElasticity
+      "--parallel"
+      "0"
+      "--linearsolver"
+      "2"
+      "--constraint-strategy"
+      "LagrangeMultipliers")
+  add_test(NAME SSNP157RollerOnRubberTest
+           COMMAND ./SSNP157RollerOnRubberTest
+                   "--length-elements" "60" "--height-elements" "5"
+                   ${SSNP157RollerOnRubberTestParameters})
+  set_property(TEST SSNP157RollerOnRubberTest PROPERTY DEPENDS BehaviourTest)
+  add_test(NAME SSNP157RollerOnRubberTestFine
+           COMMAND ./SSNP157RollerOnRubberTest
+                   "--length-elements" "120" "--height-elements" "10"
+                   ${SSNP157RollerOnRubberTestParameters})
+  set_property(TEST SSNP157RollerOnRubberTestFine PROPERTY DEPENDS BehaviourTest)
+  set_property(TEST SSNP157RollerOnRubberTestFine PROPERTY TIMEOUT 1800)
+  set_property(TEST SSNP157RollerOnRubberTestFine PROPERTY LABELS stress)
+
   # NonZeroDirichletWithConstraintTest executable: checks that the constrained
   # Newton solver preserves the values of non zero Dirichlet boundary conditions
   # in presence of multi-point constraints, by comparing the displacement field
@@ -2076,6 +2107,22 @@ if(MFEM_MGIS_HAVE_TFEL)
            "$<TARGET_FILE:BehaviourTest>")
   set_property(TEST RigidBodyUnilateralContactSlenderBeamTest
                PROPERTY DEPENDS BehaviourTest)
+
+  # SSNP155SheetFormingTest executable: Code_Aster test SSNP155 (NAFEMS contact
+  # benchmark 3), a rigid punch bending a plastic sheet into a rigid die,
+  # without friction. The complete case (end of the stroke and removal of the
+  # punch) is in the stress tier
+  add_test_executable(SSNP155SheetFormingTest)
+  add_test(NAME SSNP155SheetFormingTest
+           COMMAND ./SSNP155SheetFormingTest "$<TARGET_FILE:BehaviourTest>")
+  set_property(TEST SSNP155SheetFormingTest PROPERTY DEPENDS BehaviourTest)
+  add_test(NAME SSNP155SheetFormingTestComplete
+           COMMAND ./SSNP155SheetFormingTest "$<TARGET_FILE:BehaviourTest>"
+                   "complete")
+  set_property(TEST SSNP155SheetFormingTestComplete
+               PROPERTY DEPENDS BehaviourTest)
+  set_property(TEST SSNP155SheetFormingTestComplete PROPERTY TIMEOUT 5400)
+  set_property(TEST SSNP155SheetFormingTestComplete PROPERTY LABELS stress)
 
   # RigidBodyUnilateralContactCurvatureTest executable: verifies the curvature
   # term of the KKT tangent of the unilateral contact constraint with an

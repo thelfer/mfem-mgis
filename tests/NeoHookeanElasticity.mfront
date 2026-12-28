@@ -1,0 +1,78 @@
+@DSL DefaultFiniteStrainDSL;
+@Behaviour NeoHookeanElasticity;
+@Author Thomas Helfer;
+@Date 27/12/2026;
+@Description {
+  A compressible neo-Hookean hyperelastic behaviour used to reproduce the
+  rubber belt of the Code_Aster NAFEMS benchmark SSNP157. The strain
+  energy per unit reference volume is W = mu/2 (J^(-2/3) I1 - 3) + K/2 (J-1)^2,
+  with mu the shear modulus (twice the coefficient C10 of the form
+  W = C10 (I1 - 3)), K the bulk modulus, J = det(F) the
+  determinant of the deformation gradient and I1 the first invariant of the
+  right Cauchy-Green tensor. The isochoric part depends on I1 only, so the
+  2nd Piola-Kirchhoff stress is S = mu d(I1b)/dC + K (J-1)/J d(I3)/dC with
+  I1b = J^(-2/3) I1 and I3 = J^2. The bulk modulus is K = 2 mu (1+nu)/(3(1-2nu)).
+}
+
+@MaterialProperty stress mu;
+mu.setGlossaryName("ShearModulus");
+@MaterialProperty real nu;
+nu.setGlossaryName("PoissonRatio");
+
+@LocalVariable StiffnessTensor dS_dC;
+
+@PredictionOperator<DS_DEGL>{
+  static_cast<void>(smt);
+  const auto bulk = 2 * mu * (1 + nu) / (3 * (1 - 2 * nu));
+  const auto lambda = bulk - 2 * mu / 3;
+  Dt = lambda * Stensor4::IxI() + 2 * mu * Stensor4::Id();
+}
+
+@Integrator{
+  const auto bulk = 2 * mu * (1 + nu) / (3 * (1 - 2 * nu));
+  const auto id = Stensor::Id();
+  const auto J = det(F1);
+  const auto C = computeRightCauchyGreenTensor(F1);
+  const auto C2 = square(C);
+  /* invariants and their derivatives with respect to C */
+  const auto I1 = trace(C);
+  const auto I2 = (I1 * I1 - trace(C2)) / 2;
+  const auto I3 = J * J;
+  const auto dI3_dC = C2 - I1 * C + I2 * id;
+  /* volumetric part */
+  const auto dPv_dJ = bulk * (J - 1);
+  const StressStensor Sv = dPv_dJ / J * dI3_dC;
+  /* isochoric part: neo-Hookean, W_dev = mu/2 (I1b - 3), I1b = J^(-2/3) I1 */
+  const auto iJb = 1 / cbrt(I3);
+  const auto iJb2 = power<2>(iJb);
+  const auto iJb4 = iJb2 * iJb2;
+  const auto iJb7 = iJb4 * power<3>(iJb);
+  const auto diJb_dI3 = -iJb4 / 3;
+  const auto diJb_dC = diJb_dI3 * dI3_dC;
+  const auto dI1b_dC = iJb * id + I1 * diJb_dC;
+  const auto dPi_dI1b = mu / 2;
+  const StressStensor Si = 2 * dPi_dI1b * dI1b_dC;
+  /* the Cauchy stress */
+  sig = convertSecondPiolaKirchhoffStressToCauchyStress(Sv + Si, F1);
+  if (computeTangentOperator_) {
+    const auto d2I3_dC2 = computeDeterminantSecondDerivative(C);
+    /* volumetric part */
+    const auto d2Pv_dJ2 = bulk;
+    dS_dC = (d2Pv_dJ2 - dPv_dJ / J) / (2 * I3) * (dI3_dC ^ dI3_dC)
+            + dPv_dJ / J * d2I3_dC2;
+    /* isochoric part */
+    const auto d2iJb_dI32 = 4 * iJb7 / 9;
+    const auto d2iJb_dC2 =
+        d2iJb_dI32 * (dI3_dC ^ dI3_dC) + diJb_dI3 * d2I3_dC2;
+    const auto d2I1b_dC2 =
+        (id ^ diJb_dC) + (diJb_dC ^ id) + I1 * d2iJb_dC2;
+    const auto d2Pi_dI1b2 = 0.;
+    dS_dC += 2 * (d2Pi_dI1b2 * (dI1b_dC ^ dI1b_dC)
+                  + dPi_dI1b * d2I1b_dC2);
+  }
+}
+
+@TangentOperator<DS_DC>{
+  static_cast<void>(smt);
+  Dt = dS_dC;
+}
