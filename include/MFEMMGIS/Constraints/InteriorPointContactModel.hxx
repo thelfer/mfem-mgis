@@ -1,0 +1,323 @@
+/*!
+ * \file   include/MFEMMGIS/Constraints/InteriorPointContactModel.hxx
+ * \brief  This file declares the linear model seam of the Mehrotra interior
+ * point iteration and its two instantiations
+ * \author Thomas Helfer
+ * \date   28/12/2026
+ */
+
+#ifndef LIB_MFEM_MGIS_CONSTRAINTS_INTERIORPOINTCONTACTMODEL_HXX
+#define LIB_MFEM_MGIS_CONSTRAINTS_INTERIORPOINTCONTACTMODEL_HXX
+
+#include <cstddef>
+#include <memory>
+#include <mfem/linalg/densemat.hpp>
+#include <mfem/linalg/sparsemat.hpp>
+#include <mfem/linalg/vector.hpp>
+#include "MFEMMGIS/Config.hxx"
+
+namespace mfem {
+  // forward declaration: the linear solver is held by the extended model
+  class Solver;
+}  // namespace mfem
+
+namespace mfem_mgis {
+
+  // forward declaration
+  struct Context;
+
+  /*!
+   * \brief the linear model of the Mehrotra interior point iteration
+   *
+   * The iteration of `InteriorPointContact::solve` is the skeleton of
+   * Algorithm 1 of the paper (the predictor gate, the affine scaling step,
+   * the centering exponent, the corrector and the fraction-to-the-boundary
+   * rules); the linear algebra underneath it differs between the two routes
+   * of the contact-friction resolution: the reduced route condenses the
+   * structural degrees of freedom (the dense Schur complement `W`, the
+   * dense elimination of the paper), the extended route keeps the sparsity
+   * of the structural tangent and of the contact rows (the coupled system
+   * of the paper, equation (34), `ipm-soccp-spec.md` section 10). This
+   * abstraction is that difference: the driver works on the flat state
+   * vector and on the blocks the model reports, never on the layout itself.
+   *
+   * The state of the extended model is `[du (m); rt (nd); wt (nd); s (n)]`,
+   * the state of the reduced model `[rt (nd); wt (nd); s (n)]`: `rt` the
+   * reactions, `wt` the modified kinematic vectors, `s` the auxiliary
+   * variables, `du` the displacement correction. The residual and the
+   * right-hand sides are flat vectors of the layout of the linear system of
+   * the route: for the reduced model `[W rt + q + E s - wt; wt (.) rt;
+   * s - ell(wt)]` negated (the affine right-hand side), for the extended
+   * model `[A du - B_t^T rt + res; B_t du + w_t + E s - wt; wt (.) rt;
+   * s - ell(wt)]` negated.
+   *
+   * \see InteriorPointContact, ipm-soccp-spec.md sections 3.4 and 10
+   */
+  struct MFEM_MGIS_EXPORT InteriorPointContactModel {
+    //! \brief destructor
+    virtual ~InteriorPointContactModel() = default;
+    /*!
+     * \brief the number of entries of the state vector
+     */
+    [[nodiscard]] virtual std::size_t stateSize() const noexcept = 0;
+    /*!
+     * \brief fill the state at the start of the resolution: the paper's
+     * dimensionless point for the cone blocks, the free displacement
+     * correction for the extended model
+     */
+    virtual void startingState(mfem::Vector& state) const = 0;
+    /*!
+     * \brief the residual of the barrier system at `tau = 0`, negated: the
+     * right-hand side of the affine step
+     */
+    virtual void residual(const mfem::Vector& state, mfem::Vector& r) const = 0;
+    /*!
+     * \brief add the corrector term to the right-hand side: the Jordan
+     * product of the corrections of the kinematic and reaction blocks,
+     * negated when the affine correction is included, plus the scalar
+     * complementarity `sigma tau` in the normal components of the Jordan
+     * block (equation (37) of the paper)
+     * \param[in] delta: the correction of the current linear step
+     * \param[in] include_affine: the affine correction is included
+     * \param[in] sigma_tau: the centering term
+     * \param[in, out] rhs: the right-hand side, to which the term is added
+     */
+    virtual void correctorTerm(const mfem::Vector& delta,
+                               const bool include_affine,
+                               const real sigma_tau,
+                               mfem::Vector& rhs) const = 0;
+    /*!
+     * \brief the linear step: solve the Jacobian system of the barrier
+     * system at the current state with the right-hand side
+     * \param[in] state: the current state
+     * \param[in] rhs: the right-hand side
+     * \param[out] delta: the correction
+     * \return false on a singular Jacobian or a failed factorization: the
+     * factorization is shared by the affine and the corrector steps of an
+     * iteration (the shared-Jacobian invariant of the specification,
+     * section 9.6): `beginIteration` resets it
+     */
+    [[nodiscard]] virtual bool linearStep(const mfem::Vector& state,
+                                          const mfem::Vector& rhs,
+                                          mfem::Vector& delta) const = 0;
+    /*!
+     * \brief reset the caches of the iteration: the factorization of the
+     * linear step is rebuilt once per iteration and shared by the affine
+     * and the corrector steps
+     */
+    virtual void beginIteration() const noexcept = 0;
+    /*!
+     * \brief the barrier parameter: `tau = rt^T wt / n`
+     */
+    [[nodiscard]] virtual real barrier(const real* rt,
+                                       const real* wt) const = 0;
+    /*!
+     * \brief the components of the stopping test (equation (38) of the
+     * paper) and of the predictor gate from the residual
+     * \param[in] r: the residual (negated)
+     * \param[out] primary: the maximum absolute entry of the equilibrium
+     * block
+     * \param[out] comp: the maximum cone norm of the Jordan block
+     * \param[out] nonsmooth: the maximum absolute entry of the auxiliary
+     * block
+     * \param[out] norm2: the squared norm of the Jordan block
+     * \param[out] norm3: the squared norm of the auxiliary block
+     */
+    virtual void stoppingBlocks(const mfem::Vector& r,
+                                real& primary,
+                                real& comp,
+                                real& nonsmooth,
+                                real& norm2,
+                                real& norm3) const = 0;
+    /*!
+     * \brief the smallest cone determinant over the reaction and kinematic
+     * blocks of the state: the interiority diagnostic of the iteration trace
+     */
+    [[nodiscard]] virtual real minConeDeterminant(
+        const mfem::Vector& state) const = 0;
+    /*!
+     * \brief the pointers to the reaction and kinematic blocks of a state
+     * (the layouts are the same for the state and for a correction)
+     */
+    virtual void coneBlocks(const mfem::Vector& state,
+                            const real*& rt,
+                            const real*& wt) const = 0;
+    /*!
+     * \brief extract the solution blocks
+     * \param[in] state: the state at the return
+     * \param[out] rt: the reactions, `n d` entries
+     * \param[out] wt: the modified kinematic vectors, `n d` entries
+     * \param[out] s: the auxiliary variables, `n` entries
+     * \param[out] du: the displacement correction: empty for the reduced
+     * model, `m` entries for the extended one
+     */
+    virtual void extract(const mfem::Vector& state,
+                         mfem::Vector& rt,
+                         mfem::Vector& wt,
+                         mfem::Vector& s,
+                         mfem::Vector& du) const = 0;
+  };  // end of struct InteriorPointContactModel
+
+  /*!
+   * \brief the reduced model: the dense Schur complement route
+   *
+   * The state is `[rt (nd); wt (nd); s (n)]`: the structural degrees of
+   * freedom are condensed out (the condensation of `ContactSchurReduction`
+   * provides `W` and `q`), and the linear step is the dense elimination of
+   * the reduced Jacobian of the paper (equation (35)).
+   * \see ContactSchurReduction, ipm-soccp-spec.md section 3.4
+   */
+  struct MFEM_MGIS_EXPORT InteriorPointContactReducedModel
+      : public InteriorPointContactModel {
+    /*!
+     * \brief constructor
+     * \param[in] W: the Schur complement `B_t A^-1 B_t^T`, `(n d) x (n d)`
+     * \param[in] q: the gap-driven term, `n d` entries
+     * \param[in] n: the number of contact nodes
+     * \param[in] d: the cone dimension
+     * \warning the model holds its inputs by reference: they shall outlive
+     * it (a temporary bound to the constructor dangles)
+     */
+    InteriorPointContactReducedModel(const mfem::DenseMatrix& W,
+                                     const mfem::Vector& q,
+                                     const int n,
+                                     const int d)
+        : W(W), q(q), n(n), d(d) {}
+    //! \brief destructor
+    ~InteriorPointContactReducedModel() override = default;
+
+    [[nodiscard]] std::size_t stateSize() const noexcept override;
+    void startingState(mfem::Vector& state) const override;
+    void residual(const mfem::Vector& state, mfem::Vector& r) const override;
+    void correctorTerm(const mfem::Vector& delta,
+                       const bool include_affine,
+                       const real sigma_tau,
+                       mfem::Vector& rhs) const override;
+    [[nodiscard]] bool linearStep(const mfem::Vector& state,
+                                  const mfem::Vector& rhs,
+                                  mfem::Vector& delta) const override;
+    void beginIteration() const noexcept override;
+    [[nodiscard]] real barrier(const real* rt, const real* wt) const override;
+    void stoppingBlocks(const mfem::Vector& r,
+                        real& primary,
+                        real& comp,
+                        real& nonsmooth,
+                        real& norm2,
+                        real& norm3) const override;
+    [[nodiscard]] real minConeDeterminant(
+        const mfem::Vector& state) const override;
+    void coneBlocks(const mfem::Vector& state,
+                    const real*& rt,
+                    const real*& wt) const override;
+    void extract(const mfem::Vector& state,
+                 mfem::Vector& rt,
+                 mfem::Vector& wt,
+                 mfem::Vector& s,
+                 mfem::Vector& du) const override;
+
+   private:
+    //! \brief the Schur complement `B_t A^-1 B_t^T`
+    const mfem::DenseMatrix& W;
+    //! \brief the gap-driven term `q = w_t - B_t A^-1 res`
+    const mfem::Vector& q;
+    //! \brief the number of contact nodes
+    const int n;
+    //! \brief the cone dimension
+    const int d;
+  };  // end of struct InteriorPointContactReducedModel
+
+  /*!
+   * \brief the extended model: the sparse coupled system route
+   *
+   * The state is `[du (m); rt (nd); wt (nd); s (n)]`: the structural
+   * degrees of freedom are kept, and the linear step is the sparse
+   * factorization of the coupled system of the paper (equation (34)),
+   * factorized once per iteration and shared by the affine and the corrector
+   * steps. The contact rows act on the structural degrees of freedom
+   * (`B_t`, the rescaled rows of the interior point contact resolution).
+   * \see InteriorPointContactExtendedSystem, ipm-soccp-spec.md section 10
+   */
+  struct MFEM_MGIS_EXPORT InteriorPointContactExtendedModel
+      : public InteriorPointContactModel {
+    /*!
+     * \brief constructor
+     * \param[in] A: the free structural tangent, `m x m`
+     * \param[in] B_t: the rescaled contact rows, `(n d) x m`
+     * \param[in] res: the structural residual without the contact loads,
+     * `m` entries
+     * \param[in] w_t: the gap-driven kinematic term, `n d` entries
+     * \param[in] n: the number of contact nodes
+     * \param[in] d: the cone dimension
+     * \warning the model holds its inputs by reference: they shall outlive
+     * it (a temporary bound to the constructor dangles)
+     */
+    InteriorPointContactExtendedModel(const mfem::SparseMatrix& A,
+                                      const mfem::SparseMatrix& B_t,
+                                      const mfem::Vector& res,
+                                      const mfem::Vector& w_t,
+                                      const int n,
+                                      const int d)
+        : A(A), B_t(B_t), res(res), w_t(w_t), n(n), d(d) {}
+    //! \brief destructor
+    ~InteriorPointContactExtendedModel() override = default;
+
+    [[nodiscard]] std::size_t stateSize() const noexcept override;
+    void startingState(mfem::Vector& state) const override;
+    void residual(const mfem::Vector& state, mfem::Vector& r) const override;
+    void correctorTerm(const mfem::Vector& delta,
+                       const bool include_affine,
+                       const real sigma_tau,
+                       mfem::Vector& rhs) const override;
+    [[nodiscard]] bool linearStep(const mfem::Vector& state,
+                                  const mfem::Vector& rhs,
+                                  mfem::Vector& delta) const override;
+    void beginIteration() const noexcept override;
+    [[nodiscard]] real barrier(const real* rt, const real* wt) const override;
+    void stoppingBlocks(const mfem::Vector& r,
+                        real& primary,
+                        real& comp,
+                        real& nonsmooth,
+                        real& norm2,
+                        real& norm3) const override;
+    [[nodiscard]] real minConeDeterminant(
+        const mfem::Vector& state) const override;
+    void coneBlocks(const mfem::Vector& state,
+                    const real*& rt,
+                    const real*& wt) const override;
+    void extract(const mfem::Vector& state,
+                 mfem::Vector& rt,
+                 mfem::Vector& wt,
+                 mfem::Vector& s,
+                 mfem::Vector& du) const override;
+
+   private:
+    //! the free structural tangent
+    const mfem::SparseMatrix& A;
+    //! the rescaled contact rows
+    const mfem::SparseMatrix& B_t;
+    //! the structural residual without the contact loads
+    const mfem::Vector& res;
+    //! the gap-driven kinematic term
+    const mfem::Vector& w_t;
+    //! the number of contact nodes
+    const int n;
+    //! the cone dimension
+    const int d;
+    //! \brief mutable state of the linear step: the factorization is
+    //! rebuilt once per iteration and shared by the affine and the corrector
+    //! steps (the shared-Jacobian invariant, ipm-soccp-spec.md section 9.6)
+    mutable bool factorized = false;
+    //! \brief the linear solver of the coupled system: created at the first
+    //! factorization of the resolution. \warning the model holds its inputs
+    //! (structural tangent, contact rows, residual, kinematic term) by
+    //! reference: they shall outlive it
+    mutable std::unique_ptr<mfem::Solver> ls;
+    //! \brief the coupled system of the current iteration: kept alive so
+    //! that the factorization of the affine step serves the corrector step
+    //! (the shared-Jacobian invariant)
+    mutable mfem::SparseMatrix K;
+  };  // end of struct InteriorPointContactExtendedModel
+
+}  // namespace mfem_mgis
+
+#endif /* LIB_MFEM_MGIS_CONSTRAINTS_INTERIORPOINTCONTACTMODEL_HXX */

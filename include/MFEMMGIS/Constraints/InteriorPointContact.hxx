@@ -14,6 +14,7 @@
 #include <mfem/linalg/densemat.hpp>
 #include <mfem/linalg/vector.hpp>
 #include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/Constraints/InteriorPointContactModel.hxx"
 
 namespace mfem_mgis {
 
@@ -114,6 +115,11 @@ namespace mfem_mgis {
       mfem::Vector wt;
       /// \brief the auxiliary variables, one per node
       mfem::Vector s;
+      /// \brief the displacement correction of the extended route (the
+      /// sparse coupled system, `ipm-soccp-spec.md` section 10): empty for
+      /// the reduced route, whose structural degrees of freedom are
+      /// condensed out
+      mfem::Vector du;
       /// \brief true when the stopping test (equation (38)) was satisfied
       bool converged = false;
       /// \brief the number of iterations performed
@@ -224,6 +230,44 @@ namespace mfem_mgis {
     [[nodiscard]] static Result solve(Context& ctx,
                                       const mfem::DenseMatrix& W,
                                       const mfem::Vector& q,
+                                      const int n,
+                                      const int d,
+                                      const real tol,
+                                      const Parameters& params,
+                                      const bool track = false,
+                                      const std::size_t max_iter = 200);
+    /*!
+     * \brief run the Mehrotra interior point method on a linear model of
+     * the contact-friction SOCCP
+     *
+     * The iteration is the skeleton of Algorithm 1 of the paper (the
+     * predictor gate, the affine scaling step, the centering exponent, the
+     * corrector and the fraction-to-the-boundary rules); the linear algebra
+     * underneath is the model's: the reduced route (the dense Schur
+     * complement, `InteriorPointContactReducedModel`) or the extended sparse
+     * coupled system (`InteriorPointContactExtendedModel`,
+     * `ipm-soccp-spec.md` section 10).
+     * \param[in, out] ctx: execution context
+     * \param[in] model: the linear model of the iteration
+     * \param[in] n: the number of contact nodes
+     * \param[in] d: the cone dimension, `mesh_dimension`
+     * \param[in] tol: the tolerance of the stopping test (equation (38))
+     * \param[in] params: the Mehrotra heuristics
+     * \param[in] track: record the iteration trace
+     * \param[in] max_iter: the maximum number of iterations
+     * \return the result: the solution blocks and the displacement correction
+     * of the extended route (empty for the reduced one)
+     * \see InteriorPointContactModel
+     */
+    [[nodiscard]] static Result solve(Context& ctx,
+                                      const InteriorPointContactModel& model,
+                                      const int n,
+                                      const int d,
+                                      const real tol) {
+      return solve(ctx, model, n, d, tol, Parameters{}, false, 200);
+    }
+    [[nodiscard]] static Result solve(Context& ctx,
+                                      const InteriorPointContactModel& model,
                                       const int n,
                                       const int d,
                                       const real tol,

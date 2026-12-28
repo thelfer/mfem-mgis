@@ -82,6 +82,13 @@ add_simple_tfel_test(InteriorPointContactRowsTest)
 # to the contact forces and the displacement correction, validated on the
 # hand-computed stick, slip and take-off states
 add_simple_tfel_test(InteriorPointContactResolutionTest)
+# InteriorPointContactExtendedTest: the extended sparse route of the
+# contact-friction SOCCP resolution (issue #599, stage 2,
+# ipm-soccp-spec.md section 10): the reduced and extended linear models of
+# the Mehrotra iteration, driven on the same manufactured problem, converge
+# to the same solution and the displacement correction of the extended route
+# is the free equilibrium correction at the reactions
+add_simple_tfel_test(InteriorPointContactExtendedTest)
 # RigidBodyUnilateralContactInteriorPointContactTest: validation of the
 # interior point resolution of the contact-friction SOCCP (issue #599, scope
 # 2, ipm-soccp-spec.md section 3): a block pressed and sheared on a rigid
