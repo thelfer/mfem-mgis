@@ -240,6 +240,30 @@ if(MFEM_MGIS_HAVE_TFEL)
 
   add_imposed_pressure_test2(IsotropicLinearElasticity)
 
+  # ImposedPressureFiniteStrainTest executable
+  add_tfel_test_executable(ImposedPressureFiniteStrainTest)
+  set(ImposedPressureFiniteStrainTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/cube.mesh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      "SaintVenantKirchhoffElasticityV2")
+  add_test(NAME ImposedPressureFiniteStrainTest
+           COMMAND ./ImposedPressureFiniteStrainTest
+                   ${ImposedPressureFiniteStrainTestParameters} "--parallel"
+                   "0")
+  set_property(TEST ImposedPressureFiniteStrainTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME ImposedPressureFiniteStrainTestP
+             COMMAND mpirun -n 2 ./ImposedPressureFiniteStrainTest
+                     ${ImposedPressureFiniteStrainTestParameters} "--parallel"
+                     "1")
+    set_property(TEST ImposedPressureFiniteStrainTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
   # FiniteElementSpaceOrderingTest executable
   add_test_executable(FiniteElementSpaceOrderingTest)
   set(FiniteElementSpaceOrderingTestParameters
@@ -1572,7 +1596,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # is verified by the nonlinear solver at setup, see issue #601. The linear
   # solvers are set by the test itself, hence no --linearsolver option is
   # passed
-  add_test_executable(SetupConsistencyTest)
+  add_tfel_test_executable(SetupConsistencyTest)
   set(SetupConsistencyTestParameters
       "--mesh"
       "${CMAKE_CURRENT_SOURCE_DIR}/rectangle.msh"
@@ -1893,7 +1917,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # reference norm of the first one, starts from the state at the end of the
   # previous resolution and therefore converges without any iteration. The
   # update and revert operations are finally checked
-  add_test_executable(RepeatedResolutionTest)
+  add_tfel_test_executable(RepeatedResolutionTest)
   set(RepeatedResolutionTestParameters
       "--mesh"
       "${CMAKE_CURRENT_SOURCE_DIR}/beam-tet.mesh"
@@ -1967,7 +1991,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # must be the same on all the processes: the test uses an unbalanced
   # partitioning and a load concentrated on the boundary owned by the process 1,
   # so that the local residual norms used to differ dramatically.
-  add_test_executable(ParallelReferenceNormTest)
+  add_tfel_test_executable(ParallelReferenceNormTest)
   set(ParallelReferenceNormTestParameters
       "--mesh"
       "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"

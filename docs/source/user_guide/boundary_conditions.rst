@@ -33,31 +33,103 @@ Mechanical boundary conditions
 The :code:`UniformImposedPressure` boundary condition
 -----------------------------------------------------
 
-The :code:`UniformImposedPressure` boundary condition computes the
-residual associated with the following variational operator:
+By default, the :code:`UniformImposedPressure` boundary condition computes
+the residual associated with the following variational operator:
 
 .. math::
 
-   -\int_{\partial\Omega_{r}} p\,\vec{N}\,\cdot\,\,\vec{u}^{\star}\,\mathrm{d}S
+   -\int_{\partial\Omega_{r}} p\,J\mathbf{F}^{-\top}\vec{N}\,\cdot\,\vec{u}^{\star}\,\mathrm{d}S
 
 where:
 
 - :math:`\partial\Omega_{r}` denotes the boundary in the reference
   configuration on which the pressure is applied,
 - :math:`p` is the imposed pressure,
+- :math:`\vec{F} = \vec{I} + \vec{\nabla}_0\vec{u}` is the deformation
+  gradient and :math:`J = \det(\vec{F})`,
 - :math:`\vec{N}` is normal to the boundary in the reference configuration,
 - :math:`\vec{u}^{\star}` is a virtual displacement.
+
+The traction applied to the deformed boundary is pulled back to the initial
+configuration with Nanson's formula,
+:math:`\vec{t}_0 = -p\,J\mathbf{F}^{-\top}\vec{N}`. The pressure is thus a
+follower load: its direction and magnitude depend on the unknowns through the
+deformation gradient. The consistent tangent operator includes the associated
+load stiffness matrix,
+
+.. math::
+
+   \mathbf{K}_{p,ab} = \int_{\partial\Omega_{r}} N_a\,p\,
+   \frac{\partial(J\mathbf{F}^{-\top}\vec{N})}{\partial\vec{u}_b}\,
+   \mathrm{d}S
+
+which is not symmetric. An unsymmetric linear solver shall thus be used to
+solve the linear systems, else the convergence of the Newton method may be
+slowed down or even stall. The integrals are mapped onto the parent
+coordinates of the boundary elements and are computed with the reference
+jacobian.
+
+This formulation cannot be used with the :code:`PlaneStress` hypothesis,
+since the out-of-plane component of the deformation gradient is not known. An
+error is raised when the boundary condition is built from parameters under
+this hypothesis, unless the small strain formulation is required, see
+below.
 
 The following snippet imposes a uniform pressure, which evolves linearly
 with time, on the boundary labeled :code:`3`:
 
 .. code:: c++
-   
+
+   problem.addBoundaryCondition(
+       ctx, "UniformImposedPressure",
+       mfem_mgis::Parameters{{"Boundary", 3},
+                             {"LoadingEvolution",
+                              [](const mfem_mgis::real t) {
+                                return 150e6 * t;
+                              }}}) |
+       or_die;
+
+Small strain formulation
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+When the :code:`SmallStrainHypothesis` parameter is set to :code:`true`, the
+boundary condition computes the residual associated with the following
+variational operator:
+
+.. math::
+
+   -\int_{\partial\Omega_{r}} p\,\vec{N}\,\cdot\,\vec{u}^{\star}\,\mathrm{d}S
+
+The pressure is applied along the normals of the boundary in the reference
+configuration and it does not follow the deformation. The load stiffness
+matrix is zero. The direct constructors of the
+:code:`UniformImposedPressureBoundaryCondition` class default to the finite
+strain formulation; the small strain formulation is obtained by passing
+:code:`true` as their last argument:
+
+.. code:: c++
+
    problem.addBoundaryCondition(
        ctx,
        std::make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
-           problem.getFiniteElementDiscretizationPointer(), 3,
-           [](const mfem_mgis::real t) noexcept { return 150e6 * t; })) |
+           problem.getFiniteElementDiscretization(), 3,
+           [](const mfem_mgis::real t) noexcept { return 150e6 * t; },
+           true)) |
+       or_die;
+
+The same behaviour is obtained from parameters by setting the
+:code:`SmallStrainHypothesis` parameter to :code:`true`:
+
+.. code:: c++
+
+   problem.addBoundaryCondition(
+       ctx, "UniformImposedPressure",
+       mfem_mgis::Parameters{{"Boundary", 3},
+                             {"LoadingEvolution",
+                              [](const mfem_mgis::real t) {
+                                return 150e6 * t;
+                              }},
+                             {"SmallStrainHypothesis", true}}) |
        or_die;
 
 Heat transfer boundary conditions

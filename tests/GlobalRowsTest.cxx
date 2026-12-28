@@ -726,7 +726,7 @@ namespace {
                  ctx, problem.getFiniteElementDiscretization(), 4,
                  [](const mfem_mgis::real t) noexcept {
                    return p_final * t;
-                 })) |
+                 }, true)) |
         or_die;
     // multi-point constraints:
     // - the normal displacement is constrained on the bottom boundary
@@ -885,7 +885,7 @@ namespace {
                  ctx, problem.getFiniteElementDiscretization(), 4,
                  [](const mfem_mgis::real t) noexcept {
                    return p_final * t;
-                 }) |
+                 }, true) |
                  or_die) |
         or_die;
     problem.addBoundaryCondition(

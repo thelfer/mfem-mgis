@@ -336,7 +336,7 @@ namespace {
     problem.addBoundaryCondition(
         ctx, mfem_mgis::make_unique<UniformImposedPressureBoundaryCondition>(
                  ctx, fed, 2,
-                 [](const real t) noexcept { return 1e-3 * modulus * t; }) |
+                 [](const real t) noexcept { return 1e-3 * modulus * t; }, true) |
                  or_die) |
         or_die;
     if (prediction) {
@@ -523,7 +523,7 @@ int main(int argc, char** argv) {
     problem.addBoundaryCondition(
         ctx, mfem_mgis::make_unique<
                  mfem_mgis::UniformImposedPressureBoundaryCondition>(
-                 ctx, fed, 3, [](const real t) noexcept { return 1e-2 * t; }) |
+                 ctx, fed, 3, [](const real t) noexcept { return 1e-2 * t; }, true) |
                  or_die) |
         or_die;
     problem.setPredictionPolicy(

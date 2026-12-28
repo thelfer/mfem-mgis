@@ -128,7 +128,7 @@ int main(int argc, char** argv) {
                  ctx, problem.getFiniteElementDiscretization(), 3,
                  [p_final](const mfem_mgis::real t) noexcept {
                    return p_final * t;
-                 }) |
+                 }, true) |
                  or_die) |
         or_die;
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
@@ -187,7 +187,7 @@ int main(int argc, char** argv) {
                  ctx, problem.getFiniteElementDiscretization(), 3,
                  [p_final](const mfem_mgis::real t) noexcept {
                    return p_final * t;
-                 }) |
+                 }, true) |
                  or_die) |
         or_die;
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
@@ -326,7 +326,7 @@ int main(int argc, char** argv) {
                  ctx, problem.getFiniteElementDiscretization(), 3,
                  [p_final](const mfem_mgis::real t) noexcept {
                    return p_final * t;
-                 }) |
+                 }, true) |
                  or_die) |
         or_die;
     const auto converged = static_cast<bool>(problem.solve(ctx, 0.0, 1.0));

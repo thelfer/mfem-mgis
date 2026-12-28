@@ -156,7 +156,7 @@ int main(int argc, char** argv) {
                  ctx, problem.getFiniteElementDiscretization(), 3,
                  [p_final](const mfem_mgis::real t) noexcept {
                    return p_final * t;
-                 }) |
+                 }, true) |
                  or_die) |
         or_die;
     // multi-point constraints:
@@ -299,7 +299,7 @@ int main(int argc, char** argv) {
                  ctx, problem.getFiniteElementDiscretization(), 4,
                  [p_final](const mfem_mgis::real t) noexcept {
                    return p_final * t;
-                 }) |
+                 }, true) |
                  or_die) |
         or_die;
     // multi-point constraints: as in the first load case
@@ -456,7 +456,7 @@ int main(int argc, char** argv) {
                  ctx, problem.getFiniteElementDiscretization(), 4,
                  [p_final](const mfem_mgis::real t) noexcept {
                    return p_final * t;
-                 }) |
+                 }, true) |
                  or_die) |
         or_die;
     problem.addBoundaryCondition(
@@ -610,7 +610,7 @@ int main(int argc, char** argv) {
                  ctx, problem.getFiniteElementDiscretization(), 4,
                  [p_final](const mfem_mgis::real t) noexcept {
                    return p_final * t;
-                 }) |
+                 }, true) |
                  or_die) |
         or_die;
     problem.addBoundaryCondition(
