@@ -235,17 +235,19 @@ namespace {
         // emit the owned rows: their columns are numbered in the global true
         // dof numbering. A process owning no row exposes no global row
         auto n_owned = 0;
-        auto width = 0;
         for (auto r = 0; r != static_cast<int>(this->rows.size()); ++r) {
           if (owns[r] != 0) {
             ++n_owned;
-            width =
-                std::max(width, static_cast<int>(this->rows[r].nodes.size()));
           }
         }
         if (n_owned != 0) {
-          this->global_rows =
-              std::make_unique<mfem::SparseMatrix>(n_owned, width);
+          // the columns are numbered in the global true dof numbering, hence
+          // the matrix spans all the global true dofs, offsets[nranks], see
+          // AbstractConstraint::getGlobalRows. NOTE: mfem::SparseMatrix checks
+          // that the inserted columns are smaller than its width in debug
+          // computations only, see issue #572
+          this->global_rows = std::make_unique<mfem::SparseMatrix>(
+              n_owned, static_cast<int>(offsets[nranks]));
         }
         this->global_rhs.SetSize(n_owned);
         this->owned_rows.reserve(n_owned);
@@ -274,12 +276,14 @@ namespace {
       // merged: all the rows are owned by the (single) process
       auto& mesh = fed.getMesh<false>();
       auto& fespace = fed.getFiniteElementSpace<false>();
-      auto width = 0;
-      for (const auto& row : this->rows) {
-        width = std::max(width, static_cast<int>(row.nodes.size()));
-      }
+      // the columns are numbered in the global true dof numbering, which is
+      // merged with the local numbering: the matrix spans all the true dofs,
+      // see AbstractConstraint::getGlobalRows. NOTE: mfem::SparseMatrix checks
+      // that the inserted columns are smaller than its width in debug
+      // computations only, see issue #572
       this->global_rows = std::make_unique<mfem::SparseMatrix>(
-          static_cast<int>(this->rows.size()), width);
+          static_cast<int>(this->rows.size()),
+          static_cast<int>(fespace.GetTrueVSize()));
       this->global_rhs.SetSize(static_cast<int>(this->rows.size()));
       for (auto r = 0; r != static_cast<int>(this->rows.size()); ++r) {
         this->owned_rows.push_back(r);
