@@ -627,29 +627,34 @@ available:
   an implicit surface :math:`f(\vec{x}, t) = 0` provided by the user,
   together with its spatial gradient;
 - in both dimensions: :cxx:`MeshRigidBody2D` and :cxx:`MeshRigidBody3D`,
-  whose outer surface is the boundary of a mesh: the corner nodes of the
-  boundary elements selected with the ``BoundaryAttributes`` identifiers, or
-  the whole boundary without the internal interfaces, delimit the segments (2D) or the triangles (3D, a
-  quadrilateral face being split into two triangles) of the outer surface.
-  The normal is the one of the closest facet: it is piecewise constant, and it
-  jumps at the edges and at the corners. If the closest point is an edge or a
-  corner, the sign of the distance is given by the average of the normals of the
-  facets sharing it. If only a part of the boundary is selected, the points
-  beside this part are outside the body. If a plane of symmetry limits the
-  deformable body, the mesh of the rigid body should describe the whole tool
-  rather than its half, with a symmetric mesh and a facet centred on this plane:
-  the normal at a node of the plane must belong to it, as a contact condition
-  which acts on an imposed displacement is refused. In 3D, a doubly curved tool
-  which is smoothed does not satisfy this condition. If the mesh describes a
-  smooth surface, the ``SmoothingAngle`` parameter, in degrees and null by
-  default, makes it continuous: the normal is interpolated between the averaged
-  normals at the corners of the facets, except at the edges between two facets
-  whose angle is greater than this parameter. This angle must thus be greater
-  than the angle between two neighbouring facets of the curved parts and lower
-  than the angle at the true edges of the body, for instance 30 degrees. The
-  distance remains the distance to the facets. A concave body, such as a die,
-  must be smoothed: the resolution generally fails otherwise, however fine the
-  mesh is. The normals follow the
+  whose outer surface is the boundary of a mesh: the boundary elements selected
+  with the ``BoundaryAttributes`` identifiers, or the whole boundary without the
+  internal interfaces. A mesh of first order gives segments (2D) or triangles (3D,
+  a quadrilateral face being split into two triangles), a mesh of second order
+  gives curved facets, which follow its geometry: parabolas (2D), 6-node triangles
+  or 9-node quadrilaterals (3D). The meshes of higher order and the NURBS meshes
+  are refused.
+  The normal is the one of the closest facet: it jumps at the edges and at the
+  corners, and is constant within a facet of first order. If the closest point
+  is an edge or a corner, the sign of the distance is given by the average of
+  the normals of the facets sharing it. If only a part of the boundary is
+  selected, the points beside this part are outside the body. If a plane of
+  symmetry limits the deformable body, the mesh of the rigid body should
+  describe the whole tool rather than its half, with a symmetric mesh and a
+  facet centred on this plane: the normal at a node of the plane must belong to
+  it, as a contact condition which acts on an imposed displacement is refused.
+  In 3D, a doubly curved tool requires quadrilaterals of second order for this
+  purpose. If the mesh describes a smooth surface, the ``SmoothingAngle``
+  parameter, in degrees and null by default, makes the normal continuous: it is
+  interpolated between the averaged normals at the nodes of the facets, except
+  at the edges between two facets whose angle is greater than this parameter.
+  This angle must thus be greater than the angle between two neighbouring facets
+  of the curved parts and lower than the angle at the true edges of the body,
+  for instance 30 degrees. The distance remains the distance to the facets. A
+  mesh of second order is the best choice for a curved body: it is much more
+  accurate, and the jumps of its normal are small. A concave body of first
+  order, such as a die, must be smoothed: the resolution often fails otherwise,
+  however fine the mesh is. The normals follow the
   orientation of the boundary elements of the mesh: for a consistently
   oriented mesh they point outward, else the ``ReverseNormals`` parameter of
   the body reverses them; two neighbouring facets with opposite orientations are

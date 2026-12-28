@@ -35,6 +35,7 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <mfem/mesh/mesh.hpp>
 #include <mfem/mesh/hexahedron.hpp>
@@ -57,9 +58,14 @@ namespace {
    * oriented, hence the normals of the extracted boundary facets point
    * outward: the normal of the top face, which carries the contact, is
    * (0, 0, 1).
+   * \param[in] second_order: if true, the mesh is refined to second order
+   * (issue #604): the midside nodes sit at the edge midpoints, hence every
+   * face of the slab remains planar and the top face reads z = 0 as a
+   * biquadratic patch: the parabolic degeneracy to the straight line keeps
+   * the contact geometry, and therefore the reactions, of issue #587
    * \return the floor mesh
    */
-  mfem::Mesh buildFloorMesh() {
+  mfem::Mesh buildFloorMesh(const bool second_order) {
     // the grid is 13 x 13 x 2 nodes, 12 x 12 x 1 hexahedra
     constexpr const int nx = 12;
     constexpr const int ny = 12;
@@ -89,12 +95,18 @@ namespace {
       }
     }
     mesh.FinalizeTopology();
+    if (second_order) {
+      // second order: the midside nodes sit at the edge midpoints, hence
+      // every face of the slab remains planar
+      mesh.SetCurvature(2, false, 3, mfem::Ordering::byVDIM);
+    }
     return mesh;
   }  // end of buildFloorMesh
 
   template <bool parallel>
   int run(mgis::Context& ctx,
-          const mfem_mgis::unit_tests::TestParameters& parameters) {
+          const mfem_mgis::unit_tests::TestParameters& parameters,
+          const bool second_order) {
     auto or_die = ctx.getFatalFailureHandler();
     constexpr const auto dim = mfem_mgis::size_type{3};
     auto success = true;
@@ -202,7 +214,10 @@ namespace {
                               mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
                                               {"FrictionCoefficient", mu_f}}}}) |
         or_die;
-    auto floor_mesh = buildFloorMesh();
+    auto floor_mesh = buildFloorMesh(second_order);
+    mfem_mgis::getOutputStream()
+        << "rigid floor: " << (second_order ? "second-order" : "first-order")
+        << " slab mesh\n";
     contact->defineRigidBody(
         ctx, std::make_unique<mfem_mgis::MeshRigidBody3D>(
                  floor_mesh, std::vector<mfem_mgis::size_type>{}, false,
@@ -487,10 +502,27 @@ int main(int argc, char** argv) {
   auto parameters = mfem_mgis::unit_tests::TestParameters{};
   // options treatment
   mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  // the rigid floor can be built from a second-order mesh (issue #604): the
+  // midside nodes sit at the edge midpoints, hence the faces of the slab
+  // remain planar and the reactions are the ones of issue #587. The
+  // test-specific flag is extracted before the shared parser, which rejects
+  // the options it does not know
+  auto second_order = false;
+  std::vector<char*> test_argv{};
+  test_argv.reserve(static_cast<std::size_t>(argc));
+  for (int i = 0; i != argc; ++i) {
+    const std::string_view arg = argv[i];
+    if ((arg == "--second-order") || (arg == "-s2")) {
+      second_order = true;
+    } else {
+      test_argv.push_back(argv[i]);
+    }
+  }
+  mfem_mgis::unit_tests::parseCommandLineOptions(
+      parameters, static_cast<int>(test_argv.size()), test_argv.data());
   if (parameters.parallel != 0) {
 #ifdef MFEM_USE_MPI
-    return run<true>(ctx, parameters);
+    return run<true>(ctx, parameters, second_order);
 #else  /* MFEM_USE_MPI */
     mfem_mgis::getErrorStream()
         << "Cast3MCoulomb3DMeshFloorTest: parallel computations are not "
@@ -498,5 +530,5 @@ int main(int argc, char** argv) {
     return EXIT_FAILURE;
 #endif /* MFEM_USE_MPI */
   }
-  return run<false>(ctx, parameters);
+  return run<false>(ctx, parameters, second_order);
 }

@@ -146,19 +146,15 @@ namespace mfem_mgis {
                                    const real t) const noexcept {
     const Point<3> x_l = isValid(motion) ? motion->toLocal(x, t) : x;
     const auto res = this->facet_tree.closest(this->facets, x_l);
-    if (!res.interior) {
-      // the closest point lies on an edge or on a corner of the facet: the
-      // surface is genuinely non-smooth there, the normal jumps from one facet
-      // to the next and the Hessian of the signed distance is not available:
-      // the linearization of the contact constraint falls back on the
-      // deformed-position normal, quasi-Newton
+    // derivative of the normal in the body frame, which vanishes if the facet
+    // is flat and if the surface is not smoothed. It is not available if the
+    // closest point is on an edge or on a corner, where the normal jumps from
+    // one facet to the next: the linearization of the contact constraint falls
+    // back on the deformed-position normal, quasi-Newton
+    auto h = tfel::math::tmatrix<3, 3, real>{};
+    if (!this->facet_tree.computeNormalDerivative(this->facets, x_l, res, h)) {
       return std::nullopt;
     }
-    // the closest point lies in the interior of the facet: the signed distance
-    // is affine in the neighborhood of x and its Hessian vanishes. If the surface
-    // is smoothed, the derivative of the interpolated normal is returned
-    auto h = tfel::math::tmatrix<3, 3, real>{};
-    this->facet_tree.computeNormalDerivative(this->facets, res, h);
     if (isValid(motion)) {
       const auto O = motion->orientation(t);
       return O * h * transpose(O);

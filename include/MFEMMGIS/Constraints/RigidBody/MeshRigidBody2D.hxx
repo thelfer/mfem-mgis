@@ -21,26 +21,27 @@ namespace mfem_mgis {
    * \brief a rigid body whose outer surface is the boundary of a mesh
    *
    * The body wraps the boundary facets of a two-dimensional `mfem::Mesh`: the
-   * corner nodes of the boundary elements selected with the
-   * `boundary_attributes` identifiers, or the whole boundary if the list is
-   * empty, delimit the segments of the outer surface. The facets are extracted
-   * once, at the construction of the body, so that the body outlives the mesh
-   * and can be given to several constraints.
+   * boundary elements selected with the `boundary_attributes` identifiers, or
+   * the whole boundary if the list is empty. An element of first order is a
+   * segment, an element of second order is a parabola, see MeshFacet2D. The
+   * facets are extracted once, at the construction of the body, so that the
+   * body outlives the mesh and can be given to several constraints.
    *
    * The signed distance of a global point `x` is the signed minimum distance
-   * from `x` to the segments, evaluated in the body frame: the point is mapped
+   * from `x` to the facets, evaluated in the body frame: the point is mapped
    * to the body frame with `motion->toLocal(x, t)` when the body carries a
    * rigid-body motion, as in GeneralRigidBody2D. The distance
    * is positive if `x` lies outside the body, or beside the surface if this one
    * is open. If the closest point is an edge or a corner, the sign is given by
    * the normals of all the facets sharing it, see MeshFacetTree.
    *
-   * By default, the outward unit normal is the one of the closest facet: it is
-   * piecewise constant and jumps at the edges and at the corners. The Hessian of
-   * the signed distance vanishes within a facet and is not available at the
-   * edges and at the corners, where an empty optional is returned, see
+   * By default, the outward unit normal is the one of the closest facet at the
+   * closest point: it jumps at the edges and at the corners. The Hessian of the
+   * signed distance is its derivative, which vanishes within a flat facet. It
+   * is not available at the edges and at the corners, nor beyond a center of
+   * curvature of a facet, where an empty optional is returned, see
    * AbstractRigidBody2D::distanceHessian. If a smoothing angle is given, the
-   * normal is interpolated between the averaged normals at the corners of the
+   * normal is interpolated between the averaged normals at the nodes of the
    * facets, except at the true edges of the body, and the Hessian is the
    * derivative of this normal.
    *
@@ -111,13 +112,13 @@ namespace mfem_mgis {
      * boundary is extracted if the key is missing;
      * - `ReverseNormals` (optional, boolean): if true, the normal of each
      * facet is reversed;
-     * - `SmoothingAngle` (optional): angle, in degrees, between two neighbouring
-     * facets under which their common edge is considered as an artefact of the
-     * discretization of a smooth surface. The normal is then interpolated
-     * between the averaged normals at the corners. No smoothing by default. It
-     * is required by the concave parts of a curved tool: the nodes are attracted
-     * by the corners of the facets, where a piecewise constant normal does not
-     * allow the equilibrium;
+     * - `SmoothingAngle` (optional): angle, in degrees, between two
+     * neighbouring facets under which their common edge is considered as an
+     * artefact of the discretization of a smooth surface. The normal is then
+     * interpolated between the averaged normals at the nodes. No smoothing by
+     * default. It is required by the concave parts of a curved tool described
+     * by a mesh of first order: the nodes are attracted by the corners of the
+     * facets, where a piecewise constant normal does not allow the equilibrium;
      * - `Motion` (optional): parameters of the rigid body motion, see
      * RigidBodyMotion2D.
      * \warning an exception is thrown if a parameter is invalid, if the mesh
@@ -133,11 +134,11 @@ namespace mfem_mgis {
     Point<2> normal(const Point<2>& x, const real t) const noexcept override;
     /*!
      * \brief Hessian of the signed distance to the outer surface at time `t`
-     * \note the Hessian vanishes within a facet, the signed distance being
-     * affine in the body frame there, hence the consistent linearization of
-     * the contact constraint is exact for the contacts lying in the interior
-     * of a facet. An empty optional is returned at the edges and at the
-     * corners, where the surface is genuinely non-smooth, see
+     * \note this is the derivative of the normal, which vanishes within a flat
+     * facet if the surface is not smoothed: the consistent linearization of the
+     * contact constraint is exact for the contacts lying in the interior of a
+     * facet. An empty optional is returned at the edges and at the corners,
+     * where the surface is genuinely non-smooth, see
      * AbstractRigidBody2D::distanceHessian
      */
     std::optional<tfel::math::tmatrix<2, 2, real>> distanceHessian(

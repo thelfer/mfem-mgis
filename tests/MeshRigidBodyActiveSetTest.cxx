@@ -120,6 +120,24 @@ namespace mfem_mgis::unit_tests {
     return m;
   }  // end of buildDie
 
+  /*!
+   * \brief same die, described by elements of second order: the midside nodes
+   * of the inner and outer surfaces belong to the circles
+   */
+  static mfem::Mesh buildCurvedDie(const int n) {
+    auto m = buildDie(n);
+    m.SetCurvature(2);
+    m.Transform([n](const mfem::Vector& x, mfem::Vector& y) {
+      // middle of a chord
+      const auto a = std::atan2(x[1], x[0]) * n / std::numbers::pi_v<real>;
+      const auto is_middle = std::abs(a - std::floor(a) - 0.5) < 0.25;
+      const auto c = std::cos(std::numbers::pi_v<real> / (2 * n));
+      y = x;
+      y /= is_middle ? c : 1;
+    });
+    return m;
+  }  // end of buildCurvedDie
+
   //! \brief outside of a circle
   struct CylindricalDie final : CircleRigidBody2D {
     using CircleRigidBody2D::CircleRigidBody2D;
@@ -333,6 +351,27 @@ namespace mfem_mgis::unit_tests {
       check(std::abs(r.reaction[0]) < 1e-9, "the reaction must be vertical");
       check(std::abs(r.reaction[1] - expected.reaction[1]) <
                 0.005 * std::abs(expected.reaction[1]),
+            "invalid reaction: " + std::to_string(r.reaction[1]) +
+                " (expected: " + std::to_string(expected.reaction[1]) + ")");
+    });
+    // the same die, described by a few facets of second order, is much more
+    // accurate and does not require any smoothing
+    run(success, "curved cylindrical die", [&] {
+      const auto rounded = [](const real x) noexcept {
+        return 0.1 + std::sqrt(0.81 - x * x);
+      };
+      const auto expected = compute<parallel>(
+          ctx, parameters, rounded, [](const RigidBodyMotion2D& motion) {
+            return std::make_unique<CylindricalDie>(makePoint<2>(0., 0.), 1.,
+                                                    motion);
+          });
+      const auto r = compute<parallel>(
+          ctx, parameters, rounded, [&](const RigidBodyMotion2D& motion) {
+            return std::make_unique<MeshRigidBody2D>(
+                buildCurvedDie(16), std::vector<size_type>{}, false, motion);
+          });
+      check(std::abs(r.reaction[1] - expected.reaction[1]) <
+                1e-4 * std::abs(expected.reaction[1]),
             "invalid reaction: " + std::to_string(r.reaction[1]) +
                 " (expected: " + std::to_string(expected.reaction[1]) + ")");
     });

@@ -16,6 +16,10 @@
  * the number required by a quadratic convergence: the resolution fails if the
  * curvature of the sphere is missing in the tangent operator, or has the wrong
  * sign.
+ *
+ * The computation is then done with a sphere described by a mesh of second
+ * order, whose facets are curved: the same criteria are satisfied up to the
+ * distance between the mesh and the sphere, and the reaction is the same.
  */
 
 #include <algorithm>
@@ -23,7 +27,9 @@
 #include <cmath>
 #include <iostream>
 #include <memory>
+#include <string>
 #include <string_view>
+#include <vector>
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Parameters.hxx"
@@ -33,13 +39,14 @@
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/MeshRigidBody3D.hxx"
 #include "UnitTestingUtilities.hxx"
 
 namespace mfem_mgis::unit_tests {
 
-  static void check(const bool b, const std::string_view msg) {
+  static void check(const bool b, const std::string& msg) {
     if (!b) {
-      mgis::raise("RigidBodyUnilateralContactSphereTest: " + std::string{msg});
+      mgis::raise("RigidBodyUnilateralContactSphereTest: " + msg);
     }
   }  // end of check
 
@@ -48,8 +55,37 @@ namespace mfem_mgis::unit_tests {
   constexpr auto indentation = real{0.15};
   constexpr std::array<real, 3> centre = {0.42, 0.55, 2 - indentation};
 
+  /*!
+   * \brief mesh of second order of the sphere, whose nodes belong to the sphere
+   */
+  static mfem::Mesh buildSphere() {
+    auto m = mfem::Mesh::MakeCartesian3D(8, 8, 8, mfem::Element::HEXAHEDRON, 2,
+                                         2, 2);
+    m.SetCurvature(2);
+    m.Transform([](const mfem::Vector& x, mfem::Vector& y) {
+      y = x;
+      y -= 1;
+      const auto n = y.Norml2();
+      y *= n > 0 ? radius * y.Normlinf() / n : 0;
+      for (int i = 0; i != 3; ++i) {
+        y[i] += centre[i];
+      }
+    });
+    return m;
+  }  // end of buildSphere
+
+  /*!
+   * \param[in] ctx: execution context
+   * \param[in] parameters: parameters of the test
+   * \param[in] use_mesh: describe the sphere by a mesh
+   * \param[in] tolerance: tolerance on the contact conditions
+   * \return the vertical reaction
+   */
   template <bool parallel>
-  static void run(Context& ctx, const TestParameters& parameters) {
+  static real run(Context& ctx,
+                  const TestParameters& parameters,
+                  const bool use_mesh,
+                  const real tolerance) {
     auto or_die = ctx.getFatalFailureHandler();
     auto mesh = mfem::Mesh::MakeCartesian3D(4, 4, 4, mfem::Element::HEXAHEDRON);
     auto fed = [&] {
@@ -98,16 +134,27 @@ namespace mfem_mgis::unit_tests {
     }
     const auto lm = std::string_view{parameters.constraint_strategy} ==
                     "LagrangeMultipliers";
-    p.addBoundaryCondition(
-        ctx, "RigidBodyUnilateralContact",
-        Parameters{{"Body",
-                    Parameters{{"Sphere",
-                                Parameters{{"Center", list{centre[0], centre[1],
-                                                           centre[2]}},
-                                           {"Radius", radius}}}}},
-                   {"Boundaries", list{6}},
-                   {"Strategy", std::string{parameters.constraint_strategy}}}) |
-        or_die;
+    if (use_mesh) {
+      auto contact = std::make_unique<RigidBodyUnilateralContact>(
+          fed, std::vector<size_type>{6});
+      contact->setStrategy(constraintStrategy(parameters));
+      contact->defineRigidBody(
+          ctx, std::make_unique<MeshRigidBody3D>(buildSphere())) |
+          or_die;
+      p.addBoundaryCondition(ctx, std::move(contact)) | or_die;
+    } else {
+      p.addBoundaryCondition(
+          ctx, "RigidBodyUnilateralContact",
+          Parameters{
+              {"Body",
+               Parameters{{"Sphere",
+                           Parameters{{"Center",
+                                       list{centre[0], centre[1], centre[2]}},
+                                      {"Radius", radius}}}}},
+              {"Boundaries", list{6}},
+              {"Strategy", std::string{parameters.constraint_strategy}}}) |
+          or_die;
+    }
     setLinearSolver(may_abort, ctx, p, parameters);
     if (!lm) {
       setEliminationLinearSolver(may_abort, ctx, p, parameters);
@@ -176,12 +223,23 @@ namespace mfem_mgis::unit_tests {
                       << errors[0] << " " << errors[1] << " " << errors[2]
                       << "\n";
     check(contacts > 3, "the contact must be active");
-    check(errors[0] < 1e-9, "the contact conditions are not satisfied");
+    check(errors[0] < tolerance, "the contact conditions are not satisfied");
     check(errors[1] < 1e-9, "a node is in traction");
-    check(errors[2] < 1e-8,
+    check(errors[2] < 10 * tolerance,
           "the forces are not directed by the normal of the sphere at the "
           "deformed position");
+    return resultant;
   }  // end of run
+
+  template <bool parallel>
+  static void execute(Context& ctx, const TestParameters& parameters) {
+    const auto reference = run<parallel>(ctx, parameters, false, 1e-9);
+    const auto resultant = run<parallel>(ctx, parameters, true, 1e-3);
+    check(std::abs(resultant - reference) < 2e-3 * std::abs(reference),
+          "invalid reaction of the sphere described by a mesh: " +
+              std::to_string(resultant) +
+              " (expected: " + std::to_string(reference) + ")");
+  }  // end of execute
 
 }  // namespace mfem_mgis::unit_tests
 
@@ -193,10 +251,10 @@ int main(int argc, char** argv) {
   mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
 #ifdef MFEM_USE_MPI
   if (bool(parameters.parallel)) {
-    mfem_mgis::unit_tests::run<true>(ctx, parameters);
+    mfem_mgis::unit_tests::execute<true>(ctx, parameters);
     return EXIT_SUCCESS;
   }
 #endif /* MFEM_USE_MPI */
-  mfem_mgis::unit_tests::run<false>(ctx, parameters);
+  mfem_mgis::unit_tests::execute<false>(ctx, parameters);
   return EXIT_SUCCESS;
 }

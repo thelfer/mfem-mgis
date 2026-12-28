@@ -115,6 +115,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   parameter or the `addMotion` method. The augmentation parameter of the
   friction law is deduced from the stiffness of the contacted nodes and of
   their Coulomb bound
+- `MeshRigidBody2D` and `MeshRigidBody3D` follow the geometry of the meshes of
+  second order (see Issue 604): their facets are parabolas in 2D, 6-node
+  triangles and 9-node quadrilaterals in 3D. The normal and the Hessian of the
+  distance are the ones of the curved facet. The meshes of higher order and the
+  NURBS meshes are refused
 
 ### Changed
 

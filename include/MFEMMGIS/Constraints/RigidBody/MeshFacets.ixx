@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <map>
 #include <numeric>
 #include <tuple>
@@ -60,40 +61,175 @@ namespace mfem_mgis {
     if (!facets.empty()) {
       std::ignore = this->buildNode(facets, 0, facets.size(), leaf_size);
     }
-    this->computePseudoNormals(facets);
-    this->corner_normals.clear();
+    const auto corners = this->computeAdjacency(facets);
+    this->computePseudoNormals(facets, corners);
+    this->nodal_normals.clear();
     this->sharp_features.clear();
     if (smoothing_angle > 0) {
-      this->computeCornerNormals(facets, smoothing_angle);
+      this->computeNodalNormals(facets, corners, smoothing_angle);
     }
   }  // end of MeshFacetTree::build
 
   template <typename Facet>
-  void MeshFacetTree<Facet>::computeCornerNormals(
-      const std::vector<Facet>& facets, const real smoothing_angle) {
+  typename MeshFacetTree<Facet>::CornersIndices
+  MeshFacetTree<Facet>::computeAdjacency(const std::vector<Facet>& facets) {
     using traits = MeshFacetTraits<Facet>;
-    using point_type = typename traits::point_type;
-    constexpr const size_type dimension = traits::dimension;
+    // the corners of two neighbouring facets have the same coordinates
+    auto indices = std::map<std::array<real, dimension>, int>{};
+    auto corners = CornersIndices(facets.size());
+    for (std::size_t i = 0; i != facets.size(); ++i) {
+      for (int k = 0; k != traits::getNumberOfCorners(facets[i]); ++k) {
+        const auto& p = traits::getCorner(facets[i], k);
+        auto key = std::array<real, dimension>{};
+        for (size_type d = 0; d != dimension; ++d) {
+          key[d] = p[d];
+        }
+        corners[i][k] =
+            indices.try_emplace(key, static_cast<int>(indices.size()))
+                .first->second;
+      }
+    }
+    this->neighbours.assign(facets.size(), {});
+    if constexpr (dimension == 3) {
+      const auto get_middle = [&facets](const Edge& e) {
+        const auto& f = facets[e.facet];
+        return traits::computeGeometry(
+                   f, traits::getEdgeCoordinates(f, e.edge, 0.5))
+            .point;
+      };
+      auto edges = std::map<std::pair<int, int>, std::vector<Edge>>{};
+      for (std::size_t i = 0; i != facets.size(); ++i) {
+        const auto n = traits::getNumberOfCorners(facets[i]);
+        for (int k = 0; k != n; ++k) {
+          const auto a = corners[i][k];
+          const auto b = corners[i][(k + 1) % n];
+          edges[{std::min(a, b), std::max(a, b)}].push_back(
+              {.facet = static_cast<int>(i), .edge = k});
+        }
+      }
+      for (auto& [key, l] : edges) {
+        // several curved edges may join the same corners, such as the two
+        // halves of a circle: they are distinguished by their middles
+        while (!l.empty()) {
+          const auto first = l.front();
+          const auto& f = facets[first.facet];
+          const auto middle = get_middle(first);
+          const auto size = tfel::math::norm(
+              point_type(middle - traits::getCorner(f, first.edge)));
+          const auto last =
+              std::stable_partition(l.begin(), l.end(), [&](const Edge& e) {
+                return tfel::math::norm(point_type(get_middle(e) - middle)) <=
+                       1e-6 * size;
+              });
+          for (auto e = l.begin(); e != last; ++e) {
+            const auto next = std::next(e);
+            this->neighbours[e->facet][e->edge] =
+                (next == last) ? first : *next;
+          }
+          l.erase(l.begin(), last);
+        }
+      }
+    }
+    return corners;
+  }  // end of MeshFacetTree::computeAdjacency
+
+  template <typename Facet>
+  void MeshFacetTree<Facet>::computePseudoNormals(
+      const std::vector<Facet>& facets, const CornersIndices& corners) {
+    using traits = MeshFacetTraits<Facet>;
+    struct Corner {
+      point_type normal{};
+      // number of facets sharing the corner, and sum of their orientations (2D)
+      int facets = 0;
+      int orientation = 0;
+      bool border = false;
+    };
+    const auto check = [](const bool b) {
+      if (!b) {
+        raise(
+            "MeshFacetTree::build: two neighbouring facets of the surface of "
+            "the rigid body do not have the same orientation");
+      }
+    };
+    auto values = std::vector<Corner>(max_corners * facets.size());
+    for (std::size_t i = 0; i != facets.size(); ++i) {
+      const auto& f = facets[i];
+      const auto n = traits::getNumberOfCorners(f);
+      const auto side = traits::getOrientation(f);
+      for (int k = 0; k != n; ++k) {
+        auto& c = values[corners[i][k]];
+        const auto normal =
+            traits::computeNormal(f, traits::getCornerCoordinates(f, k));
+        ++(c.facets);
+        if constexpr (dimension == 2) {
+          c.normal += normal;
+          c.orientation += (k == 0) ? -side : side;
+        } else {
+          c.normal += traits::getCornerAngle(f, k) * normal;
+          const auto next = this->neighbours[i][k];
+          if ((next.facet == static_cast<int>(i)) && (next.edge == k)) {
+            // the corners of a free edge belong to the border of the surface
+            c.border = true;
+            values[corners[i][(k + 1) % n]].border = true;
+            continue;
+          }
+          const auto end = this->neighbours[next.facet][next.edge];
+          if ((end.facet == static_cast<int>(i)) && (end.edge == k)) {
+            // two facets of same orientation follow their common edge in
+            // opposite directions
+            const auto same_direction =
+                corners[i][k] == corners[next.facet][next.edge];
+            const auto next_side = traits::getOrientation(facets[next.facet]);
+            check(same_direction == (side != next_side));
+          }
+        }
+      }
+    }
+    if constexpr (dimension == 2) {
+      for (auto& c : values) {
+        check((c.facets != 2) || (c.orientation == 0));
+        c.border = c.facets == 1;
+      }
+    }
+    this->pseudo_normals.assign(facets.size(), {});
+    this->averaged_normals.assign(facets.size(), {});
+    for (std::size_t i = 0; i != facets.size(); ++i) {
+      for (int k = 0; k != traits::getNumberOfCorners(facets[i]); ++k) {
+        const auto& c = values[corners[i][k]];
+        const auto l = tfel::math::norm(c.normal);
+        if (l > 0) {
+          this->averaged_normals[i][k] = c.normal / l;
+          if (!c.border) {
+            this->pseudo_normals[i][k] = c.normal / l;
+          }
+        }
+      }
+    }
+  }  // end of MeshFacetTree::computePseudoNormals
+
+  template <typename Facet>
+  void MeshFacetTree<Facet>::computeNodalNormals(
+      const std::vector<Facet>& facets,
+      const CornersIndices& corners,
+      const real smoothing_angle) {
+    using traits = MeshFacetTraits<Facet>;
+    constexpr const auto stride = static_cast<std::size_t>(max_corners);
     const auto c = std::cos(smoothing_angle);
-    const auto get_corners = [](const Facet& f) {
-      if constexpr (dimension == 2) {
-        return std::array<point_type, 2>{f.p0, f.p1};
-      } else {
-        return std::array<point_type, 3>{f.p0, f.p1, f.p2};
-      }
+    const auto normalise = [](const point_type& n, const point_type& other) {
+      const auto l = tfel::math::norm(n);
+      return l > 0 ? point_type(n / l) : other;
     };
-    const auto key = [](const point_type& p) {
-      auto k = std::array<real, dimension>{};
-      for (size_type d = 0; d != dimension; ++d) {
-        k[d] = p[d];
-      }
-      return k;
+    const auto get_corner_normal = [&facets](const std::size_t i, const int k) {
+      return traits::computeNormal(facets[i],
+                                   traits::getCornerCoordinates(facets[i], k));
     };
-    // the corners of the facets are gathered by a union-find: the corner j of the
-    // facet i has the index (dimension * i + j), and two of them are joined if
+    this->nodal_normals.assign(facets.size(), {});
+    this->sharp_features.assign(facets.size(), {});
+    // the corners of the facets are gathered by a union-find: the corner k of
+    // the facet i has the index (stride * i + k), and two of them are joined if
     // their facets are neighbours and if their common edge (3D) or their common
     // corner (2D) is smooth
-    auto parents = std::vector<std::size_t>(dimension * facets.size());
+    auto parents = std::vector<std::size_t>(stride * facets.size());
     std::iota(parents.begin(), parents.end(), std::size_t{});
     const auto find = [&parents](std::size_t i) {
       while (parents[i] != i) {
@@ -102,299 +238,256 @@ namespace mfem_mgis {
       }
       return i;
     };
-    const auto is_smooth = [&facets, c](const std::size_t i,
-                                        const std::size_t k) {
-      return (facets[i].normal | facets[k].normal) >= c;
-    };
-    using key_type = std::array<real, dimension>;
-    this->corner_normals.resize(facets.size());
-    this->sharp_features.assign(facets.size(), {});
-    auto corners = std::map<key_type, std::vector<std::size_t>>{};
-    for (std::size_t i = 0; i != facets.size(); ++i) {
-      const auto p = get_corners(facets[i]);
-      for (size_type j = 0; j != dimension; ++j) {
-        corners[key(p[j])].push_back(dimension * i + j);
-      }
-    }
     if constexpr (dimension == 2) {
-      for (const auto& [k, l] : corners) {
-        if ((l.size() == 2) && is_smooth(l[0] / 2, l[1] / 2)) {
+      auto shared = std::map<int, std::vector<std::size_t>>{};
+      for (std::size_t i = 0; i != facets.size(); ++i) {
+        for (int k = 0; k != 2; ++k) {
+          shared[corners[i][k]].push_back(stride * i + k);
+        }
+      }
+      for (const auto& [index, l] : shared) {
+        if ((l.size() == 2) &&
+            ((get_corner_normal(l[0] / stride, l[0] % stride) |
+              get_corner_normal(l[1] / stride, l[1] % stride)) >= c)) {
           parents[find(l[0])] = find(l[1]);
         }
       }
-    } else {
-      // corners of the edges, in the order of the features
-      constexpr auto edges = std::array<std::array<int, 2>, 3>{
-          std::array<int, 2>{0, 1}, {0, 2}, {1, 2}};
-      // the indices of the first corner of the edge, then of the second one
-      using side_type = std::array<std::size_t, 3>;
-      auto sides = std::map<std::pair<key_type, key_type>,
-                            std::vector<side_type>>{};
       for (std::size_t i = 0; i != facets.size(); ++i) {
-        const auto p = get_corners(facets[i]);
-        for (std::size_t e = 0; e != 3; ++e) {
-          auto k0 = std::pair{key(p[edges[e][0]]), 3 * i + edges[e][0]};
-          auto k1 = std::pair{key(p[edges[e][1]]), 3 * i + edges[e][1]};
-          if (k1.first < k0.first) {
-            std::swap(k0, k1);
-          }
-          sides[{k0.first, k1.first}].push_back({k0.second, k1.second, e});
+        if (facets[i].curved) {
+          this->nodal_normals[i][2] = facets[i].normal;
         }
       }
-      for (const auto& [k, l] : sides) {
-        if (l.size() < 2) {
-          continue;
+    } else {
+      for (std::size_t i = 0; i != facets.size(); ++i) {
+        const auto& f = facets[i];
+        const auto n = traits::getNumberOfCorners(f);
+        const auto get_middle_normal = [&facets](const int j, const int k) {
+          return traits::computeNormal(
+              facets[j], traits::getEdgeCoordinates(facets[j], k, 0.5));
+        };
+        for (int k = 0; k != n; ++k) {
+          const auto next = this->neighbours[i][k];
+          const auto normal = get_middle_normal(static_cast<int>(i), k);
+          auto middle = normal;
+          if ((next.facet != static_cast<int>(i)) || (next.edge != k)) {
+            const auto end = this->neighbours[next.facet][next.edge];
+            const auto normal2 = get_middle_normal(next.facet, next.edge);
+            if ((end.facet == static_cast<int>(i)) && (end.edge == k) &&
+                ((normal | normal2) >= c)) {
+              middle = normalise(normal + normal2, normal);
+              const auto n2 = traits::getNumberOfCorners(facets[next.facet]);
+              const auto a = stride * i + k;
+              const auto b = stride * i + (k + 1) % n;
+              auto a2 = stride * next.facet + next.edge;
+              auto b2 = stride * next.facet + (next.edge + 1) % n2;
+              if (corners[i][k] != corners[next.facet][next.edge]) {
+                std::swap(a2, b2);
+              }
+              parents[find(a)] = find(a2);
+              parents[find(b)] = find(b2);
+            } else {
+              this->sharp_features[i][1 + max_corners + k] = true;
+            }
+          }
+          if (f.curved) {
+            this->nodal_normals[i][n + k] = middle;
+          }
         }
-        if ((l.size() == 2) && is_smooth(l[0][0] / 3, l[1][0] / 3)) {
-          parents[find(l[0][0])] = find(l[1][0]);
-          parents[find(l[0][1])] = find(l[1][1]);
-          continue;
-        }
-        for (const auto& side : l) {
-          this->sharp_features[side[0] / 3][4 + side[2]] = true;
+        if (f.quad) {
+          this->nodal_normals[i][8] = f.normal;
         }
       }
     }
     auto sums = std::vector<point_type>(parents.size(), point_type{});
+    // group of the first facet of each corner, to find the sharp ones
+    auto groups = std::map<int, std::pair<std::size_t, bool>>{};
     for (std::size_t i = 0; i != facets.size(); ++i) {
-      const auto p = get_corners(facets[i]);
-      for (size_type j = 0; j != dimension; ++j) {
+      for (int k = 0; k != traits::getNumberOfCorners(facets[i]); ++k) {
+        const auto root = find(stride * i + k);
         auto w = real{1};
         if constexpr (dimension == 3) {
-          const point_type a = p[(j + 1) % 3] - p[j];
-          const point_type b = p[(j + 2) % 3] - p[j];
-          w = std::atan2(tfel::math::norm(cross_product(a, b)), a | b);
+          w = traits::getCornerAngle(facets[i], k);
         }
-        sums[find(dimension * i + j)] += w * facets[i].normal;
+        sums[root] += w * get_corner_normal(i, k);
+        auto& g = groups.try_emplace(corners[i][k], root, false).first->second;
+        g.second = g.second || (g.first != root);
       }
     }
-    for (const auto& [k, l] : corners) {
-      const auto sharp = std::any_of(l.begin(), l.end(), [&](const auto i) {
-        return find(i) != find(l.front());
-      });
-      for (const auto i : l) {
-        const auto& m = sums[find(i)];
-        const auto m_norm = tfel::math::norm(m);
-        this->corner_normals[i / dimension][i % dimension] =
-            m_norm > 0 ? point_type(m / m_norm) : facets[i / dimension].normal;
-        this->sharp_features[i / dimension][1 + (i % dimension)] = sharp;
+    for (std::size_t i = 0; i != facets.size(); ++i) {
+      for (int k = 0; k != traits::getNumberOfCorners(facets[i]); ++k) {
+        this->nodal_normals[i][k] =
+            normalise(sums[find(stride * i + k)], get_corner_normal(i, k));
+        this->sharp_features[i][1 + k] = groups.at(corners[i][k]).second;
       }
     }
-  }  // end of MeshFacetTree::computeCornerNormals
+  }  // end of MeshFacetTree::computeNodalNormals
 
   template <typename Facet>
-  template <typename Matrix>
-  void MeshFacetTree<Facet>::computeNormalDerivative(
+  template <typename Point, typename Matrix>
+  bool MeshFacetTree<Facet>::computeNormalDerivative(
       const std::vector<Facet>& facets,
+      const Point& x,
       const Result& r,
       Matrix& h) const noexcept {
-    constexpr const size_type dimension = MeshFacetTraits<Facet>::dimension;
+    using traits = MeshFacetTraits<Facet>;
     h = Matrix::zero();
-    if (this->corner_normals.empty() || (r.facet < 0)) {
-      return;
+    if ((r.facet < 0) || (!r.projection.interior)) {
+      return false;
     }
     const auto& f = facets[r.facet];
-    const auto& normals = this->corner_normals[r.facet];
-    const auto gradients = MeshFacetTraits<Facet>::gradients(f);
-    // m is the interpolated normal before its normalisation, n = m / |m|, hence
-    // dn = (I - n x n) dm / |m|
-    auto m = typename MeshFacetTraits<Facet>::point_type{};
-    auto dm = Matrix::zero();
-    for (size_type i = 0; i != dimension; ++i) {
-      const auto w = (i == 0 ? real{1} : real{}) +
-                     (gradients[i] | (r.closest_point - f.p0));
-      m += w * normals[i];
-      for (size_type a = 0; a != dimension; ++a) {
-        for (size_type b = 0; b != dimension; ++b) {
-          dm(a, b) += normals[i][a] * gradients[i][b];
-        }
-      }
+    if ((!f.curved) && (this->nodal_normals.empty())) {
+      return true;
     }
-    const auto m_norm = tfel::math::norm(m);
-    auto dn = Matrix::zero();
-    for (size_type a = 0; a != dimension; ++a) {
-      for (size_type b = 0; b != dimension; ++b) {
-        for (size_type k = 0; k != dimension; ++k) {
-          dn(a, b) += ((a == k ? real{1} : real{}) - r.normal[a] * r.normal[k]) *
-                      dm(k, b) / m_norm;
-        }
-      }
-    }
-    for (size_type a = 0; a != dimension; ++a) {
-      for (size_type b = 0; b != dimension; ++b) {
-        h(a, b) = (dn(a, b) + dn(b, a)) / 2;
-      }
-    }
-  }  // end of MeshFacetTree::computeNormalDerivative
-
-  template <typename Facet>
-  void MeshFacetTree<Facet>::computePseudoNormals(
-      const std::vector<Facet>& facets) {
-    using traits = MeshFacetTraits<Facet>;
-    using point_type = typename traits::point_type;
-    constexpr const size_type dimension = traits::dimension;
-    using Key = std::array<real, 2 * dimension>;
-    // the corners of two neighbouring facets have the same coordinates
-    const auto key = [](const point_type& a, const point_type& b) {
-      auto k = Key{};
-      for (size_type d = 0; d != dimension; ++d) {
-        k[d] = a[d];
-        k[dimension + d] = b[d];
-      }
-      return k;
-    };
-    struct Feature {
-      point_type normal{};
-      // number of facets, and sum of their orientations, which vanishes if two
-      // facets of same orientation share the feature
-      int facets = 0;
-      int orientation = 0;
-      bool border = false;
-    };
-    auto corners = std::map<Key, Feature>{};
-    auto edges = std::map<Key, Feature>{};
-    const auto is_border = [](const Feature& f) { return f.facets == 1; };
-    const auto check = [](const Feature& f) {
-      if ((f.facets == 2) && (f.orientation != 0)) {
-        raise(
-            "MeshFacetTree::build: two neighbouring facets of the surface of "
-            "the rigid body do not have the same orientation");
-      }
-    };
-    this->pseudo_normals.assign(facets.size(), {});
-    this->averaged_normals.assign(facets.size(), {});
+    const auto g = traits::computeGeometry(f, r.projection.coordinates);
+    const auto& t = g.tangents;
+    const auto& t2 = g.second_derivatives;
+    // The closest point satisfies (x - y) . t_a = 0. Its derivation gives the
+    // derivative of the reference coordinates with respect to x:
+    //
+    //   dc_a = m^{-1}_ab t_b . dx, with m_ab = t_a . t_b - (x - y) . t_ab
+    //
+    // whose matrix is positive definite, unless x is beyond a center of
+    // curvature. The vectors m^{-1}_ab t_b are stored in `dc`, and the
+    // contravariant vectors, i.e. the same ones for m_ab = t_a . t_b, in
+    // `dual`.
+    constexpr const auto eps = real{1e-10};
+    const Point v = x - r.projection.point;
+    auto dc = std::array<point_type, dimension - 1>{};
+    auto dual = std::array<point_type, dimension - 1>{};
     if constexpr (dimension == 2) {
-      for (const auto& f : facets) {
-        const point_type d = f.p1 - f.p0;
-        const auto side = f.normal[0] * d[1] - f.normal[1] * d[0] > 0 ? 1 : -1;
-        for (const auto& [p, o] : {std::pair{f.p0, -side}, {f.p1, side}}) {
-          auto& c = corners[key(p, p)];
-          c.normal += f.normal;
-          ++c.facets;
-          c.orientation += o;
-        }
+      const auto a = t[0] | t[0];
+      const auto m = a - (v | t2[0]);
+      if (!(m > eps * a)) {
+        return false;
       }
-      for (const auto& [k, c] : corners) {
-        check(c);
+      dual[0] = t[0] / a;
+      dc[0] = t[0] / m;
+    } else {
+      const auto a = std::array<real, 3>{t[0] | t[0], t[0] | t[1], t[1] | t[1]};
+      const auto m = std::array<real, 3>{a[0] - (v | t2[0]), a[1] - (v | t2[1]),
+                                         a[2] - (v | t2[2])};
+      const auto da = a[0] * a[2] - a[1] * a[1];
+      const auto dm = m[0] * m[2] - m[1] * m[1];
+      if (!((m[0] > eps * a[0]) && (dm > eps * da))) {
+        return false;
       }
-      for (std::size_t i = 0; i != facets.size(); ++i) {
-        const auto& f = facets[i];
-        auto& n = this->pseudo_normals[i];
-        n[0] = f.normal;
-        for (const auto& [j, p] : {std::pair{1, f.p0}, {2, f.p1}}) {
-          const auto& c = corners.at(key(p, p));
-          n[j] = is_border(c) ? point_type{} : c.normal;
-          this->averaged_normals[i][j - 1] = c.normal;
+      dual[0] = (a[2] * t[0] - a[1] * t[1]) / da;
+      dual[1] = (a[0] * t[1] - a[1] * t[0]) / da;
+      dc[0] = (m[2] * t[0] - m[1] * t[1]) / dm;
+      dc[1] = (m[0] * t[1] - m[1] * t[0]) / dm;
+    }
+    // derivatives of the normal with respect to the reference coordinates
+    auto dn = std::array<point_type, dimension - 1>{};
+    if (this->nodal_normals.empty()) {
+      for (size_type a = 0; a != dimension - 1; ++a) {
+        for (size_type b = 0; b != dimension - 1; ++b) {
+          dn[a] -= (r.normal | t2[a + b]) * dual[b];
         }
       }
     } else {
-      const auto edge_key = [&key](const point_type& a, const point_type& b) {
-        const auto k = key(a, b);
-        const auto r = key(b, a);
-        return (k < r) ? std::pair{k, 1} : std::pair{r, -1};
-      };
-      for (const auto& f : facets) {
-        const auto p = std::array<point_type, 3>{f.p0, f.p1, f.p2};
-        const point_type e1 = f.p1 - f.p0;
-        const point_type e2 = f.p2 - f.p0;
-        const auto side = (cross_product(e1, e2) | f.normal) > 0 ? 1 : -1;
-        for (int i = 0; i != 3; ++i) {
-          const point_type a = p[(i + 1) % 3] - p[i];
-          const point_type b = p[(i + 2) % 3] - p[i];
-          const auto angle =
-              std::atan2(tfel::math::norm(cross_product(a, b)), a | b);
-          auto& c = corners[key(p[i], p[i])];
-          c.normal += angle * f.normal;
-          ++c.facets;
-          const auto [k, o] = edge_key(p[i], p[(i + 1) % 3]);
-          auto& e = edges[k];
-          e.normal += f.normal;
-          ++e.facets;
-          e.orientation += o * side;
+      const auto s = traits::computeShapeFunctions(f, r.projection.coordinates);
+      const auto& normals = this->nodal_normals[r.facet];
+      auto n = point_type{};
+      for (int i = 0; i != s.size; ++i) {
+        n += s.values[i] * normals[i];
+        for (size_type a = 0; a != dimension - 1; ++a) {
+          dn[a] += s.gradients[i][a] * normals[i];
         }
       }
-      for (const auto& [k, e] : edges) {
-        check(e);
-        if (is_border(e)) {
-          // the corners of a free edge belong to the border of the surface
-          auto a = point_type{};
-          auto b = point_type{};
-          for (size_type d = 0; d != dimension; ++d) {
-            a[d] = k[d];
-            b[d] = k[dimension + d];
-          }
-          corners.at(key(a, a)).border = true;
-          corners.at(key(b, b)).border = true;
-        }
+      for (auto& d : dn) {
+        d = (d - (r.normal | d) * r.normal) / tfel::math::norm(n);
       }
-      for (std::size_t i = 0; i != facets.size(); ++i) {
-        const auto& f = facets[i];
-        auto& n = this->pseudo_normals[i];
-        n[0] = f.normal;
-        for (const auto& [j, p] :
-             {std::pair{1, f.p0}, {2, f.p1}, {3, f.p2}}) {
-          const auto& c = corners.at(key(p, p));
-          n[j] = c.border ? point_type{} : c.normal;
-          this->averaged_normals[i][j - 1] = c.normal;
-        }
-        for (const auto& [j, a, b] :
-             {std::tuple{4, f.p0, f.p1}, {5, f.p0, f.p2}, {6, f.p1, f.p2}}) {
-          const auto& e = edges.at(edge_key(a, b).first);
-          n[j] = is_border(e) ? point_type{} : e.normal;
+    }
+    for (size_type i = 0; i != dimension; ++i) {
+      for (size_type j = 0; j != dimension; ++j) {
+        for (size_type a = 0; a != dimension - 1; ++a) {
+          h(i, j) += (dn[a][i] * dc[a][j] + dn[a][j] * dc[a][i]) / 2;
         }
       }
     }
-    const auto normalise = [](auto& values) {
-      for (auto& normals : values) {
-        for (auto& n : normals) {
-          if (const auto l = tfel::math::norm(n); l > 0.0) {
-            n /= l;
-          }
-        }
-      }
-    };
-    normalise(this->pseudo_normals);
-    normalise(this->averaged_normals);
-  }  // end of MeshFacetTree::computePseudoNormals
+    return true;
+  }  // end of MeshFacetTree::computeNormalDerivative
 
   template <typename Facet>
-  template <typename Point>
+  typename MeshFacetTree<Facet>::point_type
+  MeshFacetTree<Facet>::computePseudoNormal(
+      const std::vector<Facet>& facets,
+      const int facet,
+      const MeshFacetProjection<dimension>& p) const noexcept {
+    using traits = MeshFacetTraits<Facet>;
+    if (p.feature <= max_corners) {
+      return this->pseudo_normals[facet][p.feature - 1];
+    }
+    auto r = point_type{};
+    if constexpr (dimension == 3) {
+      const auto& f = facets[facet];
+      const auto k = p.feature - 1 - static_cast<int>(max_corners);
+      auto e = this->neighbours[facet][k];
+      if ((e.facet == facet) && (e.edge == k)) {
+        return r;
+      }
+      const auto t = traits::getEdgeParameter(f, k, p.coordinates);
+      const auto& p0 = traits::getCorner(f, k);
+      const auto& p1 =
+          traits::getCorner(f, (k + 1) % traits::getNumberOfCorners(f));
+      r = traits::computeNormal(f, p.coordinates);
+      for (; (e.facet != facet) || (e.edge != k);
+           e = this->neighbours[e.facet][e.edge]) {
+        const auto& g = facets[e.facet];
+        const auto& q = traits::getCorner(g, e.edge);
+        const auto same_direction = tfel::math::norm(point_type(q - p0)) <
+                                    tfel::math::norm(point_type(q - p1));
+        r += traits::computeNormal(
+            g,
+            traits::getEdgeCoordinates(g, e.edge, same_direction ? t : 1 - t));
+      }
+      if (const auto l = tfel::math::norm(r); l > 0) {
+        r /= l;
+      }
+    }
+    return r;
+  }  // end of MeshFacetTree::computePseudoNormal
+
+  template <typename Facet>
   bool MeshFacetTree<Facet>::isBehindBorder(const std::vector<Facet>& facets,
-                                            const Point& x,
+                                            const point_type& x,
                                             const Result& r) const noexcept {
-    constexpr const auto dimension =
-        static_cast<int>(MeshFacetTraits<Facet>::dimension);
+    using traits = MeshFacetTraits<Facet>;
     // tolerance on the round-off errors, relative to the size of the facet
     constexpr const auto tolerance = real{1e-6};
     const auto& f = facets[r.facet];
-    const auto& normals = this->averaged_normals[r.facet];
-    const auto is_corner = (r.feature >= 1) && (r.feature <= dimension);
-    const Point v = x - r.closest_point;
-    const Point n = is_corner ? normals[r.feature - 1] : f.normal;
-    // component of v which is tangent to the surface, directed outside it
-    const Point t = v - (v | n) * n;
+    const auto& p = r.projection;
+    const auto is_corner = p.feature <= static_cast<int>(max_corners);
+    const point_type v = x - p.point;
+    const point_type n =
+        is_corner ? this->averaged_normals[r.facet][p.feature - 1]
+                  : point_type(traits::computeNormal(f, p.coordinates));
+    // component of v which is tangent to the facet, directed outside the
+    // surface
+    const point_type t = v - (v | n) * n;
     const auto l = tfel::math::norm(t);
-    if (l <= tolerance * tfel::math::norm(Point(f.upper - f.lower))) {
+    if (l <= tolerance * tfel::math::norm(point_type(f.upper - f.lower))) {
       return true;
     }
-    const auto corners = [&f] {
-      if constexpr (dimension == 2) {
-        return std::array<Point, 2>{f.p0, f.p1};
-      } else {
-        return std::array<Point, 3>{f.p0, f.p1, f.p2};
-      }
-    }();
     auto turn = real{};
-    for (int k = 0; k != dimension; ++k) {
-      // half of the angle with the next facets, unless this is a true edge of
-      // the body. The factor covers the irregular meshes
-      const auto& m = normals[k];
-      if ((m | n) > 0.85) {
-        const auto c = 4 * (m | t) / l;
-        // if the surface is concave, v may also be tilted along its border
-        const auto concave =
-            (Point(m - n) | Point(corners[k] - r.closest_point)) < 0;
-        turn = std::max(turn, concave ? std::abs(c) : c);
+    for (int k = 0; k != traits::getNumberOfCorners(f); ++k) {
+      if (f.curved) {
+        const point_type m =
+            traits::computeNormal(f, traits::getCornerCoordinates(f, k));
+        const auto c = (m | t) / l;
+        turn = std::max({turn, c, -c / 4});
+      } else {
+        // half of the angle with the next facets, unless this is a true edge
+        // of the body. The factor covers the irregular meshes
+        const auto& m = this->averaged_normals[r.facet][k];
+        if ((m | n) > 0.85) {
+          const auto c = 4 * (m | t) / l;
+          // if the surface is concave, v may also be tilted along its border
+          const auto concave =
+              (point_type(m - n) |
+               point_type(traits::getCorner(f, k) - p.point)) < 0;
+          turn = std::max(turn, concave ? std::abs(c) : c);
+        }
       }
     }
     return ((v | n) <= 0) && (l <= turn * std::abs(v | n));
@@ -405,39 +498,39 @@ namespace mfem_mgis {
   void MeshFacetTree<Facet>::orient(const std::vector<Facet>& facets,
                                     const Point& x,
                                     Result& best) const noexcept {
+    using traits = MeshFacetTraits<Facet>;
     if (best.facet < 0) {
       return;
     }
-    // normal interpolated between the corners of the facet, if the surface is
+    const auto& f = facets[best.facet];
+    const auto& p = best.projection;
+    // normal interpolated between the nodes of the facet, if the surface is
     // smoothed and if the closest point is not on an edge of the body
-    const auto smooth = [this, &facets, &best]() noexcept {
-      if (this->corner_normals.empty() ||
-          this->sharp_features[best.facet][best.feature]) {
+    const auto smooth = [this, &f, &p, &best]() noexcept {
+      if (this->nodal_normals.empty() ||
+          this->sharp_features[best.facet][p.feature]) {
         return;
       }
-      const auto& f = facets[best.facet];
-      const auto& normals = this->corner_normals[best.facet];
-      const auto gradients = MeshFacetTraits<Facet>::gradients(f);
+      const auto s = traits::computeShapeFunctions(f, p.coordinates);
+      const auto& normals = this->nodal_normals[best.facet];
       auto m = Point{};
-      for (size_type i = 0; i != MeshFacetTraits<Facet>::dimension; ++i) {
-        const auto w = (i == 0 ? real{1} : real{}) +
-                       (gradients[i] | (best.closest_point - f.p0));
-        m += w * normals[i];
+      for (int i = 0; i != s.size; ++i) {
+        m += s.values[i] * normals[i];
       }
       best.normal = m / tfel::math::norm(m);
     };
-    const auto d = std::sqrt(best.squared_distance);
-    const auto& f = facets[best.facet];
-    const Point v = x - best.closest_point;
-    if (best.feature == 0) {
-      best.normal = f.normal;
-      best.signed_distance = ((v | f.normal) >= 0.0) ? d : -d;
+    const auto d = std::sqrt(p.squared_distance);
+    const Point v = x - p.point;
+    const Point normal = traits::computeNormal(f, p.coordinates);
+    if (p.feature == 0) {
+      best.normal = normal;
+      best.signed_distance = ((v | normal) >= 0.0) ? d : -d;
       smooth();
       return;
     }
     // size of the facet, to which the round-off errors are compared
     const auto size = tfel::math::norm(Point(f.upper - f.lower));
-    Point n = this->pseudo_normals[best.facet][best.feature];
+    Point n = this->computePseudoNormal(facets, best.facet, p);
     const auto is_border = !((n | n) > 0.0);
     if (is_border) {
       if (!this->isBehindBorder(facets, x, best)) {
@@ -446,7 +539,7 @@ namespace mfem_mgis {
         best.signed_distance = d;
         return;
       }
-      n = f.normal;
+      n = normal;
     }
     best.signed_distance = ((v | n) >= 0.0) ? d : -d;
     // the normal is the gradient of the signed distance, which is not defined
@@ -465,8 +558,6 @@ namespace mfem_mgis {
                                             const size_type first,
                                             const size_type last,
                                             const size_type leaf_size) {
-    using point_type = typename MeshFacetTraits<Facet>::point_type;
-    constexpr const size_type dimension = MeshFacetTraits<Facet>::dimension;
     const auto node = static_cast<size_type>(this->nodes.size());
     this->nodes.push_back(Node{});
     // the bounding box of the subtree is the union of the bounding boxes of
@@ -564,13 +655,12 @@ namespace mfem_mgis {
                                     const size_type node,
                                     const Point& x,
                                     Result& best) const noexcept {
-    constexpr const size_type dimension = MeshFacetTraits<Facet>::dimension;
     const auto& n = this->nodes[node];
     // the subtree is pruned when its bounding box is at least as far as the
     // best facet found so far: the bounding box of a subtree contains all the
     // facets of the subtree, hence the pruning is exact
     if (squaredBoxDistance(x, n.lower, n.upper, dimension) >=
-        best.squared_distance) {
+        best.projection.squared_distance) {
       return;
     }
     if (n.left < 0) {
@@ -579,20 +669,13 @@ namespace mfem_mgis {
       for (auto k = n.first; k != n.last; ++k) {
         const auto& f = facets[this->order[k]];
         if (squaredBoxDistance(x, f.lower, f.upper, dimension) >=
-            best.squared_distance) {
+            best.projection.squared_distance) {
           continue;
         }
-        auto y = typename MeshFacetTraits<Facet>::point_type{};
-        auto interior = false;
-        auto feature = int{};
-        const auto e2 =
-            MeshFacetTraits<Facet>::closestPoint(x, f, y, interior, feature);
-        if (e2 < best.squared_distance) {
+        const auto p = MeshFacetTraits<Facet>::project(x, f);
+        if (p.squared_distance < best.projection.squared_distance) {
           best.facet = this->order[k];
-          best.interior = interior;
-          best.squared_distance = e2;
-          best.closest_point = y;
-          best.feature = feature;
+          best.projection = p;
         }
       }
       return;

@@ -131,9 +131,23 @@ sphere :math:`(\mathbf{I} - \mathbf{n} \otimes \mathbf{n})/\rho`; ellipse
 and ellipsoid: the parallel-surface shape operator at the closest point) and
 vanishes for the flat bodies. For the general bodies defined by an implicit
 surface, it is computed by central finite differences of the normal, projected
-onto the tangent plane. For the mesh-based rigid bodies, it vanishes within a
-facet, or is the derivative of the interpolated normal if the surface is
-smoothed (``SmoothingAngle`` parameter).
+onto the tangent plane. For the mesh-based rigid bodies, it is the derivative of
+the normal at the closest point :math:`\mathbf{y}(\xi_1, \xi_2)`:
+
+.. math::
+
+   \mathbf{H} = \sum_{\alpha, \beta} \mathbf{n}_{,\alpha} \otimes
+   \left(m^{-1}\right)_{\alpha \beta} \mathbf{y}_{,\beta},
+   \quad
+   m_{\alpha \beta} = \mathbf{y}_{,\alpha} \cdot \mathbf{y}_{,\beta}
+   - (\mathbf{x} - \mathbf{y}) \cdot \mathbf{y}_{,\alpha \beta}
+
+where the matrix :math:`m` is obtained by derivation of the orthogonality
+conditions :math:`(\mathbf{x} - \mathbf{y}) \cdot \mathbf{y}_{,\alpha} = 0`. It
+is the parallel-surface shape operator for a curved facet, i.e. an element of
+second order, and it vanishes for a flat facet, unless the surface is smoothed
+(``SmoothingAngle`` parameter). The derivative of the smoothed normal is not
+symmetric: only its symmetric part is kept.
 
 The Hessian is not available at the edges and at the corners of the mesh-based
 bodies: the linearization is then a quasi-Newton one, the contact normal still
