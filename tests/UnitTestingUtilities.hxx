@@ -53,6 +53,9 @@ namespace mfem_mgis::unit_tests {
     //! convergence criterion of the non linear solver; a non positive value
     //! lets the test use its own default
     real relative_tolerance = 0.0;
+    //! \brief number of time steps of the time loop; a non positive value
+    //! lets the test use its own default
+    int number_of_steps = 0;
   };  // end of struct TestParameters
 
   //! \brief results of a uniaxial test
@@ -118,6 +121,9 @@ namespace mfem_mgis::unit_tests {
     args.AddOption(&params.relative_tolerance, "", "--relative-tolerance",
                    "relative tolerance on the L2 norm of the residual, i.e. "
                    "the convergence criterion of the non linear solver");
+    args.AddOption(&params.number_of_steps, "", "--number-of-steps",
+                   "number of time steps of the time loop; a non positive "
+                   "value lets the test use its own default");
     args.Parse();
     if (args.Help()) {
       args.PrintUsage(mfem_mgis::getOutputStream());
