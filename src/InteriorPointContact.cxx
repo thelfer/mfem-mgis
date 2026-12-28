@@ -755,9 +755,13 @@ namespace mfem_mgis {
                   mfem_mgis::mpi_type<int>, comm);
     MPI_Allgather(&L, 1, mfem_mgis::mpi_type<int>, Lc.data(), 1,
                   mfem_mgis::mpi_type<int>, comm);
-    // the (true dof, local position) pairs of the local primary dofs
+    // the (true dof, local position) pairs of the local primary dofs: the
+    // counts are gathered first (Allgatherv needs the receive counts of
+    // every process)
+    const int my_count = static_cast<int>(local_primary_dofs.size());
     std::vector<int> counts(size, 0);
-    counts[rank] = static_cast<int>(local_primary_dofs.size());
+    MPI_Allgather(&my_count, 1, mfem_mgis::mpi_type<int>, counts.data(), 1,
+                  mfem_mgis::mpi_type<int>, comm);
     std::vector<int> disp(size + 1, 0);
     for (int p = 0; p != size; ++p) {
       disp[p + 1] = disp[p] + counts[p];
@@ -876,7 +880,12 @@ namespace mfem_mgis {
       v = 2 * v + v / d;
     }
     const auto part = computeParallelPartition(rank, size, mc, Lc, {});
-    HYPRE_BigInt my_part[2] = {part.orow[rank], part.orow[rank] + Lc[rank]};
+    // the local rows are the contiguous interleaved range
+    // [oprim[rank], oprim[rank] + mc[rank] + Lc[rank]): the primary dofs
+    // first, then the extended rows (orow[rank] is the first extended row,
+    // not the first owned row)
+    HYPRE_BigInt my_part[2] = {part.oprim[rank],
+                               part.oprim[rank] + mc[rank] + Lc[rank]};
     auto* D_ptr = new mfem::SparseMatrix(std::move(D));
     auto* O_ptr = new mfem::SparseMatrix(std::move(O));
     K.reset(new mfem::HypreParMatrix(comm, part.total, part.total, my_part,

@@ -379,7 +379,8 @@ namespace mfem_mgis {
      * convergence failure
      */
     [[nodiscard]] bool addFrictionContributions(
-        const mfem::Vector& u, mfem::Vector& residual,
+        const mfem::Vector& u,
+        mfem::Vector& residual,
         mfem::SparseMatrix& jacobian) const noexcept;
     /*!
      * \brief finalize the friction tangent collected by

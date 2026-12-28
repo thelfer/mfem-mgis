@@ -70,7 +70,7 @@ namespace mfem_mgis {
       Context& ctx,
       const mfem::Vector&,
       mfem::Solver&,
-      const mfem::SparseMatrix&,
+      const mfem::Operator&,
       const mfem::Vector&,
       const std::vector<int>&,
       const real,

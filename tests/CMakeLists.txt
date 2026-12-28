@@ -89,6 +89,17 @@ add_simple_tfel_test(InteriorPointContactResolutionTest)
 # to the same solution and the displacement correction of the extended route
 # is the free equilibrium correction at the reactions
 add_simple_tfel_test(InteriorPointContactExtendedTest)
+# InteriorPointContactParallelTest: the parallel extended route of the
+# contact-friction SOCCP resolution (issue #599, stage 2,
+# ipm-soccp-spec.md section 10.1): on two processes, the coupled system
+# assembled from the processor-local data (interleaved ordering and column
+# map) drives the Mehrotra iteration to the same solution as the sequential
+# extended route on the global problem. The test is run with mpirun -n 2 only
+if(MFEM_USE_MPI AND MFEM_MGIS_ENABLE_TFEL_TESTS)
+  add_tfel_test_executable(InteriorPointContactParallelTest)
+  add_test(NAME InteriorPointContactParallelTestP
+           COMMAND mpirun -n 2 ./InteriorPointContactParallelTest)
+endif()
 # RigidBodyUnilateralContactInteriorPointContactTest: validation of the
 # interior point resolution of the contact-friction SOCCP (issue #599, scope
 # 2, ipm-soccp-spec.md section 3): a block pressed and sheared on a rigid

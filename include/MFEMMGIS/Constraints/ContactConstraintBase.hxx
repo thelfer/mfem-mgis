@@ -13,6 +13,7 @@
 #include <vector>
 #include <mfem/linalg/sparsemat.hpp>
 #include <mfem/linalg/vector.hpp>
+#include <mfem/linalg/operator.hpp>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Constraints/ConstraintBase.hxx"
 #include "MFEMMGIS/Constraints/InteriorPointContactResolution.hxx"
@@ -204,7 +205,7 @@ namespace mfem_mgis {
         Context& ctx,
         const mfem::Vector& u,
         mfem::Solver& ls,
-        const mfem::SparseMatrix& A,
+        const mfem::Operator& A,
         const mfem::Vector& res_primary,
         const std::vector<int>& primary_dofs,
         const real tol,

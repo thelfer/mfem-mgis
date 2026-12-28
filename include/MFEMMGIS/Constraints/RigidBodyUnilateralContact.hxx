@@ -731,7 +731,7 @@ namespace mfem_mgis {
         Context& ctx,
         const mfem::Vector& u,
         mfem::Solver& ls,
-        const mfem::SparseMatrix& A,
+        const mfem::Operator& A,
         const mfem::Vector& res_primary,
         const std::vector<int>& primary_dofs,
         const real tol,

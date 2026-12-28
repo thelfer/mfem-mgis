@@ -18,6 +18,7 @@
 #include <mfem/fem/intrules.hpp>
 #ifdef MFEM_USE_MPI
 #include <mfem/fem/pfespace.hpp>
+#include <mfem/linalg/hypre.hpp>
 #include <mpi.h>
 #endif /* MFEM_USE_MPI */
 #include <TFEL/Math/General/IEEE754.hxx>
@@ -34,6 +35,7 @@
 #include "MFEMMGIS/Constraints/RigidBody/GeneralRigidBody3D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyFactory.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
+#include "MFEMMGIS/Constraints/InteriorPointContactParallelModel.hxx"
 
 namespace mfem_mgis {
 
@@ -2940,7 +2942,7 @@ namespace mfem_mgis {
       Context& ctx,
       const mfem::Vector& u,
       mfem::Solver& ls,
-      const mfem::SparseMatrix& A,
+      const mfem::Operator& A,
       const mfem::Vector& res_primary,
       const std::vector<int>& primary_dofs,
       const real tol,
@@ -2993,8 +2995,71 @@ namespace mfem_mgis {
                        (this->row_scales[r] * this->row_sigmas[r]));
         slips.push_back(this->computeSlip(r, u));
       }
+#ifdef MFEM_USE_MPI
+      const auto* A_par = dynamic_cast<const mfem::HypreParMatrix*>(&A);
+#endif
+      const auto* A_sp = dynamic_cast<const mfem::SparseMatrix*>(&A);
+      if ((A_sp == nullptr)
+#ifdef MFEM_USE_MPI
+          && (A_par == nullptr)
+#endif
+      ) {
+        return ctx.registerErrorMessage(
+            "RigidBodyUnilateralContact::resolveInteriorPointContact: the "
+            "jacobian must be a sparse or a hypre parallel matrix");
+      }
+#ifdef MFEM_USE_MPI
+      if (A_par != nullptr) {
+        // the parallel computations: the coupled system is assembled in
+        // parallel (interleaved ordering and column map), the state and the
+        // contact rows are processor-local, and the driver drives every
+        // process with the same control flow. Ranks without a local contact
+        // row run the driver with zero local nodes: the collectives of the
+        // driver are called uniformly (an early return here would deadlock
+        // the other ranks)
+        const auto n_loc = static_cast<int>(normals.size());
+        mfem::SparseMatrix B_t(n_loc * dim, A_par->NumCols());
+        mfem::Vector w_t(n_loc * dim);
+        if (!buildInteriorPointContactRows(ctx, dim, this->friction_coefficient,
+                                           normals, node_dofs, B_t, gaps, slips,
+                                           w_t)) {
+          return ctx.registerErrorMessage(
+              "RigidBodyUnilateralContact::resolveInteriorPointContact: "
+              "invalid contact rows");
+        }
+        B_t.Finalize();
+        const InteriorPointContactParallelModel model(
+            ctx, A_par->GetComm(), *A_par, B_t, res_primary, w_t, primary_dofs,
+            n_loc, dim, ls);
+        result.driver =
+            InteriorPointContact::solve(ctx, model, n_loc, dim, tol);
+        if (!result.driver.converged) {
+          return ctx.registerErrorMessage(
+              "RigidBodyUnilateralContact::resolveInteriorPointContact: " +
+              (result.driver.failure.empty() ? "the driver did not converge"
+                                             : result.driver.failure));
+        }
+        // the mapping back: the same as the sequential routes
+        result.rt = result.driver.rt;
+        result.P.SetSize(n_loc);
+        result.T.SetSize(n_loc * (dim - 1));
+        for (int i = 0; i != n_loc; ++i) {
+          result.P[i] = result.rt[i * dim + 0];
+          for (int j = 1; j != dim; ++j) {
+            result.T[i * (dim - 1) + (j - 1)] =
+                this->friction_coefficient * result.rt[i * dim + j];
+          }
+        }
+        result.load.SetSize(A_par->NumCols());
+        B_t.MultTranspose(result.rt, result.load);
+        result.du = result.driver.du;
+        this->ip_contact_normal_forces = result.P;
+        this->ip_contact_friction_forces = result.T;
+        return true;
+      }
+#endif
       result = InteriorPointContactResolution::solve(
-          ctx, ls, A, res_primary, dim, this->friction_coefficient, normals,
+          ctx, ls, *A_sp, res_primary, dim, this->friction_coefficient, normals,
           node_dofs, gaps, slips, tol);
       if (!result.failure.empty()) {
         return ctx.registerErrorMessage(
@@ -3315,8 +3380,10 @@ namespace mfem_mgis {
         mfem::Vector t1(dim), t2(dim);
         computeTangentBasis(n_r, dim, t1, t2);
         for (std::size_t k = 0; k < n_t; ++k) {
-          const auto Tk = this->ip_contact_friction_forces[
-              static_cast<std::size_t>(r) * n_t + k];
+          const auto Tk =
+              this->ip_contact_friction_forces[static_cast<std::size_t>(r) *
+                                                   n_t +
+                                               k];
           const auto& t = (k == 0) ? t1 : t2;
           for (int d = 0; d != dim; ++d) {
             reaction[d] += Tk * t[d];

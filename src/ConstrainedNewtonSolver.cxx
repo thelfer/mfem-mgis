@@ -139,13 +139,8 @@ namespace mfem_mgis {
                 "strategy");
             return false;
           }
-          if (this->is_parallel_computation) {
-            std::ignore = ctx.registerErrorMessage(
-                "ConstrainedNewtonSolver::buildConstraintData: the interior "
-                "point contact resolution is not yet wired into parallel "
-                "computations, see issue #599");
-            return false;
-          }
+          // the parallel computations are supported: the coupled system is
+          // assembled in parallel (ipm-soccp-spec.md section 10.1)
           ++n_ip_contact;
         }
       }
@@ -1427,19 +1422,14 @@ namespace mfem_mgis {
         for (std::size_t i = 0; i != this->work_primary.Size(); ++i) {
           this->work_primary[i] = r0[this->enforcement.primaryDofs()[i]];
         }
+        // the jacobian is dispatched inside the constraint: sparse matrix
+        // (sequential) or hypre parallel matrix (parallel computations)
         auto& J_ref = this->getJacobian(u);
-        auto* J_red = dynamic_cast<mfem::SparseMatrix*>(&J_ref);
-        if (J_red == nullptr) {
-          std::ignore = ipm_ctx.registerErrorMessage(
-              "ConstrainedNewtonSolver::computeNewtonCorrection: the reduced "
-              "jacobian must be a sparse matrix");
-          return false;
-        }
         std::vector<int> primary_dofs(this->enforcement.primaryDofs().begin(),
                                       this->enforcement.primaryDofs().end());
         InteriorPointContactResolution::Result result;
         if (!ip_contact->resolveInteriorPointContact(
-                ipm_ctx, u, ls, *J_red, this->work_primary, primary_dofs,
+                ipm_ctx, u, ls, J_ref, this->work_primary, primary_dofs,
                 inner_tolerance, result)) {
           return false;
         }
