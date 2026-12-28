@@ -843,6 +843,36 @@ are recorded for the increment that removes the rejection:
   `assembleCoupledSystemParallel` is specialized to the multiplier rows
   (~450 lines). Effort: three to four sessions.
 
-Recommendation: (a) first (it reuses the parallel solver path as is and
-keeps the extended route sequential-only until (b) lands), validation: the
-parallel run agrees with the sequential run on the same problem.
+Recommendation, corrected after reading the parallel assembly in
+depth: **(b) is the parallel route; (a) stays the sequential validation
+route.** The reduced route needs the explicit condensed
+`W = B_t A^-1 B_t^T`, and an entry `W[d owned by p, j owned by q]` is a
+solution value at a dof owned by another rank: a parallel solve on `q`
+materializes only `q`'s own rows, and the rhs that would produce `p`'s
+rows (`A x = B_t^T e_j`) lives on `q`. Explicit `W` therefore does not
+parallelize without a cross-rank exchange of solve entries (tie-like
+communication per Newton iteration) or a matrix-free driver variant (Krylov
+inside the Mehrotra iteration, one inner `A` solve per `W` application) —
+neither is a thin wiring. The coupled system of (b) parallelizes natively:
+the cross-rank couplings (`A`'s own off-diagonal blocks, and the `B_t^T`
+entries between a rank's primary dofs and another rank's contact rows) are
+parcsr off-diagonal blocks with column maps — the pattern
+`assembleCoupledSystemParallel` already implements — the Jordan blocks
+`U`, `R`, `L`, `E` are node-local and land in the interleaved diagonal
+range (as the multiplier rows do), and the solve is MUMPS unsymmetric
+(linearsolver 6). Block decomposition of the parallel extended system, in
+the interleaved ordering `[p's primary dofs][p's (rt, wt, s) of p's
+contact nodes]`:
+- diagonal blocks: `A`'s local rows (local primary columns), `B_t`'s local
+  rows (local primary columns and own-node `(rt, wt, s)` columns), `-I`,
+  `E`, `R`, `U`, `-L`, `I`;
+- off-diagonal blocks with column map (global numbering): `A`'s remote
+  primary columns (existing pattern) and the `B_t^T` entries `(d owned by
+  p, rt_i owned by q)`, plus their transposes;
+- the right-hand side blocks are local; the driver's stopping norms and
+  barrier reduce inside the model (collectives called uniformly).
+Validation: a two-rank run of a small contact-friction problem agrees with
+the sequential run on the same mesh (the parallel and sequential scopes
+must give the same solution), then the Cast3M parallel scope 2 run.
+The reduced route keeps its sequential-only rejection (its dense Schur
+complement is replicated and needs no communication).

@@ -904,13 +904,22 @@ the solver convention remain to be locked end-to-end by B4a.4, as planned.
   PASSES on the extended route in 500 s against 1426 s on the reduced route
   (2.9x faster: one sparse factorization per Mehrotra iteration replaces
   the 972-condensation solves and the dense elimination per iteration).
-- **Parallel support: design recorded, not implemented** — the IPM
-  resolutions remain rejected in parallel computations. Two designs are
-  recorded in `ipm-soccp-spec.md` section 10.1 with effort estimates: (a)
-  parallel reduced route (MUMPS right-hand sides + replicated dense Mehrotra
-  work, one to two sessions), (b) parallel extended assembly (the
-  interleaved partitioning extended with the `(rt, wt, s)` unknowns, three
-  to four sessions). Recommendation: (a) first.
+- **Parallel support: design corrected, not implemented** — the IPM
+  resolutions remain rejected in parallel computations. The two designs are
+  recorded in `ipm-soccp-spec.md` section 10.1; the ordering was corrected
+  after reading the parallel assembly in depth: **(b) (the parallel
+  extended assembly) is the parallel route** — its cross-rank couplings are
+  parcsr off-diagonal blocks with column maps, the pattern
+  `assembleCoupledSystemParallel` already implements, the Jordan blocks are
+  node-local, the solve is MUMPS unsymmetric — while **(a) (the parallel
+  reduced route) does not parallelize cheaply**: the explicit condensed `W`
+  needs solution values at dofs owned by other ranks (cross-rank exchange
+  per Newton iteration, or a matrix-free driver variant), so (a) stays the
+  sequential validation route. The block decomposition of the parallel
+  extended system is recorded in the specification; the implementation is
+  the next dedicated effort (three to four sessions), validated by a
+  two-rank agreement test on a small problem, then the Cast3M parallel
+  scope 2 run.
 
 ### Deep audit of the constraint enforcement (2026-12-27)
 
