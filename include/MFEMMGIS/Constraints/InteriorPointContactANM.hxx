@@ -17,6 +17,8 @@
 #define LIB_MFEMMGIS_CONSTRAINTS_INTERIORPOINTCONTACTANM_HXX
 
 #include <cstddef>
+#include <optional>
+#include <vector>
 #include "MFEMMGIS/Config.hxx"
 #include <mfem/linalg/sparsemat.hpp>
 #include <mfem/linalg/vector.hpp>
@@ -70,7 +72,8 @@ namespace mfem_mgis {
                                   const mfem::SparseMatrix& B_t_,
                                   const mfem::Vector& res_,
                                   const mfem::Vector& w_t_,
-                                  const int n_, const int d_)
+                                  const int n_,
+                                  const int d_)
         : A(A_), B_t(B_t_), res(res_), w_t(w_t_), n(n_), d(d_) {}
     //! \brief the free structural tangent
     const mfem::SparseMatrix& A;
@@ -112,7 +115,8 @@ namespace mfem_mgis {
      * cast as a difference of Hadamard products so that the series
      * expansion of the continuation is smooth at zero slip.
      */
-    void bilinearPart(const mfem::Vector& x, const mfem::Vector& xtilde,
+    void bilinearPart(const mfem::Vector& x,
+                      const mfem::Vector& xtilde,
                       mfem::Vector& out) const;
     /*!
      * \brief the barrier vector `F`: the unit of the Jordan algebra in the
@@ -121,12 +125,14 @@ namespace mfem_mgis {
      */
     void barrierVector(mfem::Vector& out) const;
     /*!
-     * \brief the residual of the system: `R(x, tau) = A x + b + Q(x, x) - tau F`
+     * \brief the residual of the system: `R(x, tau) = A x + b + Q(x, x) - tau
+     * F`
      * \param[in] x: the state vector
      * \param[in] tau: the barrier parameter
      * \param[out] out: the residual, of the state layout
      */
-    void residual(const mfem::Vector& x, const real tau,
+    void residual(const mfem::Vector& x,
+                  const real tau,
                   mfem::Vector& out) const;
     /*!
      * \brief the action of the Jacobian of the system with respect to the
@@ -140,9 +146,96 @@ namespace mfem_mgis {
      * carries the derivative of `ell(wt)^2`, which is twice the tangential
      * part of `wt`, and `2 diag(s)` acting on `delta_s`.
      */
-    void jacobianApply(const mfem::Vector& x, const mfem::Vector& delta,
+    void jacobianApply(const mfem::Vector& x,
+                       const mfem::Vector& delta,
                        mfem::Vector& out) const;
+    /*!
+     * \brief assemble the jacobian of the system with respect to the state
+     * at `x` as an explicit sparse matrix
+     * \param[in] x: the state vector at which the jacobian is computed
+     * \param[out] out: the jacobian, a square matrix of the state layout
+     *
+     * The blocks are those of `jacobianApply`: the equilibrium and the
+     * kinematic rows are constant, the Jordan rows carry the arrow matrices
+     * `Arw(wt)` and `Arw(rt)` of the state at `x` and the Hadamard rows
+     * carry twice the tangential part of `wt` and `2 diag(s)`. The matrix
+     * is exposed for the Taylor recurrence of the continuation, which
+     * solves the linear systems of all the orders with a single
+     * factorization of this matrix, see `InteriorPointContactANMStep`
+     */
+    void jacobianMatrix(const mfem::Vector& x, mfem::SparseMatrix& out) const;
   };  // end of struct InteriorPointContactANMSystem
+
+  /*!
+   * \brief a step of the Asymptotic Numerical Method continuation of the
+   * contact-friction SOCCP path (issue #599, phase 3)
+   *
+   * Given an expansion point `(x0, tau0)` — a converged Mehrotra iterate —
+   * the step computes the Taylor coefficients of the path
+   * `a -> (x(a), tau(a)) = (x0, tau0) + sum_{k >= 1} a^k (x_k, tau_k)`
+   * solution of the shifted system `R(x, tau) - tau R(x0, tau0) / tau0 = 0`
+   * (eq. (48) of the paper), which vanishes at the expansion point even
+   * though the Mehrotra iterate does not solve the system exactly,
+   * following Algorithm 2 of the paper: the jacobian at the expansion point
+   * is factorized once and the orders are solved in turn, the first-order
+   * term fixing the scaling by the arc-length constraint
+   * `tau_1^2 + ||x_1||^2 = kappa^2`, the higher orders carrying the
+   * bilinear terms of the lower orders and the same constraint
+   * `x_k^T x_1 + tau_k tau_1 = 0`. The radius of convergence is estimated
+   * by `amax = (tol ||x_1|| / ||x_N||)^(1/(N-1))` (eq. (56)) and the
+   * scaling parameter is rescaled when the last coefficient degenerates
+   * (Algorithm 2, lines 10-13)
+   * \see InteriorPointContactANMSystem, ipm-soccp-spec.md
+   */
+  struct InteriorPointContactANMStep {
+    /*!
+     * \brief constructor
+     * \param[in] sys_: the bilinear system of the continuation
+     * \param[in] N_: the expansion order: the coefficients of orders 1 to
+     * `N` are computed, `N` being at least 2 for the radius of convergence
+     * to be defined
+     * \param[in] tol_: the tolerance of the radius of convergence estimate
+     */
+    InteriorPointContactANMStep(const InteriorPointContactANMSystem& sys_,
+                                const size_type N_,
+                                const real tol_)
+        : sys(sys_), N(N_), tol(tol_) {}
+    //! \brief the result of a step of the continuation
+    struct Result {
+      //! \brief the Taylor coefficients `x_k`, of the state layout, k = 1..N
+      std::vector<mfem::Vector> x;
+      //! \brief the Taylor coefficients `tau_k`, k = 1..N
+      std::vector<real> tau;
+      //! \brief the radius of convergence of the series, eq. (56)
+      real amax;
+      //! \brief the scaling parameter, rescaled when the last coefficient
+      //! degenerates (Algorithm 2, lines 10-13)
+      real kappa;
+    };
+    /*!
+     * \brief compute the Taylor coefficients of the path at the expansion
+     * point `(x0, tau0)`
+     * \param[in] ctx: execution context
+     * \param[in] x0: the state at the expansion point
+     * \param[in] tau0: the barrier parameter at the expansion point: it
+     * must be strictly positive, as the shifted system divides by it
+     * \param[in] kappa: the scaling parameter of the arc-length constraint
+     * \return the coefficients of orders 1 to `N`, the radius of
+     * convergence and the updated scaling parameter, or an empty optional
+     * if the inputs are inconsistent or the jacobian at the expansion point
+     * is singular
+     */
+    [[nodiscard]] std::optional<Result> compute(Context& ctx,
+                                                const mfem::Vector& x0,
+                                                const real tau0,
+                                                const real kappa) const;
+    //! \brief the bilinear system of the continuation
+    const InteriorPointContactANMSystem& sys;
+    //! \brief the expansion order
+    const size_type N;
+    //! \brief the tolerance of the radius of convergence estimate
+    const real tol;
+  };  // end of struct InteriorPointContactANMStep
 
 }  // end of namespace mfem_mgis
 

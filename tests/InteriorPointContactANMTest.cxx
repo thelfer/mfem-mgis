@@ -108,6 +108,9 @@ struct InteriorPointContactANMTest final : public tfel::tests::TestCase {
     this->testBarrierVector();
     this->testResidualDecomposition();
     this->testJacobianFiniteDifference();
+    this->testJacobianMatrixConsistency();
+    this->testTaylorRecurrence();
+    this->testDegenerateInputs();
     return this->result;
   }
 
@@ -190,7 +193,7 @@ struct InteriorPointContactANMTest final : public tfel::tests::TestCase {
     // second: here both are x, so wt ∘ rt
     for (int i = 0; i != n; ++i) {
       const std::vector<real> wb(xv.begin() + m + nd + i * d,
-                                  xv.begin() + m + nd + (i + 1) * d);
+                                 xv.begin() + m + nd + (i + 1) * d);
       const std::vector<real> rb(xv.begin() + m + i * d,
                                  xv.begin() + m + (i + 1) * d);
       real dot = 0.0;
@@ -198,8 +201,8 @@ struct InteriorPointContactANMTest final : public tfel::tests::TestCase {
         dot += wb[k] * rb[k];
       }
       // out[0] = wb[0]*rb[0] + dot
-      TFEL_TESTS_CHECK(std::abs(out[m + nd + i * d] -
-                                (wb[0] * rb[0] + dot)) < 1e-12);
+      TFEL_TESTS_CHECK(std::abs(out[m + nd + i * d] - (wb[0] * rb[0] + dot)) <
+                       1e-12);
       for (int k = 1; k != d; ++k) {
         TFEL_TESTS_CHECK(std::abs(out[m + nd + i * d + k] -
                                   (wb[0] * rb[k] + rb[0] * wb[k])) < 1e-12);
@@ -211,8 +214,8 @@ struct InteriorPointContactANMTest final : public tfel::tests::TestCase {
                                  xv.begin() + m + nd + (i + 1) * d);
       const real si = xv[m + 2 * nd + i];
       TFEL_TESTS_CHECK(std::abs(out[m + 2 * nd + i] -
-                                (si * si - tangentialNorm(wb) * tangentialNorm(wb))) <
-                       1e-12);
+                                (si * si - tangentialNorm(wb) *
+                                               tangentialNorm(wb))) < 1e-12);
     }
     // the equilibrium and kinematic blocks vanish in the bilinear part
     for (std::size_t i = 0; i != m + nd; ++i) {
@@ -344,6 +347,147 @@ struct InteriorPointContactANMTest final : public tfel::tests::TestCase {
     // linear part is affine, the bilinear part quadratic): the central
     // difference is exact up to round-off
     TFEL_TESTS_CHECK(max_err < 1e-6);
+  }
+
+  // the explicit jacobian assembled by jacobianMatrix must be the matrix of
+  // the matrix-free jacobian checked against the finite-difference derivative
+  // above: the two are compared on several states and directions
+  void testJacobianMatrixConsistency() {
+    const auto A = makeA();
+    const auto B = makeBt();
+    const auto res = makeVector({0.1, -0.2, 0.05, 0.3});
+    const auto w_t = makeVector({0.01, 0.02, -0.03, 0.04});
+    InteriorPointContactANMSystem sys(A, B, res, w_t, n, d);
+    const std::size_t dim = sys.stateSize();
+    auto toVector = [](const std::vector<real>& v) {
+      mfem::Vector x(v.size());
+      for (std::size_t i = 0; i != v.size(); ++i) {
+        x[i] = v[i];
+      }
+      return x;
+    };
+    for (const real shift : {0.0, 0.61, -0.3}) {
+      const mfem::Vector x = toVector(makeState(shift));
+      mfem::SparseMatrix K;
+      sys.jacobianMatrix(x, K);
+      TFEL_TESTS_CHECK_EQUAL(static_cast<std::size_t>(K.Height()), dim);
+      TFEL_TESTS_CHECK_EQUAL(static_cast<std::size_t>(K.Width()), dim);
+      for (int trial = 0; trial != 3; ++trial) {
+        const mfem::Vector delta =
+            toVector(makeState(shift + 0.1 * (trial + 1)));
+        mfem::Vector Kdelta(dim), Jdelta(dim);
+        K.Mult(delta, Kdelta);
+        sys.jacobianApply(x, delta, Jdelta);
+        real err = 0.0;
+        for (std::size_t i = 0; i != dim; ++i) {
+          err = std::max(err, std::abs(Kdelta[i] - Jdelta[i]));
+        }
+        // both are exact linear operators: they differ by round-off only
+        TFEL_TESTS_CHECK(err < 1e-10);
+      }
+    }
+  }
+
+  // the Taylor recurrence of Algorithm 2: the first-order term solves the
+  // linearised system with the shifted barrier and satisfies the arc-length
+  // constraint, the higher orders carry the bilinear terms of the lower
+  // orders and the same constraint, and the radius of convergence follows
+  // eq. (56). The identities are checked with the matrix-free jacobian, so
+  // that they transitively validate the explicit assembly of the step
+  void testTaylorRecurrence() {
+    const auto A = makeA();
+    const auto B = makeBt();
+    const auto res = makeVector({0.1, -0.2, 0.05, 0.3});
+    const auto w_t = makeVector({0.01, 0.02, -0.03, 0.04});
+    InteriorPointContactANMSystem sys(A, B, res, w_t, n, d);
+    const std::size_t dim = sys.stateSize();
+    mfem::Vector x0(dim);
+    const std::vector<real> xv = makeState(0.0);
+    for (std::size_t i = 0; i != xv.size(); ++i) {
+      x0[i] = xv[i];
+    }
+    const real tau0 = 0.3;
+    constexpr size_type N = 5;
+    constexpr real kappa = 1.0;
+    constexpr real tol = 1e-8;
+    InteriorPointContactANMStep step(sys, N, tol);
+    Context ctx;
+    const auto maybe = step.compute(ctx, x0, tau0, kappa);
+    TFEL_TESTS_ASSERT(maybe.has_value());
+    const auto& r = *maybe;
+    TFEL_TESTS_CHECK_EQUAL(r.x.size(), N);
+    TFEL_TESTS_CHECK_EQUAL(r.tau.size(), N);
+    // the shifted barrier vector: F~ = F + R(x0, tau0) / tau0 (eq. (48))
+    mfem::Vector r0, F, F_tilde;
+    sys.residual(x0, tau0, r0);
+    sys.barrierVector(F);
+    F_tilde.SetSize(dim);
+    for (std::size_t i = 0; i != dim; ++i) {
+      F_tilde[i] = F[i] + r0[i] / tau0;
+    }
+    // the order 1: J x_1 = tau_1 F~ and tau_1^2 + ||x_1||^2 = kappa^2
+    {
+      mfem::Vector ja;
+      sys.jacobianApply(x0, r.x[0], ja);
+      real err = 0.0;
+      for (std::size_t i = 0; i != dim; ++i) {
+        err = std::max(err, std::abs(ja[i] - r.tau[0] * F_tilde[i]));
+      }
+      TFEL_TESTS_CHECK(err < 1e-9);
+      const real constraint =
+          r.tau[0] * r.tau[0] + r.x[0].Norml2() * r.x[0].Norml2();
+      TFEL_TESTS_CHECK(std::abs(constraint - kappa * kappa) < 1e-9);
+    }
+    // the orders k >= 2: J x_k - tau_k F~ + sum_{i=1}^{k-1} Q(x_i, x_{k-i}) = 0
+    // and x_k^T x_1 + tau_k tau_1 = 0
+    for (size_type k = 2; k <= N; ++k) {
+      mfem::Vector ja, sum_q, q;
+      sys.jacobianApply(x0, r.x[k - 1], ja);
+      sum_q.SetSize(dim);
+      sum_q = 0.0;
+      for (size_type i = 1; i <= k - 1; ++i) {
+        sys.bilinearPart(r.x[i - 1], r.x[k - i - 1], q);
+        sum_q.Add(1.0, q);
+      }
+      real err = 0.0;
+      for (std::size_t i = 0; i != dim; ++i) {
+        err = std::max(err,
+                       std::abs(ja[i] - r.tau[k - 1] * F_tilde[i] + sum_q[i]));
+      }
+      TFEL_TESTS_CHECK(err < 1e-8);
+      const real ortho = (r.x[k - 1] * r.x[0]) + r.tau[k - 1] * r.tau[0];
+      TFEL_TESTS_CHECK(std::abs(ortho) < 1e-8);
+    }
+    // the radius of convergence, eq. (56)
+    const real expected_amax =
+        std::pow(tol * r.x[0].Norml2() / r.x[N - 1].Norml2(), 1.0 / (N - 1));
+    TFEL_TESTS_CHECK(std::abs(r.amax - expected_amax) < 1e-12);
+  }
+
+  // the inconsistent inputs are refused with an empty optional: the barrier
+  // parameter and the scaling must be positive, the expansion order at least
+  // 2 and the state of the size of the system
+  void testDegenerateInputs() {
+    const auto A = makeA();
+    const auto B = makeBt();
+    const auto res = makeVector({0.1, -0.2, 0.05, 0.3});
+    const auto w_t = makeVector({0.01, 0.02, -0.03, 0.04});
+    InteriorPointContactANMSystem sys(A, B, res, w_t, n, d);
+    mfem::Vector x0(sys.stateSize());
+    const std::vector<real> xv = makeState(0.0);
+    for (std::size_t i = 0; i != xv.size(); ++i) {
+      x0[i] = xv[i];
+    }
+    Context ctx;
+    const InteriorPointContactANMStep step(sys, 5, 1e-8);
+    TFEL_TESTS_ASSERT(!step.compute(ctx, x0, 0.0, 1.0).has_value());
+    TFEL_TESTS_ASSERT(!step.compute(ctx, x0, -0.1, 1.0).has_value());
+    TFEL_TESTS_ASSERT(!step.compute(ctx, x0, 0.3, 0.0).has_value());
+    TFEL_TESTS_ASSERT(!step.compute(ctx, x0, 0.3, -1.0).has_value());
+    const InteriorPointContactANMStep small(sys, 1, 1e-8);
+    TFEL_TESTS_ASSERT(!small.compute(ctx, x0, 0.3, 1.0).has_value());
+    mfem::Vector bad(3);
+    TFEL_TESTS_ASSERT(!step.compute(ctx, bad, 0.3, 1.0).has_value());
   }
 };
 
