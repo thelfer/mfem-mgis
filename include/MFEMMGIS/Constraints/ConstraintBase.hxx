@@ -172,10 +172,30 @@ namespace mfem_mgis {
      */
     void setStrategySpecifications(
         const StrategySpecifications& spec) noexcept override;
+    /*!
+     * \brief get the revision of the exposed constraint data
+     * \return the revision counter of the exposed data
+     * \see AbstractConstraint::getConstraintDataRevision
+     */
+    [[nodiscard]] std::size_t getConstraintDataRevision()
+        const noexcept override {
+      return this->constraint_data_revision;
+    }
     //! \brief destructor
     ~ConstraintBase() override;
 
    protected:
+    //! \brief mark the exposed constraint data as changed: the revision
+    //! counter is incremented, so that the enforcement sync of the next
+    //! residual is not skipped, see
+    //! AbstractConstraint::getConstraintDataRevision
+    void markConstraintDataChanged() noexcept {
+      ++this->constraint_data_revision;
+    }
+    //! \brief revision of the exposed constraint data: the constraint matrix,
+    //! its row starts and its right-hand side, together with the global rows
+    //! and their right-hand side
+    std::size_t constraint_data_revision = 0;
     //! \brief strategy used to enforce the constraint
     Strategy strategy = Strategy::Elimination;
     //! \brief method used within the strategy

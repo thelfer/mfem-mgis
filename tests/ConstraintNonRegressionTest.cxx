@@ -364,6 +364,10 @@ namespace mfem_mgis::unit_tests {
       if (this->update_rows) {
         this->update_rows(*this, t);
       }
+      // the rows or the right-hand side may depend on the time: the revision
+      // of the constraint data is marked, see
+      // AbstractConstraint::getConstraintDataRevision
+      this->markConstraintDataChanged();
       return true;
     }
     //! \brief function modifying the rows with the time, if any

@@ -2227,6 +2227,10 @@ namespace mfem_mgis {
   }  // end of RigidBodyUnilateralContact::accumulateCurvatureHessian
 
   void RigidBodyUnilateralContact::rebuildExposedData() {
+    // the exposed data are rebuilt: the revision of the constraint data is
+    // marked, so that the enforcement sync of the next residual is not
+    // skipped, see AbstractConstraint::getConstraintDataRevision
+    this->markConstraintDataChanged();
     const auto width = this->candidate_matrix->Width();
     const auto n_rows = this->candidate_matrix->Height();
     const auto n_tan = this->mesh_dimension - 1;
@@ -2469,6 +2473,9 @@ namespace mfem_mgis {
   }  // end of getExposedTangentRow
 
   void RigidBodyUnilateralContact::fillExposedRHS() noexcept {
+    // the right-hand side is committed: the revision of the constraint data
+    // is marked, see RigidBodyUnilateralContact::rebuildExposedData
+    this->markConstraintDataChanged();
     // the right-hand side of each exposed row: the scaled gap for the normal
     // rows, the scaled tangential reference displacement t_k . u_ref for the
     // tangential rows (the vanishing slip since the beginning of the time

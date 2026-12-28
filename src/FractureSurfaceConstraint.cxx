@@ -551,6 +551,9 @@ namespace mfem_mgis {
      // FractureSurfaceConstraint::FractureSurfaceConstraint
 
   void FractureSurfaceConstraint::rebuildExposedData() {
+    // the exposed data are rebuilt: the revision of the constraint data is
+    // marked, see AbstractConstraint::getConstraintDataRevision
+    this->markConstraintDataChanged();
     const auto width = this->candidate_matrix->Width();
     auto n_active = 0;
     for (const auto a : this->active_rows) {
@@ -611,6 +614,9 @@ namespace mfem_mgis {
   }  // end of update
 
   void FractureSurfaceConstraint::fillExposedRHS() noexcept {
+    // the right-hand side is committed: the revision of the constraint data
+    // is marked, see FractureSurfaceConstraint::rebuildExposedData
+    this->markConstraintDataChanged();
     auto j = 0;
     for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
       if (this->active_rows[r]) {

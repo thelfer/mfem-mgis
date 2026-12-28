@@ -498,6 +498,10 @@ namespace mfem_mgis {
         for (std::size_t r = 0; r != this->row_scales.size(); ++r) {
           this->constraint_rhs[r] = this->row_scales[r] * g;
         }
+        // the right-hand side depends on the time: the revision of the
+        // constraint data is marked, see
+        // AbstractConstraint::getConstraintDataRevision
+        this->markConstraintDataChanged();
       }
       return true;
     } catch (...) {

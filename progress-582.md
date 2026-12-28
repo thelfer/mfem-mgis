@@ -1207,3 +1207,102 @@ remote columns, issue #572) together with interior point friction unknowns
 is registered unsupported. The scope-2 column-map shift assumes the primary
 space spans the true space (the scope-2 resolution requires it: the reduced
 jacobian acts on the primary displacements).
+
+## Extra rows + friction, and the dirty flag (2026-12-28, session 4)
+
+### Limitation 1 of PR #611 closed: the extra rows path supports the
+### interior point friction unknowns (commit `771e079c53`)
+
+The rejection of `assembleCoupledSystemParallel` (friction unknowns +
+remote columns registered unsupported) papered over a numbering mismatch:
+the cached parallel matrices of the extra rows path (`buildTieMatrices`,
+`buildWeightedCoupledMatrices`) number the multiplier rows in a space
+where the rows of each process are contiguous in process order and the
+friction unknowns are absent, while the coupled assembly decoded the
+remote rows of the transpose of the lifted rows in the interleaved space
+of the coupled system (friction unknowns included). The two spaces differ
+by the friction unknowns of the preceding processes: the off-diagonal
+entries of the transpose of the scaled rows were wired to the wrong rows.
+
+The fix computes the friction-less row offsets of the cached matrices in
+`assembleCoupledSystemParallel` and remaps the remote rows through them
+(`owner_of_row`/`interleaved_row`). Bit-identical when no process carries
+a friction unknown (the spaces coincide): the fast path and the friction-less
+extra rows path are untouched.
+
+The regression check is `ContactFrictionExtraRowsTest` (sequential + 2 and
+3 processes, fast tier): a block in unilateral contact with Coulomb friction
+resolved by the interior point method, pressed and sheared, the horizontal
+displacements of two nodes owned by distinct processes tied through a global
+row **owned by the second process** (the remote row is then decoded through
+the friction-less numbering of the first process, which owns the friction
+unknowns: exactly the mis-mapped configuration). A/B validated: with the
+previous numbering the two-process resolution diverges at the first time
+step; with the fix it converges, the tie is satisfied to the round-off and
+the friction is saturated (worst tangential force over the Coulomb bound:
+1.00001). The tie constraint was lifted from GlobalRowsTest into the shared
+test header `tests/GlobalRowTieConstraint.hxx`.
+
+Note on the test mesh: the cyclic element partitioning of
+PredictionFrictionTest owns the vertices in a badly balanced way (the
+ownership is that of the process owning the element with the smallest
+index: 158/4 true dofs on two processes), so the tied nodes are selected on
+a centroid-based strip partitioning, which gives each process the vertices
+of its strip.
+
+### Deferred audit items: the dirty flag (issue #582) — implemented
+
+The per-residual enforcement sync (the deep copy of the constraint matrix
+snapshots + the entry-by-entry rebuild of the multiplier matrix, audit
+findings 3.1.1-3.1.2) ran at each Newton iteration even when no constraint
+geometry changed. It is now gated by a change signal covering the exposed
+data (matrix + right-hand sides), as the audit requires: gating on the
+matrix alone would miss the right-hand sides, which depend on the gaps and
+change with the time even when the matrices do not.
+
+- `AbstractConstraint::getConstraintDataRevision`: the revision counter of
+  the exposed data (matrix, row starts, right-hand side, global rows and
+  their right-hand side); the default is zero (a data that never changes).
+- `ConstraintBase`: the counter, the `markConstraintDataChanged` helper and
+  the override. The contact family marks its revision at its two commit
+  points (`rebuildExposedData`, `fillExposedRHS`), which covers the geometry
+  refresh, the time dependence and the active-set updates;
+  `ImposedNormalDisplacementConstraint` marks its time-dependent right-hand
+  side; the test constraints with a time-dependent right-hand side
+  (`RowsConstraint`, `GlobalRowTieConstraint`) mark it too.
+- `ConstrainedNewtonSolver`: the records capture the revision at the last
+  sync (`buildConstraintData`) and at each re-snapshot; the sync of
+  `refreshConstraintRows` is skipped while no constraint enforced by
+  Lagrange multipliers has modified its exposed data. The skip status is
+  synchronized across the processes (the sync performs collectives on the
+  extra rows path). The records of the unchanged constraints are left
+  untouched: their snapshots still match their exposed data — this is the
+  saving of the deep copy. The records are re-snapshotted only when the
+  sync has succeeded, so a failed sync is retried at the next residual.
+- The soundness rests on two facts verified in the sources: the time
+  dependence of the right-hand sides is carried by the particular solution,
+  computed again at each active-set iteration (`computeParticularSolution`
+  re-reads the constraint and the global row right-hand sides and updates
+  the lifted right-hand side itself), and the lifted right-hand side
+  recomputation of `refreshMultiplierRows` is needed only when the
+  multiplier matrix changes — which is what the revision tracks. The
+  `isConstraintDataUpToDate` comparison is left untouched as a safety net:
+  a matrix change missed by a revision is still caught at the next `Mult`.
+
+Measured on `RigidBodyUnilateralContactHertzTestLM` (small strain): 12
+syncs against 168 skips over 108 Newton iterations — the enforcement sync
+runs once per time step (the time-dependent right-hand side) instead of
+once per residual. The finite strain computations are unaffected (the
+geometry refresh changes the rows at each iteration:
+`PredictionFrictionTest`, 25 syncs, 0 skips). Fast tier 288/288, total time
+154 s → 108 s. The FE-scale check (Cast3M Coulomb3D, sequential + parallel)
+is run on the same binary.
+
+Remaining deferred items (audit report `/tmp/opencode/audit-constraint-enforcement.md`
+section 6): the work-matrix cache and the work buffers (3.1.3-3.1.4:
+`mfem::SparseMatrix` cannot resize in place), the linear searches (3.1.5:
+the sizes are small today), the tangent basis cache (3.1.6: touches every
+friction site at once), the long-function and duplicated-block refactorings
+(3.2.10-3.2.11, 3.2.13: pure refactorings of the most safety-critical code
+without a protecting test layer), the override documentation sweep
+(3.2.14) and the include hygiene (3.2.16).
