@@ -1667,3 +1667,39 @@ stall. The integration points to study: where the driver detects the
 stall, how the ANM system is built from the driver state (the extended
 assembly of `InteriorPointContactExtendedModel`), and how the ANM
 solution is polished and returned.
+
+## The stall rescue works: restart from the start point (2026-12-28)
+
+`023be4dd80` — the sequential contact-friction resolutions fall back to
+the ANM continuation when the Mehrotra driver stalls, on both linear
+routes. Two findings shaped it:
+
+1. **The stalled iterate is not a valid expansion point.** Diagnostics
+   on the SSNP157 step-16 stall: the stalled state lies off the central
+   path (kinematic residual 166, |wt| = 43, while equilibrium and
+   non-smooth residuals vanish), so the series coefficients explode
+   (||x_1|| = 1 vs ||x_N|| = 1.1e7), the radius collapses (0.0037) and
+   the path is flat in the barrier (tau_1 = 0.0003). Following the
+   paper, the continuation now runs from the driver's starting point
+   (Algorithm 3: "the same starting point"), the dimensionless cone
+   point with the free displacement correction.
+
+2. **The acceptance must use the shifted residual.** The series solves
+   the shifted system of eq. (48), so along the path the raw residual
+   is proportional to the barrier; requiring it below tolANM rejects
+   every step until the barrier decreased by orders of magnitude. A
+   step is now accepted on its residual with respect to the shifted
+   system — the paper's "residual on the central path" — plus
+   feasibility. The raw residual drives the success test; the root
+   finding closes it at tau = 0.
+
+**Validation**: the SSNP157 roller-on-rubber benchmark with friction
+and contact (60 x 5, Lagrange multipliers) completes all 30 steps —
+the step-16 stall is resolved — DX(A) = -176.259 mm vs -175 mm
+reference (0.72%, tolerance 1.5%). Fast tier 295/295.
+
+**Remaining**: the parallel route (Stage 3): the parallel ANM system
+(HypreParMatrix jacobian with the Hadamard rows, MUMPS factorization)
+and the parallel continuation (reductions for the norms, feasibility
+and the stopping criteria), wired into the parallel branch of
+`RigidBodyUnilateralContact::resolveInteriorPointContact`.
