@@ -193,6 +193,25 @@ namespace mfem_mgis {
                        const bool include_affine,
                        const real sigma_tau,
                        mfem::Vector& rhs) const override;
+    /*!
+     * \brief assemble the coupled system of the paper (equation (34)): the
+     * structural tangent, the contact rows and the node-local Jordan blocks
+     * over the state layout `[du (m); rt (nd); wt (nd); s (n)]`
+     * \param[in] A: the free structural tangent, `m x m`
+     * \param[in] B_t: the rescaled contact rows, `(n d) x m`
+     * \param[in] state: the state of the iteration
+     * \param[in] n: the number of contact nodes
+     * \param[in] d: the cone dimension
+     * \param[out] K: the coupled system, not finalized by this method
+     * \note the parallel assembler of the extended route mirrors this
+     * decomposition block by block (ipm-soccp-spec.md section 10.1)
+     */
+    static void assembleCoupledSystem(const mfem::SparseMatrix& A,
+                                      const mfem::SparseMatrix& B_t,
+                                      const mfem::Vector& state,
+                                      const int n,
+                                      const int d,
+                                      mfem::SparseMatrix& K);
     [[nodiscard]] bool linearStep(const mfem::Vector& state,
                                   const mfem::Vector& rhs,
                                   mfem::Vector& delta) const override;
@@ -268,6 +287,25 @@ namespace mfem_mgis {
                        const bool include_affine,
                        const real sigma_tau,
                        mfem::Vector& rhs) const override;
+    /*!
+     * \brief assemble the coupled system of the paper (equation (34)): the
+     * structural tangent, the contact rows and the node-local Jordan blocks
+     * over the state layout `[du (m); rt (nd); wt (nd); s (n)]`
+     * \param[in] A: the free structural tangent, `m x m`
+     * \param[in] B_t: the rescaled contact rows, `(n d) x m`
+     * \param[in] state: the state of the iteration
+     * \param[in] n: the number of contact nodes
+     * \param[in] d: the cone dimension
+     * \param[out] K: the coupled system, not finalized by this method
+     * \note the parallel assembler of the extended route mirrors this
+     * decomposition block by block (ipm-soccp-spec.md section 10.1)
+     */
+    static void assembleCoupledSystem(const mfem::SparseMatrix& A,
+                                      const mfem::SparseMatrix& B_t,
+                                      const mfem::Vector& state,
+                                      const int n,
+                                      const int d,
+                                      mfem::SparseMatrix& K);
     [[nodiscard]] bool linearStep(const mfem::Vector& state,
                                   const mfem::Vector& rhs,
                                   mfem::Vector& delta) const override;

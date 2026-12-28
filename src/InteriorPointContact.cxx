@@ -631,13 +631,16 @@ namespace mfem_mgis {
     }
   }
 
-  bool InteriorPointContactExtendedModel::linearStep(
+  void InteriorPointContactExtendedModel::assembleCoupledSystem(
+      const mfem::SparseMatrix& A,
+      const mfem::SparseMatrix& B_t,
       const mfem::Vector& state,
-      const mfem::Vector& rhs,
-      mfem::Vector& delta) const {
+      const int n,
+      const int d,
+      mfem::SparseMatrix& K) {
     const std::size_t nd = n * d;
     const std::size_t m = A.Width();
-    const std::size_t dim = stateSize();
+    const std::size_t dim = m + 2 * nd + n;
     // the coupled system of the paper (equation (34)): the structural
     // tangent and the contact rows keep their sparsity
     K = mfem::SparseMatrix(dim, dim);
@@ -692,6 +695,16 @@ namespace mfem_mgis {
       }
       K.Add(m + 2 * nd + i, m + 2 * nd + i, 1.0);
     }
+  }  // end of InteriorPointContactExtendedModel::assembleCoupledSystem
+
+  bool InteriorPointContactExtendedModel::linearStep(
+      const mfem::Vector& state,
+      const mfem::Vector& rhs,
+      mfem::Vector& delta) const {
+    const std::size_t nd = n * d;
+    const std::size_t m = A.Width();
+    const std::size_t dim = stateSize();
+    assembleCoupledSystem(A, B_t, state, n, d, K);
     K.Finalize();
     // the factorization is shared by the affine and the corrector steps of
     // the iteration (shared-Jacobian invariant): `beginIteration` resets it
