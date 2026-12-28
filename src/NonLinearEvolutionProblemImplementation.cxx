@@ -368,7 +368,11 @@ namespace mfem_mgis {
     for (std::size_t k = 0; k != constraints.size(); ++k) {
       const auto& Bc = constraints[k]->getConstraintMatrix();
       dd[k].SetSize(Bc.Height());
-      Bc.Mult(u0_true, dd[k]);
+      // a constraint may have no local row, and its matrix may then have no
+      // column either, see AbstractConstraint::getGlobalRows
+      if (Bc.Height() != 0) {
+        Bc.Mult(u0_true, dd[k]);
+      }
       const auto& d1 = constraints[k]->getConstraintRHS();
       for (int r = 0; r != Bc.Height(); ++r) {
         dd[k][r] = d1[r] - dd[k][r];
