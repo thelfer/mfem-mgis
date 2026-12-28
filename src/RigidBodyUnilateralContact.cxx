@@ -1295,6 +1295,9 @@ namespace mfem_mgis {
     this->candidate_matrix = std::move(new_candidate_matrix);
     this->row_sigmas = std::move(new_row_sigmas);
     this->row_normals = std::move(new_row_normals);
+    // the tangent bases of the contact plane are stale: the row normals have
+    // been committed, see getRowTangentBasis
+    ++this->row_normals_generation;
     this->row_gaps = std::move(new_row_gaps);
     // the active set is initially empty: the constraint is activated by the
     // active-set method implemented in `ConstrainedNewtonSolver`, starting
@@ -1378,6 +1381,9 @@ namespace mfem_mgis {
     new_candidate_matrix->Finalize();
     this->candidate_matrix = std::move(new_candidate_matrix);
     this->row_normals = std::move(new_row_normals);
+    // the tangent bases of the contact plane are stale: the row normals have
+    // been committed, see getRowTangentBasis
+    ++this->row_normals_generation;
     return true;
   }  // end of refreshContactNormals
 
@@ -1578,6 +1584,9 @@ namespace mfem_mgis {
     new_candidate_matrix->Finalize();
     this->candidate_matrix = std::move(new_candidate_matrix);
     this->row_normals = std::move(new_normals);
+    // the tangent bases of the contact plane are stale: the row normals have
+    // been committed, see getRowTangentBasis
+    ++this->row_normals_generation;
     // the gaps `h_i n_r,i . u_i` are recomputed with the refreshed rows, so
     // that the right-hand side of the exposed rows stays consistent with the
     // contact normal: the residual of an exposed row reads
@@ -2174,8 +2183,7 @@ namespace mfem_mgis {
         }
         if (has_state && this->sticking_rows[r] != 0) {
           mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
-          computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1,
-                              t2);
+          this->getRowTangentBasis(r, t1, t2);
           for (int k = 0; k != n_tan; ++k) {
             const auto& t = (k == 0) ? t1 : t2;
             auto any_free = false;
@@ -2250,8 +2258,7 @@ namespace mfem_mgis {
       if (has_state && (this->sticking_rows[r] != 0) &&
           (number_of_tangential_rows(r) != 0)) {
         mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
-        computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1,
-                            t2);
+        this->getRowTangentBasis(r, t1, t2);
         this->exposed_tangential_rows[r] = new_row;
         for (int k = 0; k != n_tan; ++k) {
           const auto row = this->getExposedTangentRow(r, k);
@@ -2353,8 +2360,7 @@ namespace mfem_mgis {
       }
       if (this->exposed_tangential_rows[r] >= 0) {
         mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
-        computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1,
-                            t2);
+        this->getRowTangentBasis(r, t1, t2);
         for (int k = 0; k != n_tan; ++k) {
           const auto row = this->getExposedTangentRow(r, k);
           if ((row < 0) || (row >= this->constraint_rhs.Size())) {
@@ -2371,6 +2377,36 @@ namespace mfem_mgis {
       }
     }
   }  // end of fillExposedRHS
+
+  void RigidBodyUnilateralContact::getRowTangentBasis(const int r,
+                                                      mfem::Vector& t1,
+                                                      mfem::Vector& t2) const {
+    const auto n_rows = this->candidate_matrix->Height();
+    if (this->row_tangent_generations.size() !=
+        static_cast<std::size_t>(n_rows)) {
+      // the candidate rows have been rebuilt: the caches and the generations
+      // are reset, the generation zero never matching a nonzero generation
+      // counter: every row is rebuilt on demand
+      this->row_tangent_generations.assign(n_rows, 0);
+      this->row_tangent_t1.resize(n_rows);
+      this->row_tangent_t2.resize(n_rows);
+    }
+    // the basis of the row is rebuilt when the row normals have been
+    // committed since its last computation: the use sites are numerous (the
+    // exposed rows and their right-hand side, the friction forces and the
+    // contact reactions), hence the basis of a row is computed once per
+    // commit of the normals
+    if (this->row_tangent_generations[static_cast<std::size_t>(r)] !=
+        this->row_normals_generation) {
+      computeTangentBasis(this->row_normals[r], this->mesh_dimension,
+                          this->row_tangent_t1[static_cast<std::size_t>(r)],
+                          this->row_tangent_t2[static_cast<std::size_t>(r)]);
+      this->row_tangent_generations[static_cast<std::size_t>(r)] =
+          this->row_normals_generation;
+    }
+    t1 = this->row_tangent_t1[static_cast<std::size_t>(r)];
+    t2 = this->row_tangent_t2[static_cast<std::size_t>(r)];
+  }  // end of getRowTangentBasis
 
   const mfem::SparseMatrix& RigidBodyUnilateralContact::getConstraintMatrix()
       const noexcept {
@@ -2794,7 +2830,7 @@ namespace mfem_mgis {
           // the bound within the round-off errors and both statuses describe
           // the same solution
           mfem::Vector t1(dim), t2(dim);
-          computeTangentBasis(this->row_normals[r], dim, t1, t2);
+          this->getRowTangentBasis(r, t1, t2);
           auto traction = mfem::Vector(dim);
           traction = 0.0;
           auto has_tangential_force = false;
@@ -3171,7 +3207,7 @@ namespace mfem_mgis {
         // force carried by its tangential rows
         if (this->exposed_tangential_rows[r] >= 0) {
           mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
-          computeTangentBasis(n_r, this->mesh_dimension, t1, t2);
+          this->getRowTangentBasis(r, t1, t2);
           for (int k = 0; k != n_tan; ++k) {
             const auto tr = this->getExposedTangentRow(r, k);
             if ((tr < 0) || (tr >= row_multipliers.Size())) {
