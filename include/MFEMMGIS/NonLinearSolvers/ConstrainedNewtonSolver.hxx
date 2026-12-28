@@ -503,6 +503,11 @@ namespace mfem_mgis {
       mfem::SparseMatrix rows;
       //! \brief copy of the global rows, empty if there are none
       mfem::SparseMatrix global_rows;
+      //! \brief revision of the exposed data captured at the last enforcement
+      //! sync: the sync of the next residual is skipped while no constraint
+      //! enforced by Lagrange multipliers has modified its exposed data, see
+      //! AbstractConstraint::getConstraintDataRevision
+      std::size_t data_revision;
     };  // end of struct ConstraintRecord
     //! \brief records of the constraints, in constraint order, used to detect
     //! that a constraint has been added, its strategy or its number of rows
