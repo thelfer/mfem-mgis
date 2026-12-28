@@ -869,6 +869,24 @@ The updated-Lagrangian approximation (the slip projected with the current
 basis rather than the reference normal `e_k`) and the residual-side signs of
 the solver convention remain to be locked end-to-end by B4a.4, as planned.
 
+- **B4a.4 FE-scale fix** (`47d940c214`) — the Cast3M scope 2 run exposed a
+  gap recovery bug in the gather of `resolveInteriorPointContact`: the
+  physical gap was recovered with the inverse of `scaledGap` applied to the
+  *refreshed* row gaps, which store `row . u - h sigma d` (not `-h sigma d`):
+  the gathered gap degenerated to the reference gap, the SOCCP saw open nodes
+  forever and the contact was never enforced at FE scale (block transversed
+  the floor, zero reactions; the 2D FE test masked it because the contact
+  pins `n . u_k ~ 0` there). Fixed: the distance is recovered as
+  `(row . u - row_gaps) / (h sigma)`, which holds for the refreshed rows
+  (the row action at the same estimate) and for the frozen ones (small
+  strain: the linearized gap at the current estimate); the `physicalGap`
+  helper (wrong inverse) removed; `computeContactReaction` gained the scope
+  2 branch assembling the reaction from the resolved forces; the Cast3M test
+  reads its per-node reactions from the resolved state. The instrumented run
+  showed the gaps tracking the descent (0.1 -> 6e-3 -> 2.5e-13 at contact),
+  the normal reaction sum reaching 53.0-53.2 against the Cast3M reference
+  FZ = 53.0177, and no penetration.
+
 ### Deep audit of the constraint enforcement (2026-12-27)
 
 - Three exploration agents (header guidelines; solver + enforcement

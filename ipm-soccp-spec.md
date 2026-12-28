@@ -251,7 +251,12 @@ exactly the incremental form of `C_g`. The "contact status selection"
 reading (subtract `g_k` only on the rows of a given status) is excluded:
 the status of the step is a consequence of the law, not an input to it.
 
-**Transcription to the library.** The library solves for the displacement
+**Transcription to the library.** The gap input of the kinematic term is the
+physical gap at the current estimate, recovered from the stored row gaps as
+`(row . u - row_gaps) / (h sigma)`: the refreshed row gaps store
+`row . u - h sigma d` (the row action at the same estimate) and the frozen
+ones (small strain hypothesis) `-h sigma d`, the linearized gap at the
+current estimate in both cases. The library solves for the displacement
 correction `du` at a Newton iterate, the slip being measured from the
 beginning of the time step (`initializeFrictionState`, `computeSlip`): the
 stick reference `(I - e_k e_k^T) g_k` (the tangential position at the
