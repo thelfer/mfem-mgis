@@ -3,10 +3,10 @@ Fuel Rod Pellet (2D In-Plane Model)
 
 .. contents::
 
-This demo is the python port of the ``solid_heat_transfer/fuel_rod`` example
-(``nuclear_fuel_pellet_2D_inplane.py``) of `Manta <https://github.com/manta-lang/manta>`_.
-It is installed in ``share/mfem-mgis/test-suite/demos/fuel_rod_in_plane`` when
-the library is built with the python bindings (``-Denable-python-bindings=ON``).
+This demo reproduces a test case of Manta :cite:`jamond2022manta`, see this
+page for details: https://manta-project.gitlab.io/manta/demos/frontend_examples/solid_heat_transfer/fuel_rod/nuclear_fuel_pellet_heat_transfer.html. It is installed in
+``share/mfem-mgis/test-suite/demos/fuel_rod_in_plane`` when the library is built
+with the python bindings (``-Denable-python-bindings=ON``).
 
 In this tutorial we will show how to calculate the temperature profile in the
 fuel rod of a Pressurized Water Reactor (PWR). Such a fuel rod is made of a
@@ -63,6 +63,13 @@ temperature imposed on the outer boundary grows linearly from the initial
 temperature :math:`T_i = 293.15\, \mbox{K}` to :math:`T_e`: since the problem
 is stationary, the solution is evaluated at the end of the time step, where
 the loadings reach their final values.
+
+.. figure:: img/fuel_rod_in_plane_mesh.png
+   :align: center
+   :width: 70%
+
+   Mesh of the cross section of the pellet: the fuel (orange), the gas gap
+   (light blue) and the cladding (grey-blue).
 
 Materials
 ~~~~~~~~~
@@ -125,14 +132,14 @@ Mesh generation
 ---------------
 
 The mesh is the cross section of the pellet: it has been generated with Cast3M
-from the manta script ``mesh_2d_inplane.dgibi`` and converted to the Gmsh
+from the Cast3M script ``mesh_2d_inplane.dgibi`` and converted to the Gmsh
 format with meshio (the ``med2gmsh.py`` converter and the regeneration
 commands are shipped with the demo and documented in the README of the
 test-suite). The materials (``gas``, ``fuel``, ``cladding``) and the
 boundaries are tagged in the mesh: their names are read from the
 ``$PhysicalNames`` section of the mesh file.
 
-Note that the manta script imposes the outer temperature with the formula
+Note that the Cast3M script imposes the outer temperature with the formula
 ``Te*t - Ti*(1-t)``, which evaluates to ``-Ti`` at ``t = 0``: this looks like
 a typo. The linear ramp ``Ti + (Te - Ti)*t/te`` used here evaluates to the
 same outer temperature at the end of the time step, where the loading
@@ -159,8 +166,8 @@ simulation generates four files:
 - ``temperature_fuel.res``, ``temperature_gas.res`` and
   ``temperature_cladding.res``, which contain the temperature profiles along
   the lines ``lr01_0`` (fuel), ``bottomlinegas`` (gas) and
-  ``bottomlinecladding`` (cladding), as the ``LineCurves`` post-processing of
-  Manta does: the first column is the curvilinear abscissa and the second one
+  ``bottomlinecladding`` (cladding), as the ``LineCurves`` post-processing
+  does: the first column is the curvilinear abscissa and the second one
   is the temperature. They are computed in python from the unknowns of the
   problem, because the curve post-processings of MFEM/MGIS are not available
   from python yet.
@@ -235,7 +242,7 @@ boundary condition:
    :lines: 121-129
 
 A Newton algorithm is used by default; the convergence tolerance is the one
-used in the manta example:
+used in the original test case:
 
 .. literalinclude:: ../../../../test-suite/demos/fuel_rod_in_plane/fuel_rod_in_plane.py
    :language: python
@@ -263,7 +270,7 @@ evolutions being evaluated at the end of the time step:
    :lines: 149-153
 
 The temperature profiles along the named lines are computed in python, in
-place of the ``LineCurves`` post-processing of Manta, which is not available
+place of the ``LineCurves`` post-processing, which is not available
 from python yet: the edges of the physical group named after the line are
 chained into a polyline, the curvilinear abscissa is computed and the
 temperatures of the nodes are written. The unknowns of this scalar problem
@@ -276,16 +283,27 @@ are the nodal temperatures, sorted by nodes:
 Results
 -------
 
+.. figure:: img/fuel_rod_in_plane_temperature.png
+   :align: center
+   :width: 75%
+
+   Temperature profiles along the lines of the fuel, of the gas gap and of
+   the cladding.
+
 The temperature profiles written in ``temperature_fuel.res``,
-``temperature_gas.res`` and ``temperature_cladding.res`` can be compared to
-the analytical solutions given above: the numerical temperatures at the
-interfaces (:math:`T(R_f)`, :math:`T(R_i)`), in the center of the fuel and on
-the outer boundary of the cladding must match the analytical values. In the
-Manta example, the profiles of the three geometric assumptions are compared
-to the analytical solution obtained with a simplified geometry, and the
-computations are further verified by evaluating the total heat flux through
-the external surface, which must equal the integral of the heat source in the
-pellet in a stationary setting. This verification requires the reaction on
-the outer cladding boundary, whose post-processing is not available from
-python yet: the temperature field can be visualized in Paraview from
-``Temperature.pvd``.
+``temperature_gas.res`` and ``temperature_cladding.res`` are shown above: the
+temperature reaches :math:`1348.6\, \mbox{K}` in the center of the fuel,
+:math:`1000.4\, \mbox{K}` at the fuel/gas interface, :math:`620.1\, \mbox{K}`
+at the gas/cladding interface and :math:`613.15\, \mbox{K}` on the outer
+boundary of the cladding, where the temperature is imposed. These profiles
+can be compared to the analytical solutions given above: the numerical
+temperatures at the interfaces (:math:`T(R_f)`, :math:`T(R_i)`), in the
+center of the fuel and on the outer boundary of the cladding must match the
+analytical values. In the original test case, the profiles of the three
+geometric assumptions are compared to the analytical solution obtained with a
+simplified geometry, and the computations are further verified by evaluating
+the total heat flux through the external surface, which must equal the
+integral of the heat source in the pellet in a stationary setting. This
+verification requires the reaction on the outer cladding boundary, whose
+post-processing is not available from python yet: the temperature field can
+be visualized in Paraview from ``Temperature.pvd``.

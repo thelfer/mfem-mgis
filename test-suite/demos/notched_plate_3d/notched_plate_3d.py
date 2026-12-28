@@ -1,11 +1,11 @@
 """Finite strain simulation of a strain sensitive plastic notched plate in
 tension.
 
-This script is the python port of the manta example
-``non_linear_behaviour/plasticity/rate_dependent_plasticity`` (``test3D.py``).
-It reproduces a tensile test on a single-edge notched plate in finite strain,
-computed with Abaqus by Thibault Barret during his PhD at IRDL, whose results
-are used to verify manta.
+This script reproduces a test case of Manta:
+https://manta-project.gitlab.io/manta/demos/frontend_examples/non_linear_behaviour/plasticity/rate_dependent_plasticity/swift_voce_cowper_symonds_notched_plate.html
+It reproduces a tensile test on a single-edge notched plate in finite
+strain, computed with Abaqus by Thibault Barret during his PhD at IRDL.
+The demo is deferred: see the README in this directory.
 
 The plate is 5 mm wide, 15 mm long and 0.4 mm thick and bears a quarter
 circular notch of radius 2.5 mm (see ``cross_section.geo`` and
@@ -120,7 +120,7 @@ problem.addBoundaryCondition(
      "LoadingEvolution": "imposed_displacement"})
 
 # solver parameters. A Newton algorithm is used by default; the convergence
-# tolerance is the one used in the manta example
+# tolerance is the one used in the original test case
 problem.setLinearSolver("UMFPackSolver", {})
 problem.setSolverParameters({"RelativeTolerance": 1e-4,
                              "AbsoluteTolerance": 0.0,
@@ -140,7 +140,7 @@ problem.addPostProcessing(
     {"Boundary": "front", "OutputFileName": "force"})
 
 # running the simulation: 1000 time steps over the interval [0, 1], as in the
-# manta example. The post-processings are executed at the end of each time
+# original test case. The post-processings are executed at the end of each time
 # step by the simulation
 nsteps = 1000
 simulation = mfem_mgis.Simulation(

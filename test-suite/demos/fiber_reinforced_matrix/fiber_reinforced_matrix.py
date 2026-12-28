@@ -1,9 +1,9 @@
 """Damage evolution in a fiber reinforced matrix.
 
-This script is the python port of the
-``damage_and_fracture/micromorphic_damage/fiber_reinforced_matrix`` example
-(``fiber_reinforced_matrix.py``) of Manta. It computes the evolution of the
-damage in a square matrix with a circular hole submitted to an imposed
+This script reproduces a test case of Manta:
+https://manta-project.gitlab.io/manta/demos/frontend_examples/damage_and_fracture/micromorphic_damage/fiber_reinforced_matrix/fiber_reinforced_matrix.html
+It computes the evolution of the damage in a square matrix with a circular
+hole submitted to an imposed
 displacement on its top boundary, with a staggered algorithm coupling a
 mechanical problem and a micromorphic damage problem:
 
@@ -17,7 +17,7 @@ mechanical problem and a micromorphic damage problem:
   damage is computed.
 
 The two problems share the same mesh discretization. The coupling is the
-staggered scheme of the manta example (``IterativeCouplingScheme`` with the
+staggered scheme of the original test case (``IterativeCouplingScheme`` with the
 ``FirstIteration`` criterion): at each time step, the mechanical problem is
 solved, the energy release rate is transferred to the damage problem, the
 damage problem is solved and the damage is transferred back to the mechanical
@@ -27,19 +27,19 @@ mode, which are refreshed between the two resolutions with the values of the
 internal state variables read with ``getInternalStateVariable``.
 
 The mesh is the unit square with a circular hole of radius 0.2: it has been
-generated with Cast3M from the manta script ``mesh.dgibi`` and converted to
+generated with Cast3M (``mesh.dgibi``) and converted to
 the Gmsh format with meshio (the mesh regeneration commands are documented
 in the README of the test-suite). The material (``matrix``) and the
 boundaries (``upper_boundary``, ``inner_boundary``) are tagged in the mesh:
 their names are read from the ``$PhysicalNames`` section of the mesh file.
 
 The resultant force on the top boundary is written in ``force.res`` by the
-``ComputeResultantForceOnBoundary`` post-processing, as in the manta example.
+``ComputeResultantForceOnBoundary`` post-processing, as in the original test case.
 The minimum, the mean and the maximum values of the damage and of the
 micromorphic damage at the end of the simulation are written in
 ``summary.res``. The unknowns of both problems are exported in VTK format
 (``mechanics-results.pvd`` and ``damage-results.pvd``). The energy curves of
-the manta example integrate internal state variables
+the original test case integrate internal state variables
 (``StoredPositiveElasticEnergy``, ``DissipatedEnergy``,
 ``DamageDissipatedEnergy``, ``PenalisationEnergy`` and
 ``MicromorphicDamageGradientEnergy``) over the domain: this post-processing
@@ -75,18 +75,18 @@ import mgis.behaviour
 
 import numpy as np
 
-# material properties of the mechanical behaviour, as in the manta example.
-# The manta script also sets a RelativeResidualStiffness property: no
+# material properties of the mechanical behaviour, as in the original test case.
+# The original script also sets a RelativeResidualStiffness property: no
 # behaviour reads it, so it is not set here
 mechanical_properties = {"YoungModulus": 200.0,
                          "PoissonRatio": 0.2}
 
-# material properties of the damage behaviour, as in the manta example
+# material properties of the damage behaviour, as in the original test case
 damage_properties = {"FractureEnergy": 1.0,
                      "CharacteristicLength": 0.02,
                      "PenalisationFactor": 150.0}
 
-# model relative convergence criterion value, as in the manta example
+# model relative convergence criterion value, as in the original test case
 reps = 1e-6
 
 # declaration of the physical system. The mesh discretization is shared by
@@ -129,7 +129,7 @@ mgis.behaviour.setExternalStateVariable(
     mech_material.s1, "Damage", damage_buffer,
     mgis.behaviour.MaterialStateManagerStorageMode.EXTERNAL_STORAGE)
 
-# boundary conditions, as in the manta example: the hole is clamped and the
+# boundary conditions, as in the original test case: the hole is clamped and the
 # top boundary is blocked in the x direction
 mechanics.addBoundaryCondition(
     "UniformDirichlet", {"Boundary": "inner_boundary", "Component": 0})
@@ -140,7 +140,7 @@ mechanics.addBoundaryCondition(
 
 
 # the imposed displacement on the top boundary is piecewise linear, as in the
-# manta example
+# original test case
 def imposed_displacement_value(t):
     return float(np.interp(t, [0.0, 1.0, 2.0], [0.0, 70e-3, 125e-3]))
 
@@ -153,14 +153,14 @@ mechanics.addBoundaryCondition(
      "LoadingEvolution": "ImposedDisplacementValue"})
 
 # solver parameters. A Newton algorithm is used by default; the convergence
-# tolerance is the one used in the manta example
+# tolerance is the one used in the original test case
 mechanics.setLinearSolver("UMFPackSolver", {})
 mechanics.setSolverParameters({"RelativeTolerance": reps,
                                "AbsoluteTolerance": 0.0,
                                "MaximumNumberOfIterations": 50})
 
 # post-processings: the resultant force on the top boundary and the VTK export
-# of the displacement field. The energy curves of the manta example integrate
+# of the displacement field. The energy curves of the original test case integrate
 # internal state variables over the domain: this post-processing is not
 # available from python yet
 mechanics.addPostProcessing(
@@ -211,13 +211,13 @@ damage.setSolverParameters({"RelativeTolerance": reps,
                             "MaximumNumberOfIterations": 500})
 
 # post-processings: the VTK export of the micromorphic damage field. The
-# energy curves of the manta example integrate internal state variables over
+# energy curves of the original test case integrate internal state variables over
 # the domain: this post-processing is not available from python yet
 damage.addPostProcessing(
     "ParaviewExportResults", {"OutputFileName": "damage-results"})
 
 # ---------------------------------------------------------------------------
-# time discretization, as in the manta example: 5 steps up to t = 1 and 25
+# time discretization, as in the original test case: 5 steps up to t = 1 and 25
 # steps from t = 1 to t = 2
 # ---------------------------------------------------------------------------
 
@@ -232,7 +232,7 @@ times = ([i * dt1 for i in range(nsteps1 + 1)]
 # staggered resolution: at each time step, the mechanical problem is solved,
 # the energy release rate is transferred to the damage problem, the damage
 # problem is solved and the damage is transferred back to the mechanical
-# problem. This is the FirstIteration coupling criterion of the manta example
+# problem. This is the FirstIteration coupling criterion of the original test case
 # ---------------------------------------------------------------------------
 
 mechanics.executeInitialPostProcessings(0.0)

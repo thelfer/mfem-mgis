@@ -1,8 +1,8 @@
 """Temperature profile in the pellet of a pressurized water reactor fuel rod.
 
-This script is the python port of the manta example
-``solid_heat_transfer/fuel_rod`` (``nuclear_fuel_pellet_2D_inplane.py``). It
-computes the temperature field in a cross section of a fuel pellet: a
+This script reproduces a test case of Manta:
+https://manta-project.gitlab.io/manta/demos/frontend_examples/solid_heat_transfer/fuel_rod/nuclear_fuel_pellet_heat_transfer.html
+It computes the temperature field in a cross section of a fuel pellet: a
 cylindrical UO2 fuel pellet enclosed by a zircaloy cladding, with a helium gap
 in between. The heat is generated in the fuel at a volumetric rate that grows
 linearly with time and the temperature is imposed on the outer surface of the
@@ -12,8 +12,8 @@ temperature-dependent thermal conductivity described by the MFront behaviours
 ``GasHeatTransfer``, ``UO2HeatTransfer`` and ``CladdingHeatTransfer``.
 
 The mesh is the cross section of the pellet: it has been generated with
-Cast3M from the manta script ``mesh_2d_inplane.dgibi`` (whose output section
-has been switched back to the MED format), then converted to the Gmsh format
+Cast3M (``mesh.dgibi``, whose output section has been switched back to the
+MED format), then converted to the Gmsh format
 with meshio (the mesh regeneration commands are documented in the README of
 the test-suite). The materials (``gas``, ``fuel``, ``cladding``) and the
 boundaries are tagged in the mesh: their names are read from the
@@ -28,7 +28,7 @@ Run with:
 The temperature profiles along the lines ``lr01_0`` (fuel),
 ``bottomlinegas`` (gas) and ``bottomlinecladding`` (cladding) are written in
 the files ``temperature_fuel.res``, ``temperature_gas.res`` and
-``temperature_cladding.res``, as the ``LineCurves`` post-processing of manta
+``temperature_cladding.res``, as the ``LineCurves`` post-processing
 does: the first column is the curvilinear abscissa and the second one is the
 temperature. They are computed here in python from the unknowns of the
 problem, because the curve post-processings of MFEM/MGIS are not available
@@ -129,7 +129,7 @@ problem.addBoundaryCondition(
      "LoadingEvolution": "OuterFuelTemperature"})
 
 # solver parameters. A Newton algorithm is used by default; the convergence
-# tolerance is the one used in the manta example
+# tolerance is the one used in the original test case
 problem.setLinearSolver("UMFPackSolver", {})
 problem.setSolverParameters({"RelativeTolerance": 1e-6,
                              "AbsoluteTolerance": 0.0,
@@ -155,7 +155,7 @@ assert status == mfem_mgis.ExitStatus.success
 
 # ---------------------------------------------------------------------------
 # temperature profiles along the named lines: this replaces the LineCurves
-# post-processing of manta, which is not available from python yet
+# post-processing, which is not available from python yet
 # ---------------------------------------------------------------------------
 
 def chain_polyline(edges):

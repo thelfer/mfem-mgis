@@ -1,10 +1,10 @@
 """2D linear elastic thin plate with a hole in tension.
 
-This script is the python port of the manta example
-``elasticity/2D_plate_with_hole``. A thin plate with a hole is loaded in
-tension using a pressure on the right boundary. Due to symmetry, only a
-quarter is meshed (the mesh has been generated with gmsh from
-``plate_with_hole.geo``).
+This script reproduces a test case of Manta:
+https://manta-project.gitlab.io/manta/demos/frontend_examples/elasticity/2D_elastic_thin_plate_with_hole_python.html
+A thin plate with a hole is loaded in tension using a pressure on the right
+boundary. Due to symmetry, only a quarter is meshed (the mesh has been
+generated with gmsh from ``plate_with_hole.geo``).
 
 The behaviour of the plate is isotropic and linear elastic and small
 perturbation hypothesis hold. The behaviour is described by the MFront
@@ -85,7 +85,7 @@ problem.addBoundaryCondition(
     {"Boundary": "right", "LoadingEvolution": "pressure"})
 
 # solver parameters. A Newton algorithm is used by default; the convergence
-# tolerance is the one used in the manta example
+# tolerance is the one used in the original test case
 problem.setLinearSolver("UMFPackSolver", {})
 problem.setSolverParameters({"RelativeTolerance": 1e-6,
                              "AbsoluteTolerance": 0.0,

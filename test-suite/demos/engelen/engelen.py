@@ -1,8 +1,8 @@
 """Nonlocal elastoplasticity of a perforated plate (engelen demo).
 
-This script is the python port of the manta example
-``damage_and_fracture/engelen`` (``Engelen.py``). It computes the response of
-a 10 mm x 10 mm steel plate with a central circular hole under imposed
+This script reproduces a test case of Manta:
+https://manta-project.gitlab.io/manta/demos/frontend_examples/damage_and_fracture/engelen/engelen.html
+It computes the response of a 10 mm x 10 mm steel plate with a central circular hole under imposed
 displacement, with a nonlocal elastoplastic behaviour: the MFront behaviour
 ``EngelenNonLocalElastoPlasticity`` integrates the local equations, while the
 equivalent plastic strain is regularized by an implicit gradient
@@ -21,25 +21,25 @@ The two problems are coupled at each time step by an
 The coupling is iterated until the nonlocal equivalent plastic strain is
 stationary (``StationaryResultConvergenceCriterion``).
 
-Deviations from the manta example:
+Deviations from the original test case:
 
-- **geometry**: the manta plate has two large circular arcs cutting two
+- **geometry**: the reference plate has two large circular arcs cutting two
   opposite corners; this demo uses a square plate with a central hole of the
-  same radius. The manta geometry, meshed with Cast3M, makes the Newton
+  same radius. That geometry, meshed with Cast3M, makes the Newton
   iterations of the behaviour destabilize as soon as the load increment
   exceeds about 1e-7 m (the residual oscillates with growing amplitude): the
-  behaviour is not registered in any manta CMakeLists.txt and is therefore
+  behaviour is not registered in any test of the original project and is
   untested upstream, and this instability deserves a separate investigation
   of the finite strain behaviour path of MFEM/MGIS. The central hole plays
-  the same role as the manta arcs: it localizes the plastic strain so that
+  the same role as the reference arcs: it localizes the plastic strain so that
   the nonlocal regularization has a visible effect.
 - **mesh**: generated with Gmsh (``mesh.geo``), uniform element size
   1.5e-4 m: about 24 elements per regularization length.
 - **time sequence**: uniform (100 steps), instead of the 6 coarse steps and
-  300 fine steps of the manta script.
+  300 fine steps of the reference script.
 
 The resultant force on the top boundary is written in ``force.res`` by the
-``ComputeResultantForceOnBoundary`` post-processing, as in the manta example
+``ComputeResultantForceOnBoundary`` post-processing, as in the original test case
 (``force.res``). The minimum, the mean and the maximum of the equivalent
 plastic strain and of the maximum nonlocal equivalent plastic strain at the
 end of the simulation are written in ``summary.res``.
@@ -75,7 +75,7 @@ import numpy as np
 lc = 0.08e-6 ** 0.5
 umax = 7.83e-5
 
-# material properties, as in the manta example
+# material properties, as in the original test case
 material_properties = {"YoungModulus": 183e9,
                        "PoissonRatio": 0.3,
                        "UltimateNonLocalEquivalentPlasticStrain": 0.1,
@@ -108,7 +108,7 @@ for name, value in material_properties.items():
 # loading evolution: the displacement imposed on the top boundary
 problem.addLoadingEvolution("ImposedDisplacementValue", lambda t: umax * t)
 
-# boundary conditions, as in the manta example
+# boundary conditions, as in the original test case
 problem.addBoundaryCondition("UniformDirichlet",
                              {"Boundary": "bottom", "Component": 0})
 problem.addBoundaryCondition("UniformDirichlet",
@@ -124,7 +124,7 @@ problem.addBoundaryCondition(
     {"Boundary": "top", "Component": 1,
      "LoadingEvolution": "ImposedDisplacementValue"})
 
-# solver parameters, as in the manta example
+# solver parameters, as in the original test case
 problem.setLinearSolver("UMFPackSolver", {})
 problem.setSolverParameters({"RelativeTolerance": 1e-4,
                              "MaximumNumberOfIterations": 50})

@@ -3,12 +3,10 @@ Micromorphic Damage Bar
 
 .. contents::
 
-This demo is the python port of the
-``bounded_constraint_optimization/micromorphic_approach`` example
-(``bar2D.py``) of `Manta <https://github.com/manta-lang/manta>`_. It is
-installed in ``share/mfem-mgis/test-suite/demos/micromorphic_damage_bar`` when
-the library is built with the python bindings
-(``-Denable-python-bindings=ON``).
+This demo reproduces a test case of Manta :cite:`jamond2022manta`, see this
+page for details: https://manta-project.gitlab.io/manta/demos/frontend_examples/damage_and_fracture/bounded_constraint_optimization/micromorphic_approach.html. It is installed in
+``share/mfem-mgis/test-suite/demos/micromorphic_damage_bar`` when the library
+is built with the python bindings (``-Denable-python-bindings=ON``).
 
 The demo closely follows the demo of J. Bleyer :cite:`bleyer_localized_2025`;
 the reference solutions are taken from the papers of Pham et al.
@@ -135,8 +133,8 @@ The simulation generates two files:
 - ``bar2D-results.pvd``, which can be used to visualize the micromorphic
   damage and the damage fields in Paraview;
 - ``micromorphic-damage.res``, which contains the profile of the micromorphic
-  damage along the bottom of the bar, as the ``LineCurves`` post-processing of
-  Manta does.
+  damage along the bottom of the bar, as the ``LineCurves`` post-processing
+  does.
 
 The demo is also run by `tfel-check` (see the ``bar2D.check`` file):
 
@@ -197,7 +195,7 @@ and the imposed value is registered as a constant loading evolution:
    :language: python
    :lines: 91-97
 
-The convergence tolerance is the one used in the Manta example:
+The convergence tolerance is the one used in the original test case:
 
 .. literalinclude:: ../../../../test-suite/demos/micromorphic_damage_bar/bar2D.py
    :language: python
@@ -228,10 +226,18 @@ and the values of the unknowns are sorted by nodes:
 Results
 -------
 
-The profile written in ``micromorphic-damage.res`` can be compared to the
-one-dimensional analytical solutions of Pham et al.
-:cite:`pham_gradient_2011` :cite:`pham_onset_2013`: the file contains the
-curvilinear abscissa and the micromorphic damage and can be plotted with
-``gnuplot``, ``matplotlib`` or any favorite tool. In the Manta example, the
-comparison with the analytical solution shows that a penalisation factor of
-:math:`300` is sufficient to get accurate results.
+.. figure:: img/micromorphic_damage_bar_profile.png
+   :align: center
+   :width: 75%
+
+   Micromorphic damage along the bottom of the bar.
+
+The profile written in ``micromorphic-damage.res`` is shown above: the
+micromorphic damage is imposed to 1 on the left boundary of the bar, which
+spans :math:`[-1.25, 1.25]`, and decays along the bar: it reaches about
+:math:`0.14` in the center of the bar and vanishes at the right boundary,
+where no damage is imposed. This profile can be compared to the one-dimensional
+analytical solutions of Pham et al. :cite:`pham_gradient_2011`
+:cite:`pham_onset_2013`. In the original test case, the comparison with the
+analytical solution shows that a penalisation factor of :math:`300` is
+sufficient to get accurate results.

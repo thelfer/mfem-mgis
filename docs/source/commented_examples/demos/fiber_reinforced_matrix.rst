@@ -3,10 +3,8 @@ Damage Evolution in a Fiber Reinforced Matrix
 
 .. contents::
 
-This demo is the python port of the
-``damage_and_fracture/micromorphic_damage/fiber_reinforced_matrix`` example
-(``fiber_reinforced_matrix.py``) of `Manta <https://github.com/manta-lang/manta>`_.
-It is installed in
+This demo reproduces a test case of Manta :cite:`jamond2022manta`, see this
+page for details: https://manta-project.gitlab.io/manta/demos/frontend_examples/damage_and_fracture/micromorphic_damage/fiber_reinforced_matrix/fiber_reinforced_matrix.html. It is installed in
 ``share/mfem-mgis/test-suite/demos/fiber_reinforced_matrix`` when the library
 is built with the python bindings (``-Denable-python-bindings=ON``).
 
@@ -40,6 +38,13 @@ format with meshio (see the README of the test-suite): the material
 (``matrix``) and the boundaries (``upper_boundary``, ``inner_boundary``) are
 tagged in the mesh, and their names are read from the ``$PhysicalNames``
 section of the mesh file.
+
+.. figure:: img/fiber_reinforced_matrix_mesh.png
+   :align: center
+   :width: 70%
+
+   Mesh of the matrix: the square domain with the circular hole where the
+   stiff fiber is accounted through boundary conditions.
 
 Material behaviour
 ~~~~~~~~~~~~~~~~~~
@@ -200,13 +205,13 @@ The script requires numpy in addition to ``mfem_mgis``. The simulation
 generates:
 
 - ``force.res``, which contains the resultant force on the top boundary, as
-  in the manta example;
+  in the original test case;
 - ``summary.res``, which contains the minimum, the mean and the maximum values
   of the damage and of the micromorphic damage at the end of the simulation;
 - ``mechanics-results.pvd`` and ``damage-results.pvd``, which can be used to
   visualize the displacement and the micromorphic damage fields in Paraview.
 
-The energy curves of the manta example integrate internal state variables
+The energy curves of the original test case integrate internal state variables
 over the domain: this post-processing is not available from python yet.
 
 The demo is also run by `tfel-check` (see the
@@ -273,7 +278,7 @@ as a loading evolution wrapping a python function, which uses
    :lines: 132-152
 
 A Newton algorithm is used by default; the convergence tolerance is the one
-used in the manta example. The resultant force on the top boundary is written
+used in the original test case. The resultant force on the top boundary is written
 in ``force.res``:
 
 .. literalinclude:: ../../../../test-suite/demos/fiber_reinforced_matrix/fiber_reinforced_matrix.py
@@ -296,7 +301,7 @@ imposed to 0 on the hole:
    :language: python
    :lines: 191-217
 
-The time discretization is the one used in the manta example: to reduce the
+The time discretization is the one used in the original test case: to reduce the
 computational time, a coarse time discretization is used between times
 :math:`0` and :math:`1`, and a finer one between :math:`1` and :math:`2`:
 
@@ -308,7 +313,7 @@ The staggered resolution drives the coupling: at each time step, the
 mechanical problem is solved, the energy release rate is transferred to the
 damage problem, the damage problem is solved and the damage is transferred
 back to the mechanical problem. This is the ``FirstIteration`` coupling
-criterion of the manta example:
+criterion of the original test case:
 
 .. literalinclude:: ../../../../test-suite/demos/fiber_reinforced_matrix/fiber_reinforced_matrix.py
    :language: python
@@ -324,16 +329,29 @@ the micromorphic damage are written in ``summary.res``:
 Results
 -------
 
+.. figure:: img/fiber_reinforced_matrix_force.png
+   :align: center
+   :width: 75%
+
+   Resultant force on the top boundary, in arbitrary units.
+
 The resultant force on the top boundary, written in ``force.res``, exhibits
 the elastic loading of the matrix up to a maximum force of about
 :math:`28.6` reached at :math:`t \simeq 1.36`, then the softening driven by
 the propagation of the damage: the force drops down to about :math:`16.1` at
 the end of the simulation.
 
+.. figure:: img/fiber_reinforced_matrix_damage.png
+   :align: center
+   :width: 70%
+
+   Micromorphic damage at the end of the simulation: the damage propagates
+   from the hole and localizes in a band.
+
 The damage localizes: at the end of the simulation, the damage reaches
 :math:`0.998` in the damaged band, whose mean value over the matrix is about
-:math:`0.104` (``summary.res``). The damage map at the end of the simulation
-can be visualized in Paraview from ``damage-results.pvd``. The manta
-documentation describes unstable propagations that break the vertical symmetry
-of the solution, as already reported by Bourdin et al.
-:cite:`bourdin_numerical_2000`.
+:math:`0.104` (``summary.res``). The micromorphic damage field at the end of
+the simulation is shown above; it can be visualized in Paraview from
+``damage-results.pvd``. The documentation of the original test case describes
+unstable propagations that break the vertical symmetry of the solution, as
+already reported by Bourdin et al. :cite:`bourdin_numerical_2000`.

@@ -3,10 +3,10 @@ Engelen Nonlocal Elastoplasticity Plate
 
 .. contents::
 
-This demo is the python port of the ``damage_and_fracture/engelen`` example
-(``Engelen.py``) of `Manta <https://github.com/manta-lang/manta>`_. It is
-installed in ``share/mfem-mgis/test-suite/demos/engelen`` when the library is
-built with the python bindings (``-Denable-python-bindings=ON``).
+This demo reproduces a test case of Manta :cite:`jamond2022manta`, see this
+page for details: https://manta-project.gitlab.io/manta/demos/frontend_examples/damage_and_fracture/engelen/engelen.html. It is installed in
+``share/mfem-mgis/test-suite/demos/engelen`` when the library is built with the
+python bindings (``-Denable-python-bindings=ON``).
 
 This test is based on the paper of Feld-Payet et al.
 :cite:`feld-payet_finite_2011`. The test case considered is a perforated
@@ -21,7 +21,7 @@ by the work of Engelen et al. :cite:`engelen_nonlocal_2003`.
    mesh dependence of the softening response, but the convergence of the
    local Newton algorithm remains sensitive to the size of the load
    increments. See the docstring of ``engelen.py`` for the instabilities
-   observed with the geometry of the Manta example.
+   observed with the geometry of the original test case.
 
 Description
 -----------
@@ -41,16 +41,22 @@ Geometry
 
 The plate is a :math:`10\,\mbox{mm} \times 10\,\mbox{mm}` square with a
 central circular hole of radius :math:`r`, which is the radius of the arcs of
-the Manta plate. The mesh is generated with Gmsh (``mesh.geo``) with a uniform
+the plate of the original test case. The mesh is generated with Gmsh (``mesh.geo``) with a uniform
 element size of :math:`1.5\,10^{-4}\, \mbox{m}`, i.e. about 24 elements per
 regularization length. The material is named ``plate`` and the boundaries are
 named ``bottom``, ``top``, ``left`` and ``right``.
 
-The demo deviates from the Manta example, whose plate has two large circular
+.. figure:: img/engelen_mesh.png
+   :align: center
+   :width: 70%
+
+   Mesh of the plate with the central hole.
+
+The demo deviates from the original test case, whose plate has two large circular
 arcs cutting two opposite corners: with that geometry, meshed with Cast3M, the
 Newton iterations of the behaviour destabilize as soon as the load increment
 exceeds about :math:`10^{-7}\, \mbox{m}` (the residual oscillates with growing
-amplitude). The central hole plays the same role as the Manta arcs: it
+amplitude). The central hole plays the same role as the arcs of the original test case: it
 localizes the plastic strain so that the nonlocal regularization has a visible
 effect.
 
@@ -60,7 +66,7 @@ Boundary conditions
 The plate is clamped on its bottom side and on its right and left sides, where
 only the horizontal displacements are blocked. A uniform vertical displacement
 is imposed on its top boundary. This displacement is imposed gradually up to a
-final value of :math:`7.83\,10^{-2}\, \mbox{mm}`, as in the Manta example.
+final value of :math:`7.83\,10^{-2}\, \mbox{mm}`, as in the original test case.
 
 Mechanical behavior
 ~~~~~~~~~~~~~~~~~~~
@@ -149,7 +155,7 @@ is on each node below a threshold equal to :math:`10^{-5}`. The fixed point
 converges in two or three iterations per time step.
 
 The time sequence is uniform: 100 steps up to the maximum imposed
-displacement, instead of the 6 coarse steps and 300 fine steps of the Manta
+displacement, instead of the 6 coarse steps and 300 fine steps of the original
 script.
 
 Run the demo
@@ -165,7 +171,7 @@ The behaviour is compiled with MFront and the simulation is run with python:
 The simulation generates two files:
 
 - ``force.res``, which contains the resultant force on the top boundary, as
-  in the Manta example;
+  in the original test case;
 - ``summary.res``, which contains the minimum, the mean and the maximum
   values of the equivalent plastic strain and of the maximum nonlocal
   equivalent plastic strain at the end of the simulation.
@@ -188,7 +194,7 @@ the `plate with a hole <plate_with_hole.html>`_ documentation):
    :lines: 52-68
 
 The main parameters are the regularization length, the maximum imposed
-displacement and the material properties, as in the Manta example:
+displacement and the material properties, as in the original test case:
 
 .. literalinclude:: ../../../../test-suite/demos/engelen/engelen.py
    :language: python
@@ -228,7 +234,7 @@ component:
    :language: python
    :lines: 108-125
 
-The convergence tolerance is the one used in the Manta example:
+The convergence tolerance is the one used in the original test case:
 
 .. literalinclude:: ../../../../test-suite/demos/engelen/engelen.py
    :language: python
@@ -279,17 +285,25 @@ written in ``summary.res``. The internal state variables are read with the
 Results
 -------
 
+.. figure:: img/engelen_force.png
+   :align: center
+   :width: 75%
+
+   Resultant force on the top boundary, in newtons per meter of thickness.
+
 The resultant force on the top boundary, written in ``force.res``, exhibits
-the hardening of the plate up to the maximum force, then the softening driven
-by the degradation function :math:`g(\kappa)`: the plastic strain localizes
-around the hole, the nonlocal equivalent plastic strain reaches the threshold
+the hardening of the plate up to a maximum force of about
+:math:`6.1\,10^{6}\, \mbox{N}` per meter of thickness reached at
+:math:`t \simeq 0.63`, then the softening driven by the degradation function
+:math:`g(\kappa)`: the force drops down to about :math:`5.6\,10^{6}\, \mbox{N}`
+at the end of the simulation. The plastic strain localizes around the hole,
+the nonlocal equivalent plastic strain reaches the threshold
 :math:`\kappa_r` and the effective hardening properties :math:`g s_{0}` and
-:math:`g H` vanish. The evolution of the imposed force can be plotted with
-``gnuplot``, ``matplotlib`` or any favorite tool, as in the Manta example.
+:math:`g H` vanish.
 
 The ``summary.res`` file reports the state of the plate at the end of the
 simulation: the minimum, the mean and the maximum values of the equivalent
 plastic strain :math:`p` and of the maximum nonlocal equivalent plastic strain
-:math:`\kappa`. Both demos are checked by `tfel-check` against frozen
-references: the force and the summary of this demo must match the committed
-reference files within a relative tolerance of :math:`10^{-6}`.
+:math:`\kappa`. The demo is checked by `tfel-check` against frozen references:
+the force and the summary of this demo must match the committed reference
+files within a relative tolerance of :math:`10^{-6}`.

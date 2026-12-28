@@ -3,10 +3,10 @@ Fuel Rod Pellet (3D Model)
 
 .. contents::
 
-This demo is the python port of the ``solid_heat_transfer/fuel_rod`` example
-(``nuclear_fuel_pellet_3D.py``) of `Manta <https://github.com/manta-lang/manta>`_.
-It is installed in ``share/mfem-mgis/test-suite/demos/fuel_rod_3d`` when the
-library is built with the python bindings (``-Denable-python-bindings=ON``).
+This demo reproduces a test case of Manta :cite:`jamond2022manta`, see this
+page for details: https://manta-project.gitlab.io/manta/demos/frontend_examples/solid_heat_transfer/fuel_rod/nuclear_fuel_pellet_heat_transfer.html. It is installed in
+``share/mfem-mgis/test-suite/demos/fuel_rod_3d`` when the library is built with
+the python bindings (``-Denable-python-bindings=ON``).
 
 This demo is the three-dimensional counterpart of the
 `2D in-plane model <fuel_rod_in_plane.html>`_ demo: it computes the
@@ -57,6 +57,13 @@ initial temperature :math:`T_i = 293.15\, \mbox{K}` to :math:`T_e`: since the
 problem is stationary, the solution is evaluated at the end of the time step,
 where the loadings reach their final values.
 
+.. figure:: img/fuel_rod_3d_mesh.png
+   :align: center
+   :width: 70%
+
+   Mixed wedge/tetrahedron mesh of the pellet: the fuel (orange), the gas gap
+   (light blue) and the cladding (grey-blue).
+
 Materials
 ~~~~~~~~~
 
@@ -74,7 +81,7 @@ The analytical solutions of the
 :math:`(r, \theta)` cross section of the pellet: comparing the three-dimensional
 computations with these solutions requires a simplified geometry.
 
-Note that the manta script imposes the outer temperature with the formula
+Note that the Cast3M script imposes the outer temperature with the formula
 ``Te*t - Ti*(1-t)``, which evaluates to ``-Ti`` at ``t = 0``: this looks like
 a typo. The linear ramp ``Ti + (Te - Ti)*t/te`` used here evaluates to the
 same outer temperature at the end of the time step, where the loading
@@ -83,7 +90,7 @@ evolutions are evaluated for this stationary problem.
 Mesh generation
 ---------------
 
-The mesh has been generated with Cast3M from the manta script
+The mesh has been generated with Cast3M from the Cast3M script
 ``mesh_3d.dgibi`` and converted to the Gmsh format with meshio (the
 ``med2gmsh.py`` converter and the regeneration commands are shipped with the
 demo and documented in the README of the test-suite). The materials
@@ -110,7 +117,7 @@ simulation generates two files:
   Paraview;
 - ``temperature_by_material.res``, which contains the minimum, the mean and
   the maximum temperature of each material. It replaces the total heat flux
-  curve of the manta example, whose post-processing is not available from
+  curve of the original test case, whose post-processing is not available from
   python yet.
 
 The demo is also run by `tfel-check` (see the ``fuel_rod_3d.check`` file):
@@ -178,7 +185,7 @@ imposed on the outer surface of the cladding
    :lines: 124-132
 
 A Newton algorithm is used by default; the convergence tolerance is the one
-used in the manta example:
+used in the original test case:
 
 .. literalinclude:: ../../../../test-suite/demos/fuel_rod_3d/fuel_rod_3d.py
    :language: python
@@ -205,7 +212,7 @@ evolutions being evaluated at the end of the time step:
    :lines: 150-154
 
 The minimum, the mean and the maximum temperature of each material are
-computed in python, in place of the total heat flux curve of Manta, whose
+computed in python, in place of the total heat flux curve, whose
 post-processing is not available from python yet: each node of the mesh is
 mapped to the materials of the volume cells it belongs to and the nodal
 temperatures are grouped by material. The unknowns of this scalar problem are
@@ -224,7 +231,7 @@ end of the simulation. The maximum temperature is reached in the center of
 the fuel and the minimum on the outer surface of the cladding, where the
 temperature is imposed: the values bracket the analytical solution of the
 `2D in-plane model <fuel_rod_in_plane.html>`_ demo, up to the simplifications
-of the geometry. In the Manta example, the computations are further verified
+of the geometry. In the original test case, the computations are further verified
 by evaluating the total heat flux through the external surface, which must
 equal the integral of the heat source in the pellet in a stationary setting:
 this verification requires the reaction on the outer cladding boundary, whose

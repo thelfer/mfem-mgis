@@ -1,10 +1,10 @@
 """A micromorphic approximation for bounded constraint optimization problems
 associated with gradient damage models.
 
-This script is the python port of the manta example
-``bounded_constraint_optimization/micromorphic_approach`` (``bar2D.py``). It
-closely follows the demo of J. Bleyer, the reference solutions being taken
-from the papers of Pham et al.
+This script reproduces a test case of Manta:
+https://manta-project.gitlab.io/manta/demos/frontend_examples/damage_and_fracture/bounded_constraint_optimization/micromorphic_approach.html
+It closely follows the demo of J. Bleyer, the reference solutions being
+taken from the papers of Pham et al.
 
 We search the minimizer d(x) of the functional
 
@@ -29,7 +29,7 @@ The simulation generates three files:
   damage and the damage fields in paraview;
 - ``micromorphic-damage.res``, which contains the profile of the micromorphic
   damage along the bottom of the bar, as the ``LineCurves`` post-processing
-  of manta does.
+  does.
 """
 
 try:
@@ -96,8 +96,8 @@ problem.addBoundaryCondition(
     "UniformDirichlet",
     {"Boundary": "left", "Component": 0, "LoadingEvolution": "damage"})
 
-# solver parameters. The convergence tolerance is the one used in the manta
-# example
+# solver parameters. The convergence tolerance is the one used in the
+# original test case
 problem.setLinearSolver("UMFPackSolver", {})
 problem.setSolverParameters({"RelativeTolerance": 1e-10,
                              "AbsoluteTolerance": 0.0,

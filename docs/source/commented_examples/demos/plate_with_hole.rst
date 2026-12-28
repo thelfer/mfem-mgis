@@ -3,8 +3,8 @@
 
 .. contents::
 
-This demo is the python port of the ``elasticity/2D_plate_with_hole/frontend``
-example of `Manta <https://github.com/manta-lang/manta>`_. It is installed in
+This demo reproduces a test case of Manta :cite:`jamond2022manta`, see this
+page for details: https://manta-project.gitlab.io/manta/demos/frontend_examples/elasticity/2D_elastic_thin_plate_with_hole_python.html. It is installed in
 ``share/mfem-mgis/test-suite/demos/plate_with_hole`` when the library is built
 with the python bindings (``-Denable-python-bindings=ON``).
 
@@ -141,7 +141,7 @@ loading evolution and referenced by the boundary condition:
    :lines: 74-85
 
 A Newton algorithm is used by default; the convergence tolerance is the one
-used in the Manta example:
+used in the original test case:
 
 .. literalinclude:: ../../../../test-suite/demos/plate_with_hole/plate_with_hole.py
    :language: python
@@ -187,5 +187,18 @@ near the hole.
 The demo checks the global equilibrium rather than these local profiles: the
 resultant of the internal forces on the right boundary, written in
 ``force-right.res``, must balance the force produced by the imposed pressure,
-:math:`-p^{\infty} H` per unit thickness. The stress fields can be visualized
-in Paraview from ``results.pvd``.
+:math:`-p^{\infty} H` per unit thickness.
+
+.. figure:: img/plate_with_hole_displacement.png
+   :align: center
+   :width: 75%
+
+   Magnitude of the displacement field: the displacement is maximal on the
+   right boundary and vanishes on the clamped boundaries. The stress
+   concentration near the hole can be observed through the gradients of the
+   displacement field.
+
+The displacement magnitudes range from :math:`4.4\,10^{-8}\, \mbox{m}` on the
+clamped boundaries to :math:`5.4\,10^{-7}\, \mbox{m}` on the loaded boundary:
+the plate is stiff compared to the imposed load. The displacement and the
+stress fields can be visualized in Paraview from ``results.pvd``.
