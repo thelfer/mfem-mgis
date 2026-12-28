@@ -1635,6 +1635,24 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST Cast3MCoulomb3DTestIPM PROPERTY LABELS stress)
   set_property(TEST Cast3MCoulomb3DTestIPM
                PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
+  # Cast3MCoulomb3DTestIPMContact: the full contact-friction interior point
+  # resolution (issue #599, scope 2, ipm-soccp-spec.md section 3): the
+  # reduced SOCCP path following resolves the contact membership and the
+  # friction state together, the reactions checked against the same Cast3M
+  # reference values as the augmented Lagrangian runs. Sequential Lagrange
+  # multipliers route only, stress tier (the FE-scale path following is the
+  # slowest of the four)
+  add_test(NAME Cast3MCoulomb3DTestIPMContact
+           COMMAND ./Cast3MCoulomb3DTest
+                   ${Cast3MCoulomb3DTestParameters} "--parallel" "0"
+                   "--linearsolver" "2" "--constraint-strategy"
+                   "LagrangeMultipliers")
+  set_property(TEST Cast3MCoulomb3DTestIPMContact PROPERTY DEPENDS
+               BehaviourTest)
+  set_property(TEST Cast3MCoulomb3DTestIPMContact PROPERTY TIMEOUT 5400)
+  set_property(TEST Cast3MCoulomb3DTestIPMContact PROPERTY LABELS stress)
+  set_property(TEST Cast3MCoulomb3DTestIPMContact
+               PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_CONTACT=1")
   if(MFEM_USE_MPI)
     add_test(NAME Cast3MCoulomb3DTestP
              COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2 ./Cast3MCoulomb3DTest

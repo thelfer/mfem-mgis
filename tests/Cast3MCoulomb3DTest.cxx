@@ -176,12 +176,11 @@ namespace {
       // nodes of the deep shear front into a period-2 release/reactivation
       // orbit; the parameter is gone. The
       // back-computed bound requires a tighter Newton tolerance, see below
-      contact->setStrategySpecifications(
-          mfem_mgis::StrategySpecifications{
-              .strategy = mfem_mgis::Strategy::Elimination,
-              .method =
-                  mfem_mgis::defaultMethodOf(mfem_mgis::Strategy::Elimination),
-              .method_parameters = mfem_mgis::Parameters{}});
+      contact->setStrategySpecifications(mfem_mgis::StrategySpecifications{
+          .strategy = mfem_mgis::Strategy::Elimination,
+          .method =
+              mfem_mgis::defaultMethodOf(mfem_mgis::Strategy::Elimination),
+          .method_parameters = mfem_mgis::Parameters{}});
     } else {
       contact->setStrategy(mfem_mgis::Strategy::LagrangeMultipliers);
     }
@@ -194,21 +193,34 @@ namespace {
     // same Cast3M reference values as the augmented Lagrangian runs
     const bool ipm_friction = (getenv("MFEM_MGIS_IPM_FRICTION") != nullptr) &&
                               (!is_elimination) && (!parallel);
-    if (ipm_friction) {
+    // the full contact-friction interior point resolution (issue #599,
+    // scope 2, ipm-soccp-spec.md section 3): the same environment variable
+    // pattern, selecting the reduced SOCCP path following that resolves the
+    // contact membership and the friction state together
+    const bool ipm_contact = (getenv("MFEM_MGIS_IPM_CONTACT") != nullptr) &&
+                             (!is_elimination) && (!parallel);
+    if (ipm_contact) {
       contact->setFrictionModel(
-          ctx, mfem_mgis::dict{{"Coulomb",
-                                mfem_mgis::dict{{"Method", "InteriorPoint"},
-                                                {"FrictionCoefficient",
-                                                 mu_f}}}}) |
+          ctx,
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "InteriorPointContact"},
+                                          {"FrictionCoefficient", mu_f}}}}) |
+          or_die;
+    } else if (ipm_friction) {
+      contact->setFrictionModel(
+          ctx,
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "InteriorPoint"},
+                                          {"FrictionCoefficient", mu_f}}}}) |
           or_die;
     } else {
       contact->setFrictionModel(
-          ctx, mfem_mgis::dict{{"Coulomb",
-                                mfem_mgis::dict{{"Method",
-                                                 "AugmentedLagrangian"},
-                                                 {"FrictionCoefficient", mu_f},
-                                                 {"AugmentationParameter",
-                                                  augmentation_parameter}}}}) |
+          ctx,
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                                          {"FrictionCoefficient", mu_f},
+                                          {"AugmentationParameter",
+                                           augmentation_parameter}}}}) |
           or_die;
     }
     const auto zero = [](const mfem_mgis::real, const mfem_mgis::real,
@@ -242,10 +254,10 @@ namespace {
     // 1e-5 gives ~1.8x fewer internal solves than 1e-10. The cap leaves
     // room for the parallel linear convergence of the friction front
     // (J_uc^f is sequential-only, issue #585)
-    const auto rel_tol = parameters.relative_tolerance > 0
-                             ? parameters.relative_tolerance
-                             : (is_elimination ? mfem_mgis::real{1e-8}
-                                               : mfem_mgis::real{1e-5});
+    const auto rel_tol =
+        parameters.relative_tolerance > 0
+            ? parameters.relative_tolerance
+            : (is_elimination ? mfem_mgis::real{1e-8} : mfem_mgis::real{1e-5});
     problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
                                       {"RelativeTolerance", rel_tol},
                                       {"AbsoluteTolerance", 1e-14},

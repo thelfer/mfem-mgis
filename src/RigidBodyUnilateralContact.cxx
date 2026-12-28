@@ -1693,6 +1693,16 @@ namespace mfem_mgis {
 
   std::optional<bool> RigidBodyUnilateralContact::updateActiveSet(
       Context& ctx, const mfem::Vector& u) noexcept {
+    // the scope 2 resolution: the contact membership emerges from the path
+    // following of the reduced SOCCP (the normal complementarity is a
+    // variable of the system): the membership bookkeeping is inert -- at a
+    // settled state it would never settle a marginal node whose gap lives in
+    // the barrier tail, and the outer loop would spin up to the cap -- and
+    // the row geometry is refreshed by `refreshConstraintRows` at each
+    // Newton iteration: the method reports no change
+    if (this->hasInteriorPointContactResolution()) {
+      return false;
+    }
     try {
       // the contact membership is updated as usual, friction or not: the
       // normal contact of the friction path is the row of the coupled system
