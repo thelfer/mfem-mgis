@@ -104,31 +104,38 @@ namespace {
         this->global_rows->Add(r, fespace.DofToVDof(node_a, 0), 1.0);
         this->global_rows->Add(r, fespace.DofToVDof(node_b, 0), -1.0);
       };
+      // the columns are numbered in the global true dof numbering, hence the
+      // matrix spans the global true dofs. The OutOfRangeColumn malformation
+      // inserts the column N + 7, hence the matrix is wider than the global
+      // true dof range, see AbstractConstraint::getGlobalRows. NOTE:
+      // mfem::SparseMatrix checks that the inserted columns are smaller than
+      // its width in debug computations only, see issue #572
+      const auto width = static_cast<int>(N + 8);
       switch (m) {
         case Malformation::None:
           // one well-formed row tying the two nodes
-          this->global_rows = std::make_unique<mfem::SparseMatrix>(1, 2);
+          this->global_rows = std::make_unique<mfem::SparseMatrix>(1, width);
           add_tie(0, nodes[0], nodes[1]);
           this->global_rhs.SetSize(1);
           this->global_rhs[0] = 0.01;
           break;
         case Malformation::OutOfRangeColumn:
           // one row carrying a column outside the global true dof range
-          this->global_rows = std::make_unique<mfem::SparseMatrix>(1, 2);
+          this->global_rows = std::make_unique<mfem::SparseMatrix>(1, width);
           this->global_rows->Add(0, static_cast<int>(dof(nodes[0])), 1.0);
           this->global_rows->Add(0, static_cast<int>(N + 7), -1.0);
           this->global_rhs.SetSize(1);
           break;
         case Malformation::DegenerateRow:
           // one well-formed row and one zero row
-          this->global_rows = std::make_unique<mfem::SparseMatrix>(2, 2);
+          this->global_rows = std::make_unique<mfem::SparseMatrix>(2, width);
           add_tie(0, nodes[0], nodes[1]);
           this->global_rhs.SetSize(2);
           this->global_rhs[0] = 0.01;
           break;
         case Malformation::RhsSizeMismatch:
           // one well-formed row and a right-hand side with two entries
-          this->global_rows = std::make_unique<mfem::SparseMatrix>(1, 2);
+          this->global_rows = std::make_unique<mfem::SparseMatrix>(1, width);
           add_tie(0, nodes[0], nodes[1]);
           this->global_rhs.SetSize(2);
           this->global_rhs[0] = 0.01;
@@ -136,7 +143,7 @@ namespace {
         case Malformation::DirichletCollision:
           // one row acting on the horizontal displacement of a node of the left
           // boundary, which is handled by a Dirichlet boundary condition
-          this->global_rows = std::make_unique<mfem::SparseMatrix>(1, 2);
+          this->global_rows = std::make_unique<mfem::SparseMatrix>(1, width);
           this->global_rows->Add(0, static_cast<int>(dof(left_node)), 1.0);
           this->global_rows->Add(0, static_cast<int>(dof(nodes[0])), -1.0);
           this->global_rhs.SetSize(1);

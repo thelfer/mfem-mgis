@@ -18,6 +18,7 @@
  * \date   23/12/2026
  */
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <memory>
@@ -54,7 +55,12 @@ namespace {
      * outside the local true dof range
      */
     NonLocalRowConstraint(const int bad_column) {
-      this->constraint_matrix = mfem::SparseMatrix{2, 2};
+      // the matrix must span the columns 0 and 1 of the first row and the
+      // offending column of the second one. NOTE: mfem::SparseMatrix checks
+      // that the inserted columns are smaller than its width in debug
+      // computations only, see issue #572
+      const auto width = std::max(bad_column + 1, 2);
+      this->constraint_matrix = mfem::SparseMatrix{2, width};
       this->constraint_matrix.Add(0, 0, 1.0);
       this->constraint_matrix.Add(0, 1, -1.0);
       this->constraint_matrix.Add(1, bad_column, 1.0);
@@ -118,7 +124,11 @@ namespace {
           throw std::runtime_error(
               "LocalTieConstraint: no two nodes with a positive abscissa");
         }
-        this->constraint_matrix = mfem::SparseMatrix{1, 2};
+        // the columns are numbered in the local true dof numbering, hence the
+        // matrix spans the local true dofs, see ConstraintEnforcement::build.
+        // NOTE: mfem::SparseMatrix checks that the inserted columns are
+        // smaller than its width in debug computations only, see issue #572
+        this->constraint_matrix = mfem::SparseMatrix{1, fespace.GetTrueVSize()};
         this->constraint_matrix.Add(0, fespace.DofToVDof(nodes[0], 0), 1.0);
         this->constraint_matrix.Add(0, fespace.DofToVDof(nodes[1], 0), -1.0);
         this->constraint_matrix.Finalize();
