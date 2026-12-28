@@ -414,8 +414,9 @@ void ImposedPressureFiniteStrainTest::checkFollowerTractionAndTangent(
   for (int i = 0; i != face_dofs.Size(); ++i) {
     const auto d = face_dofs[i];
     const auto expected = area_ratio * R_s[d];
-    TFEL_TESTS_CHECK(std::abs(R_f[d] - expected) <=
-                     1e-12 * std::abs(expected));
+    // some components are null up to the round-off errors, hence the forces are
+    // compared to the largest one
+    TFEL_TESTS_CHECK(std::abs(R_f[d] - expected) <= 1e-12 * R_f.Normlinf());
   }
   // check that the jacobian of the residual is the derivative of the residual
   // by finite differences, see

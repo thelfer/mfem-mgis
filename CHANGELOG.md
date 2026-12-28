@@ -201,6 +201,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   multipliers compares the entries of each row to the norm of the row: the
   entries are proportional to the area of the faces, hence very small meshes
   were rejected by the previous absolute or matrix-wide thresholds
+- the `UMFPackSolver` linear solver uses partial pivoting. With the default
+  threshold of UMFPACK, the solution of the non symmetric systems of the
+  contacts with friction enforced by Lagrange multipliers could be wrong
+  without any error being reported
 
 ### Fixed
 

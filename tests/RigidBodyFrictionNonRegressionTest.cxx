@@ -10,7 +10,12 @@
  *   the boundary conditions. The nodes shall still stick in the other one;
  * - nodes which stick to a plane which turns: they shall follow it;
  * - directions of the friction forces: they shall be opposite to the slips when
- *   the tolerance is loose and the directions are accelerated.
+ *   the tolerance is loose and the directions are accelerated;
+ * - flat plane and low friction coefficients: the changes of all the stick/slip
+ *   statuses at once cycle around the node where the slip reverses. The
+ *   resolution shall still converge;
+ * - friction parameters which are not strictly positive numbers: they shall be
+ *   refused.
  *
  * \date   28/12/2026
  */
@@ -20,6 +25,7 @@
 #include <cstdlib>
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -34,6 +40,7 @@
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/LineRigidBody2D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/CircleRigidBody2D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/PlaneRigidBody3D.hxx"
 #include "UnitTestingUtilities.hxx"
@@ -354,11 +361,81 @@ namespace mfem_mgis::unit_tests {
   }  // end of checkFrictionDirections
 
   template <bool parallel>
+  static void checkStatusCycles(Context& ctx,
+                                const TestParameters& parameters) {
+    constexpr auto pressing = real{0.05};
+    struct Case {
+      int n;
+      real mu, sliding;
+    };
+    for (const auto& c : {Case{5, 0.08, 0.1}, Case{5, 0.1, 0.35},
+                          Case{12, 0.1, 0.3}, Case{20, 0.1, 0}}) {
+      auto block = Block<parallel>(
+          ctx, parameters,
+          mfem::Mesh::MakeCartesian2D(c.n, 6, mfem::Element::TRIANGLE), {0});
+      // the plane slides while the block is pressed
+      const auto velocity = pressing * c.sliding;
+      block.addContact(
+          ctx, parameters, c.mu,
+          std::make_unique<LineRigidBody2D>(
+              makeTVector2D(0.0, 0.0), makeTVector2D(0.0, 1.0),
+              RigidBodyMotion2D{makeTVector2D(0.0, 0.0),
+                                makeTVector2D(velocity, 0.0), 0, 0}));
+      block.solve(ctx, 0, 1, "status cycles");
+      const auto& u = block.problem.getUnknowns(ets);
+      auto forces = mfem::Vector(u.Size());
+      block.getImplementation().Mult(u, forces);
+      auto success = true;
+      for (const auto& n : block.nodes) {
+        const auto slip = u[n[0]] - velocity;
+        const auto bound = c.mu * forces[n[1]];
+        success =
+            success && (std::abs(forces[n[0]]) < bound + 1e-9) &&
+            ((std::abs(slip) < 1e-9) ||
+             (std::abs(forces[n[0]] + std::copysign(bound, slip)) < 1e-9));
+      }
+      check(isTrueOnAllProcesses(block.fed, success),
+            "status cycles: the Coulomb law is not satisfied");
+    }
+  }  // end of checkStatusCycles
+
+  //! \brief the parameters which are not strictly positive numbers are refused
+  template <bool parallel>
+  static void checkInvalidParameters(const TestParameters& parameters) {
+    auto ctx = Context{};
+    auto block = Block<parallel>(
+        ctx, parameters,
+        mfem::Mesh::MakeCartesian2D(1, 1, mfem::Element::QUADRILATERAL), {0});
+    const auto isAccepted = [&block](const Parameters& model) {
+      auto local_ctx = Context{};
+      auto contact =
+          RigidBodyUnilateralContact{block.fed, std::vector<size_type>{3}};
+      return contact.setFrictionModel(local_ctx,
+                                      Parameters{{"Coulomb", model}});
+    };
+    check(isAccepted({{"FrictionCoefficient", 0.1}}),
+          "invalid parameters: a valid coefficient is refused");
+    for (const auto v :
+         {real{0}, real{-1}, std::numeric_limits<real>::infinity(),
+          std::numeric_limits<real>::quiet_NaN()}) {
+      check(!isAccepted({{"FrictionCoefficient", v}}),
+            "invalid parameters: an invalid friction coefficient is accepted");
+      check(
+          !isAccepted({{"FrictionCoefficient", 0.1},
+                       {"Acceleration", "UAnderson"},
+                       {"AccelerationEpsilon", v}}),
+          "invalid parameters: an invalid acceleration threshold is accepted");
+    }
+  }  // end of checkInvalidParameters
+
+  template <bool parallel>
   static void execute(Context& ctx, const TestParameters& parameters) {
     checkSlippingNodesReaction<parallel>(ctx, parameters);
     checkSymmetryPlane<parallel>(ctx, parameters);
     checkTurningPlane<parallel>(ctx, parameters);
     checkFrictionDirections<parallel>(ctx, parameters);
+    checkStatusCycles<parallel>(ctx, parameters);
+    checkInvalidParameters<parallel>(parameters);
   }  // end of execute
 
 }  // end of namespace mfem_mgis::unit_tests

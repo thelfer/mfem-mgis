@@ -411,6 +411,19 @@ namespace mfem_mgis::unit_tests {
           name + ": invalid distance: " + std::to_string(errors[0]) + " " +
               std::to_string(errors[1]),
           success);
+    // the distance of the points of the facets is a round-off error: the error
+    // on the closest point must have no effect on it, else the gap of a node in
+    // contact would never settle
+    {
+      auto e = real{};
+      for (const auto& p : samples) {
+        e = std::max(e, std::abs(reference.distance(p, 0)));
+      }
+      check(e < 1e-14,
+            name + ": invalid distance of the points of the facets (1e-14): " +
+                std::to_string(1e14 * e),
+            success);
+    }
     // the distance to the curved facets is close to the one to the ellipsoid
     {
       auto e = real{};

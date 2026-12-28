@@ -846,13 +846,12 @@ namespace mfem_mgis {
     // === the friction contributions of the contact constraints involving
     // friction are added to the prediction residual and to the prediction
     // stiffness, see issue #593. The saturated loads of the slipping nodes
-    // enter the residual, the consistent friction tangent enters the
-    // stiffness, and the friction state is the one carried over from the
-    // previous resolution: the prediction does not initialize it, so the
-    // slip is measured from the reference state of the previous resolution
-    // and the stick/slip statuses are the converged ones. The final
-    // resolution is unaffected: it re-initializes the friction state from
-    // the beginning-of-step state and overwrites the prediction. The normal
+    // enter the residual, and the consistent friction tangent enters the
+    // stiffness. The friction state has been initialized from the solution at
+    // the beginning of the time step, see
+    // NonLinearEvolutionProblemImplementationBase::setup: the stick/slip
+    // statuses are the converged ones and the directions of the friction
+    // forces are frozen, hence the tangent currently vanishes. The normal
     // forces which set the friction bound are the multipliers of the
     // constraints enforced by Lagrange multipliers, warm started by the
     // previous resolution, and a back-computed estimate for the constraints
@@ -974,10 +973,8 @@ namespace mfem_mgis {
         enforcement.computeMultiplierRowStiffnesses(diagonal);
       }
     // the augmented multiplier contribution of the constraints enforced by
-    // Lagrange multipliers, which is processor-local. In parallel computations
-    // it must not enter the right-hand side of the coupled system, which is
-    // assembled processor-locally: a process owning no multiplier row would
-    // solve a different system
+    // Lagrange multipliers, which is processor-local. Its transpose product
+    // completes the residual, which is the right-hand side of the prediction
     mfem::Vector v;
     if (R != 0) {
       v = enforcement.multipliers;

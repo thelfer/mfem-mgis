@@ -620,7 +620,11 @@ namespace mfem_mgis {
           // beginning of this time step, not of the previous one: a node which
           // sticks to a moving body would otherwise be predicted to stay where
           // it is. The solver initializes the friction state again, from the
-          // same solution
+          // same solution. The initialization of the active set needs the
+          // degrees of freedom handled by the Dirichlet boundary conditions,
+          // which are otherwise only known when the enforcement is built
+          contact->notifyEssentialContactDofs(
+              this->getEssentialDegreesOfFreedom());
           if (!contact->initializeActiveSet(ctx, this->u0)) {
             constraints_success = false;
           }

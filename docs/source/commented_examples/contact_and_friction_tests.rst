@@ -797,8 +797,10 @@ This test moves a rigid body closer to a unit square, and then away
 from it. It checks that the nodes in traction are released and that the
 results do not depend on the previous time steps, for a flat punch, a
 cylinder and a plane in contact with a corner of the square. It also
-checks a side which does not face the rigid body and a surface which is
-not defined everywhere.
+checks a side which does not face the rigid body, a surface which is
+not defined everywhere, a square which lies on a line and is loaded by a
+pressure, and a square pressed and sheared on a line with friction, whose
+stick/slip statuses would cycle if they were all changed at each iteration.
 
 .. figure:: img/RigidBodyUnilateralContactActiveSetScheme.png
     :align: center

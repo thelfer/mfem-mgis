@@ -442,10 +442,19 @@ violates the laws of the contact the most, is added or released at each
 iteration until the end of the resolution, as in the reference document R5.03.50
 of Code_Aster (section 5.2.3).
 
+The same rule applies to the stick/slip statuses. All the ones which violate the
+Coulomb law are changed at each iteration, and this may also cycle while the
+nodes in contact do not change: under a flat punch, the nodes around the point
+where the slip reverses may stick and slip together. As soon as a set of
+statuses comes back, a single status, the one which violates the Coulomb law the
+most, is changed at each iteration until the end of the resolution.
+
 The first iteration starts from the active set and the friction state of the
 previous time step. If the active set is empty, for instance when a problem
 starts from the solution of another one, it is initialized with the nodes which
-touch the body. The rows are evaluated at the position of the nodes at the
+touch the body, even at rest: a structure which lies on the body and is loaded
+by forces is held by the contact only, and its stiffness matrix would be singular
+without these nodes. The rows are evaluated at the position of the nodes at the
 beginning of the time step, for the first internal solve and for the prediction.
 
 The fixed-point acceleration of the outer iteration (UAnderson by default,
