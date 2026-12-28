@@ -913,7 +913,9 @@ namespace mfem_mgis {
       // no multiplier constraint: the prediction is the solution of the
       // reduced system
       if constexpr (parallel) {
+#ifdef MFEM_USE_MPI
         reduced_solver.SetOperator(*enforcement.reducedJacobianParallel(A));
+#endif
       } else {
         reduced_solver.SetOperator(*enforcement.reducedJacobian(A));
       }
@@ -930,6 +932,7 @@ namespace mfem_mgis {
       // degrees of freedom of the process owning their constraint rows, see
       // ConstraintEnforcement::assembleCoupledSystemParallel
       if constexpr (parallel) {
+#ifdef MFEM_USE_MPI
         enforcement.prepareProjector(A);
         auto* J_red = enforcement.reducedJacobianParallel(A);
         mfem::Vector b_coupled;
@@ -978,6 +981,7 @@ namespace mfem_mgis {
         for (int i = 0; i != du_p.Size(); ++i) {
           du_p[i] = x_coupled[i];
         }
+#endif /* MFEM_USE_MPI */
       } else {
         // the prediction solves the coupled KKT system
         //   [[T^T A T + B^T W B, B^T S], [S B, 0]] [du_p; S^-1 dlambda]
