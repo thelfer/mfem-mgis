@@ -1335,3 +1335,121 @@ unreliable during this session (load average 43 from foreign compilations);
 the cache is neutral-to-positive by construction (a cache hit replaces the
 basis computation by a vector copy; a miss costs the original computation
 plus the generation bookkeeping).
+
+### SSNP157 interior point divergence: diagnosis (2026-12-28, session 4)
+
+The scope 1 divergence of the SSNP157 roller-on-belt benchmark (the
+PRESSING stage converges, the ROLLING stage diverges at the first time
+step: residual 810 -> oscillation -> NaN) was diagnosed with temporary
+instrumentation of the scope 1 path (removed: the working tree is back
+to the committed state). The reproduction is on the coarse mesh
+(60 x 5 elements), `MFEM_MGIS_IPM_FRICTION=1`.
+
+**The mechanism.** The barrier equations of the friction unknowns
+(`sigma(u) + mu_b g(T) = 0`, `g(T) = 2 T / (c^2 - |T|^2)`) are left
+unbalanced by each advance of the schedule: at the advance `mu_b` is
+multiplied by `kappa` while `T` is unchanged, so the equation residual
+becomes `(1 - kappa) sigma` per component. The monolithic coupled KKT
+system re-equilibrates them by moving the structure as well as the
+friction forces: the structural correction of the re-equilibration grows
+like `1/mu_b` along the schedule (measured on the diverging run:
+`||sol_p||` = 2.25, 12.8, 172 for `mu_b` = 28248, 5649, 1129, with the
+friction equation residual stuck around 8), it is distributed over the
+belt (the biggest component around 10, the norm around 172), and the
+application `x -= c` of that correction destroys the converged solution:
+the next internal solve starts from the residual 810, oscillates and
+reaches NaN.
+
+**The scaling with the slip.** The equation residual after the advance
+scales with the slip `sigma`: the PRESSING stage (no relative motion,
+`sigma` ~ 0.12) survives the same schedule machinery for 30 steps; the
+ROLLING stage (the rotating roller drags the belt, `sigma` ~ 3.6 at the
+active rows) diverges at the first step. The body-relative slip itself is
+computed correctly (the body displacement of the far belt nodes, 242 from
+the rotation axis, reaches 25.4: the RK4 backward integration and the
+velocity of the rotating body are correct; the active rows near the
+roller carry the physical slip ~ 3, the friction forces stay inside their
+balls, the cone radii are read from the normal forces).
+
+**The stage dependence.** The structural block of the coupled system is
+weak in the tangential direction of the belt: the PRESSING stage fixes
+the right side horizontally, the ROLLING stage releases it (the belt is
+held by the friction alone). The friction-driven structural correction,
+which scales like `1/mu_b`, is amplified by that weak mode. The augmented
+Lagrangian route does not exhibit the divergence: the friction forces
+are loads of the structural solve, not unknowns of a coupled equation,
+so the weak mode is never excited by the friction law.
+
+**Fix directions** (none implemented: they are solver design work):
+
+- limit the structural correction driven by the friction equations (a
+  trust-region-like bound on the friction part of the coupled step);
+- stagger the resolution: the structural equilibrium at the current
+  friction forces, then the update of the friction forces from the
+  barrier equations (a fixed point instead of the monolithic KKT);
+- rescale the barrier equations by the barrier Hessian (the rows are
+  dominated by the structural coupling when `mu_b` is small);
+- accept the limitation: the extended route of the scope 1 resolution
+  covers the structures whose tangential mode is constrained (the Cast3M
+  benchmark), the friction-dominated free belts require the augmented
+  Lagrangian route.
+
+The scope 2 divergence (the PRESSING stage, the reduced SOCCP at the
+benchmark scale) is a separate mechanism and was not investigated here.
+
+### Deep audit of the interior point implementation vs. the paper (2026-12-28, session 4)
+
+The interior point resolutions (scope 1 and scope 2) were audited against
+the original paper (Acary, Armand, Nguyen, CMAME 461 Part C, 2026,
+119227, hal-05551912) and the specification `ipm-soccp-spec.md`: four
+parallel exploration agents (scope-2 driver, scope-2 system models,
+scope-1 barrier homotopy, kinematics and signs), then every finding
+re-verified against the sources (the scope-2 driver checklist was also
+re-verified line by line directly after the agent's reports were truncated
+twice). Report: `/tmp/opencode/audit-ipm-paper.md` (backup:
+`/DISK2/tmp/audit-ipm-paper.md`).
+
+**Verdict.** The implementation is faithful to the paper where the spec
+says it is: scope 2 implements the paper's Algorithm 1 faithfully (the
+stopping test, the gap-based tau update, the predictor gate, the affine
+and corrector steps, the centering heuristics, the adaptive boundary
+margin, the parameter defaults — all verified), the systems (22)/(34)/(35)
+and the Jordan machinery are exact, and the kinematic transcription
+(w_t, the row signs, the RR-7727 stick reference, the gap recovery, the
+body-relative slip) is faithful. Scope 1 is the documented deviation
+(spec section 9): a faithful log-barrier homotopy on the central path —
+faithful to the path, but not to the paper's path-following algorithm.
+
+**The SSNP157 scope-1 divergence is root-caused** (HIGH finding): it is
+not an implementation deviation from spec 9 — the code faithfully
+instantiates the monolithic solve, the unconditional schedule advance
+(`std::ignore = advanceSchedule`) and the friction-limited correction
+placement. The `1/mu_b` structural amplification of an un-re-equilibrated
+barrier residual is a feature of the spec-9 Newton matrix `[A D; S mu_b H]`
+in weak tangential modes, and the spec expects the inner Newton solve to
+re-equilibrate the barrier equations at each mu_b but states no mechanism
+to verify or enforce it (the barrier tolerance `p.tolerance` is dormant in
+the integration; the internal solve converges on the structural residual
+only). The paper's central-path theory supplies exactly the missing
+safeguard (the gap-based tau update and the centering), which scope 1
+dropped on the premise that an exact inner solve makes them unnecessary —
+a premise the weak tangential mode falsifies; the paper's own section 6
+validates more centering as the remedy near the cone boundary.
+
+**Other findings** (ranked in the report, section 5.3): the physical
+starting point of spec section 5 was never implemented (the dimensionless
+paper start is used — a FE-scale robustness risk flagged by the study
+note); the Slater diagnostic claimed by the spec does not exist; the
+extended-route stopping test omits the kinematic residual block; the
+extended `linearStep` never reports a singular factorization; the parameter
+defaults deviate from the spec suggested values (theta, kappa, floor); the
+predictor gate thresholds at sqrt(c1) for c1 != 1; a set of spec
+documentation fixes (the Jacobian row-2 sign transcription, the q_t and du
+notations, the central-path section label).
+
+The fix directions for the HIGH finding are decision items for the
+workstream owner: gate the schedule advance on a barrier-residual check,
+reintroduce a centering/gap mechanism, bound the friction-driven structural
+correction, or accept the limitation (the extended scope-1 route covers
+the tangentially-constrained structures; the friction-dominated free belts
+stay on the augmented Lagrangian route).
