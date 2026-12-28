@@ -129,7 +129,7 @@ namespace mfem_mgis {
       mfem::Vector& rhs) const {
     const std::size_t nd = n * d;
     const std::size_t m = reduced.NumRows();
-    std::vector<real> aff(static_cast<std::size_t>(d));
+    aff.resize(static_cast<std::size_t>(d));
     for (int i = 0; i != n; ++i) {
       if (include_affine) {
         InteriorPointContact::jprod(delta.GetData() + m + nd + i * d,

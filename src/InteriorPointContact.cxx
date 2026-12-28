@@ -52,10 +52,14 @@ namespace mfem_mgis {
                                            const real* dx,
                                            const real shrink,
                                            const int d) {
-    std::vector<real> bounds{1.0};
+    // the bound is the minimum of 1 (the full step) and the bounds of the
+    // components: tracked with a running minimum, no allocation in this
+    // hot path (the step length is computed four times per node per
+    // iteration)
+    real bound = 1.0;
     // linear constraint on the normal component
     if (dx[0] < 0.0) {
-      bounds.push_back(-shrink * x[0] / dx[0]);
+      bound = std::min(bound, -shrink * x[0] / dx[0]);
     }
     // quadratic: a alpha^2 + b alpha + c >= 0
     real a = dx[0] * dx[0];
@@ -68,7 +72,7 @@ namespace mfem_mgis {
     const real c = shrink * shrink * InteriorPointContact::coneDet(x, d);
     if (a == 0.0) {
       if (b < 0.0) {
-        bounds.push_back(-c / b);
+        bound = std::min(bound, -c / b);
       }
     } else {
       const real disc = b * b - 4.0 * a * c;
@@ -82,20 +86,20 @@ namespace mfem_mgis {
           // the quadratic is non-negative outside (lo, hi): the first
           // positive root bounds the step
           if (lo > 0.0) {
-            bounds.push_back(lo);
+            bound = std::min(bound, lo);
           } else if (hi > 0.0) {
-            bounds.push_back(hi);
+            bound = std::min(bound, hi);
           }
         } else {
           // the quadratic is non-negative inside [lo, hi], lo < 0 < hi:
           // hi bounds the step
           if (hi > 0.0) {
-            bounds.push_back(hi);
+            bound = std::min(bound, hi);
           }
         }
       }
     }
-    return *std::min_element(bounds.begin(), bounds.end());
+    return bound;
   }  // end of InteriorPointContact::coneStepBound
 
   real InteriorPointContact::fractionToBoundary(const real* rt,
@@ -118,14 +122,13 @@ namespace mfem_mgis {
   namespace {
 
     // Gaussian elimination with partial pivoting on the flat dim x dim
-    // matrix a (copied: the caller's matrix is preserved, as in
-    // np.linalg.solve: the affine and the corrector steps share the same
-    // Jacobian), right-hand side b, solution x
-    bool solveDenseFlat(const std::vector<real>& a_in,
+    // matrix a (eliminated in place: the caller builds the Jacobian fresh
+    // for every linear step and discards it, the copy was a wasted
+    // dim x dim allocation per step), right-hand side b, solution x
+    bool solveDenseFlat(std::vector<real>& a,
                         std::vector<real>& b,
                         std::vector<real>& x,
                         const int dim) {
-      std::vector<real> a = a_in;
       for (int k = 0; k < dim; ++k) {
         int p = k;
         for (int i = k + 1; i < dim; ++i) {
@@ -239,7 +242,7 @@ namespace mfem_mgis {
     const int nd = n * d;
     const std::size_t dim = model.stateSize();
     // the state and the working vectors: the layout is the model's
-    mfem::Vector x(dim), r(dim), rhs(dim), delta(dim);
+    mfem::Vector x(dim), r(dim), rhs(dim), delta(dim), xaff(dim);
     // the starting point: the paper's dimensionless point for the cone
     // blocks, the free displacement correction for the extended model
     model.startingState(x);
@@ -392,7 +395,7 @@ namespace mfem_mgis {
       const real sigma_tau,
       mfem::Vector& rhs) const {
     const std::size_t nd = n * d;
-    std::vector<real> aff(static_cast<std::size_t>(d));
+    aff.resize(static_cast<std::size_t>(d));
     for (int i = 0; i != n; ++i) {
       if (include_affine) {
         // the affine correction: dwt (.) drt
@@ -618,7 +621,7 @@ namespace mfem_mgis {
       mfem::Vector& rhs) const {
     const std::size_t nd = n * d;
     const std::size_t m = A.Width();
-    std::vector<real> aff(static_cast<std::size_t>(d));
+    aff.resize(static_cast<std::size_t>(d));
     for (int i = 0; i != n; ++i) {
       if (include_affine) {
         // the affine correction: dwt (.) drt

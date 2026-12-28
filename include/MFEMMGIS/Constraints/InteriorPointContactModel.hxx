@@ -227,6 +227,9 @@ namespace mfem_mgis {
     const int n;
     //! \brief the cone dimension
     const int d;
+    //! the affine correction work vector (the corrector term is computed
+    //! twice per iteration: the allocation is avoided after the first)
+    mutable std::vector<real> aff;
   };  // end of struct InteriorPointContactReducedModel
 
   /*!
@@ -468,6 +471,9 @@ namespace mfem_mgis {
     //! that the factorization of the affine step serves the corrector step
     //! (the shared-Jacobian invariant)
     mutable mfem::SparseMatrix K;
+    //! the affine correction work vector (the corrector term is computed
+    //! twice per iteration: the allocation is avoided after the first)
+    mutable std::vector<real> aff;;
   };  // end of struct InteriorPointContactExtendedModel
 
 }  // namespace mfem_mgis

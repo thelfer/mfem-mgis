@@ -129,6 +129,9 @@ namespace mfem_mgis {
     mutable std::vector<HYPRE_BigInt> cmap;
     //! \brief the parallel coupled system, assembled once per iteration
     mutable std::unique_ptr<mfem::HypreParMatrix> K;
+    //! the affine correction work vector (the corrector term is computed
+    //! twice per iteration: the allocation is avoided after the first)
+    mutable std::vector<real> aff;
     //! \brief the factorization of the current iteration is valid
     mutable bool factorized = false;
   };  // end of struct InteriorPointContactParallelModel
