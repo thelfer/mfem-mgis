@@ -159,6 +159,19 @@ function <span class="math notranslate nohighlight">\(f\)</span> is obtained by 
 <div class="math notranslate nohighlight">
 \[\int_{\Omega} \left(\bar{f}-f\right)^{2}\,\mathrm{d}\,V\]</div>
 <p>where <span class="math notranslate nohighlight">\(\Omega\)</span> is the domain on which <cite>f</cite> is defined.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>When the quadrature functions are defined by behaviour integrators whose
+modelling hypothesis is axisymmetrical, the domain is a solid of revolution
+whose axis is the <span class="math notranslate nohighlight">\(z\)</span> axis and the volume measure is
+<span class="math notranslate nohighlight">\(\mathrm{d}V = 2\pi r\,\mathrm{d}S\)</span>, where <span class="math notranslate nohighlight">\(r\)</span> is the radius of
+the integration points, i.e. the first coordinate of their position. The
+projection and the implicit gradient regularisation take this measure into
+account. The modelling hypothesis is an argument of the constructor of the
+partial quadrature space, which must be consistent with the one of the
+behaviour. A boundary located on the axis has a null measure: the
+projections have no meaning on such a boundary.</p>
+</div>
 <p>For a set of quadrature functions, the projection is computed on the
 union of the domains of the quadrature functions. For quadrature
 functions defined on boundaries, the integral is computed on those

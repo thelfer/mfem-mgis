@@ -170,6 +170,17 @@ reference configuration for a small strain analysis),</p></li>
 <li><p><span class="math notranslate nohighlight">\(\underline{P}\)</span> is the first Piola-Kirchhoff stress,</p></li>
 <li><p><span class="math notranslate nohighlight">\(\underline{F}^{\star}\)</span> is the virtual deformation gradient.</p></li>
 </ul>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The volume measure <span class="math notranslate nohighlight">\(\mathrm{d}V\)</span> depends on the modeling hypothesis:
+under the axisymmetrical modeling hypotheses, the domain occupied by the
+material is a solid of revolution whose axis is the <span class="math notranslate nohighlight">\(z\)</span> axis and
+<span class="math notranslate nohighlight">\(\mathrm{d}V = 2\pi r\,\mathrm{d}S\)</span>, where <span class="math notranslate nohighlight">\(r\)</span> is the radius of
+the integration points, i.e. the first coordinate of their position, and
+<span class="math notranslate nohighlight">\(\mathrm{d}S\)</span> is the measure of the meridian cross-section of the
+solid of revolution. Under the other hypotheses, <span class="math notranslate nohighlight">\(\mathrm{d}V\)</span> is
+the standard volume or surface measure of the mesh.</p>
+</div>
 <p>The mechanical behaviour integrators available in <code class="code docutils literal notranslate"><span class="pre">MFEM/MGIS</span></code>
 support:</p>
 <ul class="simple">

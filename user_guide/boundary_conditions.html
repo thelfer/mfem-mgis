@@ -120,12 +120,13 @@
 <li><p><a class="reference internal" href="#the-uniformimposedpressure-boundary-condition" id="id4">The <code class="code docutils literal notranslate"><span class="pre">UniformImposedPressure</span></code> boundary condition</a></p>
 <ul>
 <li><p><a class="reference internal" href="#small-strain-formulation" id="id5">Small strain formulation</a></p></li>
+<li><p><a class="reference internal" href="#axisymmetrical-hypotheses" id="id6">Axisymmetrical hypotheses</a></p></li>
 </ul>
 </li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#heat-transfer-boundary-conditions" id="id6">Heat transfer boundary conditions</a></p></li>
-<li><p><a class="reference internal" href="#multi-point-constraints" id="id7">Multi-point constraints</a></p></li>
+<li><p><a class="reference internal" href="#heat-transfer-boundary-conditions" id="id7">Heat transfer boundary conditions</a></p></li>
+<li><p><a class="reference internal" href="#multi-point-constraints" id="id8">Multi-point constraints</a></p></li>
 </ul>
 </nav>
 <section id="general-purpose-boundary-conditions">
@@ -230,10 +231,48 @@ strain formulation; the small strain formulation is obtained by passing
 </pre></div>
 </div>
 </section>
+<section id="axisymmetrical-hypotheses">
+<h4><a class="toc-backref" href="#id6" role="doc-backlink">Axisymmetrical hypotheses</a><a class="headerlink" href="#axisymmetrical-hypotheses" title="Link to this heading"></a></h4>
+<p>When the boundary condition is built from a non linear evolution problem
+whose modelling hypothesis is axisymmetrical (<code class="code docutils literal notranslate"><span class="pre">Axisymmetrical</span></code>,
+<code class="code docutils literal notranslate"><span class="pre">AxisymmetricalGeneralisedPlaneStrain</span></code> or
+<code class="code docutils literal notranslate"><span class="pre">AxisymmetricalGeneralisedPlaneStress</span></code>), the boundary is a surface of
+revolution whose axis is the <span class="math notranslate nohighlight">\(z\)</span> axis: the pressure load is weighted by
+the circumference of the circle described by the integration points,
+<span class="math notranslate nohighlight">\(2\pi r\)</span>, where <span class="math notranslate nohighlight">\(r\)</span> is their radius, i.e. the first coordinate of
+their position. The residual is thus associated with the following variational
+operator:</p>
+<div class="math notranslate nohighlight">
+\[-\int_{\partial\Omega_{r}} p\,2\pi r\,J\mathbf{F}^{-\top}\vec{N}\,\cdot\,\vec{u}^{\star}\,\mathrm{d}S\]</div>
+<p>where <span class="math notranslate nohighlight">\(\mathbf{F}\)</span> is the deformation gradient in the meridian plane,
+<span class="math notranslate nohighlight">\(J\)</span> its determinant and <span class="math notranslate nohighlight">\(r\)</span> the radius in the deformed
+configuration. With the small strain formulation, <span class="math notranslate nohighlight">\(r\)</span> is the radius in
+the initial configuration. The load stiffness matrix accounts for the
+dependence of the radius of the deformed integration points on the radial
+displacements.</p>
+<p>One dimensional problems (<code class="code docutils literal notranslate"><span class="pre">AxisymmetricalGeneralisedPlaneStrain</span></code> and
+<code class="code docutils literal notranslate"><span class="pre">AxisymmetricalGeneralisedPlaneStress</span></code>) only support the small strain
+formulation, since the axial component of the deformation gradient is not
+known by the boundary condition: the <code class="code docutils literal notranslate"><span class="pre">SmallStrainHypothesis</span></code> parameter
+shall be set to <code class="code docutils literal notranslate"><span class="pre">true</span></code>. The forces are then given per unit of height. The
+boundary shall be one of the ends of the mesh, and the elements shall be
+directed towards the increasing radii.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Boundary conditions built from a finite element discretization are not
+axisymmetrical: in an axisymmetrical problem, the boundary conditions shall
+be built from the problem. <code class="code docutils literal notranslate"><span class="pre">addBoundaryCondition</span></code> refuses a boundary
+condition which is not compatible with the modelling hypothesis of the
+problem. The default implementation of <code class="code docutils literal notranslate"><span class="pre">checkCompatibility</span></code>, provided
+by the <code class="code docutils literal notranslate"><span class="pre">BoundaryConditionBase</span></code> class, refuses the axisymmetrical
+modelling hypotheses: a boundary condition which takes them into account
+shall override this method.</p>
+</div>
+</section>
 </section>
 </section>
 <section id="heat-transfer-boundary-conditions">
-<h2><a class="toc-backref" href="#id6" role="doc-backlink">Heat transfer boundary conditions</a><a class="headerlink" href="#heat-transfer-boundary-conditions" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id7" role="doc-backlink">Heat transfer boundary conditions</a><a class="headerlink" href="#heat-transfer-boundary-conditions" title="Link to this heading"></a></h2>
 <p>The <code class="code docutils literal notranslate"><span class="pre">UniformHeatSource</span></code> boundary condition computes the
 residual associated with the following variational operator:</p>
 <div class="math notranslate nohighlight">
@@ -245,6 +284,16 @@ configuration,</p></li>
 <li><p><span class="math notranslate nohighlight">\(q\)</span> is the heat source,</p></li>
 <li><p><span class="math notranslate nohighlight">\(T^{\star}\)</span> is a virtual temperature.</p></li>
 </ul>
+<p>When the boundary condition is built from a non linear evolution problem
+whose modelling hypothesis is axisymmetrical, the domain is a solid of
+revolution whose axis is the <span class="math notranslate nohighlight">\(z\)</span> axis: the volume measure is
+<span class="math notranslate nohighlight">\(\mathrm{d}V = 2\pi r\,\mathrm{d}S\)</span>, where <span class="math notranslate nohighlight">\(r\)</span> is the radius of
+the integration points, i.e. the first coordinate of their position, and the
+heat source is weighted by this circumference:</p>
+<div class="math notranslate nohighlight">
+\[\int_{\Omega_{r}} q\,2\pi r\,T^{\star}\,\mathrm{d}S\]</div>
+<p>The warning given above on the boundary conditions built from a finite element
+discretization also holds.</p>
 <p>The following snippet imposes a uniform heat source, which evolves
 linearly with time, on the material named <code class="code docutils literal notranslate"><span class="pre">fuel</span></code>:</p>
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
@@ -256,7 +305,7 @@ linearly with time, on the material named <code class="code docutils literal not
 </div>
 </section>
 <section id="multi-point-constraints">
-<h2><a class="toc-backref" href="#id7" role="doc-backlink">Multi-point constraints</a><a class="headerlink" href="#multi-point-constraints" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id8" role="doc-backlink">Multi-point constraints</a><a class="headerlink" href="#multi-point-constraints" title="Link to this heading"></a></h2>
 <p>Constraints that relate several degrees of freedom to each other, such as
 sliding boundary conditions, are not boundary conditions in the sense
 defined above. They are implemented as multi-point constraints, see
