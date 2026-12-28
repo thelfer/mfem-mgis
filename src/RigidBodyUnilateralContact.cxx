@@ -1467,29 +1467,37 @@ namespace mfem_mgis {
     if (!this->rigid_body) {
       return true;
     }
-    for (std::size_t r = 0; r != row_gaps_out.size(); ++r) {
-      const auto& x = this->row_coordinates[r];
-      // signed distance between the reference position of the node and the
-      // rigid body outer surface at time `t`, positive as long as the node
-      // does not penetrate the rigid body
-      auto d = real{};
-      if (this->mesh_dimension == 2) {
-        d = this->rigid_body->distance(tfel::math::makeTVector2D(x[0], x[1]),
-                                       t);
-      } else {
-        d = this->rigid_body->distance(
-            tfel::math::makeTVector3D(x[0], x[1], x[2]), t);
+    // the distance function of the general bodies is user-supplied: a
+    // throwing call is registered, never propagated out of this noexcept
+    // function, see the A34 pattern
+    try {
+      for (std::size_t r = 0; r != row_gaps_out.size(); ++r) {
+        const auto& x = this->row_coordinates[r];
+        // signed distance between the reference position of the node and the
+        // rigid body outer surface at time `t`, positive as long as the node
+        // does not penetrate the rigid body
+        auto d = real{};
+        if (this->mesh_dimension == 2) {
+          d = this->rigid_body->distance(tfel::math::makeTVector2D(x[0], x[1]),
+                                         t);
+        } else {
+          d = this->rigid_body->distance(
+              tfel::math::makeTVector3D(x[0], x[1], x[2]), t);
+        }
+        if (!std::isfinite(d)) {
+          std::ignore = ctx.registerErrorMessage(
+              "RigidBodyUnilateralContact::computeRowGaps: the signed distance "
+              "to the rigid body outer surface is not finite at one of the "
+              "contacted boundary nodes");
+          return false;
+        }
+        row_gaps_out[r] = scaledGap(this->row_scales[r], row_sigmas[r], d);
       }
-      if (!std::isfinite(d)) {
-        std::ignore = ctx.registerErrorMessage(
-            "RigidBodyUnilateralContact::computeRowGaps: the signed distance "
-            "to the rigid body outer surface is not finite at one of the "
-            "contacted boundary nodes");
-        return false;
-      }
-      row_gaps_out[r] = -this->row_scales[r] * row_sigmas[r] * d;
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
     }
-    return true;
   }  // end of computeRowGaps
 
   bool RigidBodyUnilateralContact::updateConstraintValue(
@@ -1556,115 +1564,131 @@ namespace mfem_mgis {
       Context& ctx,
       const mfem::Vector& u,
       std::vector<real>& distances,
-      real& normal_change) noexcept {
+      real& normal_change,
+      real& gap_change) noexcept {
     // the distances and the normals at the deformed position of the nodes
     // are computed first, so that the candidate rows and the row gaps are
-    // left unchanged on failure, see the A33 audit finding
-    distances.clear();
-    distances.reserve(this->row_dofs.size());
-    auto new_normals = std::vector<mfem::Vector>{};
-    new_normals.reserve(this->row_dofs.size());
-    normal_change = real{};
-    for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
-      const auto& dofs = this->row_dofs[r];
-      auto d = real{};
-      auto n_r = mfem::Vector(this->mesh_dimension);
-      if (this->mesh_dimension == 2) {
-        const auto& x = this->row_coordinates[r];
-        const auto x2 =
-            tfel::math::makeTVector2D(x[0] + u[dofs[0]], x[1] + u[dofs[1]]);
-        d = this->rigid_body->distance(x2, this->current_time);
-        const Point<2> n = this->rigid_body->normal(x2, this->current_time);
-        const auto n_norm = tfel::math::norm(n);
-        // the normal is undefined at the centre of the body: the stored
-        // normal is kept, which leaves the row unchanged
-        if (std::isfinite(n_norm) &&
-            (tfel::math::ieee754::fpclassify(n_norm) != FP_ZERO)) {
-          const Point<2> nr = this->row_sigmas[r] * n / n_norm;
-          for (int k = 0; k != 2; ++k) {
-            n_r[k] = nr[k];
+    // left unchanged on failure, see the A33 audit finding. The body
+    // allocates and calls the user-supplied distance and normal functions
+    // of the general bodies: a throwing call is registered, never propagated
+    // out of this noexcept function, see the A34 pattern
+    try {
+      distances.clear();
+      distances.reserve(this->row_dofs.size());
+      auto new_normals = std::vector<mfem::Vector>{};
+      new_normals.reserve(this->row_dofs.size());
+      normal_change = real{};
+      gap_change = real{};
+      for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+        const auto& dofs = this->row_dofs[r];
+        auto d = real{};
+        auto n_r = mfem::Vector(this->mesh_dimension);
+        if (this->mesh_dimension == 2) {
+          const auto& x = this->row_coordinates[r];
+          const auto x2 =
+              tfel::math::makeTVector2D(x[0] + u[dofs[0]], x[1] + u[dofs[1]]);
+          d = this->rigid_body->distance(x2, this->current_time);
+          const Point<2> n = this->rigid_body->normal(x2, this->current_time);
+          const auto n_norm = tfel::math::norm(n);
+          // the normal is undefined at the centre of the body: the stored
+          // normal is kept, which leaves the row unchanged
+          if (std::isfinite(n_norm) &&
+              (tfel::math::ieee754::fpclassify(n_norm) != FP_ZERO)) {
+            const Point<2> nr = this->row_sigmas[r] * n / n_norm;
+            for (int k = 0; k != 2; ++k) {
+              n_r[k] = nr[k];
+            }
+          } else {
+            n_r = this->row_normals[r];
+          }
+          // diagnostic of the row geometry, see finding 8.1 of the audit of the
+          // RigidBodyContact code: enabled by the MFEM_MGIS_CONTACT_DEBUG
+          // environment variable, it reports the deformed position, the signed
+          // distance and the contact normal of the row, for the
+          // deep-indentation work item tracked as issue #595. It is off by
+          // default
+          static const bool debug =
+              std::getenv("MFEM_MGIS_CONTACT_DEBUG") != nullptr;
+          if (debug) {
+            std::cerr << "row " << r << ": p (" << x2[0] << ", " << x2[1]
+                      << ") d " << d << " sigma " << this->row_sigmas[r]
+                      << " n_r (" << n_r[0] << ", " << n_r[1] << ")"
+                      << std::endl;
           }
         } else {
-          n_r = this->row_normals[r];
-        }
-        // diagnostic of the row geometry, see finding 8.1 of the audit of the
-        // RigidBodyContact code: enabled by the MFEM_MGIS_CONTACT_DEBUG
-        // environment variable, it reports the deformed position, the signed
-        // distance and the contact normal of the row, for the deep-indentation
-        // work item tracked as issue #595. It is off by default
-        static const bool debug =
-            std::getenv("MFEM_MGIS_CONTACT_DEBUG") != nullptr;
-        if (debug) {
-          std::cerr << "row " << r << ": p (" << x2[0] << ", " << x2[1]
-                    << ") d " << d << " sigma " << this->row_sigmas[r]
-                    << " n_r (" << n_r[0] << ", " << n_r[1] << ")" << std::endl;
-        }
-      } else {
-        const auto& x = this->row_coordinates[r];
-        const auto x3 = tfel::math::makeTVector3D(
-            x[0] + u[dofs[0]], x[1] + u[dofs[1]], x[2] + u[dofs[2]]);
-        d = this->rigid_body->distance(x3, this->current_time);
-        const Point<3> n = this->rigid_body->normal(x3, this->current_time);
-        const auto n_norm = tfel::math::norm(n);
-        if (std::isfinite(n_norm) &&
-            (tfel::math::ieee754::fpclassify(n_norm) != FP_ZERO)) {
-          const Point<3> nr = this->row_sigmas[r] * n / n_norm;
-          for (int k = 0; k != 3; ++k) {
-            n_r[k] = nr[k];
+          const auto& x = this->row_coordinates[r];
+          const auto x3 = tfel::math::makeTVector3D(
+              x[0] + u[dofs[0]], x[1] + u[dofs[1]], x[2] + u[dofs[2]]);
+          d = this->rigid_body->distance(x3, this->current_time);
+          const Point<3> n = this->rigid_body->normal(x3, this->current_time);
+          const auto n_norm = tfel::math::norm(n);
+          if (std::isfinite(n_norm) &&
+              (tfel::math::ieee754::fpclassify(n_norm) != FP_ZERO)) {
+            const Point<3> nr = this->row_sigmas[r] * n / n_norm;
+            for (int k = 0; k != 3; ++k) {
+              n_r[k] = nr[k];
+            }
+          } else {
+            n_r = this->row_normals[r];
           }
-        } else {
-          n_r = this->row_normals[r];
+        }
+        if (!std::isfinite(d)) {
+          // this function takes a Context and shall not throw: the failure is
+          // registered and signalled by the false return value, like in
+          // `updateActiveSet`
+          std::ignore = ctx.registerErrorMessage(
+              "RigidBodyUnilateralContact::refreshRowGeometry: the signed "
+              "distance to the rigid body outer surface is not finite at one "
+              "of "
+              "the contacted boundary nodes");
+          return false;
+        }
+        distances.push_back(d);
+        new_normals.push_back(std::move(n_r));
+        for (int k = 0; k != this->mesh_dimension; ++k) {
+          normal_change =
+              std::max(normal_change,
+                       std::abs(new_normals[r][k] - this->row_normals[r][k]));
         }
       }
-      if (!std::isfinite(d)) {
-        // this function takes a Context and shall not throw: the failure is
-        // registered and signalled by the false return value, like in
-        // `updateActiveSet`
-        std::ignore = ctx.registerErrorMessage(
-            "RigidBodyUnilateralContact::refreshRowGeometry: the signed "
-            "distance to the rigid body outer surface is not finite at one of "
-            "the contacted boundary nodes");
-        return false;
-      }
-      distances.push_back(d);
-      new_normals.push_back(std::move(n_r));
-      for (int k = 0; k != this->mesh_dimension; ++k) {
-        normal_change =
-            std::max(normal_change,
-                     std::abs(new_normals[r][k] - this->row_normals[r][k]));
-      }
-    }
-    // the candidate rows are rebuilt with the normals at the deformed
-    // position of the nodes and committed on success, so that a failure
-    // leaves the constraint unchanged, see the A33 audit finding. The sigmas
-    // and the row scales are kept: they are fixed by the initial evaluation
-    // of the normals, see buildCandidateRows
-    auto new_candidate_matrix = std::make_unique<mfem::SparseMatrix>(
-        this->candidate_matrix->Height(), this->candidate_matrix->Width());
-    for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
-      for (int k = 0; k != this->mesh_dimension; ++k) {
-        // the components of the unit normal which are only round-off errors
-        // are dropped, as in buildCandidateRows
-        if (std::abs(new_normals[r][k]) > 1e-10) {
-          new_candidate_matrix->Add(r, this->row_dofs[r][k],
-                                    this->row_scales[r] * new_normals[r][k]);
+      // the candidate rows are rebuilt with the normals at the deformed
+      // position of the nodes and committed on success, so that a failure
+      // leaves the constraint unchanged, see the A33 audit finding. The sigmas
+      // and the row scales are kept: they are fixed by the initial evaluation
+      // of the normals, see buildCandidateRows
+      auto new_candidate_matrix = std::make_unique<mfem::SparseMatrix>(
+          this->candidate_matrix->Height(), this->candidate_matrix->Width());
+      for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+        for (int k = 0; k != this->mesh_dimension; ++k) {
+          // the components of the unit normal which are only round-off errors
+          // are dropped, as in buildCandidateRows
+          if (std::abs(new_normals[r][k]) > 1e-10) {
+            new_candidate_matrix->Add(r, this->row_dofs[r][k],
+                                      this->row_scales[r] * new_normals[r][k]);
+          }
         }
       }
+      new_candidate_matrix->Finalize();
+      this->candidate_matrix = std::move(new_candidate_matrix);
+      this->row_normals = std::move(new_normals);
+      // the gaps `h_i n_r,i . u_i` are recomputed with the refreshed rows, so
+      // that the right-hand side of the exposed rows stays consistent with the
+      // contact normal: the residual of an exposed row reads
+      // h_i sigma_i d(x_i + u_i, t), the residual of the continuous constraint
+      this->gap_work.SetSize(this->candidate_matrix->Height());
+      this->candidate_matrix->Mult(u, this->gap_work);
+      for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+        const auto new_gap =
+            scaledGap(this->row_scales[r], this->row_sigmas[r], distances[r]);
+        gap_change =
+            std::max(gap_change, std::abs(new_gap - this->row_gaps[r]));
+        this->row_gaps[r] = this->gap_work[r] + new_gap;
+      }
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
     }
-    new_candidate_matrix->Finalize();
-    this->candidate_matrix = std::move(new_candidate_matrix);
-    this->row_normals = std::move(new_normals);
-    // the gaps `h_i n_r,i . u_i` are recomputed with the refreshed rows, so
-    // that the right-hand side of the exposed rows stays consistent with the
-    // contact normal: the residual of an exposed row reads
-    // h_i sigma_i d(x_i + u_i, t), the residual of the continuous constraint
-    this->gap_work.SetSize(this->candidate_matrix->Height());
-    this->candidate_matrix->Mult(u, this->gap_work);
-    for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
-      const auto gap = -this->row_sigmas[r] * distances[r];
-      this->row_gaps[r] = this->gap_work[r] + this->row_scales[r] * gap;
-    }
-    return true;
   }  // end of RigidBodyUnilateralContact::refreshRowGeometry
 
   std::optional<bool> RigidBodyUnilateralContact::updateActiveSet(
@@ -1735,7 +1759,9 @@ namespace mfem_mgis {
         // is the solution of the active-set iteration, the fixed point of
         // which is independent of the normal, see the class documentation
         auto normal_change = real{};
-        if (!this->refreshRowGeometry(ctx, u, distances, normal_change)) {
+        auto gap_change = real{};
+        if (!this->refreshRowGeometry(ctx, u, distances, normal_change,
+                                      gap_change)) {
           return std::nullopt;
         }
         for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
@@ -1857,7 +1883,9 @@ namespace mfem_mgis {
       // consistent, issue #582
       std::vector<real> distances;
       auto normal_change = real{};
-      if (!this->refreshRowGeometry(ctx, u, distances, normal_change)) {
+      auto gap_change = real{};
+      if (!this->refreshRowGeometry(ctx, u, distances, normal_change,
+                                    gap_change)) {
         return false;
       }
       // the exposed rows and their right-hand side are rebuilt from the
@@ -2173,6 +2201,10 @@ namespace mfem_mgis {
     if ((this->hasInteriorPointFriction()) &&
         (this->saved_ipf_cone_radii.Size() != 0)) {
       Context ctx{};
+      // the restoration cannot fail here: the saved radii are non empty only
+      // after the first `initializeFrictionState`, which configures the
+      // component. `revert` is context-free and void, so a failure would have
+      // no caller to report to: the discarded results are deliberate
       std::ignore = this->ipf.setConeRadii(ctx, this->saved_ipf_cone_radii);
       if (this->saved_ipf_friction_forces.Size() ==
           this->ipf_friction_forces.Size()) {
@@ -2939,10 +2971,9 @@ namespace mfem_mgis {
           dofs[d] = primary_of[this->row_dofs[r][d]];
         }
         node_dofs.push_back(std::move(dofs));
-        // the physical gap: the scaled row gap is -h sigma d, h the row
-        // scale, sigma the orientation factor
-        gaps.push_back(-this->row_gaps[r] /
-                       (this->row_scales[r] * this->row_sigmas[r]));
+        // the physical gap: the inverse of the scaled row gap conversion
+        gaps.push_back(physicalGap(this->row_scales[r], this->row_sigmas[r],
+                                   this->row_gaps[r]));
         slips.push_back(this->computeSlip(r, u));
       }
       result = InteriorPointContactResolution::solve(
@@ -3002,82 +3033,104 @@ namespace mfem_mgis {
       mfem::SparseMatrix& loads,
       mfem::SparseMatrix& hessian,
       mfem::Vector& rhs) const noexcept {
-    std::vector<int> active;
-    std::size_t n_t = 0;
-    if (!this->collectInteriorPointFrictionState(active, n_t)) {
-      return false;
-    }
-    const auto n_rows = this->candidate_matrix->Height();
-    const auto dim = this->mesh_dimension;
-    // the slips at the current estimate, in the tangent basis: the barrier
-    // equations rhs = sigma(u) + mu_b g(T) are filled by the component, the
-    // blocks of the nodes which carry no friction vanishing
-    mfem::Vector sigma(n_rows * n_t);
-    sigma = 0.0;
-    for (int r = 0; r != n_rows; ++r) {
-      const auto s = this->computeSlip(r, u);
-      mfem::Vector t1(dim), t2(dim);
-      computeTangentBasis(this->row_normals[r], dim, t1, t2);
-      for (std::size_t k = 0; k < n_t; ++k) {
-        const auto& t = (k == 0) ? t1 : t2;
-        real st = 0.0;
-        for (int d = 0; d != dim; ++d) {
-          st += s[d] * t[d];
-        }
-        sigma[static_cast<std::size_t>(r) * n_t + k] = st;
+    // the body allocates (the slip vector, the gathered Hessian): a throwing
+    // call is registered, never propagated out of this noexcept function,
+    // see the A34 pattern
+    try {
+      std::vector<int> active;
+      std::size_t n_t = 0;
+      if (!this->collectInteriorPointFrictionState(active, n_t)) {
+        return false;
       }
-    }
-    if (!this->ipf.barrierResidual(ctx, this->ipf_friction_forces, sigma,
-                                   rhs)) {
-      return false;
-    }
-    // the slip rows d sigma / d u and the loads d(residual) / d T: the
-    // friction force of a node acts on its dofs through the tangent basis,
-    // the load entering the residual as -T_spatial, see
-    // addFrictionContribution
-    for (std::size_t j = 0; j < active.size(); ++j) {
-      const auto r = active[j];
-      mfem::Vector t1(dim), t2(dim);
-      computeTangentBasis(this->row_normals[r], dim, t1, t2);
-      for (std::size_t k = 0; k < n_t; ++k) {
-        const auto& t = (k == 0) ? t1 : t2;
-        const auto unknown = j * n_t + k;
-        for (int d = 0; d != dim; ++d) {
-          const auto dof = this->row_dofs[r][d];
-          rows.Add(static_cast<int>(unknown), dof, t[d]);
-          loads.Add(dof, static_cast<int>(unknown), -t[d]);
+      // the caller sizes the blocks from the enforcement record captured at
+      // the last build: a stale record would make an `Add` beyond the height an
+      // assert abort out of this noexcept function, so the blocks are checked
+      // against the current active set and the failure is registered
+      if ((rows.Height() < static_cast<int>(active.size()) * n_t) ||
+          (loads.Width() < static_cast<int>(active.size()) * n_t) ||
+          (hessian.Height() < static_cast<int>(active.size()) * n_t) ||
+          (rhs.Size() < active.size() * n_t)) {
+        return ctx.registerErrorMessage(
+            "RigidBodyUnilateralContact::buildInteriorPointFrictionSystem: the "
+            "interior point friction blocks are smaller than the current "
+            "active "
+            "set, the enforcement record is stale");
+      }
+      const auto n_rows = this->candidate_matrix->Height();
+      const auto dim = this->mesh_dimension;
+      // the slips at the current estimate, in the tangent basis: the barrier
+      // equations rhs = sigma(u) + mu_b g(T) are filled by the component, the
+      // blocks of the nodes which carry no friction vanishing
+      mfem::Vector sigma(n_rows * n_t);
+      sigma = 0.0;
+      for (int r = 0; r != n_rows; ++r) {
+        const auto s = this->computeSlip(r, u);
+        mfem::Vector t1(dim), t2(dim);
+        computeTangentBasis(this->row_normals[r], dim, t1, t2);
+        for (std::size_t k = 0; k < n_t; ++k) {
+          const auto& t = (k == 0) ? t1 : t2;
+          real st = 0.0;
+          for (int d = 0; d != dim; ++d) {
+            st += s[d] * t[d];
+          }
+          sigma[static_cast<std::size_t>(r) * n_t + k] = st;
         }
       }
-    }
-    // the barrier Hessian: the component assembles the block diagonal per
-    // candidate row, the blocks of the active rows are gathered in the
-    // extension order. The entries are read row major: the zero entries of
-    // the block diagonal are not stored, and the element access of a
-    // finalized sparse matrix aborts on them
-    const auto full = static_cast<int>(n_rows * n_t);
-    mfem::SparseMatrix full_hessian(full, full);
-    if (!this->ipf.barrierHessian(ctx, this->ipf_friction_forces,
-                                  full_hessian)) {
-      return false;
-    }
-    full_hessian.Finalize();
-    const auto* h_rows = full_hessian.GetI();
-    const auto* h_cols = full_hessian.GetJ();
-    const auto* h_vals = full_hessian.GetData();
-    for (std::size_t j = 0; j < active.size(); ++j) {
-      const auto r = active[j];
-      for (int k1 = 0; k1 < n_t; ++k1) {
-        const auto hrow = static_cast<int>(r * n_t) + k1;
-        for (int e = h_rows[hrow]; e < h_rows[hrow + 1]; ++e) {
-          const auto k2 = h_cols[e] - static_cast<int>(r * n_t);
-          if ((k2 >= 0) && (static_cast<std::size_t>(k2) < n_t)) {
-            hessian.Add(static_cast<int>(j * n_t) + k1,
-                        static_cast<int>(j * n_t) + k2, h_vals[e]);
+      if (!this->ipf.barrierResidual(ctx, this->ipf_friction_forces, sigma,
+                                     rhs)) {
+        return false;
+      }
+      // the slip rows d sigma / d u and the loads d(residual) / d T: the
+      // friction force of a node acts on its dofs through the tangent basis,
+      // the load entering the residual as -T_spatial, see
+      // addFrictionContribution
+      for (std::size_t j = 0; j < active.size(); ++j) {
+        const auto r = active[j];
+        mfem::Vector t1(dim), t2(dim);
+        computeTangentBasis(this->row_normals[r], dim, t1, t2);
+        for (std::size_t k = 0; k < n_t; ++k) {
+          const auto& t = (k == 0) ? t1 : t2;
+          const auto unknown = j * n_t + k;
+          for (int d = 0; d != dim; ++d) {
+            const auto dof = this->row_dofs[r][d];
+            rows.Add(static_cast<int>(unknown), dof, t[d]);
+            loads.Add(dof, static_cast<int>(unknown), -t[d]);
           }
         }
       }
+      // the barrier Hessian: the component assembles the block diagonal per
+      // candidate row, the blocks of the active rows are gathered in the
+      // extension order. The entries are read row major: the zero entries of
+      // the block diagonal are not stored, and the element access of a
+      // finalized sparse matrix aborts on them
+      const auto full = static_cast<int>(n_rows * n_t);
+      mfem::SparseMatrix full_hessian(full, full);
+      if (!this->ipf.barrierHessian(ctx, this->ipf_friction_forces,
+                                    full_hessian)) {
+        return false;
+      }
+      full_hessian.Finalize();
+      const auto* h_rows = full_hessian.GetI();
+      const auto* h_cols = full_hessian.GetJ();
+      const auto* h_vals = full_hessian.GetData();
+      for (std::size_t j = 0; j < active.size(); ++j) {
+        const auto r = active[j];
+        for (int k1 = 0; k1 < n_t; ++k1) {
+          const auto hrow = static_cast<int>(r * n_t) + k1;
+          for (int e = h_rows[hrow]; e < h_rows[hrow + 1]; ++e) {
+            const auto k2 = h_cols[e] - static_cast<int>(r * n_t);
+            if ((k2 >= 0) && (static_cast<std::size_t>(k2) < n_t)) {
+              hessian.Add(static_cast<int>(j * n_t) + k1,
+                          static_cast<int>(j * n_t) + k2, h_vals[e]);
+            }
+          }
+        }
+      }
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
     }
-    return true;
   }
 
   void RigidBodyUnilateralContact::addInteriorPointFrictionCorrections(

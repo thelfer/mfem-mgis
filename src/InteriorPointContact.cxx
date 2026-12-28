@@ -230,12 +230,14 @@ namespace mfem_mgis {
     // the working vectors
     std::vector<real> r1(nd), r2(nd), r3(n), rhs(dim), delta(dim);
     std::vector<real> J(static_cast<std::size_t>(dim) * dim, 0.0);
+    // the affine correction of the corrector right-hand side: reset at
+    // every iteration (hoisted out of the loop: the allocation was pure
+    // overhead), filled only when the affine step is accepted
+    std::vector<real> aff(nd, 0.0);
     real gamma = p.gamma0;
     real stop = 0.0;
     for (std::size_t it = 0; it < max_iter; ++it) {
-      // the affine correction of the corrector right-hand side: fresh at
-      // every iteration, filled only when the affine step is accepted
-      std::vector<real> aff(nd, 0.0);
+      std::fill(aff.begin(), aff.end(), 0.0);
       // the residual blocks (the SoccpSystem of the prototype)
       for (int i = 0; i < nd; ++i) {
         real s = q[i];

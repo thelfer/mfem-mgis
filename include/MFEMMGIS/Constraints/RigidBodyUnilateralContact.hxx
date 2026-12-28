@@ -950,6 +950,8 @@ namespace mfem_mgis {
      * at the deformed position of the nodes, one entry per candidate row
      * \param[out] normal_change: largest change of the contact normal since
      * the previous refresh
+     * \param[out] gap_change: largest change of the scaled row gaps since the
+     * previous refresh
      * \return true on success, false on failure
      * \note the candidate rows, the stored normals and the row gaps are
      * committed on success only, so that a failure leaves the constraint
@@ -961,7 +963,37 @@ namespace mfem_mgis {
     bool refreshRowGeometry(Context& ctx,
                             const mfem::Vector& u,
                             std::vector<real>& distances,
-                            real& normal_change) noexcept;
+                            real& normal_change,
+                            real& gap_change) noexcept;
+    /*!
+     * \brief the scaled row gap conjugate to the row direction: the right
+     * hand side of the row of the node `i` is `-h_i sigma_i d_i`, `h_i` the
+     * row scale (the norm of the unit row direction), `sigma_i` the
+     * orientation factor and `d_i` the physical gap (positive when the node
+     * is clear of the body). The sign convention is the trickiest invariant
+     * of the constraint: the helpers fixing it are the single source of the
+     * conversions, see the audit of the constraint enforcement
+     * \param[in] scale: row scale
+     * \param[in] sigma: orientation factor
+     * \param[in] d: physical gap
+     */
+    [[nodiscard]] static real scaledGap(const real scale,
+                                        const real sigma,
+                                        const real d) noexcept {
+      return -scale * sigma * d;
+    }
+    /*!
+     * \brief the physical gap of a scaled row gap: the inverse of
+     * `scaledGap`
+     * \param[in] scale: row scale
+     * \param[in] sigma: orientation factor
+     * \param[in] scaled_gap: scaled row gap
+     */
+    [[nodiscard]] static real physicalGap(const real scale,
+                                          const real sigma,
+                                          const real scaled_gap) noexcept {
+      return -scaled_gap / (scale * sigma);
+    }
     /*!
      * \brief compute the scaled gap `-h_i sigma_i d(x_i, t)` of each candidate
      * row, at the reference position of the boundary nodes
