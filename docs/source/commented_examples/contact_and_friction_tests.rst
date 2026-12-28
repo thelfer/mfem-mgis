@@ -26,9 +26,11 @@ the Lagrange multipliers associated with the constraints are compared with
 the reference values.
 
 .. figure:: img/ConstrainedSlidingScheme.png
+    :align: center
     :alt: Scheme of the trapezoid pushed into the rigid notch.
 
 .. figure:: img/ConstrainedSlidingResult.png
+    :align: center
     :alt: Deformed mesh of the trapezoid.
 
 Problem solved
@@ -103,9 +105,11 @@ solution and the linear reference solution. The results of the full load
 resolution are exported to Paraview.
 
 .. figure:: img/ConstrainedSlidingScheme.png
+    :align: center
     :alt: Scheme of the trapezoid pushed into the rigid notch.
 
 .. figure:: img/ConstrainedSlidingResult.png
+    :align: center
     :alt: Deformed mesh of the trapezoid.
 
 Problem solved
@@ -165,9 +169,11 @@ where :math:`g(t) = 10^{-2}\, t` is the imposed normal displacement at the
 end of the time step.
 
 .. figure:: img/ImposedNormalDisplacementEvolutionScheme.png
+    :align: center
     :alt: Scheme of the unit square with the evolving normal displacement.
 
 .. figure:: img/ImposedNormalDisplacementEvolutionResult.png
+    :align: center
     :alt: Deformed mesh of the unit square.
 
 Problem solved
@@ -235,9 +241,11 @@ associated with the constrained attributes are pairwise disjoint, as
 required by the elimination strategy.
 
 .. figure:: img/ImposedNormalDisplacement3DScheme.png
+    :align: center
     :alt: Scheme of the unit cube with the imposed normal displacement.
 
 .. figure:: img/ImposedNormalDisplacement3DResult.png
+    :align: center
     :alt: Deformed mesh of the unit cube.
 
 Problem solved
@@ -304,9 +312,11 @@ time step; it goes up to 0.9 %, down to -2.1 % and back up to 1.9 %, like
 in UniaxialTensileTest.
 
 .. figure:: img/ImposedNormalDisplacementUniaxialTensile2DScheme.png
+    :align: center
     :alt: Scheme of the cyclic uniaxial tensile test.
 
 .. figure:: img/ImposedNormalDisplacementUniaxialTensile2DResult.png
+    :align: center
     :alt: Deformed mesh at the end of the cycle.
 
 Problem solved
@@ -374,9 +384,11 @@ where :math:`g(t)` is the imposed axial displacement at the end of the
 time step.
 
 .. figure:: img/ImposedNormalDisplacementUniaxialTensile3DScheme.png
+    :align: center
     :alt: Scheme of the cyclic uniaxial tensile test on the unit cube.
 
 .. figure:: img/ImposedNormalDisplacementUniaxialTensile3DResult.png
+    :align: center
     :alt: Deformed mesh at the end of the cycle.
 
 Problem solved
@@ -448,10 +460,12 @@ downward and the common normal displacement is
 ``getUniformNormalDisplacement`` method of the constraint.
 
 .. figure:: img/UniformNormalDisplacementScheme.png
+    :align: center
     :alt: Scheme of the pressurised unit square with the uniform normal
       displacement.
 
 .. figure:: img/UniformNormalDisplacementResult.png
+    :align: center
     :alt: Deformed mesh of the unit square.
 
 Problem solved
@@ -523,10 +537,12 @@ and the common normal displacement is
 ``getUniformNormalDisplacement`` method of the constraint.
 
 .. figure:: img/UniformNormalDisplacement3DScheme.png
+    :align: center
     :alt: Scheme of the pressurised unit cube with the uniform normal
       displacement.
 
 .. figure:: img/UniformNormalDisplacement3DResult.png
+    :align: center
     :alt: Deformed mesh of the unit cube.
 
 Problem solved
@@ -609,9 +625,11 @@ associated linear elasticity problems to machine precision, and the
 contact pressures are positive.
 
 .. figure:: img/FractureSurfaceScheme.png
+    :align: center
     :alt: Scheme of the fracture surface on the right boundary.
 
 .. figure:: img/FractureSurfaceResult.png
+    :align: center
     :alt: Deformed mesh and contact pressures of the active case.
 
 Problem solved
@@ -672,9 +690,11 @@ It checks that the nodes in traction are released and that the results
 do not depend on the previous time steps.
 
 .. figure:: img/FractureSurfaceActiveSetScheme.png
+    :align: center
     :alt: Scheme of the unit square: the fracture surface on the right is closed by a pressure on the top and opened by a pressure on the fracture surface.
 
 .. figure:: img/FractureSurfaceActiveSetResult.png
+    :align: center
     :alt: Schematic deformed states: the fracture surface closed and open.
 
 
@@ -717,9 +737,11 @@ recovered Lagrange multipliers are the positive contact pressures
 this flat rigid body translates without rotating.
 
 .. figure:: img/RigidBodyUnilateralContactScheme.png
+    :align: center
     :alt: Scheme of the descending rigid punch.
 
 .. figure:: img/RigidBodyUnilateralContactResult.png
+    :align: center
     :alt: Compressed block in contact with the punch.
 
 Problem solved
@@ -775,13 +797,17 @@ This test moves a rigid body closer to a unit square, and then away
 from it. It checks that the nodes in traction are released and that the
 results do not depend on the previous time steps, for a flat punch, a
 cylinder and a plane in contact with a corner of the square. It also
-checks a side which does not face the rigid body and a surface which is
-not defined everywhere.
+checks a side which does not face the rigid body, a surface which is
+not defined everywhere, a square which lies on a line and is loaded by a
+pressure, and a square pressed and sheared on a line with friction, whose
+stick/slip statuses would cycle if they were all changed at each iteration.
 
 .. figure:: img/RigidBodyUnilateralContactActiveSetScheme.png
+    :align: center
     :alt: Scheme of the unit square: the rigid body comes closer and then moves away.
 
 .. figure:: img/RigidBodyUnilateralContactActiveSetResult.png
+    :align: center
     :alt: Schematic deformed states: the contact is active, then the rows are released.
 
 
@@ -844,9 +870,11 @@ added to the problem: the contact normal is refreshed and the solution
 still matches the analytical solution.
 
 .. figure:: img/RigidBodyUnilateralContactMotionScheme.png
+    :align: center
     :alt: Scheme of the block with the flat rigid punch carrying a prescribed motion, descending on the top boundary.
 
 .. figure:: img/RigidBodyUnilateralContactMotionResult.png
+    :align: center
     :alt: Deformed mesh of the block under the descending punch.
 
 
@@ -882,9 +910,11 @@ from a ``Body`` parameter, which is either a factory argument or the
 name of a rigid body registered in the mesh discretization.
 
 .. figure:: img/RigidBodyFactoryScheme.png
+    :align: center
     :alt: Scheme of the block with the flat rigid punch built from parameters.
 
 .. figure:: img/RigidBodyFactoryResult.png
+    :align: center
     :alt: Deformed mesh of the block under the flat punch.
 
 
@@ -1058,9 +1088,11 @@ is skipped and the force-based checks are run on the sums reduced over
 the processes.
 
 .. figure:: img/RigidBodyUnilateralContactHertzScheme.png
+    :align: center
     :alt: Scheme of the half-domain with the circular indenter descending on the top boundary.
 
 .. figure:: img/RigidBodyUnilateralContactHertzResult.png
+    :align: center
     :alt: Schematic indentation profile and contact half-width.
 
 
@@ -1100,9 +1132,11 @@ solvers need too much memory for this mesh; the elimination linear
 solver is therefore set and the nonlinear tolerance is relaxed.
 
 .. figure:: img/RigidBodyUnilateralContactHertz3DScheme.png
+    :align: center
     :alt: Scheme of the quarter-domain with the spherical indenter descending on the top boundary.
 
 .. figure:: img/RigidBodyUnilateralContactHertz3DResult.png
+    :align: center
     :alt: Schematic indentation profile and contact half-width.
 
 
@@ -1135,9 +1169,11 @@ active-set iteration, so that the direction of the constraint follows the
 actual contact point.
 
 .. figure:: img/RigidBodyUnilateralContactConsistentLinearizationScheme.png
+    :align: center
     :alt: Scheme of the block with the circular indenter: the indentation is computed twice with the same total indentation but two different time discretizations.
 
 .. figure:: img/RigidBodyUnilateralContactConsistentLinearizationResult.png
+    :align: center
     :alt: Schematic deformed mesh under the indenter.
 
 
@@ -1179,9 +1215,11 @@ the constraint depend on the unknowns and the consistent tangent of the
 KKT system contains the term
 
 .. figure:: img/RigidBodyUnilateralContactCurvatureScheme.png
+    :align: center
     :alt: Scheme of the block with the circular indenter: the contact rows are refreshed at the deformed position of the nodes.
 
 .. figure:: img/RigidBodyUnilateralContactCurvatureResult.png
+    :align: center
     :alt: Schematic deformed mesh under the indenter.
 
 
@@ -1234,9 +1272,11 @@ at each active-set iteration and assembles the curvature term of the KKT
 tangent.
 
 .. figure:: img/RigidBodyUnilateralContactLargeRotationScheme.png
+    :align: center
     :alt: Scheme of the block with the elliptical indenter rotating while descending.
 
 .. figure:: img/RigidBodyUnilateralContactLargeRotationResult.png
+    :align: center
     :alt: Schematic deformed mesh under the rotated indenter.
 
 
@@ -1262,9 +1302,11 @@ The sources of this test live in mfem-mgis, in
 Description:
 
 .. figure:: img/RigidBodyFrictionScheme.png
+    :align: center
     :alt: Scheme of the block sheared on a rigid foundation with friction.
 
 .. figure:: img/RigidBodyCoulombFrictionResult.png
+    :align: center
     :alt: Schematic deformed mesh at the end of the shear.
 
 This test checks the contact and the friction laws at each node of the
@@ -1375,6 +1417,7 @@ when the parameter is absent. The parallel variant is registered as
 ``RigidBodyFrictionModelTestP``.
 
 .. figure:: img/RigidBodyFrictionModelScheme.png
+    :align: center
     :alt: Scheme of the block on the rigid foundation with the Coulomb friction model.
 
 
@@ -1401,9 +1444,11 @@ covers [0, 2] with the 8 time steps of the Cast3M test case: the
 ``--number-of-steps`` option changes this number.
 
 .. figure:: img/Cast3MCoulomb3DScheme.png
+    :align: center
     :alt: Scheme of the block pressed onto the rigid floor then sheared.
 
 .. figure:: img/Cast3MCoulomb3DResult.png
+    :align: center
     :alt: Schematic deformed mesh at the end of the shear.
 
 
@@ -1520,9 +1565,11 @@ the 175 mm of the displacement of the belt. No chatter treatment is needed:
 with these corrections the results are the same with and without it.
 
 .. figure:: img/SSNP157RollerOnRubberScheme.png
+    :align: center
     :alt: Scheme of the problem: a rigid roller touches the belt at the point A, the bottom is pushed up during the pressing, then the roller rotates and drags the belt by friction.
 
 .. figure:: img/SSNP157RollerOnRubberResult.png
+    :align: center
     :alt: Schematic deformed state after one revolution: the belt is dragged by the roller, its horizontal displacement is compared with the reference.
 
 Run the simulation
@@ -1578,9 +1625,11 @@ the removal, 45.53 degrees, is not reproduced: the corrected computation
 gives 48.19 degrees, as the beam model (48.20) and OptiStruct (48.38).
 
 .. figure:: img/SSNP155SheetFormingScheme.png
+    :align: center
     :alt: Scheme of the problem: a rigid punch touches the sheet at the point A, the die has a groove of radius 25 and a fillet of radius 4.
 
 .. figure:: img/SSNP155SheetFormingResult.png
+    :align: center
     :alt: Schematic deformed state at the end of the stroke: the sheet is bent into the die around the punch, the angle between its wings is the checked quantity.
 
 Run the simulation

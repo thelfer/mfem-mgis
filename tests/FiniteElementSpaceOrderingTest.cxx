@@ -125,7 +125,7 @@ static Results solve(mfem_mgis::Context& ctx,
   problem.addBoundaryCondition(
       ctx, make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
                ctx, problem.getFiniteElementDiscretization(), "Xmax",
-               [](const mfem_mgis::real t) noexcept { return pressure * t; }) |
+               [](const mfem_mgis::real t) noexcept { return pressure * t; }, true) |
                or_die) |
       or_die;
   // solver parameters

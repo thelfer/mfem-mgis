@@ -121,7 +121,7 @@ namespace mfem_mgis::unit_tests {
                    [values = std::move(values)](const real t) noexcept {
                      const auto i = std::lround(t) - 1;
                      return i < 0 ? real{} : values[i];
-                   })) |
+                   }, true)) |
           or_die;
     };
     auto top = std::vector<real>{};

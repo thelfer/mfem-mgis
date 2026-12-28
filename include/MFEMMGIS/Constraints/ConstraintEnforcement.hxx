@@ -823,7 +823,8 @@ namespace mfem_mgis {
      * point friction unknowns of the records (issue #599, scope 1): the
      * Newton resolution passes true, the prediction passes false, as the
      * sequential prediction uses the base coupled system
-     * \return the coupled operator, owned by the enforcement
+     * \return the coupled operator, owned by the enforcement, or an empty
+     * optional reference if it could not be assembled
      * \note the coupled operator depends on the current estimate of the
      * unknowns and is assembled again at each call. The scaled and weighted
      * matrices of the extra rows path are rebuilt when the characteristic
@@ -839,7 +840,8 @@ namespace mfem_mgis {
      * path number the multiplier rows without the friction unknowns, and
      * their remote rows are remapped to the interleaved numbering
      */
-    [[nodiscard]] mfem::HypreParMatrix* assembleCoupledSystemParallel(
+    [[nodiscard]] OptionalReference<mfem::HypreParMatrix>
+    assembleCoupledSystemParallel(
         Context& ctx,
         const mfem::HypreParMatrix& reduced,
         const mfem::Vector& r_p,

@@ -161,7 +161,7 @@ namespace mfem_mgis::unit_tests {
     p.addBoundaryCondition(
         ctx, std::make_unique<UniformImposedPressureBoundaryCondition>(
                  p.getFiniteElementDiscretization(), 6,
-                 [pressure](const real t) noexcept { return pressure * t; })) |
+                 [pressure](const real t) noexcept { return pressure * t; }, true)) |
         or_die;
     // the boundaries are not sorted
     p.addBoundaryCondition(ctx, "ImposedNormalDisplacement",

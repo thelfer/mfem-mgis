@@ -8,12 +8,16 @@
 #include <cmath>
 #include <iterator>
 #include <algorithm>
+#include <array>
 #include "mfem/fem/fespace.hpp"
+#include "mfem/fem/eltrans.hpp"
 #ifdef MFEM_USE_MPI
 #include "mfem/fem/pfespace.hpp"
 #endif /* MFEM_USE_MPI */
 #include "MGIS/Raise.hxx"
+#include "MFEMMGIS/Behaviour.hxx"
 #include "MFEMMGIS/MPI.hxx"
+#include "MFEMMGIS/AxisymmetricalUtilities.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/PartialQuadratureSpace.hxx"
 
@@ -101,7 +105,8 @@ namespace mfem_mgis::internals {
       const FiniteElementDiscretization& fed,
       const LocationIdentifier& l,
       const std::function<const mfem::IntegrationRule&(
-          const mfem::FiniteElement&, const mfem::ElementTransformation&)>& irs)
+          const mfem::FiniteElement&, const mfem::ElementTransformation&)>& irs,
+      const std::optional<Hypothesis> h)
       : fe_discretization(fed),
 #ifdef MFEM_USE_MPI
         parallel_fespace(initializeParallelFiniteElementSpace(fed)),
@@ -110,7 +115,8 @@ namespace mfem_mgis::internals {
         sequential_fespace(initializeSequentialFiniteElementSpace(fed)),
 #endif /* MFEM_USE_MPI */
         integration_rule_selector(irs),
-        location(l) {
+        location(l),
+        hypothesis(h) {
 #ifdef MFEM_USE_MPI
     if (this->parallel_fespace != nullptr) {
       this->initialize<true>(throwing);
@@ -128,11 +134,13 @@ namespace mfem_mgis::internals {
       const FiniteElementSpace<true>& fespace,
       const LocationIdentifier l,
       const std::function<const mfem::IntegrationRule&(
-          const mfem::FiniteElement&, const mfem::ElementTransformation&)>& irs)
+          const mfem::FiniteElement&, const mfem::ElementTransformation&)>& irs,
+      const std::optional<Hypothesis> h)
       : fe_discretization(fed),
         parallel_fespace(&fespace),
         integration_rule_selector(irs),
-        location(l) {
+        location(l),
+        hypothesis(h) {
     this->initialize<true>(throwing);
   }    // end of PartialQuadratureSpace
 #endif /* MFEM_USE_MPI */
@@ -142,11 +150,13 @@ namespace mfem_mgis::internals {
       const FiniteElementSpace<false>& fespace,
       const LocationIdentifier l,
       const std::function<const mfem::IntegrationRule&(
-          const mfem::FiniteElement&, const mfem::ElementTransformation&)>& irs)
+          const mfem::FiniteElement&, const mfem::ElementTransformation&)>& irs,
+      const std::optional<Hypothesis> h)
       : fe_discretization(fed),
         sequential_fespace(&fespace),
         integration_rule_selector(irs),
-        location(l) {
+        location(l),
+        hypothesis(h) {
     this->initialize<false>(throwing);
   }  // end of PartialQuadratureSpace
 
@@ -352,10 +362,11 @@ namespace mfem_mgis {
       const FiniteElementDiscretization& fed,
       const LocationIdentifier& l,
       const std::function<const mfem::IntegrationRule&(
-          const mfem::FiniteElement&, const mfem::ElementTransformation&)>& irs)
+          const mfem::FiniteElement&, const mfem::ElementTransformation&)>& irs,
+      const std::optional<Hypothesis> h)
       : pimpl(std::make_shared<
               ::mfem_mgis::internals::PartialQuadratureSpaceImplementation>(
-            fed, l, irs)) {
+            fed, l, irs, h)) {
   }  // end of PartialQuadratureSpace::PartialQuadratureSpace
 
 #ifdef MFEM_USE_MPI
@@ -365,10 +376,11 @@ namespace mfem_mgis {
       const FiniteElementSpace<true>& fespace,
       const LocationIdentifier l,
       const std::function<const mfem::IntegrationRule&(
-          const mfem::FiniteElement&, const mfem::ElementTransformation&)>& irs)
+          const mfem::FiniteElement&, const mfem::ElementTransformation&)>& irs,
+      const std::optional<Hypothesis> h)
       : pimpl(std::make_shared<
               ::mfem_mgis::internals::PartialQuadratureSpaceImplementation>(
-            fed, fespace, l, irs)) {
+            fed, fespace, l, irs, h)) {
   }  // end of PartialQuadratureSpace::PartialQuadratureSpace
 
 #endif /* MFEM_USE_MPI */
@@ -378,10 +390,11 @@ namespace mfem_mgis {
       const FiniteElementSpace<false>& fespace,
       const LocationIdentifier l,
       const std::function<const mfem::IntegrationRule&(
-          const mfem::FiniteElement&, const mfem::ElementTransformation&)>& irs)
+          const mfem::FiniteElement&, const mfem::ElementTransformation&)>& irs,
+      const std::optional<Hypothesis> h)
       : pimpl(std::make_shared<
               ::mfem_mgis::internals::PartialQuadratureSpaceImplementation>(
-            fed, fespace, l, irs)) {
+            fed, fespace, l, irs, h)) {
   }  // end of PartialQuadratureSpace::PartialQuadratureSpace
 
   std::string PartialQuadratureSpace::getLocationName() const noexcept {
@@ -447,6 +460,20 @@ namespace mfem_mgis {
   LocationIdentifier PartialQuadratureSpace::getLocation() const noexcept {
     return this->pimpl->getLocation();
   }  // end of getLocation
+
+  real PartialQuadratureSpace::getIntegrationPointWeight(
+      mfem::ElementTransformation& tr,
+      const mfem::IntegrationPoint& ip) const noexcept {
+    if (isAxisymmetrical(*this)) {
+      // The domain of definition of the behaviour is a solid of revolution
+      // whose axis is the z axis: the volume measure is
+      // \f$ \mathrm{d}V = 2\pi r\,\mathrm{d}S \f$, where \f$ r \f$ is the
+      // radius of the integration point, i.e. the first coordinate of its
+      // physical position
+      return getCircumference(getRadius(tr, ip)) * ip.weight * tr.Weight();
+    }
+    return ip.weight * tr.Weight();
+  }  // end of PartialQuadratureSpace::getIntegrationPointWeight
 
   std::shared_ptr<
       const ::mfem_mgis::internals::PartialQuadratureSpaceImplementation>

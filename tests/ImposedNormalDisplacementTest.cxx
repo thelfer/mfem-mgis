@@ -94,7 +94,7 @@ static std::optional<RunOutput> run(
   problem.addBoundaryCondition(
       ctx, make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
                ctx, problem.getFiniteElementDiscretization(), 2,
-               [load](const mfem_mgis::real t) noexcept { return load * t; }) |
+               [load](const mfem_mgis::real t) noexcept { return load * t; }, true) |
                or_die) |
       or_die;
   // multi-point constraints: the normal displacement is constrained on the

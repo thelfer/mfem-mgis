@@ -49,13 +49,6 @@ namespace mfem_mgis {
                    .tangent_operator_blocks_sizes = {{1, 1}, {3, 3}}});
   }  // end of TridimensionalMicromorphicDamageBehaviourIntegrator
 
-  real TridimensionalMicromorphicDamageBehaviourIntegrator::
-      getIntegrationPointWeight(
-          mfem::ElementTransformation &tr,
-          const mfem::IntegrationPoint &ip) const noexcept {
-    return ip.weight * tr.Weight();
-  }  // end of getIntegrationPointWeight
-
   const mfem::IntegrationRule &
   TridimensionalMicromorphicDamageBehaviourIntegrator::getIntegrationRule(
       const mfem::FiniteElement &e,

@@ -35,11 +35,11 @@ namespace mfem_mgis {
     /*!
      * \brief return the loading evolution manager the boundary condition is
      * bound to
-     * \return null, as boundary conditions deriving from this class are not
+     * \return empty, as boundary conditions deriving from this class are not
      * bound to a problem by default
      */
-    const LoadingEvolutionManager* getLoadingEvolutionManager()
-        const noexcept override;
+    OptionalReference<const LoadingEvolutionManager>
+    getLoadingEvolutionManager() const noexcept override;
     //! \brief destructor
     ~DirichletBoundaryConditionBase() override;
 

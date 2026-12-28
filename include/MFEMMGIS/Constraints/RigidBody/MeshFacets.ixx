@@ -524,7 +524,11 @@ namespace mfem_mgis {
     const Point normal = traits::computeNormal(f, p.coordinates);
     if (p.feature == 0) {
       best.normal = normal;
-      best.signed_distance = ((v | normal) >= 0.0) ? d : -d;
+      // `v` is normal to the facet. Its projection is used rather than its
+      // norm: an error on the closest point is a displacement in the tangent
+      // plane, which has no effect on the projection at the first order,
+      // whereas the norm is the size of this error if the point is on the facet
+      best.signed_distance = v | normal;
       smooth();
       return;
     }

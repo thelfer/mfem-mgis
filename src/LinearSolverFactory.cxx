@@ -804,8 +804,15 @@ namespace mfem_mgis {
 #ifdef MFEM_USE_SUITESPARSE
       check(f.add(ctx, "UMFPackSolver",
                   [](Context&, FiniteElementSpace<false>&, const Parameters&) {
+                    auto s = std::make_unique<mfem::UMFPackSolver>();
+                    // partial pivoting. With the default threshold, 0.1, the
+                    // factors of the unsymmetric systems of the contacts with
+                    // friction enforced by Lagrange multipliers grow
+                    // exponentially with the number of nodes in contact, and
+                    // the solution is wrong without any error being reported
+                    s->Control[UMFPACK_PIVOT_TOLERANCE] = 1;
                     return LinearSolverHandler{
-                        std::make_unique<mfem::UMFPackSolver>(),
+                        std::move(s),
                         std::unique_ptr<LinearSolverPreconditioner>{}};
                   }));
 #endif

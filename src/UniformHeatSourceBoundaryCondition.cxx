@@ -16,7 +16,9 @@
 #include "mfem/fem/pnonlinearform.hpp"
 #endif /* MFEM_USE_MPI */
 #include "mfem/fem/nonlininteg.hpp"
+#include "MFEMMGIS/Behaviour.hxx"
 #include "MFEMMGIS/MPI.hxx"
+#include "MFEMMGIS/AxisymmetricalUtilities.hxx"
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
@@ -32,6 +34,13 @@ namespace mfem_mgis {
     UniformHeatSourceFormIntegratorBase()
         : heat_source(0) {}  // end of UniformHeatSourceFormIntegratorBase
     void setHeatSource(const real pr) { this->heat_source = pr; }
+    /*!
+     * \brief set the axisymmetrical hypothesis
+     * \param[in] b: if true, the domain is a solid of revolution whose axis
+     * is the z axis: the heat source is weighted by the circumference of the
+     * circle described by the integration points
+     */
+    void setAxisymmetricalHypothesis(const bool b) { this->axisymmetrical = b; }
     //! \brief destructor
     virtual ~UniformHeatSourceFormIntegratorBase() = default;
 
@@ -60,13 +69,24 @@ namespace mfem_mgis {
         tr.SetIntPoint(&ip);
         // computation of the external forces
         e.CalcShape(ip, shape);
+        auto w = ip.weight * tr.Weight();
+        if (this->axisymmetrical) {
+          // the domain is a solid of revolution whose axis is the z axis:
+          // the volume measure is \f$ \mathrm{d}V = 2\pi r\,\mathrm{d}S
+          // \f$, where \f$ r \f$ is the radius of the integration point,
+          // i.e. the first coordinate of its physical position
+          w *= getCircumference(getRadius(tr, ip));
+        }
         for (int ni = 0; ni != nnodes; ++ni) {
-          R[ni] += ip.weight * tr.Weight() * (this->heat_source) * shape[ni];
+          R[ni] += w * (this->heat_source) * shape[ni];
         }
       }
     }  // end of computeResidual
 
     real heat_source;
+    //! \brief if the axisymmetrical hypothesis holds, see
+    //! `setAxisymmetricalHypothesis`
+    bool axisymmetrical = false;
 
 #ifndef MFEM_THREAD_SAFE
    private:
@@ -98,7 +118,12 @@ namespace mfem_mgis {
         const mfem::FiniteElement &e) const noexcept override {
       const auto *ir = this->IntRule;
       if (ir == nullptr) {
-        const auto o = 2 * e.GetOrder();
+        // Under the axisymmetrical hypothesis, the integrand involves the
+        // radius of the integration point, whose polynomial degree is the
+        // one of the element transformation. The integrand is integrated
+        // exactly if this degree does not exceed the one of the finite element
+        const auto o =
+            this->axisymmetrical ? 4 * e.GetOrder() : 2 * e.GetOrder();
         return &mfem::IntRules.Get(e.GetGeomType(), o);
       }
       return ir;
@@ -138,7 +163,12 @@ namespace mfem_mgis {
         const mfem::FiniteElement &e) const noexcept override {
       const auto *ir = this->IntRule;
       if (ir == nullptr) {
-        const auto o = 2 * e.GetOrder();
+        // Under the axisymmetrical hypothesis, the integrand involves the
+        // radius of the integration point, whose polynomial degree is the
+        // one of the element transformation. The integrand is integrated
+        // exactly if this degree does not exceed the one of the finite element
+        const auto o =
+            this->axisymmetrical ? 4 * e.GetOrder() : 2 * e.GetOrder();
         return &mfem::IntRules.Get(e.GetGeomType(), o);
       }
       return ir;
@@ -150,7 +180,10 @@ namespace mfem_mgis {
       : finiteElementDiscretization(p.getFiniteElementDiscretization()),
         mids(getMaterialsIdentifiers(throwing, p, params, false)),
         loading_evolution(p, params, "LoadingEvolution"),
-        nfi(new UniformHeatSourceNonlinearFormIntegrator) {}
+        nfi(new UniformHeatSourceNonlinearFormIntegrator) {
+    this->axisymmetrical = isAxisymmetrical(p.getHypothesis());
+    this->nfi->setAxisymmetricalHypothesis(this->axisymmetrical);
+  }  // end of UniformHeatSourceBoundaryCondition
 
   UniformHeatSourceBoundaryCondition::UniformHeatSourceBoundaryCondition(
       const FiniteElementDiscretization &fed,
@@ -172,11 +205,16 @@ namespace mfem_mgis {
             std::make_shared<FunctionLoadingEvolution>(std::move(prvalues))),
         nfi(new UniformHeatSourceNonlinearFormIntegrator) {}
 
-  const LoadingEvolutionManager *
+  OptionalReference<const LoadingEvolutionManager>
   UniformHeatSourceBoundaryCondition::getLoadingEvolutionManager()
       const noexcept {
     return this->loading_evolution.getLoadingEvolutionManager();
   }  // end of getLoadingEvolutionManager
+
+  bool UniformHeatSourceBoundaryCondition::checkCompatibility(
+      const Hypothesis h) const noexcept {
+    return this->axisymmetrical == isAxisymmetrical(h);
+  }  // end of checkCompatibility
 
   bool UniformHeatSourceBoundaryCondition::setup(Context &ctx,
                                                  const real t,
@@ -254,6 +292,7 @@ namespace mfem_mgis {
     }
     auto *form = new UniformHeatSourceLinearFormIntegrator();
     form->setHeatSource(*heat_source);
+    form->setAxisymmetricalHypothesis(this->axisymmetrical);
     b.AddDomainIntegrator(form, this->materials_markers);
     return true;
   }    // end of addLinearFormIntegrators
@@ -283,6 +322,7 @@ namespace mfem_mgis {
     }
     auto *form = new UniformHeatSourceLinearFormIntegrator();
     form->setHeatSource(*heat_source);
+    form->setAxisymmetricalHypothesis(this->axisymmetrical);
     b.AddDomainIntegrator(form, this->materials_markers);
     return true;
   }  // end of addLinearFormIntegrators

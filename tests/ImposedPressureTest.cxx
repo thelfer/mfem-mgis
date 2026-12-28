@@ -109,7 +109,7 @@ int main(int argc, char** argv) {
     problem.addBoundaryCondition(
         ctx, make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
                  ctx, problem.getFiniteElementDiscretization(), 3,
-                 [](const mfem_mgis::real t) noexcept { return 150e6 * t; }) |
+                 [](const mfem_mgis::real t) noexcept { return 150e6 * t; }, true) |
                  or_die) |
         or_die;
     // set the solver parameters

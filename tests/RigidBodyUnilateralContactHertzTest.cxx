@@ -306,7 +306,7 @@ namespace {
         coords[d][t] = values[t];
       }
     }
-    const auto* cand = contact.getCandidateConstraintMatrix();
+    const auto* cand = contact.getCandidateConstraintMatrix().get();
     const auto& active = contact.getConstraintMatrix();
     data.n_active = static_cast<std::size_t>(active.Height());
     // each candidate row is associated with a single node: the node is

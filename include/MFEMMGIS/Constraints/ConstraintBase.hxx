@@ -20,14 +20,15 @@ namespace mfem_mgis {
    * This class provides the default implementations of the optional features
    * declared by `AbstractConstraint`: the constraint values are fixed, i.e.
    * `updateConstraintValue` does nothing, the constraint has no coarse
-   * coupling, i.e. `getCoarseRow` returns `nullptr`, the constraint is not
-   * unilateral, i.e. `isUnilateral` returns false,
-   * `getCandidateConstraintMatrix` returns `nullptr`, `updateActiveSet` and
-   * `releaseTensileRows` return false, `accumulateCurvatureHessian` and
-   * `refreshConstraintRows` do nothing, and the enforcement strategy is
-   * `Strategy::Elimination` with its default method, which can be changed
-   * with `setStrategy` or `setStrategySpecifications`. Constraints whose
-   * value depends on the time shall override `updateConstraintValue`.
+   * coupling, i.e. `getCoarseRow` returns an empty optional reference, the
+   * constraint is not unilateral, i.e. `isUnilateral` returns false,
+   * `getCandidateConstraintMatrix` returns an empty optional reference,
+   * `updateActiveSet` and `releaseTensileRows` return false,
+   * `accumulateCurvatureHessian` and `refreshConstraintRows` do nothing, and
+   * the enforcement strategy is `Strategy::Elimination` with its default
+   * method, which can be changed with `setStrategy` or
+   * `setStrategySpecifications`. Constraints whose value depends on the time
+   * shall override `updateConstraintValue`.
    *
    * The constraint matrix, its row starts and its right-hand side remain pure
    * virtual: a concrete constraint shall provide them.
@@ -48,15 +49,16 @@ namespace mfem_mgis {
                                              const real t) noexcept override;
     /*!
      * \brief get the local row defining the coarse coupling of the constraint
-     * \return `nullptr`, the constraint having no coarse coupling
+     * \return an empty optional reference, the constraint having no coarse
+     * coupling
      */
-    [[nodiscard]] const mfem::SparseMatrix* getCoarseRow()
+    [[nodiscard]] OptionalReference<const mfem::SparseMatrix> getCoarseRow()
         const noexcept override;
     /*!
      * \brief get the global rows of the constraint, see issue #572
-     * \return `nullptr`, the constraint having no global row
+     * \return an empty optional reference, the constraint having no global row
      */
-    [[nodiscard]] const mfem::SparseMatrix* getGlobalRows()
+    [[nodiscard]] OptionalReference<const mfem::SparseMatrix> getGlobalRows()
         const noexcept override;
     /*!
      * \brief get the right-hand side of the global rows
@@ -72,10 +74,10 @@ namespace mfem_mgis {
     [[nodiscard]] bool isUnilateral() const noexcept override;
     /*!
      * \brief get the candidate rows of a unilateral constraint
-     * \return `nullptr`, the constraint not being unilateral
+     * \return an empty optional reference, the constraint not being unilateral
      */
-    [[nodiscard]] const mfem::SparseMatrix* getCandidateConstraintMatrix()
-        const noexcept override;
+    [[nodiscard]] OptionalReference<const mfem::SparseMatrix>
+    getCandidateConstraintMatrix() const noexcept override;
     /*!
      * \brief update the active set of a unilateral constraint
      * \param[in, out] ctx: execution context

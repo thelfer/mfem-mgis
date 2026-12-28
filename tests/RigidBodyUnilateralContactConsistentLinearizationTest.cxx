@@ -212,7 +212,7 @@ namespace {
         mfem_mgis::RigidBodyMotion2D(makeTVector2D(0.0, 0.0),
                                      makeTVector2D(0.0, -descent / T), 0.0,
                                      0.0));
-    const auto* candidates = contact_ptr->getCandidateConstraintMatrix();
+    const auto* candidates = contact_ptr->getCandidateConstraintMatrix().get();
     // largest deviation from the unit normal at the deformed position and
     // largest rotation of the normal between the reference and deformed
     // positions: the second one proves that the test case exercises the

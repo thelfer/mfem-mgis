@@ -314,6 +314,30 @@ if(MFEM_MGIS_HAVE_TFEL)
 
   add_imposed_pressure_test2(IsotropicLinearElasticity)
 
+  # ImposedPressureFiniteStrainTest executable
+  add_tfel_test_executable(ImposedPressureFiniteStrainTest)
+  set(ImposedPressureFiniteStrainTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/cube.mesh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      "SaintVenantKirchhoffElasticityV2")
+  add_test(NAME ImposedPressureFiniteStrainTest
+           COMMAND ./ImposedPressureFiniteStrainTest
+                   ${ImposedPressureFiniteStrainTestParameters} "--parallel"
+                   "0")
+  set_property(TEST ImposedPressureFiniteStrainTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME ImposedPressureFiniteStrainTestP
+             COMMAND mpirun -n 2 ./ImposedPressureFiniteStrainTest
+                     ${ImposedPressureFiniteStrainTestParameters} "--parallel"
+                     "1")
+    set_property(TEST ImposedPressureFiniteStrainTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
   # FiniteElementSpaceOrderingTest executable
   add_test_executable(FiniteElementSpaceOrderingTest)
   set(FiniteElementSpaceOrderingTestParameters
@@ -467,6 +491,26 @@ if(MFEM_MGIS_HAVE_TFEL)
   endfunction()
 
   add_behaviour_integrator_base_test()
+
+  # AxisymmetricalCalculationsTest executable
+  add_tfel_test_executable(AxisymmetricalCalculationsTest)
+
+  # Helper function for AxisymmetricalCalculationsTest cases
+  function(add_axisymmetrical_calculations_test)
+    set(test "AxisymmetricalCalculationsTest")
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/annulus2d.msh"
+               "--library" "$<TARGET_FILE:BehaviourTest>")
+    add_test(NAME ${test}
+             COMMAND ./AxisymmetricalCalculationsTest ${params} "--parallel" 0)
+    set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
+    if(MFEM_USE_MPI)
+      add_test(NAME Parallel${test}
+               COMMAND mpirun -n 2 ./AxisymmetricalCalculationsTest ${params} "--parallel" 1)
+      set_property(TEST Parallel${test} PROPERTY DEPENDS BehaviourTest)
+    endif(MFEM_USE_MPI)
+  endfunction()
+
+  add_axisymmetrical_calculations_test()
 
   # BehaviourIntegratorsSelectionTest executable
   add_test_executable(BehaviourIntegratorsSelectionTest)
@@ -2096,6 +2140,30 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # SetupConsistencyTest executable: checks the consistency of the nonlinear
+  # solver, of the multi-point constraints and of the linear solvers, which
+  # is verified by the nonlinear solver at setup, see issue #601. The linear
+  # solvers are set by the test itself, hence no --linearsolver option is
+  # passed
+  add_tfel_test_executable(SetupConsistencyTest)
+  set(SetupConsistencyTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/rectangle.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME SetupConsistencyTest
+           COMMAND ./SetupConsistencyTest
+                   ${SetupConsistencyTestParameters} "--parallel" "0")
+  set_property(TEST SetupConsistencyTest PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME SetupConsistencyTestP
+             COMMAND mpirun -n 2 ./SetupConsistencyTest
+                     ${SetupConsistencyTestParameters} "--parallel" "1")
+    set_property(TEST SetupConsistencyTestP PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
   # NewtonSolverFacadeTest executable: checks that the NewtonSolver facade,
   # selected by the Newton name of the nonlinear solver factory and by the
   # default solver of the problems, dispatches to the unconstrained or the
@@ -2687,7 +2755,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # reference norm of the first one, starts from the state at the end of the
   # previous resolution and therefore converges without any iteration. The
   # update and revert operations are finally checked
-  add_test_executable(RepeatedResolutionTest)
+  add_tfel_test_executable(RepeatedResolutionTest)
   set(RepeatedResolutionTestParameters
       "--mesh"
       "${CMAKE_CURRENT_SOURCE_DIR}/beam-tet.mesh"
@@ -2865,7 +2933,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # must be the same on all the processes: the test uses an unbalanced
   # partitioning and a load concentrated on the boundary owned by the process 1,
   # so that the local residual norms used to differ dramatically.
-  add_test_executable(ParallelReferenceNormTest)
+  add_tfel_test_executable(ParallelReferenceNormTest)
   set(ParallelReferenceNormTestParameters
       "--mesh"
       "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"

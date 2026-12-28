@@ -245,7 +245,7 @@ namespace mfem_mgis::unit_tests {
                                   const GlobalRowTieConstraint& c) {
     const auto& u = problem.getUnknowns(ets);
     auto fed = problem.getFiniteElementDiscretization();
-    const auto* const G = c.getGlobalRows();
+    const auto* const G = c.getGlobalRows().get();
     // the violation of the worst owned row and its imposed value: the
     // processes owning no row contribute zero
     auto violation = real{0};

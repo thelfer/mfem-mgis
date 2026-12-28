@@ -436,7 +436,7 @@ namespace mfem_mgis {
     const mfem::Array<int>& getRowStarts() const noexcept override;
     const mfem::Vector& getConstraintRHS() const noexcept override;
     bool isUnilateral() const noexcept override;
-    const mfem::SparseMatrix* getCandidateConstraintMatrix()
+    OptionalReference<const mfem::SparseMatrix> getCandidateConstraintMatrix()
         const noexcept override;
     bool updateConstraintValue(Context& ctx, const real t) noexcept override;
     std::optional<bool> updateActiveSet(
@@ -1172,6 +1172,20 @@ namespace mfem_mgis {
      * updates of the whole set have failed
      */
     bool single_row_updates = false;
+    /*!
+     * \brief states of the contact already submitted to a resolution since the
+     * beginning of the current one, whose stick/slip statuses have been updated
+     * (0: open, 1: stick, 2: slip, 3: slip in the direction opposite to the
+     * first tangent vector, in two dimensions): finding one of them again means
+     * that the updates of the statuses cycle, even if the active set does not
+     * change
+     */
+    std::vector<std::vector<char>> visited_statuses;
+    /*!
+     * \brief if true, a single stick/slip status is changed per update: the one
+     * which violates the Coulomb law the most, see `single_row_updates`
+     */
+    bool single_status_updates = false;
     //! \brief the friction state saved by the last accepted time step: the
     //! augmented tangential semi-multipliers, the stick states and the slip
     //! directions, one entry per candidate row, aligned with
@@ -1285,6 +1299,18 @@ namespace mfem_mgis {
      */
     [[nodiscard]] std::vector<int> selectPenetratingRows(
         const std::vector<real>& penetrations);
+    /*!
+     * \brief select the stick/slip statuses to be changed: all the ones which
+     * violate the Coulomb law, or a single one once the updates of all of them
+     * have been found to cycle
+     * \param[in,out] violations: violation of the Coulomb law by the status of
+     * each candidate row, as a force, zero if the status is right. The ones of
+     * the statuses which are not to be changed are set to zero
+     * \param[in] directions: directions of the friction forces of the nodes
+     * which start to slip
+     */
+    void selectStatusUpdates(std::vector<real>& violations,
+                             const std::vector<mfem::Vector>& directions);
     /*!
      * \brief set the stick/slip status of a node which enters the contact
      * \param[in] r: index of the candidate row

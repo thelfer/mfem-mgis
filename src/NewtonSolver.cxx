@@ -16,7 +16,7 @@ namespace mfem_mgis {
 
   NewtonSolver::NewtonSolver(NonLinearEvolutionProblemImplementation<true>& p)
       : AbstractNonLinearSolver(p),
-        problem_ptr(&p),
+        problem(p),
         constrained_solver(std::make_unique<ConstrainedNewtonSolver>(p)),
         unconstrained_solver(std::make_unique<UnconstrainedNewtonSolver>(p)) {
     this->height = p.Height();
@@ -27,7 +27,7 @@ namespace mfem_mgis {
 
   NewtonSolver::NewtonSolver(NonLinearEvolutionProblemImplementation<false>& p)
       : AbstractNonLinearSolver(p),
-        problem_ptr(&p),
+        problem(p),
         constrained_solver(std::make_unique<ConstrainedNewtonSolver>(p)),
         unconstrained_solver(std::make_unique<UnconstrainedNewtonSolver>(p)) {
     this->height = p.Height();
@@ -35,7 +35,7 @@ namespace mfem_mgis {
   }  // end of NewtonSolver
 
   AbstractNonLinearSolver& NewtonSolver::activeSolver() const noexcept {
-    if (this->problem_ptr->getConstraints().empty()) {
+    if (this->problem.getConstraints().empty()) {
       return *(this->unconstrained_solver);
     }
     return *(this->constrained_solver);
@@ -123,6 +123,23 @@ namespace mfem_mgis {
     this->activeSolver().processAdditionalConvergenceCriterionPrepareStep(ctx);
   }  // end of processAdditionalConvergenceCriterionPrepareStep
 
+  bool NewtonSolver::checkSetup(Context& ctx) noexcept {
+    // the checks are performed by the active inner solver, see
+    // NonLinearSolverBase::checkSetup: their verdict does not depend on the
+    // inner solver, since the multi-point constraints and the linear solvers
+    // are the ones of the problem
+    return this->activeSolver().checkSetup(ctx);
+  }  // end of checkSetup
+
+  std::optional<real> NewtonSolver::computePrediction(
+      Context& ctx, const real t, const real dt) noexcept {
+    // the prediction is performed by the active inner solver, see
+    // NonLinearSolverBase::computePrediction: it does not depend on the inner
+    // solver, since the unknowns, the constraints and the linear solvers are
+    // the ones of the problem
+    return this->activeSolver().computePrediction(ctx, t, dt);
+  }  // end of computePrediction
+
   bool NewtonSolver::setGlobalResidualReferenceNorm(
       Context& ctx, const real v) noexcept {
     // the registered criteria are shared by both inner solvers
@@ -154,7 +171,7 @@ namespace mfem_mgis {
 
   bool NewtonSolver::getLagrangeMultipliers(
       Context& ctx, mfem::Vector& lambda) const noexcept {
-    if (this->problem_ptr->getConstraints().empty()) {
+    if (this->problem.getConstraints().empty()) {
       return ctx.registerErrorMessage(
           "NewtonSolver::getLagrangeMultipliers: the problem has no "
           "multi-point constraint");

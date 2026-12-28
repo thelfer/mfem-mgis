@@ -821,8 +821,9 @@ namespace mfem_mgis {
         }
         coefficient =
             get<real>(throwing, model_parameters, "FrictionCoefficient");
-        if (coefficient <= 0.0) {
-          raise("the FrictionCoefficient parameter must be strictly positive");
+        if ((!std::isfinite(coefficient)) || (coefficient <= 0.0)) {
+          raise(
+              "the FrictionCoefficient parameter must be strictly positive");
         }
         coefficient_found = true;
       } else if (name == "Acceleration") {
@@ -903,8 +904,9 @@ namespace mfem_mgis {
         }
         const auto e =
             get<real>(throwing, model_parameters, "AccelerationEpsilon");
-        if (e <= 0.0) {
-          raise("the AccelerationEpsilon parameter must be strictly positive");
+        if ((!std::isfinite(e)) || (e <= 0.0)) {
+          raise(
+              "the AccelerationEpsilon parameter must be strictly positive");
         }
         acceleration_params_found = true;
       } else if (name == "UzawaTolerance") {
@@ -916,7 +918,7 @@ namespace mfem_mgis {
                 "' must be a real");
         }
         const auto t = get<real>(throwing, model_parameters, "UzawaTolerance");
-        if (t <= 0.0) {
+        if ((!std::isfinite(t)) || (t <= 0.0)) {
           raise("the UzawaTolerance parameter must be strictly positive");
         }
         uzawa_tolerance = t;
@@ -1582,6 +1584,8 @@ namespace mfem_mgis {
       this->has_released_rows = false;
       this->single_row_updates = false;
       this->visited_active_sets.clear();
+      this->single_status_updates = false;
+      this->visited_statuses.clear();
       // the contact normal follows the motion of the rigid body under the
       // finite strain hypothesis: it is evaluated again at the reference
       // position of the nodes and at the time at the end of the time step,
@@ -1855,6 +1859,68 @@ namespace mfem_mgis {
     const auto r = this->selectSingleRow(penetrations);
     return r != -1 ? std::vector<int>{r} : std::vector<int>{};
   }  // end of RigidBodyUnilateralContact::selectPenetratingRows
+
+  void RigidBodyUnilateralContact::selectStatusUpdates(
+      std::vector<real>& violations,
+      const std::vector<mfem::Vector>& directions) {
+    const auto is_true_on_any_process = [this](const bool b) {
+#ifdef MFEM_USE_MPI
+      if (this->comm != MPI_COMM_NULL) {
+        return isTrueOnAnyProcess(this->comm, b);
+      }
+#endif /* MFEM_USE_MPI */
+      return b;
+    };
+    if (!is_true_on_any_process(
+            std::any_of(violations.begin(), violations.end(),
+                        [](const real v) { return v > real{}; }))) {
+      return;
+    }
+    if (!this->single_status_updates) {
+      const auto status = [this](const int r, const mfem::Vector& direction) {
+        if ((this->mesh_dimension != 2) ||
+            (direction.Size() != this->mesh_dimension)) {
+          return char{2};
+        }
+        // the slip has only two directions in two dimensions
+        const auto& n_r = this->row_normals[r];
+        return direction[1] * n_r[0] - direction[0] * n_r[1] < real{} ? char{3}
+                                                                      : char{2};
+      };
+      auto candidate = std::vector<char>(violations.size(), 0);
+      for (std::size_t r = 0; r != violations.size(); ++r) {
+        if (!this->active_rows[r]) {
+          continue;
+        }
+        const auto changes = violations[r] > real{};
+        if (this->sticking_rows[r] != 0) {
+          candidate[r] =
+              changes ? status(static_cast<int>(r), directions[r]) : char{1};
+        } else {
+          candidate[r] = changes ? char{1}
+                                 : status(static_cast<int>(r),
+                                          this->row_semi_multipliers[r]);
+        }
+      }
+      auto cycle = false;
+      for (const auto& v : this->visited_statuses) {
+        if (!is_true_on_any_process(v != candidate)) {
+          cycle = true;
+        }
+      }
+      if (!cycle) {
+        this->visited_statuses.push_back(std::move(candidate));
+        return;
+      }
+      this->single_status_updates = true;
+    }
+    const auto selected = this->selectSingleRow(violations);
+    for (int r = 0; r != static_cast<int>(violations.size()); ++r) {
+      if (r != selected) {
+        violations[r] = real{};
+      }
+    }
+  }  // end of RigidBodyUnilateralContact::selectStatusUpdates
 
   std::optional<bool> RigidBodyUnilateralContact::updateActiveSet(
       Context& ctx, const mfem::Vector& u) noexcept {
@@ -2574,7 +2640,7 @@ namespace mfem_mgis {
     return this->friction_method;
   }  // end of RigidBodyUnilateralContact::getFrictionMethod
 
-  const mfem::SparseMatrix*
+  OptionalReference<const mfem::SparseMatrix>
   RigidBodyUnilateralContact::getCandidateConstraintMatrix() const noexcept {
     return this->candidate_matrix.get();
   }  // end of getCandidateConstraintMatrix
@@ -2720,11 +2786,11 @@ namespace mfem_mgis {
                       MPI_MAX, this->comm);
       }
 #endif /* MFEM_USE_MPI */
-      // if the structure is at rest, the nodes which touch the body carry no
-      // force: they may be only a few of the nodes which will be in contact at
-      // the end of the time step, even a single one, which would support the
-      // whole load during the first internal solve
-      if ((!is_empty) || (umax == real{}) || (!this->rigid_body.has_value())) {
+      // the nodes which touch the body are activated even if the structure is
+      // at rest: it may be held by the contact only, e.g. an object which lies
+      // on the body and is loaded by forces, and the matrix of the first
+      // internal solve would be singular without any contact row
+      if ((!is_empty) || (!this->rigid_body.has_value())) {
         return true;
       }
       // the rows and their gaps have just been evaluated for `u0`, see
@@ -3036,6 +3102,10 @@ namespace mfem_mgis {
       auto direction_error = real{-1};
       const auto node_stiffnesses = this->computeNodeStiffnesses(stiffnesses);
       auto bounds = std::vector<real>(n_rows, real{});
+      // violation of the Coulomb law by the current statuses, and directions of
+      // the friction forces of the nodes which start to slip
+      auto violations = std::vector<real>(n_rows, real{});
+      auto directions = std::vector<mfem::Vector>(n_rows);
       this->row_backward_slips.resize(n_rows);
       for (auto& slip : this->row_backward_slips) {
         slip.SetSize(dim);
@@ -3090,11 +3160,9 @@ namespace mfem_mgis {
             // the Dirichlet boundary conditions make the node slip: the
             // friction force has the direction of the whole slip, and not only
             // the one of the reaction in the other direction
-            lambda = s;
-            lambda *= 1.0 / s.Norml2();
-            this->sticking_rows[r] = 0;
-            this->row_slip_directions[r] = lambda;
-            changed = true;
+            directions[r] = s;
+            directions[r] *= 1.0 / s.Norml2();
+            violations[r] = imposed_slip * node_stiffnesses[r];
             continue;
           }
           if (!has_tangential_force) {
@@ -3104,9 +3172,8 @@ namespace mfem_mgis {
           const auto force = lambda.Norml2();
           if (force > bound + force_tolerance) {
             lambda *= 1.0 / force;
-            this->sticking_rows[r] = 0;
-            this->row_slip_directions[r] = lambda;
-            changed = true;
+            directions[r] = lambda;
+            violations[r] = force - bound;
           } else {
             lambda *= 1.0 / std::max({force, bound,
                                       std::numeric_limits<real>::min()});
@@ -3119,8 +3186,8 @@ namespace mfem_mgis {
         const auto s_norm = s.Norml2();
         const auto backward_slip = s * lambda;
         if (backward_slip < -node_slip_tolerance * lambda.Norml2()) {
-          this->sticking_rows[r] = 1;
-          changed = true;
+          violations[r] =
+              -backward_slip * node_stiffnesses[r] / lambda.Norml2();
           continue;
         }
         if (backward_slip < real{}) {
@@ -3148,6 +3215,20 @@ namespace mfem_mgis {
           direction_error =
               std::max(direction_error, static_cast<real>(e.Norml2()));
         }
+      }
+      this->selectStatusUpdates(violations, directions);
+      for (int r = 0; r != n_rows; ++r) {
+        if (!(violations[r] > real{})) {
+          continue;
+        }
+        if (this->sticking_rows[r] != 0) {
+          this->row_semi_multipliers[r] = directions[r];
+          this->row_slip_directions[r] = directions[r];
+          this->sticking_rows[r] = 0;
+        } else {
+          this->sticking_rows[r] = 1;
+        }
+        changed = true;
       }
       // the direction of the friction force of a slipping node converges to the
       // one of its slip with the ratio 1 / (1 + rho |s|), and the augmentation

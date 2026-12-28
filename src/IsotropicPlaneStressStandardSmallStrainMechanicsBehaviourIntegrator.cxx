@@ -48,12 +48,6 @@ namespace mfem_mgis {
   }  // end of
      // IsotropicPlaneStressStandardSmallStrainMechanicsBehaviourIntegrator
 
-  real IsotropicPlaneStressStandardSmallStrainMechanicsBehaviourIntegrator::
-      getIntegrationPointWeight(
-          mfem::ElementTransformation &tr,
-          const mfem::IntegrationPoint &ip) const noexcept {
-    return ip.weight * tr.Weight();
-  }
   const mfem::IntegrationRule &
   IsotropicPlaneStressStandardSmallStrainMechanicsBehaviourIntegrator::
       getIntegrationRule(const mfem::FiniteElement &e,

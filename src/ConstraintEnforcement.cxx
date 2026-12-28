@@ -569,7 +569,8 @@ namespace mfem_mgis {
         // falsely reject shared columns — and must not be handled by
         // Dirichlet boundary conditions, see the A16 audit finding
         if (par) {
-          if (const auto* const row = c->getCoarseRow(); row != nullptr) {
+          if (const auto* const row = c->getCoarseRow().get();
+              row != nullptr) {
             for (int j = 0; j != row->RowSize(0); ++j) {
               const auto col = row->GetRowColumns(0)[j];
               if (essential_set.find(col) != essential_set.end()) {
@@ -1228,7 +1229,7 @@ namespace mfem_mgis {
     this->scaled_stiffnesses.SetSize(0);
     this->coupled_matrices_built = false;
     for (const auto* const constraint : this->constraints_order) {
-      const auto* const row = constraint->getCoarseRow();
+      const auto* const row = constraint->getCoarseRow().get();
       if (row == nullptr) {
         continue;
       }
@@ -1605,7 +1606,8 @@ namespace mfem_mgis {
     }
     return true;
   }  // end of buildWeightedCoupledMatrices
-  mfem::HypreParMatrix* ConstraintEnforcement::assembleCoupledSystemParallel(
+  OptionalReference<mfem::HypreParMatrix>
+  ConstraintEnforcement::assembleCoupledSystemParallel(
       Context& ctx,
       const mfem::HypreParMatrix& reduced,
       const mfem::Vector& r_p,
@@ -1678,10 +1680,10 @@ namespace mfem_mgis {
       B.reset(mfem::Mult(this->multiplier_matrix, this->assembledProjection()));
     } else {
       if (!this->buildTieMatrices(comm)) {
-        return nullptr;
+        return {};
       }
       if (!this->buildWeightedCoupledMatrices(comm)) {
-        return nullptr;
+        return {};
       }
     }
 
@@ -2132,7 +2134,7 @@ namespace mfem_mgis {
     // the candidate rows: the barrier equations are laid out per candidate
     // row, as in the constraint state
     const auto* const candidate =
-        record.constraint->getCandidateConstraintMatrix();
+        record.constraint->getCandidateConstraintMatrix().get();
     const auto n_rows =
         (candidate != nullptr) ? candidate->Height() : record.number_of_rows;
     // the rows and the loads are indexed by the local true dof numbering:
@@ -2252,7 +2254,7 @@ namespace mfem_mgis {
         // processes together, see issue #572. All the collective calls are
         // performed even when a local check fails, else the processes which
         // fail would skip the collectives of the other ones
-        const auto* const b = c->getCoarseRow();
+        const auto* const b = c->getCoarseRow().get();
         if (b != nullptr) {
           // reference process: the first one with a non-empty coarse row, the
           // same choice as `buildProlongation`
@@ -2329,7 +2331,7 @@ namespace mfem_mgis {
       // columns must not be handled by Dirichlet boundary conditions: the
       // local columns are checked below, the remote ones at the end of this
       // method
-      const auto* const G = c->getGlobalRows();
+      const auto* const G = c->getGlobalRows().get();
       const auto& dg = c->getGlobalRowsRHS();
       if (G != nullptr) {
         if (dg.Size() != G->Height()) {
@@ -2808,7 +2810,7 @@ namespace mfem_mgis {
       // the candidate rows: the barrier equations are laid out per
       // candidate row, as in the constraint state
       const auto* const candidate =
-          record.constraint->getCandidateConstraintMatrix();
+          record.constraint->getCandidateConstraintMatrix().get();
       const auto n_rows =
           (candidate != nullptr) ? candidate->Height() : record.number_of_rows;
       auto rows = mfem::SparseMatrix{n_u, this->N};

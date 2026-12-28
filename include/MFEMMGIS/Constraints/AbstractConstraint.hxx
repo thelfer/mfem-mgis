@@ -128,29 +128,30 @@ namespace mfem_mgis {
     /*!
      * \brief get the local row defining the coarse coupling of the constraint
      * \return the local row `b` defining the scalar quantity `b u` that must
-     * take the same value on all the MPI processes, or `nullptr` if the
-     * constraint has no coarse coupling. The row is empty if the process has no
-     * constrained degree of freedom.
+     * take the same value on all the MPI processes, or an empty optional
+     * reference if the constraint has no coarse coupling. The row is empty if
+     * the process has no constrained degree of freedom.
      * \note some constraints tie degrees of freedom that span several MPI
      * processes, so that their block structure is not processor-local. The
      * elimination-based solvers use this row to tie together the values taken
      * by the quantity `b u` on the different processes. See
      * `UniformNormalDisplacementConstraint`. The default implementation
-     * provided by `ConstraintBase` returns `nullptr`.
-     * \warning in parallel computations, this method must return a non-null
-     * row on all the processes or on none of them: the enforcement runs
-     * collective operations conditionally on its presence, and a process
-     * dependent presence would desynchronise them, see the A18 audit finding
+     * provided by `ConstraintBase` returns an empty optional reference.
+     * \warning in parallel computations, this method must return a non-empty
+     * optional reference on all the processes or on none of them: the
+     * enforcement runs collective operations conditionally on its presence,
+     * and a process dependent presence would desynchronise them, see the A18
+     * audit finding
      */
-    [[nodiscard]] virtual const mfem::SparseMatrix* getCoarseRow()
-        const noexcept = 0;
+    [[nodiscard]] virtual OptionalReference<const mfem::SparseMatrix>
+    getCoarseRow() const noexcept = 0;
     /*!
      * \brief get the global rows of the constraint, see issue #572
      * \return the matrix holding the rows whose columns are numbered in the
-     * global true degrees of freedom of the finite element space, or
-     * `nullptr` if the constraint has no such row. Each row must be emitted
-     * on exactly one process, the process owning it: a process shall return
-     * here the rows it owns and `nullptr` otherwise
+     * global true degrees of freedom of the finite element space, or an empty
+     * optional reference if the constraint has no such row. Each row must be
+     * emitted on exactly one process, the process owning it: a process shall
+     * return here the rows it owns and an empty optional reference otherwise
      * \note a global row may act on degrees of freedom owned by other
      * processes. When the constraint is enforced by Lagrange multipliers in
      * parallel computations, such a row is assembled as the off-diagonal
@@ -158,10 +159,11 @@ namespace mfem_mgis {
      * by `getGlobalRowsRHS`. This is the generalisation of the coarse
      * coupling mechanism, which is restricted to a single scalar quantity
      * tied across the processes; see `getCoarseRow`. The default
-     * implementation provided by `ConstraintBase` returns `nullptr`.
+     * implementation provided by `ConstraintBase` returns an empty optional
+     * reference.
      */
-    [[nodiscard]] virtual const mfem::SparseMatrix* getGlobalRows()
-        const noexcept = 0;
+    [[nodiscard]] virtual OptionalReference<const mfem::SparseMatrix>
+    getGlobalRows() const noexcept = 0;
     /*!
      * \brief get the right-hand side of the global rows
      * \return the vector `d_g` such that `C_g u = d_g`, where `C_g` is the
@@ -187,16 +189,17 @@ namespace mfem_mgis {
     /*!
      * \brief get the candidate rows of a unilateral constraint
      * \return the matrix holding all the candidate rows, i.e. the rows that
-     * may become active, or `nullptr` if the constraint is not unilateral
+     * may become active, or an empty optional reference if the constraint is
+     * not unilateral
      * \note the rows exposed by a unilateral constraint are a subset of its
      * candidate rows. The candidate rows must be used to check the guards that
      * apply to the whole set of rows that the constraint may expose, such as
      * the disjointness of the degrees of freedom involved in the constraints.
      * See `NonLinearEvolutionProblemImplementationBase::addBoundaryCondition`.
-     * The default implementation provided by `ConstraintBase` returns
-     * `nullptr`.
+     * The default implementation provided by `ConstraintBase` returns an empty
+     * optional reference.
      */
-    [[nodiscard]] virtual const mfem::SparseMatrix*
+    [[nodiscard]] virtual OptionalReference<const mfem::SparseMatrix>
     getCandidateConstraintMatrix() const noexcept = 0;
     /*!
      * \brief update the active set of a unilateral constraint

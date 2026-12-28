@@ -247,6 +247,8 @@ namespace mfem_mgis {
     //! \return the underlying finite element discretization
     [[nodiscard]] virtual FiniteElementDiscretization
     getFiniteElementDiscretization() const noexcept = 0;
+    //! \return the modelling hypothesis
+    [[nodiscard]] virtual Hypothesis getHypothesis() const noexcept = 0;
     /*!
      * \brief return the unknowns at the given time step stage
      * \param[in] ts: time step stage
@@ -548,6 +550,9 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] f: boundary condition
      * \return true on success
+     * \note a boundary condition which is not compatible with the modelling
+     * hypothesis of the problem is refused, see
+     * `AbstractBoundaryCondition::checkCompatibility`
      */
     [[nodiscard]] virtual bool addBoundaryCondition(
         Context &ctx,

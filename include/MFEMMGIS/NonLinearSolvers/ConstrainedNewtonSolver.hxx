@@ -32,7 +32,6 @@ namespace mfem_mgis {
   // forward declarations
   template <bool parallel>
   struct NonLinearEvolutionProblemImplementation;
-  struct NonLinearEvolutionProblemImplementationBase;
   struct AbstractConstraint;
 
   /*!
@@ -489,10 +488,6 @@ namespace mfem_mgis {
      */
     void addEliminationCurvatureForces(mfem::Vector& r,
                                        const mfem::Vector& u) const;
-    //! \brief pointer to the non linear evolution problem
-    NonLinearEvolutionProblemImplementationBase* const problem_ptr;
-    //! \brief boolean stating if the computations are parallel
-    const bool is_parallel_computation;
     //! \brief boolean stating if the constraint data has been built
     mutable bool constraint_data_is_built = false;
     //! \brief record of a constraint, in constraint order

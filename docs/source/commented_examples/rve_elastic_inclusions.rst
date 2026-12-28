@@ -15,10 +15,12 @@ The solution is then compared to the analytical one. The file
 spherical inclusions.
 
 .. figure:: img/ex6half.png
+    :align: center
     :alt: Slice of a RVE with 49 spheres.
 
 
 .. figure:: img/ex6full.png
+    :align: center
     :alt: RVE with 49 spheres.
 
 Build the mesh
