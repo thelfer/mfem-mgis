@@ -24,9 +24,11 @@ imposed axial strain goes up to 0.9 %, down to -2.1 % and back up to
 file ``IsotropicLinearHardeningPlasticity.ref``.
 
 .. figure:: img/ex1Start.png
+    :align: center
     :alt: Illustration of the start of the TensileTest simulation.
 
 .. figure:: img/ex1End.png
+    :align: center
     :alt: Illustration of the end of the TensileTest simulation.
 
 Problem Solved
@@ -219,6 +221,7 @@ Plate of length 1 in plane strain, clamped on its left and right boundaries.
 A parabolic temperature profile is imposed along the x-axis.
 
 .. figure:: img/SatohTest.png
+    :align: center
     :alt: Illustration of the displacement of the plate.
 
 Problem solved
@@ -277,9 +280,11 @@ example ex2 is in plane strain. The :ref:`tutorial <mfem_mgis_tutorial>`
 describes it. The 3D example ex4 is described below.
 
 .. figure:: img/ssna303Start.png
+    :align: center
     :alt: Illustration of the start of the 3D ssna303 simulation.
 
 .. figure:: img/ssna303End.png
+    :align: center
     :alt: Illustration of the end of the 3D ssna303 simulation.
 
 Problem solved in 3D
