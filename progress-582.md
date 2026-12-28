@@ -1703,3 +1703,215 @@ reference (0.72%, tolerance 1.5%). Fast tier 295/295.
 and the parallel continuation (reductions for the norms, feasibility
 and the stopping criteria), wired into the parallel branch of
 `RigidBodyUnilateralContact::resolveInteriorPointContact`.
+
+---
+
+# Siconos ANM study + the far-node decision — restart plan (2026-12-29)
+
+> Restart note for a fresh session. The ANM continuation is implemented
+> and the SSNP157 stall is rescued; what remains is (a) the far-node
+> mechanism decision, (b) aligning the library ANM with Acary's
+> reference implementation (studied in siconos), (c) the reduced-route
+> fallback validation, (d) Stage 3, the parallel ANM. Everything
+> needed to resume without re-reading is below.
+
+## State at the pause
+
+- Branch `582-ipm-friction-contact-study`, HEAD `28a497a19a` ("Factor
+  the ANM continuation behind a linear model seam"). Chain since the
+  master merge `b900202a56`: increment 2 `6d193361da` (Taylor
+  recurrence), increment 3 `20c8c5df06` (continuation loop), stall
+  rescue `023be4dd80` (+ notes `351319bbe3`), model seam
+  `28a497a19a`. The branch is ahead of
+  `origin/582-ipm-friction-contact-study`; **push awaits user
+  approval**.
+- Working tree (uncommitted by design — keep out of every commit):
+  - `tests/CMakeLists.txt` + `tests/SSNP157RollerOnRubberTest.cxx`:
+    the SSNP157 IPM test work.
+  - `src/InteriorPointContactResolution.cxx`: a leftover DIAGNOSTIC
+    block (stderr dump `[IPM subproblem]` of the `w_t` normal/tangent
+    maxima, gap min/max, slip maxima, residual, in
+    `resolveInteriorPointContact`) — the instrumentation that measured
+    the far-node gaps. Keep it while the far-node work is open, or
+    revert it (`git checkout -- src/InteriorPointContactResolution.cxx`);
+    never commit it.
+  - Untracked: `AGENTS.md`, `Testing/` (ctest output).
+- Validation state: the SSNP157 scope-2 repro **passes** post-rescue —
+  all 30 steps, DX(A) = -176.259 mm vs the -175 mm reference (0.72%,
+  tolerance 1.5%). Fast tier 295/295.
+
+Repro command (passes):
+
+```bash
+cd build/tests && MFEM_MGIS_IPM_FRICTION=1 MFEM_MGIS_IPM_CONTACT=1 timeout 2400 \
+  ./SSNP157RollerOnRubberTest --length-elements 60 --height-elements 5 \
+  --library ./libBehaviourTest.so --behaviour NeoHookeanElasticity \
+  --parallel 0 --linearsolver 2 --constraint-strategy LagrangeMultipliers
+```
+
+Environment: the root partition is 100% full — **always
+`TMPDIR=/DISK2/tmp`** (`TMPDIR=/DISK2/tmp make -C build build-tests
+-j8`; logs to `/DISK2/tmp`). At most 8 cores. After any library change
+run `make build-tests` before ctest (stale binaries mask changes).
+
+## Open problem 1 — far contact nodes dominate the SOCCP
+
+Diagnosis (confirmed with the instrumentation above): at the SSNP157
+step-16 stall the `w_t` normal block is the gap, which is ~209 at the
+far belt nodes (constant across all steps; slip there is ≤ 0.37). Far
+nodes are not contact points in the paper / RR-7727 / FCLIB models —
+all of them assume explicitly declared near-contact points — so **no
+reference filtering mechanism exists to copy**. `buildCandidateRows`
+(`src/RigidBodyUnilateralContact.cxx`) has no search distance: every
+candidate node enters the SOCCP.
+
+Candidate mechanisms (decision pending the siconos study — the user
+directed the study first):
+
+1. solve-layer clearance cutoff (drop candidates whose gap exceeds a
+   multiple of a characteristic clearance/mesh size before building
+   the rows);
+2. upstream search distance (a `searchDistance`-style exclusion in
+   `buildCandidateRows`, changing the candidate set itself);
+3. a siconos-inspired approach (so far the study says siconos has no
+   filtering — its problem data assumes declared contacts — but its
+   refinement/roll-back machinery may navigate with far nodes present;
+   confirm empirically).
+
+The rescue (`023be4dd80`) already masks the stall (restart from the
+driver's starting point + shifted-residual acceptance); the far-node
+work makes the step fundamentally tractable, not just rescued.
+
+## Open problem 2 — align the library ANM with Acary's reference
+
+**Locations (verified identical copies).** The user's copy
+`/DISK2/codes/siconos/master/src/siconos` and the study clone
+`/DISK2/tmp/siconos-main` (mainline @ `5803acd`):
+
+- Code: `numerics/src/FrictionContact/gfc3d_ipm_anm.c` (1923 lines, a
+  C port of the Python reference `ipm_anm_socp.py`, citing the CMAME
+  2026 paper). Map: `anm_refinement` 761, `anm_series` 807 (the Taylor
+  recurrence), `anm_pade_*` 916-1059, `anm_find_root` 1060,
+  `anm_history` 1100, `anm_pc_loop` 1219 (predictor-corrector), the
+  main driver ~1494-1877, `gfc3d_IPM_ANM_set_default` 1877.
+- Design doc: `docs/devel/GLOBAL_FRICTION_CONTACT.md`, §GFC3D_IPM_ANM
+  at line 2319+. **Still unread**: "Degeneracy at the end of the path
+  (Chute)" at 2471+, "Regularization u = Hᵀv + b + εr" at 2569+, and
+  the IPM_SNM/FP sections 1582-2318 (the non-ANM solvers + polishing).
+- Adjacent: `gfc3d_ipm_fp_internal.h`, `gfc3d_Solvers.h`,
+  `gfc3d_existence.h`, `fc3d_Path.c`,
+  `numerics/src/optimization/JordanAlgebra.h`.
+
+**Verified: our homotopy matches his.** His
+`R(x) − μ(F + R0) = 0` with `R0 = R(x0)/μ0 − F` is
+`R(x) − μ·R(x0)/μ0 = 0` — identical to our eq. (48) shift. The
+difference is entirely in the **continuation management**, which our
+increments 2-3 lack:
+
+| Mechanism | siconos | library (current) |
+|---|---|---|
+| Roll-back at first change of monotony of μ(a) | yes; direction reversed only if the change repeats (= true turning point) | direction set once from the sign of τ₁ |
+| Periodic roll-back | every 10 steps while residual > 1e-5, then every 50 | none |
+| Roll-back ring | 10 entries, undo up to 5 | single last-accepted state |
+| Refinement | fixed-μ IPM, ≤ 10 iter, tol 1e-16, step to 0.99 of the cone boundary, then `R0 += R(x,μ)/μ` | cone-guarded Newton, looser tol |
+| Stuck detection | 10 consecutive no-progress steps (μ reused within a 16-step window, or movement < 1e-10 relative) → flag, **best point returned** | stagnation stop only |
+| Rescaling | consistent version (x₁ kept up to date; the Python reference kept a stale x₁ — a bug) | κ rescaled when the last coefficient degenerates (verify consistency) |
+| Series parameters | N = 25, tol_series = 1e-16 | N = 8, tolANM = max(1e-6, 1e3·driver tol), κ₀ = 1 |
+| Pivot threshold | partial pivoting with a DBL_EPSILON threshold: no-pivot LU loses ~9 digits at the path end (Arrow(u) ~1e-9) | none (UMFPack default) |
+| Pade step extension | t up to 20× the polynomial step, ratio 1.02, shorten 8, tol 1e-6; safeguard: inside the cones, μ > 0, s ≥ 0, homotopy residual ≤ 10× the polynomial point's | none |
+| Success metric | **original-problem error** (per-contact natural map), not the system residual; best point tracked | raw residual + feasibility |
+| Polishing | NSN/Newton stage after ANM (Chute: ANM 4.9e-6 → polished 3.3e-9) | none |
+| Hybrid start | predictor-corrector loop first (switch at error 1e-6 / μ_end 3.06e-11), then the series from its end point or checkpoints; fall back to older checkpoints, last from the starting point, when the series fail | direct from the starting point (the rescue) |
+
+Doc quote (why these matter): *"These three features (rescaling,
+roll-back at the first change of monony, periodic roll-back over the
+whole run) are what made the reference solve Chute."* Chute is exactly
+our step-16 failure class: the central path not monotone in μ, where
+the SNM/FP solvers stall at error 6-8 and ANM+polish reaches 3.3e-9.
+
+Constants (`gfc3d_ipm_anm.c`): `ANM_HISTORY 10`, `ANM_ROLL_BACK_MAX 5`,
+`ANM_REFINEMENT_MAX_ITER 10`, `ANM_PADE_T_MAX 20.0`,
+`ANM_PADE_T_RATIO 1.02`, `ANM_PADE_SHORTEN 8`,
+`ANM_ROLL_BACK_PERIOD_FAR 10`, `ANM_ROLL_BACK_PERIOD_NEAR 50`,
+`ANM_ROLL_BACK_ERROR_NEAR 1e-5`, `ANM_FLATNESS 1e-20`,
+`ANM_STUCK_STEPS 10`, `ANM_STUCK_WINDOW 16`, `ANM_STUCK_REL 1e-10`,
+`ANM_ROOT_SAMPLES 100`, `ANM_POLISH_MAX_ITER 100`; predictor-corrector:
+`ANM_PC_KMAX 4`, `ANM_PC_ETA 0.1`, `ANM_PC_THETA 0.1`,
+`ANM_PC_GROW 1.5`, `ANM_PC_ATTEMPTS 40`, `ANM_PC_MAX_RESTARTS 10`,
+`ANM_PC_MAX_STEPS 600`, `ANM_PC_CK_MAX 8`, `ANM_PC_CK_RATIO 3.0`.
+
+Defaults (`gfc3d_IPM_ANM_set_default`): max_iter 5000, tol 1e-12,
+degree 25, tol_series 1e-16, arc_length 1.0, starting point scale 10.0,
+tol_refinement 1e-16, pade_tol 1e-6, PC_SWITCH_ERROR 1e-6,
+PC_MU_END 3.06e-11, PC_SMOOTHING 1.0.
+
+His model layout: x = (u, r, s, v) with `ANM_U = 0`, `ANM_R = nd`,
+`ANM_S = 2nd`, `ANM_V = 2nd + n`; P = diag(1, μ, μ); F = (0, 2e, 0, 0);
+μ0 = uᵀr/nd.
+
+## Library ANM conventions (do not re-derive)
+
+- State `[du (m); rt (nd); wt (nd); s (n)]`, nd = n·d (the extended
+  coupled-system layout); the library kinematic row is −(paper row 2);
+  the Hadamard recast is `s·s − ell(wt)·ell(wt)` (matches the paper's
+  `s² − |u_T|² = 0`).
+- `jprod` / `tangentialNorm` / `coneDet` / `coneStepBound` /
+  `fractionToBoundary` / `isConeStateFeasible` are public statics of
+  `InteriorPointContact`.
+- `mfem::Vector::operator*` is the dot product, `*=` scales; there is
+  no `Dot`/`Scale`/resize-on-Mult — pre-size outputs before `Mult`.
+- ANM files: `src/InteriorPointContactANM.cxx`,
+  `include/MFEMMGIS/Constraints/InteriorPointContactANM.hxx`, tests
+  `tests/InteriorPointContactANMTest.cxx` (fast tier).
+- Driver + routes: `src/InteriorPointContact.cxx` (Mehrotra driver,
+  extended/reduced/parallel models, `addExtendedBlocks` 684-692,
+  parallel K assembly 863-913);
+  `src/InteriorPointContactResolution.cxx` (`runANMFallback`, wired on
+  both sequential routes by `023be4dd80`);
+  `src/RigidBodyUnilateralContact.cxx`
+  (`resolveInteriorPointContact` sequential ~3716, parallel ~3690;
+  `buildCandidateRows`; the `updateActiveSet` IPM early return ~1934 —
+  the active set is inert for IPM by design).
+
+## Plan (ordered)
+
+1. **Finish the siconos study** (read-only): the doc sections Chute
+   (2471+), regularization (2569+), IPM_SNM/FP (1582-2318, the
+   polishing); skim the contact-set / w handling in `gfc3d_ipm_anm.c`,
+   `gfc3d_ipm_fp_internal.h`, `gfc3d_Solvers.h` (how M, H, w, b are
+   formed for FE-like problems; confirm there is no far-node handling
+   anywhere).
+2. **Decide + implement the far-node mechanism** (candidates above).
+   Validate: the SSNP157 step-16 behaviour + fast tier.
+3. **Align the library ANM with siconos** (table above): event-driven
+   roll-back + ring, periodic roll-back, stuck/stall detection with
+   best-point return, refinement upgrade (tol 1e-16, 0.99 cone bound,
+   ≤ 10 iter, R0 update), consistent rescaling, pivot threshold, Pade
+   extension, original-problem success metric, polishing stage. Keep
+   the model seam (`InteriorPointContactANMModel`): all of this sits
+   behind it.
+4. **Re-validate**: the SSNP157 repro (must keep passing; ideally the
+   ANM fallback becomes unnecessary or much cheaper) + fast tier
+   295/295.
+5. **Reduced-route fallback validation**: `runANMFallback` is wired on
+   both sequential routes (`023be4dd80`) but only the extended route
+   was exercised (the SSNP157 repro default). Force the reduced route
+   (parameter) and validate.
+6. **Stage 3 — parallel ANM**: the parallel ANM model implementing the
+   seam (HypreParMatrix jacobian with Hadamard rows via
+   `assembleCoupledSystemParallel` + a `hadamard_rows` flag — header
+   signatures were prepared then reverted; glue in the parallel branch
+   of `RigidBodyUnilateralContact::resolveInteriorPointContact`);
+   reductions for the norms, feasibility and stopping; MUMPS
+   (`--linearsolver 6`; the parallel IPM requires MUMPS — issue #610,
+   the HypreFGMRES stagnation, is pre-existing and independent).
+   Validate: a two-rank agreement test (`InteriorPointContactParallel
+   TestP`-style), then SSNP157/Cast3M parallel.
+7. **Discipline**: detailed prose commit messages; keep
+   `tests/CMakeLists.txt`, `tests/SSNP157RollerOnRubberTest.cxx` and
+   the diagnostic block in `src/InteriorPointContactResolution.cxx`
+   out of every commit; `progress-582.md` notes commits are fine;
+   clang-format; doxygen rules (no uppercase after commands, no
+   `\brief` duplicating `\return`); never inline virtual functions;
+   re-verify every subagent finding against the sources before
+   acceptance; **push only on user approval**.
