@@ -1915,3 +1915,167 @@ His model layout: x = (u, r, s, v) with `ANM_U = 0`, `ANM_R = nd`,
    `\brief` duplicating `\return`); never inline virtual functions;
    re-verify every subagent finding against the sources before
    acceptance; **push only on user approval**.
+
+## Siconos study: conclusions and decisions (2026-12-29, session 5)
+
+The study of the restart plan item 1 is DONE. Sources read (all
+re-verified against the sources, no agent reports):
+`GLOBAL_FRICTION_CONTACT.md` sections GFC3D_IPM_ANM (2319-2780), the
+Chute hybrid section (2783-3123), the rescaling section (3127-3149),
+the polishing sections (2007-2065); `gfc3d_ipm_anm.c` (the model,
+`anm_refinement` 761, `anm_series` 807, the Pade block 886-1058,
+`anm_find_root` 1060, the predictor-corrector 1160-1493, the driver
+1494-1875, the defaults 1877-1897). The two copies (`/DISK2/codes/
+siconos/master` and `/DISK2/tmp/siconos-main`) carry the same file.
+
+### Far-node decision: solver-layer clearance cutoff (mechanism 1)
+
+The study confirms: **siconos has no filtering of any kind** — the
+GFC3D problem data (`M`, `H`, `q`, `b`) is an input with every contact
+already declared; no search distance, no gap cut anywhere in
+`gfc3d_ipm_anm.c`, `gfc3d_Solvers.h`, `gfc3d_ipm_fp_internal.h` or
+`fc3d_Path.c`. Its robustness machinery (roll-backs, Pade, stuck test)
+navigates the path with all declared contacts present, as our rescue
+demonstrates.
+
+Decision: **mechanism 1, the solver-layer clearance cutoff** — the
+interior point resolution withholds the candidate rows whose physical
+gap at the current estimate exceeds a generous multiple of the
+characteristic mesh length before building the SOCCP rows. Reasons:
+
+- it is scoped to the interior point resolution: the augmented
+  Lagrangian route, the candidate set and the active-set method are
+  untouched (zero regression risk on the established benchmarks);
+- it aligns the SOCCP with the model of the paper / RR-7727 / FCLIB
+  (declared near-contact points): the far candidates are open nodes
+  (gap ~ 209 on SSNP157) whose reaction is ~ tau/gap ~ 0 at the
+  solution — dropping them changes the converged solution only by
+  their vanishing contribution;
+- it removes the scale disparity which dominates the kinematic block
+  of the stopping test and the conditioning of the Jordan system
+  (the gap enters `w_t` unscaled in the rescaled rows);
+- the converged solution is unaffected: an outer Newton iterate
+  re-resolves with the gaps at the new estimate, so a node which
+  approaches contact is re-admitted at the next iterate; a node with a
+  negative gap (penetrating) is always below the cutoff.
+
+The characteristic length is the maximal edge length of the boundary
+elements of the contacted boundary attributes, computed once in the
+constructor (the constraint does not keep the mesh: it is computed
+from `getMesh(fed)` at construction). The multiple is a named constant
+(generous: the SSNP157 gap distribution is bimodal, ~0.1 at contact
+against ~209 far, so any multiple in between separates the two; ten
+times the characteristic length is the contact-search convention).
+The cutoff is an internal detail of the interior point resolution, not
+a modelling parameter: it is documented in the class documentation
+rather than exposed as a parameter.
+
+### Alignment of the library ANM with the siconos reference: decisions
+
+The alignment table of the restart plan is confirmed by the code. The
+mechanisms to implement behind the model seam (the model seam of
+`28a497a19a` is kept: all of this sits behind
+`InteriorPointContactANMModel`):
+
+1. **Roll-back ring + event-driven roll-backs**: a ring of 10 accepted
+   states, undo up to 5 steps; a roll-back restores a history point,
+   refines it at fixed tau (the fixed-mu IPM of the library is
+   `InteriorPointContactANMContinuation::refine`) and re-anchors the
+   homotopy (the library re-anchors at each step already: the shifted
+   vector `F~ = F + R(x0, tau0)/tau0` of eq. (48) is rebuilt from the
+   current point — this is the siconos option B of the roll-back study,
+   kept because the acceptance test is on the shifted residual).
+   Events: a change of monotony of tau(a) within a step (the sign of
+   the first-order coefficient against the derivative at the step
+   end): roll back, and reverse the direction only when the next step
+   sees the change again (a true turning point); periodically, every 10
+   steps while the residual is above 1e-5, then every 50; when tau < 0
+   or a cone is left (try the root of tau(a) as an end point first);
+   when s < 0.
+2. **Stuck detection with best-point return**: 10 consecutive steps
+   without progress — a step starts from a tau already used within the
+   last 16 steps (a replayed cycle) or it moves the state and tau by
+   less than 1e-10 relative (a collapsed series). On stuck: stop and
+   return the best point (the smallest residual seen).
+3. **Refinement upgrade**: the fixed-tau refinement goes to 0.99 of
+   the cone boundary (not 1.0), at most 10 iterations, tolerance
+   1e-16 (a parameter), then the homotopy is re-anchored through the
+   refined point.
+4. **Consistent rescaling**: the series parameter is rescaled within
+   the recurrence when a coefficient leaves [1e-100, 1e100] (the term
+   k is multiplied by rho^k, the scaling updated consistently — the
+   C port keeps the first-order coefficient up to date, the Python
+   reference kept it stale); the arc length of the next step is adapted
+   when the last coefficient leaves [1e-10, 1e10] (the library already
+   rescales kappa at the end of the recurrence: kept, made consistent
+   with the within-recurrence rescaling).
+5. **Pivot threshold**: NOT ported — it is a CSparse no-pivot LU
+   remedy (keep the diagonal pivot when |x_kk| >= eps max|x_ik|; the
+   no-pivot factors lose ~9 digits at the path end where the arrow
+   matrices are ~1e-9). The library factorizes the ANM Jacobian with
+   UMFPack (partial pivoting), which does not have the defect; the
+   sequential extended route uses the same solver. Documented.
+6. **Pade step**: the [N-1/N-1] approximant with a denominator common
+   to all the unknowns and to tau, built from one QR (modified
+   Gram-Schmidt with reorthogonalization) of the scaled terms; the
+   step is the largest t in [1, 20] scanned by 1.02 with
+   |P_N(t) - P_{N-1}(t)| <= tol |P_N(t) - y_0| and both denominators
+   positive on [0, t]; the safeguard: the Pade point inside the cones,
+   tau > 0, s >= 0 and the homotopy residual at most 10 times the
+   polynomial point's (+1e-13 ||x||), t brought back towards 1 at most
+   8 times, the polynomial step otherwise. The degree must be >= 4 for
+   it; the library order is 8 — the order goes to the siconos 25 with
+   the solves cheap (one factorization, no refinement): the Pade step
+   shortens the path by a factor ~2.5 on the Chute problems.
+7. **Original-problem success metric + best point**: the error is the
+   residual of the system at the point (eq. (38) of the paper, the
+   library metric — the velocity-level natural map of siconos has no
+   counterpart in the displacement-level incremental SOCCP: the
+   equilibrium and the kinematics are the residual blocks); the best
+   point (the smallest residual seen) is tracked and returned on
+   failure or stuck.
+8. **Polishing stage**: the siconos polish is an NSN (semismooth
+   Newton on the Alart-Curnier function) on the original problem, 100
+   iterations — the library has no NSN. The faithful analogue: a
+   cone-guarded Newton iteration on the system at tau = 0 (the exact
+   complementarity `wt (.) rt = 0`, the Hadamard recast keeping the
+   system smooth except at zero slip), at most 100 iterations, its
+   point replacing the continuation point only when its tau = 0
+   residual is smaller (the siconos acceptance rule).
+9. **Hybrid predictor-corrector**: NOT ported — it is an option of the
+   siconos solver (the default is the plain ANM). The library already
+   has the hybrid composition: the Mehrotra driver follows the bulk of
+   the path, the ANM continuation takes over when the driver stalls
+   (the rescue of `023be4dd80`). The siconos PC loop would add a
+   third path-following scheme; documented as not ported.
+
+Constants to port (verified in `gfc3d_ipm_anm.c`): ANM_HISTORY 10,
+ANM_ROLL_BACK_MAX 5, ANM_REFINEMENT_MAX_ITER 10, ANM_PADE_T_MAX 20.0,
+ANM_PADE_T_RATIO 1.02, ANM_PADE_SHORTEN 8, roll-back periods 10/50
+with the error threshold 1e-5, ANM_FLATNESS 1e-20, ANM_STUCK_STEPS 10,
+ANM_STUCK_WINDOW 16, ANM_STUCK_REL 1e-10, ANM_ROOT_SAMPLES 100,
+ANM_POLISH_MAX_ITER 100; defaults: max_iter 5000, tol 1e-12, degree
+25, tol_series 1e-16, arc length 1, starting point scale 10,
+refinement tol 1e-16, Pade tol 1e-6.
+
+### The plan, updated
+
+1. ~~Finish the siconos study~~ DONE (this section).
+2. Far-node mechanism: implement the solver-layer clearance cutoff
+   (this section's decision), validate: SSNP157 step-16 behaviour +
+   fast tier.
+3. Align the library ANM: the mechanisms 1-8 above (the order of
+   implementation: the recurrence rescaling and the refinement upgrade
+   first — they are the basis of the roll-backs; then the roll-back
+   ring and the events; then the stuck detection and the best point;
+   then the Pade step; then the polishing). Re-validate: SSNP157
+   repro + fast tier + the ANM unit tests extended for the new
+   mechanisms.
+4. Reduced-route fallback validation: force the reduced route
+   (parameter) and validate.
+5. Stage 3 — parallel ANM: the parallel ANM model implementing the
+   seam (the HypreParMatrix Jacobian with the Hadamard rows, MUMPS),
+   the reductions for the norms, the feasibility and the stopping
+   criteria, wired into the parallel branch of
+   `resolveInteriorPointContact`; validate: a two-rank agreement test,
+   then SSNP157/Cast3M parallel.
