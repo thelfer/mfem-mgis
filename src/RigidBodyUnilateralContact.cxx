@@ -2627,6 +2627,8 @@ namespace mfem_mgis {
       const mfem::Vector& row_multipliers,
       const mfem::Vector& u) const noexcept {
     mfem::Vector reaction(this->mesh_dimension);
+    // mfem::Vector(int) does not initialize its entries
+    reaction = 0.;
     if (this->constraint_matrix == nullptr) {
       return reaction;
     }
