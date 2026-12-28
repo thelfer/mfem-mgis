@@ -6,3 +6,4 @@ Damage and fracture mechanics modelling
 
    micromorphic_damage_bar
    engelen
+   fiber_reinforced_matrix

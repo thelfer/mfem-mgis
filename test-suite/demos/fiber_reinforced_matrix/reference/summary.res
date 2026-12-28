@@ -1,0 +1,3 @@
+# minimum, mean and maximum values at the end of the simulation
+Damage 1.53502306219391e-05 1.03813272787311e-01 9.98377986468093e-01
+MicromorphicDamage 0.00000000000000e+00 1.02935836022287e-01 1.01228502462214e+00

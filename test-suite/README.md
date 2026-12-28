@@ -86,6 +86,22 @@ demo directory after the run.
   `EngelenNonLocalElastoPlasticity.mfront`. The resultant force on the top
   boundary is written in `force.res`, as in the manta example. The demo
   geometry deviates from the manta one: see the docstring of `engelen.py`.
+- `fiber_reinforced_matrix`: damage evolution in a fiber reinforced matrix: a
+  square matrix with a circular hole is loaded by an imposed displacement on
+  its top boundary. This demo is the python port of the
+  `damage_and_fracture/micromorphic_damage/fiber_reinforced_matrix` example
+  (`fiber_reinforced_matrix.py`) of Manta. The mechanics problem
+  (`MicromorphicDamageI_SpectralSplit.mfront`) and the micromorphic damage
+  problem (`MicromorphicDamageII.mfront`) share the same mesh discretization
+  and are solved with the staggered algorithm of the manta example, driven
+  from python: the energy release rate computed by the mechanics problem
+  feeds the damage problem, and the damage computed by the damage problem
+  feeds back the mechanics problem. The mesh is generated with Cast3M and
+  converted to the Gmsh format with meshio (see below). The resultant force
+  on the top boundary is written in `force.res`, as in the manta example; the
+  energy curves of the manta example are not computed, because the
+  integration of internal state variables over the domain is not available
+  from python yet: see the docstring of `fiber_reinforced_matrix.py`.
 
 ## Regenerating the meshes
 
@@ -132,4 +148,13 @@ The mesh of the `engelen` demo is generated with Gmsh:
 
 ```bash
 gmsh mesh.geo -2 -order 1 -format msh2 -o mesh.msh
+```
+
+The mesh of the `fiber_reinforced_matrix` demo is generated with Cast3M from
+the manta script `mesh.dgibi`, whose output section has been switched back to
+the MED format, and converted to the Gmsh format with meshio:
+
+```bash
+castem24 mesh.dgibi          # writes mesh.med
+python3 med2gmsh.py mesh.med mesh.msh
 ```
