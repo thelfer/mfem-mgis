@@ -744,10 +744,18 @@ non-destructive). The future sparse wiring shall carry the same
 invariant: one factorization per iteration, shared by the predictor and
 the corrector — which is what the paper does with SuperLU.
 
-## 10. Stage 2: the extended sparse assembly (design sketch)
+## 10. Stage 2: the extended sparse assembly
 
-> Design sketch recorded at the end of the reduced route (B4a.4), not
-> implemented: the extended system of the paper (equation (34)/(35)) keeps
+> Design recorded at the end of the reduced route (B4a.4) and implemented
+> (`2cbc1313d8`) behind the linear model seam of the driver: the iteration
+> of `InteriorPointContact::solve` is the skeleton of Algorithm 1, the
+> linear algebra underneath is the model's (`InteriorPointContactModel`:
+> `InteriorPointContactReducedModel` — the condensed route, unchanged — and
+> `InteriorPointContactExtendedModel` — the sparse coupled system below).
+> The solver wiring of the extended route is not done: the solver resolves
+> the contact-friction problem through the reduced route
+> (`InteriorPointContactResolution`). The extended system of the paper
+> (equation (34)/(35)) keeps
 > the sparsity of `A` and `B_t`, at the price of the indefinite coupled
 > system. The reduced dense Schur route (sections 3.4, 3.5) solves the same
 > problem and is the staged-first route; this section fixes what the extended
@@ -790,3 +798,12 @@ the corrector — which is what the paper does with SuperLU.
   one sparse factorization of the coupled system per iteration; the
   benefit grows with the number of contact nodes and shrinks with the
   cone dimension coupling.
+- **Implementation status** (`2cbc1313d8`): the seam and both models are
+  implemented and validated (`InteriorPointContactExtendedTest`: the two
+  routes converge to the same solution blocks on the manufactured stick,
+  slip and take-off states in 2D and 3D, and the displacement correction of
+  the extended route is the free equilibrium correction at the reactions;
+  the shared-Jacobian invariant is carried by the cached factorization,
+  reset by `beginIteration`). The solver wiring (replacing the reduced
+  condensation by the coupled system in `InteriorPointContactResolution`,
+  and the parallel route) remains: it is the increment after this one.

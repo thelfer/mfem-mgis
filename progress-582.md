@@ -814,6 +814,22 @@ later). Completed increments (all pushed to
   (the `MFEM_MGIS_IPM_FRICTION` variable selects scope 1), and it is a
   stress-tier case.
 
+- **Stage 2** (`2cbc1313d8`) — the extended sparse route behind the linear
+  model seam: `InteriorPointContact::solve` factored onto
+  `InteriorPointContactModel` (the iteration is the Algorithm 1 skeleton,
+  the linear algebra is the model's), `InteriorPointContactReducedModel`
+  (the condensed route, behaviour unchanged — the driver test guards it)
+  and `InteriorPointContactExtendedModel` (the sparse coupled system of
+  the paper: structural tangent and contact rows keep their sparsity, one
+  UMFPack factorization per iteration shared by the affine and corrector
+  steps — the shared-Jacobian invariant). `InteriorPointContactExtendedTest`
+  (the two routes converge to the same solution blocks on the manufactured
+  stick, slip and take-off states in 2D and 3D; the displacement correction
+  of the extended route is the free equilibrium correction at the reactions;
+  the Coulomb cone holds). The solver wiring of the extended route remains
+  (the solver resolves through the reduced route): next increment.
+  Fast tier 253/253.
+
 ## RR-7727 (the paper's reference [5]) — the w construction
 
 The paper's kinematic relation is `H v + w = u` (eq 21). Reference [5] is
@@ -899,7 +915,10 @@ the solver convention remain to be locked end-to-end by B4a.4, as planned.
 4. ~~Deep audit of the constraint enforcement (coding guidelines,
    performances, code factorization)~~ DONE (`00e427fa25`, report
    `/tmp/opencode/audit-constraint-enforcement.md`).
-5. Later (stage 2): the extended sparse route (the paper's actual method).
+5. ~~Later (stage 2): the extended sparse route (the paper's actual method)~~
+   PARTIALLY DONE (`2cbc1313d8`): the route is implemented behind the model
+   seam and validated against the reduced route; the solver wiring of the
+   extended coupled system (and the parallel route) remains.
 
 ## Build / test (current worktree)
 
