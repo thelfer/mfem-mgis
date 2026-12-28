@@ -74,7 +74,10 @@ where :math:`\Omega` is the domain on which `f` is defined.
    :math:`\mathrm{d}V = 2\pi r\,\mathrm{d}S`, where :math:`r` is the radius of
    the integration points, i.e. the first coordinate of their position. The
    projection and the implicit gradient regularisation take this measure into
-   account.
+   account. The modelling hypothesis is an argument of the constructor of the
+   partial quadrature space, which must be consistent with the one of the
+   behaviour. A boundary located on the axis has a null measure: the
+   projections have no meaning on such a boundary.
 
 For a set of quadrature functions, the projection is computed on the
 union of the domains of the quadrature functions. For quadrature

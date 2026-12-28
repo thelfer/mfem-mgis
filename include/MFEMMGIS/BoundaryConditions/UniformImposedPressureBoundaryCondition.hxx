@@ -54,7 +54,10 @@ namespace mfem_mgis {
    * weighted by the circumference of the circle described by the integration
    * points, \f$ 2\pi r \f$, where \f$ r \f$ is their radius, i.e. the first
    * coordinate of their position. Boundary conditions built from a finite
-   * element discretization are not axisymmetrical.
+   * element discretization are not axisymmetrical: they shall not be added to
+   * an axisymmetrical problem. One dimensional problems only support the small
+   * strain formulation, since the axial component of the deformation gradient
+   * is not known.
    */
   struct MFEM_MGIS_EXPORT UniformImposedPressureBoundaryCondition final
       : public AbstractBoundaryCondition {

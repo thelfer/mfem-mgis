@@ -23,6 +23,7 @@
 #include "mfem/fem/bilininteg.hpp"
 #include "mfem/fem/nonlininteg.hpp"
 #include "MFEMMGIS/Behaviour.hxx"
+#include "MFEMMGIS/AxisymmetricalUtilities.hxx"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
@@ -157,10 +158,18 @@ namespace mfem_mgis {
       const auto dim = e.GetDim() + 1;
       if (dim == 1) {
         // the boundary is a point in a one dimensional problem: the pressure
-        // is handled as a point force and does not depend on the unknowns
+        // is handled as a point force and does not depend on the unknowns. The
+        // normal is directed outward, i.e. away from the adjacent element
+        auto element = int{};
+        auto information = int{};
+        auto element_tr = mfem::IsoparametricTransformation{};
+        tr.mesh->GetBdrElementAdjacentElement(tr.ElementNo, element,
+                                              information);
+        tr.mesh->GetElementTransformation(element, &element_tr);
+        const auto center = getRadius(
+            element_tr, mfem::Geometries.GetCenter(mfem::Geometry::SEGMENT));
         area.SetSize(1);
-        area = 0.0;
-        area[0] = 1.0;
+        area[0] = getRadius(tr, ip) < center ? -1 : 1;
         return;
       }
 #ifdef MFEM_THREAD_SAFE
@@ -212,18 +221,15 @@ namespace mfem_mgis {
                                    const mfem::IntegrationPoint &ip,
                                    const mfem::Vector &u,
                                    const mfem::Vector &shape) const noexcept {
-      auto x0 = std::array<real, 3>{};
-      auto initial_point = mfem::Vector{x0.data(), 3};
-      tr.Transform(ip, initial_point);
+      auto r = getRadius(tr, ip);
       if (this->small_strain_hypothesis) {
-        return x0[0];
+        return r;
       }
       // the pressure follows the deformation: the first coordinate of the
       // deformed position of the integration point is
       // \f$ r = X_x + \sum_b N_b u_{x,b} \f$, where the degrees of freedom
       // are ordered by nodes: the component k of the unknown associated with
       // the node b is u[k * nnodes + b]
-      auto r = x0[0];
       const auto nnodes = shape.Size();
       for (int b = 0; b != nnodes; ++b) {
         r += shape[b] * u[b];
@@ -268,12 +274,13 @@ namespace mfem_mgis {
         this->computeAreaVector(area, e, tr, ip, u);
         // computation of the external forces
         auto w = ip.weight * (this->pressure);
-        if (this->axisymmetrical && (dim > 1)) {
+        if (this->axisymmetrical) {
           // the boundary is a surface of revolution whose axis is the z axis:
           // the area measure is \f$ \mathrm{d}\Gamma = 2\pi r\,\mathrm{d}s
-          // \f$, where \f$ r \f$ is the radius of the integration point
-          constexpr auto two_pi = 2 * 3.14159265358979323846;
-          w *= two_pi * this->getIntegrationPointRadius(tr, ip, u, shape);
+          // \f$, where \f$ r \f$ is the radius of the integration point. In one
+          // dimensional problems, this is the area per unit of height
+          w *= getCircumference(
+              this->getIntegrationPointRadius(tr, ip, u, shape));
         }
         for (int ni = 0; ni != nnodes; ++ni) {
           for (int c = 0; c != dim; ++c) {
@@ -367,21 +374,20 @@ namespace mfem_mgis {
           // depend on the axial displacements, but its derivative with
           // respect to the radial displacement of the node \f$ b \f$ is
           // \f$ 2\pi N_b \f$
-          constexpr auto two_pi = 2 * 3.14159265358979323846;
-          const auto r = this->axisymmetrical
-                             ? this->getIntegrationPointRadius(tr, ip, u,
-                                                               shape)
-                             : real{0};
+          const auto wr =
+              this->axisymmetrical
+                  ? w * getCircumference(
+                            this->getIntegrationPointRadius(tr, ip, u, shape))
+                  : w;
           for (int b = 0; b != nnodes; ++b) {
             const auto ds0 = dshape(b, 0);
             for (int a = 0; a != nnodes; ++a) {
-              const auto s =
-                  (this->axisymmetrical ? two_pi * w * r : w) * shape[a] * ds0;
+              const auto s = wr * shape[a] * ds0;
               K(a, b + nnodes) += s;  // \f$ K_{x,y} \f$
               K(a + nnodes, b) -= s;  // \f$ K_{y,x} \f$
               if (this->axisymmetrical) {
-                const auto s_axi = two_pi * w * shape[a] * shape[b];
-                K(a, b) += s_axi * tangents(1, 0);          // \f$ K_{x,x} \f$
+                const auto s_axi = w * getCircumference(shape[b]) * shape[a];
+                K(a, b) += s_axi * tangents(1, 0);           // \f$ K_{x,x} \f$
                 K(a + nnodes, b) -= s_axi * tangents(0, 0);  // \f$ K_{y,x} \f$
               }
             }
@@ -431,8 +437,9 @@ namespace mfem_mgis {
     //! \brief constructor (serial computations)
     UniformImposedPressurePredictionFormIntegratorBase(
         const FiniteElementSpace<false> *fes, const mfem::Vector *u0)
+        :
 #ifdef MFEM_USE_MPI
-        : pfespace(nullptr),
+          pfespace(nullptr),
 #endif
           fespace(fes),
           u(u0) {}  // end of
@@ -519,8 +526,8 @@ namespace mfem_mgis {
       if (ir == nullptr) {
         // Under the axisymmetrical hypothesis, the integrand involves the
         // radius of the integration point, whose polynomial degree is the
-        // one of the finite element, so the integration rule is chosen so
-        // that the integrand is integrated exactly
+        // one of the element transformation. The integrand is integrated
+        // exactly if this degree does not exceed the one of the finite element
         const int o =
             this->axisymmetrical ? 4 * e.GetOrder() : 2 * e.GetOrder();
         return &mfem::IntRules.Get(e.GetGeomType(), o);
@@ -571,8 +578,8 @@ namespace mfem_mgis {
       if (ir == nullptr) {
         // Under the axisymmetrical hypothesis, the integrand involves the
         // radius of the integration point, whose polynomial degree is the
-        // one of the finite element, so the integration rule is chosen so
-        // that the integrand is integrated exactly
+        // one of the element transformation. The integrand is integrated
+        // exactly if this degree does not exceed the one of the finite element
         const int o =
             this->axisymmetrical ? 4 * e.GetOrder() : 2 * e.GetOrder();
         return &mfem::IntRules.Get(e.GetGeomType(), o);
@@ -613,8 +620,8 @@ namespace mfem_mgis {
       if (ir == nullptr) {
         // Under the axisymmetrical hypothesis, the integrand involves the
         // radius of the integration point, whose polynomial degree is the
-        // one of the finite element, so the integration rule is chosen so
-        // that the integrand is integrated exactly
+        // one of the element transformation. The integrand is integrated
+        // exactly if this degree does not exceed the one of the finite element
         const int o =
             this->axisymmetrical ? 4 * e.GetOrder() : 2 * e.GetOrder();
         return &mfem::IntRules.Get(e.GetGeomType(), o);
@@ -664,6 +671,17 @@ namespace mfem_mgis {
             "component of the deformation gradient is not known; set the "
             "SmallStrainHypothesis parameter to true to use the small strain "
             "formulation");
+    }
+    if ((!this->small_strain_hypothesis) &&
+        isAxisymmetrical(p.getHypothesis()) &&
+        (p.getHypothesis() != Hypothesis::AXISYMMETRICAL)) {
+      raise(
+          "UniformImposedPressureBoundaryCondition: the finite strain "
+          "formulation of the pressure boundary condition cannot be used "
+          "with the axisymmetrical generalised hypotheses, since the axial "
+          "component of the deformation gradient is not known; set the "
+          "SmallStrainHypothesis parameter to true to use the small strain "
+          "formulation");
     }
     this->axisymmetrical = isAxisymmetrical(p.getHypothesis());
     this->nfi->setSmallStrainHypothesis(this->small_strain_hypothesis);

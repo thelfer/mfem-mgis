@@ -19,7 +19,7 @@
 #endif /* MFEM_USE_MPI */
 #include "MGIS/Raise.hxx"
 
-#include "MFEMMGIS/Behaviour.hxx"
+#include "MFEMMGIS/AxisymmetricalUtilities.hxx"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/GridFunctionUtilities.hxx"
@@ -661,13 +661,11 @@ namespace mfem_mgis {
       const auto nc = f.getNumberOfComponents();
       this->shape.SetSize(nnodes);
       const auto& qspace = f.getPartialQuadratureSpace();
-      const auto h = qspace.getHypothesis();
-      const auto axisymmetrical = h.has_value() && isAxisymmetrical(*h);
       // mass matrix, integrated exactly: under the axisymmetrical
       // hypotheses, the integrand involves the radius of the integration
-      // point, whose polynomial degree is the one of the finite element
-      const auto mass_order = axisymmetrical ? 3 * fe.GetOrder() + tr.OrderW()
-                                             : 2 * fe.GetOrder() + tr.OrderW();
+      // point, whose polynomial degree is the one of the transformation
+      const auto mass_order = 2 * fe.GetOrder() + tr.OrderW() +
+                              (isAxisymmetrical(qspace) ? tr.Order() : 0);
       this->mass_matrix.SetSize(nnodes, nnodes);
       this->mass_matrix = 0.;
       const auto& mir = mfem::IntRules.Get(fe.GetGeomType(), mass_order);
@@ -681,6 +679,9 @@ namespace mfem_mgis {
       // right hand side, integrated with the rule of the quadrature space
       this->rhs.SetSize(nnodes, nc);
       this->rhs = 0.;
+      auto measure = real{};
+      this->integral.SetSize(nc);
+      this->integral = 0.;
       const auto& ir = qspace.getIntegrationRule(fe, tr);
       for (int i = 0; i != ir.GetNPoints(); ++i) {
         const auto& ip = ir.IntPoint(i);
@@ -688,11 +689,21 @@ namespace mfem_mgis {
         fe.CalcShape(ip, this->shape);
         const auto w = qspace.getIntegrationPointWeight(tr, ip);
         const auto fvalues = f.getIntegrationPointValues(n, i);
+        measure += w;
+        for (size_type c = 0; c != nc; ++c) {
+          this->integral[c] += w * fvalues[c];
+        }
         for (int k = 0; k != nnodes; ++k) {
           for (size_type c = 0; c != nc; ++c) {
             this->rhs(k, c) += w * this->shape[k] * fvalues[c];
           }
         }
+      }
+      if (computeProjectionCorrection(this->correction, this->shape, qspace, fe,
+                                      tr) &&
+          (std::abs(measure) > 0)) {
+        this->integral /= measure;
+        mfem::AddMultVWt(this->correction, this->integral, this->rhs);
       }
       //
       this->mass_matrix.Invert();
@@ -708,6 +719,10 @@ namespace mfem_mgis {
     mfem::DenseMatrix nodal_values;
     //! \brief mass matrix of the element
     mfem::DenseMatrix mass_matrix;
+    //! \brief integral of the function over the element
+    mfem::Vector integral;
+    //! \brief see `computeProjectionCorrection`
+    mfem::Vector correction;
     //! \brief right hand side of the local projection
     mfem::DenseMatrix rhs;
     //! \brief values of the shape functions

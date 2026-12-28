@@ -127,15 +127,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   whose axis is the z axis (see Issue 220). The load stiffness matrix of the
   pressure boundary condition accounts for the dependence of the radius on
   the radial displacements. The integration rules are augmented so that the
-  weighted integrands are integrated exactly. Boundary conditions built from
-  a finite element discretization are not axisymmetrical
+  weighted integrands are integrated exactly if the order of the mesh does not
+  exceed the one of the finite elements. Boundary conditions built from
+  a finite element discretization are not axisymmetrical. In one dimensional
+  problems, which are always axisymmetrical, the pressure applied at a point
+  is directed along the outward normal and only the small strain formulation
+  is available
+- the first coordinate of the points of the mesh shall be positive under the
+  axisymmetrical modelling hypotheses (see Issue 220)
 - the L2 projection machinery and the implicit gradient regularisation take
   the modelling hypothesis into account: when the projected partial
   quadrature functions are defined with an axisymmetrical modelling
   hypothesis, the mass matrix, the right hand side and the diffusion matrix
   are weighted by the circumference \f$ 2\pi r \f$ of the circle described by
   the integration points, and the integration rules are augmented so that the
-  weighted integrands are integrated exactly (see Issue 220). The modelling
+  weighted integrands are integrated exactly (see Issue 220). The right hand
+  side is corrected so that the projection of a uniform function is uniform
+  with the integration rules of the behaviour integrators. The modelling
   hypothesis of the partial quadrature spaces can be set through a new
   optional argument of their constructors and can be read with the
   `getHypothesis` method of the `PartialQuadratureSpace` class

@@ -70,6 +70,8 @@ namespace mfem_mgis::internals {
      * \param[in] l: location identifier
      * \param[in] irs: function returning the integration rule for the
      * considered finite element.
+     * \param[in] h: modelling hypothesis of the behaviour integrator the
+     * partial quadrature space is built for
      *
      * \note if the location is a boundary and if the mesh of the finite
      * element space is defined on materials (whole mesh or submesh of
@@ -92,6 +94,8 @@ namespace mfem_mgis::internals {
      * \param[in] l: location identifier
      * \param[in] irs: function returning the integration rule for the
      * considered finite element.
+     * \param[in] h: modelling hypothesis of the behaviour integrator the
+     * partial quadrature space is built for
      *
      * \note if the location is a boundary and if the mesh of the finite
      * element space is defined on materials (whole mesh or submesh of

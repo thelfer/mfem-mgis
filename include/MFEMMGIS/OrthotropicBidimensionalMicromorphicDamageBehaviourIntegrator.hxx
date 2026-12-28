@@ -95,12 +95,15 @@ namespace mfem_mgis {
      * \param[in] throwing: throwing attribute.
      * \param[in] fed: finite element discretization.
      * \param[in] m: material attribute.
+     * \param[in] b_ptr: behaviour, whose modelling hypothesis defines the
+     * measure associated with the quadrature space.
      * \return the partial quadrature space
      */
     static PartialQuadratureSpace buildQuadratureSpace(
         attributes::Throwing throwing,
         const FiniteElementDiscretization &fed,
-        const size_type m);
+        const size_type m,
+        const std::unique_ptr<const Behaviour> &b_ptr);
 
 #ifndef MFEM_THREAD_SAFE
     //! \brief vector used to store the value of the shape functions

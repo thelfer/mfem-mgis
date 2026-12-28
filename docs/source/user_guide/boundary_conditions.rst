@@ -149,9 +149,26 @@ operator:
 
    -\int_{\partial\Omega_{r}} p\,2\pi r\,J\mathbf{F}^{-\top}\vec{N}\,\cdot\,\vec{u}^{\star}\,\mathrm{d}S
 
-The load stiffness matrix accounts for the dependence of the radius of the
-deformed integration points on the radial displacements. Boundary conditions
-built from a finite element discretization are not axisymmetrical.
+where :math:`\mathbf{F}` is the deformation gradient in the meridian plane,
+:math:`J` its determinant and :math:`r` the radius in the deformed
+configuration. With the small strain formulation, :math:`r` is the radius in
+the initial configuration. The load stiffness matrix accounts for the
+dependence of the radius of the deformed integration points on the radial
+displacements.
+
+One dimensional problems (:code:`AxisymmetricalGeneralisedPlaneStrain` and
+:code:`AxisymmetricalGeneralisedPlaneStress`) only support the small strain
+formulation, since the axial component of the deformation gradient is not
+known by the boundary condition: the :code:`SmallStrainHypothesis` parameter
+shall be set to :code:`true`. The forces are then given per unit of height. The
+boundary shall be one of the ends of the mesh, and the elements shall be
+directed towards the increasing radii.
+
+.. warning::
+
+   Boundary conditions built from a finite element discretization are not
+   axisymmetrical: in an axisymmetrical problem, the boundary conditions shall
+   be built from the problem.
 
 Heat transfer boundary conditions
 =================================
@@ -181,8 +198,8 @@ heat source is weighted by this circumference:
 
    \int_{\Omega_{r}} q\,2\pi r\,T^{\star}\,\mathrm{d}S
 
-Boundary conditions built from a finite element discretization are not
-axisymmetrical.
+The warning given above on the boundary conditions built from a finite element
+discretization also holds.
 
 The following snippet imposes a uniform heat source, which evolves
 linearly with time, on the material named :code:`fuel`:

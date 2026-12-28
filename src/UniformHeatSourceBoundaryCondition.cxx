@@ -9,7 +9,6 @@
 #include <iostream>
 
 #include <algorithm>
-#include <array>
 #include "mfem/fem/linearform.hpp"
 #include "mfem/fem/nonlinearform.hpp"
 #ifdef MFEM_USE_MPI
@@ -19,6 +18,7 @@
 #include "mfem/fem/nonlininteg.hpp"
 #include "MFEMMGIS/Behaviour.hxx"
 #include "MFEMMGIS/MPI.hxx"
+#include "MFEMMGIS/AxisymmetricalUtilities.hxx"
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
@@ -75,11 +75,7 @@ namespace mfem_mgis {
           // the volume measure is \f$ \mathrm{d}V = 2\pi r\,\mathrm{d}S
           // \f$, where \f$ r \f$ is the radius of the integration point,
           // i.e. the first coordinate of its physical position
-          constexpr auto two_pi = 2 * 3.14159265358979323846;
-          auto x0 = std::array<real, 3>{};
-          auto initial_point = mfem::Vector{x0.data(), 3};
-          tr.Transform(ip, initial_point);
-          w *= two_pi * x0[0];
+          w *= getCircumference(getRadius(tr, ip));
         }
         for (int ni = 0; ni != nnodes; ++ni) {
           R[ni] += w * (this->heat_source) * shape[ni];
@@ -124,8 +120,8 @@ namespace mfem_mgis {
       if (ir == nullptr) {
         // Under the axisymmetrical hypothesis, the integrand involves the
         // radius of the integration point, whose polynomial degree is the
-        // one of the finite element, so the integration rule is chosen so
-        // that the integrand is integrated exactly
+        // one of the element transformation. The integrand is integrated
+        // exactly if this degree does not exceed the one of the finite element
         const auto o =
             this->axisymmetrical ? 4 * e.GetOrder() : 2 * e.GetOrder();
         return &mfem::IntRules.Get(e.GetGeomType(), o);
@@ -169,8 +165,8 @@ namespace mfem_mgis {
       if (ir == nullptr) {
         // Under the axisymmetrical hypothesis, the integrand involves the
         // radius of the integration point, whose polynomial degree is the
-        // one of the finite element, so the integration rule is chosen so
-        // that the integrand is integrated exactly
+        // one of the element transformation. The integrand is integrated
+        // exactly if this degree does not exceed the one of the finite element
         const auto o =
             this->axisymmetrical ? 4 * e.GetOrder() : 2 * e.GetOrder();
         return &mfem::IntRules.Get(e.GetGeomType(), o);

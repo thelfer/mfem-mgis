@@ -17,6 +17,7 @@
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/Behaviour.hxx"
 #include "MFEMMGIS/MPI.hxx"
+#include "MFEMMGIS/AxisymmetricalUtilities.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/PartialQuadratureSpace.hxx"
 
@@ -463,18 +464,13 @@ namespace mfem_mgis {
   real PartialQuadratureSpace::getIntegrationPointWeight(
       mfem::ElementTransformation& tr,
       const mfem::IntegrationPoint& ip) const noexcept {
-    const auto h = this->pimpl->getHypothesis();
-    if (h.has_value() && isAxisymmetrical(*h)) {
+    if (isAxisymmetrical(*this)) {
       // The domain of definition of the behaviour is a solid of revolution
       // whose axis is the z axis: the volume measure is
       // \f$ \mathrm{d}V = 2\pi r\,\mathrm{d}S \f$, where \f$ r \f$ is the
       // radius of the integration point, i.e. the first coordinate of its
       // physical position
-      constexpr auto two_pi = 2 * 3.14159265358979323846;
-      auto x = std::array<real, 3>{};
-      auto physical_point = mfem::Vector{x.data(), 3};
-      tr.Transform(ip, physical_point);
-      return two_pi * x[0] * ip.weight * tr.Weight();
+      return getCircumference(getRadius(tr, ip)) * ip.weight * tr.Weight();
     }
     return ip.weight * tr.Weight();
   }  // end of PartialQuadratureSpace::getIntegrationPointWeight

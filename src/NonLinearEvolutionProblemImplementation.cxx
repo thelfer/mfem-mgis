@@ -9,6 +9,7 @@
 #include "mfem/fem/datacollection.hpp"
 
 #include <memory>
+#include <string>
 #include <vector>
 
 #ifdef MFEM_USE_PETSC
@@ -17,6 +18,7 @@
 
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/MPI.hxx"
+#include "MFEMMGIS/Behaviour.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
 #include "MFEMMGIS/IntegrationType.hxx"
@@ -92,6 +94,38 @@ namespace mfem_mgis {
     std::function<void(const real, const real)> f;
   };  // end of struct StdFunctionPostProcessing
 
+  /*!
+   * \brief check that the mesh is consistent with the modelling hypothesis
+   * \param[in] m: mesh
+   * \param[in] h: modelling hypothesis
+   */
+  template <bool parallel>
+  static void checkMesh(Mesh<parallel>& m, const Hypothesis h) {
+    if (m.Dimension() != mgis::behaviour::getSpaceDimension(h)) {
+      raise(
+          "NonLinearEvolutionProblemImplementationBase::"
+          "NonLinearEvolutionProblemImplementationBase: "
+          "modelling hypothesis is not consistent with the spatial dimension "
+          "of the mesh");
+    }
+    if (isAxisymmetrical(h)) {
+      // the first coordinate is the radius: a negative one gives a negative
+      // measure
+      auto lower_corner = mfem::Vector{};
+      auto upper_corner = mfem::Vector{};
+      m.GetBoundingBox(lower_corner, upper_corner);
+      if (lower_corner[0] < -1e-8 * (upper_corner[0] - lower_corner[0])) {
+        raise(
+            "NonLinearEvolutionProblemImplementationBase::"
+            "NonLinearEvolutionProblemImplementationBase: "
+            "the first coordinate of the points of the mesh is their radius "
+            "under the axisymmetrical modelling hypotheses, it must be "
+            "positive (minimal value: " +
+            std::to_string(lower_corner[0]) + ")");
+      }
+    }
+  }  // end of checkMesh
+
 #ifdef MFEM_USE_MPI
 
   NonLinearEvolutionProblemImplementation<true>::
@@ -114,14 +148,7 @@ namespace mfem_mgis {
         NonLinearEvolutionProblemImplementationBase::getParametersList());
     validator.validate(ctx, p) | or_raise;
     //
-    if (this->fe_discretization.getMesh<true>().Dimension() !=
-        mgis::behaviour::getSpaceDimension(h)) {
-      raise(
-          "NonLinearEvolutionProblemImplementationBase::"
-          "NonLinearEvolutionProblemImplementationBase: "
-          "modelling hypothesis is not consistent with the spatial dimension "
-          "of the mesh");
-    }
+    checkMesh<true>(this->fe_discretization.getMesh<true>(), h);
     auto set_solver = [&ctx, this, &p, &or_raise] {
       if (mfem_mgis::contains(
               p,
@@ -387,14 +414,7 @@ namespace mfem_mgis {
         NonLinearEvolutionProblemImplementationBase::getParametersList());
     validator.validate(ctx, p) | or_raise;
     //
-    if (this->fe_discretization.getMesh<false>().Dimension() !=
-        mgis::behaviour::getSpaceDimension(h)) {
-      raise(
-          "NonLinearEvolutionProblemImplementationBase::"
-          "NonLinearEvolutionProblemImplementationBase: "
-          "modelling hypothesis is not consistent with the spatial dimension "
-          "of the mesh");
-    }
+    checkMesh<false>(this->fe_discretization.getMesh<false>(), h);
     if (this->mgis_integrator != nullptr) {
       this->AddDomainIntegrator(this->mgis_integrator);
     }

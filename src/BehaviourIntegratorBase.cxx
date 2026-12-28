@@ -6,7 +6,6 @@
  */
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <tuple>
 #include <utility>
@@ -18,6 +17,7 @@
 #include "mfem/linalg/operator.hpp"
 #include "mfem/fem/eltrans.hpp"
 #include "MFEMMGIS/MPI.hxx"
+#include "MFEMMGIS/AxisymmetricalUtilities.hxx"
 #include "MFEMMGIS/MeshDiscretization.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/QPEvaluator/AbstractQPEvaluator.hxx"
@@ -57,6 +57,20 @@ namespace mfem_mgis {
   BehaviourIntegratorBase::BehaviourIntegratorBase(
       const PartialQuadratureSpace& s, std::unique_ptr<const Behaviour> b_ptr)
       : Material(s, std::move(b_ptr)) {
+    // the weights used by the projections are the ones of the quadrature space
+    if (isAxisymmetrical(this->b.hypothesis) != isAxisymmetrical(s)) {
+      const auto h = s.getHypothesis();
+      raise(prependBehaviourDescriptionToErrorMessage(
+          this->b,
+          "the modelling hypothesis of the behaviour (" +
+              std::string(mgis::behaviour::toString(this->b.hypothesis)) +
+              ") is not consistent with the one of the partial quadrature "
+              "space (" +
+              (isValid(h) ? std::string(mgis::behaviour::toString(*h))
+                          : std::string("undefined")) +
+              "): it must be given to the constructor of the partial "
+              "quadrature space"));
+    }
     // The following arrays are storing material properties and external
     // state variables. They can be allocated a single time
     this->wks.mps.resize(getArraySize(this->b.mps, this->b.hypothesis));
@@ -73,11 +87,7 @@ namespace mfem_mgis {
       // \f$ \mathrm{d}V = 2\pi r\,\mathrm{d}S \f$, where \f$ r \f$ is the
       // radius of the integration point, i.e. the first coordinate of its
       // physical position
-      constexpr auto two_pi = 2 * 3.14159265358979323846;
-      auto x = std::array<real, 3>{};
-      auto physical_point = mfem::Vector{x.data(), 3};
-      tr.Transform(ip, physical_point);
-      return two_pi * x[0] * ip.weight * tr.Weight();
+      return getCircumference(getRadius(tr, ip)) * ip.weight * tr.Weight();
     }
     return ip.weight * tr.Weight();
   }  // end of BehaviourIntegratorBase::getIntegrationPointWeight

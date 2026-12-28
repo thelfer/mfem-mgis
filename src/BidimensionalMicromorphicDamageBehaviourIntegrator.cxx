@@ -25,13 +25,17 @@ namespace mfem_mgis {
   BidimensionalMicromorphicDamageBehaviourIntegrator::buildQuadratureSpace(
       attributes::Throwing,
       const FiniteElementDiscretization &fed,
-      const size_type m) {
+      const size_type m,
+      const std::unique_ptr<const Behaviour> &b_ptr) {
     auto selector = [](const mfem::FiniteElement &e,
                        const mfem::ElementTransformation &tr)
         -> const mfem::IntegrationRule & {
       return selectIntegrationRule(e, tr);
     };  // end of selector
-    return {fed, LocationIdentifier{MaterialIdentifier{m}}, selector};
+    // a null behaviour is refused by the constructor of the base class
+    const auto h = isValid(b_ptr) ? std::make_optional(b_ptr->hypothesis)
+                                  : std::optional<Hypothesis>{};
+    return {fed, LocationIdentifier{MaterialIdentifier{m}}, selector, h};
   }  // end of buildQuadratureSpace
 
   BidimensionalMicromorphicDamageBehaviourIntegrator::
@@ -39,8 +43,9 @@ namespace mfem_mgis {
           const FiniteElementDiscretization &fed,
           const size_type m,
           std::unique_ptr<const Behaviour> b_ptr)
-      : BehaviourIntegratorBase(buildQuadratureSpace(throwing, fed, m),
-                                std::move(b_ptr)) {
+      // the braces ensure that the quadrature space is built first
+      : BehaviourIntegratorBase{buildQuadratureSpace(throwing, fed, m, b_ptr),
+                                std::move(b_ptr)} {
     this->checkBehaviourSymmetry(throwing, Behaviour::ISOTROPIC);
     this->checkBehaviourVariablesSizes(
         throwing, {.gradients_sizes = {1, 2},
