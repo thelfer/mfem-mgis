@@ -15,12 +15,12 @@ thermal conductivity described by the MFront behaviours ``GasHeatTransfer``,
 The mesh is a mixed wedge/tetrahedron mesh of the pellet: it has been
 generated with Cast3M from the manta script ``mesh_3d.dgibi`` (whose output
 section has been switched back to the MED format) and converted to the Gmsh
-format with meshio (see the manta-backport.md audit at the root of the
-repository). The materials (``gas``, ``fuel``, ``cladding``) and the boundaries
-are tagged in the mesh: their names are read from the $PhysicalNames section
-of the mesh file. The Cast3M script only exports the meshes that the demo
-needs: the remaining boundaries label symmetry planes, which are natural
-(zero-flux) boundaries anyway.
+format with meshio (the mesh regeneration commands are documented in the
+README of the test-suite). The materials (``gas``, ``fuel``, ``cladding``) and
+the boundaries are tagged in the mesh: their names are read from the
+$PhysicalNames section of the mesh file. The Cast3M script only exports the
+meshes that the demo needs: the remaining boundaries label symmetry planes,
+which are natural (zero-flux) boundaries anyway.
 
 Run with:
     mfront --obuild --interface=generic GasHeatTransfer.mfront

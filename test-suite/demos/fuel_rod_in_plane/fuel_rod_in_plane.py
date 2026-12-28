@@ -14,10 +14,10 @@ temperature-dependent thermal conductivity described by the MFront behaviours
 The mesh is the cross section of the pellet: it has been generated with
 Cast3M from the manta script ``mesh_2d_inplane.dgibi`` (whose output section
 has been switched back to the MED format), then converted to the Gmsh format
-with meshio (see the manta-backport.md audit at the root of the repository).
-The materials (``gas``, ``fuel``, ``cladding``) and the boundaries are tagged
-in the mesh: their names are read from the $PhysicalNames section of the mesh
-file.
+with meshio (the mesh regeneration commands are documented in the README of
+the test-suite). The materials (``gas``, ``fuel``, ``cladding``) and the
+boundaries are tagged in the mesh: their names are read from the
+$PhysicalNames section of the mesh file.
 
 Run with:
     mfront --obuild --interface=generic GasHeatTransfer.mfront

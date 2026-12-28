@@ -19,6 +19,49 @@ at the right boundary is known analytically: it is equal to the force produced
 by the imposed pressure, i.e. ``-p * H``, where ``H`` is the height of the
 plate. The demo checks the computed reaction against this value.
 
+Description
+-----------
+
+Geometry
+~~~~~~~~
+
+.. list-table:: Main parameters used in this demo
+   :align: center
+
+   * - Radius of the hole :math:`R`
+     - :math:`10^{-3}\, \mbox{m}`
+   * - Length of the plate :math:`L`
+     - :math:`0.11\, \mbox{m}`
+   * - Height of the plate :math:`H`
+     - :math:`0.1\, \mbox{m}`
+   * - Imposed pressure :math:`p^{\infty}`
+     - :math:`10^{6}\, \mbox{Pa}`
+   * - Young's modulus
+     - :math:`210\,10^{9}\, \mbox{Pa}`
+   * - Poisson's ratio
+     - :math:`0.3`
+
+The plate is a rectangle :math:`[0, L] \times [0, H]` in which a quarter
+circle of radius :math:`R` is removed at the origin: the mesh covers the
+quarter of the plate that lies beyond the hole, see ``plate_with_hole.geo``.
+The main parameters are reported in the table above. Note that the elastic
+properties are required for the computation of the strain and displacements
+but do not affect the stress distribution.
+
+Boundary conditions
+~~~~~~~~~~~~~~~~~~~
+
+The boundary conditions express the symmetry of the problem: the plate is
+blocked in the y direction at the bottom and in the x direction on the left.
+A pressure :math:`p^{\infty}` is imposed on the right boundary. The problem
+is solved under the plane stress hypothesis with first-order Lagrange finite
+elements.
+
+References
+~~~~~~~~~~
+
+- Analytical solution: Test SSLP 01/89 of :cite:`afnor1990guide`.
+
 Run the demo
 ------------
 
@@ -118,3 +161,31 @@ of the time step and the time increment:
 .. literalinclude:: ../../../../test-suite/demos/plate_with_hole/plate_with_hole.py
    :language: python
    :lines: 102-110
+
+Results
+-------
+
+The analytical solution for the stress distribution in an infinite plate
+(Test SSLP 01/89 of :cite:`afnor1990guide`) can be restricted to the bottom
+line of the plate:
+
+.. math::
+
+   \begin{aligned}
+   \sigma_{rr} &= -\frac{p^{\infty}}{2}\,\left(2 - 5\,x^{2}+3\,x^{4}\right)\\
+   \sigma_{\theta\theta} &= -\frac{p^{\infty}}{2}\,\left(2\,x^{2}-3\,x^{4}\right) \\
+   \sigma_{r\theta} &= 0 \\
+   \end{aligned}
+
+where :math:`x = R/r` denotes the distance to the center of the hole
+normalized by the hole radius: :math:`x = 1` at the hole boundary and
+:math:`x = R/L` at the right boundary. As expected from the boundary
+conditions, the radial stress is null at the hole and equals :math:`-p^{\infty}`
+on the right boundary, and the hoop stress exhibits the stress concentration
+near the hole.
+
+The demo checks the global equilibrium rather than these local profiles: the
+resultant of the internal forces on the right boundary, written in
+``force-right.res``, must balance the force produced by the imposed pressure,
+:math:`-p^{\infty} H` per unit thickness. The stress fields can be visualized
+in Paraview from ``results.pvd``.

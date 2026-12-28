@@ -54,3 +54,6 @@ the generic interface. They are installed in
 
    demos/plate_with_hole
    demos/micromorphic_damage_bar
+   demos/fuel_rod_in_plane
+   demos/fuel_rod_3d
+   demos/engelen
