@@ -79,6 +79,11 @@ namespace mfem_mgis {
     return this->fe_discretization;
   }  // end of getFiniteElementDiscretization
 
+  Hypothesis NonLinearEvolutionProblemImplementationBase::getHypothesis()
+      const noexcept {
+    return this->hypothesis;
+  }  // end of getHypothesis
+
   mfem::Vector& NonLinearEvolutionProblemImplementationBase::getUnknowns(
       const TimeStepStage ts) noexcept {
     if (ts == bts) {

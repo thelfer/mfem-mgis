@@ -240,6 +240,30 @@ if(MFEM_MGIS_HAVE_TFEL)
 
   add_imposed_pressure_test2(IsotropicLinearElasticity)
 
+  # ImposedPressureFiniteStrainTest executable
+  add_test_executable(ImposedPressureFiniteStrainTest)
+  set(ImposedPressureFiniteStrainTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/cube.mesh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      "SaintVenantKirchhoffElasticityV2")
+  add_test(NAME ImposedPressureFiniteStrainTest
+           COMMAND ./ImposedPressureFiniteStrainTest
+                   ${ImposedPressureFiniteStrainTestParameters} "--parallel"
+                   "0")
+  set_property(TEST ImposedPressureFiniteStrainTest
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME ImposedPressureFiniteStrainTestP
+             COMMAND mpirun -n 2 ./ImposedPressureFiniteStrainTest
+                     ${ImposedPressureFiniteStrainTestParameters} "--parallel"
+                     "1")
+    set_property(TEST ImposedPressureFiniteStrainTestP
+                 PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
   # FiniteElementSpaceOrderingTest executable
   add_test_executable(FiniteElementSpaceOrderingTest)
   set(FiniteElementSpaceOrderingTestParameters

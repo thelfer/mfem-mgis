@@ -177,6 +177,7 @@ namespace mfem_mgis {
     //
     [[nodiscard]] FiniteElementDiscretization getFiniteElementDiscretization()
         const noexcept override;
+    [[nodiscard]] Hypothesis getHypothesis() const noexcept override;
     [[nodiscard]] bool setMaterialsNames(
         Context& ctx,
         const std::map<size_type, std::string>& ids) noexcept override;
