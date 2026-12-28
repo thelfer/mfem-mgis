@@ -27,6 +27,14 @@ namespace mfem_mgis {
   /*!
    * \brief a uniform heat source imposed on a set of materials. Its value
    * evolves in time.
+   *
+   * When the non linear evolution problem the boundary condition is built
+   * from declares an axisymmetrical modelling hypothesis, the domain is a
+   * solid of revolution whose axis is the z axis: the heat source is
+   * weighted by the circumference of the circle described by the integration
+   * points, \f$ 2\pi r \f$, where \f$ r \f$ is their radius, i.e. the first
+   * coordinate of their position. Boundary conditions built from a finite
+   * element discretization are not axisymmetrical.
    */
   struct MFEM_MGIS_EXPORT UniformHeatSourceBoundaryCondition final
       : public AbstractBoundaryCondition {
@@ -179,6 +187,12 @@ namespace mfem_mgis {
     //! \brief handle to the loading evolution describing the evolution of the
     //! heat source
     LoadingEvolutionHandle loading_evolution;
+    //! \brief if the axisymmetrical hypothesis holds: the domain is a solid
+    //! of revolution whose axis is the z axis, so the heat source is weighted
+    //! by the circumference of the circle described by the integration points,
+    //! \f$ 2\pi r \f$. This flag is set by the constructor taking a non linear
+    //! evolution problem, from the modelling hypothesis of the problem
+    bool axisymmetrical = false;
     //! \brief underlying integrator
     UniformHeatSourceNonlinearFormIntegrator* const nfi = nullptr;
     //! \brief if the integrator must be freed by the destructor

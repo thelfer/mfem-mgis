@@ -22,6 +22,7 @@
 #include "mfem/fem/lininteg.hpp"
 #include "mfem/fem/bilininteg.hpp"
 #include "mfem/fem/nonlininteg.hpp"
+#include "MFEMMGIS/Behaviour.hxx"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
@@ -60,6 +61,15 @@ namespace mfem_mgis {
      */
     void setSmallStrainHypothesis(const bool b) {
       this->small_strain_hypothesis = b;
+    }
+    /*!
+     * \brief set the axisymmetrical hypothesis
+     * \param[in] b: if true, the boundary is a surface of revolution whose
+     * axis is the z axis: the pressure load is weighted by the circumference
+     * of the circle described by the integration points
+     */
+    void setAxisymmetricalHypothesis(const bool b) {
+      this->axisymmetrical = b;
     }
     //! \brief destructor
     virtual ~UniformImposedPressureFormIntegratorBase() = default;
@@ -181,6 +191,46 @@ namespace mfem_mgis {
       }
     }  // end of computeAreaVector
     /*!
+     * \brief compute the radius of the integration point
+     *
+     * The radius is the first coordinate of the physical position of the
+     * integration point. If the small strain hypothesis holds, the boundary
+     * is not deformed: the radius is the first coordinate of the physical
+     * position of the integration point in the initial configuration.
+     * Otherwise, the pressure follows the deformation: the radius is the
+     * first coordinate of the physical position of the integration point in
+     * the deformed configuration.
+     *
+     * \param[in] tr: finite element transformation
+     * \param[in] ip: integration point
+     * \param[in] u: unknowns associated with the element
+     * \param[in] shape: values of the shape functions at the integration
+     * point
+     * \return the radius of the integration point
+     */
+    real getIntegrationPointRadius(mfem::ElementTransformation &tr,
+                                   const mfem::IntegrationPoint &ip,
+                                   const mfem::Vector &u,
+                                   const mfem::Vector &shape) const noexcept {
+      auto x0 = std::array<real, 3>{};
+      auto initial_point = mfem::Vector{x0.data(), 3};
+      tr.Transform(ip, initial_point);
+      if (this->small_strain_hypothesis) {
+        return x0[0];
+      }
+      // the pressure follows the deformation: the first coordinate of the
+      // deformed position of the integration point is
+      // \f$ r = X_x + \sum_b N_b u_{x,b} \f$, where the degrees of freedom
+      // are ordered by nodes: the component k of the unknown associated with
+      // the node b is u[k * nnodes + b]
+      auto r = x0[0];
+      const auto nnodes = shape.Size();
+      for (int b = 0; b != nnodes; ++b) {
+        r += shape[b] * u[b];
+      }
+      return r;
+    }  // end of getIntegrationPointRadius
+    /*!
      * \brief compute the contribution of the element to the residual
      * \f[ \vec{f}_{\text{ext},a}^{(e)} = \int_{\Gamma_{0,e}} N_a\,p\,J
      * \mathbf{F}^{-\top}\vec{N}\,\mathrm{d}\Gamma_0 \f]
@@ -217,10 +267,17 @@ namespace mfem_mgis {
         // computation of the area vector of the deformed boundary
         this->computeAreaVector(area, e, tr, ip, u);
         // computation of the external forces
+        auto w = ip.weight * (this->pressure);
+        if (this->axisymmetrical && (dim > 1)) {
+          // the boundary is a surface of revolution whose axis is the z axis:
+          // the area measure is \f$ \mathrm{d}\Gamma = 2\pi r\,\mathrm{d}s
+          // \f$, where \f$ r \f$ is the radius of the integration point
+          constexpr auto two_pi = 2 * 3.14159265358979323846;
+          w *= two_pi * this->getIntegrationPointRadius(tr, ip, u, shape);
+        }
         for (int ni = 0; ni != nnodes; ++ni) {
           for (int c = 0; c != dim; ++c) {
-            R[ni + c * nnodes] +=
-                ip.weight * (this->pressure) * area[c] * shape[ni];
+            R[ni + c * nnodes] += w * area[c] * shape[ni];
           }
         }
       }
@@ -304,12 +361,29 @@ namespace mfem_mgis {
           // \f$ \partial A_x/\partial u_{b,y} = \partial N_b/\partial\xi_0
           // \f$ and \f$ \partial A_y/\partial u_{b,x} = -\partial N_b/\partial
           // \xi_0 \f$
+          // If the axisymmetrical hypothesis holds, the area measure is
+          // \f$ \mathrm{d}\Gamma = 2\pi r\,\mathrm{d}s \f$, where \f$ r \f$
+          // is the radius of the deformed integration point: it does not
+          // depend on the axial displacements, but its derivative with
+          // respect to the radial displacement of the node \f$ b \f$ is
+          // \f$ 2\pi N_b \f$
+          constexpr auto two_pi = 2 * 3.14159265358979323846;
+          const auto r = this->axisymmetrical
+                             ? this->getIntegrationPointRadius(tr, ip, u,
+                                                               shape)
+                             : real{0};
           for (int b = 0; b != nnodes; ++b) {
             const auto ds0 = dshape(b, 0);
             for (int a = 0; a != nnodes; ++a) {
-              const auto s = w * shape[a] * ds0;
+              const auto s =
+                  (this->axisymmetrical ? two_pi * w * r : w) * shape[a] * ds0;
               K(a, b + nnodes) += s;  // \f$ K_{x,y} \f$
               K(a + nnodes, b) -= s;  // \f$ K_{y,x} \f$
+              if (this->axisymmetrical) {
+                const auto s_axi = two_pi * w * shape[a] * shape[b];
+                K(a, b) += s_axi * tangents(1, 0);          // \f$ K_{x,x} \f$
+                K(a + nnodes, b) -= s_axi * tangents(0, 0);  // \f$ K_{y,x} \f$
+              }
             }
           }
         }
@@ -320,6 +394,9 @@ namespace mfem_mgis {
     //! \brief if the small strain hypothesis holds, see
     //! `setSmallStrainHypothesis`
     bool small_strain_hypothesis = true;
+    //! \brief if the axisymmetrical hypothesis holds, see
+    //! `setAxisymmetricalHypothesis`
+    bool axisymmetrical = false;
 
 #ifndef MFEM_THREAD_SAFE
    private:
@@ -440,7 +517,7 @@ namespace mfem_mgis {
         const mfem::FiniteElement &e) const noexcept override {
       const auto *ir = this->IntRule;
       if (ir == nullptr) {
-        const int o = 2 * e.GetOrder();
+        const int o = 2 * e.GetOrder() + (this->axisymmetrical ? 1 : 0);
         return &mfem::IntRules.Get(e.GetGeomType(), o);
       }
       return ir;
@@ -487,7 +564,7 @@ namespace mfem_mgis {
         const mfem::FiniteElement &e) const noexcept override {
       const auto *ir = this->IntRule;
       if (ir == nullptr) {
-        const int o = 2 * e.GetOrder();
+        const int o = 2 * e.GetOrder() + (this->axisymmetrical ? 1 : 0);
         return &mfem::IntRules.Get(e.GetGeomType(), o);
       }
       return ir;
@@ -524,7 +601,7 @@ namespace mfem_mgis {
         const mfem::FiniteElement &e) const noexcept override {
       const auto *ir = this->IntRule;
       if (ir == nullptr) {
-        const int o = 2 * e.GetOrder();
+        const int o = 2 * e.GetOrder() + (this->axisymmetrical ? 1 : 0);
         return &mfem::IntRules.Get(e.GetGeomType(), o);
       }
       return ir;
@@ -573,7 +650,9 @@ namespace mfem_mgis {
             "SmallStrainHypothesis parameter to true to use the small strain "
             "formulation");
     }
+    this->axisymmetrical = isAxisymmetrical(p.getHypothesis());
     this->nfi->setSmallStrainHypothesis(this->small_strain_hypothesis);
+    this->nfi->setAxisymmetricalHypothesis(this->axisymmetrical);
   }  // end of
      // UniformImposedPressureBoundaryCondition
 
@@ -719,6 +798,7 @@ namespace mfem_mgis {
     auto *form = new UniformImposedPressureLinearFormIntegrator(&fespace, &u);
     form->setPressure(*pressure);
     form->setSmallStrainHypothesis(this->small_strain_hypothesis);
+    form->setAxisymmetricalHypothesis(this->axisymmetrical);
     b.AddBoundaryIntegrator(form, this->boundaries_markers);
     if (!this->small_strain_hypothesis) {
       // the load stiffness matrix is only required when the pressure follows
@@ -727,6 +807,7 @@ namespace mfem_mgis {
           new UniformImposedPressureBilinearFormIntegrator(&fespace, &u);
       stiffness->setPressure(*pressure);
       stiffness->setSmallStrainHypothesis(this->small_strain_hypothesis);
+      stiffness->setAxisymmetricalHypothesis(this->axisymmetrical);
       a.AddBoundaryIntegrator(stiffness, this->boundaries_markers);
     }
     return true;
@@ -760,6 +841,7 @@ namespace mfem_mgis {
     auto *form = new UniformImposedPressureLinearFormIntegrator(&fespace, &u);
     form->setPressure(*pressure);
     form->setSmallStrainHypothesis(this->small_strain_hypothesis);
+    form->setAxisymmetricalHypothesis(this->axisymmetrical);
     b.AddBoundaryIntegrator(form, this->boundaries_markers);
     if (!this->small_strain_hypothesis) {
       // the load stiffness matrix is only required when the pressure follows
@@ -768,6 +850,7 @@ namespace mfem_mgis {
           new UniformImposedPressureBilinearFormIntegrator(&fespace, &u);
       stiffness->setPressure(*pressure);
       stiffness->setSmallStrainHypothesis(this->small_strain_hypothesis);
+      stiffness->setAxisymmetricalHypothesis(this->axisymmetrical);
       a.AddBoundaryIntegrator(stiffness, this->boundaries_markers);
     }
     return true;

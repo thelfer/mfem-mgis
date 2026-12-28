@@ -49,13 +49,6 @@ namespace mfem_mgis {
   }  // end of
      // OrthotropicTridimensionalStationaryNonLinearHeatTransferBehaviourIntegrator
 
-  real
-  OrthotropicTridimensionalStationaryNonLinearHeatTransferBehaviourIntegrator::
-      getIntegrationPointWeight(
-          mfem::ElementTransformation &tr,
-          const mfem::IntegrationPoint &ip) const noexcept {
-    return ip.weight * tr.Weight();
-  }
   const mfem::IntegrationRule &
   OrthotropicTridimensionalStationaryNonLinearHeatTransferBehaviourIntegrator::
       getIntegrationRule(const mfem::FiniteElement &e,

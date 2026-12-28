@@ -41,9 +41,6 @@ namespace mfem_mgis {
     const mfem::IntegrationRule &getIntegrationRule(
         const mfem::FiniteElement &e,
         const mfem::ElementTransformation &tr) const override;
-    real getIntegrationPointWeight(
-        mfem::ElementTransformation &tr,
-        const mfem::IntegrationPoint &ip) const noexcept override;
     /*!
      * \brief integrate the behaviour over the time step at the integration
      * points of the given element

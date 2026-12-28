@@ -6,6 +6,7 @@
  */
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <tuple>
 #include <utility>
@@ -15,6 +16,7 @@
 #include "MGIS/Behaviour/BehaviourDataView.hxx"
 #include "MGIS/Behaviour/Variable.hxx"
 #include "mfem/linalg/operator.hpp"
+#include "mfem/fem/eltrans.hpp"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/MeshDiscretization.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
@@ -61,6 +63,24 @@ namespace mfem_mgis {
     this->wks.esvs0.resize(getArraySize(this->b.esvs, this->b.hypothesis));
     this->wks.esvs1.resize(getArraySize(this->b.esvs, this->b.hypothesis));
   }  // end of BehaviourIntegratorBase
+
+  real BehaviourIntegratorBase::getIntegrationPointWeight(
+      mfem::ElementTransformation& tr,
+      const mfem::IntegrationPoint& ip) const noexcept {
+    if (isAxisymmetrical(this->b.hypothesis)) {
+      // The domain of definition of the behaviour is a solid of revolution
+      // whose axis is the z axis: the volume measure is
+      // \f$ \mathrm{d}V = 2\pi r\,\mathrm{d}S \f$, where \f$ r \f$ is the
+      // radius of the integration point, i.e. the first coordinate of its
+      // physical position
+      constexpr auto two_pi = 2 * 3.14159265358979323846;
+      auto x = std::array<real, 3>{};
+      auto physical_point = mfem::Vector{x.data(), 3};
+      tr.Transform(ip, physical_point);
+      return two_pi * x[0] * ip.weight * tr.Weight();
+    }
+    return ip.weight * tr.Weight();
+  }  // end of BehaviourIntegratorBase::getIntegrationPointWeight
 
   void BehaviourIntegratorBase::checkHypothesis(attributes::Throwing,
                                                 const Hypothesis h) const {

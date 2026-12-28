@@ -132,6 +132,27 @@ The same behaviour is obtained from parameters by setting the
                              {"SmallStrainHypothesis", true}}) |
        or_die;
 
+Axisymmetrical hypotheses
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When the boundary condition is built from a non linear evolution problem
+whose modelling hypothesis is axisymmetrical (:code:`Axisymmetrical`,
+:code:`AxisymmetricalGeneralisedPlaneStrain` or
+:code:`AxisymmetricalGeneralisedPlaneStress`), the boundary is a surface of
+revolution whose axis is the :math:`z` axis: the pressure load is weighted by
+the circumference of the circle described by the integration points,
+:math:`2\pi r`, where :math:`r` is their radius, i.e. the first coordinate of
+their position. The residual is thus associated with the following variational
+operator:
+
+.. math::
+
+   -\int_{\partial\Omega_{r}} p\,2\pi r\,J\mathbf{F}^{-\top}\vec{N}\,\cdot\,\vec{u}^{\star}\,\mathrm{d}S
+
+The load stiffness matrix accounts for the dependence of the radius of the
+deformed integration points on the radial displacements. Boundary conditions
+built from a finite element discretization are not axisymmetrical.
+
 Heat transfer boundary conditions
 =================================
 
@@ -148,6 +169,20 @@ where:
   configuration,
 - :math:`q` is the heat source,
 - :math:`T^{\star}` is a virtual temperature.
+
+When the boundary condition is built from a non linear evolution problem
+whose modelling hypothesis is axisymmetrical, the domain is a solid of
+revolution whose axis is the :math:`z` axis: the volume measure is
+:math:`\mathrm{d}V = 2\pi r\,\mathrm{d}S`, where :math:`r` is the radius of
+the integration points, i.e. the first coordinate of their position, and the
+heat source is weighted by this circumference:
+
+.. math::
+
+   \int_{\Omega_{r}} q\,2\pi r\,T^{\star}\,\mathrm{d}S
+
+Boundary conditions built from a finite element discretization are not
+axisymmetrical.
 
 The following snippet imposes a uniform heat source, which evolves
 linearly with time, on the material named :code:`fuel`:
