@@ -494,7 +494,7 @@ Nonlinear solvers
 The nonlinear solvers now derive from :cxx:`AbstractNonLinearSolver`
 and are built by the :cxx:`NonLinearSolverFactory`. The nonlinear solver
 used by a nonlinear evolution problem can be selected through the
-`NonLinearSolver`` `parameter (see `Issue 294 <https://github.com/thelfer/mfem-mgis/issues/294>`__). The ``Newton`` solver is
+``NonLinearSolver`` parameter (see `Issue 294 <https://github.com/thelfer/mfem-mgis/issues/294>`__). The ``Newton`` solver is
 used by default.
 
 Line-search-like handling of behaviour integration failures
@@ -596,7 +596,7 @@ The :cxx:`PointsSetCurvesPostProcessing` post-processing exports the
 values of grid functions along sets of points, such as lines, defined
 in the mesh discretization through the ``Points`` and ``PointsSets``
 parameters. The values are interpolated using |MFEM|'s interface to the
-gslib` `library (see `Issue 250 <https://github.com/thelfer/mfem-mgis/issues/250>`__). The points are only searched once
+`gslib` library (see `Issue 250 <https://github.com/thelfer/mfem-mgis/issues/250>`__). The points are only searched once
 (see `Issue 454 <https://github.com/thelfer/mfem-mgis/issues/454>`__).
 
 Export of high-order results
@@ -620,7 +620,7 @@ Ordering of the degrees of freedom
 The ``FiniteElementSpaceOrdering`` parameter allows ordering the degrees
 of freedom by vector dimension (``byVDIM``) instead of by nodes
 (``byNODES``, the default). The ``Elasticity`` strategy of the
-`HypreBoomerAMG`` preconditioner requires ``byVDIM`` `(see `Issue 471 <https://github.com/thelfer/mfem-mgis/issues/471>`__).
+``HypreBoomerAMG`` preconditioner requires ``byVDIM`` (see `Issue 471 <https://github.com/thelfer/mfem-mgis/issues/471>`__).
 
 Linear solvers
 --------------

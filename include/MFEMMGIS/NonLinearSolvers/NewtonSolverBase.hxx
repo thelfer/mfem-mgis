@@ -75,6 +75,13 @@ namespace mfem_mgis {
     //! \return the linear solver used to compute the Newton correction
     [[nodiscard]] virtual LinearSolver& getCorrectionLinearSolver()
         const noexcept;
+    /*!
+     * \return the smallest meaningful value of the reference norm of the
+     * residual: the relative tolerance multiplied by this value is the norm of
+     * the round-off errors on the residual at the current estimate
+     * \note the default implementation returns zero
+     */
+    [[nodiscard]] virtual real getMinimalReferenceNorm() const noexcept;
   };  // end of struct NewtonSolverBase
 
 }  // end of namespace mfem_mgis

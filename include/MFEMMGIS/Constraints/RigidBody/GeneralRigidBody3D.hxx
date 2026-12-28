@@ -76,6 +76,12 @@ namespace mfem_mgis {
     real distance(const Point<3>& x, const real t) const noexcept override;
     //! \brief outward unit normal of the surface at time `t`
     Point<3> normal(const Point<3>& x, const real t) const noexcept override;
+    //! \brief curvature of the surface at `x`, at time `t`: central finite
+    //! differences of the normal, projected onto the tangent plane, the
+    //! Hessian of the implicit function not being provided by the user. See
+    //! AbstractRigidBody3D::distanceHessian
+    std::optional<tfel::math::tmatrix<3, 3, real>> distanceHessian(
+        const Point<3>& x, const real t) const noexcept override;
     /*!
      * \brief velocity of the body material point at the contact at time `t`
      * \note the velocity vanishes while the body carries no motion

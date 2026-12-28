@@ -366,7 +366,11 @@ namespace mfem_mgis {
     for (std::size_t k = 0; k != constraints.size(); ++k) {
       const auto& Bc = constraints[k]->getConstraintMatrix();
       dd[k].SetSize(Bc.Height());
-      Bc.Mult(u0_true, dd[k]);
+      // a constraint may have no local row, and its matrix may then have no
+      // column either, see AbstractConstraint::getGlobalRows
+      if (Bc.Height() != 0) {
+        Bc.Mult(u0_true, dd[k]);
+      }
       const auto& d1 = constraints[k]->getConstraintRHS();
       for (int r = 0; r != Bc.Height(); ++r) {
         dd[k][r] = d1[r] - dd[k][r];
@@ -647,22 +651,23 @@ namespace mfem_mgis {
         // reduced jacobian, as in ConstrainedNewtonSolver::getJacobian
         auto* J_red = enforcement.reducedJacobianParallel(A, friction_tangent);
         mfem::Vector b_coupled;
-        // the first block right-hand side follows from the stationarity of
-        // the prediction system at the predicted unknowns, as in the
-        // sequential case: the residual of the problem at u_0 is B, the
-        // residual of the prediction system at u_0 + g + P du_p is
-        // B + A (g + P du_p), whose projection is P^T (B + A g) + P^T A P du_p;
-        // the processor-local multiplier contribution is excluded, see above
-        // the multiplier right-hand side is the lifted right-hand side `d~`:
+        // the right-hand side is the one of the sequential branch: the
+        // projected residual completed by the contribution of the current
+        // multipliers, whose transpose product is carried by the parallel
+        // multiplier matrix. The unknowns of the multiplier block are then the
+        // increments of the multipliers. This is required by the friction
+        // coupling, which is the derivative of the friction loads with respect
+        // to the multipliers: these loads, evaluated with the current
+        // multipliers, are already in the residual, and an unknown equal to
+        // the whole multipliers would count them twice.
+        // The second block right-hand side is the lifted right-hand side `d~`:
         // the particular solution is passed as the current estimate of the
         // unknowns, so that `d_M - M u` reduces to `d~`, while the slip
         // direction of the friction coupling is evaluated at the beginning of
         // the time step, where the friction loads of the prediction are
         // evaluated, see finding 6.1 of the audit of the RigidBodyContact code
-        auto r_p_kkt = mfem::Vector(N_true);
-        enforcement.projectTranspose(r, r_p_kkt);
         auto* K = enforcement.assembleCoupledSystemParallel(
-            ctx, *J_red, r_p_kkt, g, b_coupled, &u0_true);
+            ctx, *J_red, r_p, g, b_coupled, &u0_true);
         if (K == nullptr) {
           // the coupled KKT system could not be assembled, see the A10 audit
           // finding
@@ -679,17 +684,10 @@ namespace mfem_mgis {
         if ((!discardLinearSolverFailure) && (!hasConverged(reduced_solver))) {
           return ctx.registerErrorMessage("linear solver did not converge");
         }
-        // the predicted Lagrange multipliers warm start the next resolution.
-        // The first block of the coupled system reads
-        // `K du_p + B^T W B du_p + B^T S x = -P^T r` and its second block
-        // enforces `B du_p = d~`, hence the residual of the constrained
-        // Newton solver at the predicted unknowns vanishes if and only if
-        // the multipliers are set to `W d~ + S x`: the same convention as
-        // the sequential branch
+        // the predicted Lagrange multipliers warm start the next resolution, as
+        // in the sequential branch
         for (int row = 0; row != R; ++row) {
-          enforcement.multipliers[row] =
-              enforcement.getMultiplierRowWeight(row) *
-                  enforcement.lifted_multiplier_rhs[row] +
+          enforcement.multipliers[row] +=
               enforcement.getMultiplierRowScale(row) * x_coupled[N_true + row];
         }
         for (int i = 0; i != du_p.Size(); ++i) {

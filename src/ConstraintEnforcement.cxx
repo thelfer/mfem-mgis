@@ -1806,7 +1806,11 @@ namespace mfem_mgis {
     // by a coarse coupling are excluded: their rows of the reduced jacobian
     // are identity rows, see EliminateZeroRows, and the curvature term would
     // spoil them, quasi-Newton fallback for these degrees of freedom
-    if (const auto H = this->assembleCurvatureHessian(u)) {
+    // The curvature is evaluated at the coupling estimate, as the friction
+    // coupling below: the prediction passes its increment, not the position
+    // of the nodes, as `u`, issue #595
+    if (const auto H = this->assembleCurvatureHessian(
+            (coupling_estimate != nullptr) ? *coupling_estimate : u)) {
       auto slaved = std::set<int>{};
       for (const auto& coupling : this->coarse_couplings) {
         if (coupling.slaved_dof != -1) {
@@ -2677,7 +2681,11 @@ namespace mfem_mgis {
     // system consistent with the dependence of the constraint rows on the
     // unknowns. The term is optional: it vanishes when no constraint provides
     // the curvature of its rows, quasi-Newton fallback
-    if (const auto H = this->assembleCurvatureHessian(u)) {
+    // The curvature is evaluated at the coupling estimate, as the friction
+    // coupling below: the prediction passes its increment, not the position
+    // of the nodes, as `u`, issue #595
+    if (const auto H = this->assembleCurvatureHessian(
+            (coupling_estimate != nullptr) ? *coupling_estimate : u)) {
       auto* TtH = mfem::TransposeMult(*this->lifting_map, *H);
       auto* Hr = mfem::Mult(*TtH, *this->lifting_map);
       delete TtH;

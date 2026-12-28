@@ -172,26 +172,12 @@ namespace mfem_mgis::unit_tests {
               .method_parameters = mfem_mgis::Parameters{}});
     }
     if (c.friction_coefficient > 0) {
-      if (c.method == "InteriorPoint") {
-        // the interior point resolution of the Coulomb friction law (issue
-        // #599, ipm-soccp-spec.md section 9): the barrier law carries no
-        // augmentation parameter, and the augmented Lagrangian machinery is
-        // rejected under this method
-        contact->setFrictionModel(
-            ctx,
-            dict{{"Coulomb",
-                  dict{{"Method", c.method},
-                       {"FrictionCoefficient", c.friction_coefficient}}}}) |
-            or_die;
-      } else {
-        contact->setFrictionModel(
-            ctx,
-            dict{{"Coulomb",
-                  dict{{"Method", c.method},
-                       {"FrictionCoefficient", c.friction_coefficient},
-                       {"AugmentationParameter", 1000.0}}}}) |
-            or_die;
-      }
+      contact->setFrictionModel(
+          ctx,
+          dict{{"Coulomb",
+                dict{{"Method", c.method},
+                     {"FrictionCoefficient", c.friction_coefficient}}}}) |
+          or_die;
     }
     if (d == 2) {
       contact->defineRigidBodyOuterSurface(
@@ -398,7 +384,7 @@ namespace mfem_mgis::unit_tests {
     // strategies and methods. The acceptance route of the friction
     // reproduction is LagrangeMultipliers: the monolithic multipliers of the
     // coupled system are the faithful reproduction of the Code_Aster R5.03.52
-    // algorithm (aster-algorithm-spec.md), and they are what resolves the
+    // algorithm, and they are what resolves the
     // exact-saturation front. The Elimination strategy is the symmetric
     // multiplier-free route (issue #588): the reduced system has no
     // multiplier unknown and is symmetric positive definite, hence solvable

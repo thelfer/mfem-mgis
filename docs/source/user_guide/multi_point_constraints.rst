@@ -215,6 +215,15 @@ other two are equalities. The rigid bodies accepted by the
      - :cxx:`EllipsoidRigidBody3D`
      - ``Center`` (vector), ``SemiAxes`` (three positive reals), ``Motion``
        (optional)
+   * - ``Mesh`` (2D or 3D)
+     - :cxx:`MeshRigidBody2D` or :cxx:`MeshRigidBody3D`, depending on the
+       spatial dimension of the mesh file
+     - ``MeshFileName`` (mesh file whose boundary facets delimit the outer
+       surface of the body), ``BoundaryAttributes`` (optional: identifiers
+       of the boundary elements to extract, the whole boundary being
+       extracted by default), ``ReverseNormals`` (optional, boolean),
+       ``SmoothingAngle`` (optional, in degrees, see
+       `Rigid body unilateral contact`_) and ``Motion`` (optional)
 
 The ``Motion`` dictionary is optional and describes a prescribed rigid-body
 motion: ``Origin``, ``Velocity``, ``Angle`` and ``AngularVelocity`` in 2D,
@@ -616,17 +625,51 @@ available:
 - in both dimensions: :cxx:`GeneralRigidBody2D` and
   :cxx:`GeneralRigidBody3D`, whose outer surface is the zero level set of
   an implicit surface :math:`f(\vec{x}, t) = 0` provided by the user,
-  together with its spatial gradient.
+  together with its spatial gradient;
+- in both dimensions: :cxx:`MeshRigidBody2D` and :cxx:`MeshRigidBody3D`,
+  whose outer surface is the boundary of a mesh: the boundary elements selected
+  with the ``BoundaryAttributes`` identifiers, or the whole boundary without the
+  internal interfaces. A mesh of first order gives segments (2D) or triangles (3D,
+  a quadrilateral face being split into two triangles), a mesh of second order
+  gives curved facets, which follow its geometry: parabolas (2D), 6-node triangles
+  or 9-node quadrilaterals (3D). The meshes of higher order and the NURBS meshes
+  are refused.
+  The normal is the one of the closest facet: it jumps at the edges and at the
+  corners, and is constant within a facet of first order. If the closest point
+  is an edge or a corner, the sign of the distance is given by the average of
+  the normals of the facets sharing it. If only a part of the boundary is
+  selected, the points beside this part are outside the body. If a plane of
+  symmetry limits the deformable body, the mesh of the rigid body should
+  describe the whole tool rather than its half, with a symmetric mesh and a
+  facet centred on this plane: the normal at a node of the plane must belong to
+  it, as a contact condition which acts on an imposed displacement is refused.
+  In 3D, a doubly curved tool requires quadrilaterals of second order for this
+  purpose. If the mesh describes a smooth surface, the ``SmoothingAngle``
+  parameter, in degrees and null by default, makes the normal continuous: it is
+  interpolated between the averaged normals at the nodes of the facets, except
+  at the edges between two facets whose angle is greater than this parameter.
+  This angle must thus be greater than the angle between two neighbouring facets
+  of the curved parts and lower than the angle at the true edges of the body,
+  for instance 30 degrees. The distance remains the distance to the facets. A
+  mesh of second order is the best choice for a curved body: it is much more
+  accurate, and the jumps of its normal are small. A concave body of first
+  order, such as a die, must be smoothed: the resolution often fails otherwise,
+  however fine the mesh is. The normals follow the
+  orientation of the boundary elements of the mesh: for a consistently
+  oriented mesh they point outward, else the ``ReverseNormals`` parameter of
+  the body reverses them; two neighbouring facets with opposite orientations are
+  refused. In parallel computations the body must be built
+  from a sequential mesh, replicated on all the processes.
 
-The analytic bodies and the rigid-body motions can also be built from a
-dictionary of parameters, using the constructor of the corresponding
-class; this is how the :cxx:`RigidBodyFactory` builds them.
+The analytic bodies, the mesh-based bodies and the rigid-body motions can
+also be built from a dictionary of parameters, using the constructor of the
+corresponding class; this is how the :cxx:`RigidBodyFactory` builds them.
 
 All these bodies may carry a prescribed rigid-body motion, described by
 :cxx:`RigidBodyMotion2D` or :cxx:`RigidBodyMotion3D`, which is a uniform
-translation plus a rotation; the motion supplies the velocity of the body
-material point at the contact, which the Coulomb friction model relies on
-to skip the rigid-body velocity of the body in the slip. The motion is
+translation plus a rotation. The motion supplies the velocity of the material
+point of the body at the contact: with Coulomb friction, the slip is relative to
+the body, and a node which sticks follows it. The motion is
 provided at construction time, or with the :cxx:`addMotion` method, which
 makes it possible to define the motion after the construction of the
 body. This is how the bodies built by the :cxx:`RigidBodyFactory` are
@@ -780,14 +823,12 @@ set with the :cxx:`setSmallStrainHypothesis` method.
    under the small strain hypothesis, it is frozen: it is evaluated once,
    at the reference position of each node and at the initial time. Under
    the finite strain hypothesis, which is the default, it follows the
-   deformed position of the nodes: it is evaluated again at each active-set
-   iteration, as the gap, and the consistent tangent of the constraint
-   contains the curvature term of the outer surface for the analytic bodies
-   (circle, sphere, ellipse and ellipsoid). For the bodies defined by an
-   implicit surface the Hessian of the signed distance is not available and
-   the linearization is quasi-Newton: the contact normal still follows the
-   deformed position of the nodes, so the fixed point of the active-set
-   iteration, hence the solution, is unaffected. Under the small strain
+   deformed position of the nodes, as the gap. It is evaluated again at each
+   active-set iteration and, with the ``LagrangeMultipliers`` strategy, at each
+   Newton iteration. The tangent operator then contains the curvature of the
+   outer surface, which is computed by finite differences for the bodies
+   defined by an implicit surface: their gradient must be accurate and
+   differentiable. Under the small strain
    hypothesis, if the rigid body starts
    far from its final position, e.g. if it translates or rotates toward
    the structure, the frozen normal can differ from the normal of the outer
@@ -905,8 +946,10 @@ Lagrangian Coulomb friction reproduced from the Code_Aster R5.03.52
 algorithm: it is resolved by the monolithic Karush-Kuhn-Tucker system of
 the ``LagrangeMultipliers`` route or by the symmetric elimination route,
 and the algorithm is described in the theory manual, see
-:ref:`mfem_mgis_theory_contact_friction`. The contact is frictionless when
-the parameter is absent.
+:ref:`mfem_mgis_theory_contact_friction`. The augmentation parameter of
+the friction law is not a user parameter: it is deduced from the stiffness
+of the contacted nodes and of their Coulomb bound. The contact is
+frictionless when the parameter is absent.
 
 The value of ``FrictionModel`` is a dictionary with a unique entry, whose
 key is the name of the friction model and whose value is a dictionary of
@@ -922,14 +965,6 @@ the parameters of the model. The only valid model is ``Coulomb``:
    * - ``FrictionCoefficient``
      - yes
      - Friction coefficient :math:`\mu`, a strictly positive real
-   * - ``AugmentationParameter``
-     - yes
-     - Augmentation parameter of the augmented Lagrangian friction law, a
-       strictly positive real. The augmented tangential semi-multiplier
-       reads :math:`\Lambda + \rho_{\bar{t}}\, \vec{s}`, where
-       :math:`\vec{s}` is the slip: the larger :math:`\rho_{\bar{t}}` is,
-       the smaller the slip needed to mobilize a given tangential force, at
-       the price of the conditioning of the friction equations
    * - ``Method``
      - no (``AugmentedLagrangian``)
      - Friction resolution method; the only valid value is
@@ -940,20 +975,25 @@ the parameters of the model. The only valid model is ``Coulomb``:
        friction: ``None``, ``CrossSecant``, ``UAnderson``, ``Steffensen``,
        ``Secant``, ``AlternateSecant``, ``Alternate2Delta``,
        ``AlternateDelta2``, ``CrossedDelta2``, ``Crossed2Delta``,
-       ``IronsTuck`` or ``Castem``. It is a pure iteration device: the
-       accelerated semi-multipliers are re-projected onto the Coulomb ball
-       by the next update, hence the solution does not depend on it
+       ``IronsTuck`` or ``Castem``. It extrapolates the directions of the
+       friction forces of the slipping nodes. An extrapolation which is too far
+       from the last computed direction is discarded, hence the solution does
+       not depend on it
    * - ``AndersonMethodOrder`` / ``AndersonAlternance``
      - no
-     - Positive integers, meaningful only with the ``UAnderson``
-       acceleration: the order of the Anderson method, i.e. the number of
+     - Positive integers (4 and 2 by default), meaningful only with the
+       ``UAnderson`` acceleration: the order of the Anderson method, i.e. the number of
        stored iterates combined, and the alternance order, i.e. the mixing
        period
    * - ``AccelerationTrigger`` / ``AccelerationPeriod``
      - no
      - Positive integers, meaningful only when an acceleration is selected:
-       they tune the acceleration algorithms applying them, the
-       per-algorithm minimum being enforced by the algorithm itself
+       iterate at which the first extrapolation is made (2 by default for
+       ``CrossSecant``, ``AlternateSecant``, ``Alternate2Delta``,
+       ``Crossed2Delta`` and ``IronsTuck``, 4 for ``Castem`` and 3 for the
+       others), and number of iterates between two extrapolations (2 by
+       default). ``UAnderson`` ignores both, and the period is only used by
+       ``Castem``
    * - ``AccelerationEpsilon``
      - no
      - Strictly positive real, meaningful only when an acceleration is
@@ -961,12 +1001,14 @@ the parameters of the model. The only valid model is ``Coulomb``:
        the degeneracy guards of the extrapolation formulas
    * - ``UzawaTolerance``
      - no (1e-9)
-     - Relative tolerance on the motion of the lagged semi-multipliers of
-       the outer Uzawa iteration of the augmented Lagrangian method
+     - Change of the directions of the friction forces, which are unit
+       vectors, under which they are no longer extrapolated. The convergence of
+       the resolution is decided by the change of the friction forces, compared
+       to the tolerance on the residual
 
-The following snippet prescribes the frictionless contact of the boundary
-whose attribute is ``1`` on the plane :math:`y = 0` with a friction
-coefficient of 0.3:
+The following snippet prescribes the contact of the boundary whose attribute
+is ``1`` on the line :math:`y = 0`, in 2D, with a friction coefficient of
+0.3:
 
 .. code-block:: c++
 
@@ -975,7 +1017,7 @@ coefficient of 0.3:
        mfem_mgis::Parameters{
            {"Body",
             mfem_mgis::Parameters{
-                {"Plane",
+                {"Line",
                  mfem_mgis::Parameters{{"Origin", mfem_mgis::list{0.0, 0.0}},
                                        {"Normal",
                                         mfem_mgis::list{0.0, 1.0}}}}}},
@@ -983,8 +1025,7 @@ coefficient of 0.3:
            {"FrictionModel",
             mfem_mgis::dict{
                 {"Coulomb",
-                 mfem_mgis::dict{{"FrictionCoefficient", 0.3},
-                                 {"AugmentationParameter", 1000.0}}}}}}) |
+                 mfem_mgis::dict{{"FrictionCoefficient", 0.3}}}}}}) |
        or_die;
 
 The same friction model is set on a constraint instantiated by hand with
@@ -996,8 +1037,7 @@ the :cxx:`setFrictionModel` method:
        ctx,
        mfem_mgis::dict{
            {"Coulomb",
-            mfem_mgis::dict{{"FrictionCoefficient", 0.3},
-                            {"AugmentationParameter", 1000.0}}}}) |
+            mfem_mgis::dict{{"FrictionCoefficient", 0.3}}}}) |
        or_die;
 
 .. note::
@@ -1108,16 +1148,15 @@ Limitations
   other constraint enforcement strategies provided
   by |MFEM|, in particular the Schur complement and the penalty methods, are
   not supported for the moment, see `Issue 543 <https://github.com/thelfer/mfem-mgis/issues/543>`__.
-- The unilateral contact with an analytic rigid-body outer surface is
-  validated for indentation depths small compared to the indenter radius
-  (the Hertz regime) and for the moderate-indentation friction cases. At
-  deeper indentation, where the elastic boundary wraps around the
-  indenter, the refresh of the contact normals falls back to the stored
-  normal when the indenter centre crosses a candidate point, but the
-  first-order term of the consistent tangent of the wrapped rows is not
-  assembled yet and the resolution may stall: a Newton correction which
-  increases the residual is accepted as computed, and the monotone line
-  search which prevents this is tracked as issue #596
-  <https://github.com/thelfer/mfem-mgis/issues/596>`__; the deep-indentation
-  work item itself is tracked as issue #595
-  <https://github.com/thelfer/mfem-mgis/issues/595>`__.
+- The unilateral contact on a rigid body is validated for indentation depths
+  small compared to the indenter radius (the Hertz regime) and for the
+  moderate-indentation friction cases. For a deeper indentation, the
+  ``LagrangeMultipliers`` strategy is advised: the ``Elimination`` strategy
+  requires smaller time steps or a prediction of the unknowns, see
+  :ref:`mfem_mgis_theory_contact_friction`. A Newton correction which increases
+  the residual is accepted as computed: the line search which prevents this is
+  tracked as `issue #596
+  <https://github.com/thelfer/mfem-mgis/issues/596>`__.
+- The motion of a rigid body described by an implicit surface which depends on
+  the time is ignored by the friction: the motion must be given with the
+  ``Motion`` parameter or the :cxx:`addMotion` method.

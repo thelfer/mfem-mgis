@@ -113,20 +113,14 @@ namespace mfem_mgis::unit_tests {
     auto contact = std::make_unique<RigidBodyUnilateralContact>(
         fed, std::vector<size_type>{1});
     contact->setStrategy(mfem_mgis::Strategy::LagrangeMultipliers);
-    if (method == "InteriorPointContact") {
-      // the reduced SOCCP carries no augmentation parameter: the augmented
-      // Lagrangian machinery is rejected under it
-      contact->setFrictionModel(
-          ctx, dict{{"Coulomb",
-                     dict{{"Method", method}, {"FrictionCoefficient", 0.3}}}}) |
-          or_die;
-    } else {
-      contact->setFrictionModel(
-          ctx, dict{{"Coulomb", dict{{"Method", method},
-                                     {"FrictionCoefficient", 0.3},
-                                     {"AugmentationParameter", 1000.0}}}}) |
-          or_die;
-    }
+    // the friction model carries no augmentation parameter: the augmentation
+    // of the augmented Lagrangian law is deduced from the stiffness of the
+    // contacted nodes, and the augmented Lagrangian machinery is rejected
+    // under the interior point methods
+    contact->setFrictionModel(
+        ctx, dict{{"Coulomb",
+                   dict{{"Method", method}, {"FrictionCoefficient", 0.3}}}}) |
+        or_die;
     contact->defineRigidBodyOuterSurface(
         ctx,
         [getStep](const real x, const real y, const real t) {

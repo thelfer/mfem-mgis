@@ -361,16 +361,39 @@ namespace mfem_mgis {
     if (enforcement.multiplier_row_stiffnesses.Size() == M.Height()) {
       return;
     }
-    if (this->jacobian_diagonal.Size() == 0) {
-      const auto* const J = dynamic_cast<const mfem::SparseMatrix*>(
-          &(this->oper->GetGradient(u)));
-      MFEM_VERIFY(J != nullptr,
-                  "ConstrainedNewtonSolver::computeMultiplierRowStiffnesses: "
-                  "the jacobian of the problem must be a sparse matrix");
-      J->GetDiag(this->jacobian_diagonal);
-    }
+    this->computeJacobianDiagonal(u);
     this->enforcement.computeMultiplierRowStiffnesses(this->jacobian_diagonal);
   }  // end of computeMultiplierRowStiffnesses
+
+  void ConstrainedNewtonSolver::computeJacobianDiagonal(
+      const mfem::Vector& u) const {
+    auto is_computed = this->jacobian_diagonal.Size() == this->Height();
+#ifdef MFEM_USE_MPI
+    // a process may have no degree of freedom, and the assembly is collective
+    if (this->is_parallel_computation) {
+      is_computed = isTrueOnAllProcesses(this->comm, is_computed);
+    }
+#endif /* MFEM_USE_MPI */
+    if (is_computed) {
+      return;
+    }
+    auto& J = this->oper->GetGradient(u);
+#ifdef MFEM_USE_MPI
+    if (this->is_parallel_computation) {
+      const auto* const Jh = dynamic_cast<const mfem::HypreParMatrix*>(&J);
+      MFEM_VERIFY(Jh != nullptr,
+                  "ConstrainedNewtonSolver::computeJacobianDiagonal: the "
+                  "jacobian of the problem must be a hypre parallel matrix");
+      Jh->GetDiag(this->jacobian_diagonal);
+      return;
+    }
+#endif /* MFEM_USE_MPI */
+    const auto* const Js = dynamic_cast<const mfem::SparseMatrix*>(&J);
+    MFEM_VERIFY(Js != nullptr,
+                "ConstrainedNewtonSolver::computeJacobianDiagonal: the "
+                "jacobian of the problem must be a sparse matrix");
+    Js->GetDiag(this->jacobian_diagonal);
+  }  // end of computeJacobianDiagonal
 
   void ConstrainedNewtonSolver::computeParticularSolution() const noexcept {
     // the right-hand side of the constraints may have been updated since the
@@ -655,6 +678,7 @@ namespace mfem_mgis {
       Context& ctx, const mfem::Vector& u0) const noexcept {
     const auto& constraints = this->problem_ptr->getConstraints();
     auto success = true;
+    this->equilibrium_tolerance = this->last_residual_tolerance;
     for (const auto& c : constraints) {
       auto* const contact = dynamic_cast<ContactConstraintBase*>(c.get());
       if ((contact == nullptr) || (!contact->hasFriction())) {
@@ -674,14 +698,13 @@ namespace mfem_mgis {
       Context& ctx,
       const mfem::Vector& u,
       const mfem::Vector& lambda,
-      const real tolerance,
+      const real residual_tolerance,
       bool& changed,
       bool& moved) const noexcept {
     changed = false;
     moved = false;
     auto success = true;
-    // friction forces used by the last internal solve
-    const auto previous_forces = this->computeFrictionForces(u);
+    auto variation = real{};
     auto slip_tolerance = u.Size() != 0 ? static_cast<real>(u.Normlinf()) : 0;
 #ifdef MFEM_USE_MPI
     if (this->is_parallel_computation) {
@@ -690,6 +713,15 @@ namespace mfem_mgis {
     }
 #endif /* MFEM_USE_MPI */
     slip_tolerance *= real{1e-10};
+    // the state at the beginning of the time step is in equilibrium within the
+    // tolerance of the previous resolution: when the load hardly changes, the
+    // slips due to this error have any direction and are not significant
+    const auto tolerance =
+        std::max(residual_tolerance,
+                 std::min(this->equilibrium_tolerance,
+                          this->rel_tol * this->internal_forces_norm));
+    this->last_residual_tolerance = residual_tolerance;
+    this->computeJacobianDiagonal(u);
     auto row_offset = 0;
     // the interior point schedule drives the iteration: another internal
     // solve is driven at each new barrier until the path limit is reached,
@@ -718,11 +750,13 @@ namespace mfem_mgis {
                           : real{0.0};
         }
         auto contact_changed = false;
-        success =
-            contact->updateFrictionState(ctx, u, forces, tolerance,
-                                         slip_tolerance, contact_changed) &&
-            success;
+        auto contact_variation = real{};
+        success = contact->updateFrictionState(
+                      ctx, u, forces, this->jacobian_diagonal, tolerance,
+                      slip_tolerance, contact_changed, contact_variation) &&
+                  success;
         changed |= contact_changed;
+        variation += contact_variation;
         if (contact->hasInteriorPointFriction()) {
           if (const auto* const ipf = contact->interiorPointFriction()) {
             ipm_pending |= !ipf->scheduleDone();
@@ -735,6 +769,8 @@ namespace mfem_mgis {
     if (this->is_parallel_computation) {
       success = isTrueOnAllProcesses(this->comm, success);
       changed = isTrueOnAnyProcess(this->comm, changed);
+      MPI_Allreduce(MPI_IN_PLACE, &variation, 1,
+                    mfem::MPITypeMap<real>::mpi_type, MPI_SUM, this->comm);
       // the interior point schedule must be pending on the same number of
       // iterations on all the processes: the barrier homotopy is driven by
       // the active-set iteration, whose control flow is collective (the
@@ -751,9 +787,7 @@ namespace mfem_mgis {
     // the friction state is converged if the friction forces do not move any
     // more, i.e. if their variation is smaller than the tolerance on the
     // residual, or if the interior point schedule has reached its limit
-    auto forces = this->computeFrictionForces(u);
-    forces -= previous_forces;
-    moved = this->Norm(forces) > tolerance || ipm_pending;
+    moved = std::sqrt(variation) > tolerance || ipm_pending;
     return true;
   }  // end of ConstrainedNewtonSolver::updateFrictionStates
 
@@ -798,6 +832,8 @@ namespace mfem_mgis {
   void ConstrainedNewtonSolver::Mult(const mfem::Vector& b,
                                      mfem::Vector& x) const {
     this->solveConstrainedProblem(b, x);
+    // the curvature term only makes sense during the active-set iterations
+    this->elimination_curvature.reset();
     // the next resolution must not depend on a failed one, whose multipliers
     // may be meaningless
     if (this->converged) {
@@ -1017,6 +1053,123 @@ namespace mfem_mgis {
       solve(false);
       return;
     }
+    // the displacements imposed by the active rows, whether they were already
+    // active at the previous time step or not, raise the reference norm to
+    // their product by a stiffness. For a slender structure, this is larger
+    // than the forces of the solution by orders of magnitude: a state which is
+    // not in balance, or a contact in traction, would be accepted. Once the
+    // active sets are stable, the solution is thus corrected until the residual
+    // is small with respect to the forces which are in balance, and these
+    // forces become the reference
+    auto is_balance_checked = false;
+    // boolean stating if a unilateral constraint has an active row
+    const auto has_active_rows = [&]() -> bool {
+      auto active = std::any_of(
+          constraints.begin(), constraints.end(), [](const auto& c) {
+            return c->isUnilateral() &&
+                   (c->getConstraintMatrix().Height() != 0);
+          });
+#ifdef MFEM_USE_MPI
+      if (this->is_parallel_computation) {
+        active = isTrueOnAnyProcess(this->comm, active);
+      }
+#endif /* MFEM_USE_MPI */
+      return active;
+    };
+    // the reference norm of a resolution without any contact is not modified
+    auto has_contact = has_active_rows();
+    // the interior point resolution of the Coulomb friction law (issue
+    // #599, scope 1): the friction forces are unknowns of the extended
+    // coupled system and the barrier path following drives the friction
+    // state, so the balance restoration is skipped: at the path limit the
+    // barrier Hessian of the extended system vanishes, the corrections
+    // applied after the stabilization of the active sets are ill-conditioned
+    // and leave the resolved state, while the stabilization itself is the
+    // convergence criterion of the resolution
+    auto has_ipm_friction = std::any_of(
+        constraints.begin(), constraints.end(), [](const auto& c) {
+          auto* const contact =
+              dynamic_cast<ContactConstraintBase*>(c.get());
+          return contact != nullptr && contact->hasInteriorPointFriction();
+        });
+#ifdef MFEM_USE_MPI
+    if (this->is_parallel_computation) {
+      // the same branch must be taken on all the processes
+      has_ipm_friction = isTrueOnAnyProcess(this->comm, has_ipm_friction);
+    }
+#endif /* MFEM_USE_MPI */
+    const auto restore_balance = [&]() -> bool {
+      // the round-off error on the residual, which is also proportional to a
+      // stiffness, may exceed the tolerance. The corrections then stop when the
+      // residual does not decrease any more, provided that it is small with
+      // respect to the forces in balance. There is no such force if the contact
+      // is lost, or if it only touches the body: the tolerance satisfied by the
+      // solution before the corrections is then sufficient
+      constexpr auto maximum_relative_residual = real{1e-3};
+      constexpr auto null_force_ratio = real{1e-9};
+      constexpr auto maximum_stagnation = 2;
+      const auto previous_reference_norm =
+          this->global_residual_reference_norm.value_or(0);
+      const auto is_contact_lost = !has_active_rows();
+      // the forces of the curvature term are not forces of the structure
+      this->elimination_curvature.reset();
+      auto residual = mfem::Vector(this->Height());
+      auto correction = mfem::Vector(this->Height());
+      auto best_norm = std::numeric_limits<real>::max();
+      auto stagnation = 0;
+      for (auto i = size_type{};; ++i) {
+        if (!this->processNewUnknownsEstimate(x)) {
+          return false;
+        }
+        this->computeResidual(residual, x);
+        const auto residual_norm = this->Norm(residual);
+        const auto norm = std::max(this->internal_forces_norm,
+                                   this->getMinimalReferenceNorm());
+        stagnation = residual_norm > real{0.9} * best_norm ? stagnation + 1 : 0;
+        best_norm = std::min(best_norm, residual_norm);
+        const auto is_sufficient =
+            (is_contact_lost ||
+             (norm <= null_force_ratio * previous_reference_norm)) &&
+            (residual_norm <= this->rel_tol * previous_reference_norm);
+        const auto is_settled =
+            (residual_norm <= std::max(this->rel_tol * norm, this->abs_tol)) ||
+            ((stagnation >= maximum_stagnation) &&
+             (is_sufficient ||
+              (residual_norm <= maximum_relative_residual * norm))) ||
+            ((i == this->max_iter) && is_sufficient);
+        if (is_settled) {
+          // the margin covers the changes of the residual due to the round-off
+          // errors if it is evaluated again
+          const auto new_norm =
+              std::max(norm, this->rel_tol > 0
+                                 ? 2 * residual_norm / this->rel_tol
+                                 : real{});
+          if (new_norm <= 0) {
+            // the residual is exactly null, e.g. after a complete unloading:
+            // a null reference norm is not valid
+            return true;
+          }
+          const auto set_norm = [&ctx, new_norm](const auto& criteria) {
+            return std::all_of(criteria.begin(), criteria.end(),
+                               [&ctx, new_norm](const auto& c) {
+                                 return c->setGlobalResidualReferenceNorm(
+                                     ctx, new_norm);
+                               });
+          };
+          this->global_residual_reference_norm = new_norm;
+          return set_norm(this->convergence_criteria) &&
+                 set_norm(this->additional_convergence_criteria);
+        }
+        if ((!std::isfinite(residual_norm)) || (i == this->max_iter) ||
+            (!this->computeNewtonCorrection(correction, residual, x))) {
+          std::ignore = ctx.registerErrorMessage(
+              "ConstrainedNewtonSolver::Mult: the forces are not in balance "
+              "once the active sets of the unilateral constraints are stable");
+          return false;
+        }
+        x -= correction;
+      }
+    };
     auto is_active_set_stable = false;
     for (auto outer_iteration = 0;
          !is_active_set_stable &&
@@ -1052,6 +1205,7 @@ namespace mfem_mgis {
             return;
           }
           this->global_residual_reference_norm = norm;
+          is_balance_checked = false;
         }
       }
       if (!solve(outer_iteration != 0)) {
@@ -1068,6 +1222,21 @@ namespace mfem_mgis {
       const auto tolerance = std::max(
           this->rel_tol * this->global_residual_reference_norm.value_or(0),
           this->abs_tol);
+      // updating the friction states, before the contact membership: the forces
+      // conjugate to the exposed rows and the contact normals are the ones of
+      // the last internal solve. Updating the active sets first would expose
+      // other rows, and the forces would be read for the wrong nodes
+      auto friction_changed = false;
+      auto friction_moved = false;
+      if (this->hasFrictionContacts()) {
+        if (!this->updateFrictionStates(ctx, x, lambda, tolerance,
+                                        friction_changed, friction_moved)) {
+          this->markResolutionFailure();
+          return;
+        }
+      }
+      // the exposed rows are the ones of the last internal solve
+      this->updateEliminationCurvature(lambda, x);
       auto changed = false;
       auto failed = false;
       auto row_offset = 0;
@@ -1094,28 +1263,24 @@ namespace mfem_mgis {
         failed = isTrueOnAnyProcess(this->comm, failed);
       }
 #endif /* MFEM_USE_MPI */
-      // updating the friction states: the friction state of a contact
-      // constraint is indexed by the candidate rows, which are stable when
-      // the active set changes, so the state is updated at each active-set
-      // iteration, like the contact membership. The estimate of the normal
-      // multipliers, which feeds the friction bound of the contact constraints
-      // enforced by elimination, is refreshed here too: it is sized and filled
-      // from the current constraint data, and the rows which are not yet
-      // covered see a zero bound, which keeps the friction force inactive for
-      // one internal solve
-      auto friction_changed = false;
-      auto friction_moved = false;
-      if (this->hasFrictionContacts()) {
-        if (!this->updateFrictionStates(ctx, x, lambda, tolerance,
-                                        friction_changed, friction_moved)) {
+      if (!(changed || failed || friction_changed || friction_moved)) {
+        const auto norm = std::max(this->internal_forces_norm,
+                                   this->getMinimalReferenceNorm());
+        if (is_balance_checked || !has_contact || has_ipm_friction ||
+            (this->global_residual_reference_norm.value_or(0) <= 2 * norm)) {
+          is_active_set_stable = true;
+          break;
+        }
+        if (!restore_balance()) {
           this->markResolutionFailure();
           return;
         }
+        // the active sets are checked again, the tolerance on the traction
+        // forces being proportional to the reference norm
+        is_balance_checked = true;
+        continue;
       }
-      if (!(changed || failed || friction_changed || friction_moved)) {
-        is_active_set_stable = true;
-        break;
-      }
+      has_contact = has_contact || has_active_rows();
       // the constraint data are rebuilt even on the last iteration or if an
       // update failed, so that a retry of the resolution starts from data
       // consistent with the last active sets. The multipliers of the rows
@@ -1140,6 +1305,63 @@ namespace mfem_mgis {
     }
   }  // end of solveConstrainedProblem
 
+  real ConstrainedNewtonSolver::getMinimalReferenceNorm() const noexcept {
+    constexpr auto eps = 100 * std::numeric_limits<real>::epsilon();
+    return this->rel_tol > 0 ? eps * this->internal_forces_norm / this->rel_tol
+                             : real{};
+  }  // end of getMinimalReferenceNorm
+
+  void ConstrainedNewtonSolver::updateEliminationCurvature(
+      const mfem::Vector& lambda, const mfem::Vector& u) const {
+    this->elimination_curvature.reset();
+    const auto& constraints = this->problem_ptr->getConstraints();
+    if (std::none_of(constraints.begin(), constraints.end(),
+                     [](const auto& c) {
+                       return c->isUnilateral() &&
+                              (c->getStrategy() == Strategy::Elimination);
+                     })) {
+      return;
+    }
+    auto H =
+        std::make_unique<mfem::SparseMatrix>(this->Height(), this->Height());
+    auto row_offset = 0;
+    for (const auto& c : constraints) {
+      const auto n_rows = c->getConstraintMatrix().Height();
+      if (c->isUnilateral() && (c->getStrategy() == Strategy::Elimination)) {
+        auto weights = mfem::Vector(n_rows);
+        for (int r = 0; r != n_rows; ++r) {
+          // the nodes in traction are about to be released
+          weights[r] = std::max(lambda[row_offset + r], real{});
+        }
+        c->accumulateCurvatureHessian(*H, weights, u);
+      }
+      row_offset += n_rows;
+    }
+    // the essential degrees of freedom are treated as for the friction tangent
+    this->finalizeFrictionTangent(*H);
+    auto has_curvature = H->MaxNorm() != real{};
+#ifdef MFEM_USE_MPI
+    if (this->is_parallel_computation) {
+      // the reduction of the curvature term is collective
+      has_curvature = isTrueOnAnyProcess(this->comm, has_curvature);
+    }
+#endif /* MFEM_USE_MPI */
+    if (has_curvature) {
+      this->elimination_curvature = std::move(H);
+      this->elimination_curvature_origin = u;
+    }
+  }  // end of updateEliminationCurvature
+
+  void ConstrainedNewtonSolver::addEliminationCurvatureForces(
+      mfem::Vector& r, const mfem::Vector& u) const {
+    if (this->elimination_curvature == nullptr) {
+      return;
+    }
+    auto du = mfem::Vector(u);
+    du -= this->elimination_curvature_origin;
+    this->elimination_curvature->AddMult(du, r);
+  }  // end of addEliminationCurvatureForces
+
   void ConstrainedNewtonSolver::computeResidual(mfem::Vector& r,
                                                 const mfem::Vector& u) const {
     // the rows of the constraints enforced by Lagrange multipliers are
@@ -1152,6 +1374,8 @@ namespace mfem_mgis {
     // consistent with the last successful refresh
     std::ignore = this->refreshConstraintRows(u);
     NonLinearSolverBase::computeResidual(r, u);
+    this->internal_forces_norm = this->Norm(r);
+    this->addEliminationCurvatureForces(r, u);
     // the friction machinery is skipped entirely when no contact involves
     // friction: the friction force is an external load acting on the
     // constrained system, hence it is added to the residual before the
@@ -1261,8 +1485,11 @@ namespace mfem_mgis {
       // is collected in a work residual and discarded here: it is added to
       // the residual by computeResidual. The friction machinery is skipped
       // entirely when no contact involves friction
-      mfem::SparseMatrix* friction_jacobian = nullptr;
+      // The curvature term of the constraints enforced by elimination follows
+      // the same path
+      mfem::SparseMatrix* extra_jacobian = this->elimination_curvature.get();
       auto friction_jacobian_storage = std::unique_ptr<mfem::SparseMatrix>{};
+      auto sum = std::unique_ptr<mfem::SparseMatrix>{};
       if (this->hasFrictionContacts()) {
         this->work_friction_residual.SetSize(this->Height());
         this->work_friction_residual = 0.0;
@@ -1291,10 +1518,15 @@ namespace mfem_mgis {
                       this->comm);
         if (any_tangent != 0) {
           this->finalizeFrictionTangent(*friction_jacobian_storage);
-          friction_jacobian = friction_jacobian_storage.get();
+          if (extra_jacobian != nullptr) {
+            sum.reset(mfem::Add(*extra_jacobian, *friction_jacobian_storage));
+            extra_jacobian = sum.get();
+          } else {
+            extra_jacobian = friction_jacobian_storage.get();
+          }
         }
       }
-      return *this->enforcement.reducedJacobianParallel(*Jh, friction_jacobian);
+      return *this->enforcement.reducedJacobianParallel(*Jh, extra_jacobian);
     }
 #endif /* MFEM_USE_MPI */
     auto* Jsp = dynamic_cast<mfem::SparseMatrix*>(&J);
@@ -1302,6 +1534,9 @@ namespace mfem_mgis {
                 "ConstrainedNewtonSolver::getJacobian: the jacobian of the "
                 "problem must be a sparse matrix");
     auto& Jred = *this->enforcement.reducedJacobian(*Jsp);
+    if (this->elimination_curvature != nullptr) {
+      this->enforcement.addToReducedJacobian(*(this->elimination_curvature));
+    }
     // adding the consistent tangents of the friction laws to the reduced
     // jacobian: the friction tangent is not part of the problem jacobian, so
     // it is collected in a separate matrix, reduced and added in place, see
@@ -1652,6 +1887,13 @@ namespace mfem_mgis {
     // freedom of the block
     auto residual = mfem::Vector(this->Height());
     this->oper->Mult(this->last_solution, residual);
+    this->addEliminationCurvatureForces(residual, this->last_solution);
+    // the friction loads of the slipping nodes are part of the equilibrium: on
+    // a curved or an inclined surface, they act on the slaved degrees of
+    // freedom of the blocks, as in computeResidual
+    if (this->hasEliminationFrictionContacts()) {
+      residual += this->computeFrictionForces(this->last_solution);
+    }
     // adding the forces of the constraints enforced by Lagrange multipliers,
     // which may act on the slaved degrees of freedom of the blocks. The
     // product is carried by the parallel multiplier matrix when some row has

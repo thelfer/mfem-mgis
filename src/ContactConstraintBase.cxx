@@ -28,6 +28,11 @@ namespace mfem_mgis {
     return true;
   }  // end of ContactConstraintBase::addFrictionContribution
 
+  bool ContactConstraintBase::initializeActiveSet(
+      Context&, const mfem::Vector&) noexcept {
+    return true;
+  }  // end of ContactConstraintBase::initializeActiveSet
+
   bool ContactConstraintBase::initializeFrictionState(
       Context&, const mfem::Vector&) noexcept {
     return true;
@@ -36,10 +41,13 @@ namespace mfem_mgis {
   bool ContactConstraintBase::updateFrictionState(Context&,
                                                   const mfem::Vector&,
                                                   const mfem::Vector&,
+                                                  const mfem::Vector&,
                                                   const real,
                                                   const real,
-                                                  bool& changed) noexcept {
+                                                  bool& changed,
+                                                  real& variation) noexcept {
     changed = false;
+    variation = real{};
     return true;
   }  // end of ContactConstraintBase::updateFrictionState
 
@@ -116,6 +124,10 @@ namespace mfem_mgis {
       const noexcept {
     return nullptr;
   }  // end of ContactConstraintBase::interiorPointFriction
+
+  void ContactConstraintBase::setTimeIncrement(const real dt) noexcept {
+    this->time_increment = dt;
+  }  // end of ContactConstraintBase::setTimeIncrement
 
   ContactConstraintBase::~ContactConstraintBase() noexcept = default;
 
