@@ -1074,6 +1074,22 @@ namespace mfem_mgis {
      * gaps of the active rows
      */
     void fillExposedRHS() noexcept;
+    /*!
+     * \brief get the tangent basis of the contact plane of the candidate row
+     * r
+     * \param[in] r: candidate row
+     * \param[out] t1: first tangent vector: unit vector of the contact plane
+     * orthogonal to the contact normal of the row
+     * \param[out] t2: second tangent vector (three dimensions only): zero in
+     * two dimensions
+     * \note the basis of a row is cached and rebuilt on demand when the row
+     * normals have been committed since its last computation, see
+     * `row_tangent_generations`: the computation being deterministic, the
+     * cached basis is bit-identical to the basis recomputed at each use
+     * site
+     */
+    void getRowTangentBasis(const int r, mfem::Vector& t1,
+                             mfem::Vector& t2) const;
     //! \brief identifiers of the contacted boundaries
     std::vector<size_type> boundary_attributes;
     //! \brief spatial dimension of the mesh
@@ -1117,6 +1133,25 @@ namespace mfem_mgis {
     //! the normal at the deformed position of the nodes, and the previous
     //! value is kept to detect that the refresh has settled
     std::vector<mfem::Vector> row_normals;
+    /*!
+     * \brief cached tangent basis of the contact plane of each candidate
+     * row: `row_tangent_t1[r]` (and `row_tangent_t2[r]` in three
+     * dimensions) span the plane orthogonal to the unit contact normal
+     * `row_normals[r]`, as computed by `computeTangentBasis`. The basis of
+     * a row is rebuilt on demand when the row normals have been committed
+     * since its last computation: `row_normals_generation` is incremented
+     * by `buildCandidateRows`, `refreshRowGeometry` and
+     * `refreshContactNormals`, and the generation of a row differing from
+     * it marks the row as stale, see `getRowTangentBasis`
+     */
+    mutable std::vector<mfem::Vector> row_tangent_t1;
+    mutable std::vector<mfem::Vector> row_tangent_t2;
+    //! \brief generation of the row normals: the tangent bases of the rows
+    //! whose generation differs are stale
+    mutable std::vector<std::size_t> row_tangent_generations;
+    //! \brief generation counter of the row normals, incremented at each
+    //! commit of the row normals
+    std::size_t row_normals_generation = 1;
     //! \brief the active set, one boolean per candidate row
     std::vector<char> active_rows;
     //! \brief the active set at the beginning of the time step

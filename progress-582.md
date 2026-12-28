@@ -1306,3 +1306,32 @@ friction site at once), the long-function and duplicated-block refactorings
 (3.2.10-3.2.11, 3.2.13: pure refactorings of the most safety-critical code
 without a protecting test layer), the override documentation sweep
 (3.2.14) and the include hygiene (3.2.16).
+
+### Deferred audit items: the tangent basis cache (3.1.6) — implemented
+
+`computeTangentBasis` was called at 11 use sites (the exposed rows and
+their right-hand side, the friction forces of the augmented Lagrangian
+and of the interior point resolutions, the contact reaction), always on
+the unchanged `row_normals`: the orthonormal basis of the contact plane
+of a candidate row was recomputed at each site and each Newton iteration.
+
+The basis of a row is now cached (`row_tangent_t1`/`row_tangent_t2`,
+mutable: the basis is queried from const methods such as the slip
+computation) and rebuilt on demand: `row_normals_generation` is
+incremented at the three commits of the row normals (`buildCandidateRows`,
+`refreshContactNormals`, `refreshRowGeometry` — the only writers of
+`row_normals`, verified) and the per-row generation differing from it
+marks the row stale. The candidate rows rebuilt (height changed) reset the
+generations: the generation zero never matches the counter, which starts
+at one. The computation being deterministic, the cached basis is
+bit-identical to the recomputed one.
+
+The twelfth site (`buildInteriorPointContactRows`, the normals passed by
+parameter by the scope 2 caller) keeps the direct computation: the basis
+of a parameter normal cannot be keyed by the candidate row index.
+
+Fast tier 288/288. NOTE: the machine load made the timing comparisons
+unreliable during this session (load average 43 from foreign compilations);
+the cache is neutral-to-positive by construction (a cache hit replaces the
+basis computation by a vector copy; a miss costs the original computation
+plus the generation bookkeeping).
