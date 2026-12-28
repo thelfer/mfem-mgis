@@ -211,15 +211,6 @@ namespace mfem_mgis {
     return true;
   }  // end of setCouplingScheme
 
-  //   bool PhysicalSystem::setModel(Context &ctx,
-  //                                 std::string_view n,
-  //                                 const Parameters &p) noexcept {
-  //     using namespace ::manta::internal;
-  //     if (this->isCouplingSchemeDefined()) {
-  //       return ctx.registerErrorMessage("coupling scheme already defined");
-  //     }
-  //     return this->setModel(ctx, buildModel(ctx, *this, n, p));
-  //   }  // end of setModel
 
   bool PhysicalSystem::setModel(Context &ctx,
                                 std::shared_ptr<AbstractModel> m) noexcept {
