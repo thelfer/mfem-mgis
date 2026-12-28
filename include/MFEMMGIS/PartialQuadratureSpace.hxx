@@ -51,13 +51,16 @@ namespace mfem_mgis::internals {
      * \param[in] l: location identifier
      * \param[in] irs: function returning the integration rule for the
      * considered finite element.
+     * \param[in] h: modelling hypothesis of the behaviour integrator the
+     * partial quadrature space is built for
      */
     PartialQuadratureSpaceImplementation(
         const FiniteElementDiscretization &fed,
         const LocationIdentifier &l,
         const std::function<const mfem::IntegrationRule &(
             const mfem::FiniteElement &, const mfem::ElementTransformation &)>
-            &irs);
+            &irs,
+        const std::optional<Hypothesis> h = std::nullopt);
 
 #ifdef MFEM_USE_MPI
     /*!
@@ -79,7 +82,8 @@ namespace mfem_mgis::internals {
         const LocationIdentifier l,
         const std::function<const mfem::IntegrationRule &(
             const mfem::FiniteElement &, const mfem::ElementTransformation &)>
-            &irs);
+            &irs,
+        const std::optional<Hypothesis> h = std::nullopt);
 #endif /* MFEM_USE_MPI */
     /*!
      * \brief constructor
@@ -100,7 +104,8 @@ namespace mfem_mgis::internals {
         const LocationIdentifier l,
         const std::function<const mfem::IntegrationRule &(
             const mfem::FiniteElement &, const mfem::ElementTransformation &)>
-            &irs);
+            &irs,
+        const std::optional<Hypothesis> h = std::nullopt);
 
     //! \brief move constructor
     PartialQuadratureSpaceImplementation(
@@ -211,6 +216,12 @@ namespace mfem_mgis::internals {
     [[nodiscard]] size_type getOffset(const size_type i) const;
     //! \return the material or boundary identifier
     [[nodiscard]] LocationIdentifier getLocation() const noexcept;
+    /*!
+     * \brief return the modelling hypothesis of the behaviour integrator the
+     * partial quadrature space is built for
+     * \return the modelling hypothesis, if known
+     */
+    [[nodiscard]] std::optional<Hypothesis> getHypothesis() const noexcept;
     //! \brief destructor
     ~PartialQuadratureSpaceImplementation();
 
@@ -273,6 +284,9 @@ namespace mfem_mgis::internals {
     LocationIdentifier location;
     //! \brief number of integration points
     size_type ng;
+    //! \brief modelling hypothesis of the behaviour integrator the partial
+    //! quadrature space is built for, if known
+    std::optional<Hypothesis> hypothesis;
   };  // end of struct PartialQuadratureSpaceImplementation
 
 }  // end of namespace mfem_mgis::internals
@@ -289,12 +303,15 @@ namespace mfem_mgis {
      * \param[in] l: location identifier
      * \param[in] irs: function returning the integration rule for the
      * considered finite element.
+     * \param[in] h: modelling hypothesis of the behaviour integrator the
+     * partial quadrature space is built for
      */
     PartialQuadratureSpace(const FiniteElementDiscretization &fed,
                            const LocationIdentifier &l,
                            const std::function<const mfem::IntegrationRule &(
                                const mfem::FiniteElement &,
-                               const mfem::ElementTransformation &)> &irs);
+                               const mfem::ElementTransformation &)> &irs,
+                           const std::optional<Hypothesis> h = std::nullopt);
 
 #ifdef MFEM_USE_MPI
     /*!
@@ -304,6 +321,8 @@ namespace mfem_mgis {
      * \param[in] l: location identifier
      * \param[in] irs: function returning the integration rule for the
      * considered finite element.
+     * \param[in] h: modelling hypothesis of the behaviour integrator the
+     * partial quadrature space is built for
      *
      * \note if the location is a boundary and if the mesh of the finite
      * element space is defined on materials (whole mesh or submesh of
@@ -315,7 +334,8 @@ namespace mfem_mgis {
                            const LocationIdentifier l,
                            const std::function<const mfem::IntegrationRule &(
                                const mfem::FiniteElement &,
-                               const mfem::ElementTransformation &)> &irs);
+                               const mfem::ElementTransformation &)> &irs,
+                           const std::optional<Hypothesis> h = std::nullopt);
 #endif /* MFEM_USE_MPI */
     /*!
      * \brief constructor
@@ -324,6 +344,8 @@ namespace mfem_mgis {
      * \param[in] l: location identifier
      * \param[in] irs: function returning the integration rule for the
      * considered finite element.
+     * \param[in] h: modelling hypothesis of the behaviour integrator the
+     * partial quadrature space is built for
      *
      * \note if the location is a boundary and if the mesh of the finite
      * element space is defined on materials (whole mesh or submesh of
@@ -335,7 +357,8 @@ namespace mfem_mgis {
                            const LocationIdentifier l,
                            const std::function<const mfem::IntegrationRule &(
                                const mfem::FiniteElement &,
-                               const mfem::ElementTransformation &)> &irs);
+                               const mfem::ElementTransformation &)> &irs,
+                           const std::optional<Hypothesis> h = std::nullopt);
 
     //! \brief move constructor
     PartialQuadratureSpace(PartialQuadratureSpace &&) noexcept = default;
@@ -460,6 +483,31 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool operator!=(
         const PartialQuadratureSpace &rhs) const noexcept;
+    /*!
+     * \brief return the modelling hypothesis of the behaviour integrator the
+     * partial quadrature space is built for
+     * \return the modelling hypothesis, if known
+     */
+    [[nodiscard]] std::optional<Hypothesis> getHypothesis() const noexcept;
+    /*!
+     * \brief return the weight of the given integration point, taking the
+     * modelling hypothesis into account
+     *
+     * Under the axisymmetrical hypotheses, the domain of definition of the
+     * behaviour is a solid of revolution whose axis is the z axis: the volume
+     * measure is \f$ \mathrm{d}V = 2\pi r\,\mathrm{d}S \f$, where \f$ r \f$ is
+     * the radius of the integration point, i.e. the first coordinate of its
+     * physical position. Under the other hypotheses, the weight is the product
+     * of the weight of the integration point and of the jacobian of the
+     * element transformation.
+     *
+     * \param[in] tr: element transformation
+     * \param[in] ip: integration point
+     * \return the weight of the integration point
+     */
+    [[nodiscard]] real getIntegrationPointWeight(
+        mfem::ElementTransformation &tr,
+        const mfem::IntegrationPoint &ip) const noexcept;
     //! \brief destructor
     ~PartialQuadratureSpace();
 

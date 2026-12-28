@@ -126,8 +126,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   revolution whose axis is the z axis and the domain is a solid of revolution
   whose axis is the z axis (see Issue 220). The load stiffness matrix of the
   pressure boundary condition accounts for the dependence of the radius on
-  the radial displacements. Boundary conditions built from a finite element
-  discretization are not axisymmetrical
+  the radial displacements. The integration rules are augmented so that the
+  weighted integrands are integrated exactly. Boundary conditions built from
+  a finite element discretization are not axisymmetrical
+- the L2 projection machinery and the implicit gradient regularisation take
+  the modelling hypothesis into account: when the projected partial
+  quadrature functions are defined with an axisymmetrical modelling
+  hypothesis, the mass matrix, the right hand side and the diffusion matrix
+  are weighted by the circumference \f$ 2\pi r \f$ of the circle described by
+  the integration points, and the integration rules are augmented so that the
+  weighted integrands are integrated exactly (see Issue 220). The modelling
+  hypothesis of the partial quadrature spaces can be set through a new
+  optional argument of their constructors and can be read with the
+  `getHypothesis` method of the `PartialQuadratureSpace` class
 
 ### Changed
 

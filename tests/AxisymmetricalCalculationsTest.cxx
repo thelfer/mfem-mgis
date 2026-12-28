@@ -24,6 +24,7 @@
 #endif /* MFEM_USE_MPI */
 #include "mfem/mesh/mesh.hpp"
 #include "mfem/fem/fespace.hpp"
+#include "mfem/fem/intrules.hpp"
 #include "mfem/fem/nonlinearform.hpp"
 #ifdef MFEM_USE_MPI
 #include "mfem/fem/pnonlinearform.hpp"
@@ -38,7 +39,11 @@
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/IntegrationType.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/GridFunctionUtilities.hxx"
+#include "MFEMMGIS/LinearSolverFactory.hxx"
+#include "MFEMMGIS/L2Projection.hxx"
 #include "MFEMMGIS/PartialQuadratureSpace.hxx"
+#include "MFEMMGIS/PartialQuadratureFunction.hxx"
 #include "MFEMMGIS/AbstractBehaviourIntegrator.hxx"
 #include "MFEMMGIS/BehaviourIntegratorBase.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
@@ -121,6 +126,8 @@ struct AxisymmetricalCalculationsTest final : public tfel::tests::TestCase {
     this->testIntegrationPointWeight();
     this->testImposedPressure();
     this->testHeatSource();
+    this->testL2Projection();
+    this->testImplicitGradientRegularization();
     return this->result;
   }
 
@@ -338,6 +345,189 @@ struct AxisymmetricalCalculationsTest final : public tfel::tests::TestCase {
     // is q 2 pi int_1^2 r dr = 3 pi q
     TFEL_TESTS_CHECK(std::abs((resultant) - (3.0 * M_PI * q0)) < (1e-10));
   }  // end of testHeatSource
+  /*!
+   * \brief build the finite element discretization of the annulus used by
+   * the projection tests
+   * \param[in, out] ctx: execution context
+   * \return the finite element discretization, an empty optional on failure
+   */
+  [[nodiscard]] std::optional<mfem_mgis::FiniteElementDiscretization>
+  buildProjectionDiscretization(mgis::Context& ctx) const {
+    using namespace mfem_mgis;
+    return construct<FiniteElementDiscretization>(
+        ctx,
+        Parameters{{"MeshFileName", std::string{parameters.mesh_file}},
+                   {"FiniteElementFamily", "H1"},
+                   {"FiniteElementOrder", 2},
+                   {"UnknownsSize", 1},
+                   {"NumberOfUniformRefinements", parameters.parallel ? 1 : 0},
+                   {"Parallel", bool(parameters.parallel)}});
+  }  // end of buildProjectionDiscretization
+  /*!
+   * \brief build the partial quadrature function \f$ r^3 \f$ defined with
+   * the axisymmetrical hypothesis, used by the projection tests
+   *
+   * \note the integration rule is of high enough order to integrate exactly
+   * the integrands involved in the projection and in the checks. The partial
+   * quadrature space holds a reference to the finite element discretization,
+   * which shall therefore outlive it.
+   * \param[in] fed: finite element discretization
+   * \return the partial quadrature function, a null pointer on failure
+   */
+  [[nodiscard]] std::shared_ptr<mfem_mgis::PartialQuadratureFunction>
+  buildProjectionFunction(
+      const mfem_mgis::FiniteElementDiscretization& fed) const {
+    using namespace mfem_mgis;
+    auto qspace = PartialQuadratureSpace(
+        fed, MaterialIdentifier{.id = 1},
+        [](const mfem::FiniteElement& e,
+           const mfem::ElementTransformation&) noexcept
+        -> const mfem::IntegrationRule& {
+          return mfem::IntRules.Get(e.GetGeomType(), 12);
+        },
+        Hypothesis::AXISYMMETRICAL);
+    // the projected function is \f$ r^3 \f$: \f$ r^2 \f$ would belong to
+    // the finite element space of the affine mesh, hence its projection would
+    // be exact for any measure
+    return PartialQuadratureFunction::evaluate(
+        qspace, [](const real x, const real) noexcept { return x * x * x; });
+  }  // end of buildProjectionFunction
+  /*!
+   * \brief check that the projection residual \f$ p_h - f \f$ is orthogonal
+   * to the finite element space with respect to the axisymmetrical measure
+   * \f$ 2\pi r\,\mathrm{d}S \f$, i.e. that
+   * \f[ \int_\Omega (p_h - f)\,N_a\,2\pi r\,\mathrm{d}S = 0 \f]
+   * for each basis function \f$ N_a \f$
+   * \param[in] r: result of the projection
+   */
+  void checkProjectionOrthogonality(
+      const mfem_mgis::L2ProjectionResult<false>& r) {
+    using namespace mfem_mgis;
+    auto& result = *r.result;
+    auto& fes = getFiniteElementSpace(result);
+    const auto ndofs = fes.GetTrueVSize();
+    auto residual = mfem::Vector(ndofs);
+    auto load = mfem::Vector(ndofs);
+    residual = 0.0;
+    load = 0.0;
+    mfem::Vector shape;
+    constexpr auto two_pi = 2 * 3.14159265358979323846;
+    for (int e = 0; e != fes.GetNE(); ++e) {
+      const auto& fe = *(fes.GetFE(e));
+      auto& tr = *(fes.GetElementTransformation(e));
+      const auto& ir = mfem::IntRules.Get(fe.GetGeomType(), 12);
+      auto vdofs = mfem::Array<int>{};
+      fes.GetElementDofs(e, vdofs);
+      shape.SetSize(fe.GetDof());
+      for (int i = 0; i != ir.GetNPoints(); ++i) {
+        const auto& ip = ir.IntPoint(i);
+        tr.SetIntPoint(&ip);
+        fe.CalcShape(ip, shape);
+        auto x0 = std::array<real, 3>{};
+        auto initial_point = mfem::Vector{x0.data(), 3};
+        tr.Transform(ip, initial_point);
+        const auto fval = x0[0] * x0[0] * x0[0];  // f = r^3
+        const auto w = ip.weight * tr.Weight() * two_pi * x0[0];
+        auto p_h = real{0};
+        for (int a = 0; a != fe.GetDof(); ++a) {
+          p_h += shape[a] * result(vdofs[a]);
+        }
+        for (int a = 0; a != fe.GetDof(); ++a) {
+          residual(vdofs[a]) += (p_h - fval) * shape[a] * w;
+          load(vdofs[a]) += fval * shape[a] * w;
+        }
+      }
+    }
+    auto scale = 0.0;
+    auto max_residual = 0.0;
+    for (int a = 0; a != ndofs; ++a) {
+      scale = std::max(scale, std::abs(load[a]));
+      max_residual = std::max(max_residual, std::abs(residual[a]));
+    }
+    TFEL_TESTS_CHECK(max_residual <= 1e-8 * scale);
+  }  // end of checkProjectionOrthogonality
+  /*!
+   * \brief the L2 projection of a partial quadrature function defined with
+   * the axisymmetrical hypothesis accounts for the volume measure of the
+   * solid of revolution: the projection residual is orthogonal to the finite
+   * element space with respect to the measure \f$ 2\pi r\,\mathrm{d}S \f$
+   * \tparam parallel: boolean stating if the computation is parallel
+   * \param[in, out] ctx: execution context
+   */
+  template <bool parallel>
+  void testL2Projection_impl(mgis::Context& ctx) {
+    using namespace mfem_mgis;
+    auto ofed = this->buildProjectionDiscretization(ctx);
+    TFEL_TESTS_ASSERT(isValid(ofed));
+    auto& fed = *ofed;
+    auto fct = this->buildProjectionFunction(fed);
+    TFEL_TESTS_ASSERT(fct != nullptr);
+    auto& fespace = fed.getFiniteElementSpace<parallel>();
+    auto s = LinearSolverFactory<parallel>::getFactory().generate(
+        ctx, "CGSolver", fespace,
+        {{"VerbosityLevel", 0},
+         {"AbsoluteTolerance", 1e-12},
+         {"RelativeTolerance", 1e-12},
+         {"MaximumNumberOfIterations", 5000}});
+    TFEL_TESTS_ASSERT(isValid(s));
+    const auto oresult = computeL2Projection<parallel>(ctx, s, {*fct});
+    TFEL_TESTS_ASSERT(isValid(oresult));
+    // the orthogonality of the projection residual is checked in sequential
+    // computations only, because the values of the shared degrees of freedom
+    // are not guaranteed to be synchronized on all the processes
+    if constexpr (!parallel) {
+      this->checkProjectionOrthogonality(*oresult);
+    }
+  }  // end of testL2Projection_impl
+  void testL2Projection() {
+    auto ctx = mgis::Context{};
+#ifdef MFEM_USE_MPI
+    if (parameters.parallel) {
+      this->testL2Projection_impl<true>(ctx);
+      return;
+    }
+#endif /* MFEM_USE_MPI */
+    this->testL2Projection_impl<false>(ctx);
+  }  // end of testL2Projection
+  /*!
+   * \brief the implicit gradient regularisation of a partial quadrature
+   * function defined with the axisymmetrical hypothesis accounts for the
+   * volume measure of the solid of revolution. The regularised field is only
+   * checked to be computable, the orthogonality of the residual no longer
+   * holds
+   * \tparam parallel: boolean stating if the computation is parallel
+   * \param[in, out] ctx: execution context
+   */
+  template <bool parallel>
+  void testImplicitGradientRegularization_impl(mgis::Context& ctx) {
+    using namespace mfem_mgis;
+    auto ofed = this->buildProjectionDiscretization(ctx);
+    TFEL_TESTS_ASSERT(isValid(ofed));
+    auto& fed = *ofed;
+    auto fct = this->buildProjectionFunction(fed);
+    TFEL_TESTS_ASSERT(fct != nullptr);
+    auto& fespace = fed.getFiniteElementSpace<parallel>();
+    auto s = LinearSolverFactory<parallel>::getFactory().generate(
+        ctx, "CGSolver", fespace,
+        {{"VerbosityLevel", 0},
+         {"AbsoluteTolerance", 1e-12},
+         {"RelativeTolerance", 1e-12},
+         {"MaximumNumberOfIterations", 5000}});
+    TFEL_TESTS_ASSERT(isValid(s));
+    const auto oresult =
+        computeImplicitGradientRegularization<parallel>(ctx, s, {*fct}, 0.1);
+    TFEL_TESTS_ASSERT(isValid(oresult));
+  }  // end of testImplicitGradientRegularization_impl
+  void testImplicitGradientRegularization() {
+    auto ctx = mgis::Context{};
+#ifdef MFEM_USE_MPI
+    if (parameters.parallel) {
+      this->testImplicitGradientRegularization_impl<true>(ctx);
+      return;
+    }
+#endif /* MFEM_USE_MPI */
+    this->testImplicitGradientRegularization_impl<false>(ctx);
+  }  // end of testImplicitGradientRegularization
 };   // end of struct AxisymmetricalCalculationsTest
 
 TFEL_TESTS_GENERATE_PROXY(AxisymmetricalCalculationsTest,

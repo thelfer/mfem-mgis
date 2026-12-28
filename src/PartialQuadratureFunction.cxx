@@ -19,6 +19,7 @@
 #endif /* MFEM_USE_MPI */
 #include "MGIS/Raise.hxx"
 
+#include "MFEMMGIS/Behaviour.hxx"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/GridFunctionUtilities.hxx"
@@ -659,27 +660,33 @@ namespace mfem_mgis {
       const auto nnodes = fe.GetDof();
       const auto nc = f.getNumberOfComponents();
       this->shape.SetSize(nnodes);
-      // mass matrix, integrated exactly
+      const auto& qspace = f.getPartialQuadratureSpace();
+      const auto h = qspace.getHypothesis();
+      const auto axisymmetrical = h.has_value() && isAxisymmetrical(*h);
+      // mass matrix, integrated exactly: under the axisymmetrical
+      // hypotheses, the integrand involves the radius of the integration
+      // point, whose polynomial degree is the one of the finite element
+      const auto mass_order = axisymmetrical ? 3 * fe.GetOrder() + tr.OrderW()
+                                             : 2 * fe.GetOrder() + tr.OrderW();
       this->mass_matrix.SetSize(nnodes, nnodes);
       this->mass_matrix = 0.;
-      const auto& mir =
-          mfem::IntRules.Get(fe.GetGeomType(), 2 * fe.GetOrder() + tr.OrderW());
+      const auto& mir = mfem::IntRules.Get(fe.GetGeomType(), mass_order);
       for (int i = 0; i != mir.GetNPoints(); ++i) {
         const auto& ip = mir.IntPoint(i);
         tr.SetIntPoint(&ip);
         fe.CalcShape(ip, this->shape);
-        mfem::AddMult_a_VVt(ip.weight * tr.Weight(), this->shape,
-                            this->mass_matrix);
+        mfem::AddMult_a_VVt(qspace.getIntegrationPointWeight(tr, ip),
+                            this->shape, this->mass_matrix);
       }
       // right hand side, integrated with the rule of the quadrature space
       this->rhs.SetSize(nnodes, nc);
       this->rhs = 0.;
-      const auto& ir = f.getPartialQuadratureSpace().getIntegrationRule(fe, tr);
+      const auto& ir = qspace.getIntegrationRule(fe, tr);
       for (int i = 0; i != ir.GetNPoints(); ++i) {
         const auto& ip = ir.IntPoint(i);
         tr.SetIntPoint(&ip);
         fe.CalcShape(ip, this->shape);
-        const auto w = ip.weight * tr.Weight();
+        const auto w = qspace.getIntegrationPointWeight(tr, ip);
         const auto fvalues = f.getIntegrationPointValues(n, i);
         for (int k = 0; k != nnodes; ++k) {
           for (size_type c = 0; c != nc; ++c) {
