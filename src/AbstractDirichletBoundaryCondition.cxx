@@ -9,12 +9,6 @@
 
 namespace mfem_mgis {
 
-  const LoadingEvolutionManager*
-  AbstractDirichletBoundaryCondition::getLoadingEvolutionManager()
-      const noexcept {
-    return nullptr;
-  }  // end of getLoadingEvolutionManager
-
   AbstractDirichletBoundaryCondition::~AbstractDirichletBoundaryCondition() =
       default;
 

@@ -30,11 +30,12 @@ namespace mfem_mgis {
   struct MFEM_MGIS_EXPORT ParaviewCollection {
     /*!
      * \brief constructor
-     * \param[in] directory: name of the output directory
-     * \param[in] fed: finite element discretization used to check the success
-     * of the write operations on all the processes
+     * \param[in] directory_name: name of the output directory
+     * \param[in] discretization: finite element discretization used to check
+     * the success of the write operations on all the processes
      */
-    ParaviewCollection(std::string directory, const MeshDiscretization& fed);
+    ParaviewCollection(std::string directory_name,
+                       const MeshDiscretization& discretization);
     //! \brief move constructor
     ParaviewCollection(ParaviewCollection&&) noexcept = default;
     ParaviewCollection& operator=(ParaviewCollection&&) noexcept = default;

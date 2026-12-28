@@ -325,10 +325,18 @@ namespace mfem_mgis {
             "right-hand side does not match the number of constraint rows");
       }
       if (c->getStrategy() == Strategy::LagrangeMultipliers) {
-        // the entries of the rows may be proportional to the area of the
-        // faces
-        const auto minimal_entry = 1.0e-12 * B.MaxNorm();
         for (int r = 0; r != B.Height(); ++r) {
+          // the entries of the rows may be proportional to the area of the
+          // faces: a row is tested against its own norm, so that the check
+          // does not depend on the units and on the size of the elements
+          // neighbouring the largest faces, see the review of PR 546. A null
+          // row yields a null norm and is rejected
+          auto row_norm = real{};
+          for (int j = 0; j != B.RowSize(r); ++j) {
+            const auto v = B.GetRowEntries(r)[j];
+            row_norm += v * v;
+          }
+          const auto minimal_entry = 1.0e-12 * std::sqrt(row_norm);
           auto has_nonzero = false;
           for (int j = 0; j != B.RowSize(r); ++j) {
             const auto col = B.GetRowColumns(r)[j];
@@ -527,7 +535,8 @@ namespace mfem_mgis {
         // falsely reject shared columns — and must not be handled by
         // Dirichlet boundary conditions, see the A16 audit finding
         if (par) {
-          if (const auto* const row = c->getCoarseRow(); row != nullptr) {
+          if (const auto* const row = c->getCoarseRow().get();
+              row != nullptr) {
             for (int j = 0; j != row->RowSize(0); ++j) {
               const auto col = row->GetRowColumns(0)[j];
               if (essential_set.find(col) != essential_set.end()) {
@@ -1136,7 +1145,7 @@ namespace mfem_mgis {
     this->scaled_stiffnesses.SetSize(0);
     this->coupled_matrices_built = false;
     for (const auto* const constraint : this->constraints_order) {
-      const auto* const row = constraint->getCoarseRow();
+      const auto* const row = constraint->getCoarseRow().get();
       if (row == nullptr) {
         continue;
       }
@@ -1516,7 +1525,8 @@ namespace mfem_mgis {
     }
     return true;
   }  // end of buildWeightedCoupledMatrices
-  mfem::HypreParMatrix* ConstraintEnforcement::assembleCoupledSystemParallel(
+  OptionalReference<mfem::HypreParMatrix>
+  ConstraintEnforcement::assembleCoupledSystemParallel(
       const mfem::HypreParMatrix& reduced,
       const mfem::Vector& r_p,
       const mfem::Vector& u,
@@ -1566,10 +1576,10 @@ namespace mfem_mgis {
       B.reset(mfem::Mult(this->multiplier_matrix, *P_sparse));
     } else {
       if (!this->buildTieMatrices(comm)) {
-        return nullptr;
+        return {};
       }
       if (!this->buildWeightedCoupledMatrices(comm)) {
-        return nullptr;
+        return {};
       }
     }
 
@@ -1927,7 +1937,7 @@ namespace mfem_mgis {
         // processes together, see issue #572. All the collective calls are
         // performed even when a local check fails, else the processes which
         // fail would skip the collectives of the other ones
-        const auto* const b = c->getCoarseRow();
+        const auto* const b = c->getCoarseRow().get();
         if (b != nullptr) {
           // reference process: the first one with a non-empty coarse row, the
           // same choice as `buildProlongation`
@@ -2004,20 +2014,28 @@ namespace mfem_mgis {
       // columns must not be handled by Dirichlet boundary conditions: the
       // local columns are checked below, the remote ones at the end of this
       // method
-      const auto* const G = c->getGlobalRows();
+      const auto* const G = c->getGlobalRows().get();
       const auto& dg = c->getGlobalRowsRHS();
       if (G != nullptr) {
         if (dg.Size() != G->Height()) {
           error_size = true;
         } else {
-          // the entries of the rows may be proportional to the area of the
-          // faces
-          const auto minimal_entry = 1.0e-12 * G->MaxNorm();
           for (int r = 0; r != G->Height(); ++r) {
             ExtraRow extra{.constraint = c.get(),
                            .root = rank,
                            .row = row + B.Height() + n_owned,
                            .source_row = r};
+            // the entries of the rows may be proportional to the area of the
+            // faces: a row is tested against its own norm, so that the check
+            // does not depend on the units and on the size of the elements
+            // neighbouring the largest faces, see the review of PR 546. A
+            // null row yields a null norm and is rejected
+            auto row_norm = real{};
+            for (int j = 0; j != G->RowSize(r); ++j) {
+              const auto v = G->GetRowEntries(r)[j];
+              row_norm += v * v;
+            }
+            const auto minimal_entry = 1.0e-12 * std::sqrt(row_norm);
             auto has_nonzero = false;
             for (int j = 0; j != G->RowSize(r); ++j) {
               const auto col = G->GetRowColumns(r)[j];

@@ -102,7 +102,7 @@ namespace mfem_mgis {
         loading_evolution(std::move(loading)) {
   }  // end of UniformDirichletBoundaryCondition
 
-  const LoadingEvolutionManager*
+  OptionalReference<const LoadingEvolutionManager>
   UniformDirichletBoundaryCondition::getLoadingEvolutionManager()
       const noexcept {
     return this->loading_evolution.getLoadingEvolutionManager();

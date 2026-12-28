@@ -169,8 +169,17 @@ namespace mfem_mgis {
     mfem_mgis::getErrorStream().flush();
     if (!this->pendingExit) {
 #ifdef MFEM_USE_MPI
-      MPI_Abort(MPI_COMM_WORLD, error);
-      this->pendingExit = true;
+      // MPI_Abort must not be called when MPI has not been initialized or has
+      // already been finalized by the component that initialized it: the
+      // process is then left to std::exit
+      int mpi_initialized = 0;
+      int mpi_finalized = 0;
+      MPI_Initialized(&mpi_initialized);
+      MPI_Finalized(&mpi_finalized);
+      if ((mpi_initialized != 0) && (mpi_finalized == 0)) {
+        MPI_Abort(MPI_COMM_WORLD, error);
+        this->pendingExit = true;
+      }
 #endif /* MFEM_USE_MPI */
     }
     std::exit(error);

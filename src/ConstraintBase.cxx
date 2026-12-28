@@ -15,12 +15,12 @@ namespace mfem_mgis {
     return true;
   }  // end of ConstraintBase::updateConstraintValue
 
-  const mfem::SparseMatrix* ConstraintBase::getCoarseRow()
+  OptionalReference<const mfem::SparseMatrix> ConstraintBase::getCoarseRow()
       const noexcept {
     return nullptr;
   }  // end of ConstraintBase::getCoarseRow
 
-  const mfem::SparseMatrix* ConstraintBase::getGlobalRows()
+  OptionalReference<const mfem::SparseMatrix> ConstraintBase::getGlobalRows()
       const noexcept {
     return nullptr;
   }  // end of ConstraintBase::getGlobalRows
@@ -35,8 +35,8 @@ namespace mfem_mgis {
     return false;
   }  // end of ConstraintBase::isUnilateral
 
-  const mfem::SparseMatrix* ConstraintBase::getCandidateConstraintMatrix()
-      const noexcept {
+  OptionalReference<const mfem::SparseMatrix>
+  ConstraintBase::getCandidateConstraintMatrix() const noexcept {
     return nullptr;
   }  // end of ConstraintBase::getCandidateConstraintMatrix
 

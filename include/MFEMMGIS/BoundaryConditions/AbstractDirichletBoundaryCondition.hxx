@@ -56,15 +56,14 @@ namespace mfem_mgis {
     /*!
      * \brief return the loading evolution manager the boundary condition is
      * bound to
-     * \return the manager, null if the boundary condition is not bound to a
+     * \return the manager, empty if the boundary condition is not bound to a
      * problem
      * \note a boundary condition bound to a problem shall not be added to
      * another problem, see
-     * `AbstractNonLinearEvolutionProblem::addBoundaryCondition`. The default
-     * implementation returns null
+     * `AbstractNonLinearEvolutionProblem::addBoundaryCondition`
      */
-    [[nodiscard]] virtual const LoadingEvolutionManager*
-    getLoadingEvolutionManager() const noexcept;
+    [[nodiscard]] virtual OptionalReference<const LoadingEvolutionManager>
+    getLoadingEvolutionManager() const noexcept = 0;
     //! \brief destructor
     virtual ~AbstractDirichletBoundaryCondition();
   };  // end of struct AbstractDirichletBoundaryCondition

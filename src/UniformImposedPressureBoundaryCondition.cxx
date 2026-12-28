@@ -209,7 +209,7 @@ namespace mfem_mgis {
         loading_evolution(std::move(loading)),
         nfi(new UniformImposedPressureNonlinearFormIntegrator) {}
 
-  const LoadingEvolutionManager *
+  OptionalReference<const LoadingEvolutionManager>
   UniformImposedPressureBoundaryCondition::getLoadingEvolutionManager()
       const noexcept {
     return this->loading_evolution.getLoadingEvolutionManager();

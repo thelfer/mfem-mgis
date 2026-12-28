@@ -129,7 +129,7 @@ namespace mfem_mgis {
         }
         r.solver = std::move(solver);
       }
-      // registring
+      // registering
       this->exporter.RegisterField(r.name, *(r.projection.result));
       // saving
       this->results.push_back(std::move(r));
@@ -208,7 +208,7 @@ namespace mfem_mgis {
       exported->name = field.name;
       exported->functions = std::move(field.functions);
       exported->grid_function = std::move(oresult->result);
-      // registring
+      // registering
       this->exporter.RegisterField(exported->name, *(exported->grid_function));
       this->exported_functions.push_back(std::move(exported));
     }

@@ -148,7 +148,7 @@ namespace mfem_mgis {
      * reference node, which must take the same value on all the MPI
      * processes. See `AbstractConstraint::getCoarseRow`.
      */
-    [[nodiscard]] const mfem::SparseMatrix* getCoarseRow()
+    [[nodiscard]] OptionalReference<const mfem::SparseMatrix> getCoarseRow()
         const noexcept override;
     //! \brief destructor
     ~UniformNormalDisplacementConstraint() override;

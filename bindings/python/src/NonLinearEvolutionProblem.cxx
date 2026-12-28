@@ -14,6 +14,7 @@
 #include "MFEMMGIS/PythonBindings.hxx"
 
 #include <pybind11/functional.h>
+#include <pybind11/numpy.h>
 #include <pybind11/operators.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -420,7 +421,6 @@ namespace mfem_mgis::python {
         "The unknowns at the beginning of the time step are replaced by the "
         "unknowns at the end of the time step and the state of the materials "
         "is updated. This is used to commit a time step.");
-
     // returns the values of the unknowns at the given time step stage. This
     // method does not take a context: a copy of the values is returned to
     // python as a list. Modifying the returned list has no effect on the

@@ -627,7 +627,10 @@ if(MFEM_MGIS_HAVE_TFEL)
   # PartialQuadratureFunctionTest executable
   add_tfel_test_executable(PartialQuadratureFunctionTest)
 
-  # Helper function for PartialQuadratureFunctionTest cases
+  # Helper function for PartialQuadratureFunctionTest cases. This test checks
+  # the structure of the partial quadrature functions, not their values: the
+  # numerical comparison against a reference file is made by
+  # UniaxialTensileTest
   function(add_partial_quadrature_function_test behaviour
            internal_state_variable)
     set(test "PartialQuadratureFunctionTest-${behaviour}")
@@ -638,8 +641,6 @@ if(MFEM_MGIS_HAVE_TFEL)
         "$<TARGET_FILE:BehaviourTest>"
         "--behaviour"
         "${behaviour}"
-        "--reference-file"
-        "${CMAKE_CURRENT_SOURCE_DIR}/references/${behaviour}.ref"
         "--internal-state-variable"
         "${internal_state_variable}")
     add_test(NAME ${test} COMMAND ./PartialQuadratureFunctionTest ${params}
@@ -1638,6 +1639,30 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # SetupConsistencyTest executable: checks the consistency of the nonlinear
+  # solver, of the multi-point constraints and of the linear solvers, which
+  # is verified by the nonlinear solver at setup, see issue #601. The linear
+  # solvers are set by the test itself, hence no --linearsolver option is
+  # passed
+  add_test_executable(SetupConsistencyTest)
+  set(SetupConsistencyTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/rectangle.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME SetupConsistencyTest
+           COMMAND ./SetupConsistencyTest
+                   ${SetupConsistencyTestParameters} "--parallel" "0")
+  set_property(TEST SetupConsistencyTest PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME SetupConsistencyTestP
+             COMMAND mpirun -n 2 ./SetupConsistencyTest
+                     ${SetupConsistencyTestParameters} "--parallel" "1")
+    set_property(TEST SetupConsistencyTestP PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
   # NewtonSolverFacadeTest executable: checks that the NewtonSolver facade,
   # selected by the Newton name of the nonlinear solver factory and by the
   # default solver of the problems, dispatches to the unconstrained or the
@@ -1676,6 +1701,20 @@ if(MFEM_MGIS_HAVE_TFEL)
                    IsotropicLinearElasticity "--parallel" "0")
   set_property(TEST LagrangeMultipliersStrategyTest
                PROPERTY DEPENDS BehaviourTest)
+
+  # SmallMeshConstraintTest executable: regression test for the degeneracy
+  # check of the constraint rows, see the review of PR 546: the entries of the
+  # rows are proportional to the area of the faces, hence they are compared to
+  # the norm of the row. A cube whose side is one micrometre, with four
+  # elements per side, is accepted by both strategies, and a unit cube whose
+  # corner elements are a million times smaller than the others is accepted by
+  # the Lagrange multipliers strategy.
+  add_test_executable(SmallMeshConstraintTest)
+  add_test(NAME SmallMeshConstraintTest
+           COMMAND ./SmallMeshConstraintTest "--library"
+                   "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+                   IsotropicLinearElasticity "--parallel" "0")
+  set_property(TEST SmallMeshConstraintTest PROPERTY DEPENDS BehaviourTest)
 
   # RigidBodyUnilateralContactMotionTest executable: checks the unilateral
   # contact with a rigid body carrying a prescribed motion. The kinematics of

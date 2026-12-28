@@ -122,8 +122,9 @@ namespace mfem_mgis {
    * is a number
    * \see LoadingEvolutionFactory
    */
-  MFEM_MGIS_EXPORT std::shared_ptr<AbstractLoadingEvolution>
-  makeLoadingEvolution(Context& ctx, const Parameter& spec) noexcept;
+  MFEM_MGIS_EXPORT [[nodiscard]]
+      std::shared_ptr<AbstractLoadingEvolution> makeLoadingEvolution(
+          Context& ctx, const Parameter& spec) noexcept;
 
 }  // end of namespace mfem_mgis
 

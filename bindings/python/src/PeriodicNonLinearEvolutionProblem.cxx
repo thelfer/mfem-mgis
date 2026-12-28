@@ -86,8 +86,6 @@ namespace mfem_mgis::python {
 
   void declarePeriodicNonLinearEvolutionProblem(py::module_& m) {
     // the type of the boundary condition set on the problem when the corners
-    // of the computation domain are not provided
-    // the type of the boundary condition set on the problem when the corners
     // of the computation domain are not provided: the zero value is imposed
     // on the displacement field at xmin, ymin or zmin. No docstring is set
     // on the enumeration: pybind11 installs a read-only property for it

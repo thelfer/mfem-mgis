@@ -19,7 +19,7 @@ namespace mfem_mgis {
    * A behaviour integrator is identified by the identifier of the material the
    * behaviour integrator belongs to and by its own identifier.
    *
-   * \note This structure is sortable and can be used as a key in standard
+   * \note this structure is sortable and can be used as a key in standard
    * associative containers.
    */
   struct BehaviourIntegratorIdentifier {

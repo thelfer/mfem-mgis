@@ -620,14 +620,16 @@ namespace mfem_mgis {
      * lifted right-hand side `d~`
      * \param[out] b: right-hand side of the coupled system, local vector
      * sized as the local degrees of freedom plus the local multiplier rows
-     * \return the coupled operator, owned by the enforcement
+     * \return the coupled operator, owned by the enforcement, or an empty
+     * optional reference if it could not be assembled
      * \note the coupled operator depends on the current estimate of the
      * unknowns and is assembled again at each call. The scaled and weighted
      * matrices of the extra rows path are rebuilt when the characteristic
      * stiffnesses of the multiplier rows change, see
      * `buildWeightedCoupledMatrices`
      */
-    [[nodiscard]] mfem::HypreParMatrix* assembleCoupledSystemParallel(
+    [[nodiscard]] OptionalReference<mfem::HypreParMatrix>
+    assembleCoupledSystemParallel(
         const mfem::HypreParMatrix& reduced,
         const mfem::Vector& r_p,
         const mfem::Vector& u,
