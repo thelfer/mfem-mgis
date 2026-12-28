@@ -7,7 +7,9 @@
  * \date   28/12/2026
  */
 
+#include <algorithm>
 #include <cmath>
+#include <utility>
 #include "MFEMMGIS/Constraints/InteriorPointContactANM.hxx"
 #include "MFEMMGIS/Constraints/InteriorPointContact.hxx"
 #include <mfem/linalg/solvers.hpp>
@@ -329,5 +331,282 @@ namespace mfem_mgis {
     }
     return res;
   }  // end of InteriorPointContactANMStep::compute
+
+  void InteriorPointContactANMContinuation::evalSeries(
+      const std::vector<mfem::Vector>& xs,
+      const std::vector<real>& taus,
+      const mfem::Vector& x0,
+      const real tau0,
+      const real a,
+      mfem::Vector& x_out,
+      real& tau_out) {
+    const auto N = xs.size();
+    if (N == 0) {
+      x_out = x0;
+      tau_out = tau0;
+      return;
+    }
+    // Horner's scheme: sum_{k>=1} a^k x_k = a (x_1 + a (x_2 + ... + a x_N))
+    mfem::Vector acc = xs[N - 1];
+    real tau_acc = taus[N - 1];
+    for (auto j = static_cast<std::size_t>(N) - 1; j-- > 0;) {
+      acc *= a;
+      acc.Add(1.0, xs[j]);
+      tau_acc = a * tau_acc + taus[j];
+    }
+    x_out = x0;
+    x_out.Add(a, acc);
+    tau_out = tau0 + a * tau_acc;
+  }  // end of InteriorPointContactANMContinuation::evalSeries
+
+  std::optional<real> InteriorPointContactANMContinuation::findTauRoot(
+      const std::vector<real>& taus,
+      const real tau0,
+      const real aLo,
+      const real aHi,
+      const size_type maxIter,
+      const real tol) {
+    const auto tauOf = [&taus, tau0](const real a) {
+      real s = tau0;
+      real apow = 1.0;
+      for (const real tk : taus) {
+        apow *= a;
+        s += apow * tk;
+      }
+      return s;
+    };
+    real lo = aLo;
+    real hi = aHi;
+    const real flo = tauOf(lo);
+    const real fhi = tauOf(hi);
+    // the bracket must straddle a sign change
+    if ((flo > 0.0) == (fhi > 0.0)) {
+      return std::nullopt;
+    }
+    for (size_type it = 0; it != maxIter; ++it) {
+      const real mid = 0.5 * (lo + hi);
+      if ((mid == lo) || (mid == hi)) {
+        break;  // the bracket has reached the machine precision
+      }
+      const real fm = tauOf(mid);
+      if (fm == 0.0) {
+        lo = mid;
+        hi = mid;
+        break;
+      }
+      if ((fm > 0.0) == (flo > 0.0)) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+      if (std::abs(hi - lo) < tol) {
+        break;
+      }
+    }
+    return 0.5 * (lo + hi);
+  }  // end of InteriorPointContactANMContinuation::findTauRoot
+
+  bool InteriorPointContactANMContinuation::isFeasible(
+      const mfem::Vector& x) const {
+    const std::size_t nd = static_cast<std::size_t>(sys.n) * sys.d;
+    const std::size_t m = sys.A.Width();
+    // s must remain positive
+    for (int i = 0; i != sys.n; ++i) {
+      if (x[m + 2 * nd + i] <= 0.0) {
+        return false;
+      }
+    }
+    // (rt, wt) must remain in the cone: the normal component and the cone
+    // determinant are positive
+    for (int i = 0; i != sys.n; ++i) {
+      const real* rt = x.GetData() + m + static_cast<std::size_t>(i) * sys.d;
+      const real* wt =
+          x.GetData() + m + nd + static_cast<std::size_t>(i) * sys.d;
+      if ((rt[0] <= 0.0) || (InteriorPointContact::coneDet(rt, sys.d) <= 0.0)) {
+        return false;
+      }
+      if ((wt[0] <= 0.0) || (InteriorPointContact::coneDet(wt, sys.d) <= 0.0)) {
+        return false;
+      }
+    }
+    return true;
+  }  // end of InteriorPointContactANMContinuation::isFeasible
+
+  std::optional<mfem::Vector> InteriorPointContactANMContinuation::refine(
+      Context& ctx, const mfem::Vector& x_in, const real tau) const {
+    const std::size_t dim = sys.stateSize();
+    const std::size_t nd = static_cast<std::size_t>(sys.n) * sys.d;
+    const std::size_t m = sys.A.Width();
+    mfem::Vector x = x_in;
+    mfem::Vector R(dim), negR(dim), delta(dim);
+    for (size_type it = 0; it != params.newtonMaxIter; ++it) {
+      sys.residual(x, tau, R);
+      if (R.Normlinf() < params.tol) {
+        return x;
+      }
+      // the Newton correction of R(., tau): J delta = -R
+      mfem::SparseMatrix J;
+      sys.jacobianMatrix(x, J);
+      mfem::UMFPackSolver ls;
+      ls.SetOperator(J);
+      for (std::size_t i = 0; i != dim; ++i) {
+        negR[i] = -R[i];
+      }
+      ls.Mult(negR, delta);
+      for (std::size_t i = 0; i != dim; ++i) {
+        if (!std::isfinite(delta[i])) {
+          ctx.registerErrorMessage(
+              "InteriorPointContactANMContinuation::refine: the jacobian of "
+              "the bilinear system is singular during the refinement");
+          return std::nullopt;
+        }
+      }
+      // the cone guard: the greatest step keeping (rt, wt) in the cones
+      real alpha = InteriorPointContact::fractionToBoundary(
+          x.GetData() + m, x.GetData() + m + nd, delta.GetData() + m,
+          delta.GetData() + m + nd, 1.0, sys.n, sys.d);
+      // s must remain positive
+      for (int i = 0; i != sys.n; ++i) {
+        const real ds = delta[m + 2 * nd + i];
+        if (ds < 0.0) {
+          alpha = std::min(alpha, x[m + 2 * nd + i] / (-ds));
+        }
+      }
+      alpha = std::min(alpha, 1.0);
+      if (alpha <= 0.0) {
+        break;  // the state is on the cone boundary: no feasible step
+      }
+      x.Add(alpha, delta);
+    }
+    sys.residual(x, tau, R);
+    if (R.Normlinf() < params.tol) {
+      return x;
+    }
+    return std::nullopt;
+  }  // end of InteriorPointContactANMContinuation::refine
+
+  std::optional<InteriorPointContactANMContinuation::Result>
+  InteriorPointContactANMContinuation::run(Context& ctx,
+                                           const mfem::Vector& x0,
+                                           const real tau0) const {
+    if ((tau0 <= 0.0) || (!std::isfinite(tau0))) {
+      ctx.registerErrorMessage(
+          "InteriorPointContactANMContinuation::run: the initial barrier "
+          "parameter must be strictly positive");
+      return std::nullopt;
+    }
+    if (x0.Size() != static_cast<int>(sys.stateSize())) {
+      ctx.registerErrorMessage(
+          "InteriorPointContactANMContinuation::run: the initial state has "
+          "the wrong size");
+      return std::nullopt;
+    }
+    if (params.N < 2) {
+      ctx.registerErrorMessage(
+          "InteriorPointContactANMContinuation::run: the expansion order must "
+          "be at least 2");
+      return std::nullopt;
+    }
+    const std::size_t dim = sys.stateSize();
+    mfem::Vector x = x0;
+    real tau = tau0;
+    real kappa = params.kappa0;
+    // the smallest barrier seen so far: the reference of the divergence guard
+    real tauMinSeen = tau0;
+    // the history of the accepted states, for the roll-back
+    std::vector<std::pair<mfem::Vector, real>> history;
+    history.emplace_back(x, tau);
+    mfem::Vector prevX;
+    bool hasPrev = false;
+    size_type steps = 0;
+    mfem::Vector R(dim);
+    InteriorPointContactANMStep anmStep(sys, params.N, params.tol);
+    while (steps < params.maxSteps) {
+      ++steps;
+      // the ANM step at the current expansion point: the barrier shift of
+      // eq. (48) is applied inside, from the residual at (x, tau)
+      const auto anm = anmStep.compute(ctx, x, tau, kappa);
+      if (!anm) {
+        return Result{x, tau, false, steps};
+      }
+      kappa = anm->kappa;
+      const auto& xs = anm->x;
+      const auto& taus = anm->tau;
+      const real amax = anm->amax;
+      // the direction: the sign of the first-order term, so that the barrier
+      // decreases along the path
+      const real dir = (taus[0] > 0.0) ? -1.0 : 1.0;
+      const real a = dir * amax;
+      // the evaluation of the series at a
+      mfem::Vector x_anm;
+      real tau_anm;
+      evalSeries(xs, taus, x, tau, a, x_anm, tau_anm);
+      // the error estimate, eq. (38): the residual at the ANM point
+      sys.residual(x_anm, tau_anm, R);
+      if (R.Normlinf() < params.tol) {
+        return Result{x_anm, tau_anm, true, steps};
+      }
+      // the flat curve check: the derivative of the barrier at the evaluation
+      // point must not vanish, else the path makes no progress toward tau = 0
+      real tauDer = 0.0;
+      real apow = 1.0;
+      for (size_type k = 1; k <= params.N; ++k) {
+        tauDer += static_cast<real>(k) * taus[k - 1] * apow;
+        apow *= a;
+      }
+      if (std::abs(tauDer) < 1e-20) {
+        return Result{x, tau, false, steps};
+      }
+      // the root finding: when the barrier became negative, the solution of
+      // the problem is the first root of tau(a)
+      if (tau_anm < 0.0) {
+        const auto root =
+            findTauRoot(taus, tau, 0.0, a, 100, 1e-15 * std::abs(a));
+        if (root) {
+          mfem::Vector x_root;
+          real tau_root;
+          evalSeries(xs, taus, x, tau, *root, x_root, tau_root);
+          sys.residual(x_root, tau_root, R);
+          if (R.Normlinf() < params.tol) {
+            return Result{x_root, tau_root, true, steps};
+          }
+        }
+      }
+      // the acceptance of the step, or the roll-back and the refinement
+      sys.residual(x_anm, tau_anm, R);
+      if ((R.Normlinf() > params.tolANM) || (!isFeasible(x_anm))) {
+        x = history.back().first;
+        tau = history.back().second;
+        if (const auto refined = refine(ctx, x, tau)) {
+          x = *refined;
+        }
+        history.emplace_back(x, tau);
+      } else {
+        x = x_anm;
+        tau = tau_anm;
+        history.emplace_back(x, tau);
+      }
+      // the stopping criteria: the radius collapsed, the barrier grew well
+      // above its smallest value (the path turns back), it exceeded the
+      // maximum, or the state stagnated
+      tauMinSeen = std::min(tauMinSeen, tau);
+      if ((amax < 1e-10) || (tau > 1e3 * tauMinSeen) || (tau > params.tauMax)) {
+        return Result{x, tau, false, steps};
+      }
+      if (hasPrev) {
+        mfem::Vector dx(dim);
+        for (std::size_t i = 0; i != dim; ++i) {
+          dx[i] = x[i] - prevX[i];
+        }
+        const real nx = x.Norml2();
+        if ((dx.Norml2() / std::max(nx, 1e-300)) < 1e-20) {
+          return Result{x, tau, false, steps};
+        }
+      }
+      prevX = x;
+      hasPrev = true;
+    }
+    return Result{x, tau, false, steps};
+  }  // end of InteriorPointContactANMContinuation::run
 
 }  // end of namespace mfem_mgis

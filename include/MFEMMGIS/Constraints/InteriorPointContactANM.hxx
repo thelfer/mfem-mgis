@@ -237,6 +237,142 @@ namespace mfem_mgis {
     const real tol;
   };  // end of struct InteriorPointContactANMStep
 
+  /*!
+   * \brief the Asymptotic Numerical Method continuation of the contact-friction
+   * SOCCP path (issue #599, phase 3)
+   *
+   * This implements Algorithm 3 of the paper: starting from an expansion
+   * point `(x0, tau0)` — a Mehrotra iterate where the interior point driver
+   * stalls — it follows the central path toward the exact complementarity
+   * `tau -> 0` by a sequence of ANM steps (`InteriorPointContactANMStep`)
+   * and series evaluations. At each step the series is evaluated at
+   * `delta a_max`, the error is estimated, the direction `delta` is set from
+   * the sign of the first-order term so that the barrier decreases, and if
+   * the barrier becomes negative the root of `tau(a)` is found (the
+   * solution of the problem). A step is accepted when the state remains
+   * feasible (`s` positive, `(rt, wt)` in the cones) and its residual is
+   * below `tolANM`; otherwise the method rolls back to the last accepted
+   * point and refines it by a cone-guarded Newton iteration at fixed `tau`.
+   * \see InteriorPointContactANMStep, ipm-soccp-spec.md
+   */
+  struct InteriorPointContactANMContinuation {
+    /*! \brief the parameters of the continuation (the inputs of Algorithm 3) */
+    struct Parameters {
+      //! \brief the convergence tolerance: an error (eq. (38)) below it
+      //! declares the solution; it is also the Newton tolerance of the
+      //! refinement
+      real tol;
+      //! \brief the acceptance tolerance: a feasible ANM step whose residual
+      //! is below it is accepted
+      real tolANM;
+      //! \brief the expansion order of the ANM steps
+      size_type N;
+      //! \brief the initial scaling parameter of the arc-length constraint
+      real kappa0;
+      //! \brief the maximum barrier parameter: the continuation stops above it
+      real tauMax;
+      //! \brief the maximum number of continuation steps
+      size_type maxSteps;
+      //! \brief the maximum number of Newton iterations of the refinement
+      size_type newtonMaxIter;
+    };
+    //! \brief the result of the continuation
+    struct Result {
+      //! \brief the final state, of the state layout
+      mfem::Vector x;
+      //! \brief the final barrier parameter
+      real tau;
+      //! \brief true when the path reached the exact complementarity within
+      //! the convergence tolerance
+      bool success;
+      //! \brief the number of continuation steps performed
+      size_type steps;
+    };
+    /*!
+     * \brief constructor
+     * \param[in] sys_: the bilinear system of the continuation
+     * \param[in] params_: the parameters of the continuation
+     */
+    InteriorPointContactANMContinuation(
+        const InteriorPointContactANMSystem& sys_, const Parameters& params_)
+        : sys(sys_), params(params_) {}
+    /*!
+     * \brief evaluate the truncated series at `a` (Horner's scheme)
+     * \param[in] xs: the state coefficients `x_k`, of the state layout,
+     * k = 1..N
+     * \param[in] taus: the barrier coefficients `tau_k`, k = 1..N
+     * \param[in] x0: the state at the expansion point
+     * \param[in] tau0: the barrier at the expansion point
+     * \param[in] a: the path parameter
+     * \param[out] x_out: the state `x0 + sum_{k>=1} a^k x_k`
+     * \param[out] tau_out: the barrier `tau0 + sum_{k>=1} a^k tau_k`
+     */
+    static void evalSeries(const std::vector<mfem::Vector>& xs,
+                           const std::vector<real>& taus,
+                           const mfem::Vector& x0,
+                           const real tau0,
+                           const real a,
+                           mfem::Vector& x_out,
+                           real& tau_out);
+    /*!
+     * \brief find the root of `tau(a) = tau0 + sum_{k>=1} a^k tau_k` in
+     * `(aLo, aHi)` by bisection, the endpoint values having opposite signs
+     * \param[in] taus: the barrier coefficients
+     * \param[in] tau0: the barrier at the expansion point
+     * \param[in] aLo: the lower end of the bracket, where the barrier is
+     * positive
+     * \param[in] aHi: the upper end of the bracket, where the barrier is
+     * negative
+     * \param[in] maxIter: the maximum number of bisection iterations
+     * \param[in] tol: the tolerance on the bracket width
+     * \return the root, or an empty optional if the bracket does not straddle
+     * a sign change
+     */
+    static std::optional<real> findTauRoot(const std::vector<real>& taus,
+                                           const real tau0,
+                                           const real aLo,
+                                           const real aHi,
+                                           const size_type maxIter,
+                                           const real tol);
+    /*!
+     * \brief true if the state is feasible: `s` positive and, at each node,
+     * `(rt, wt)` in the cone (strictly, the normal component positive and the
+     * cone determinant positive)
+     * \param[in] x: the state, of the state layout
+     * \return the feasibility flag
+     */
+    [[nodiscard]] bool isFeasible(const mfem::Vector& x) const;
+    /*!
+     * \brief refine the state at a fixed barrier by a cone-guarded Newton
+     * iteration: at each iteration the Newton correction of `R(., tau)` is
+     * scaled down so that the state remains feasible
+     * \param[in] ctx: execution context
+     * \param[in] x: the state to refine
+     * \param[in] tau: the fixed barrier parameter
+     * \return the refined state, or an empty optional if the Newton iterations
+     * were exhausted without reducing the residual below the convergence
+     * tolerance
+     */
+    [[nodiscard]] std::optional<mfem::Vector> refine(Context& ctx,
+                                                     const mfem::Vector& x,
+                                                     const real tau) const;
+    /*!
+     * \brief run the continuation (Algorithm 3)
+     * \param[in] ctx: execution context
+     * \param[in] x0: the initial state, the stalled Mehrotra iterate
+     * \param[in] tau0: the initial barrier parameter, strictly positive
+     * \return the final state, the barrier, the success flag and the number
+     * of steps, or an empty optional if the continuation could not start
+     */
+    [[nodiscard]] std::optional<Result> run(Context& ctx,
+                                            const mfem::Vector& x0,
+                                            const real tau0) const;
+    //! \brief the bilinear system of the continuation
+    const InteriorPointContactANMSystem& sys;
+    //! \brief the parameters of the continuation
+    Parameters params;
+  };  // end of struct InteriorPointContactANMContinuation
+
 }  // end of namespace mfem_mgis
 
 #endif /* LIB_MFEMMGIS_CONSTRAINTS_INTERIORPOINTCONTACTANM_HXX */

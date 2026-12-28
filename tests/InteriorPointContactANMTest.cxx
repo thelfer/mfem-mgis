@@ -111,6 +111,11 @@ struct InteriorPointContactANMTest final : public tfel::tests::TestCase {
     this->testJacobianMatrixConsistency();
     this->testTaylorRecurrence();
     this->testDegenerateInputs();
+    this->testEvalSeries();
+    this->testFindTauRoot();
+    this->testIsFeasible();
+    this->testRefine();
+    this->testContinuation();
     return this->result;
   }
 
@@ -488,6 +493,192 @@ struct InteriorPointContactANMTest final : public tfel::tests::TestCase {
     TFEL_TESTS_ASSERT(!small.compute(ctx, x0, 0.3, 1.0).has_value());
     mfem::Vector bad(3);
     TFEL_TESTS_ASSERT(!step.compute(ctx, bad, 0.3, 1.0).has_value());
+  }
+
+  static InteriorPointContactANMContinuation::Parameters makeParams() {
+    return InteriorPointContactANMContinuation::Parameters{
+        /*tol=*/1e-9,
+        /*tolANM=*/1e-7,
+        /*N=*/5,
+        /*kappa0=*/1.0,
+        /*tauMax=*/1.0e3,
+        /*maxSteps=*/60,
+        /*newtonMaxIter=*/60};
+  }
+
+  // the series evaluation (Horner) must match the explicit sum
+  void testEvalSeries() {
+    constexpr std::size_t dim = 3;
+    constexpr std::size_t N = 3;
+    const real xc[N][dim] = {
+        {0.5, -0.2, 0.7}, {0.1, -0.4, 0.3}, {0.05, 0.9, 0.02}};
+    const real tc[N] = {0.4, -0.3, 0.15};
+    std::vector<mfem::Vector> xs(N);
+    std::vector<real> taus(N);
+    for (std::size_t k = 0; k != N; ++k) {
+      xs[k].SetSize(dim);
+      for (std::size_t i = 0; i != dim; ++i) {
+        xs[k][i] = xc[k][i];
+      }
+      taus[k] = tc[k];
+    }
+    const real x0v[dim] = {1.0, 2.0, 3.0};
+    mfem::Vector x0(dim);
+    for (std::size_t i = 0; i != dim; ++i) {
+      x0[i] = x0v[i];
+    }
+    const real tau0 = 0.5;
+    for (const real a : {0.0, 0.1, -0.3, 0.7, 1.0, -1.0}) {
+      mfem::Vector x_out;
+      real tau_out;
+      InteriorPointContactANMContinuation::evalSeries(xs, taus, x0, tau0, a,
+                                                      x_out, tau_out);
+      // the explicit sum x0 + sum_{k>=1} a^k x_k
+      mfem::Vector ref = x0;
+      real tau_ref = tau0;
+      real apow = 1.0;
+      for (std::size_t k = 0; k != N; ++k) {
+        apow *= a;
+        for (std::size_t i = 0; i != dim; ++i) {
+          ref[i] += apow * xs[k][i];
+        }
+        tau_ref += apow * taus[k];
+      }
+      for (std::size_t i = 0; i != dim; ++i) {
+        TFEL_TESTS_CHECK(std::abs(x_out[i] - ref[i]) < 1e-14);
+      }
+      TFEL_TESTS_CHECK(std::abs(tau_out - tau_ref) < 1e-14);
+    }
+  }
+
+  // the root finder must locate the first root of the barrier series in a
+  // bracketing interval and refuse a bracket without a sign change
+  void testFindTauRoot() {
+    // tau(a) = 1 - a: root at a = 1
+    const auto r1 = InteriorPointContactANMContinuation::findTauRoot(
+        {-1.0}, 1.0, 0.0, 2.0, 200, 1e-14);
+    TFEL_TESTS_ASSERT(r1.has_value());
+    TFEL_TESTS_CHECK(std::abs(*r1 - 1.0) < 1e-10);
+    // tau(a) = a - a^2: root at a = 1 in [0.5, 2]
+    const auto r2 = InteriorPointContactANMContinuation::findTauRoot(
+        {1.0, -1.0}, 0.0, 0.5, 2.0, 200, 1e-14);
+    TFEL_TESTS_ASSERT(r2.has_value());
+    TFEL_TESTS_CHECK(std::abs(*r2 - 1.0) < 1e-10);
+    // tau(a) = 1 + a is positive on [0, 2]: no root
+    const auto r3 = InteriorPointContactANMContinuation::findTauRoot(
+        {1.0}, 1.0, 0.0, 2.0, 200, 1e-14);
+    TFEL_TESTS_ASSERT(!r3.has_value());
+    // a negative bracket (aHi < aLo): tau(a) = 1 - a on [-2, 0] ... tau(-2)=3,
+    // tau(0)=1, both positive: no root; with tau0 = -1: tau(a) = -1 - a on
+    // [-2, 0]: tau(-2)=1, tau(0)=-1, root at a = -1
+    const auto r4 = InteriorPointContactANMContinuation::findTauRoot(
+        {-1.0}, -1.0, 0.0, -2.0, 200, 1e-14);
+    TFEL_TESTS_ASSERT(r4.has_value());
+    TFEL_TESTS_CHECK(std::abs(*r4 - (-1.0)) < 1e-10);
+  }
+
+  // the feasibility test: s positive and (rt, wt) in the cones
+  void testIsFeasible() {
+    const auto A = makeA();
+    const auto B = makeBt();
+    const auto res = makeVector({0.1, -0.2, 0.05, 0.3});
+    const auto w_t = makeVector({0.01, 0.02, -0.03, 0.04});
+    InteriorPointContactANMSystem sys(A, B, res, w_t, n, d);
+    const auto params = makeParams();
+    InteriorPointContactANMContinuation cont(sys, params);
+    const std::vector<real> xv = makeState(0.0);
+    mfem::Vector x(sys.stateSize());
+    for (std::size_t i = 0; i != xv.size(); ++i) {
+      x[i] = xv[i];
+    }
+    TFEL_TESTS_ASSERT(cont.isFeasible(x));
+    // a negative s makes the state infeasible
+    const std::size_t m = A.Width();
+    const std::size_t nd = n * d;
+    mfem::Vector y = x;
+    y[m + 2 * nd + 0] = -1.0;
+    TFEL_TESTS_ASSERT(!cont.isFeasible(y));
+    // an rt block outside the cone (tangential larger than the normal)
+    mfem::Vector z = x;
+    z[m + 1] = 10.0;
+    TFEL_TESTS_ASSERT(!cont.isFeasible(z));
+    // a wt block outside the cone
+    mfem::Vector w = x;
+    w[m + nd + 1] = 10.0;
+    TFEL_TESTS_ASSERT(!cont.isFeasible(w));
+  }
+
+  // the cone-guarded Newton refinement: when it converges, the refined state
+  // is feasible and its residual is below the convergence tolerance; refining
+  // a converged state is a fixed point. Refinement always terminates.
+  void testRefine() {
+    const auto A = makeA();
+    const auto B = makeBt();
+    const auto res = makeVector({0.1, -0.2, 0.05, 0.3});
+    const auto w_t = makeVector({0.01, 0.02, -0.03, 0.04});
+    InteriorPointContactANMSystem sys(A, B, res, w_t, n, d);
+    const auto params = makeParams();
+    InteriorPointContactANMContinuation cont(sys, params);
+    const std::vector<real> xv = makeState(0.0);
+    mfem::Vector x(sys.stateSize());
+    for (std::size_t i = 0; i != xv.size(); ++i) {
+      x[i] = xv[i];
+    }
+    Context ctx;
+    const real tau = 0.3;
+    if (const auto refined = cont.refine(ctx, x, tau)) {
+      mfem::Vector R;
+      sys.residual(*refined, tau, R);
+      TFEL_TESTS_CHECK(R.Normlinf() < params.tol);
+      TFEL_TESTS_ASSERT(cont.isFeasible(*refined));
+      // a converged state is a fixed point of the refinement
+      if (const auto again = cont.refine(ctx, *refined, tau)) {
+        mfem::Vector R2;
+        sys.residual(*again, tau, R2);
+        TFEL_TESTS_CHECK(R2.Normlinf() < params.tol);
+        TFEL_TESTS_ASSERT(cont.isFeasible(*again));
+      }
+    }
+    // the refinement terminates on an infeasible input as well (the cone
+    // guard clips the step): only the termination is required here
+    mfem::Vector infeasible = x;
+    infeasible[sys.A.Width() + 1] = 10.0;
+    (void)cont.refine(ctx, infeasible, tau);
+  }
+
+  // the continuation loop: it terminates, returns a valid result, refuses the
+  // inconsistent inputs, and when it converges the final state solves the
+  // system at a vanishing barrier
+  void testContinuation() {
+    const auto A = makeA();
+    const auto B = makeBt();
+    const auto res = makeVector({0.1, -0.2, 0.05, 0.3});
+    const auto w_t = makeVector({0.01, 0.02, -0.03, 0.04});
+    InteriorPointContactANMSystem sys(A, B, res, w_t, n, d);
+    const auto params = makeParams();
+    InteriorPointContactANMContinuation cont(sys, params);
+    const std::vector<real> xv = makeState(0.0);
+    mfem::Vector x0(sys.stateSize());
+    for (std::size_t i = 0; i != xv.size(); ++i) {
+      x0[i] = xv[i];
+    }
+    Context ctx;
+    const auto result = cont.run(ctx, x0, 0.3);
+    TFEL_TESTS_ASSERT(result.has_value());
+    // the continuation drives the barrier down from its initial value
+    TFEL_TESTS_CHECK(result->tau < 0.3);
+    TFEL_TESTS_CHECK(result->steps <= params.maxSteps);
+    if (result->success) {
+      // the solution: the residual vanishes at the returned state
+      mfem::Vector R;
+      sys.residual(result->x, result->tau, R);
+      TFEL_TESTS_CHECK(R.Normlinf() < params.tol);
+    }
+    // the inconsistent inputs are refused
+    TFEL_TESTS_ASSERT(!cont.run(ctx, x0, 0.0).has_value());
+    TFEL_TESTS_ASSERT(!cont.run(ctx, x0, -0.1).has_value());
+    mfem::Vector bad(3);
+    TFEL_TESTS_ASSERT(!cont.run(ctx, bad, 0.3).has_value());
   }
 };
 
