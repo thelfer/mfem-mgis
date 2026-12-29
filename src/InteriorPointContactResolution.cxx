@@ -182,6 +182,17 @@ namespace mfem_mgis {
           driver.s[i] = x[m + 2 * nd + i];
         }
       };
+      // accepts a state: the driver result is written and the fallback
+      // reports the convergence (the continuation and the polish outcomes
+      // share it)
+      auto accept = [&](const mfem::Vector& x, const size_type steps_done) {
+        writeState(x);
+        driver.converged = true;
+        driver.failure.clear();
+        driver.iterations = steps_done;
+        driver.residual = 0.0;
+        return true;
+      };
       // the best-point acceptance (siconos: the polished point replaces the
       // interior point one when its error is the smallest seen, even above the
       // tolerance, and the solver reports it with a failure flag rather than
@@ -232,12 +243,7 @@ namespace mfem_mgis {
         if (anm->success &&
             (static_cast<std::size_t>(anm->x.Size()) == state_size)) {
           // the continuation reached the solution
-          writeState(anm->x);
-          driver.converged = true;
-          driver.failure.clear();
-          driver.iterations = anm->steps;
-          driver.residual = 0.0;
-          return true;
+          return accept(anm->x, anm->steps);
         }
         // the path following did not reach the solution: the globalized Newton
         // polish (the siconos NSN stage) refines the continuation's best point
@@ -254,12 +260,7 @@ namespace mfem_mgis {
         const auto polished = polish.run(ctx, anm->x, 0.0);
         if (polished.converged &&
             (static_cast<std::size_t>(polished.x.Size()) == state_size)) {
-          writeState(polished.x);
-          driver.converged = true;
-          driver.failure.clear();
-          driver.iterations = anm->steps;
-          driver.residual = 0.0;
-          return true;
+          return accept(polished.x, anm->steps);
         }
         // the polish did not converge either: keep the improved state as the
         // best point seen (the best-point acceptance), to be reported when no

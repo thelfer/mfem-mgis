@@ -532,6 +532,20 @@ namespace mfem_mgis {
     tau_out = tau0 + a * tau_acc;
   }  // end of InteriorPointContactANMContinuation::evalSeries
 
+  real InteriorPointContactANMContinuation::tauSeriesDerivative(
+      const std::vector<real>& taus, const real a) {
+    // sum_{k>=1} k tau_k a^(k-1), the derivative of the barrier series
+    real s = 0.0;
+    real apow = 1.0;
+    real coeff = 1.0;
+    for (const real tk : taus) {
+      s += coeff * tk * apow;
+      apow *= a;
+      ++coeff;
+    }
+    return s;
+  }  // end of InteriorPointContactANMContinuation::tauSeriesDerivative
+
   std::optional<real> InteriorPointContactANMContinuation::findTauRoot(
       const std::vector<real>& taus,
       const real tau0,
@@ -549,17 +563,7 @@ namespace mfem_mgis {
       return s;
     };
     // tau'(a) = sum_k (k+1) taus[k] a^k: the derivative of the barrier series
-    const auto tauOfDer = [&taus](const real a) {
-      real s = 0.0;
-      real apow = 1.0;
-      real coeff = 1.0;
-      for (const real tk : taus) {
-        s += coeff * tk * apow;
-        apow *= a;
-        ++coeff;
-      }
-      return s;
-    };
+    // (the shared helper; the Newton polish of the bisection root uses it)
     // scan the step for the FIRST sign change of tau(a): bisecting the whole
     // bracket would land on an arbitrary root when tau(a) crosses zero several
     // times within the step, whereas the paper computes "the first root of the
@@ -603,7 +607,7 @@ namespace mfem_mgis {
       real root = 0.5 * (lo + hi);
       // the Newton polish of the bisection root (the siconos reference)
       for (size_type it = 0; it != anm_root_newton; ++it) {
-        const real der = tauOfDer(root);
+        const real der = tauSeriesDerivative(taus, root);
         if (der == 0.0) {
           break;
         }
@@ -873,11 +877,7 @@ namespace mfem_mgis {
       if (padeAccepted) {
         tauDer = tauDer_pade;
       } else {
-        real apow = 1.0;
-        for (size_type k = 1; k <= params.N; ++k) {
-          tauDer += static_cast<real>(k) * taus[k - 1] * apow;
-          apow *= a;
-        }
+        tauDer = tauSeriesDerivative(taus, a);
       }
       if (std::abs(tauDer) < anm_flatness) {
         return Result{xBest, tauBest, false, steps};

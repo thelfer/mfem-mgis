@@ -481,6 +481,15 @@ namespace mfem_mgis {
                            mfem::Vector& x_out,
                            real& tau_out);
     /*!
+     * \brief derivative of the barrier series with respect to the path
+     * parameter: `sum_{k>=1} k tau_k a^(k-1)`
+     * \param[in] taus: the barrier coefficients `tau_k`, k = 1..N
+     * \param[in] a: the path parameter
+     * \return the derivative of `tau0 + sum_{k>=1} a^k tau_k` at `a`
+     */
+    static real tauSeriesDerivative(const std::vector<real>& taus,
+                                    const real a);
+    /*!
      * \brief find the first root of `tau(a) = tau0 + sum_{k>=1} a^k tau_k` in
      * `(aLo, aHi)`: the step is sampled, the first sign change of the barrier
      * is bisected then polished by a few Newton steps, as in the siconos
