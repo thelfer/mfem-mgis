@@ -16,6 +16,7 @@
 namespace mfem_mgis {
 
   // forward declarations
+  struct DOFFunction;
   struct ImmutablePartialQuadratureFunctionView;
   struct Parameters;
 
@@ -75,6 +76,45 @@ namespace mfem_mgis {
   MFEM_MGIS_EXPORT [[nodiscard]] bool exportToVTK(
       Context& ctx,
       const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
+      const Parameters& params) noexcept;
+
+  /*!
+   * \brief export dof functions to VTK
+   *
+   * This overload is the dof counterpart of the overload above: each field is
+   * named after the functions defining it: the export fails if a function has
+   * no name, see `DOFFunction::setName`. The functions sharing the same name,
+   * which shall be defined on distinct materials, define a unique field.
+   *
+   * The values of a dof function are the values at the degrees of freedom:
+   * for an H1 discretization, the degrees of freedom are the nodes of the
+   * mesh, hence the values are already the values at the nodes and no
+   * projection is performed: both export strategies give the same result and
+   * the linear solver parameters are ignored. The degrees of freedom which
+   * are not covered by the functions are exported as zero.
+   *
+   * \note functions defined on materials are exported on the whole mesh.
+   * Functions defined on boundaries are exported on a submesh made of the
+   * exported boundaries: since the values of a boundary-anchored dof function
+   * are the values at the boundary true degrees of freedom, which are the
+   * boundary vertices for a first-order discretization, exporting such
+   * functions requires a first-order discretization.
+   * \note functions defined on materials and on boundaries cannot be mixed in
+   * a single call.
+   * \note parallel computations are not supported.
+   *
+   * The parameters are the ones of the overload above, except `Method`,
+   * `LinearSolver` and `LinearSolverParameters`, which are validated but have
+   * no effect, and `OutputDirectory`, `Time`, `Cycle` and `Append`, which
+   * behave the same way.
+   *
+   * \return true on success
+   * \param[in, out] ctx: execution context
+   * \param[in] fcts: functions to be exported
+   * \param[in] params: parameters driving the export
+   */
+  MFEM_MGIS_EXPORT [[nodiscard]] bool exportToVTK(
+      Context& ctx, const std::vector<DOFFunction>& fcts,
       const Parameters& params) noexcept;
 
 }  // end of namespace mfem_mgis

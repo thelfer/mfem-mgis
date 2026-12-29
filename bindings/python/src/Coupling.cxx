@@ -47,6 +47,7 @@
 #include "MFEMMGIS/AbstractCouplingSchemeConvergenceCriterion.hxx"
 #include "MFEMMGIS/AbstractModel.hxx"
 #include "MFEMMGIS/ComputeNextStateOutput.hxx"
+#include "MFEMMGIS/DofCoordinates.hxx"
 #include "MFEMMGIS/FiniteElementSpacesManager.hxx"
 #include "MFEMMGIS/FirstIterationConvergenceCriterion.hxx"
 #include "MFEMMGIS/IterativeCouplingScheme.hxx"
@@ -940,6 +941,23 @@ namespace mfem_mgis::python {
     ps.def("getMeshDiscretization", &PhysicalSystem::getMeshDiscretization);
     ps.def("getFiniteElementSpacesManager",
            &PhysicalSystem::getFiniteElementSpacesManager);
+    ps.def("getUnknownsCoordinates",
+           [](PhysicalSystem& self) {
+             const auto manager = self.getFiniteElementSpacesManager();
+             return makeDofCoordinates(manager.getMeshDiscretization(),
+                                       manager.getFiniteElementCollection());
+           },
+           "returns the coordinates of the degrees of freedom.\n"
+           "\n"
+           "The returned `DofCoordinates` object owns a copy of the "
+           "coordinates of the degrees of freedom: the finite element order "
+           "determines how many degrees of freedom each element carries. "
+           "The numpy array returned by its `as_numpy` method is indexed by "
+           "the dof index first and the spatial coordinate second. Since "
+           "everything depends on the same finite element spaces manager, "
+           "these are the coordinates returned by the `getUnknownsCoordinates` "
+           "method of the problems built on the manager of the physical "
+           "system.");
     ps.def("isCouplingSchemeDefined", &PhysicalSystem::isCouplingSchemeDefined);
     def(ps, "setCouplingScheme", &PhysicalSystem::setCouplingScheme,
         py::arg("scheme"));

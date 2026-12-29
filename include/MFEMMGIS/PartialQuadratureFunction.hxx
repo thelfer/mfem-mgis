@@ -745,6 +745,24 @@ namespace mfem_mgis {
       GridFunction<false>&,
       const std::vector<ImmutablePartialQuadratureFunctionView>&) noexcept;
 
+  /*!
+   * \brief return the coordinates of the integration points of a partial
+   * quadrature space as a partial quadrature function
+   * \param[in, out] ctx: execution context
+   * \param[in] s: partial quadrature space
+   * \return the partial quadrature function whose values are the coordinates
+   * of the integration points
+   *
+   * The number of components of the returned function is the space dimension
+   * of the mesh: the k-th component of the values at an integration point is
+   * the k-th physical coordinate of this point.
+   *
+   * \note parallel computations are not supported.
+   * \throws std::runtime_error if the coordinates cannot be gathered
+   */
+  [[nodiscard]] PartialQuadratureFunction getCoordinates(
+      Context& ctx, const PartialQuadratureSpace& s);
+
 }  // namespace mfem_mgis
 
 #ifdef MGIS_FUNCTION_SUPPORT

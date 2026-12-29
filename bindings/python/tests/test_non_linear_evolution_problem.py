@@ -398,7 +398,7 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
                 mfem_mgis.BehaviourIntegratorIdentifier(1, 42))
 
 
-class UnknownFieldTest(unittest.TestCase):
+class UnknownsFunctionTest(unittest.TestCase):
     def build(self, **params):
         p = {"MeshFileName": MESH_FILE, "Hypothesis": "PlaneStrain",
              "UnknownsSize": 2}
@@ -406,10 +406,10 @@ class UnknownFieldTest(unittest.TestCase):
         return mfem_mgis.NonLinearEvolutionProblem(p)
 
     def test_class_is_exposed(self):
-        self.assertTrue(hasattr(mfem_mgis, "UnknownField"))
+        self.assertTrue(hasattr(mfem_mgis, "UnknownsFunction"))
         problem = self.build()
         self.assertIsInstance(problem.getUnknowns(mfem_mgis.ets),
-                              mfem_mgis.UnknownField)
+                              mfem_mgis.UnknownsFunction)
 
     def test_values_are_shared(self):
         # the numpy array returned by `as_numpy` shares its memory with the
@@ -476,6 +476,56 @@ class UnknownFieldTest(unittest.TestCase):
         values = problem.getUnknowns(mfem_mgis.ets).as_numpy()
         with self.assertRaises(ValueError):
             values.resize((values.shape[0] + 1, values.shape[1]))
+
+
+class DofCoordinatesTest(unittest.TestCase):
+    def build(self, **params):
+        p = {"MeshFileName": MESH_FILE, "Hypothesis": "PlaneStrain",
+             "UnknownsSize": 2}
+        p.update(params)
+        return mfem_mgis.NonLinearEvolutionProblem(p)
+
+    def test_coordinates_are_exposed(self):
+        problem = self.build()
+        coords = problem.getUnknownsCoordinates().as_numpy()
+        unknowns = problem.getUnknowns(mfem_mgis.ets).as_numpy()
+        # the index space is the same as the one of the unknowns
+        self.assertEqual(coords.shape[0], unknowns.shape[0])
+        # cube2d.msh is a two-dimensional mesh: two spatial coordinates
+        self.assertEqual(coords.shape[1], 2)
+        self.assertTrue(np.isfinite(coords).all())
+
+    def test_coordinates_do_not_depend_on_the_ordering(self):
+        # the coordinates of the nodes are gathered component-major, whatever
+        # the ordering of the degrees of freedom of the finite element space
+        arrays = []
+        for ordering in ("byNODES", "byVDIM"):
+            problem = self.build(FiniteElementSpaceOrdering=ordering)
+            arrays.append(problem.getUnknownsCoordinates().as_numpy())
+        self.assertTrue(np.array_equal(arrays[0], arrays[1]))
+
+    def test_coordinates_follow_the_finite_element_order(self):
+        # the dofs of a higher-order discretization are not the vertices of
+        # the mesh: the number of rows follows the finite element order and
+        # matches the number of rows of the unknowns
+        p1 = self.build()
+        p2 = self.build(FiniteElementOrder=2)
+        c1 = p1.getUnknownsCoordinates().as_numpy()
+        c2 = p2.getUnknownsCoordinates().as_numpy()
+        u2 = p2.getUnknowns(mfem_mgis.ets).as_numpy()
+        self.assertGreater(c2.shape[0], c1.shape[0])
+        self.assertEqual(c2.shape[0], u2.shape[0])
+        self.assertTrue(np.isfinite(c2).all())
+
+    def test_coordinates_are_a_snapshot(self):
+        # the returned object owns its coordinates: they remain valid after
+        # the problem has been destroyed
+        def build():
+            return self.build().getUnknownsCoordinates()
+
+        coords = build()
+        gc.collect()
+        self.assertTrue(np.isfinite(coords.as_numpy()).all())
 
 
 if __name__ == "__main__":

@@ -802,6 +802,20 @@ if(MFEM_MGIS_HAVE_TFEL)
   add_assign_values_test(AssignValuesTest beam-tet.mesh)
   add_assign_values_test(AssignValuesTest2D quad-2-materials.mesh)
 
+  # GetCoordinatesTest executable
+  add_tfel_test_executable(GetCoordinatesTest)
+
+  # Helper function for GetCoordinatesTest cases
+  function(add_get_coordinates_test test mesh order)
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/${mesh}" "--order"
+               "${order}")
+    add_test(NAME ${test} COMMAND ./GetCoordinatesTest ${params} "--parallel"
+                                  "0")
+  endfunction()
+
+  add_get_coordinates_test(GetCoordinatesTest cube2d.msh 1)
+  add_get_coordinates_test(GetCoordinatesTest2 cube2d.msh 2)
+
   # ImplicitGradientRegularizationTest executable
   add_test_executable(ImplicitGradientRegularizationTest)
 

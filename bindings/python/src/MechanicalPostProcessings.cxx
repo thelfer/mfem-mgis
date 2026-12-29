@@ -27,6 +27,7 @@
 #include "MFEMMGIS/PythonBindings.hxx"
 
 #include "MFEMMGIS/AbstractBehaviourIntegrator.hxx"
+#include "MFEMMGIS/DOFFunction.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/MechanicalPostProcessings.hxx"
 #include "MFEMMGIS/PartialQuadratureFunction.hxx"
@@ -56,6 +57,29 @@ namespace mfem_mgis::python {
     }
     return mfem_mgis::exportToVTK(ctx, views, params);
   }  // end of exportToVTK_wrapper
+
+  // wrapper adapting the python-side arguments of exportToVTK for dof
+  // functions: the functions are move-only: they are borrowed by reference
+  // and copied into a vector, which is passed to the library. The values of
+  // a dof function are the values at the degrees of freedom: for an H1
+  // discretization they are the values at the nodes of the mesh, hence no
+  // projection is performed. The names of the exported fields are held by
+  // the functions and the name of the output directory is given by the
+  // OutputDirectory parameter.
+  static bool exportToVTK_dof_wrapper(
+      mgis::Context& ctx,
+      const std::vector<DOFFunction*>& fcts,
+      const Parameters& params) {
+    auto dofs = std::vector<DOFFunction>{};
+    dofs.reserve(fcts.size());
+    for (const auto* const f : fcts) {
+      if (f == nullptr) {
+        return ctx.registerErrorMessage("exportToVTK: invalid function (None)");
+      }
+      dofs.push_back(*f);
+    }
+    return mfem_mgis::exportToVTK(ctx, dofs, params);
+  }  // end of exportToVTK_dof_wrapper
 
   /*!
    * \brief bind a function returning a partial quadrature function
@@ -307,6 +331,42 @@ namespace mfem_mgis::python {
         "`Time` and `Cycle` parameters are then required and an exception is "
         "raised if MFEM's condition on the cycles is not satisfied. All the "
         "fields shall be defined on the same materials.");
+    // exports dof functions to VTK: this overload is the dof counterpart of
+    // the overload above. The values of a dof function are the values at the
+    // degrees of freedom: for an H1 discretization they are the values at the
+    // nodes of the mesh, hence no projection is performed and the `Method`,
+    // `LinearSolver` and `LinearSolverParameters` parameters have no effect.
+    // Functions defined on materials are exported on the whole mesh; functions
+    // defined on boundaries are exported on a submesh made of the exported
+    // boundaries and require a first-order discretization.
+    def(m, "exportToVTK", &exportToVTK_dof_wrapper, py::arg("functions"),
+        py::arg("params"),
+        "exports the given dof functions to VTK.\n"
+        "\n"
+        "Each field is named after the functions defining it: an exception "
+        "is raised if a function has no name, see `DOFFunction.set_name`. The "
+        "functions sharing the same name, which shall be defined on distinct "
+        "materials, define a unique field. The name of the output directory is "
+        "given by the required `OutputDirectory` parameter. The values of a "
+        "dof function are the values at the degrees of freedom: for an H1 "
+        "discretization they are the values at the nodes of the mesh, hence no "
+        "projection is performed and the `Method`, `LinearSolver` and "
+        "`LinearSolverParameters` parameters have no effect. The degrees of "
+        "freedom which are not covered by the functions are exported as zero. "
+        "Functions defined on materials are exported on the whole mesh. "
+        "Functions defined on boundaries are exported on a submesh made of "
+        "the exported boundaries: since the values of a boundary-anchored dof "
+        "function are the values at the boundary true degrees of freedom, "
+        "which are the boundary vertices for a first-order discretization, "
+        "exporting such functions requires a first-order discretization. "
+        "Functions defined on materials and on boundaries cannot be mixed in "
+        "a single call. The time and the index of the exported "
+        "cycle are given by the `Time` and `Cycle` parameters. By default, a "
+        "new collection is written, which refers to the data of the current "
+        "call only; set the `Append` parameter to true to append the exported "
+        "cycle to the existing collection: the `Time` and `Cycle` parameters "
+        "are then required. All the fields shall be defined on the same "
+        "materials or boundaries.");
   }  // end of declareMechanicalPostProcessings
 
 }  // end of namespace mfem_mgis::python

@@ -1,6 +1,6 @@
 /*!
- * \file   MFEMMGIS/UnknownField.hxx
- * \brief  this file declares the `UnknownField` structure used to expose the
+ * \file   MFEMMGIS/UnknownsFunction.hxx
+ * \brief  this file declares the `UnknownsFunction` structure used to expose the
  * unknowns of a non linear evolution problem to python
  * \author Thomas Helfer
  * \date   29/12/2026
@@ -25,8 +25,12 @@ namespace mfem_mgis::python {
    * unknowns, which is not exposed to python. The vector is owned by the
    * problem: this structure holds a non-owning pointer to it. The problem is
    * kept alive by `py::keep_alive` applied to `getUnknowns`.
+   *
+   * The structure also holds the finite element discretization the unknowns
+   * are defined on: it is used by the `reduce` function to map the values of
+   * the unknowns onto a dof function.
    */
-  struct UnknownField {
+  struct UnknownsFunction {
     //! pointer to the unknowns, which are owned by the problem
     mfem::Vector* u;
     //! number of components of the unknowns
@@ -34,6 +38,8 @@ namespace mfem_mgis::python {
     //! ordering of the degrees of freedom of the underlying finite element
     //! space
     mfem::Ordering::Type ordering;
+    //! finite element discretization the unknowns are defined on
+    FiniteElementDiscretization fed;
   };
 
   /*!

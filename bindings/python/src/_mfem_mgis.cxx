@@ -18,14 +18,17 @@ namespace mfem_mgis::python {
 
   void declareAbstractBehaviourIntegrator(py::module_&);
   void declareCoupling(py::module_&);
+  void declareDOFFunction(py::module_&);
+  void declareDofCoordinates(py::module_&);
   void declareExitStatus(py::module_&);
   void declareTimeStepStage(py::module_&);
   void declareMechanicalPostProcessings(py::module_&);
   void declareNonLinearEvolutionProblem(py::module_&);
   void declarePartialQuadratureFunction(py::module_&);
   void declarePeriodicNonLinearEvolutionProblem(py::module_&);
+  void declareReduce(py::module_&);
   void declareSimulation(py::module_&);
-  void declareUnknownField(py::module_&);
+  void declareUnknownsFunction(py::module_&);
 
   /*!
    * \brief initializes the MFEM/MGIS library
@@ -76,10 +79,14 @@ PYBIND11_MODULE(_mfem_mgis, m) {
   mfem_mgis::python::declareTimeStepStage(m);
   mfem_mgis::python::declarePartialQuadratureFunction(m);
   mfem_mgis::python::declareMechanicalPostProcessings(m);
+  /* the dof coordinates are declared before the non linear evolution problem:
+   * they are returned by `getUnknownsCoordinates`, so that the signatures shown by
+   * `help` hold the python type */
+  mfem_mgis::python::declareDofCoordinates(m);
   /* the unknown field is declared before the non linear evolution problem:
    * it is returned by `getUnknowns`, so that the signatures shown by `help`
    * hold the python type */
-  mfem_mgis::python::declareUnknownField(m);
+  mfem_mgis::python::declareUnknownsFunction(m);
   /* the periodic non linear evolution problem is declared after the non
    * linear evolution problem: it is derived from it */
   mfem_mgis::python::declareNonLinearEvolutionProblem(m);
@@ -89,4 +96,11 @@ PYBIND11_MODULE(_mfem_mgis, m) {
    * problem: a coupling scheme can host a non linear evolution problem as a
    * model */
   mfem_mgis::python::declareCoupling(m);
+  /* the dof function is declared after the coupling machinery: it is built
+   * on top of the finite element spaces manager exposed by the physical
+   * system */
+  mfem_mgis::python::declareDOFFunction(m);
+  /* the reduce function is declared after the dof function and the unknowns
+   * function: it projects the unknowns on a dof function */
+  mfem_mgis::python::declareReduce(m);
 }

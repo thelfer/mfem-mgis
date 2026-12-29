@@ -1,6 +1,6 @@
 /*!
- * \file   UnknownField.cxx
- * \brief  this file declares the python bindings of the `UnknownField` class
+ * \file   UnknownsFunction.cxx
+ * \brief  this file declares the python bindings of the `UnknownsFunction` class
  *
  * The unknowns of a non linear evolution problem are handled through numpy
  * arrays sharing their memory with the problem.
@@ -17,14 +17,14 @@
 
 #include "MFEMMGIS/PythonBindings.hxx"
 
-#include "MFEMMGIS/UnknownField.hxx"
+#include "MFEMMGIS/UnknownsFunction.hxx"
 
 namespace py = pybind11;
 
 namespace mfem_mgis::python {
 
-  void declareUnknownField(py::module_& m) {
-    py::class_<UnknownField> cls{m, "UnknownField"};
+  void declareUnknownsFunction(py::module_& m) {
+    py::class_<UnknownsFunction> cls{m, "UnknownsFunction"};
     cls.doc() =
         "a view of the unknowns of a non linear evolution problem.\n"
         "\n"
@@ -34,7 +34,7 @@ namespace mfem_mgis::python {
         "are handled through numpy arrays.";
     cls.def(
         "as_numpy",
-        [](UnknownField& self) {
+        [](UnknownsFunction& self) {
           const auto nc = self.n_components;
           const auto size = self.u->Size();
           if (size % nc != 0) {
@@ -86,6 +86,6 @@ namespace mfem_mgis::python {
         "`byVDIM`) is taken into account by the strides of the array, so that "
         "the index is always the first argument and the component the second "
         "one. Modifying the array modifies the unknowns of the problem.");
-  }  // end of declareUnknownField
+  }  // end of declareUnknownsFunction
 
 }  // end of namespace mfem_mgis::python

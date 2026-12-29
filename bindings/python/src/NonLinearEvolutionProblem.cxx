@@ -28,10 +28,11 @@
 
 #include "MFEMMGIS/AbstractBehaviourIntegrator.hxx"
 #include "MFEMMGIS/BehaviourIntegratorIdentifier.hxx"
+#include "MFEMMGIS/DofCoordinates.hxx"
 #include "MFEMMGIS/FiniteElementSpacesManager.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
-#include "MFEMMGIS/UnknownField.hxx"
+#include "MFEMMGIS/UnknownsFunction.hxx"
 
 namespace py = pybind11;
 
@@ -445,22 +446,24 @@ namespace mfem_mgis::python {
         "unknowns at the end of the time step and the state of the materials "
         "is updated. This is used to commit a time step.");
     // returns the unknowns at the given time step stage. The returned
-    // `UnknownField` wraps the `mfem::Vector` holding the unknowns: it shares
+    // `UnknownsFunction` wraps the `mfem::Vector` holding the unknowns: it shares
     // its memory with the problem, so modifying the numpy array returned by
     // its `as_numpy` method modifies the unknowns.
     cls.def("getUnknowns",
             [](NonLinearEvolutionProblem& self, TimeStepStage stage) {
               auto& u = self.getUnknowns(stage);
               const auto fed = self.getFiniteElementDiscretization();
-              return UnknownField{&u, mfem_mgis::getNumberOfComponents(fed),
-                                  getFiniteElementSpaceOrdering(fed)};
+              return UnknownsFunction{&u,
+                                      mfem_mgis::getNumberOfComponents(fed),
+                                      getFiniteElementSpaceOrdering(fed),
+                                      fed};
             },
             py::arg("time_step_stage"),
             // the returned field keeps the problem alive
             py::keep_alive<0, 1>(),
             "returns the unknowns at the given time step stage.\n"
             "\n"
-            "The returned `UnknownField` wraps the vector holding the "
+            "The returned `UnknownsFunction` wraps the vector holding the "
             "unknowns: it shares its memory with the problem. The numpy array "
             "returned by its `as_numpy` method is a view of the unknowns: "
             "modifying it modifies the problem. See `setUnknowns` to set the "
@@ -501,6 +504,24 @@ namespace mfem_mgis::python {
             "of unknowns, which is copied into the unknowns. This is used to "
             "set the initial state of the problem, e.g. the initial "
             "temperature field of a heat transfer problem.");
+
+    // returns the coordinates of the degrees of freedom of the problem. The
+    // returned object owns a copy of the coordinates of the nodes of the
+    // mesh: for a first-order discretization, these are the locations of the
+    // degrees of freedom.
+    cls.def("getUnknownsCoordinates",
+            [](NonLinearEvolutionProblem& self) {
+              const auto fed = self.getFiniteElementDiscretization();
+              return makeDofCoordinates(fed, fed.getFiniteElementCollection());
+            },
+            "returns the coordinates of the degrees of freedom.\n"
+            "\n"
+            "The returned `DofCoordinates` object owns a copy of the "
+            "coordinates of the degrees of freedom: the finite element order "
+            "determines how many degrees of freedom each element carries. "
+            "The numpy array returned by its `as_numpy` method is indexed by "
+            "the dof index first and the spatial coordinate second, "
+            "consistently with `getUnknowns`.");
 
     // returns the identifier of the material described by the given parameter,
     // i.e. by its index or by its name. The material descriptor is transparent

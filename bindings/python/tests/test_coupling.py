@@ -14,8 +14,13 @@ them: the C++ side holds shared pointers, but the python overrides are lost
 when the python objects are garbage-collected.
 """
 
+import os
+import re
+import tempfile
 import unittest
 from pathlib import Path
+
+import numpy as np
 
 import mfem_mgis
 
@@ -24,6 +29,25 @@ MESH_FILE = str(Path(__file__).resolve().parents[3] / "tests" / "cube2d.msh")
 
 def build_system():
     return mfem_mgis.PhysicalSystem({"MeshFileName": MESH_FILE})
+
+
+def read_vtk_fields(directory):
+    """Return the names of the fields and the number of cells of a VTK
+    collection written in serial."""
+    fields, cells = set(), 0
+    for root, _, names in os.walk(directory):
+        for name in names:
+            if not name.endswith(".vtu"):
+                continue
+            with open(os.path.join(root, name), "rb") as f:
+                content = f.read()
+            point_data = content.split(b"<PointData")[1]
+            point_data = point_data.split(b"</PointData>")[0]
+            fields |= {n.decode() for n in
+                       re.findall(rb'Name="([^"]+)"', point_data)}
+            cells += int(re.search(rb'NumberOfCells="(\d+)"',
+                                   content).group(1))
+    return fields, cells
 
 
 class RecordingPostProcessing(mfem_mgis.AbstractPostProcessing):
@@ -236,6 +260,22 @@ class PhysicalSystemTest(unittest.TestCase):
         ps = build_system()
         mesh = ps.getMeshDiscretization()
         self.assertIsInstance(mesh, mfem_mgis.MeshDiscretization)
+
+    def test_get_unknowns_coordinates(self):
+        ps = build_system()
+        coords = ps.getUnknownsCoordinates().as_numpy()
+        # cube2d.msh is a two-dimensional mesh
+        self.assertEqual(coords.ndim, 2)
+        self.assertEqual(coords.shape[1], 2)
+        self.assertTrue(np.isfinite(coords).all())
+        # the coordinates are consistent with the ones of a problem built on
+        # the mesh discretization of the physical system: everything depends
+        # on the same finite element spaces manager
+        problem = mfem_mgis.NonLinearEvolutionProblem(
+            ps.getMeshDiscretization(),
+            {"Hypothesis": "PlaneStrain", "UnknownsSize": 2})
+        self.assertTrue(
+            np.array_equal(coords, problem.getUnknownsCoordinates().as_numpy()))
 
 
 class PhysicalSystemManagerTest(unittest.TestCase):
@@ -490,6 +530,227 @@ class PostProcessingTest(unittest.TestCase):
         with self.assertRaises(RuntimeError) as cm:
             ps.addPostProcessing(None)
         self.assertIn("invalid post-processing", str(cm.exception))
+
+
+class DOFFunctionTest(unittest.TestCase):
+    """Tests of the dof functions."""
+
+    def build_manager(self):
+        return build_system().getFiniteElementSpacesManager()
+
+    def test_dof_function_on_boundary(self):
+        manager = self.build_manager()
+        # cube2d.msh has three boundaries: 2, 3 and 4
+        dof = mfem_mgis.DOFFunction(
+            manager, {"Boundary": 2, "NumberOfComponents": 2})
+        self.assertEqual(dof.n_components, 2)
+        values = dof.as_numpy()
+        self.assertEqual(values.ndim, 2)
+        self.assertEqual(values.shape[1], 2)
+        self.assertGreater(values.shape[0], 0)
+        # the values are zero-initialised and the array is writable
+        self.assertTrue((values == 0.0).all())
+        values[:] = 1.5
+        self.assertTrue((dof.as_numpy() == 1.5).all())
+
+    def test_dof_function_on_material(self):
+        manager = self.build_manager()
+        # cube2d.msh is filled with a single material
+        dof = mfem_mgis.DOFFunction(manager, {"Material": 1})
+        self.assertEqual(dof.n_components, 1)
+        values = dof.as_numpy()
+        # a function with a single component is returned as a one-dimensional
+        # array: one value per degree of freedom
+        self.assertEqual(values.ndim, 1)
+        # the index space is the one of the unknowns of a problem built on
+        # the same mesh
+        problem = mfem_mgis.NonLinearEvolutionProblem(
+            build_system().getMeshDiscretization(),
+            {"Hypothesis": "PlaneStrain", "UnknownsSize": 2})
+        self.assertEqual(
+            values.shape[0],
+            problem.getUnknowns(mfem_mgis.ets).as_numpy().shape[0])
+
+    def test_invalid_parameters(self):
+        manager = self.build_manager()
+        # exactly one of Material and Boundary is required
+        with self.assertRaises(RuntimeError):
+            mfem_mgis.DOFFunction(manager, {})
+        with self.assertRaises(RuntimeError):
+            mfem_mgis.DOFFunction(manager, {"Material": 1, "Boundary": 2})
+        # unknown material or boundary: boundary 1 does not exist on
+        # cube2d.msh
+        with self.assertRaises(RuntimeError):
+            mfem_mgis.DOFFunction(manager, {"Material": 999})
+        with self.assertRaises(RuntimeError):
+            mfem_mgis.DOFFunction(manager, {"Boundary": 1})
+
+    def test_name(self):
+        manager = self.build_manager()
+        # the name is set through the Name parameter
+        dof = mfem_mgis.DOFFunction(
+            manager, {"Material": 1, "Name": "field"})
+        self.assertEqual(dof.get_name(), "field")
+        # a function which already has a name can be renamed
+        dof.set_name("other_field")
+        self.assertEqual(dof.get_name(), "other_field")
+        # the name shall be a valid identifier
+        with self.assertRaises(RuntimeError):
+            dof.set_name("invalid name")
+        # a function which has no name
+        dof2 = mfem_mgis.DOFFunction(manager, {"Material": 1})
+        with self.assertRaises(RuntimeError):
+            dof2.get_name()
+        # an invalid name in the constructor
+        with self.assertRaises(RuntimeError):
+            mfem_mgis.DOFFunction(manager, {"Material": 1, "Name": "1bad"})
+
+
+class ReduceTest(unittest.TestCase):
+    """Tests of the `reduce` function, which projects the unknowns of a
+    non linear evolution problem on a dof function."""
+
+    def build_problem(self):
+        system = build_system()
+        manager = system.getFiniteElementSpacesManager()
+        problem = mfem_mgis.NonLinearEvolutionProblem(
+            manager, {"UnknownsSize": 2, "Hypothesis": "PlaneStrain"})
+        return manager, problem
+
+    def test_reduce_on_material(self):
+        # the unknowns define the identity map: the values gathered on the dof
+        # function defined on the material must be a permutation of the
+        # coordinates of the degrees of freedom, since every degree of freedom
+        # of the whole mesh appears exactly once in the space
+        manager, problem = self.build_problem()
+        coords = problem.getUnknownsCoordinates().as_numpy()
+        unknowns = problem.getUnknowns(mfem_mgis.ets)
+        values = unknowns.as_numpy()
+        values[:, 0] = coords[:, 0]
+        values[:, 1] = coords[:, 1]
+        dof = mfem_mgis.DOFFunction(
+            manager, {"Material": 1, "NumberOfComponents": 2})
+        mfem_mgis.reduce(mfem_mgis.Context(), dof, unknowns)
+        gathered = dof.as_numpy()
+        self.assertEqual(gathered.shape[1], 2)
+        self.assertEqual(gathered.shape[0], coords.shape[0])
+        self.assertTrue(
+            np.array_equal(np.sort(gathered[:, 0]), np.sort(coords[:, 0])))
+        self.assertTrue(
+            np.array_equal(np.sort(gathered[:, 1]), np.sort(coords[:, 1])))
+
+    def test_reduce_on_boundary(self):
+        # the points of a space defined on a boundary are the true degrees of
+        # freedom associated with the first component, sorted: using the index
+        # of the degree of freedom as a marker, the gathered values must be
+        # strictly increasing and distinct
+        manager, problem = self.build_problem()
+        unknowns = problem.getUnknowns(mfem_mgis.ets)
+        values = unknowns.as_numpy()
+        values[:, 0] = np.arange(values.shape[0])
+        values[:, 1] = 0.0
+        dof = mfem_mgis.DOFFunction(
+            manager, {"Boundary": 2, "NumberOfComponents": 2})
+        mfem_mgis.reduce(mfem_mgis.Context(), dof, unknowns)
+        gathered = dof.as_numpy()
+        # cube2d.msh has three boundaries: 2, 3 and 4, made of 31 dofs
+        self.assertEqual(gathered.shape[1], 2)
+        self.assertEqual(gathered.shape[0], 31)
+        self.assertTrue(np.all(np.diff(gathered[:, 0]) > 0))
+        self.assertEqual(len(np.unique(gathered[:, 0])), gathered.shape[0])
+        self.assertTrue((gathered[:, 1] == 0.0).all())
+        # the unknowns are left untouched
+        self.assertTrue((values[:, 1] == 0.0).all())
+
+    def test_reduce_leaves_unknowns_untouched(self):
+        manager, problem = self.build_problem()
+        unknowns = problem.getUnknowns(mfem_mgis.ets)
+        values = unknowns.as_numpy()
+        values[:] = 1.0
+        dof = mfem_mgis.DOFFunction(
+            manager, {"Material": 1, "NumberOfComponents": 2})
+        mfem_mgis.reduce(mfem_mgis.Context(), dof, unknowns)
+        self.assertTrue((values == 1.0).all())
+        self.assertTrue((dof.as_numpy() == 1.0).all())
+
+    def test_reduce_checks(self):
+        manager, problem = self.build_problem()
+        unknowns = problem.getUnknowns(mfem_mgis.ets)
+        ctx = mfem_mgis.Context()
+        # the number of components must match
+        dof = mfem_mgis.DOFFunction(manager, {"Material": 1})
+        with self.assertRaises(RuntimeError) as cm:
+            mfem_mgis.reduce(ctx, dof, unknowns)
+        self.assertIn("unmatched number of components", str(cm.exception))
+        # the mesh discretization must match: two physical systems share the
+        # same mesh file but do not share the same mesh discretization
+        other = build_system()
+        dof = mfem_mgis.DOFFunction(
+            other.getFiniteElementSpacesManager(),
+            {"Material": 1, "NumberOfComponents": 2})
+        with self.assertRaises(RuntimeError) as cm:
+            mfem_mgis.reduce(ctx, dof, unknowns)
+        self.assertIn("unmatched mesh discretization", str(cm.exception))
+
+
+class DOFFunctionExportTest(unittest.TestCase):
+    """Tests of the export of dof functions to VTK."""
+
+    def build_problem(self):
+        system = build_system()
+        manager = system.getFiniteElementSpacesManager()
+        problem = mfem_mgis.NonLinearEvolutionProblem(
+            manager, {"UnknownsSize": 2, "Hypothesis": "PlaneStrain"})
+        return manager, problem
+
+    def test_export_dof_function(self):
+        manager, _ = self.build_problem()
+        dof = mfem_mgis.DOFFunction(
+            manager,
+            {"Material": 1, "NumberOfComponents": 2, "Name": "field"})
+        dof.as_numpy()[:] = 2.0
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            mfem_mgis.exportToVTK([dof], OutputDirectory=tmp_dir)
+            fields, cells = read_vtk_fields(tmp_dir)
+            self.assertEqual(fields, {"field"})
+            self.assertGreater(cells, 0)
+
+    def test_export_dof_function_on_boundary(self):
+        # a boundary-anchored dof function is exported on a submesh made of
+        # the exported boundaries: cube2d.msh is a first-order mesh, so the
+        # boundary true degrees of freedom are the boundary vertices
+        manager, _ = self.build_problem()
+        dof = mfem_mgis.DOFFunction(
+            manager,
+            {"Boundary": 2, "NumberOfComponents": 2, "Name": "field"})
+        dof.as_numpy()[:] = 3.0
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            mfem_mgis.exportToVTK([dof], OutputDirectory=tmp_dir)
+            fields, cells = read_vtk_fields(tmp_dir)
+            self.assertEqual(fields, {"field"})
+            # the submesh of boundary 2 is made of 31 vertices and 30 edges
+            self.assertGreater(cells, 0)
+
+    def test_export_dof_function_checks(self):
+        manager, _ = self.build_problem()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            # a function which has no name
+            dof = mfem_mgis.DOFFunction(
+                manager, {"Material": 1, "NumberOfComponents": 2})
+            with self.assertRaises(RuntimeError) as cm:
+                mfem_mgis.exportToVTK([dof], OutputDirectory=tmp_dir)
+            self.assertIn("has no name", str(cm.exception))
+            # functions defined on materials and on boundaries cannot be
+            # mixed
+            dof_b = mfem_mgis.DOFFunction(
+                manager,
+                {"Boundary": 2, "NumberOfComponents": 2, "Name": "field"})
+            dof_m = mfem_mgis.DOFFunction(
+                manager,
+                {"Material": 1, "NumberOfComponents": 2, "Name": "field"})
+            with self.assertRaises(RuntimeError) as cm:
+                mfem_mgis.exportToVTK([dof_b, dof_m], OutputDirectory=tmp_dir)
+            self.assertIn("cannot be mixed", str(cm.exception))
 
 
 if __name__ == "__main__":

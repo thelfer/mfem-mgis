@@ -10,6 +10,9 @@ list(APPEND MFEMMGIS_SOURCES
   MeshDiscretization.cxx
   FiniteElementDiscretization.cxx
   FiniteElementSpacesManager.cxx
+  DOFSpace.cxx
+  DOFFunction.cxx
+  DofCoordinates.cxx
   GridFunctionUtilities.cxx
   PartialQuadratureSpace.cxx
   PartialQuadratureFunction.cxx
