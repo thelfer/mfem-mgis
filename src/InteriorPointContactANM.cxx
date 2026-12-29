@@ -665,6 +665,15 @@ namespace mfem_mgis {
     size_type stuck = 0;
     std::vector<real> tauStarts;
     tauStarts.reserve(anm_stuck_window);
+    // the path direction and the turning-point management (the siconos
+    // reference): the direction of the step parameter is persistent, so that a
+    // fold of the barrier can be followed by reversing it at the confirmed
+    // turning points; the first step orients it from the first-order term
+    // (the barrier decreasing), the sentinel makes the first monotony change a
+    // roll-back rather than a reversal
+    real direction = -1.0;
+    bool firstStep = true;
+    size_type lastMonotonyChange = static_cast<size_type>(-1);
     InteriorPointContactANMStep anmStep(sys, params.N, params.tol);
     while (steps < params.maxSteps) {
       ++steps;
@@ -691,10 +700,14 @@ namespace mfem_mgis {
       const auto& xs = anm->x;
       const auto& taus = anm->tau;
       const real amax = anm->amax;
-      // the direction: the sign of the first-order term, so that the barrier
-      // decreases along the path
-      const real dir = (taus[0] > 0.0) ? -1.0 : 1.0;
-      const real a = dir * amax;
+      // the direction: persistent, oriented from the first-order term on the
+      // first step (the barrier decreasing along the path), and reversed at
+      // the confirmed turning points of the barrier below
+      if (firstStep) {
+        direction = (taus[0] > 0.0) ? -1.0 : 1.0;
+        firstStep = false;
+      }
+      const real a = direction * amax;
       // the evaluation of the series at a
       mfem::Vector x_anm;
       real tau_anm;
@@ -721,6 +734,24 @@ namespace mfem_mgis {
       }
       if (std::abs(tauDer) < anm_flatness) {
         return Result{xBest, tauBest, false, steps};
+      }
+      // the change of monotony of the barrier along the step: the sign of the
+      // derivative at the end of the step against the one at its start (the
+      // first-order term). The first change rolls back; when the next step
+      // sees it again — a true turning point of the path — the direction is
+      // reversed instead and the point is kept (the siconos reference)
+      auto monotonyRollBack = false;
+      if (!((std::abs(taus[0]) < anm_flatness) &&
+            (std::abs(tauDer) < anm_flatness))) {
+        if ((tauDer < -anm_flatness && taus[0] > 0.0) ||
+            (tauDer > 0.0 && taus[0] < -anm_flatness)) {
+          if (lastMonotonyChange == steps - 1) {
+            direction = -direction;  // confirmed turning point: reverse
+          } else {
+            monotonyRollBack = true;  // first change: roll back
+          }
+          lastMonotonyChange = steps;
+        }
       }
       // the root finding: when the barrier became negative, the solution of
       // the problem is the first root of tau(a)
@@ -778,11 +809,11 @@ namespace mfem_mgis {
           (tau_anm > params.tauMax)) {
         return Result{xBest, tauBest, false, steps};
       }
-      // the roll-back decision: periodically (every 10 steps while the
-      // residual is above the near threshold, then every 50), or when the
-      // barrier became negative or the state left the cones (the root of
-      // tau(a) was tried above)
-      auto roll_back = false;
+      // the roll-back decision: the first change of monotony of the barrier,
+      // periodically (every 10 steps while the residual is above the near
+      // threshold, then every 50), or when the barrier became negative or the
+      // state left the cones (the root of tau(a) was tried above)
+      auto roll_back = monotonyRollBack;
       if (((sinceRollBack >= anm_roll_back_period_far) &&
            (res_anm > anm_roll_back_error_near)) ||
           ((sinceRollBack >= anm_roll_back_period_near) &&
