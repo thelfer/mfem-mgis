@@ -92,6 +92,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   point of the resolution is the one of the exact tangent, the rate is
   not. The mode is sequential for now, the parallel port being tracked by
   Issue 594
+- the force-as-load splitting route of the frictionless contact constraint
+  (prototype of the constant-stiffness contact splitting, see Issue 594):
+  the `setSplittingEnforcement` method of `RigidBodyUnilateralContact`
+  selects the route for a frictionless contact. No row of the constraint is
+  exposed to the solver: the normal contact force is carried by a dual
+  variable, one entry per candidate node, refreshed by the projected dual
+  update `lambda <- Pi(lambda - rho g(u))` with the Crossed-Secant
+  acceleration applied before the projection, and it enters the primal
+  solve as an explicit nodal load, the contact tangent being dropped. The
+  active-set loop is replaced by the dual iteration {primal solve; dual
+  update}, whose fixed point is the Signorini solution. The primal solve
+  uses the constant-operator mode when `FrozenTangent` is set. The route
+  is sequential for now and the stall safeguard falling back to the exact
+  route is tracked by Issue 594
 - parallel variants of the tests exercising the constraints enforced by
   Lagrange multipliers: `ConstrainedSlidingTestLMP`,
   `ImposedNormalDisplacementEvolutionTestLMP`,

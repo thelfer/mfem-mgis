@@ -1665,6 +1665,37 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST RigidBodyUnilateralContactFrozenTangentTestCrossSecant
                PROPERTY DEPENDS BehaviourTest)
 
+  # RigidBodyUnilateralContactSplittingTest executable: checks the
+  # force-as-load splitting route of the frictionless contact constraint
+  # (issue #594, step 2): no row is exposed, the normal contact force is
+  # carried by a dual variable refreshed by the projected and accelerated
+  # update, and the active-set loop is replaced by the dual iteration
+  # {primal solve; dual update}. The solution must match the analytical
+  # solution of the exact route.
+  add_test_executable(RigidBodyUnilateralContactSplittingTest)
+  set(RigidBodyUnilateralContactSplittingTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactSplittingTest
+           COMMAND ./RigidBodyUnilateralContactSplittingTest
+                   ${RigidBodyUnilateralContactSplittingTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--frozen-tangent" "0")
+  set_property(TEST RigidBodyUnilateralContactSplittingTest
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactSplittingTestFrozen: same test, with the
+  # constant-operator solve mode: the jacobian of the primal solves is
+  # assembled once and frozen, only the right-hand side moving.
+  add_test(NAME RigidBodyUnilateralContactSplittingTestFrozen
+           COMMAND ./RigidBodyUnilateralContactSplittingTest
+                   ${RigidBodyUnilateralContactSplittingTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--frozen-tangent" "1")
+  set_property(TEST RigidBodyUnilateralContactSplittingTestFrozen
+               PROPERTY DEPENDS BehaviourTest)
+
   # RigidBodyFrictionModelTest executable: checks the FrictionModel parameter
   # of the RigidBodyUnilateralContact constraint: the accepted and the
   # rejected forms of the parameter, the Coulomb model, the friction

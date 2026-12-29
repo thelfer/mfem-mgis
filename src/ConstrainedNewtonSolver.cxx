@@ -683,6 +683,51 @@ namespace mfem_mgis {
     return false;
   }  // end of ConstrainedNewtonSolver::hasFrictionContacts
 
+  bool ConstrainedNewtonSolver::hasSplittingContacts() const noexcept {
+    for (const auto& c : this->problem.getConstraints()) {
+      if (const auto* const contact =
+              dynamic_cast<const ContactConstraintBase*>(c.get())) {
+        if (contact->isSplittingEnforced()) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }  // end of ConstrainedNewtonSolver::hasSplittingContacts
+
+  bool ConstrainedNewtonSolver::addSplittingContributions(
+      const mfem::Vector& u, mfem::Vector& residual) const noexcept {
+    // the error messages require an execution context; this method may be
+    // called without one, so a fallback context is created when needed
+    auto fallback_ctx = std::unique_ptr<Context>{};
+    auto& ctx = this->ctx_ptr != nullptr
+                    ? *(this->ctx_ptr)
+                    : *(fallback_ctx = std::make_unique<Context>());
+    for (const auto& c : this->problem.getConstraints()) {
+      if (auto* const contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
+        if (contact->isSplittingEnforced()) {
+          if (!contact->addSplittingContribution(ctx, u, residual)) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
+  }  // end of ConstrainedNewtonSolver::addSplittingContributions
+
+  bool ConstrainedNewtonSolver::initializeSplittingStates(
+      Context& ctx, const mfem::Vector& u0) const noexcept {
+    auto success = true;
+    for (const auto& c : this->problem.getConstraints()) {
+      auto* const contact = dynamic_cast<ContactConstraintBase*>(c.get());
+      if ((contact == nullptr) || (!contact->isSplittingEnforced())) {
+        continue;
+      }
+      success = contact->initializeSplittingState(ctx, u0) && success;
+    }
+    return success;
+  }  // end of ConstrainedNewtonSolver::initializeSplittingStates
+
   bool ConstrainedNewtonSolver::addFrictionContributions(
       const mfem::Vector& u,
       mfem::Vector& residual,
@@ -1062,6 +1107,82 @@ namespace mfem_mgis {
       maximum_active_set_iterations = static_cast<int>(
           getMethodMaximumActiveSetIterations(ctx, *constraints.front()));
     }
+    // force-as-load splitting route (issue #594, step 2): the frictionless
+    // contact constraints enforced by the splitting route carry the normal
+    // contact force as a dual variable, refreshed by a projected and
+    // accelerated update, the force entering the primal solve as an explicit
+    // load: no row is exposed and the active-set loop is replaced by the dual
+    // iteration {primal solve; dual update}. The fixed point of the iteration
+    // is the Signorini solution: the primal solve is exact at its fixed point
+    // and the dual update converges to the projected force. The mode is
+    // sequential: the parallel port is tracked by issue #594. The bound on the
+    // dual iterations is the MaximumActiveSetIterations bound: it is the
+    // budget of the outer iteration of the resolution
+    if (this->hasSplittingContacts()) {
+      if (this->is_parallel_computation) {
+        std::ignore = ctx.registerErrorMessage(
+            "the force-as-load splitting route of the contact constraints is "
+            "not supported in parallel computations");
+        this->markResolutionFailure();
+        return;
+      }
+      // the dual variable is initialized at the beginning of the resolution:
+      // the splitting iteration starts from the structure without contact
+      // force, and the acceleration history is cleared
+      if (!this->initializeSplittingStates(ctx, x)) {
+        this->markResolutionFailure();
+        return;
+      }
+      // the diagonal of the jacobian sets the augmentation parameter of the
+      // dual update: it is computed once, at the initial estimate, the
+      // augmentation being a convergence knob of the splitting iteration
+      this->computeJacobianDiagonal(x);
+      auto is_splitting_converged = false;
+      for (auto iter = 0; iter != maximum_active_set_iterations; ++iter) {
+        this->computeParticularSolution();
+        this->project(x);
+        if (!solve(false)) {
+          // the primal solve failed; the failure is propagated
+          return;
+        }
+        // the dual update from the solution of the primal solve: the contact
+        // forces are refreshed by the projected and accelerated update, and
+        // the iteration stops when they settle
+        const auto force_tolerance =
+            std::max(this->rel_tol *
+                         this->global_residual_reference_norm.value_or(real{}),
+                     this->abs_tol);
+        auto moved = false;
+        auto failed = false;
+        for (const auto& c : constraints) {
+          if (auto* const contact =
+                  dynamic_cast<ContactConstraintBase*>(c.get())) {
+            if (contact->isSplittingEnforced()) {
+              failed |= !contact->updateSplittingState(
+                  ctx, x, this->jacobian_diagonal, force_tolerance, moved);
+            }
+          }
+        }
+        if (failed) {
+          this->markResolutionFailure();
+          return;
+        }
+        if (!moved) {
+          is_splitting_converged = true;
+          break;
+        }
+      }
+      if (!is_splitting_converged) {
+        std::ignore = ctx.registerErrorMessage(
+            "ConstrainedNewtonSolver::Mult: the force-as-load splitting "
+            "iteration of the contact constraints did not converge");
+        this->markResolutionFailure();
+        return;
+      }
+      // the solution is recorded by the last primal solve and the multipliers
+      // are saved or restored by `Mult` as usual
+      return;
+    }
     // unilateral constraints are handled by an active-set method: the non
     // linear problem is solved repeatedly, the active set of each unilateral
     // constraint being updated from the solution provided by the previous
@@ -1425,6 +1546,16 @@ namespace mfem_mgis {
         }
       }
 #endif /* MFEM_USE_MPI */
+    }
+    // splitting: the normal contact force of the contact constraints enforced
+    // by the force-as-load splitting route of issue #594 is an external load
+    // acting on the constrained system, hence it is added to the residual
+    // before the projection onto the null space of the constraints enforced
+    // by elimination, exactly as the friction force. No tangent is added: the
+    // frozen stiffness of the splitting route carries no penalty term, the
+    // fixed point being exact and the rate not
+    if (this->hasSplittingContacts()) {
+      std::ignore = this->addSplittingContributions(u, r);
     }
     // r <- r + M^T (lambda + (M u - d_M)), the augmented multiplier part of
     // the KKT residual: it prevents the residual monitored by the Newton

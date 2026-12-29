@@ -270,9 +270,19 @@ preconditioners of the iterative ones are reused, and accelerates the
 resulting chord iteration with the Crossed-Secant acceleration. The
 active-set loop is left untouched and the fixed point of the resolution is
 the one of the exact tangent: the mode is an economics of the solve, not a
-third enforcement strategy. The splitting route itself, with the contact
-force as a dual variable carried by a projected and accelerated update,
-remains to be implemented.
+third enforcement strategy. The dual layer of the splitting route, with
+the contact force as a dual variable carried by a projected and accelerated
+update, is implemented as a prototype too: the ``setSplittingEnforcement``
+method of ``RigidBodyUnilateralContact`` selects the route for a
+frictionless contact. No row is exposed to the solver, the normal contact
+force is refreshed by the projected update
+``lambda <- Pi(lambda - rho g(u))`` with the Crossed-Secant acceleration
+applied before the projection, it enters the primal solve as an explicit
+nodal load, and the active-set loop is replaced by the dual iteration
+{primal solve; dual update}, whose fixed point is the Signorini solution.
+The production orchestration of the route, the stall detection falling
+back to the exact routes and the parallel port, remain to be implemented:
+the exact routes above are the acceptance routes.
 
 Coulomb friction: the augmented Lagrangian law
 ==============================================

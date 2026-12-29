@@ -2123,6 +2123,24 @@ namespace mfem_mgis {
   }  // end of RigidBodyUnilateralContact::accumulateCurvatureHessian
 
   void RigidBodyUnilateralContact::rebuildExposedData() {
+    if (this->isSplittingEnforced()) {
+      // the splitting route of issue #594 exposes no row: the normal contact
+      // force is carried by the dual variable row_contact_forces and enters
+      // the primal solve as an explicit load, see addSplittingContribution.
+      // The constraint matrix is empty, so the enforcement skips the
+      // constraint and the primal solve is the standard stiffness solve
+      this->constraint_matrix = std::make_unique<mfem::SparseMatrix>(
+          0, this->candidate_matrix->Width());
+      this->constraint_rhs.SetSize(0);
+      this->row_starts.DeleteAll();
+      this->row_starts.Append(0);
+      this->exposed_normal_rows.assign(this->candidate_matrix->Height(), -1);
+      this->exposed_tangential_rows.assign(this->candidate_matrix->Height(),
+                                           -1);
+      this->exposed_candidate_rows.resize(0);
+      this->are_exposed_data_outdated = false;
+      return;
+    }
     const auto width = this->candidate_matrix->Width();
     const auto n_rows = this->candidate_matrix->Height();
     const auto n_tan = this->mesh_dimension - 1;
@@ -2951,6 +2969,149 @@ namespace mfem_mgis {
       return false;
     }
   }  // end of RigidBodyUnilateralContact::updateFrictionState
+
+  bool RigidBodyUnilateralContact::isSplittingEnforced() const noexcept {
+    // the splitting route is the frictionless sibling of the friction loop:
+    // the two are not combined, see issue #594
+    return this->splitting_enforcement && (!this->hasFriction());
+  }  // end of RigidBodyUnilateralContact::isSplittingEnforced
+
+  bool RigidBodyUnilateralContact::initializeSplittingState(
+      Context& ctx, const mfem::Vector&) noexcept {
+    try {
+      if (!this->isSplittingEnforced()) {
+        return true;
+      }
+      const auto n_rows = this->candidate_matrix->Height();
+      // the dual variable starts from the structure without contact force
+      this->row_contact_forces.SetSize(n_rows);
+      this->row_contact_forces = 0.0;
+      // the Crossed-Secant acceleration of the dual update, applied before
+      // the projection: the accelerated iterates may leave the non-negative
+      // orthant and are re-projected by the next update, see issue #594
+      if (this->splitting_acceleration == nullptr) {
+        this->splitting_acceleration =
+            make_acceleration_algorithm("CrossSecant", Parameters{});
+      }
+      if (this->splitting_acceleration != nullptr) {
+        this->splitting_acceleration->reset();
+      }
+      this->splitting_iteration = 0;
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of RigidBodyUnilateralContact::initializeSplittingState
+
+  bool RigidBodyUnilateralContact::addSplittingContribution(
+      Context& ctx, const mfem::Vector&, mfem::Vector& residual) noexcept {
+    try {
+      if (!this->isSplittingEnforced()) {
+        return true;
+      }
+      // the dual variable is not initialized yet: no contact force
+      if (this->row_contact_forces.Size() !=
+          this->candidate_matrix->Height()) {
+        return true;
+      }
+      // the normal contact force of each candidate row enters the residual as
+      // an explicit nodal load P_i n_{r,i}, along the contact normal at the
+      // node, exactly as the contact reaction computed by
+      // computeContactReaction: no tangent is added, the frozen stiffness of
+      // the splitting route carrying no penalty term, see issue #594. The
+      // contact normal is the one of the last geometry refresh, at the dual
+      // update cadence
+      for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+        const auto force = this->row_contact_forces[r];
+        if (force <= real{}) {
+          // open node: no contact force
+          continue;
+        }
+        const auto& dofs = this->row_dofs[r];
+        const auto& n_r = this->row_normals[r];
+        for (int d = 0; d != this->mesh_dimension; ++d) {
+          residual[dofs[d]] += force * n_r[d];
+        }
+      }
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of RigidBodyUnilateralContact::addSplittingContribution
+
+  bool RigidBodyUnilateralContact::updateSplittingState(
+      Context& ctx, const mfem::Vector& u, const mfem::Vector& stiffnesses,
+      const real force_tolerance, bool& moved) noexcept {
+    try {
+      if (!this->isSplittingEnforced()) {
+        moved = false;
+        return true;
+      }
+      const auto n_rows = this->candidate_matrix->Height();
+      if (this->row_contact_forces.Size() != n_rows) {
+        // the dual variable is not initialized: start from no contact force
+        this->row_contact_forces.SetSize(n_rows);
+        this->row_contact_forces = 0.0;
+      }
+      // the row geometry is refreshed at the solution of the last primal
+      // solve: the distances, the contact normals and the row gaps are read at
+      // the deformed position of the nodes
+      auto distances = std::vector<real>{};
+      auto normal_change = real{};
+      if (!this->refreshRowGeometry(ctx, u, distances, normal_change)) {
+        return false;
+      }
+      // the augmentation parameter of the dual update: the stiffness of each
+      // node, see computeNodeStiffnesses. It is a convergence knob: the
+      // Crossed-Secant acceleration renders the convergence independent of
+      // its value, see issue #594
+      const auto node_stiffnesses = this->computeNodeStiffnesses(stiffnesses);
+      // the projected dual update lambda <- Pi(lambda - rho g(u)): Pi is the
+      // projection onto the non-negative orthant. A penetrating node (g < 0)
+      // sees its force increased, an open node (g > 0) its force decreased
+      // toward zero, the gap g being the distance-based gap of each row, see
+      // below
+      auto lambda_new = mfem::Vector(n_rows);
+      auto variation = real{};
+      for (int r = 0; r != n_rows; ++r) {
+        const auto lambda = this->row_contact_forces[r];
+        // the gap of the candidate row: -sigma_i d_i, zero when the node lies
+        // on the rigid body outer surface, positive when it is open and
+        // negative when it penetrates. The scaled row gap row_gaps carries the
+        // normal displacement n_r.u on top of it and is the right-hand side of
+        // the exposed rows, not the constraint violation of the dual update
+        const auto gap = -this->row_sigmas[r] * distances[r];
+        const auto rho = node_stiffnesses[r];
+        auto updated = lambda - rho * gap;
+        updated = std::max(updated, real{});
+        lambda_new[r] = updated;
+        variation = std::max(variation, std::abs(updated - lambda));
+      }
+      // the forces moved: the splitting iteration must iterate again
+      moved = (variation > force_tolerance);
+      // the Crossed-Secant acceleration is applied before the projection: the
+      // accelerated iterate is an iteration parameter which may leave the
+      // non-negative orthant and is re-projected by the next update, see
+      // issue #594. The iteration history drives its trigger
+      ++this->splitting_iteration;
+      auto lambda_acc = mfem::Vector(n_rows);
+      if (this->splitting_acceleration != nullptr) {
+        this->splitting_acceleration->execute(
+            this->row_contact_forces, lambda_new, lambda_acc,
+            this->splitting_iteration);
+      } else {
+        lambda_acc = lambda_new;
+      }
+      // the accelerated iterate is the load of the next primal solve
+      this->row_contact_forces = lambda_acc;
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of RigidBodyUnilateralContact::updateSplittingState
 
   void RigidBodyUnilateralContact::accumulateFrictionCoupling(
       mfem::SparseMatrix& coupling,

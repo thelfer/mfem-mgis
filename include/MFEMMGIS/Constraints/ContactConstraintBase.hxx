@@ -124,6 +124,69 @@ namespace mfem_mgis {
         bool& changed,
         real& variation) noexcept;
     /*!
+     * \brief returns true if the contact is enforced by the force-as-load
+     * splitting route of issue #594, instead of by exposed rows
+     * \return false by default; the frictionless contact constraints override
+     * it when the splitting enforcement is selected, see
+     * RigidBodyUnilateralContact
+     * \note the splitting route carries the normal contact force as a dual
+     * variable refreshed by a projected and accelerated update, the force
+     * entering the primal solve as an explicit load: no row of the constraint
+     * is exposed to the solver. It is the force-as-load sibling of the
+     * friction loop, see `addFrictionContribution` and `updateFrictionState`
+     */
+    [[nodiscard]] virtual bool isSplittingEnforced() const noexcept;
+    /*!
+     * \brief initialize the normal contact force dual variable of a contact
+     * constraint enforced by the splitting route at the beginning of a
+     * resolution
+     * \param[in, out] ctx: execution context
+     * \param[in] u0: solution at the beginning of the time step
+     * \return true on success
+     * \note the default does nothing; only the contact constraints enforced by
+     * the splitting route override it, see RigidBodyUnilateralContact
+     */
+    [[nodiscard]] virtual bool initializeSplittingState(
+        Context& ctx, const mfem::Vector& u0) noexcept;
+    /*!
+     * \brief add the normal contact forces of a contact constraint enforced by
+     * the splitting route to the residual
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the solution
+     * \param[out] residual: residual, to which the contact forces are added
+     * \return true on success
+     * \note the default does nothing; only the contact constraints enforced by
+     * the splitting route override it, see RigidBodyUnilateralContact. The
+     * contact tangent is not added: the frozen stiffness of the splitting
+     * route carries no penalty term, the fixed point being exact and the rate
+     * not, see issue #594
+     */
+    [[nodiscard]] virtual bool addSplittingContribution(
+        Context& ctx, const mfem::Vector& u,
+        mfem::Vector& residual) noexcept;
+    /*!
+     * \brief update the normal contact force dual variable of a contact
+     * constraint enforced by the splitting route from the solution of the last
+     * primal solve
+     * \param[in, out] ctx: execution context
+     * \param[in] u: solution provided by the last primal solve
+     * \param[in] stiffnesses: diagonal of the jacobian of the problem, which
+     * sets the augmentation parameter of the dual update
+     * \param[in] force_tolerance: the forces smaller than this value are not
+     * significant
+     * \param[out] moved: set to true if the contact forces moved, so that the
+     * splitting iteration must iterate again
+     * \return true on success
+     * \note the default does nothing; only the contact constraints enforced by
+     * the splitting route override it, see RigidBodyUnilateralContact. The
+     * update is the projected dual update `lambda <- Pi(lambda + rho g(u))` of
+     * the splitting route, accelerated by the Crossed-Secant algorithm before
+     * the projection, see issue #594
+     */
+    [[nodiscard]] virtual bool updateSplittingState(
+        Context& ctx, const mfem::Vector& u, const mfem::Vector& stiffnesses,
+        const real force_tolerance, bool& moved) noexcept;
+    /*!
      * \brief accumulate the coupling of the friction loads to the normal
      * contact multipliers into a sparse matrix
      * \param[in, out] coupling: the matrix is accumulated as `mu tau` for

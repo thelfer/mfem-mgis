@@ -475,6 +475,38 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool hasFrictionContacts() const noexcept;
     /*!
+     * \brief check whether at least one contact constraint is enforced by the
+     * force-as-load splitting route of issue #594
+     * \note this cheap scan allows the solver to skip the splitting machinery
+     * entirely when no contact uses the splitting route
+     * \see ContactConstraintBase::isSplittingEnforced
+     */
+    [[nodiscard]] bool hasSplittingContacts() const noexcept;
+    /*!
+     * \brief add the normal contact forces of the contact constraints enforced
+     * by the splitting route to the residual
+     * \param[in] u: current estimate of the solution
+     * \param[out] residual: residual, to which the contact forces are added
+     * \return true on success
+     * \note the contact forces enter the primal solve as explicit loads, the
+     * contact tangent being dropped: the frozen stiffness carries no penalty
+     * term, see ContactConstraintBase::addSplittingContribution and issue
+     * #594. A failure is registered in the execution context
+     */
+    [[nodiscard]] bool addSplittingContributions(
+        const mfem::Vector& u, mfem::Vector& residual) const noexcept;
+    /*!
+     * \brief initialize the normal contact force dual variable of the contact
+     * constraints enforced by the splitting route at the beginning of a
+     * resolution
+     * \param[in, out] ctx: execution context
+     * \param[in] u0: solution at the beginning of the time step
+     * \return true on success
+     * \see ContactConstraintBase::initializeSplittingState
+     */
+    [[nodiscard]] bool initializeSplittingStates(
+        Context& ctx, const mfem::Vector& u0) const noexcept;
+    /*!
      * \brief initialize the friction state of the contact constraints at the
      * beginning of a resolution
      * \param[in, out] ctx: execution context
