@@ -42,8 +42,9 @@ namespace mfem_mgis {
      * \param[in] d: the cone dimension
      * \param[in] tol: the driver tolerance, reused as the ANM tolerance
      * \param[in, out] driver: the driver result, updated in place when the
-     * continuation succeeds
-     * \return true if the continuation reached the solution
+     * continuation (or its polish) reaches the solution
+     * \return true if the continuation reached the solution, or the
+     * globalized Newton polish of its best point did
      */
     bool runANMFallback(Context& ctx,
                         const mfem::SparseMatrix& A,
@@ -76,30 +77,51 @@ namespace mfem_mgis {
           /*maxSteps=*/300,    /*newtonMaxIter=*/50};
       const InteriorPointContactANMContinuation cont(sys, anm_params);
       const auto anm = cont.run(ctx, x_start, tau_start);
-      if (!anm || !anm->success) {
+      if (!anm) {
         return false;
+      }
+      const std::size_t m = A.Width();
+      const std::size_t nd = static_cast<std::size_t>(n) * d;
+      // the state to write back: the continuation's solution, or the best
+      // point it saw refined by the globalized Newton polish when the path
+      // following did not reach the solution. The polish is the siconos NSN
+      // stage: the backtracking line search globalizes the Newton iteration
+      // at the exact complementarity (tau = 0) where the series diverged or
+      // the barrier stalled, settling the contacts the path following leaves
+      // undecided.
+      mfem::Vector x_final;
+      if (anm->success) {
+        x_final = anm->x;
+      } else {
+        const InteriorPointContactPolish::Parameters polish_params{
+            /*maxIter=*/100,   /*tol=*/tol,
+            /*alpha0=*/1.0,    /*alphaReduce=*/0.5,
+            /*alphaMin=*/1e-12};
+        const InteriorPointContactPolish polish(sys, polish_params);
+        const auto polished = polish.run(ctx, anm->x, 0.0);
+        if (!polished.converged) {
+          return false;
+        }
+        x_final = polished.x;
       }
       // write the solution back into the driver result: the state layout is
       // [du (m); rt (nd); wt (nd); s (n)]
-      const std::size_t m = A.Width();
-      const std::size_t nd = static_cast<std::size_t>(n) * d;
-      const mfem::Vector& xs = anm->x;
-      if (static_cast<std::size_t>(xs.Size()) != m + 2 * nd + n) {
+      if (static_cast<std::size_t>(x_final.Size()) != m + 2 * nd + n) {
         return false;
       }
       driver.du.SetSize(m);
       for (std::size_t i = 0; i != m; ++i) {
-        driver.du[i] = xs[i];
+        driver.du[i] = x_final[i];
       }
       driver.rt.SetSize(nd);
       driver.wt.SetSize(nd);
       for (std::size_t i = 0; i != nd; ++i) {
-        driver.rt[i] = xs[m + i];
-        driver.wt[i] = xs[m + nd + i];
+        driver.rt[i] = x_final[m + i];
+        driver.wt[i] = x_final[m + nd + i];
       }
       driver.s.SetSize(n);
       for (int i = 0; i != n; ++i) {
-        driver.s[i] = xs[m + 2 * nd + i];
+        driver.s[i] = x_final[m + 2 * nd + i];
       }
       driver.converged = true;
       driver.failure.clear();
