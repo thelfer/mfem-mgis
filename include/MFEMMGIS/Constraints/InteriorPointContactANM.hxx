@@ -481,18 +481,19 @@ namespace mfem_mgis {
                            mfem::Vector& x_out,
                            real& tau_out);
     /*!
-     * \brief find the root of `tau(a) = tau0 + sum_{k>=1} a^k tau_k` in
-     * `(aLo, aHi)` by bisection, the endpoint values having opposite signs
+     * \brief find the first root of `tau(a) = tau0 + sum_{k>=1} a^k tau_k` in
+     * `(aLo, aHi)`: the step is sampled, the first sign change of the barrier
+     * is bisected then polished by a few Newton steps, as in the siconos
+     * reference. A root pushed by the Newton polish to or beyond `aHi` is
+     * rejected
      * \param[in] taus: the barrier coefficients
      * \param[in] tau0: the barrier at the expansion point
-     * \param[in] aLo: the lower end of the bracket, where the barrier is
-     * positive
-     * \param[in] aHi: the upper end of the bracket, where the barrier is
-     * negative
+     * \param[in] aLo: the lower end of the bracket
+     * \param[in] aHi: the upper end of the bracket
      * \param[in] maxIter: the maximum number of bisection iterations
      * \param[in] tol: the tolerance on the bracket width
-     * \return the root, or an empty optional if the bracket does not straddle
-     * a sign change
+     * \return the first root, or an empty optional if the barrier keeps its
+     * sign over the step
      */
     static std::optional<real> findTauRoot(const std::vector<real>& taus,
                                            const real tau0,

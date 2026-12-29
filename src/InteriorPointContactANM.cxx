@@ -39,6 +39,10 @@ namespace mfem_mgis {
     //! \brief a step moves the state and the barrier by less than this
     //! relative value: it makes no progress (the series collapsed)
     constexpr real anm_stuck_rel = 1e-10;
+    //! \brief the hard stop: the relative change of the state below this
+    //! round-off level ends the continuation at once (the paper's Algorithm 3,
+    //! the siconos flag 7), without waiting for the stuck counter
+    constexpr real anm_hard_stop_rel = 1e-20;
     //! \brief the periodic roll-back: every this many steps while the residual
     //! is above the near threshold, then every this many steps
     constexpr size_type anm_roll_back_period_far = 10;
@@ -49,6 +53,11 @@ namespace mfem_mgis {
     //! \brief the cone margin of the refinement step: the greatest step
     //! fraction keeps this fraction of the distance to the cone boundary
     constexpr real anm_cone_margin = 0.99;
+    //! \brief the first root of the barrier series: the number of samples
+    //! scanned for its first sign change (the siconos anm_find_root) and the
+    //! Newton polish iterations that follow the bisection
+    constexpr size_type anm_root_samples = 100;
+    constexpr size_type anm_root_newton = 5;
     /*! \brief the Pade step extension, taken from the siconos reference
      * (gfc3d_ipm_anm.c): the maximum step length ratio scanned in units of
      * the polynomial radius, the geometric ratio of that scan, and the number
@@ -539,35 +548,74 @@ namespace mfem_mgis {
       }
       return s;
     };
-    real lo = aLo;
-    real hi = aHi;
-    const real flo = tauOf(lo);
-    const real fhi = tauOf(hi);
-    // the bracket must straddle a sign change
-    if ((flo > 0.0) == (fhi > 0.0)) {
-      return std::nullopt;
+    // tau'(a) = sum_k (k+1) taus[k] a^k: the derivative of the barrier series
+    const auto tauOfDer = [&taus](const real a) {
+      real s = 0.0;
+      real apow = 1.0;
+      real coeff = 1.0;
+      for (const real tk : taus) {
+        s += coeff * tk * apow;
+        apow *= a;
+        ++coeff;
+      }
+      return s;
+    };
+    // scan the step for the FIRST sign change of tau(a): bisecting the whole
+    // bracket would land on an arbitrary root when tau(a) crosses zero several
+    // times within the step, whereas the paper computes "the first root of the
+    // series" and siconos scans for the first sign change (anm_find_root)
+    real a_prev = aLo;
+    real f_prev = tauOf(aLo);
+    for (size_type k = 1; k <= anm_root_samples; ++k) {
+      const real a_k = aLo + (aHi - aLo) * static_cast<real>(k) /
+                                 static_cast<real>(anm_root_samples);
+      const real f_k = tauOf(a_k);
+      if ((f_prev > 0.0) == (f_k > 0.0)) {
+        a_prev = a_k;
+        f_prev = f_k;
+        continue;
+      }
+      // the first sign change straddles [a_prev, a_k]: bisect it
+      real lo = a_prev;
+      real hi = a_k;
+      real flo = f_prev;
+      for (size_type it = 0; it != maxIter; ++it) {
+        const real mid = 0.5 * (lo + hi);
+        if ((mid == lo) || (mid == hi)) {
+          break;  // the bracket has reached the machine precision
+        }
+        const real fm = tauOf(mid);
+        if (fm == 0.0) {
+          lo = mid;
+          hi = mid;
+          break;
+        }
+        if ((fm > 0.0) == (flo > 0.0)) {
+          lo = mid;
+          flo = fm;
+        } else {
+          hi = mid;
+        }
+        if (std::abs(hi - lo) < tol) {
+          break;
+        }
+      }
+      real root = 0.5 * (lo + hi);
+      // the Newton polish of the bisection root (the siconos reference)
+      for (size_type it = 0; it != anm_root_newton; ++it) {
+        const real der = tauOfDer(root);
+        if (der == 0.0) {
+          break;
+        }
+        root -= tauOf(root) / der;
+      }
+      // reject a root the Newton polish pushed to or beyond the step magnitude
+      if (std::abs(root) >= std::abs(aHi)) {
+        return std::nullopt;
+      }
+      return root;
     }
-    for (size_type it = 0; it != maxIter; ++it) {
-      const real mid = 0.5 * (lo + hi);
-      if ((mid == lo) || (mid == hi)) {
-        break;  // the bracket has reached the machine precision
-      }
-      const real fm = tauOf(mid);
-      if (fm == 0.0) {
-        lo = mid;
-        hi = mid;
-        break;
-      }
-      if ((fm > 0.0) == (flo > 0.0)) {
-        lo = mid;
-      } else {
-        hi = mid;
-      }
-      if (std::abs(hi - lo) < tol) {
-        break;
-      }
-    }
-    return 0.5 * (lo + hi);
+    return std::nullopt;  // the barrier keeps its sign over the step
   }  // end of InteriorPointContactANMContinuation::findTauRoot
 
   bool InteriorPointContactANMContinuation::isFeasible(
@@ -665,9 +713,12 @@ namespace mfem_mgis {
       mfem::Vector x;
       real tau;
       real kappa;
+      real direction;
     };
     std::vector<HistoryEntry> history;
-    history.push_back({x, tau, kappa});
+    // the starting point: its direction is the initial value (the first step
+    // orients `direction` below); restored as-is if a roll-back reaches it
+    history.push_back({x, tau, kappa, -1.0});
     size_type steps = 0;
     mfem::Vector R(dim);
     // the best point seen so far, by the residual of the system: it is
@@ -849,9 +900,10 @@ namespace mfem_mgis {
           lastMonotonyChange = steps;
         }
       }
-      // the root finding: when the barrier became negative, the solution of
-      // the problem is the first root of tau(a)
-      if (tau_anm < 0.0) {
+      // the root finding: when the barrier became negative or the state left
+      // the cones, the solution of the problem is the first root of tau(a)
+      // (siconos triggers it on mu < 0 or a cone violation, audit II B.3.6)
+      if (tau_anm < 0.0 || !isFeasible(x_anm)) {
         const auto root =
             findTauRoot(taus, tau, 0.0, a, 100, 1e-15 * std::abs(a));
         if (root) {
@@ -872,7 +924,7 @@ namespace mfem_mgis {
       // the step pushes its point onto the history before the roll-back
       // decision: an accepted point may be undone by a later roll-back, as in
       // the siconos reference
-      history.push_back({x_anm, tau_anm, kappa});
+      history.push_back({x_anm, tau_anm, kappa, direction});
       if (history.size() > anm_history) {
         history.erase(history.begin());
       }
@@ -884,6 +936,12 @@ namespace mfem_mgis {
         for (std::size_t i = 0; i != dim; ++i) {
           dx = std::max(dx, std::abs(x_anm[i] - x[i]));
           nx = std::max(nx, std::abs(x[i]));
+        }
+        // the hard stop: the state has stopped moving at the round-off level
+        // (audit II, finding B.3.9): end at once, as the paper (Algorithm 3)
+        // and siconos (flag 7) do, rather than counting stalled steps
+        if (dx < anm_hard_stop_rel * nx) {
+          return Result{xBest, tauBest, false, steps};
         }
         if ((dx <= anm_stuck_rel * nx) &&
             (std::abs(tau_anm - tau) <= anm_stuck_rel * std::abs(tau))) {
@@ -923,14 +981,17 @@ namespace mfem_mgis {
           ((sinceRollBack >= anm_roll_back_period_near) &&
            (res_anm <= anm_roll_back_error_near))) {
         roll_back = true;
-        sinceRollBack = 0;
       }
       if ((tau_anm < 0.0) || (!isFeasible(x_anm))) {
         roll_back = true;
       }
       if (roll_back) {
         // back to an earlier point, brought to the central path by the
-        // fixed-tau refinement: up to anm_roll_back_max steps are undone
+        // fixed-tau refinement: up to anm_roll_back_max steps are undone. A
+        // failed refinement rejects the point and the roll-back continues
+        // further back (siconos accepts a roll-back point only when its
+        // refinement succeeds cleanly), and the direction in force at the
+        // restored point is restored (audit II, finding B.3.10)
         auto ok = false;
         for (size_type k = 0; (k < anm_roll_back_max) && !ok; ++k) {
           if (history.size() > 1) {
@@ -940,21 +1001,27 @@ namespace mfem_mgis {
           x = top.x;
           tau = top.tau;
           kappa = top.kappa;
-          if (const auto refined = refine(ctx, x, tau)) {
-            x = *refined;
+          direction = top.direction;
+          auto refined = refine(ctx, x, tau);
+          if (!refined) {
+            continue;
           }
+          x = *refined;
           ok = (tau > 0.0) && isFeasible(x);
         }
         if (!ok) {
           // the roll-backs did not give a point inside the cones
           return Result{xBest, tauBest, false, steps};
         }
+        // reset at every roll-back execution (the siconos reference), not
+        // only at the periodic trigger
+        sinceRollBack = 0;
       } else {
         // the point is accepted: it is already the top of the history
         x = x_anm;
         tau = tau_anm;
+        ++sinceRollBack;
       }
-      ++sinceRollBack;
     }
     return Result{xBest, tauBest, false, steps};
   }  // end of InteriorPointContactANMContinuation::run
