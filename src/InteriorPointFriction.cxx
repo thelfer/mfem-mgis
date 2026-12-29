@@ -34,7 +34,6 @@ namespace mfem_mgis {
     this->n_t = n_t;
     this->p = p;
     this->radii = mfem::Vector{};
-    this->T = mfem::Vector{};
     this->n_active = 0;
     this->mu_b = 0.0;
     return true;
@@ -71,34 +70,15 @@ namespace mfem_mgis {
           "configured");
       return false;
     }
-    const auto n_nodes = radii.Size();
-    // the resolution is configured (n_t > 0), checked above
-    const std::size_t old_nodes =
-        static_cast<std::size_t>(this->T.Size()) / this->n_t;
-    // the friction force state is resized: the values of the nodes which
-    // were active are kept, the new blocks start at the center of their
-    // ball (the warm start of the schedule under a membership change)
-    mfem::Vector newT(static_cast<int>(n_nodes) * static_cast<int>(this->n_t));
-    newT = 0.0;
-    const std::size_t keep =
-        std::min(old_nodes, static_cast<std::size_t>(n_nodes)) * this->n_t;
-    for (std::size_t i = 0; i < keep; ++i) {
-      newT[i] = this->T[i];
-    }
-    this->T = newT;
+    // the law holds no friction-force state: the forces belong to the caller
+    // and are passed to the barrier evaluation as a parameter (the single-owner
+    // invariant, spec 9.6). Refreshing the radii only updates the active count;
+    // the caller re-interiorizes its own state against the new balls (via
+    // interiorizeForces) when the membership changes
     this->n_active = 0;
-    for (int i = 0; i < n_nodes; ++i) {
-      const real c = radii[i];
-      mfem::Vector block;
-      block.MakeRef(this->T, i * static_cast<int>(this->n_t),
-                    static_cast<int>(this->n_t));
-      if (c > 0.0) {
-        // the carried-over or the accelerated states may lie outside the
-        // refreshed ball: they are re-interiorized
-        this->interiorize(block, c);
+    for (int i = 0; i < radii.Size(); ++i) {
+      if (radii[i] > 0.0) {
         ++this->n_active;
-      } else {
-        block = 0.0;
       }
     }
     this->radii = radii;
@@ -156,34 +136,6 @@ namespace mfem_mgis {
     this->mu_b = next;
     return true;
   }  // end of InteriorPointFriction::advanceSchedule
-
-  bool InteriorPointFriction::warmStart(Context& ctx, const mfem::Vector& T) {
-    if (this->n_t == 0) {
-      ctx.registerErrorMessage(
-          "InteriorPointFriction::warmStart: the resolution is not "
-          "configured");
-      return false;
-    }
-    if (T.Size() != this->T.Size()) {
-      ctx.registerErrorMessage(
-          "InteriorPointFriction::warmStart: the guess must have the layout "
-          "of the current state");
-      return false;
-    }
-    this->T = T;
-    for (int i = 0; i < this->radii.Size(); ++i) {
-      const real c = this->radii[i];
-      mfem::Vector block;
-      block.MakeRef(this->T, i * static_cast<int>(this->n_t),
-                    static_cast<int>(this->n_t));
-      if (c > 0.0) {
-        this->interiorize(block, c);
-      } else {
-        block = 0.0;
-      }
-    }
-    return true;
-  }  // end of InteriorPointFriction::warmStart
 
   void InteriorPointFriction::interiorizeForces(
       mfem::Vector& T) const noexcept {

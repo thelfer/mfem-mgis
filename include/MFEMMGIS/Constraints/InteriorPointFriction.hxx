@@ -106,8 +106,8 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] n_t: the tangential dimension, `mesh_dimension - 1`
      * \return true on success
-     * \note the state is reset: the cone radii and the friction forces are
-     * empty, the barrier parameter is zero
+     * \note the state is reset: the cone radii are empty, the barrier
+     * parameter is zero
      */
     [[nodiscard]] bool configure(Context& ctx, const std::size_t n_t);
     /*!
@@ -116,8 +116,8 @@ namespace mfem_mgis {
      * \param[in] n_t: the tangential dimension, `mesh_dimension - 1`
      * \param[in] p: the schedule parameters
      * \return true on success
-     * \note the state is reset: the cone radii and the friction forces are
-     * empty, the barrier parameter is zero
+     * \note the state is reset: the cone radii are empty, the barrier
+     * parameter is zero
      */
     [[nodiscard]] bool configure(Context& ctx,
                                  const std::size_t n_t,
@@ -128,14 +128,13 @@ namespace mfem_mgis {
      * \param[in] radii: one radius per node, `c_i = mu P_i`: the nodes
      * whose radius is not positive carry no friction
      * \return true on success
-     * \note the friction force state is resized to the new node count: the
-     * values of the nodes which were active are kept (the warm start of
-     * the schedule), the newly active nodes start at the center of their
-     * ball, and every block is re-interiorized (`|T_i| <= (1 - margin)
-     * c_i`): the accelerated or the lagged states of the augmented
-     * Lagrangian route may lie outside the ball, as the friction forces
-     * carried over from the previous time step may exceed the refreshed
-     * bound
+     * \note the law holds no friction-force state (the forces belong to the
+     * caller and are passed to the barrier evaluation as a parameter): this
+     * only refreshes the radii and the active count. The caller
+     * re-interiorizes its own state against the new balls
+     * (`interiorizeForces`) when the membership changes, as the accelerated
+     * or the lagged states of the augmented Lagrangian route may lie
+     * outside the refreshed ball
      */
     bool setConeRadii(Context& ctx, const mfem::Vector& radii);
     /*!
@@ -155,26 +154,16 @@ namespace mfem_mgis {
      */
     bool advanceSchedule(Context& ctx);
     /*!
-     * \brief warm start the friction forces from a guess
-     * \param[in, out] ctx: execution context
-     * \param[in] T: the guess, flat, `n_nodes * n_t` entries, one block of
-     * `n_t` entries per node, in the tangent basis
-     * \return true on success
-     * \note the guess is re-interiorized as in `setConeRadii`
-     */
-    bool warmStart(Context& ctx, const mfem::Vector& T);
-    /*!
      * \brief re-interiorize a friction force vector against the current
      * cone radii
      * \param[in, out] T: the friction forces, flat, one block of `n_t`
      * entries per node: each block is scaled inside the ball of its cone
      * radius, and the blocks of the nodes which carry no friction vanish
-     * \note this is the stateless form of the re-interiorization of
-     * `setConeRadii` and `warmStart`, for the callers which hold the
-     * friction state themselves: the refreshed cone radii of the
-     * active-set iterations may shrink below the carried-over forces,
-     * which must be scaled back inside the balls before the barrier law
-     * is evaluated
+     * \note the law holds no friction-force state, so this is how the
+     * callers which hold the state themselves re-interiorize it: the
+     * refreshed cone radii of the active-set iterations may shrink below
+     * the carried-over forces, which must be scaled back inside the balls
+     * before the barrier law is evaluated
      */
     void interiorizeForces(mfem::Vector& T) const noexcept;
     /*!
@@ -242,12 +231,6 @@ namespace mfem_mgis {
       return this->n_active;
     }
     /*!
-     * \brief the current friction forces, flat, `n_nodes * n_t` entries
-     */
-    [[nodiscard]] const mfem::Vector& frictionForces() const noexcept {
-      return this->T;
-    }
-    /*!
      * \brief the cone radii
      */
     [[nodiscard]] const mfem::Vector& coneRadii() const noexcept {
@@ -288,8 +271,6 @@ namespace mfem_mgis {
     Parameters p{};
     /// \brief the cone radii, one per node
     mfem::Vector radii{};
-    /// \brief the friction forces, flat, `n_nodes * n_t` entries
-    mfem::Vector T{};
     /// \brief the node count carrying friction
     std::size_t n_active = 0;
     /// \brief the barrier parameter

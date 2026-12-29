@@ -273,7 +273,7 @@ struct InteriorPointFrictionTest final : public tfel::tests::TestCase {
     this->testConfigure();
     this->testSchedule();
     this->testBallStepBound();
-    this->testWarmStartAndMembership();
+    this->testConeRadiiAndInteriorization();
     this->testHomotopy1DSlip();
     this->testRadiusSweep();
     this->testNewtonQuadratic();
@@ -373,7 +373,7 @@ struct InteriorPointFrictionTest final : public tfel::tests::TestCase {
     TFEL_TESTS_CHECK_EQUAL(ipf.ballStepBound(T, bad), 0.0);
   }
 
-  void testWarmStartAndMembership() {
+  void testConeRadiiAndInteriorization() {
     using namespace mfem_mgis;
     auto ctx = Context{};
     auto ipf = InteriorPointFriction{};
@@ -382,33 +382,32 @@ struct InteriorPointFrictionTest final : public tfel::tests::TestCase {
     radii[0] = 1.0;
     radii[1] = 2.0;
     TFEL_TESTS_ASSERT(ipf.setConeRadii(ctx, radii));
-    // the guess outside the balls is re-interiorized
-    auto guess = mfem::Vector(4);
-    guess[0] = 1.5;
-    guess[1] = 0.0;
-    guess[2] = -3.0;
-    guess[3] = 0.0;
-    TFEL_TESTS_ASSERT(ipf.warmStart(ctx, guess));
-    TFEL_TESTS_CHECK(std::abs(ipf.frictionForces()[0] - 1.0) < 1e-9);
-    TFEL_TESTS_CHECK(std::abs(ipf.frictionForces()[2] + 2.0) < 1e-9);
-    // a layout violation is rejected
-    auto wrong = mfem::Vector(3);
-    TFEL_TESTS_CHECK(!ipf.warmStart(ctx, wrong));
-    // the membership change: the radii refreshed, the inactive node zeroed,
-    // the active node re-interiorized against its new ball
+    TFEL_TESTS_CHECK_EQUAL(ipf.activeNodeCount(), 2u);
+    // the law holds no force state: the caller re-interiorizes its own
+    // forces against the current radii (interiorizeForces)
+    auto forces = mfem::Vector(4);
+    forces[0] = 1.5;  // node 0, outside the ball of radius 1
+    forces[1] = 0.0;
+    forces[2] = -3.0;  // node 1, outside the ball of radius 2
+    forces[3] = 0.0;
+    ipf.interiorizeForces(forces);
+    // each block is scaled strictly inside (1 - margin) c
+    TFEL_TESTS_CHECK(std::abs(forces[0]) < 1.0);
+    TFEL_TESTS_CHECK(std::abs(forces[2]) < 2.0);
+    // the membership change: the active count follows the radii
     radii[0] = 0.5;
     radii[1] = -1.0;
     TFEL_TESTS_ASSERT(ipf.setConeRadii(ctx, radii));
     TFEL_TESTS_CHECK_EQUAL(ipf.activeNodeCount(), 1u);
-    TFEL_TESTS_CHECK(std::abs(ipf.frictionForces()[0] - 0.5) < 1e-9);
-    TFEL_TESTS_CHECK(std::abs(ipf.frictionForces()[2]) < 1e-15);
-    // the node comes back: it starts at the center of its ball, the other
-    // keeps its warm value
+    // the node which carries no friction is zeroed, the other is scaled
+    // inside its refreshed ball
+    ipf.interiorizeForces(forces);
+    TFEL_TESTS_CHECK(std::abs(forces[2]) < 1e-15);
+    TFEL_TESTS_CHECK(std::abs(forces[0]) < 0.5);
+    // the node comes back: both active again
     radii[1] = 1.0;
     TFEL_TESTS_ASSERT(ipf.setConeRadii(ctx, radii));
     TFEL_TESTS_CHECK_EQUAL(ipf.activeNodeCount(), 2u);
-    TFEL_TESTS_CHECK(std::abs(ipf.frictionForces()[2]) < 1e-15);
-    TFEL_TESTS_CHECK(std::abs(ipf.frictionForces()[0] - 0.5) < 1e-9);
   }
 
   void testHomotopy1DSlip() {
