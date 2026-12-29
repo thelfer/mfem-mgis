@@ -2920,3 +2920,76 @@ a trust-region bound on the friction-driven structural correction, staggered
 resolution, barrier-equation rescaling, or accepting the limitation (and
 settling the 1e-10 tolerance-policy question). Option 1 is a verified,
 standalone improvement (it fixed step 1) and is ready to commit.
+
+## Point 1 (cont.): ROLLING step 2 is a hard weak-mode/drag configuration —
+## block-level diagnosis + BC test; accepted as a limitation (2026-12-29)
+
+With the Option 1 guard committed (`c5e4d62a07`), ROLLING step 1 converges but
+step 2 still fails. Diagnosed with two rounds of temporary instrumentation
+(both removed; the working tree is back to the committed state). Logs:
+`/DISK2/tmp/ssnp157-blk.log` (block breakdown), `/DISK2/tmp/ssnp157-bc.log`
+(BC test).
+
+**Block-level diagnosis.** The Mehrotra stopping test splits the residual into
+three blocks (`InteriorPointContactModel::stoppingBlocks`): `primary` (the
+structural equilibrium `A du - B_t^T rt + res`), `comp` (the cone
+complementarity `jprod(wt, rt)`), `nonsmooth` (the auxiliary `s - ell(wt)`).
+The frozen step-2 solve sits at `primary = 4.904e+01` (frozen over 180+
+iterations), `comp = 9.397e-01`, `nonsmooth = 2.399e-01`, `tau = 5.244e-01`.
+So the stuck block is the **structural equilibrium (the weak horizontal
+mode), not the friction complementarity**. The iteration is a Mehrotra limit
+cycle (tau and stop frozen, the cone determinant 2-cycles) from the clean
+`du = 0` start — not an overshoot.
+
+**Step 1 vs step 2.** Six scope-2 solves in ROLLING step 1 all converge (final
+stop 1.2e-10 ... 2.6e-9) from the same `du = 0` start where step 2 froze
+(stop = 49 after the full 200 iterations). The start is therefore not the
+discriminator — step 2's configuration drives the iteration into the limit
+cycle. This also retires Option 3 (the coupled-system start): a start cannot
+fix a limit-cycle stall that an identical start survived in step 1.
+
+**BC test.** Restoring the horizontal Dirichlet boundary condition (attribute
+2, component 0 — the PRESSING condition — in ROLLING, gated behind
+`SSNP157_BC_IN_ROLLING` in the uncommitted repro test) turns the outer Newton
+from divergent (`||r||` 98 -> 115) to slowly convergent (`||r||` 96 -> 88,
+ratio 0.92/iter), but the scope-2 resolution still does not reach 1e-10 and
+step 2 fails against the 30-iteration cap. The BC improves the conditioning
+but does not remove the difficulty: the obstacle is the ROLLING drag physics,
+not the missing boundary condition alone.
+
+**Verdict: a known limitation, not a cheap bug.** Step 2 is a hard
+weak-mode/drag configuration — the rotating roller drags the belt (slip ~ 3.6,
+cf. the scope-1 diagnosis above) and the friction-driven correction is
+amplified by the free tangential mode. It is the same class as the root-caused
+scope-1 ROLLING divergence. The equilibrium is *approachable* (the BC turns
+divergence into slow convergence — "hard/ill-conditioned", not "no static
+solution"), but the IPM coupled route converges too slowly to reach the 1e-10
+inner tolerance, and the ANM fallback's full-diagonal LM regularization
+(already in place) also crawls (residual floors at ~ 32 and freezes). The
+weak-mode fix directions (trust-region bound / staggered resolution / barrier
+rescaling) remain unimplemented solver-design work with uncertain payoff.
+
+**The resolution for friction-dominated free belts is the augmented-Lagrangian
+route** (friction enters as structural loads, not coupled unknowns — the weak
+mode is never excited by the friction law; established in the scope-1
+diagnosis above). A direct verification (the plain-Coulomb / AL mode of
+SSNP157 ROLLING) was run to confirm; result recorded below.
+
+**AL-route verification (confirmation).** SSNP157 in the plain-Coulomb
+(augmented-Lagrangian) mode -- no `MFEM_MGIS_IPM_FRICTION` /
+`MFEM_MGIS_IPM_CONTACT` -- converges completely: all 30 PRESSING + 60 ROLLING
+steps, the final Newton residual 5.3e-10, and the benchmark check passes
+(DX(A) = -176.26 mm against the -175 mm reference, relative error 0.0072 <
+0.015; log `/DISK2/tmp/ssnp157-al.log`, EXIT=0). This confirms the difficulty
+is specific to the IPM coupled route and that the augmented-Lagrangian route
+is the correct resolution for the friction-dominated free belt: the physics
+is sound (the AL route reaches the reference), so the IPM coupled route's
+weak-mode stall is a limitation of that route, not of the problem.
+
+**Disposition.** Step 2 is accepted as a known limitation of the IPM coupled
+route (scope 2) on friction-dominated free belts under drag. No solver
+surgery is undertaken (the weak-mode fix directions remain open solver-design
+work). The Option 1 guard (`c5e4d62a07`) stands as the improvement it is: it
+fixed the ROLLING step-1 garbage start. The repro test
+(`tests/SSNP157RollerOnRubberTest.cxx`, uncommitted) carries the
+`SSNP157_BC_IN_ROLLING` diagnostic gate used for the BC test above.
