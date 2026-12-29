@@ -588,6 +588,32 @@ namespace mfem_mgis {
     ls->SetOperator(A);
     mfem::Vector du(state.GetData(), m);
     ls->Mult(tmp, du);
+    // ill-conditioning guard (SSNP157 ROLLING diagnosis, point 1): the
+    // structural tangent A is near-singular when the structure is held by the
+    // contact alone — no Dirichlet boundary condition in the loaded direction
+    // (the ROLLING stage releases the horizontal one) — and the free mode
+    // makes A^-1 amplify without bound: du is then garbage (~1e14 in SSNP157),
+    // from which neither the Mehrotra iteration nor the ANM series recovers.
+    // Detect it (a non-finite du, or an amplification ‖du‖/‖rhs‖ beyond a
+    // limit only an essentially singular A reaches) and fall back to du = 0:
+    // du is an SOCCP unknown driven to equilibrium during the iteration, so a
+    // zero start is a valid strictly feasible point (the cone blocks are
+    // untouched). Well-conditioned cases (amplification O(1)) are unaffected.
+    constexpr real amplification_limit = 1e8;
+    bool du_ill_conditioned = false;
+    for (int i = 0; i != du.Size(); ++i) {
+      if (!std::isfinite(du[i])) {
+        du_ill_conditioned = true;
+        break;
+      }
+    }
+    if (!du_ill_conditioned &&
+        (du.Normlinf() > amplification_limit * tmp.Normlinf())) {
+      du_ill_conditioned = true;
+    }
+    if (du_ill_conditioned) {
+      du = 0.0;
+    }
   }
 
   void InteriorPointContactExtendedModel::residual(const mfem::Vector& state,

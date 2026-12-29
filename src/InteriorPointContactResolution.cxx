@@ -72,6 +72,29 @@ namespace mfem_mgis {
       ls.SetOperator(A);
       mfem::Vector du(state.GetData(), m);
       ls.Mult(tmp, du);
+      // ill-conditioning guard (SSNP157 ROLLING diagnosis, point 1): as in
+      // InteriorPointContactExtendedModel::startingState, the structural
+      // tangent A is near-singular when the structure is held by the contact
+      // alone (the ROLLING stage releases the horizontal boundary condition)
+      // and du = A^-1 (...) is then garbage (~1e14); every restart variant
+      // shares that A, so every one of them falls back to du = 0 (a valid
+      // strictly feasible start: du is an SOCCP unknown driven to equilibrium
+      // during the iteration). Well-conditioned cases are unaffected.
+      constexpr real amplification_limit = 1e8;
+      bool du_ill_conditioned = false;
+      for (int i = 0; i != du.Size(); ++i) {
+        if (!std::isfinite(du[i])) {
+          du_ill_conditioned = true;
+          break;
+        }
+      }
+      if (!du_ill_conditioned &&
+          (du.Normlinf() > amplification_limit * tmp.Normlinf())) {
+        du_ill_conditioned = true;
+      }
+      if (du_ill_conditioned) {
+        du = 0.0;
+      }
     }
 
     /*!

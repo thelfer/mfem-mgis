@@ -2804,3 +2804,119 @@ Tests: the ANM, resolution, driver and extended tests pass; fast tier 295/295.
 Commits so far this workstream session: `e6322be81d` (increments 1-6),
 `1d976eb474` (notes), `05ec8997a5` (point 2). The ROLLING step-1 failure (point
 1) is the next investigation.
+
+## Point 1 diagnosis (2026-12-29): the ROLLING step-1 failure is a garbage
+## starting point from a near-singular structural tangent — root-caused
+
+Diagnosed with temporary instrumentation (the `du` amplification probe in
+`buildRestartStartingState` and a per-step ANM trace; both removed, the working
+tree back to `05ec8997a5`, the run log at `/DISK2/tmp/ssnp157-p1diag.log`).
+**Root cause, confirmed by direct measurement.**
+
+The scope-2 starting displacement is the free correction
+`du = A^-1 (B_t^T rt - res)`, where `A` is the *structural* tangent (the
+jacobian without the contact rows). The SSNP157 test adds the horizontal
+Dirichlet boundary condition (attribute 2, component 0) **only in the PRESSING
+stage** (`tests/SSNP157RollerOnRubberTest.cxx:117-122`): in the ROLLING stage
+the belt is held horizontally by the friction contact alone. So in ROLLING the
+structural tangent `A` has a near-null space (the free horizontal mode) and is
+near-singular.
+
+The amplification probe (`‖du‖ / ‖B_t^T rt - res‖`) separates the two stages
+decisively:
+
+| stage | ‖rhs‖ | ‖du‖ | amplification |
+|---|---|---|---|
+| PRESSING (standard / rescaled) | ~20-29 | ~1.7 / 16 | **0.06 / 0.81** |
+| ROLLING step 1 (standard) | 53.6 | **7.8e14** | **1.4e13** |
+| ROLLING step 1 (opposite-sign) | 53.6 | **6.1e13** | **1.1e12** |
+| ROLLING step 1 (rescaled) | 44.7 | **1.1e16** | **2.4e14** |
+
+In PRESSING `A` is well-conditioned (amplification < 1); in ROLLING step 1 it
+is near-singular (amplification 1e12-1e14), so the starting `du` is garbage
+(~1e14-1e16). The ANM trace shows the consequence from that garbage start:
+`x_1 = 1.4e15`, `x_N` explodes to `1e28`, `res_anm ~ 1e16`, frozen by step 13
+(stuck detection). The Mehrotra driver stalls for the same reason — **both
+resolutions start from a garbage state.** The outer Newton's sublinear rate
+(order 0.54) is a consequence (the contact correction it gets back is garbage),
+not an independent defect.
+
+This is why the failure is stage-specific (PRESSING completes, ROLLING fails at
+step 1) and why it is scope-2-specific: the scope-1 / augmented Lagrangian
+routes solve the *coupled* structure+contact system, which the contact rows
+`B_t` regularize; the scope-2 starting point isolates `A^-1`, which is
+ill-posed when the structure is held by contact alone. The restart remedy
+(increment 6) cannot help — every restart variant uses the same `A^-1` for its
+`du` (the probe shows all three variants garbage in ROLLING).
+
+**Fix directions** (the starting `du` must be robust to a near-singular `A`;
+the coupled SOCCP system itself is well-posed — `B_t` regularizes the free
+mode — so a sound start should let it be solved):
+
+1. **`du = 0` fallback** when `A` is ill-conditioned (detect via the
+   amplification or a failed/poor solve): `du` is an SOCCP unknown driven to
+   satisfy equilibrium during the iteration, so a zero start is a valid
+   interior point. Loses the equilibrium-satisfied convenience of the start.
+2. **Regularized `A`** for the start: solve `(A + epsilon diag(A)) du = rhs`
+   (Jacobi-scaled regularization lifts the free mode to a small fraction of the
+   stiffness scale, bounding the amplification; `≈ A` when well-conditioned).
+   `epsilon` is a heuristic.
+3. **Coupled-system start**: compute the starting `(du, rt, wt)` from the
+   coupled equilibrium+kinematics system (regularized by `B_t`) rather than
+   `A^-1` alone — always well-posed. The most principled, the most work.
+
+**Caveat (honest):** removing the garbage start is necessary but possibly not
+sufficient. The weak tangential mode is physical (the belt held by friction
+alone); even with a sound start the coupled SOCCP may be hard in ROLLING (the
+scope-1 ROLLING divergence was a weak-mode mechanism too). Whether the coupled
+SOCCP then converges to the 1e-10 inner tolerance at ROLLING step 1 is the
+experiment after the fix. The diagnosis establishes the root cause of the
+immediate failure (the garbage start); it does not establish that a sound start
+alone clears the stage.
+
+No code was changed by the diagnosis (the instrumentation was removed; the
+working tree is back to `05ec8997a5`). The fix approach (1, 2, or 3) is a
+decision for the workstream owner: it touches the starting point, which is
+delicate (it affects the PRESSING stage and the step-16 fix that depends on the
+current start).
+
+## Point 1 fix (2026-12-29): Option 1 — the ill-conditioning guard — implemented;
+## it clears ROLLING step 1, and step 2 is measured to be problem-limited
+
+**The fix (Option 1, uncommitted).** An ill-conditioning guard at both
+`du = A^-1 (B_t^T rt - res)` sites (`InteriorPointContactExtendedModel::startingState`
+and `buildRestartStartingState`): after the solve, `du` is declared
+ill-conditioned if any component is non-finite or `‖du‖_inf > 1e8 * ‖rhs‖_inf`
+(a ratio only an essentially singular `A` reaches; well-conditioned cases are
+O(1)), and in that case `du = 0`. A zero `du` is a valid strictly feasible
+start — `du` is an SOCCP unknown driven to equilibrium during the iteration,
+the cone blocks are untouched. Verified: fast tier 295/295, the ANM /
+Resolution / Contact / Extended unit tests pass, PRESSING amplification
+untouched (0.06-0.81, the guard never fires there).
+
+**Effect on the repro.** ROLLING step 1 now converges (outer Newton
+‖r‖ 100 -> 4e-6, order ~0.70) — the failure moved from step 1 to step 2,
+confirming the garbage start was the root cause of the step-1 failure.
+
+**Step 2 measured (instrumentation run, probes removed; log
+`/DISK2/tmp/ssnp157-step2.log`). Step 2 is problem-limited, not start-limited.**
+The `du` amplification probe shows the guard fires at step 2 on *every*
+resolution — the Mehrotra start (amplification 2.6e10-1.4e11) and all three ANM
+restart variants (1.9e10-3.7e11) — so every scope-2 resolution at step 2 begins
+from the same clean `du = 0` start that step 1 converged from. Yet the step-2
+resolution does not converge: Mehrotra stalls, and the ANM from the clean start
+behaves healthily (coefficients `x_1 ~ 2`, `x_N ~ 1e-10`, `amax ~ 0.5`, no
+divergence) but crawls — tau falls only 101 -> 63 over ~54 steps, the residual
+floors at ~32, and it freezes (stuck detection). The scope-2 error
+("best state retained" = the ANM fallback ran and all restart variants failed)
+carries through.
+
+**Consequence for the fix plan.** Option 3 (coupled-system start) is *also* a
+start fix; step 2's start is already clean, so Option 3 cannot clear step 2.
+Step 2 is the weak tangential mode (belt held by friction alone, now with
+developed sliding) making the coupled SOCCP hard — the same class as the
+scope-1 ROLLING divergence. The remaining fix directions are weak-mode ones:
+a trust-region bound on the friction-driven structural correction, staggered
+resolution, barrier-equation rescaling, or accepting the limitation (and
+settling the 1e-10 tolerance-policy question). Option 1 is a verified,
+standalone improvement (it fixed step 1) and is ready to commit.
