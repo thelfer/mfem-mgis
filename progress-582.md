@@ -2216,3 +2216,64 @@ What remains, in the order of the study:
    steps, folding paths). The Pade step is unit-testable against the
    series; the turning-point reversal needs a path with folds, of which the
    library has none (the SSNP157 stall is a divergence, not a fold).
+
+## Session 6 (cont.): continuation management completed, NSN is the next step
+
+The continuation-management mechanisms of the siconos reference are now
+in place, except the two items below:
+
+- landed this session on top of the earlier increments: the roll-back
+  ring and the events (`941ada10f8`), the best-point tracking and the
+  consistent rescaling (`969c4b0bd6`), and the direction reversal at the
+  confirmed turning points (`8b31a4e5e2`). The continuation now follows
+  the siconos management: roll-backs at the first change of monotony of
+  the barrier (reversal when the fold is confirmed), periodic roll-backs,
+  stuck detection with the best-point return, the consistent rescaling of
+  the series, the 0.99 cone margin of the refinement.
+
+**Deferred: the Pade step extension.** Studied in full (the reference
+`anm_pade_*` in `gfc3d_ipm_anm.c`: the [N-1/N-1] approximant with a
+common denominator, the QR of the scaled terms, the scan of t up to 20
+with the polynomial-consistency test, the safeguard). It is deferred
+because its benefit is a shorter path on problems the continuation
+already follows (2 to 3 times fewer steps on the siconos Chute class),
+and it does not address the failure that is actually blocking: the
+SSNP157 step-16 configuration, where the series diverges before the path
+is reached (see below). It is a speed-up, not a remedy, and the
+continuation is only a fallback in the library.
+
+**The next step: the NSN polishing stage.** The user marked it as the
+next step. It is the semismooth Newton polish (Alart-Curnier function,
+Goldstein-Padé line search, Levenberg-Marquardt fallback) that the
+siconos reference runs after the ANM (100 iterations for the ANM). It is
+a new solver the library does not have.
+
+### The SSNP157 step-16 finding (important for the NSN decision)
+
+A feasibility study was run on the step-16 stall (temporary
+instrumentation, since removed). The Mehrotra driver stalls at the
+barrier tau = 0.47 after 200 iterations (a converging interior point
+method drives the barrier toward the 1e-10 inner tolerance), and at that
+stalled point the residual of the tau = 0 system (the contact-friction
+problem) is 33 — far from any solution. Fixed-barrier Newton refinement
+fails at every barrier tried (0, 1e-4, 1e-2, and the driver's own 0.47):
+the stall point is not refinable. The direction reversal (landed) does
+not change this: the failure is a severe series divergence, not a fold.
+
+This matches the siconos "Chute" degeneracy: the central path grazes the
+cone boundary, contacts are undecided (r_i and u_i both ~ sqrt(mu)), and
+the reference itself only reaches a round-off floor there (~3e-9
+per-contact, ~1e-11 per-vector) even with the full ANM + Pade + NSN
+machinery — not machine precision. The siconos doc is explicit: "The
+degeneracy is a property of the friction problem near its solution, not
+of a few specific contacts."
+
+Implication for the NSN decision: the NSN polish is the right next step
+(it is the reference's remedy for the undecided contacts), but on a
+Chute-like configuration it settles the contacts to a floor, it does not
+drive the residual to the 1e-10 inner tolerance. If the SSNP157 step-16
+configuration is Chute-like, the 1e-10 inner tolerance may itself be
+beyond reach for any of these methods, and the question becomes whether
+that tolerance is appropriate for a degenerate configuration, or whether
+a different strategy is needed there. The NSN should be implemented and
+tried, with this expectation.
