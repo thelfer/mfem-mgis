@@ -2079,3 +2079,98 @@ refinement tol 1e-16, Pade tol 1e-6.
    criteria, wired into the parallel branch of
    `resolveInteriorPointContact`; validate: a two-rank agreement test,
    then SSNP157/Cast3M parallel.
+
+## Session 6 (2026-12-29): far-node cutoff, ANM continuation increments, the SSNP157 verdict
+
+Three commits landed on `582-ipm-friction-contact-study` (each verified:
+the algebraic tests, the fast tier 295/295, and for the cutoff the FE-scale
+Cast3M scope-2 benchmark):
+
+- `969c4b0bd6` — the continuation accepts the feasible steps and tracks
+  the best point; the series is rescaled consistently. The acceptance gate
+  (shifted residual below `tolANM`) sat at the series truncation error: an
+  accurate step slightly above the tight tolerance was rejected, rolled
+  back to the same expansion point and recomputed — a roll-back loop that
+  stagnated the continuation at the starting barrier. The acceptance is
+  now the feasibility of the ANM point (the siconos event-driven
+  acceptance); the residual with respect to the shifted system is a
+  diagnostic. The best point (smallest residual) is tracked and returned
+  on failure. The series is rescaled within the recurrence (a coefficient
+  leaving [1e-100, 1e100] rescales the parameter, the terms kept up to
+  date — the consistent version of the reference). The dead `tolANM`
+  parameter was removed.
+- `e798324029` — the far-node clearance cutoff (the decision of the study
+  section above): the interior point resolution withholds the candidate
+  nodes whose clearance exceeds ten times the characteristic boundary
+  length. Verified at FE scale: `Cast3MCoulomb3DTestIPMContact` passes.
+- `941ada10f8` — the roll-back ring and the continuation management
+  events of the siconos reference: the history is a stack of the visited
+  states (the roll-back pops it instead of restoring the expansion point,
+  which was a no-op), the periodic roll-back, the stuck detection with
+  the best-point return, the 0.99 cone margin of the refinement. The
+  direction stays the sign of the first-order barrier coefficient (the
+  turning-point reversal is left for a path with folds).
+
+### The SSNP157 scope-2 verdict: the stall is a series divergence, not a
+### candidate-set or continuation-management problem
+
+The far-node cutoff and the continuation management were each tested on
+the SSNP157 scope-2 repro (60 x 5, `MFEM_MGIS_IPM_CONTACT=1`), alone and
+combined, at several cutoff factors (cutoff 50/10/1 and disabled). The
+run stalls at the PRESSING step 16 in every configuration. The diagnosis
+(the per-step continuation trace, since removed):
+
+- with the cutoff at 50 (54 of 121 candidates kept): the continuation
+  progresses (the barrier 1.01 -> 0.96) but the residual stalls at ~45
+  (the largest retained gap) and the radius of convergence collapses
+  (0.65 -> 0.003): the series coefficients grow, the steps shrink;
+- with the cutoff at 10 (21 kept): the series degenerates at the expansion
+  point (the last coefficient ~1e-97, the radius explodes to 1e12) — the
+  aggressive cutoff makes the reduced problem degenerate;
+- with the cutoff disabled (120 kept): the same stall as at 50.
+
+The residual is dominated by the kinematic block of the open (far) nodes:
+their gap enters `w_t` unscaled, the starting point (the dimensionless
+cone point) is far from the central path there, and the series around the
+starting point diverges before the path is reached. The Mehrotra driver
+itself reaches a residual of 0.83 at step 16 (it makes Newton progress
+before stalling); the continuation from the dimensionless starting point
+does less well (~45), so the fallback is worse than the driver it rescue.
+
+Conclusion: the step-16 stall is a degeneracy of the central path near the
+solution (the siconos "Chute" class: contacts grazing the cone boundary,
+the path not monotone, the series limited by the round-off), not a
+candidate-set or continuation-management defect. The remedies the study
+identified are the ones the library lacks: a polishing stage (the siconos
+NSN, a semismooth Newton on the Alart-Curnier function, 100 iterations —
+the library has no NSN) or a continuation with the turning-point reversal
+and the Pade step extension. The cutoff and the roll-back ring are
+robustness improvements (they fix the roll-back loop and condition the
+subproblem) but they do not repair this stall.
+
+The SSNP157 scope-2 repro is therefore left failing at step 16; it is the
+known-hard case the restart plan hoped the far-node work would open. The
+scope-2 resolution itself is validated by `Cast3MCoulomb3DTestIPMContact`
+(the FE-scale benchmark, passing). The SSNP157 scope-1 (friction-only)
+divergence was root-caused in an earlier session and is a separate
+mechanism (the weak tangential mode of the free belt).
+
+### Next steps (updated)
+
+1. ~~Far-node mechanism~~ DONE (the cutoff, `e798324029`).
+2. ~~Align the library ANM (the core management)~~ DONE in part (the
+   acceptance, the rescaling, the roll-back ring, the events, `969c4b0bd6`
+   and `941ada10f8`). Remaining, in the order of the study: the Pade step
+   extension, the turning-point reversal, the polishing stage (the NSN —
+   a new solver, the largest remaining item, and the one the SSNP157 stall
+   needs).
+3. Reduced-route fallback validation: force the reduced route and
+   validate (the ANM fallback is route-independent — it always runs on the
+   extended system — so this validates the reduced driver and the mapping
+   back; a unit test on `InteriorPointContactResolution::solve` with
+   `Route::reduced` against the extended route).
+4. Stage 3 — parallel ANM: the parallel ANM model implementing the seam
+   (the HypreParMatrix Jacobian with the Hadamard rows, MUMPS), the
+   reductions, wired into the parallel branch of
+   `resolveInteriorPointContact`; validate: a two-rank agreement test,
+   then SSNP157/Cast3M parallel.
