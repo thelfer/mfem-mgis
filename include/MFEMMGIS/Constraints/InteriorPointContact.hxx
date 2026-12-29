@@ -270,7 +270,10 @@ namespace mfem_mgis {
      * `ipm-soccp-spec.md` section 10).
      * \param[in, out] ctx: execution context
      * \param[in] model: the linear model of the iteration
-     * \param[in] n: the number of contact nodes
+     * \param[in] n: the number of contact nodes: zero is valid, a parallel
+     * process owning no local contact row runs the iteration with empty
+     * cone blocks (the reductions of the model keep the control flow uniform
+     * across the processes)
      * \param[in] d: the cone dimension, `mesh_dimension`
      * \param[in] tol: the tolerance of the stopping test (equation (38))
      * \param[in] params: the Mehrotra heuristics

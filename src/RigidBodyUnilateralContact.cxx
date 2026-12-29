@@ -4022,7 +4022,11 @@ namespace mfem_mgis {
       const std::vector<mfem::Vector>& slips,
       mfem::Vector& w_t) {
     const auto n = static_cast<int>(normals.size());
-    if ((n <= 0) || (static_cast<int>(node_dofs.size()) != n) ||
+    // a zero node count is valid: a parallel process owning no local contact
+    // row builds empty rows and runs the resolution with empty cone blocks
+    // (the sequential routes handle the no-contact case before calling this
+    // function)
+    if ((n < 0) || (static_cast<int>(node_dofs.size()) != n) ||
         (static_cast<int>(gaps.size()) != n) ||
         (static_cast<int>(slips.size()) != n) || (B_t.Height() != n * d) ||
         (w_t.Size() != n * d)) {

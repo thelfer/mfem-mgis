@@ -248,10 +248,14 @@ namespace mfem_mgis {
       const bool track,
       const std::size_t max_iter) {
     Result result;
-    if ((n <= 0) || (d < 2)) {
+    // a zero node count is valid: a parallel process owning no local contact
+    // row runs the driver with empty cone blocks, the reductions of the
+    // barrier and of the stopping test keeping the control flow uniform
+    // across the processes (the local fraction-to-the-boundary is then 1)
+    if ((n < 0) || (d < 2)) {
       std::ignore = ctx.registerErrorMessage(
-          "InteriorPointContact::solve: the problem must have a positive "
-          "number of nodes and a cone dimension of at least 2");
+          "InteriorPointContact::solve: the number of nodes must not be "
+          "negative and the cone dimension must be at least 2");
       result.failure = "invalid problem";
       return result;
     }

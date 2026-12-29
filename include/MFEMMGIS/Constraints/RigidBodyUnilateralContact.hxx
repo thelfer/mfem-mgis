@@ -899,7 +899,8 @@ namespace mfem_mgis {
      * \param[in] d: cone dimension, mesh_dimension
      * \param[in] mu: friction coefficient
      * \param[in] normals: unit contact normal of each candidate node,
-     * pointing from the structure into the rigid body
+     * pointing from the structure into the rigid body: zero nodes are valid,
+     * a parallel process owning no local contact row builds empty rows
      * \param[in] node_dofs: degrees of freedom of each candidate node,
      * ordered by component
      * \param[in, out] B_t: the rescaled contact rows, `(n d) x N`,

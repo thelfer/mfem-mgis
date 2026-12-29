@@ -5,7 +5,9 @@
  * on two processes, the parallel coupled system (interleaved ordering and
  * column map) assembled from the processor-local data must drive the
  * Mehrotra iteration to the same solution as the sequential extended route
- * on the global problem
+ * on the global problem, including the process owning no local contact row
+ * (the contact localized on the other process: empty cone blocks, uniform
+ * collective calls)
  * \author Thomas Helfer
  * \date   28/12/2026
  */
@@ -85,6 +87,7 @@ struct InteriorPointContactParallelTest final : public tfel::tests::TestCase {
 
   tfel::tests::TestResult execute() override {
     this->testTwoRanksAgreement();
+    this->testZeroNodeRank();
     return this->result;
   }
 
@@ -204,6 +207,130 @@ struct InteriorPointContactParallelTest final : public tfel::tests::TestCase {
       }
     }
   }  // end of testTwoRanksAgreement
+
+  // a parallel process owning no local contact row (the contact is
+  // localized on the other process): the process must run the driver with
+  // empty cone blocks, the reductions of the barrier and of the stopping
+  // test keeping the control flow uniform across the processes (the
+  // MPI_ERR_TRUNCATE defect: a process bailing out before the collectives
+  // desynchronized them). The solution must agree with the sequential
+  // extended route on the global problem with the single contact node
+  void testZeroNodeRank() {
+    int rank = 0;
+    int size = 1;
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+    MPI_Comm_size(MPI_COMM_WORLD, &size);
+    TFEL_TESTS_ASSERT(size == 2);
+    const auto A = makeGlobalA();
+    // the global problem with the single contact node (node 0, acting on
+    // the dofs 0 and 1, owned by the first process)
+    const int n_loc_global = 1;
+    mfem::SparseMatrix B_t_1(d, m);
+    B_t_1.Add(0, 0, 1.0);
+    B_t_1.Add(1, 0, 0.3);
+    B_t_1.Add(1, 1, -0.4);
+    B_t_1.Finalize();
+    const auto res = makeVector({0.1, -0.2, 0.15, -0.05});
+    const auto w_t = makeVector({0.3, -0.1});
+    // the sequential reference: the extended route on the global problem,
+    // run on both processes (deterministic)
+    {
+      auto ctx = Context{};
+      const InteriorPointContactExtendedModel seq_model(A, B_t_1, res, w_t,
+                                                        n_loc_global, d);
+      const auto r_seq =
+          InteriorPointContact::solve(ctx, seq_model, n_loc_global, d, 1e-10);
+      TFEL_TESTS_ASSERT(r_seq.converged);
+      const auto m_loc = m / size;
+      // the local data of this process: the first process owns the contact
+      // node, the second one owns no contact row
+      const std::vector<int> local_primary = {0, 1};
+      HYPRE_BigInt row_starts[2] = {2 * rank, 2 * rank + 2};
+      auto* diag = new mfem::SparseMatrix(2, 2);
+      auto* offd = new mfem::SparseMatrix(2, 2);
+      if (rank == 0) {
+        diag->Add(0, 0, 2.0);
+        diag->Add(0, 1, -0.5);
+        diag->Add(1, 0, -0.5);
+        diag->Add(1, 1, 2.0);
+        diag->Finalize();
+        offd->Add(0, 1, -0.1);
+        offd->Add(1, 0, -0.3);
+        offd->Finalize();
+      } else {
+        diag->Add(0, 0, 2.0);
+        diag->Add(1, 1, 2.0);
+        diag->Finalize();
+        offd->Add(0, 1, -0.3);
+        offd->Add(1, 0, -0.1);
+        offd->Finalize();
+      }
+      std::vector<HYPRE_BigInt> cmap = (rank == 0)
+                                           ? std::vector<HYPRE_BigInt>{2, 3}
+                                           : std::vector<HYPRE_BigInt>{0, 1};
+      const mfem::HypreParMatrix A_par(MPI_COMM_WORLD, m, m, row_starts,
+                                       row_starts, diag, offd, cmap.data(),
+                                       true);
+      // the local contact rows: the node rows on the first process, empty
+      // rows on the second one (zero local contact nodes)
+      const int n_loc = (rank == 0) ? 1 : 0;
+      mfem::SparseMatrix B_t_loc(n_loc * d, m_loc);
+      if (rank == 0) {
+        B_t_loc.Add(0, 0, 1.0);
+        B_t_loc.Add(1, 0, 0.3);
+        B_t_loc.Add(1, 1, -0.4);
+      }
+      B_t_loc.Finalize();
+      mfem::Vector res_loc(m_loc), w_t_loc(n_loc * d);
+      for (int k = 0; k != m_loc; ++k) {
+        res_loc[k] = res[rank * m_loc + k];
+      }
+      if (rank == 0) {
+        w_t_loc[0] = w_t[0];
+        w_t_loc[1] = w_t[1];
+      }
+      mfem::MUMPSSolver ls(MPI_COMM_WORLD);
+      auto par_ctx = Context{};
+      const InteriorPointContactParallelModel model(
+          par_ctx, MPI_COMM_WORLD, A_par, B_t_loc, res_loc, w_t_loc,
+          local_primary, n_loc, d, ls);
+      const auto r_par =
+          InteriorPointContact::solve(par_ctx, model, n_loc, d, 1e-10);
+      // the process owning no contact row must converge as well: its
+      // collective calls are uniform with the other process's
+      TFEL_TESTS_ASSERT(r_par.converged);
+      // the local blocks are gathered in the global layout (the contact
+      // blocks live on the first process only) and compared against the
+      // global sequential solution
+      std::vector<real> du_p(m);
+      MPI_Allgather(r_par.du.GetData(), m_loc, mfem_mgis::mpi_type<real>,
+                    du_p.data(), m_loc, mfem_mgis::mpi_type<real>,
+                    MPI_COMM_WORLD);
+      std::vector<real> rt_p(d), wt_p(d), s_p(1);
+      const int snd = (rank == 0) ? d : 0;
+      const std::vector<int> rcv = {d, 0};
+      const std::vector<int> disp = {0, d};
+      MPI_Allgatherv(r_par.rt.GetData(), snd, mfem_mgis::mpi_type<real>,
+                     rt_p.data(), rcv.data(), disp.data(),
+                     mfem_mgis::mpi_type<real>, MPI_COMM_WORLD);
+      MPI_Allgatherv(r_par.wt.GetData(), snd, mfem_mgis::mpi_type<real>,
+                     wt_p.data(), rcv.data(), disp.data(),
+                     mfem_mgis::mpi_type<real>, MPI_COMM_WORLD);
+      MPI_Allgatherv(r_par.s.GetData(), (rank == 0) ? 1 : 0,
+                     mfem_mgis::mpi_type<real>, s_p.data(),
+                     std::vector<int>{1, 0}.data(),
+                     std::vector<int>{0, 1}.data(), mfem_mgis::mpi_type<real>,
+                     MPI_COMM_WORLD);
+      for (int i = 0; i != m; ++i) {
+        TFEL_TESTS_CHECK(std::abs(du_p[i] - r_seq.du[i]) < 1e-6);
+      }
+      for (int i = 0; i != n_loc_global * d; ++i) {
+        TFEL_TESTS_CHECK(std::abs(rt_p[i] - r_seq.rt[i]) < 1e-6);
+        TFEL_TESTS_CHECK(std::abs(wt_p[i] - r_seq.wt[i]) < 1e-6);
+      }
+      TFEL_TESTS_CHECK(std::abs(s_p[0] - r_seq.s[0]) < 1e-6);
+    }
+  }  // end of testZeroNodeRank
 };  // end of struct InteriorPointContactParallelTest
 
 TFEL_TESTS_GENERATE_PROXY(InteriorPointContactParallelTest,
