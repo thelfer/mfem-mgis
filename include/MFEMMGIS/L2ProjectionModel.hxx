@@ -75,6 +75,26 @@ namespace mfem_mgis {
     L2ProjectionModel(Context &ctx,
                       NonLinearEvolutionProblem &p,
                       const Parameters &parameters);
+    /*!
+     * \brief copy constructor
+     * \note the model is not copyable: it holds move-only members and a raw
+     * pointer to the problem it is built on
+     */
+    L2ProjectionModel(const L2ProjectionModel &) = delete;
+    /*!
+     * \brief copy assignment operator
+     */
+    L2ProjectionModel &operator=(const L2ProjectionModel &) = delete;
+    /*!
+     * \brief move constructor
+     * \note the model is not movable: it holds move-only members and a raw
+     * pointer to the problem it is built on
+     */
+    L2ProjectionModel(L2ProjectionModel &&) = delete;
+    /*!
+     * \brief move assignment operator
+     */
+    L2ProjectionModel &operator=(L2ProjectionModel &&) = delete;
     //! \return the name of the model, `L2ProjectionModel` by default
     [[nodiscard]] std::string getName() const noexcept override;
     /*!

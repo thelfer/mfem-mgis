@@ -178,7 +178,7 @@ with open("summary.res", "w") as f:
     for name in ("EquivalentPlasticStrain",
                  "MaximumNonLocalEquivalentPlasticStrain"):
         qf = mfem_mgis.getInternalStateVariable(material, name)
-        values = qf.as_numpy()
+        values = qf.asNumpy()
         f.write(f"{name} {values.min():.14e} {values.mean():.14e} "
                 f"{values.max():.14e}\n")
         print(f"{name}: [{values.min():.6e}, {values.max():.6e}]")

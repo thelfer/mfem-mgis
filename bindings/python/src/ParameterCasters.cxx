@@ -6,14 +6,14 @@
  * \date   20/12/2026
  */
 
-#include "MFEMMGIS/ParameterCasters.hxx"
-
 #include <type_traits>
 #include <utility>
 #include <variant>
 
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
+
+#include "MFEMMGIS/ParameterCasters.hxx"
 
 namespace mfem_mgis::python::detail {
 

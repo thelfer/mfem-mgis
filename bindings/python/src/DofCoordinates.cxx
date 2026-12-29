@@ -8,16 +8,15 @@
  * \date   29/12/2026
  */
 
-#include <pybind11/numpy.h>
-#include <pybind11/pybind11.h>
-
 #include <stdexcept>
 #include <string>
 #include <vector>
 
-#include "MFEMMGIS/PythonBindings.hxx"
+#include <pybind11/numpy.h>
+#include <pybind11/pybind11.h>
 
 #include "MFEMMGIS/DofCoordinates.hxx"
+#include "MFEMMGIS/PythonBindings.hxx"
 
 namespace py = pybind11;
 
@@ -35,15 +34,15 @@ namespace mfem_mgis::python {
         "element order determines how many degrees of freedom each element "
         "carries.\n"
         "\n"
-        "The coordinates are handled through numpy arrays: see `as_numpy`.";
+        "The coordinates are handled through numpy arrays: see `asNumpy`.";
     cls.def(
-        "as_numpy",
+        "asNumpy",
         [](DofCoordinates& self) {
           const auto dim = self.spatial_dim;
           const auto size = self.coordinates.Size();
           if (dim < 1 || size % dim != 0) {
             throw std::runtime_error(
-                "as_numpy: the number of stored values (" +
+                "asNumpy: the number of stored values (" +
                 std::to_string(size) +
                 ") is not a multiple of the spatial dimension (" +
                 std::to_string(dim) + ")");

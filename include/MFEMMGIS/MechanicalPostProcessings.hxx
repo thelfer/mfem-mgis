@@ -23,9 +23,9 @@ namespace mfem_mgis {
   /*!
    * \brief compute the von Mises equivalent stress.
    *
-   * \note For finite strain behaviours, the von Mises equivalent stress of the
+   * \note for finite strain behaviours, the von Mises equivalent stress of the
    * Cauchy stress is returned.
-   * \note This function currently does not work in plane stress for finite
+   * \note this function currently does not work in plane stress for finite
    * strain behaviours.
    *
    * \return the von Mises stress
@@ -45,9 +45,9 @@ namespace mfem_mgis {
    * The material is resolved from the behaviour integrator: an error is
    * registered if the behaviour integrator is not associated with a
    * material.
-   * \note For finite strain behaviours, the von Mises equivalent stress of the
+   * \note for finite strain behaviours, the von Mises equivalent stress of the
    * Cauchy stress is returned.
-   * \note This function currently does not work in plane stress for finite
+   * \note this function currently does not work in plane stress for finite
    * strain behaviours.
    *
    * \return the von Mises stress
@@ -64,9 +64,9 @@ namespace mfem_mgis {
   /*!
    * \brief compute the von Mises equivalent stress.
    *
-   * \note For finite strain behaviours, the von Mises equivalent stress of the
+   * \note for finite strain behaviours, the von Mises equivalent stress of the
    * Cauchy stress is returned.
-   * \note This function currently does not work in plane stress for finite
+   * \note this function currently does not work in plane stress for finite
    * strain behaviours.
    *
    * \return true on success
@@ -85,9 +85,9 @@ namespace mfem_mgis {
   /*!
    * \brief compute the eigen values of the stress.
    *
-   * \note For finite strain behaviours, the eigen values of the
+   * \note for finite strain behaviours, the eigen values of the
    * Cauchy stress are returned.
-   * \note This function currently does not work in plane stress for finite
+   * \note this function currently does not work in plane stress for finite
    * strain behaviours.
    *
    * \return the eigen values of the stress
@@ -107,9 +107,9 @@ namespace mfem_mgis {
    * The material is resolved from the behaviour integrator: an error is
    * registered if the behaviour integrator is not associated with a
    * material.
-   * \note For finite strain behaviours, the eigen values of the
+   * \note for finite strain behaviours, the eigen values of the
    * Cauchy stress are returned.
-   * \note This function currently does not work in plane stress for finite
+   * \note this function currently does not work in plane stress for finite
    * strain behaviours.
    *
    * \return the eigen values of the stress
@@ -126,9 +126,9 @@ namespace mfem_mgis {
   /*!
    * \brief compute the eigen values of the stress.
    *
-   * \note For finite strain behaviours, the eigen values of the
+   * \note for finite strain behaviours, the eigen values of the
    * Cauchy stress are returned.
-   * \note This function currently does not work in plane stress for finite
+   * \note this function currently does not work in plane stress for finite
    * strain behaviours.
    *
    * \return true on success
@@ -146,9 +146,9 @@ namespace mfem_mgis {
   /*!
    * \brief compute the first (maximum) eigen value of the stress.
    *
-   * \note For finite strain behaviours, the first eigen value of the
+   * \note for finite strain behaviours, the first eigen value of the
    * Cauchy stress is returned.
-   * \note This function currently does not work in plane stress for finite
+   * \note this function currently does not work in plane stress for finite
    * strain behaviours.
    *
    * \return the first eigen value of the stress
@@ -168,9 +168,9 @@ namespace mfem_mgis {
    * The material is resolved from the behaviour integrator: an error is
    * registered if the behaviour integrator is not associated with a
    * material.
-   * \note For finite strain behaviours, the first eigen value of the
+   * \note for finite strain behaviours, the first eigen value of the
    * Cauchy stress is returned.
-   * \note This function currently does not work in plane stress for finite
+   * \note this function currently does not work in plane stress for finite
    * strain behaviours.
    *
    * \return the first eigen value of the stress
@@ -187,9 +187,9 @@ namespace mfem_mgis {
   /*!
    * \brief compute the first (maximum) eigen value of the stress.
    *
-   * \note For finite strain behaviours, the first eigen value of the
+   * \note for finite strain behaviours, the first eigen value of the
    * Cauchy stress is returned.
-   * \note This function currently does not work in plane stress for finite
+   * \note this function currently does not work in plane stress for finite
    * strain behaviours.
    *
    * \return true on success
@@ -207,9 +207,9 @@ namespace mfem_mgis {
   /*!
    * \brief compute the stress in the global frame.
    *
-   * \note For finite strain behaviours, the first Piola-Kirchhoff stress
+   * \note for finite strain behaviours, the first Piola-Kirchhoff stress
    * tensor is returned.
-   * \note This function is only valid for orthotropic behaviours.
+   * \note this function is only valid for orthotropic behaviours.
    *
    * \return the stress in the global frame
    * \param[in, out] ctx: execution context
@@ -228,9 +228,9 @@ namespace mfem_mgis {
    * The material is resolved from the behaviour integrator: an error is
    * registered if the behaviour integrator is not associated with a
    * material.
-   * \note For finite strain behaviours, the first Piola-Kirchhoff stress
+   * \note for finite strain behaviours, the first Piola-Kirchhoff stress
    * tensor is returned.
-   * \note This function is only valid for orthotropic behaviours.
+   * \note this function is only valid for orthotropic behaviours.
    *
    * \return the stress in the global frame
    * \param[in, out] ctx: execution context
@@ -246,9 +246,9 @@ namespace mfem_mgis {
   /*!
    * \brief compute the stress in the global frame.
    *
-   * \note For finite strain behaviours, the first Piola-Kirchhoff stress
+   * \note for finite strain behaviours, the first Piola-Kirchhoff stress
    * tensor is returned.
-   * \note This function is only valid for orthotropic behaviours.
+   * \note this function is only valid for orthotropic behaviours.
    *
    * \return true on success
    * \param[in, out] ctx: execution context
@@ -266,9 +266,9 @@ namespace mfem_mgis {
   /*!
    * \brief compute the Cauchy stress in the global frame.
    *
-   * \note This function is only valid for finite strain behaviours
-   * \note This function currently does not work in plane stress.
-   * \note This function is only valid for orthotropic behaviours.
+   * \note this function is only valid for finite strain behaviours
+   * \note this function currently does not work in plane stress.
+   * \note this function is only valid for orthotropic behaviours.
    *
    * \return the Cauchy stress in the global frame
    * \param[in, out] ctx: execution context
@@ -287,9 +287,9 @@ namespace mfem_mgis {
    * The material is resolved from the behaviour integrator: an error is
    * registered if the behaviour integrator is not associated with a
    * material.
-   * \note This function is only valid for finite strain behaviours
-   * \note This function currently does not work in plane stress.
-   * \note This function is only valid for orthotropic behaviours.
+   * \note this function is only valid for finite strain behaviours
+   * \note this function currently does not work in plane stress.
+   * \note this function is only valid for orthotropic behaviours.
    *
    * \return the Cauchy stress in the global frame
    * \param[in, out] ctx: execution context
@@ -305,9 +305,9 @@ namespace mfem_mgis {
   /*!
    * \brief compute the Cauchy stress in the global frame.
    *
-   * \note This function is only valid for finite strain behaviours
-   * \note This function currently does not work in plane stress.
-   * \note This function is only valid for orthotropic behaviours.
+   * \note this function is only valid for finite strain behaviours
+   * \note this function currently does not work in plane stress.
+   * \note this function is only valid for orthotropic behaviours.
    *
    * \return true on success
    * \param[in, out] ctx: execution context
@@ -325,8 +325,8 @@ namespace mfem_mgis {
   /*!
    * \brief compute the Cauchy stress.
    *
-   * \note This function is only valid for finite strain behaviours
-   * \note This function currently does not work in plane stress.
+   * \note this function is only valid for finite strain behaviours
+   * \note this function currently does not work in plane stress.
    *
    * \return the Cauchy stress
    * \param[in, out] ctx: execution context
@@ -344,8 +344,8 @@ namespace mfem_mgis {
    * The material is resolved from the behaviour integrator: an error is
    * registered if the behaviour integrator is not associated with a
    * material.
-   * \note This function is only valid for finite strain behaviours
-   * \note This function currently does not work in plane stress.
+   * \note this function is only valid for finite strain behaviours
+   * \note this function currently does not work in plane stress.
    *
    * \return the Cauchy stress
    * \param[in, out] ctx: execution context
@@ -360,8 +360,8 @@ namespace mfem_mgis {
   /*!
    * \brief compute the Cauchy stress.
    *
-   * \note This function is only valid for finite strain behaviours
-   * \note This function currently does not work in plane stress.
+   * \note this function is only valid for finite strain behaviours
+   * \note this function currently does not work in plane stress.
    *
    * \return true on success
    * \param[in, out] ctx: execution context

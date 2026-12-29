@@ -9,17 +9,16 @@
  * \date   22/12/2026
  */
 
-#include <pybind11/numpy.h>
-#include <pybind11/pybind11.h>
-
 #include <string>
 #include <string_view>
 #include <vector>
 
-#include "MFEMMGIS/PythonBindings.hxx"
+#include <pybind11/numpy.h>
+#include <pybind11/pybind11.h>
 
 #include "MFEMMGIS/PartialQuadratureFunction.hxx"
 #include "MFEMMGIS/PartialQuadratureSpace.hxx"
+#include "MFEMMGIS/PythonBindings.hxx"
 
 namespace py = pybind11;
 
@@ -41,7 +40,7 @@ namespace mfem_mgis::python {
         },
         "returns the number of components of the function");
     pqf.def(
-        "as_numpy",
+        "asNumpy",
         [](PartialQuadratureFunction& self) {
           const auto nc = self.getNumberOfComponents();
           const auto stride = self.getDataStride();

@@ -11,14 +11,6 @@
  * \date   20/12/2026
  */
 
-#include "MFEMMGIS/PythonBindings.hxx"
-
-#include <pybind11/functional.h>
-#include <pybind11/numpy.h>
-#include <pybind11/operators.h>
-#include <pybind11/pybind11.h>
-#include <pybind11/stl.h>
-
 #include <functional>
 #include <memory>
 #include <optional>
@@ -26,12 +18,19 @@
 #include <string_view>
 #include <vector>
 
+#include <pybind11/functional.h>
+#include <pybind11/numpy.h>
+#include <pybind11/operators.h>
+#include <pybind11/pybind11.h>
+#include <pybind11/stl.h>
+
 #include "MFEMMGIS/AbstractBehaviourIntegrator.hxx"
 #include "MFEMMGIS/BehaviourIntegratorIdentifier.hxx"
 #include "MFEMMGIS/DofCoordinates.hxx"
 #include "MFEMMGIS/FiniteElementSpacesManager.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/PythonBindings.hxx"
 #include "MFEMMGIS/UnknownsFunction.hxx"
 
 namespace py = pybind11;
@@ -60,9 +59,9 @@ namespace mfem_mgis::python {
         "- `Hypothesis` (str): modelling hypothesis, required.";
 
     // constructor without context: the parameters are passed as a dictionary
-    cls.def(py::init([](const Parameters& p) -> NonLinearEvolutionProblem* {
+    cls.def(py::init([](const Parameters& p) {
               mgis::Context ctx;
-              return new NonLinearEvolutionProblem(ctx, p);
+              return std::make_shared<NonLinearEvolutionProblem>(ctx, p);
             }),
             py::arg("params"),
             "initializes the problem from a dictionary of parameters");
@@ -70,8 +69,8 @@ namespace mfem_mgis::python {
     // constructor with context: the context is passed explicitly and the
     // parameters are passed as a dictionary
     cls.def(py::init([](mgis::Context& ctx,
-                        const Parameters& p) -> NonLinearEvolutionProblem* {
-              return new NonLinearEvolutionProblem(ctx, p);
+                        const Parameters& p) {
+              return std::make_shared<NonLinearEvolutionProblem>(ctx, p);
             }),
             py::arg("ctx"), py::arg("params"),
             "initializes the problem from a dictionary of parameters and an "
@@ -83,19 +82,19 @@ namespace mfem_mgis::python {
 
     // constructor without context: the parameters are passed as keyword
     // arguments
-    cls.def(py::init([](py::kwargs kwargs) -> NonLinearEvolutionProblem* {
+    cls.def(py::init([](py::kwargs kwargs) {
               auto p = detail::convertKwargsToParameters(kwargs);
               mgis::Context ctx;
-              return new NonLinearEvolutionProblem(ctx, p);
+              return std::make_shared<NonLinearEvolutionProblem>(ctx, p);
             }),
             "initializes the problem from keyword arguments");
 
     // constructor with context: the context is passed explicitly and the
     // parameters are passed as keyword arguments
     cls.def(py::init([](mgis::Context& ctx,
-                        py::kwargs kwargs) -> NonLinearEvolutionProblem* {
+                        py::kwargs kwargs) {
               auto p = detail::convertKwargsToParameters(kwargs);
-              return new NonLinearEvolutionProblem(ctx, p);
+              return std::make_shared<NonLinearEvolutionProblem>(ctx, p);
             }),
             py::arg("ctx"),
             "initializes the problem from keyword arguments and an explicit "
@@ -109,9 +108,9 @@ namespace mfem_mgis::python {
     // constructor without context: the mesh discretization is passed
     // explicitly and the parameters are passed as a dictionary
     cls.def(py::init([](MeshDiscretization& md,
-                        const Parameters& p) -> NonLinearEvolutionProblem* {
+                        const Parameters& p) {
               mgis::Context ctx;
-              return new NonLinearEvolutionProblem(ctx, md, p);
+              return std::make_shared<NonLinearEvolutionProblem>(ctx, md, p);
             }),
             py::arg("mesh"), py::arg("params"),
             "initializes the problem from an existing mesh discretization and "
@@ -120,8 +119,8 @@ namespace mfem_mgis::python {
     // constructor with context: the mesh discretization and the context are
     // passed explicitly and the parameters are passed as a dictionary
     cls.def(py::init([](mgis::Context& ctx, MeshDiscretization& md,
-                        const Parameters& p) -> NonLinearEvolutionProblem* {
-              return new NonLinearEvolutionProblem(ctx, md, p);
+                        const Parameters& p) {
+              return std::make_shared<NonLinearEvolutionProblem>(ctx, md, p);
             }),
             py::arg("ctx"), py::arg("mesh"), py::arg("params"),
             "initializes the problem from an existing mesh discretization, a "
@@ -130,10 +129,10 @@ namespace mfem_mgis::python {
     // constructor without context: the mesh discretization is passed
     // explicitly and the parameters are passed as keyword arguments
     cls.def(py::init([](MeshDiscretization& md,
-                        py::kwargs kwargs) -> NonLinearEvolutionProblem* {
+                        py::kwargs kwargs) {
               auto p = detail::convertKwargsToParameters(kwargs);
               mgis::Context ctx;
-              return new NonLinearEvolutionProblem(ctx, md, p);
+              return std::make_shared<NonLinearEvolutionProblem>(ctx, md, p);
             }),
             py::arg("mesh"),
             "initializes the problem from an existing mesh discretization and "
@@ -142,9 +141,9 @@ namespace mfem_mgis::python {
     // constructor with context: the mesh discretization and the context are
     // passed explicitly and the parameters are passed as keyword arguments
     cls.def(py::init([](mgis::Context& ctx, MeshDiscretization& md,
-                        py::kwargs kwargs) -> NonLinearEvolutionProblem* {
+                        py::kwargs kwargs) {
               auto p = detail::convertKwargsToParameters(kwargs);
-              return new NonLinearEvolutionProblem(ctx, md, p);
+              return std::make_shared<NonLinearEvolutionProblem>(ctx, md, p);
             }),
             py::arg("ctx"), py::arg("mesh"),
             "initializes the problem from an existing mesh discretization, "
@@ -155,17 +154,17 @@ namespace mfem_mgis::python {
     // that the problem can be coupled with the problems built on the same
     // manager, e.g. the manager of a physical system
     cls.def(py::init([](const FiniteElementSpacesManager& manager,
-                        const Parameters& p) -> NonLinearEvolutionProblem* {
+                        const Parameters& p) {
               mgis::Context ctx;
-              return new NonLinearEvolutionProblem(ctx, manager, p);
+              return std::make_shared<NonLinearEvolutionProblem>(ctx, manager, p);
             }),
             py::arg("manager"), py::arg("params"),
             "initializes the problem from a finite element spaces manager and "
             "a dictionary of parameters");
     cls.def(py::init([](mgis::Context& ctx,
                         const FiniteElementSpacesManager& manager,
-                        const Parameters& p) -> NonLinearEvolutionProblem* {
-              return new NonLinearEvolutionProblem(ctx, manager, p);
+                        const Parameters& p) {
+              return std::make_shared<NonLinearEvolutionProblem>(ctx, manager, p);
             }),
             py::arg("ctx"), py::arg("manager"), py::arg("params"),
             "initializes the problem from a finite element spaces manager, a "
@@ -323,7 +322,7 @@ namespace mfem_mgis::python {
     obi.def(py::init<size_type, size_type>(), py::arg("material"),
             py::arg("id"))
         .def_readwrite("material", &BehaviourIntegratorIdentifier::material)
-        .def_readwrite("id", &BehaviourIntegratorIdentifier::id)
+        .def_readwrite("identifier", &BehaviourIntegratorIdentifier::identifier)
         .def(py::self == py::self)
         .def(py::self != py::self);
 
@@ -448,7 +447,7 @@ namespace mfem_mgis::python {
     // returns the unknowns at the given time step stage. The returned
     // `UnknownsFunction` wraps the `mfem::Vector` holding the unknowns: it shares
     // its memory with the problem, so modifying the numpy array returned by
-    // its `as_numpy` method modifies the unknowns.
+    // its `asNumpy` method modifies the unknowns.
     cls.def("getUnknowns",
             [](NonLinearEvolutionProblem& self, TimeStepStage stage) {
               auto& u = self.getUnknowns(stage);
@@ -465,7 +464,7 @@ namespace mfem_mgis::python {
             "\n"
             "The returned `UnknownsFunction` wraps the vector holding the "
             "unknowns: it shares its memory with the problem. The numpy array "
-            "returned by its `as_numpy` method is a view of the unknowns: "
+            "returned by its `asNumpy` method is a view of the unknowns: "
             "modifying it modifies the problem. See `setUnknowns` to set the "
             "unknowns.");
 
@@ -519,7 +518,7 @@ namespace mfem_mgis::python {
             "The returned `DofCoordinates` object owns a copy of the "
             "coordinates of the degrees of freedom: the finite element order "
             "determines how many degrees of freedom each element carries. "
-            "The numpy array returned by its `as_numpy` method is indexed by "
+            "The numpy array returned by its `asNumpy` method is indexed by "
             "the dof index first and the spatial coordinate second, "
             "consistently with `getUnknowns`.");
 

@@ -47,8 +47,15 @@ namespace mfem_mgis {
     virtual void setName(std::string_view n) noexcept = 0;
     //! \return a name describing the coupling item
     [[nodiscard]] virtual std::string getName() const noexcept = 0;
-    //! \return the mesh discretization
-    virtual MeshDiscretization getMeshDiscretization() const noexcept = 0;
+    /*!
+     * \brief return the mesh discretization
+     * \return the mesh discretization
+     * \note this method is not noexcept: an implementation may throw, e.g.
+     * a python override raising an exception. The noexcept callers of this
+     * method, e.g. `AbstractCouplingScheme::addCouplingItem`, shall contain
+     * the exception and report it through the execution context
+     */
+    virtual MeshDiscretization getMeshDiscretization() const = 0;
     /*!
      * \brief return the finite element spaces manager the coupling item is
      * built on
@@ -58,9 +65,12 @@ namespace mfem_mgis {
      * manager: for a model, this is the manager passed to its constructor;
      * for a coupling scheme, this is the manager on which its coupling items
      * are built. See `checkCompatibility`.
+     *
+     * \note this method is not noexcept: an implementation may throw, e.g.
+     * a python override raising an exception
      */
     [[nodiscard]] virtual FiniteElementSpacesManager
-    getFiniteElementSpacesManager() const noexcept = 0;
+    getFiniteElementSpacesManager() const = 0;
     /*!
      * \brief check that the coupling item is compatible with the given finite
      * element spaces manager

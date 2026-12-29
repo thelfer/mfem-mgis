@@ -45,13 +45,13 @@ namespace mfem_mgis {
               const Parameters &parameters);
     //
     [[nodiscard]] std::string getIdentifier() const noexcept override final;
-    MeshDiscretization getMeshDiscretization() const noexcept override;
+    MeshDiscretization getMeshDiscretization() const override;
     /*!
      * \return a copy of the finite element spaces manager the model is built
      * on, i.e. the manager passed to the constructor
      */
     [[nodiscard]] FiniteElementSpacesManager
-    getFiniteElementSpacesManager() const noexcept override;
+    getFiniteElementSpacesManager() const override;
     /*!
      * \brief check that the given finite element spaces manager is equivalent
      * to the one the model is built on

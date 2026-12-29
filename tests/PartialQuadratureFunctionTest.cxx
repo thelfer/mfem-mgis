@@ -163,7 +163,7 @@ struct PartialQuadratureFunctionTest final : public tfel::tests::TestCase {
     // the getters returning a partial quadrature function set the name of the
     // returned function
     auto strain = getGradient(ctx, m1, "Strain") | or_raise;
-    TFEL_TESTS_ASSERT(strain.getName(ctx).has_value());
+    TFEL_TESTS_ASSERT(isValid(strain.getName(ctx)));
     TFEL_TESTS_CHECK((*strain.getName(ctx)) == "Strain");
     // a copy preserves the name
     auto cp = PartialQuadratureFunction::copy(ctx, strain.view()) | or_raise;

@@ -16,73 +16,72 @@
  * \date   23/12/2026
  */
 
-#include "MFEMMGIS/PythonBindings.hxx"
-
-#include <pybind11/pybind11.h>
-#include <pybind11/stl.h>
-
 #include <memory>
 #include <string>
 #include <vector>
+
+#include <pybind11/pybind11.h>
+#include <pybind11/stl.h>
 
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/MeshDiscretization.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/PeriodicNonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/PythonBindings.hxx"
 
 namespace py = pybind11;
 
 namespace mfem_mgis::python {
 
-  namespace {
 
-    /*!
-     * \brief builds the finite element discretization and the periodic
-     * problem from the two opposite corners of the computation domain
-     * \param[in, out] ctx: execution context
-     * \param[in] p: parameters used to initialize the finite element
-     * discretization
-     * \param[in] corner1: one corner of the computation domain
-     * \param[in] corner2: second corner of the computation domain
-     * \return the problem
-     */
-    PeriodicNonLinearEvolutionProblem* makePeriodicProblem(
-        mgis::Context& ctx,
-        const Parameters& p,
-        const std::vector<real>& corner1,
-        const std::vector<real>& corner2) {
-      auto fed = FiniteElementDiscretization(ctx, p);
-      if (corner1.empty() || (corner1.size() != corner2.size())) {
-        raise(
-            "PeriodicNonLinearEvolutionProblem: corner1 and corner2 shall "
-            "have the same number of components");
-      }
-      const auto dim = getSpaceDimension(fed);
-      if (corner1.size() != dim) {
-        raise(
-            "PeriodicNonLinearEvolutionProblem: the corners shall have as "
-            "many components as the space dimension of the mesh (" +
-            std::to_string(dim) + ")");
-      }
-      return new PeriodicNonLinearEvolutionProblem(ctx, fed, corner1, corner2);
-    }  // end of makePeriodicProblem
+  /*!
+   * \brief builds the finite element discretization and the periodic
+   * problem from the two opposite corners of the computation domain
+   * \param[in, out] ctx: execution context
+   * \param[in] p: parameters used to initialize the finite element
+   * discretization
+   * \param[in] corner1: one corner of the computation domain
+   * \param[in] corner2: second corner of the computation domain
+   * \return the problem
+   */
+  static std::shared_ptr<PeriodicNonLinearEvolutionProblem>
+  makePeriodicProblem(
+      mgis::Context& ctx,
+      const Parameters& p,
+      const std::vector<real>& corner1,
+      const std::vector<real>& corner2) {
+    auto fed = FiniteElementDiscretization(ctx, p);
+    if (corner1.empty() || (corner1.size() != corner2.size())) {
+      raise(
+          "PeriodicNonLinearEvolutionProblem: corner1 and corner2 shall "
+          "have the same number of components");
+    }
+    const auto dim = getSpaceDimension(fed);
+    if (corner1.size() != dim) {
+      raise(
+          "PeriodicNonLinearEvolutionProblem: the corners shall have as "
+          "many components as the space dimension of the mesh (" +
+          std::to_string(dim) + ")");
+    }
+    return std::make_shared<PeriodicNonLinearEvolutionProblem>(
+        ctx, fed, corner1, corner2);
+  }  // end of makePeriodicProblem
 
-    /*!
-     * \brief same as the overload above, the periodic boundary conditions
-     * being set from the type of the boundary condition
-     * \param[in, out] ctx: execution context
-     * \param[in] p: parameters used to initialize the finite element
-     * discretization
-     * \param[in] bct: type of the boundary condition to be set
-     * \return the problem
-     */
-    PeriodicNonLinearEvolutionProblem* makePeriodicProblem(
-        mgis::Context& ctx, const Parameters& p, BoundaryConditionType bct) {
-      auto fed = FiniteElementDiscretization(ctx, p);
-      return new PeriodicNonLinearEvolutionProblem(ctx, fed, bct);
-    }  // end of makePeriodicProblem
-
-  }  // end of anonymous namespace
+  /*!
+   * \brief same as the overload above, the periodic boundary conditions
+   * being set from the type of the boundary condition
+   * \param[in, out] ctx: execution context
+   * \param[in] p: parameters used to initialize the finite element
+   * discretization
+   * \param[in] bct: type of the boundary condition to be set
+   * \return the problem
+   */
+  static std::shared_ptr<PeriodicNonLinearEvolutionProblem>
+  makePeriodicProblem(mgis::Context& ctx, const Parameters& p,
+                      BoundaryConditionType bct) {
+    auto fed = FiniteElementDiscretization(ctx, p);
+    return std::make_shared<PeriodicNonLinearEvolutionProblem>(ctx, fed, bct);
+  }  // end of makePeriodicProblem
 
   void declarePeriodicNonLinearEvolutionProblem(py::module_& m) {
     // the type of the boundary condition set on the problem when the corners
@@ -119,8 +118,7 @@ namespace mfem_mgis::python {
     // constructor without context: the periodic boundary conditions are set
     // from the two opposite corners of the computation domain
     cls.def(py::init([](const Parameters& p, const std::vector<real>& corner1,
-                        const std::vector<real>& corner2)
-                         -> PeriodicNonLinearEvolutionProblem* {
+                        const std::vector<real>& corner2) {
               mgis::Context ctx;
               return makePeriodicProblem(ctx, p, corner1, corner2);
             }),
@@ -133,8 +131,7 @@ namespace mfem_mgis::python {
     // the computation domain
     cls.def(py::init([](mgis::Context& ctx, const Parameters& p,
                         const std::vector<real>& corner1,
-                        const std::vector<real>& corner2)
-                         -> PeriodicNonLinearEvolutionProblem* {
+                        const std::vector<real>& corner2) {
               return makePeriodicProblem(ctx, p, corner1, corner2);
             }),
             py::arg("ctx"), py::arg("params"), py::arg("corner1"),
@@ -146,8 +143,7 @@ namespace mfem_mgis::python {
     // constructor without context: the boundary condition is set from the
     // type of the boundary condition. The zero value is imposed on the
     // displacement field at xmin, ymin or zmin
-    cls.def(py::init([](const Parameters& p, BoundaryConditionType bct)
-                         -> PeriodicNonLinearEvolutionProblem* {
+    cls.def(py::init([](const Parameters& p, BoundaryConditionType bct) {
               mgis::Context ctx;
               return makePeriodicProblem(ctx, p, bct);
             }),
@@ -158,8 +154,7 @@ namespace mfem_mgis::python {
     // constructor with context: the context is passed explicitly and the
     // boundary condition is set from the type of the boundary condition
     cls.def(py::init([](mgis::Context& ctx, const Parameters& p,
-                        BoundaryConditionType bct)
-                         -> PeriodicNonLinearEvolutionProblem* {
+                        BoundaryConditionType bct) {
               return makePeriodicProblem(ctx, p, bct);
             }),
             py::arg("ctx"), py::arg("params"),

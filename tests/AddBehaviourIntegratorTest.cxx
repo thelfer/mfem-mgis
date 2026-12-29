@@ -94,7 +94,7 @@ struct AddBehaviourIntegratorTest final : public tfel::tests::TestCase {
     TFEL_TESTS_ASSERT(isValid(obis));
     TFEL_TESTS_CHECK(obis->size() == 1);
     TFEL_TESTS_CHECK(obis->at(0).material == 1);
-    TFEL_TESTS_CHECK(obis->at(0).id == 0);
+    TFEL_TESTS_CHECK(obis->at(0).identifier == 0);
     // the added behaviour integrator can be fetched through its identifier
     const auto& obi0 = problem.getBehaviourIntegrator(ctx, obis->at(0));
     TFEL_TESTS_ASSERT(isValid(obi0));
@@ -113,14 +113,14 @@ struct AddBehaviourIntegratorTest final : public tfel::tests::TestCase {
     TFEL_TESTS_ASSERT(isValid(obis2));
     TFEL_TESTS_CHECK(obis2->size() == 1);
     TFEL_TESTS_CHECK(obis2->at(0).material == 1);
-    TFEL_TESTS_CHECK(obis2->at(0).id == 1);
+    TFEL_TESTS_CHECK(obis2->at(0).identifier == 1);
     // invalid identifiers are reported in the execution context
     auto ctx2 = Context{};
-    const auto bad1 = BehaviourIntegratorIdentifier{.material = 42, .id = 0};
+    const auto bad1 = BehaviourIntegratorIdentifier{.material = 42, .identifier = 0};
     TFEL_TESTS_CHECK(isInvalid(problem.getBehaviourIntegrator(ctx2, bad1)));
     TFEL_TESTS_CHECK(!ctx2.getErrorMessage().empty());
     auto ctx3 = Context{};
-    const auto bad2 = BehaviourIntegratorIdentifier{.material = 1, .id = 42};
+    const auto bad2 = BehaviourIntegratorIdentifier{.material = 1, .identifier = 42};
     TFEL_TESTS_CHECK(isInvalid(problem.getBehaviourIntegrator(ctx3, bad2)));
     TFEL_TESTS_CHECK(!ctx3.getErrorMessage().empty());
   }
@@ -187,7 +187,7 @@ struct AddBehaviourIntegratorTest final : public tfel::tests::TestCase {
     TFEL_TESTS_ASSERT(isValid(obis));
     TFEL_TESTS_CHECK(obis->size() == 1);
     TFEL_TESTS_CHECK(obis->at(0).material == 1);
-    TFEL_TESTS_CHECK(obis->at(0).id == 0);
+    TFEL_TESTS_CHECK(obis->at(0).identifier == 0);
     // the behaviour integrator can be fetched through its identifier
     const auto& bi = problem.getBehaviourIntegrator(ctx, obis->at(0));
     TFEL_TESTS_ASSERT(isValid(bi));
@@ -207,7 +207,7 @@ struct AddBehaviourIntegratorTest final : public tfel::tests::TestCase {
       TFEL_TESTS_ASSERT(isValid(obis));
       TFEL_TESTS_CHECK(obis->size() == 1);
       TFEL_TESTS_CHECK(obis->at(0).material == 1);
-      TFEL_TESTS_CHECK(obis->at(0).id == 0);
+      TFEL_TESTS_CHECK(obis->at(0).identifier == 0);
     }
   }
 };

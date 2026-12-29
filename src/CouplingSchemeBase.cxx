@@ -56,13 +56,12 @@ namespace mfem_mgis {
     handleCouplingItemParameters(ctx, *this, parameters) | or_raise;
   }  // end of CouplingSchemeBase
 
-  MeshDiscretization CouplingSchemeBase::getMeshDiscretization()
-      const noexcept {
+  MeshDiscretization CouplingSchemeBase::getMeshDiscretization() const {
     return this->fespaces_manager.getMeshDiscretization();
   }  // end of getMeshDiscretization
 
   FiniteElementSpacesManager CouplingSchemeBase::getFiniteElementSpacesManager()
-      const noexcept {
+      const {
     return this->fespaces_manager;
   }  // end of getFiniteElementSpacesManager
 
@@ -115,9 +114,17 @@ namespace mfem_mgis {
     if (i.get() == nullptr) {
       return ctx.registerErrorMessage("invalid coupling item");
     }
-    if (i->getMeshDiscretization() !=
-        this->fespaces_manager.getMeshDiscretization()) {
-      return ctx.registerErrorMessage("inconsistent meshes");
+    /* getMeshDiscretization is not noexcept: a python override may raise.
+     * The exception is registered in the context instead of crossing the
+     * noexcept boundary, which would terminate the process */
+    try {
+      if (i->getMeshDiscretization() !=
+          this->fespaces_manager.getMeshDiscretization()) {
+        return ctx.registerErrorMessage("inconsistent meshes");
+      }
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
     }
     this->items.push_back(i);
     return true;

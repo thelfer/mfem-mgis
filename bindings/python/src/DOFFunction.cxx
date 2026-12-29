@@ -8,17 +8,17 @@
  * \date   29/12/2026
  */
 
-#include <pybind11/numpy.h>
-#include <pybind11/pybind11.h>
-
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
-#include "MFEMMGIS/PythonBindings.hxx"
+#include <pybind11/numpy.h>
+#include <pybind11/pybind11.h>
 
 #include "MFEMMGIS/DOFFunction.hxx"
 #include "MFEMMGIS/FiniteElementSpacesManager.hxx"
+#include "MFEMMGIS/PythonBindings.hxx"
 
 namespace py = pybind11;
 
@@ -35,9 +35,9 @@ namespace mfem_mgis::python {
         "`PhysicalSystem.getFiniteElementSpacesManager`. The values of the "
         "function are handled through numpy arrays.";
     cls.def(py::init([](const FiniteElementSpacesManager& manager,
-                        const Parameters& params) -> DOFFunction* {
+                        const Parameters& params) {
               mgis::Context ctx;
-              return new DOFFunction(ctx, manager, params);
+              return std::make_unique<DOFFunction>(ctx, manager, params);
             }),
             py::arg("manager"), py::arg("params"),
             "initializes the function from a finite element spaces manager "
@@ -49,11 +49,11 @@ namespace mfem_mgis::python {
             "`NumberOfComponents` key, which defaults to 1: it gives the "
             "vectorial dimension of the finite element space on which the "
             "function is built. The `Name` key may be used to set the name of "
-            "the function: see `set_name`.");
+            "the function: see `setName`.");
     cls.def(py::init([](mgis::Context& ctx,
                         const FiniteElementSpacesManager& manager,
-                        const Parameters& params) -> DOFFunction* {
-              return new DOFFunction(ctx, manager, params);
+                        const Parameters& params) {
+              return std::make_unique<DOFFunction>(ctx, manager, params);
             }),
             py::arg("ctx"), py::arg("manager"), py::arg("params"),
             "initializes the function from a finite element spaces manager, "
@@ -67,7 +67,7 @@ namespace mfem_mgis::python {
     // the name of the function is held by the function itself: it is used to
     // name the field it defines when the function is exported: see
     // `exportToVTK`
-    def(cls, "set_name",
+    def(cls, "setName",
         static_cast<bool (DOFFunction::*)(mgis::Context&, std::string_view)>(
             &DOFFunction::setName),
         py::arg("name"),
@@ -77,7 +77,7 @@ namespace mfem_mgis::python {
         "index between square brackets. An exception is raised if "
         "the given name is not valid. A function which already has a name "
         "can be renamed.");
-    def(cls, "get_name",
+    def(cls, "getName",
         static_cast<OptionalReference<const std::string> (
             DOFFunction::*)(mgis::Context&) const>(
             &DOFFunction::getName),
@@ -85,7 +85,7 @@ namespace mfem_mgis::python {
         "\n"
         "An exception is raised if the function has no name.");
     cls.def(
-        "as_numpy",
+        "asNumpy",
         [](DOFFunction& self) {
           const auto nc = self.getNumberOfComponents();
           const auto npts = self.getSpaceSize();

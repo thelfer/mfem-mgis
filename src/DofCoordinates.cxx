@@ -18,6 +18,8 @@
 
 namespace mfem_mgis {
 
+  /* anonymous namespace: the file-local entities are templates, which
+   * cannot be marked static as mandated by the coding guidelines */
   namespace {
 
     template <bool parallel>

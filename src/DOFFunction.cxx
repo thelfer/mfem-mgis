@@ -20,79 +20,77 @@ namespace mfem_mgis {
       "NumberOfComponents";
   const char* const DOFFunction::NameParameter = "Name";
 
-  namespace {
 
-    [[nodiscard]] const Parameter& extractParameter(const Parameters& params,
-                                                    std::string_view name) {
-      // `Parameters` hides its map base: the values are retrieved by
-      // iterating over the dictionary
-      for (const auto& [k, v] : params) {
-        if (k == name) {
-          return v;
-        }
+  [[nodiscard]] static const Parameter& extractParameter(const Parameters& params,
+                                                  std::string_view name) {
+    // `Parameters` hides its map base: the values are retrieved by
+    // iterating over the dictionary
+    for (const auto& [k, v] : params) {
+      if (k == name) {
+        return v;
       }
-      raise("DOFFunction: missing parameter '" + std::string{name} + "'");
-    }  // end of extractParameter
+    }
+    raise("DOFFunction: missing parameter '" + std::string{name} + "'");
+  }  // end of extractParameter
 
-    [[nodiscard]] LocationIdentifier extractLocationIdentifier(
-        Context& ctx, const MeshDiscretization& md,
-        const Parameters& params) {
-      const auto has_material =
-          params.contains(DOFFunction::MaterialParameter);
-      const auto has_boundary =
-          params.contains(DOFFunction::BoundaryParameter);
-      if (has_material == has_boundary) {
-        raise("DOFFunction: exactly one of the '" +
-              std::string{DOFFunction::MaterialParameter} + "' and '" +
-              std::string{DOFFunction::BoundaryParameter} +
-              "' parameters is required");
-      }
-      if (has_material) {
-        const auto& p =
-            extractParameter(params, DOFFunction::MaterialParameter);
-        const auto id = md.getMaterialIdentifier(ctx, p);
-        if (!id) {
-          raise("DOFFunction: the material described by the '" +
-                std::string{DOFFunction::MaterialParameter} +
-                "' parameter does not exist");
-        }
-        return LocationIdentifier{
-            MeshDiscretization::MaterialIdentifier{.id = *id}};
-      }
+  [[nodiscard]] static LocationIdentifier extractLocationIdentifier(
+      Context& ctx, const MeshDiscretization& md,
+      const Parameters& params) {
+    const auto has_material =
+        params.contains(DOFFunction::MaterialParameter);
+    const auto has_boundary =
+        params.contains(DOFFunction::BoundaryParameter);
+    if (has_material == has_boundary) {
+      raise("DOFFunction: exactly one of the '" +
+            std::string{DOFFunction::MaterialParameter} + "' and '" +
+            std::string{DOFFunction::BoundaryParameter} +
+            "' parameters is required");
+    }
+    if (has_material) {
       const auto& p =
-          extractParameter(params, DOFFunction::BoundaryParameter);
-      const auto id = md.getBoundaryIdentifier(ctx, p);
+          extractParameter(params, DOFFunction::MaterialParameter);
+      const auto id = md.getMaterialIdentifier(ctx, p);
       if (!id) {
-        raise("DOFFunction: the boundary described by the '" +
-              std::string{DOFFunction::BoundaryParameter} +
+        raise("DOFFunction: the material described by the '" +
+              std::string{DOFFunction::MaterialParameter} +
               "' parameter does not exist");
       }
       return LocationIdentifier{
-          MeshDiscretization::BoundaryIdentifier{.id = *id}};
-    }  // end of extractLocationIdentifier
+          MeshDiscretization::MaterialIdentifier{.id = *id}};
+    }
+    const auto& p =
+        extractParameter(params, DOFFunction::BoundaryParameter);
+    const auto id = md.getBoundaryIdentifier(ctx, p);
+    if (!id) {
+      raise("DOFFunction: the boundary described by the '" +
+            std::string{DOFFunction::BoundaryParameter} +
+            "' parameter does not exist");
+    }
+    return LocationIdentifier{
+        MeshDiscretization::BoundaryIdentifier{.id = *id}};
+  }  // end of extractLocationIdentifier
 
-    [[nodiscard]] DOFSpace buildSpaceFromManager(
-        Context& ctx, const FiniteElementSpacesManager& manager,
-        const Parameters& params) {
-      const auto nc = get_if<int>(throwing, params,
-                                  DOFFunction::NumberOfComponentsParameter, 1);
-      if (nc < 1) {
-        raise("DOFFunction: invalid number of components (" +
-              std::to_string(nc) + ")");
-      }
-      const auto fed = FiniteElementDiscretization(
-          ctx, manager,
-          Parameters{{FiniteElementDiscretization::UnknownsSize, nc}});
-      return DOFSpace(fed, extractLocationIdentifier(ctx, fed, params));
-    }  // end of buildSpaceFromManager
+  [[nodiscard]] static DOFSpace buildSpaceFromManager(
+      Context& ctx, const FiniteElementSpacesManager& manager,
+      const Parameters& params) {
+    const auto nc = get_if<int>(throwing, params,
+                                DOFFunction::NumberOfComponentsParameter, 1);
+    if (nc < 1) {
+      raise("DOFFunction: invalid number of components (" +
+            std::to_string(nc) + ")");
+    }
+    const auto fed = FiniteElementDiscretization(
+        ctx, manager,
+        Parameters{{FiniteElementDiscretization::UnknownsSize, nc}});
+    return DOFSpace(fed, extractLocationIdentifier(ctx, fed, params));
+  }  // end of buildSpaceFromManager
 
-    [[nodiscard]] DOFSpace buildSpaceFromDiscretization(
-        Context& ctx, const FiniteElementDiscretization& fed,
-        const Parameters& params) {
-      return DOFSpace(fed, extractLocationIdentifier(ctx, fed, params));
-    }  // end of buildSpaceFromDiscretization
+  [[nodiscard]] static DOFSpace buildSpaceFromDiscretization(
+      Context& ctx, const FiniteElementDiscretization& fed,
+      const Parameters& params) {
+    return DOFSpace(fed, extractLocationIdentifier(ctx, fed, params));
+  }  // end of buildSpaceFromDiscretization
 
-  }  // namespace
 
   DOFFunction::DOFFunction(Context& ctx,
                            const FiniteElementSpacesManager& manager,
@@ -152,7 +150,7 @@ namespace mfem_mgis {
 
   OptionalReference<const std::string> DOFFunction::getName(
       Context& ctx) const noexcept {
-    if (!this->name.has_value()) {
+    if (mgis::isInvalid(this->name)) {
       return ctx.registerErrorMessage("the dof function has no name");
     }
     return OptionalReference<const std::string>{&(*this->name)};
@@ -185,7 +183,7 @@ namespace mfem_mgis {
   }  // end of getSpaceSize
 
   std::span<real> DOFFunction::operator()(const size_type c,
-                                          const size_type p) noexcept {
+                                          const size_type p) {
     if (c < 0 || c >= this->space.getNumberOfCells()) {
       raise("DOFFunction::operator(): invalid cell index (" +
             std::to_string(c) + ")");
@@ -200,8 +198,7 @@ namespace mfem_mgis {
   }  // end of operator()
 
   std::span<const real> DOFFunction::operator()(const size_type c,
-                                                const size_type p) const
-      noexcept {
+                                                const size_type p) const {
     if (c < 0 || c >= this->space.getNumberOfCells()) {
       raise("DOFFunction::operator(): invalid cell index (" +
             std::to_string(c) + ")");

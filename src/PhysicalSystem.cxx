@@ -14,19 +14,17 @@
 
 namespace mfem_mgis {
 
-  namespace {
-    //! \brief build a finite element spaces manager on top of a mesh
-    //! discretization
-    FiniteElementSpacesManager buildFiniteElementSpacesManager(
-        const MeshDiscretization &m, const Parameters &parameters) {
-      mgis::Context ctx;
-      return FiniteElementSpacesManager(
-          ctx, m,
-          extract(throwing, parameters,
-                  FiniteElementSpacesManager::
-                      getFiniteElementCollectionParametersList()));
-    }  // end of buildFiniteElementSpacesManager
-  }  // namespace
+  //! \brief build a finite element spaces manager on top of a mesh
+  //! discretization
+  static FiniteElementSpacesManager buildFiniteElementSpacesManager(
+      const MeshDiscretization &m, const Parameters &parameters) {
+    mgis::Context ctx;
+    return FiniteElementSpacesManager(
+        ctx, m,
+        extract(throwing, parameters,
+                FiniteElementSpacesManager::
+                    getFiniteElementCollectionParametersList()));
+  }  // end of buildFiniteElementSpacesManager
 
   PhysicalSystem::PhysicalSystem(Context &ctx, const Parameters &parameters)
       : fespaces_manager(FiniteElementSpacesManager(ctx, parameters)) {

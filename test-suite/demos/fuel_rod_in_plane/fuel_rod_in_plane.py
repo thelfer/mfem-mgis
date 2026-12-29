@@ -225,7 +225,7 @@ def write_profile(line_name, mesh, temperatures, output_file):
 # read back at the end of the simulation: the values are sorted by nodes, in
 # the same order as the nodes of the mesh (the discretization is H1 of order
 # 1 and the unknowns are not split over several components).
-temperature = problem.getUnknowns(mfem_mgis.ets).as_numpy()
+temperature = problem.getUnknowns(mfem_mgis.ets).asNumpy()
 mesh = meshio.read("mesh.msh")
 assert len(mesh.points) == len(temperature)
 

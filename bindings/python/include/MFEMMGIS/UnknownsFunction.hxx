@@ -6,8 +6,8 @@
  * \date   29/12/2026
  */
 
-#ifndef LIB_MFEMMGIS_UNKNOWN_FIELD_HXX
-#define LIB_MFEMMGIS_UNKNOWN_FIELD_HXX
+#ifndef LIB_MFEMMGIS_UNKNOWNSFUNCTION_HXX
+#define LIB_MFEMMGIS_UNKNOWNSFUNCTION_HXX
 
 #include "mfem/linalg/ordering.hpp"
 #include "mfem/linalg/vector.hpp"
@@ -32,14 +32,14 @@ namespace mfem_mgis::python {
    */
   struct UnknownsFunction {
     //! pointer to the unknowns, which are owned by the problem
-    mfem::Vector* u;
+    mfem::Vector* unknowns;
     //! number of components of the unknowns
     mfem_mgis::size_type n_components;
     //! ordering of the degrees of freedom of the underlying finite element
     //! space
     mfem::Ordering::Type ordering;
     //! finite element discretization the unknowns are defined on
-    FiniteElementDiscretization fed;
+    FiniteElementDiscretization finite_element_discretization;
   };
 
   /*!
@@ -61,4 +61,4 @@ namespace mfem_mgis::python {
 
 }  // end of namespace mfem_mgis::python
 
-#endif /* LIB_MFEMMGIS_UNKNOWN_FIELD_HXX */
+#endif /* LIB_MFEMMGIS_UNKNOWNSFUNCTION_HXX */

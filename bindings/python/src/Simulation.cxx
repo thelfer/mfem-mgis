@@ -13,17 +13,17 @@
  * \date   20/12/2026
  */
 
-#include "MFEMMGIS/PythonBindings.hxx"
+#include <memory>
+#include <string>
+#include <vector>
 
 #include <pybind11/functional.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
-#include <string>
-#include <vector>
-
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/PhysicalSystem.hxx"
+#include "MFEMMGIS/PythonBindings.hxx"
 #include "MFEMMGIS/Simulation.hxx"
 
 namespace py = pybind11;
@@ -83,9 +83,9 @@ namespace mfem_mgis::python {
 
     // constructor without context: the parameters are passed as a dictionary
     cls.def(py::init([](NonLinearEvolutionProblem& problem,
-                        const Parameters& parameters) -> Simulation* {
+                        const Parameters& parameters) {
               mgis::Context ctx;
-              return new Simulation(ctx, problem, parameters);
+              return std::make_unique<Simulation>(ctx, problem, parameters);
             }),
             py::arg("problem"), py::arg("params"), py::keep_alive<1, 2>(),
             "initializes the simulation from a non linear evolution problem "
@@ -94,8 +94,8 @@ namespace mfem_mgis::python {
     // constructor with context: the context is passed explicitly and the
     // parameters are passed as a dictionary
     cls.def(py::init([](mgis::Context& ctx, NonLinearEvolutionProblem& problem,
-                        const Parameters& parameters) -> Simulation* {
-              return new Simulation(ctx, problem, parameters);
+                        const Parameters& parameters) {
+              return std::make_unique<Simulation>(ctx, problem, parameters);
             }),
             py::arg("ctx"), py::arg("problem"), py::arg("params"),
             py::keep_alive<1, 3>(),
@@ -104,11 +104,11 @@ namespace mfem_mgis::python {
 
     // constructor without context: the times are passed as a list
     cls.def(py::init([](NonLinearEvolutionProblem& problem,
-                        std::vector<real> times) -> Simulation* {
+                        std::vector<real> times) {
               mgis::Context ctx;
               Simulation::TimesDescription times_description{
                   std::span<const real>{times.data(), times.size()}};
-              return new Simulation(ctx, problem, times_description);
+              return std::make_unique<Simulation>(ctx, problem, times_description);
             }),
             py::arg("problem"), py::arg("times"), py::keep_alive<1, 2>(),
             "initializes the simulation from a non linear evolution problem "
@@ -117,10 +117,10 @@ namespace mfem_mgis::python {
     // constructor with context: the context is passed explicitly and the
     // times are passed as a list
     cls.def(py::init([](mgis::Context& ctx, NonLinearEvolutionProblem& problem,
-                        std::vector<real> times) -> Simulation* {
+                        std::vector<real> times) {
               Simulation::TimesDescription times_description{
                   std::span<const real>{times.data(), times.size()}};
-              return new Simulation(ctx, problem, times_description);
+              return std::make_unique<Simulation>(ctx, problem, times_description);
             }),
             py::arg("ctx"), py::arg("problem"), py::arg("times"),
             py::keep_alive<1, 3>(),
@@ -132,10 +132,9 @@ namespace mfem_mgis::python {
     // coupling scheme set in the physical system
 
     // constructor without context: the parameters are passed as a dictionary
-    cls.def(py::init([](PhysicalSystem& ps, const Parameters& parameters)
-                         -> Simulation* {
+    cls.def(py::init([](PhysicalSystem& ps, const Parameters& parameters) {
               mgis::Context ctx;
-              return new Simulation(ctx, ps, parameters);
+              return std::make_unique<Simulation>(ctx, ps, parameters);
             }),
             py::arg("physical_system"), py::arg("params"),
             py::keep_alive<1, 2>(),
@@ -144,8 +143,8 @@ namespace mfem_mgis::python {
 
     // constructor with context: the parameters are passed as a dictionary
     cls.def(py::init([](mgis::Context& ctx, PhysicalSystem& ps,
-                        const Parameters& parameters) -> Simulation* {
-              return new Simulation(ctx, ps, parameters);
+                        const Parameters& parameters) {
+              return std::make_unique<Simulation>(ctx, ps, parameters);
             }),
             py::arg("ctx"), py::arg("physical_system"), py::arg("params"),
             py::keep_alive<1, 3>(),
@@ -153,12 +152,11 @@ namespace mfem_mgis::python {
             "of parameters and an explicit context");
 
     // constructor without context: the times are passed as a list
-    cls.def(py::init([](PhysicalSystem& ps, std::vector<real> times)
-                         -> Simulation* {
+    cls.def(py::init([](PhysicalSystem& ps, std::vector<real> times) {
               mgis::Context ctx;
               Simulation::TimesDescription times_description{
                   std::span<const real>{times.data(), times.size()}};
-              return new Simulation(ctx, ps, times_description);
+              return std::make_unique<Simulation>(ctx, ps, times_description);
             }),
             py::arg("physical_system"), py::arg("times"),
             py::keep_alive<1, 2>(),
@@ -167,10 +165,10 @@ namespace mfem_mgis::python {
 
     // constructor with context: the times are passed as a list
     cls.def(py::init([](mgis::Context& ctx, PhysicalSystem& ps,
-                        std::vector<real> times) -> Simulation* {
+                        std::vector<real> times) {
               Simulation::TimesDescription times_description{
                   std::span<const real>{times.data(), times.size()}};
-              return new Simulation(ctx, ps, times_description);
+              return std::make_unique<Simulation>(ctx, ps, times_description);
             }),
             py::arg("ctx"), py::arg("physical_system"), py::arg("times"),
             py::keep_alive<1, 3>(),
@@ -184,10 +182,10 @@ namespace mfem_mgis::python {
     // constructor without context: the parameters are passed as keyword
     // arguments
     cls.def(py::init([](NonLinearEvolutionProblem& problem,
-                        py::kwargs kwargs) -> Simulation* {
+                        py::kwargs kwargs) {
               auto parameters = detail::convertKwargsToParameters(kwargs);
               mgis::Context ctx;
-              return new Simulation(ctx, problem, parameters);
+              return std::make_unique<Simulation>(ctx, problem, parameters);
             }),
             py::arg("problem"), py::keep_alive<1, 2>(),
             "initializes the simulation from a non linear evolution problem "
@@ -196,9 +194,9 @@ namespace mfem_mgis::python {
     // constructor with context: the context is passed explicitly and the
     // parameters are passed as keyword arguments
     cls.def(py::init([](mgis::Context& ctx, NonLinearEvolutionProblem& problem,
-                        py::kwargs kwargs) -> Simulation* {
+                        py::kwargs kwargs) {
               auto parameters = detail::convertKwargsToParameters(kwargs);
-              return new Simulation(ctx, problem, parameters);
+              return std::make_unique<Simulation>(ctx, problem, parameters);
             }),
             py::arg("ctx"), py::arg("problem"), py::keep_alive<1, 3>(),
             "initializes the simulation from a non linear evolution problem, "

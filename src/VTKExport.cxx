@@ -384,7 +384,7 @@ namespace mfem_mgis {
    */
   [[nodiscard]] static bool fillGridFunctionFromDOFFunctions(
       Context& ctx, GridFunction<false>& gf, const DOFExportedField& field,
-      const size_type nc) noexcept {
+      const size_type nc) {
     auto& fespace = getFiniteElementSpace(gf);
     const auto ndofs = static_cast<size_type>(fespace.GetNDofs());
     const auto vdim = static_cast<size_type>(fespace.GetVDim());
@@ -446,7 +446,7 @@ namespace mfem_mgis {
   [[nodiscard]] static bool fillGridFunctionFromBoundaryDOFFunctions(
       Context& ctx, GridFunction<false>& gf, const SubMesh<false>& submesh,
       const DOFExportedField& field, const size_type nc,
-      const size_type n_volume_dofs) noexcept {
+      const size_type n_volume_dofs) {
     auto& sfespace = getFiniteElementSpace(gf);
     const auto ndofs = static_cast<size_type>(sfespace.GetNDofs());
     const auto vdim = static_cast<size_type>(sfespace.GetVDim());
@@ -505,7 +505,7 @@ namespace mfem_mgis {
    */
   [[nodiscard]] static bool exportDOFFunctionsToVTK(
       Context& ctx, const std::vector<DOFFunction>& fcts,
-      const ExportParameters& params) noexcept {
+      const ExportParameters& params) {
     if ((params.method != l2_projection_method_name) &&
         (params.method != averaging_at_nodes_method_name)) {
       return ctx.registerErrorMessage(

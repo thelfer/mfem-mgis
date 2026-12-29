@@ -8,15 +8,14 @@
  * \date   29/12/2026
  */
 
-#include <pybind11/numpy.h>
-#include <pybind11/pybind11.h>
-
 #include <stdexcept>
 #include <string>
 #include <vector>
 
-#include "MFEMMGIS/PythonBindings.hxx"
+#include <pybind11/numpy.h>
+#include <pybind11/pybind11.h>
 
+#include "MFEMMGIS/PythonBindings.hxx"
 #include "MFEMMGIS/UnknownsFunction.hxx"
 
 namespace py = pybind11;
@@ -33,18 +32,18 @@ namespace mfem_mgis::python {
         "unknowns, which is not exposed to python: the values of the unknowns "
         "are handled through numpy arrays.";
     cls.def(
-        "as_numpy",
+        "asNumpy",
         [](UnknownsFunction& self) {
           const auto nc = self.n_components;
-          const auto size = self.u->Size();
+          const auto size = self.unknowns->Size();
           if (size % nc != 0) {
             throw std::runtime_error(
-                "as_numpy: the number of unknowns (" + std::to_string(size) +
+                "asNumpy: the number of unknowns (" + std::to_string(size) +
                 ") is not a multiple of the number of components (" +
                 std::to_string(nc) + ")");
           }
           const auto npts = static_cast<py::ssize_t>(size / nc);
-          auto* const data = self.u->GetData();
+          auto* const data = self.unknowns->GetData();
           // a field with a single component is returned as a one-dimensional
           // array
           if (nc == 1) {

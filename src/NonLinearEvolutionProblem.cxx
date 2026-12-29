@@ -229,50 +229,48 @@ namespace mfem_mgis {
     this->pimpl->setPredictionPolicy(p);
   }  // end of setPredictionPolicy
 
-  namespace {
 
-    /*!
-     * \brief convert a string to a prediction strategy
-     * \param[in] n: string to be converted
-     * \return the prediction strategy, empty on failure
-     */
-    [[nodiscard]] std::optional<PredictionStrategy> toPredictionStrategy(
-        std::string_view n) noexcept {
-      if (n == "DEFAULT_PREDICTION") {
-        return PredictionStrategy::DEFAULT_PREDICTION;
-      }
-      if (n == "BEGINNING_OF_TIME_STEP_PREDICTION") {
-        return PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION;
-      }
-      if (n == "CONSTANT_GRADIENTS_INTEGRATION_PREDICTION") {
-        return PredictionStrategy::CONSTANT_GRADIENTS_INTEGRATION_PREDICTION;
-      }
-      return {};
-    }  // end of toPredictionStrategy
+  /*!
+   * \brief convert a string to a prediction strategy
+   * \param[in] n: string to be converted
+   * \return the prediction strategy, empty on failure
+   */
+  [[nodiscard]] static std::optional<PredictionStrategy> toPredictionStrategy(
+      std::string_view n) noexcept {
+    if (n == "DEFAULT_PREDICTION") {
+      return PredictionStrategy::DEFAULT_PREDICTION;
+    }
+    if (n == "BEGINNING_OF_TIME_STEP_PREDICTION") {
+      return PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION;
+    }
+    if (n == "CONSTANT_GRADIENTS_INTEGRATION_PREDICTION") {
+      return PredictionStrategy::CONSTANT_GRADIENTS_INTEGRATION_PREDICTION;
+    }
+    return {};
+  }  // end of toPredictionStrategy
 
-    /*!
-     * \brief convert a string to a prediction operator
-     * \param[in] n: string to be converted
-     * \return the prediction operator, empty on failure
-     */
-    [[nodiscard]] std::optional<PredictionOperator> toPredictionOperator(
-        std::string_view n) noexcept {
-      if (n == "ELASTIC") {
-        return PredictionOperator::ELASTIC;
-      }
-      if (n == "SECANT") {
-        return PredictionOperator::SECANT;
-      }
-      if (n == "TANGENT") {
-        return PredictionOperator::TANGENT;
-      }
-      if (n == "LAST_ITERATE_OPERATOR") {
-        return PredictionOperator::LAST_ITERATE_OPERATOR;
-      }
-      return {};
-    }  // end of toPredictionOperator
+  /*!
+   * \brief convert a string to a prediction operator
+   * \param[in] n: string to be converted
+   * \return the prediction operator, empty on failure
+   */
+  [[nodiscard]] static std::optional<PredictionOperator> toPredictionOperator(
+      std::string_view n) noexcept {
+    if (n == "ELASTIC") {
+      return PredictionOperator::ELASTIC;
+    }
+    if (n == "SECANT") {
+      return PredictionOperator::SECANT;
+    }
+    if (n == "TANGENT") {
+      return PredictionOperator::TANGENT;
+    }
+    if (n == "LAST_ITERATE_OPERATOR") {
+      return PredictionOperator::LAST_ITERATE_OPERATOR;
+    }
+    return {};
+  }  // end of toPredictionOperator
 
-  }  // end of anonymous namespace
 
   bool NonLinearEvolutionProblem::setPredictionPolicy(
       Context& ctx, const Parameters& params) noexcept {
@@ -554,12 +552,12 @@ namespace mfem_mgis {
 
   OptionalReference<const Material> NonLinearEvolutionProblem::getMaterial(
       Context& ctx, const BehaviourIntegratorIdentifier& obi) const noexcept {
-    return this->getMaterial(ctx, obi.material, obi.id);
+    return this->getMaterial(ctx, obi.material, obi.identifier);
   }  // end of getMaterial
 
   OptionalReference<Material> NonLinearEvolutionProblem::getMaterial(
       Context& ctx, const BehaviourIntegratorIdentifier& obi) noexcept {
-    return this->getMaterial(ctx, obi.material, obi.id);
+    return this->getMaterial(ctx, obi.material, obi.identifier);
   }  // end of getMaterial
 
   std::optional<size_type>

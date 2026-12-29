@@ -124,8 +124,8 @@ class TwoLayerCubeTest(unittest.TestCase):
         # over the whole cube: they are checked against the analytical
         # solution. The state defaults to the end of the time step
         for m, material in ((m1, 1), (m2, 2)):
-            strain = mfem_mgis.getGradient(m, "Strain").as_numpy()
-            stress = mfem_mgis.getThermodynamicForce(m, "Stress").as_numpy()
+            strain = mfem_mgis.getGradient(m, "Strain").asNumpy()
+            stress = mfem_mgis.getThermodynamicForce(m, "Stress").asNumpy()
             self.assertEqual(strain.shape[1], 6)
             # the absolute tolerance accounts for the round-off of the
             # resolution: the strain noise is amplified by the stiffness in
@@ -144,7 +144,7 @@ class TwoLayerCubeTest(unittest.TestCase):
         # the resolution is performed again from the reverted state
         problem.solve(0.0, 1.0)
         problem.update()
-        strain = mfem_mgis.getGradient(m1, "Strain").as_numpy()
+        strain = mfem_mgis.getGradient(m1, "Strain").asNumpy()
         self.assertTrue(np.allclose(
             strain, np.tile(STRAIN[1], (strain.shape[0], 1)),
             rtol=1e-7, atol=1e-8))

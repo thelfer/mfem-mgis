@@ -9,6 +9,7 @@
 #define LIB_MFEM_MGIS_DOF_SPACE_HXX
 
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -71,8 +72,9 @@ namespace mfem_mgis {
      * \brief return the number of points of a cell
      * \param[in] c: cell index
      * \return the number of points of the given cell
+     * \throws std::runtime_error if the cell index is invalid
      */
-    [[nodiscard]] size_type getNumberOfPoints(const size_type c) const noexcept;
+    [[nodiscard]] size_type getNumberOfPoints(const size_type c) const;
     /*!
      * \brief return the total number of points
      * \return the total number of points
@@ -86,19 +88,21 @@ namespace mfem_mgis {
      * \note for a space defined on a material, these are the scalar degrees
      * of freedom of the elements; for a space defined on a boundary, these
      * are the true degrees of freedom associated with the first component
+     * \throws std::runtime_error if the cell index is invalid
      */
     [[nodiscard]] std::span<const size_type> getCellPoints(const size_type c)
-        const noexcept;
+        const;
     /*!
      * \brief return the index of the element corresponding to a cell
      * \param[in] c: cell index
-     * \return the index of the element of the underlying finite element space
-     * corresponding to the given cell
-     * \note this method is only meaningful for a space defined on a material:
-     * it raises an exception otherwise. It is used by the `reduce` function
-     * to map the elements of the space to the elements of another mesh
+     * \return the index of the element of the underlying finite element
+     * space corresponding to the given cell, or nothing if the space is not
+     * defined on a material or if the cell index is invalid. It is used by
+     * the `reduce` function to map the elements of the space to the
+     * elements of another mesh
      */
-    [[nodiscard]] size_type getElementIndex(const size_type c) const;
+    [[nodiscard]] std::optional<size_type> getElementIndex(
+        const size_type c) const noexcept;
     //! \brief destructor
     ~DOFSpace();
 
@@ -106,7 +110,7 @@ namespace mfem_mgis {
     //! \brief build the cells and the points of the space
     void initialize();
     //! \brief finite element discretization
-    FiniteElementDiscretization fed;
+    FiniteElementDiscretization finite_element_discretization;
     //! \brief location identifier: material or boundary
     LocationIdentifier location;
     //! \brief points of each cell

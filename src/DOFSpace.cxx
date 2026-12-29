@@ -11,6 +11,8 @@
 
 namespace mfem_mgis {
 
+  /* anonymous namespace: the file-local entities are templates, which
+   * cannot be marked static as mandated by the coding guidelines */
   namespace {
 
     template <bool parallel>
@@ -66,36 +68,36 @@ namespace mfem_mgis {
 
   DOFSpace::DOFSpace(const FiniteElementDiscretization& fed,
                      const LocationIdentifier& l)
-      : fed(fed), location(l) {
+      : finite_element_discretization(fed), location(l) {
     this->initialize();
   }  // end of DOFSpace
 
   void DOFSpace::initialize() {
     if (isValid(this->location.material_identifier)) {
       const auto mid = this->location.material_identifier->id;
-      if (this->fed.describesAParallelComputation()) {
+      if (this->finite_element_discretization.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
         this->cells = buildCellsOnMaterial<true>(
-            this->fed.getFiniteElementSpace<true>(), mid, this->elements);
+            this->finite_element_discretization.getFiniteElementSpace<true>(), mid, this->elements);
 #else  /* MFEM_USE_MPI */
         reportUnsupportedParallelComputations();
 #endif /* MFEM_USE_MPI */
       } else {
         this->cells = buildCellsOnMaterial<false>(
-            this->fed.getFiniteElementSpace<false>(), mid, this->elements);
+            this->finite_element_discretization.getFiniteElementSpace<false>(), mid, this->elements);
       }
     } else if (isValid(this->location.boundary_identifier)) {
       const auto bid = this->location.boundary_identifier->id;
-      if (this->fed.describesAParallelComputation()) {
+      if (this->finite_element_discretization.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
         this->cells = buildCellsOnBoundary<true>(
-            this->fed.getFiniteElementSpace<true>(), bid);
+            this->finite_element_discretization.getFiniteElementSpace<true>(), bid);
 #else  /* MFEM_USE_MPI */
         reportUnsupportedParallelComputations();
 #endif /* MFEM_USE_MPI */
       } else {
         this->cells = buildCellsOnBoundary<false>(
-            this->fed.getFiniteElementSpace<false>(), bid);
+            this->finite_element_discretization.getFiniteElementSpace<false>(), bid);
       }
     } else {
       raise("DOFSpace::DOFSpace: invalid location identifier");
@@ -107,7 +109,7 @@ namespace mfem_mgis {
 
   const FiniteElementDiscretization&
   DOFSpace::getFiniteElementDiscretization() const noexcept {
-    return this->fed;
+    return this->finite_element_discretization;
   }  // end of getFiniteElementDiscretization
 
   const LocationIdentifier& DOFSpace::getLocationIdentifier() const noexcept {
@@ -126,7 +128,7 @@ namespace mfem_mgis {
     return static_cast<size_type>(this->cells.size());
   }  // end of getNumberOfCells
 
-  size_type DOFSpace::getNumberOfPoints(const size_type c) const noexcept {
+  size_type DOFSpace::getNumberOfPoints(const size_type c) const {
     if (c < 0 || c >= this->getNumberOfCells()) {
       raise("DOFSpace::getNumberOfPoints: invalid cell index (" +
             std::to_string(c) + ")");
@@ -138,8 +140,7 @@ namespace mfem_mgis {
     return this->space_size;
   }  // end of getSpaceSize
 
-  std::span<const size_type> DOFSpace::getCellPoints(const size_type c)
-      const noexcept {
+  std::span<const size_type> DOFSpace::getCellPoints(const size_type c) const {
     if (c < 0 || c >= this->getNumberOfCells()) {
       raise("DOFSpace::getCellPoints: invalid cell index (" +
             std::to_string(c) + ")");
@@ -147,14 +148,13 @@ namespace mfem_mgis {
     return std::span<const size_type>(this->cells[c]);
   }  // end of getCellPoints
 
-  size_type DOFSpace::getElementIndex(const size_type c) const {
+  std::optional<size_type> DOFSpace::getElementIndex(
+      const size_type c) const noexcept {
     if (!this->isDefinedOnAMaterial()) {
-      raise("DOFSpace::getElementIndex: the space is not defined on a "
-            "material");
+      return {};
     }
     if (c < 0 || c >= this->getNumberOfCells()) {
-      raise("DOFSpace::getElementIndex: invalid cell index (" +
-            std::to_string(c) + ")");
+      return {};
     }
     return this->elements[c];
   }  // end of getElementIndex

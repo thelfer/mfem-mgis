@@ -12,10 +12,9 @@
 
 #include <pybind11/pybind11.h>
 
-#include "MFEMMGIS/PythonBindings.hxx"
-
 #include "MFEMMGIS/AbstractBehaviourIntegrator.hxx"
 #include "MFEMMGIS/Material.hxx"
+#include "MFEMMGIS/PythonBindings.hxx"
 
 namespace py = pybind11;
 

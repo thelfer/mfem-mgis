@@ -88,7 +88,7 @@ namespace mfem_mgis {
     //! \brief finite element discretization used to check the write operations
     //! \note the discretization is held by copy: it shares the underlying
     //! implementation with the discretization of the problem
-    MeshDiscretization fed;
+    MeshDiscretization finite_element_discretization;
     //! \brief underlying ParaView data collection
     std::unique_ptr<mfem::ParaViewDataCollection> collection;
   };  // end of struct ParaviewCollection

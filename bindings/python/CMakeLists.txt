@@ -140,6 +140,12 @@ add_test(NAME python_coupling
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_coupling.py")
 set_tests_properties(python_coupling PROPERTIES
   ENVIRONMENT "PYTHONPATH=${_tests_pythonpath};PYTHONDONTWRITEBYTECODE=1")
+# the lifetime test of the L2 projection model requires a real behaviour
+# library: it is skipped when the library is not available
+if(TARGET BehaviourTest)
+  set_property(TEST python_coupling APPEND PROPERTY
+    ENVIRONMENT "BEHAVIOUR_LIBRARY=$<TARGET_FILE:BehaviourTest>")
+endif()
 
 # those tests require a real behaviour library, built by the BehaviourTest target
 # of the C++ test suite, which is only defined if TFEL is available

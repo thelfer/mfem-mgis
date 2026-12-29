@@ -107,19 +107,20 @@ namespace mfem_mgis {
      * \param[in] c: cell index
      * \param[in] p: point index in the cell
      * \return the values of the components at the given point
+     * \throws std::runtime_error if the cell or the point index is invalid
      */
     [[nodiscard]] std::span<real> operator()(const size_type c,
-                                             const size_type p) noexcept;
+                                             const size_type p);
     /*!
      * \brief return the values of the function at the given point of the
      * given cell
      * \param[in] c: cell index
      * \param[in] p: point index in the cell
      * \return the values of the components at the given point
+     * \throws std::runtime_error if the cell or the point index is invalid
      */
     [[nodiscard]] std::span<const real> operator()(const size_type c,
-                                                   const size_type p) const
-        noexcept;
+                                                   const size_type p) const;
     //! \return a view of all the values, stored point-major
     [[nodiscard]] std::span<real> getValues() noexcept;
     /*!

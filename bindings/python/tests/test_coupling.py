@@ -14,6 +14,7 @@ them: the C++ side holds shared pointers, but the python overrides are lost
 when the python objects are garbage-collected.
 """
 
+import gc
 import os
 import re
 import tempfile
@@ -25,6 +26,8 @@ import numpy as np
 import mfem_mgis
 
 MESH_FILE = str(Path(__file__).resolve().parents[3] / "tests" / "cube2d.msh")
+
+LIBRARY = os.environ.get("BEHAVIOUR_LIBRARY")
 
 
 def build_system():
@@ -263,7 +266,7 @@ class PhysicalSystemTest(unittest.TestCase):
 
     def test_get_unknowns_coordinates(self):
         ps = build_system()
-        coords = ps.getUnknownsCoordinates().as_numpy()
+        coords = ps.getUnknownsCoordinates().asNumpy()
         # cube2d.msh is a two-dimensional mesh
         self.assertEqual(coords.ndim, 2)
         self.assertEqual(coords.shape[1], 2)
@@ -275,7 +278,7 @@ class PhysicalSystemTest(unittest.TestCase):
             ps.getMeshDiscretization(),
             {"Hypothesis": "PlaneStrain", "UnknownsSize": 2})
         self.assertTrue(
-            np.array_equal(coords, problem.getUnknownsCoordinates().as_numpy()))
+            np.array_equal(coords, problem.getUnknownsCoordinates().asNumpy()))
 
 
 class PhysicalSystemManagerTest(unittest.TestCase):
@@ -314,7 +317,7 @@ class PhysicalSystemManagerTest(unittest.TestCase):
         problem = self.build_problem(ps.getFiniteElementSpacesManager())
         # the problem is usable: its unknowns have the expected size
         u = problem.getUnknowns(mfem_mgis.ets)
-        self.assertEqual(u.as_numpy().shape[1], 2)
+        self.assertEqual(u.asNumpy().shape[1], 2)
 
     def test_set_model_with_shared_manager(self):
         ps = self.build_system()
@@ -544,21 +547,21 @@ class DOFFunctionTest(unittest.TestCase):
         dof = mfem_mgis.DOFFunction(
             manager, {"Boundary": 2, "NumberOfComponents": 2})
         self.assertEqual(dof.n_components, 2)
-        values = dof.as_numpy()
+        values = dof.asNumpy()
         self.assertEqual(values.ndim, 2)
         self.assertEqual(values.shape[1], 2)
         self.assertGreater(values.shape[0], 0)
         # the values are zero-initialised and the array is writable
         self.assertTrue((values == 0.0).all())
         values[:] = 1.5
-        self.assertTrue((dof.as_numpy() == 1.5).all())
+        self.assertTrue((dof.asNumpy() == 1.5).all())
 
     def test_dof_function_on_material(self):
         manager = self.build_manager()
         # cube2d.msh is filled with a single material
         dof = mfem_mgis.DOFFunction(manager, {"Material": 1})
         self.assertEqual(dof.n_components, 1)
-        values = dof.as_numpy()
+        values = dof.asNumpy()
         # a function with a single component is returned as a one-dimensional
         # array: one value per degree of freedom
         self.assertEqual(values.ndim, 1)
@@ -569,7 +572,7 @@ class DOFFunctionTest(unittest.TestCase):
             {"Hypothesis": "PlaneStrain", "UnknownsSize": 2})
         self.assertEqual(
             values.shape[0],
-            problem.getUnknowns(mfem_mgis.ets).as_numpy().shape[0])
+            problem.getUnknowns(mfem_mgis.ets).asNumpy().shape[0])
 
     def test_invalid_parameters(self):
         manager = self.build_manager()
@@ -590,17 +593,17 @@ class DOFFunctionTest(unittest.TestCase):
         # the name is set through the Name parameter
         dof = mfem_mgis.DOFFunction(
             manager, {"Material": 1, "Name": "field"})
-        self.assertEqual(dof.get_name(), "field")
+        self.assertEqual(dof.getName(), "field")
         # a function which already has a name can be renamed
-        dof.set_name("other_field")
-        self.assertEqual(dof.get_name(), "other_field")
+        dof.setName("other_field")
+        self.assertEqual(dof.getName(), "other_field")
         # the name shall be a valid identifier
         with self.assertRaises(RuntimeError):
-            dof.set_name("invalid name")
+            dof.setName("invalid name")
         # a function which has no name
         dof2 = mfem_mgis.DOFFunction(manager, {"Material": 1})
         with self.assertRaises(RuntimeError):
-            dof2.get_name()
+            dof2.getName()
         # an invalid name in the constructor
         with self.assertRaises(RuntimeError):
             mfem_mgis.DOFFunction(manager, {"Material": 1, "Name": "1bad"})
@@ -623,15 +626,15 @@ class ReduceTest(unittest.TestCase):
         # coordinates of the degrees of freedom, since every degree of freedom
         # of the whole mesh appears exactly once in the space
         manager, problem = self.build_problem()
-        coords = problem.getUnknownsCoordinates().as_numpy()
+        coords = problem.getUnknownsCoordinates().asNumpy()
         unknowns = problem.getUnknowns(mfem_mgis.ets)
-        values = unknowns.as_numpy()
+        values = unknowns.asNumpy()
         values[:, 0] = coords[:, 0]
         values[:, 1] = coords[:, 1]
         dof = mfem_mgis.DOFFunction(
             manager, {"Material": 1, "NumberOfComponents": 2})
         mfem_mgis.reduce(mfem_mgis.Context(), dof, unknowns)
-        gathered = dof.as_numpy()
+        gathered = dof.asNumpy()
         self.assertEqual(gathered.shape[1], 2)
         self.assertEqual(gathered.shape[0], coords.shape[0])
         self.assertTrue(
@@ -646,13 +649,13 @@ class ReduceTest(unittest.TestCase):
         # strictly increasing and distinct
         manager, problem = self.build_problem()
         unknowns = problem.getUnknowns(mfem_mgis.ets)
-        values = unknowns.as_numpy()
+        values = unknowns.asNumpy()
         values[:, 0] = np.arange(values.shape[0])
         values[:, 1] = 0.0
         dof = mfem_mgis.DOFFunction(
             manager, {"Boundary": 2, "NumberOfComponents": 2})
         mfem_mgis.reduce(mfem_mgis.Context(), dof, unknowns)
-        gathered = dof.as_numpy()
+        gathered = dof.asNumpy()
         # cube2d.msh has three boundaries: 2, 3 and 4, made of 31 dofs
         self.assertEqual(gathered.shape[1], 2)
         self.assertEqual(gathered.shape[0], 31)
@@ -665,13 +668,13 @@ class ReduceTest(unittest.TestCase):
     def test_reduce_leaves_unknowns_untouched(self):
         manager, problem = self.build_problem()
         unknowns = problem.getUnknowns(mfem_mgis.ets)
-        values = unknowns.as_numpy()
+        values = unknowns.asNumpy()
         values[:] = 1.0
         dof = mfem_mgis.DOFFunction(
             manager, {"Material": 1, "NumberOfComponents": 2})
         mfem_mgis.reduce(mfem_mgis.Context(), dof, unknowns)
         self.assertTrue((values == 1.0).all())
-        self.assertTrue((dof.as_numpy() == 1.0).all())
+        self.assertTrue((dof.asNumpy() == 1.0).all())
 
     def test_reduce_checks(self):
         manager, problem = self.build_problem()
@@ -708,7 +711,7 @@ class DOFFunctionExportTest(unittest.TestCase):
         dof = mfem_mgis.DOFFunction(
             manager,
             {"Material": 1, "NumberOfComponents": 2, "Name": "field"})
-        dof.as_numpy()[:] = 2.0
+        dof.asNumpy()[:] = 2.0
         with tempfile.TemporaryDirectory() as tmp_dir:
             mfem_mgis.exportToVTK([dof], OutputDirectory=tmp_dir)
             fields, cells = read_vtk_fields(tmp_dir)
@@ -723,7 +726,7 @@ class DOFFunctionExportTest(unittest.TestCase):
         dof = mfem_mgis.DOFFunction(
             manager,
             {"Boundary": 2, "NumberOfComponents": 2, "Name": "field"})
-        dof.as_numpy()[:] = 3.0
+        dof.asNumpy()[:] = 3.0
         with tempfile.TemporaryDirectory() as tmp_dir:
             mfem_mgis.exportToVTK([dof], OutputDirectory=tmp_dir)
             fields, cells = read_vtk_fields(tmp_dir)
@@ -751,6 +754,63 @@ class DOFFunctionExportTest(unittest.TestCase):
             with self.assertRaises(RuntimeError) as cm:
                 mfem_mgis.exportToVTK([dof_b, dof_m], OutputDirectory=tmp_dir)
             self.assertIn("cannot be mixed", str(cm.exception))
+
+
+@unittest.skipUnless(LIBRARY, "BEHAVIOUR_LIBRARY is not set")
+class L2ProjectionModelLifetimeTest(unittest.TestCase):
+    """The model keeps the problem alive: the python side may drop its own
+    reference to the problem the model is built on."""
+
+    def test_problem_outlives_the_python_reference(self):
+        problem = mfem_mgis.NonLinearEvolutionProblem({
+            "MeshGenerator": {"CartesianMesh": {
+                "SpaceDimension": 3,
+                "Lengths": [1.0, 1.0, 1.0],
+                "CenterPosition": [0.5, 0.5, 0.5],
+                "NumberOfElements": [1, 1, 1],
+                "Material": "Cube"}},
+            "FiniteElementFamily": "H1",
+            "FiniteElementOrder": 1,
+            "UnknownsSize": 3,
+            "Hypothesis": "Tridimensional"})
+        problem.addBehaviourIntegrator("Mechanics", {
+            "Material": "Cube",
+            "Library": LIBRARY,
+            "Behaviour": "MicromorphicDamageI_SpectralSplit"})
+        smoother = mfem_mgis.L2ProjectionModel(
+            problem,
+            {"Material": "Cube",
+             "SourceVariable": "EnergyReleaseRate",
+             "TargetVariable": "Damage"})
+        # the python reference to the problem is dropped: the model keeps the
+        # problem alive, so the call below reaches a live problem
+        del problem
+        gc.collect()
+        ts = mfem_mgis.TimeStep(0.0, 1.0, 1.0)
+        # no exception is raised: the target external state variable is
+        # registered on the states of the material
+        smoother.performInitializationTaksAtTheBeginningOfTheTimeStep(ts)
+
+
+class RaisingCouplingItem(mfem_mgis.AbstractCouplingItem):
+    """A coupling item whose mesh discretization raises."""
+
+    def getMeshDiscretization(self):
+        raise RuntimeError("boom from the python override")
+
+
+class TrampolineExceptionTest(unittest.TestCase):
+    """Exceptions raised by the python overrides never cross a noexcept
+    boundary: they are reported through the execution context instead of
+    aborting the process."""
+
+    def test_raising_override_is_reported(self):
+        ps = build_system()
+        scheme = mfem_mgis.IterativeCouplingScheme(
+            ps.getFiniteElementSpacesManager())
+        with self.assertRaises(RuntimeError) as cm:
+            scheme.addCouplingItem(RaisingCouplingItem())
+        self.assertIn("boom from the python override", str(cm.exception))
 
 
 if __name__ == "__main__":

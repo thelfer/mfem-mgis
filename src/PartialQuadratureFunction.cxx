@@ -259,7 +259,7 @@ namespace mfem_mgis {
 
   OptionalReference<const std::string>
   ImmutablePartialQuadratureFunctionView::getName(Context& ctx) const noexcept {
-    if (!this->name.has_value()) {
+    if (mgis::isInvalid(this->name)) {
       return ctx.registerErrorMessage(
           "the partial quadrature function has no name");
     }
@@ -1469,41 +1469,39 @@ namespace mfem_mgis {
     return updateGridFunction_impl<false>(ctx, f, fcts);
   }
 
-  namespace {
 
-    [[nodiscard]] PartialQuadratureFunction getCoordinates_impl(
-        Context& ctx, const PartialQuadratureSpace& s) {
-      auto or_raise = ctx.getThrowingFailureHandler();
-      const auto& fespace = s.getFiniteElementSpace<false>(ctx) | or_raise;
-      const auto dim = static_cast<size_type>(
-          getSpaceDimension(s.getFiniteElementDiscretization()));
-      PartialQuadratureFunction f(s, dim);
-      const auto use_bdr_api = s.shallUseBoundaryElementsAPI();
-      /* iterate over the elements of the space: the keys of the offsets map
-       * are the element numbers of the space. They are boundary element
-       * numbers if the space is built on the boundary elements of the mesh */
-      for (const auto& [e, o] : s.getOffsets()) {
-        static_cast<void>(o);
-        const auto& fe =
-            use_bdr_api ? *(fespace.GetBE(e)) : *(fespace.GetFE(e));
-        auto& tr = use_bdr_api ? *(fespace.GetBdrElementTransformation(e))
-                               : *(fespace.GetElementTransformation(e));
-        const auto& ir = s.getIntegrationRule(fe, tr);
-        for (size_type g = 0; g != ir.GetNPoints(); ++g) {
-          const auto& ip = ir.IntPoint(g);
-          tr.SetIntPoint(&ip);
-          mfem::Vector p;
-          tr.Transform(ip, p);
-          auto values = f.getIntegrationPointValues(e, g);
-          for (size_type k = 0; k != dim; ++k) {
-            values[k] = p[k];
-          }
+  [[nodiscard]] static PartialQuadratureFunction getCoordinates_impl(
+      Context& ctx, const PartialQuadratureSpace& s) {
+    auto or_raise = ctx.getThrowingFailureHandler();
+    const auto& fespace = s.getFiniteElementSpace<false>(ctx) | or_raise;
+    const auto dim = static_cast<size_type>(
+        getSpaceDimension(s.getFiniteElementDiscretization()));
+    PartialQuadratureFunction f(s, dim);
+    const auto use_bdr_api = s.shallUseBoundaryElementsAPI();
+    /* iterate over the elements of the space: the keys of the offsets map
+     * are the element numbers of the space. They are boundary element
+     * numbers if the space is built on the boundary elements of the mesh */
+    for (const auto& [e, o] : s.getOffsets()) {
+      static_cast<void>(o);
+      const auto& fe =
+          use_bdr_api ? *(fespace.GetBE(e)) : *(fespace.GetFE(e));
+      auto& tr = use_bdr_api ? *(fespace.GetBdrElementTransformation(e))
+                             : *(fespace.GetElementTransformation(e));
+      const auto& ir = s.getIntegrationRule(fe, tr);
+      for (size_type g = 0; g != ir.GetNPoints(); ++g) {
+        const auto& ip = ir.IntPoint(g);
+        tr.SetIntPoint(&ip);
+        mfem::Vector p;
+        tr.Transform(ip, p);
+        auto values = f.getIntegrationPointValues(e, g);
+        for (size_type k = 0; k != dim; ++k) {
+          values[k] = p[k];
         }
       }
-      return f;
-    }  // end of getCoordinates_impl
+    }
+    return f;
+  }  // end of getCoordinates_impl
 
-  }  // namespace
 
   PartialQuadratureFunction getCoordinates(Context& ctx,
                                            const PartialQuadratureSpace& s) {

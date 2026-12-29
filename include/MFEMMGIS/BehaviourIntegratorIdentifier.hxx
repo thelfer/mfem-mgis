@@ -26,7 +26,7 @@ namespace mfem_mgis {
     //! \brief identifier of the material the behaviour integrator belongs to
     size_type material;
     //! \brief identifier of the behaviour integrator
-    size_type id;
+    size_type identifier;
     /*!
      * \brief comparison operator
      * \return the ordering of the two identifiers

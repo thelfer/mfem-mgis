@@ -30,12 +30,12 @@ namespace mfem_mgis {
     handleCouplingItemParameters(ctx, *this, parameters) | or_raise;
   }  // end of ModelBase
 
-  MeshDiscretization ModelBase::getMeshDiscretization() const noexcept {
+  MeshDiscretization ModelBase::getMeshDiscretization() const {
     return this->fespaces_manager.getMeshDiscretization();
   }  // end of getMeshDiscretization
 
   FiniteElementSpacesManager
-  ModelBase::getFiniteElementSpacesManager() const noexcept {
+  ModelBase::getFiniteElementSpacesManager() const {
     return this->fespaces_manager;
   }  // end of getFiniteElementSpacesManager
 

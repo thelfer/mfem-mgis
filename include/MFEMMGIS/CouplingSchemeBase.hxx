@@ -45,13 +45,13 @@ namespace mfem_mgis {
                        const FiniteElementSpacesManager &m,
                        const Parameters &parameters);
     //
-    MeshDiscretization getMeshDiscretization() const noexcept override;
+    MeshDiscretization getMeshDiscretization() const override;
     /*!
      * \return a copy of the finite element spaces manager the coupling items
      * of the scheme are built on, i.e. the manager passed to the constructor
      */
     [[nodiscard]] FiniteElementSpacesManager
-    getFiniteElementSpacesManager() const noexcept override;
+    getFiniteElementSpacesManager() const override;
     void setName(std::string_view n) noexcept override final;
     //! \return an empty list, a coupling scheme has no location
     [[nodiscard]] std::vector<std::string> getLocations()

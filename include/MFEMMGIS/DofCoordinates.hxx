@@ -38,7 +38,7 @@ namespace mfem_mgis {
     //! coordinates of the degrees of freedom, stored component-major
     mfem::Vector coordinates;
     //! spatial dimension of the mesh
-    mfem_mgis::size_type spatial_dim;
+    mfem_mgis::size_type spatial_dim = 0;
   };
 
   /*!

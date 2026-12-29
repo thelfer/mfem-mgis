@@ -16,21 +16,20 @@
  * \date   22/12/2026
  */
 
-#include <pybind11/pybind11.h>
-#include <pybind11/stl.h>
-
 #include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
 
-#include "MFEMMGIS/PythonBindings.hxx"
+#include <pybind11/pybind11.h>
+#include <pybind11/stl.h>
 
 #include "MFEMMGIS/AbstractBehaviourIntegrator.hxx"
 #include "MFEMMGIS/DOFFunction.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/MechanicalPostProcessings.hxx"
 #include "MFEMMGIS/PartialQuadratureFunction.hxx"
+#include "MFEMMGIS/PythonBindings.hxx"
 #include "MFEMMGIS/TimeStepStage.hxx"
 #include "MFEMMGIS/VTKExport.hxx"
 
@@ -344,7 +343,7 @@ namespace mfem_mgis::python {
         "exports the given dof functions to VTK.\n"
         "\n"
         "Each field is named after the functions defining it: an exception "
-        "is raised if a function has no name, see `DOFFunction.set_name`. The "
+        "is raised if a function has no name, see `DOFFunction.setName`. The "
         "functions sharing the same name, which shall be defined on distinct "
         "materials, define a unique field. The name of the output directory is "
         "given by the required `OutputDirectory` parameter. The values of a "

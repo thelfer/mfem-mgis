@@ -412,17 +412,17 @@ class UnknownsFunctionTest(unittest.TestCase):
                               mfem_mgis.UnknownsFunction)
 
     def test_values_are_shared(self):
-        # the numpy array returned by `as_numpy` shares its memory with the
+        # the numpy array returned by `asNumpy` shares its memory with the
         # problem: modifying it modifies the unknowns
         problem = self.build()
-        values = problem.getUnknowns(mfem_mgis.ets).as_numpy()
+        values = problem.getUnknowns(mfem_mgis.ets).asNumpy()
         values[:] = 1.25
         self.assertTrue(
-            (problem.getUnknowns(mfem_mgis.ets).as_numpy() == 1.25).all())
+            (problem.getUnknowns(mfem_mgis.ets).asNumpy() == 1.25).all())
         # `setUnknowns` sets the unknowns as before
         problem.setUnknowns(mfem_mgis.ets, 2.5)
         self.assertTrue(
-            (problem.getUnknowns(mfem_mgis.ets).as_numpy() == 2.5).all())
+            (problem.getUnknowns(mfem_mgis.ets).asNumpy() == 2.5).all())
 
     def test_lifetime(self):
         # the problem is not referenced by the caller: the returned field
@@ -434,7 +434,7 @@ class UnknownsFunctionTest(unittest.TestCase):
 
         field = build()
         gc.collect()
-        self.assertTrue((field.as_numpy() == 3.0).all())
+        self.assertTrue((field.asNumpy() == 3.0).all())
 
     def test_ordering(self):
         # the degrees of freedom are ordered by components when the ordering
@@ -444,10 +444,10 @@ class UnknownsFunctionTest(unittest.TestCase):
         for ordering in ("byNODES", "byVDIM"):
             with self.subTest(ordering=ordering):
                 problem = self.build(FiniteElementSpaceOrdering=ordering)
-                n = problem.getUnknowns(mfem_mgis.ets).as_numpy().shape[0]
+                n = problem.getUnknowns(mfem_mgis.ets).asNumpy().shape[0]
                 flat = np.arange(2 * n, dtype=float)
                 problem.setUnknowns(mfem_mgis.ets, flat)
-                values = problem.getUnknowns(mfem_mgis.ets).as_numpy()
+                values = problem.getUnknowns(mfem_mgis.ets).asNumpy()
                 self.assertEqual(values.shape, (n, 2))
                 if ordering == "byNODES":
                     # the value of the component j at the index i is stored at
@@ -464,16 +464,16 @@ class UnknownsFunctionTest(unittest.TestCase):
         # the unknowns of a scalar field are handled through a one-dimensional
         # array
         problem = self.build(UnknownsSize=1)
-        values = problem.getUnknowns(mfem_mgis.ets).as_numpy()
+        values = problem.getUnknowns(mfem_mgis.ets).asNumpy()
         self.assertEqual(values.ndim, 1)
         values[:] = 0.5
         self.assertTrue(
-            (problem.getUnknowns(mfem_mgis.ets).as_numpy() == 0.5).all())
+            (problem.getUnknowns(mfem_mgis.ets).asNumpy() == 0.5).all())
 
     def test_values_cannot_be_resized(self):
         # the array shares its memory with the problem: it cannot be resized
         problem = self.build()
-        values = problem.getUnknowns(mfem_mgis.ets).as_numpy()
+        values = problem.getUnknowns(mfem_mgis.ets).asNumpy()
         with self.assertRaises(ValueError):
             values.resize((values.shape[0] + 1, values.shape[1]))
 
@@ -487,8 +487,8 @@ class DofCoordinatesTest(unittest.TestCase):
 
     def test_coordinates_are_exposed(self):
         problem = self.build()
-        coords = problem.getUnknownsCoordinates().as_numpy()
-        unknowns = problem.getUnknowns(mfem_mgis.ets).as_numpy()
+        coords = problem.getUnknownsCoordinates().asNumpy()
+        unknowns = problem.getUnknowns(mfem_mgis.ets).asNumpy()
         # the index space is the same as the one of the unknowns
         self.assertEqual(coords.shape[0], unknowns.shape[0])
         # cube2d.msh is a two-dimensional mesh: two spatial coordinates
@@ -501,7 +501,7 @@ class DofCoordinatesTest(unittest.TestCase):
         arrays = []
         for ordering in ("byNODES", "byVDIM"):
             problem = self.build(FiniteElementSpaceOrdering=ordering)
-            arrays.append(problem.getUnknownsCoordinates().as_numpy())
+            arrays.append(problem.getUnknownsCoordinates().asNumpy())
         self.assertTrue(np.array_equal(arrays[0], arrays[1]))
 
     def test_coordinates_follow_the_finite_element_order(self):
@@ -510,9 +510,9 @@ class DofCoordinatesTest(unittest.TestCase):
         # matches the number of rows of the unknowns
         p1 = self.build()
         p2 = self.build(FiniteElementOrder=2)
-        c1 = p1.getUnknownsCoordinates().as_numpy()
-        c2 = p2.getUnknownsCoordinates().as_numpy()
-        u2 = p2.getUnknowns(mfem_mgis.ets).as_numpy()
+        c1 = p1.getUnknownsCoordinates().asNumpy()
+        c2 = p2.getUnknownsCoordinates().asNumpy()
+        u2 = p2.getUnknowns(mfem_mgis.ets).asNumpy()
         self.assertGreater(c2.shape[0], c1.shape[0])
         self.assertEqual(c2.shape[0], u2.shape[0])
         self.assertTrue(np.isfinite(c2).all())
@@ -525,7 +525,7 @@ class DofCoordinatesTest(unittest.TestCase):
 
         coords = build()
         gc.collect()
-        self.assertTrue(np.isfinite(coords.as_numpy()).all())
+        self.assertTrue(np.isfinite(coords.asNumpy()).all())
 
 
 if __name__ == "__main__":

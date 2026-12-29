@@ -366,7 +366,7 @@ namespace mfem_mgis {
           "support for mgis integrator has been disabled");
     }
     return this->mgis_integrator->getBehaviourIntegrator(ctx, obi.material,
-                                                         obi.id);
+                                                         obi.identifier);
   }  // end of getBehaviourIntegrator
 
   OptionalReference<AbstractBehaviourIntegrator>
@@ -377,7 +377,7 @@ namespace mfem_mgis {
           "support for mgis integrator has been disabled");
     }
     return this->mgis_integrator->getBehaviourIntegrator(ctx, obi.material,
-                                                         obi.id);
+                                                         obi.identifier);
   }  // end of getBehaviourIntegrator
 
   void NonLinearEvolutionProblemImplementationBase::setTimeIncrement(

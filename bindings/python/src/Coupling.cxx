@@ -16,9 +16,13 @@
  * log stream of type `std::ostream`, the dependency machinery of the
  * `Provider` class or the convergence criteria of the coupling schemes, are
  * stubbed in the trampolines: they cannot be overridden from python. The
- * trampolines are `noexcept`: the exceptions raised by the python overrides
- * are caught and, when an execution context is available, reported through
- * it, so that they never cross a `noexcept` boundary.
+ * trampolines whose exceptions can be reported through an execution context
+ * are `noexcept`: the exceptions raised by the python overrides are caught
+ * and reported through the context, so that they never cross a `noexcept`
+ * boundary. The trampolines returning a value that cannot be defaulted, e.g.
+ * a mesh discretization, are not `noexcept`: the exceptions raised by the
+ * python overrides propagate to the callers, which are `noexcept` and shall
+ * contain them and report them through the execution context.
  *
  * `PhysicalSystem` is built from a dictionary of parameters, from which the
  * mesh discretization is created on the fly, like the non linear evolution
@@ -26,12 +30,6 @@
  * \author Thomas Helfer
  * \date   23/12/2026
  */
-
-#include "MFEMMGIS/PythonBindings.hxx"
-
-#include <pybind11/functional.h>
-#include <pybind11/pybind11.h>
-#include <pybind11/stl.h>
 
 #include <memory>
 #include <optional>
@@ -41,6 +39,10 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+
+#include <pybind11/functional.h>
+#include <pybind11/pybind11.h>
+#include <pybind11/stl.h>
 
 #include "MFEMMGIS/AbstractCouplingItem.hxx"
 #include "MFEMMGIS/AbstractCouplingScheme.hxx"
@@ -59,6 +61,7 @@
 #include "MFEMMGIS/PhysicalSystem.hxx"
 #include "MFEMMGIS/PostProcessing/AbstractPostProcessing.hxx"
 #include "MFEMMGIS/Provider.hxx"
+#include "MFEMMGIS/PythonBindings.hxx"
 #include "MFEMMGIS/StationaryResultConvergenceCriterion.hxx"
 #include "MFEMMGIS/TimeStep.hxx"
 
@@ -101,6 +104,9 @@ namespace pybind11::detail {
 
 namespace mfem_mgis::python {
 
+  /* anonymous namespace: the file-local entities are class templates (the
+   * trampolines), which cannot be marked static as mandated by the coding
+   * guidelines */
   namespace {
 
     //! \brief return type of the `computeNextState` method
@@ -132,9 +138,9 @@ namespace mfem_mgis::python {
      * trampoline: the coupling schemes set it and the items read it, so
      * there is no reason to involve the python side.
      *
-     * The methods returning a value which cannot be defaulted, e.g. a mesh
-     * discretization, cannot contain the exceptions raised by the python
-     * overrides: see the comments in each method.
+     * The methods whose exception cannot be defaulted, e.g. a mesh
+     * discretization, let the exceptions raised by the python overrides
+     * propagate: see the comments in each method.
      */
     template <class Base>
     struct PyAbstractCouplingItem : Base {
@@ -158,16 +164,18 @@ namespace mfem_mgis::python {
         }
         return {};
       }
-      MeshDiscretization getMeshDiscretization() const noexcept override {
-        // no default mesh discretization can be returned: the exception
-        // raised by the python override cannot be contained
+      MeshDiscretization getMeshDiscretization() const override {
+        // the exception raised by the python override propagates to the
+        // caller: the noexcept callers, e.g.
+        // CouplingSchemeBase::addCouplingItem, contain it and report it
+        // through the execution context
         PYBIND11_OVERRIDE_PURE(MeshDiscretization, Base,
                                getMeshDiscretization, );
       }
       FiniteElementSpacesManager getFiniteElementSpacesManager()
-          const noexcept override {
-        // no default manager can be returned: the exception raised by the
-        // python override cannot be contained
+          const override {
+        // the exception raised by the python override propagates to the
+        // caller, which contains it
         PYBIND11_OVERRIDE_PURE(FiniteElementSpacesManager, Base,
                                getFiniteElementSpacesManager, );
       }
@@ -441,9 +449,11 @@ namespace mfem_mgis::python {
     /*!
      * \brief trampoline for `AbstractPostProcessing`
      *
-     * The methods returning a reference to the physical system cannot
-     * contain the exceptions raised by the python overrides: no default
-     * physical system can be returned.
+     * The methods returning a reference to the physical system let the
+     * exceptions raised by the python overrides propagate: no default
+     * physical system can be returned, so the exceptions are contained by
+     * the callers, which are noexcept and shall report them through the
+     * execution context.
      */
     struct PyAbstractPostProcessing : AbstractPostProcessing {
       std::string getName() const noexcept override {
@@ -456,11 +466,11 @@ namespace mfem_mgis::python {
         }
         return {};
       }
-      PhysicalSystem& getPhysicalSystem() noexcept override {
+      PhysicalSystem& getPhysicalSystem() override {
         PYBIND11_OVERRIDE_PURE(PhysicalSystem&, AbstractPostProcessing,
                                getPhysicalSystem, );
       }
-      const PhysicalSystem& getPhysicalSystem() const noexcept override {
+      const PhysicalSystem& getPhysicalSystem() const override {
         PYBIND11_OVERRIDE_PURE(const PhysicalSystem&, AbstractPostProcessing,
                                getPhysicalSystem, );
       }
@@ -647,17 +657,15 @@ namespace mfem_mgis::python {
         "`addModel` method of the coupling schemes when a non linear "
         "evolution problem is added: there is usually no need to build it "
         "explicitly.";
-    nlm.def(py::init([](std::shared_ptr<NonLinearEvolutionProblem> p)
-                         -> NonLinearModel * {
+    nlm.def(py::init([](std::shared_ptr<NonLinearEvolutionProblem> p) {
               mgis::Context ctx;
-              return new NonLinearModel(ctx, p);
+              return std::make_shared<NonLinearModel>(ctx, p);
             }),
             py::arg("problem"),
             "initializes the model from a non linear evolution problem");
     nlm.def(py::init([](mgis::Context &ctx,
-                        std::shared_ptr<NonLinearEvolutionProblem> p)
-                         -> NonLinearModel * {
-              return new NonLinearModel(ctx, p);
+                        std::shared_ptr<NonLinearEvolutionProblem> p) {
+              return std::make_shared<NonLinearModel>(ctx, p);
             }),
             py::arg("ctx"), py::arg("problem"),
             "initializes the model from a non linear evolution problem and an "
@@ -672,8 +680,9 @@ namespace mfem_mgis::python {
 
     // the L2 projection model: it projects an internal state variable of a
     // material and stores the result in an external state variable of the
-    // same material. The python side shall keep the problem alive as long as
-    // the model uses it: the model holds a raw pointer
+    // same material. The constructors use the `keep_alive` policy so that the
+    // problem outlives the model, since the model only stores a pointer to
+    // it
     py::class_<L2ProjectionModel, ModelBase, std::shared_ptr<L2ProjectionModel>>
         lpm{m, "L2ProjectionModel"};
     lpm.doc() =
@@ -705,38 +714,37 @@ namespace mfem_mgis::python {
         "`Field` key, e.g. for use with "
         "`StationaryResultConvergenceCriterion`.\n"
         "\n"
-        "The python side shall keep the problem alive as long as the model "
-        "uses it. Only sequential computations are supported.";
-    lpm.def(py::init([](NonLinearEvolutionProblem &p, const Parameters &params)
-                         -> L2ProjectionModel * {
+        "The problem is kept alive by the model: the python side may drop its "
+        "own reference. Only sequential computations are supported.";
+    lpm.def(py::init([](NonLinearEvolutionProblem &p, const Parameters &params) {
               mgis::Context ctx;
-              return new L2ProjectionModel(ctx, p, params);
+              return std::make_shared<L2ProjectionModel>(ctx, p, params);
             }),
-            py::arg("problem"), py::arg("params"),
+            py::arg("problem"), py::arg("params"), py::keep_alive<1, 2>(),
             "initializes the model from a non linear evolution problem and a "
             "dictionary of parameters");
     lpm.def(py::init([](mgis::Context &ctx, NonLinearEvolutionProblem &p,
-                        const Parameters &params) -> L2ProjectionModel * {
-              return new L2ProjectionModel(ctx, p, params);
+                        const Parameters &params) {
+              return std::make_shared<L2ProjectionModel>(ctx, p, params);
             }),
             py::arg("ctx"), py::arg("problem"), py::arg("params"),
+            py::keep_alive<1, 3>(),
             "initializes the model from a non linear evolution problem, a "
             "dictionary of parameters and an explicit context");
-    lpm.def(py::init([](NonLinearEvolutionProblem &p, py::kwargs kwargs)
-                         -> L2ProjectionModel * {
+    lpm.def(py::init([](NonLinearEvolutionProblem &p, py::kwargs kwargs) {
               auto params = detail::convertKwargsToParameters(kwargs);
               mgis::Context ctx;
-              return new L2ProjectionModel(ctx, p, params);
+              return std::make_shared<L2ProjectionModel>(ctx, p, params);
             }),
-            py::arg("problem"),
+            py::arg("problem"), py::keep_alive<1, 2>(),
             "initializes the model from a non linear evolution problem and "
             "keyword arguments");
     lpm.def(py::init([](mgis::Context &ctx, NonLinearEvolutionProblem &p,
-                        py::kwargs kwargs) -> L2ProjectionModel * {
+                        py::kwargs kwargs) {
               auto params = detail::convertKwargsToParameters(kwargs);
-              return new L2ProjectionModel(ctx, p, params);
+              return std::make_shared<L2ProjectionModel>(ctx, p, params);
             }),
-            py::arg("ctx"), py::arg("problem"),
+            py::arg("ctx"), py::arg("problem"), py::keep_alive<1, 3>(),
             "initializes the model from a non linear evolution problem, "
             "keyword arguments and an explicit context");
 
@@ -811,33 +819,29 @@ namespace mfem_mgis::python {
         "The first iteration of a time step initializes the comparison: the "
         "criterion is satisfied as soon as two consecutive iterations provide "
         "the same values.";
-    src.def(py::init([](const Parameters &p)
-                         -> StationaryResultConvergenceCriterion * {
+    src.def(py::init([](const Parameters &p) {
               mgis::Context ctx;
-              return new StationaryResultConvergenceCriterion(ctx, p);
+              return std::make_shared<StationaryResultConvergenceCriterion>(ctx, p);
             }),
             py::arg("params"),
             "initializes the criterion from a dictionary of parameters");
     src.def(py::init([](mgis::Context &ctx,
-                        const Parameters &p)
-                         -> StationaryResultConvergenceCriterion * {
-              return new StationaryResultConvergenceCriterion(ctx, p);
+                        const Parameters &p) {
+              return std::make_shared<StationaryResultConvergenceCriterion>(ctx, p);
             }),
             py::arg("ctx"), py::arg("params"),
             "initializes the criterion from a dictionary of parameters and an "
             "explicit context");
-    src.def(py::init([](py::kwargs kwargs)
-                         -> StationaryResultConvergenceCriterion * {
+    src.def(py::init([](py::kwargs kwargs) {
               auto p = detail::convertKwargsToParameters(kwargs);
               mgis::Context ctx;
-              return new StationaryResultConvergenceCriterion(ctx, p);
+              return std::make_shared<StationaryResultConvergenceCriterion>(ctx, p);
             }),
             "initializes the criterion from keyword arguments");
     src.def(py::init([](mgis::Context &ctx,
-                        py::kwargs kwargs)
-                         -> StationaryResultConvergenceCriterion * {
+                        py::kwargs kwargs) {
               auto p = detail::convertKwargsToParameters(kwargs);
-              return new StationaryResultConvergenceCriterion(ctx, p);
+              return std::make_shared<StationaryResultConvergenceCriterion>(ctx, p);
             }),
             py::arg("ctx"),
             "initializes the criterion from keyword arguments and an explicit "
@@ -859,17 +863,15 @@ namespace mfem_mgis::python {
         "iterations is set with `setMaximumNumberOfIterations` (1 by default) "
         "and at least one convergence criterion shall be added with "
         "`addConvergenceCriterion`.";
-    ics.def(py::init([](FiniteElementSpacesManager &manager)
-                          -> IterativeCouplingScheme * {
+    ics.def(py::init([](FiniteElementSpacesManager &manager) {
               mgis::Context ctx;
-              return new IterativeCouplingScheme(ctx, manager);
+              return std::make_shared<IterativeCouplingScheme>(ctx, manager);
             }),
             py::arg("manager"),
             "initializes the scheme from a finite element spaces manager");
     ics.def(py::init([](mgis::Context &ctx,
-                        FiniteElementSpacesManager &manager)
-                         -> IterativeCouplingScheme * {
-              return new IterativeCouplingScheme(ctx, manager);
+                        FiniteElementSpacesManager &manager) {
+              return std::make_shared<IterativeCouplingScheme>(ctx, manager);
             }),
             py::arg("ctx"), py::arg("manager"),
             "initializes the scheme from a finite element spaces manager and "
@@ -894,7 +896,7 @@ namespace mfem_mgis::python {
         .def("getName", &AbstractPostProcessing::getName)
         .def(
             "getPhysicalSystem",
-            static_cast<PhysicalSystem& (AbstractPostProcessing::*)() noexcept>(
+            static_cast<PhysicalSystem& (AbstractPostProcessing::*)()>(
                 &AbstractPostProcessing::getPhysicalSystem))
         .def("hasExecuteInitialPostProcessingTasksAlreadyBeenCalled",
              &AbstractPostProcessing::
@@ -908,29 +910,29 @@ namespace mfem_mgis::python {
 
     // constructors of the physical system: the mesh discretization and the
     // finite element spaces manager are built from the parameters
-    ps.def(py::init([](const Parameters& p) -> PhysicalSystem* {
+    ps.def(py::init([](const Parameters& p) {
              mgis::Context ctx;
-             return new PhysicalSystem(ctx, p);
+             return std::make_unique<PhysicalSystem>(ctx, p);
            }),
            py::arg("params"),
            "initializes the physical system from a dictionary of parameters");
     ps.def(py::init(
-               [](mgis::Context& ctx, const Parameters& p) -> PhysicalSystem* {
-                 return new PhysicalSystem(ctx, p);
+               [](mgis::Context& ctx, const Parameters& p) {
+                 return std::make_unique<PhysicalSystem>(ctx, p);
                }),
            py::arg("ctx"), py::arg("params"),
            "initializes the physical system from a dictionary of parameters "
            "and an explicit context");
-    ps.def(py::init([](py::kwargs kwargs) -> PhysicalSystem* {
+    ps.def(py::init([](py::kwargs kwargs) {
              auto p = detail::convertKwargsToParameters(kwargs);
              mgis::Context ctx;
-             return new PhysicalSystem(ctx, p);
+             return std::make_unique<PhysicalSystem>(ctx, p);
            }),
            "initializes the physical system from keyword arguments");
     ps.def(
-        py::init([](mgis::Context& ctx, py::kwargs kwargs) -> PhysicalSystem* {
+        py::init([](mgis::Context& ctx, py::kwargs kwargs) {
           auto p = detail::convertKwargsToParameters(kwargs);
-          return new PhysicalSystem(ctx, p);
+          return std::make_unique<PhysicalSystem>(ctx, p);
         }),
         "initializes the physical system from keyword arguments and an "
         "explicit context");
@@ -952,7 +954,7 @@ namespace mfem_mgis::python {
            "The returned `DofCoordinates` object owns a copy of the "
            "coordinates of the degrees of freedom: the finite element order "
            "determines how many degrees of freedom each element carries. "
-           "The numpy array returned by its `as_numpy` method is indexed by "
+           "The numpy array returned by its `asNumpy` method is indexed by "
            "the dof index first and the spatial coordinate second. Since "
            "everything depends on the same finite element spaces manager, "
            "these are the coordinates returned by the `getUnknownsCoordinates` "

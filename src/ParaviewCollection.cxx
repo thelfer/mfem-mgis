@@ -15,7 +15,7 @@ namespace mfem_mgis {
   ParaviewCollection::ParaviewCollection(std::string directory_name,
                                          const MeshDiscretization& discretization)
       : directory(std::move(directory_name)),
-        fed(discretization),
+        finite_element_discretization(discretization),
         collection(std::make_unique<mfem::ParaViewDataCollection>(
             this->directory)) {
     this->collection->SetDataFormat(mfem::VTKFormat::BINARY);
@@ -47,7 +47,7 @@ namespace mfem_mgis {
     /* the write operations may fail on one process only: the success of the
      * saving is checked on all the processes */
     if (!isTrueOnAllProcesses(
-            this->fed,
+            this->finite_element_discretization,
             this->collection->Error() == mfem::DataCollection::No_Error)) {
       return ctx.registerErrorMessage(
           "unable to write the output directory '" + this->directory + "'");

@@ -57,7 +57,7 @@ class UniaxialTensileTest(unittest.TestCase):
             "Behaviour": "SaintVenantKirchhoffElasticity"})
         self.assertEqual(len(identifiers), 1)
         self.assertEqual(identifiers[0].material, 1)
-        self.assertEqual(identifiers[0].id, 0)
+        self.assertEqual(identifiers[0].identifier, 0)
 
         # MGIS requires the temperature to be set on the states of the
         # material before integrating. The states are MGIS
@@ -151,7 +151,7 @@ class UniaxialTensileTest(unittest.TestCase):
         ets = mfem_mgis.ets
         stress = mfem_mgis.computeCauchyStress(material, ets)
         self.assertEqual(stress.n_components, 6)
-        values = stress.as_numpy()
+        values = stress.asNumpy()
         self.assertEqual(values.shape[1], 6)
         self.assertGreater(values.shape[0], 0)
         self.assertTrue((values == values).all())  # no NaN
@@ -166,12 +166,12 @@ class UniaxialTensileTest(unittest.TestCase):
         von_mises = mfem_mgis.computeVonMisesEquivalentStress(material, ets)
         # the values of a function with a single component are stored in a
         # one-dimensional array
-        self.assertEqual(von_mises.as_numpy().ndim, 1)
-        self.assertTrue((von_mises.as_numpy() >= 0.0).all())
+        self.assertEqual(von_mises.asNumpy().ndim, 1)
+        self.assertTrue((von_mises.asNumpy() >= 0.0).all())
         eigen_stresses = mfem_mgis.computeEigenStresses(material, ets)
-        self.assertEqual(eigen_stresses.as_numpy().shape[1], 3)
+        self.assertEqual(eigen_stresses.asNumpy().shape[1], 3)
         first_eigen_stress = mfem_mgis.computeFirstEigenStress(material, ets)
-        self.assertEqual(first_eigen_stress.as_numpy().ndim, 1)
+        self.assertEqual(first_eigen_stress.asNumpy().ndim, 1)
 
         # the post-processings wrote their time series: the mean
         # thermodynamic force is the first Piola-Kirchhoff stress, whose axial
@@ -194,17 +194,17 @@ class UniaxialTensileTest(unittest.TestCase):
         # name of the variable it holds
         gradient = mfem_mgis.getGradient(material, "DeformationGradient")
         self.assertGreater(gradient.n_components, 0)
-        self.assertEqual(gradient.as_numpy().shape[1],
+        self.assertEqual(gradient.asNumpy().shape[1],
                          gradient.n_components)
         self.assertEqual(gradient.getName(), "DeformationGradient")
         force = mfem_mgis.getThermodynamicForce(
             material, "FirstPiolaKirchhoffStress")
         self.assertGreater(force.n_components, 0)
-        self.assertEqual(force.as_numpy().shape[1], force.n_components)
+        self.assertEqual(force.asNumpy().shape[1], force.n_components)
         self.assertEqual(force.getName(), "FirstPiolaKirchhoffStress")
         isv = mfem_mgis.getInternalStateVariable(material, "EquivalentStrain")
         self.assertEqual(isv.n_components, 1)
-        self.assertTrue((isv.as_numpy() >= 0.0).all())
+        self.assertTrue((isv.asNumpy() >= 0.0).all())
         self.assertEqual(isv.getName(), "EquivalentStrain")
         # an unknown name is reported cleanly
         with self.assertRaises(RuntimeError):
@@ -219,16 +219,16 @@ class UniaxialTensileTest(unittest.TestCase):
         gradient_by_id = mfem_mgis.getGradient(material_by_id,
                                                "DeformationGradient")
         self.assertTrue(
-            (gradient_by_id.as_numpy() == gradient.as_numpy()).all())
+            (gradient_by_id.asNumpy() == gradient.asNumpy()).all())
 
         # the functions also accept a behaviour integrator: the material is
         # resolved from it
         bi = problem.getBehaviourIntegrator(identifiers[0])
         # the state defaults to the end of the time step
         bi_stress = mfem_mgis.computeCauchyStress(bi)
-        self.assertTrue((bi_stress.as_numpy() == values).all())
+        self.assertTrue((bi_stress.asNumpy() == values).all())
         bi_gradient = mfem_mgis.getGradient(bi, "DeformationGradient")
-        self.assertEqual(bi_gradient.as_numpy().shape[1],
+        self.assertEqual(bi_gradient.asNumpy().shape[1],
                          bi_gradient.n_components)
         self.assertEqual(bi_gradient.getName(), "DeformationGradient")
 

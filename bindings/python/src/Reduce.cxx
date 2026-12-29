@@ -12,115 +12,85 @@
  * \date   29/12/2026
  */
 
-#include <pybind11/pybind11.h>
-
 #include <string>
 #include <vector>
 
-#include "mfem/general/array.hpp"
 #include "mfem/fem/fespace.hpp"
-
-#include "MFEMMGIS/PythonBindings.hxx"
+#include "mfem/general/array.hpp"
+#include <pybind11/pybind11.h>
 
 #include "MFEMMGIS/DOFFunction.hxx"
 #include "MFEMMGIS/DOFSpace.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/PythonBindings.hxx"
 #include "MFEMMGIS/UnknownsFunction.hxx"
 
 namespace py = pybind11;
 
 namespace mfem_mgis::python {
 
-  namespace {
 
-    /*!
-     * \brief project the unknowns on a dof function defined on the same mesh
-     *
-     * The points of the dof space index the degrees of freedom of the
-     * unknowns: for a space defined on a boundary, they are the true degrees
-     * of freedom associated with the first component; for a space defined on
-     * a material, they are the scalar degrees of freedom of the elements of
-     * the material, which are the true degrees of freedom if the finite
-     * element space of the unknowns has no throwaway degree of freedom.
-     */
-    void reduce_on_same_mesh(Context& ctx,
-                             DOFFunction& f,
-                             const UnknownsFunction& u) {
-      auto or_raise = ctx.getThrowingFailureHandler();
+  /*!
+   * \brief project the unknowns on a dof function defined on the same mesh
+   *
+   * The points of the dof space index the degrees of freedom of the
+   * unknowns: for a space defined on a boundary, they are the true degrees
+   * of freedom associated with the first component; for a space defined on
+   * a material, they are the scalar degrees of freedom of the elements of
+   * the material, which are the true degrees of freedom if the finite
+   * element space of the unknowns has no throwaway degree of freedom.
+   */
+  static void reduce_on_same_mesh(Context& ctx,
+                           DOFFunction& f,
+                           const UnknownsFunction& u) {
+    auto or_raise = ctx.getThrowingFailureHandler();
 
-      const auto& src_fespace =
-          u.fed.getFiniteElementSpace<false>();
-      const auto& dst_fespace =
-          f.getSpace()
-              .getFiniteElementDiscretization()
-              .getFiniteElementSpace<false>();
+    const auto& src_fespace =
+        u.finite_element_discretization.getFiniteElementSpace<false>();
+    const auto& dst_fespace =
+        f.getSpace()
+            .getFiniteElementDiscretization()
+            .getFiniteElementSpace<false>();
 
-      const auto nc_f = f.getNumberOfComponents();
-      const auto nc_u = u.n_components;
-      const auto n_conf =
-          static_cast<size_type>(src_fespace.GetNConformingDofs());
-      const auto* const u_data = u.u->GetData();
-      const auto u_by_vdim = (u.ordering == mfem::Ordering::byVDIM);
+    const auto nc_f = f.getNumberOfComponents();
+    const auto nc_u = u.n_components;
+    const auto n_conf =
+        static_cast<size_type>(src_fespace.GetNConformingDofs());
+    const auto* const u_data = u.unknowns->GetData();
+    const auto u_by_vdim = (u.ordering == mfem::Ordering::byVDIM);
 
-      // read the unknowns at the true degree of freedom tdof, component k
-      auto read = [&](const size_type tdof, const size_type k) -> real {
-        return u_by_vdim ? u_data[tdof * nc_u + k] : u_data[k * n_conf + tdof];
-      };
+    // read the unknowns at the true degree of freedom tdof, component k
+    auto read = [&](const size_type tdof, const size_type k) -> real {
+      return u_by_vdim ? u_data[tdof * nc_u + k] : u_data[k * n_conf + tdof];
+    };
 
-      const auto& space = f.getSpace();
-      const auto n_cells = space.getNumberOfCells();
+    const auto& space = f.getSpace();
+    const auto n_cells = space.getNumberOfCells();
 
-      if (space.isDefinedOnABoundary()) {
-        // the points are the true degrees of freedom associated with the
-        // first component: they are indices into the true degree of freedom
-        // space of the destination finite element space
-        const auto dst_by_vdim =
-            (dst_fespace.GetOrdering() == mfem::Ordering::byVDIM);
-        for (size_type c = 0; c != n_cells; ++c) {
-          const auto points = space.getCellPoints(c);
-          for (size_type p = 0; p != points.size(); ++p) {
-            auto tdof = points[p];
-            if (dst_by_vdim) {
-              // the true degrees of freedom are ordered by nodes: the points
-              // are the global true degrees of freedom of the first component
-              if (tdof % nc_f != 0) {
-                ctx.registerErrorMessage(
-                    "reduce: invalid true degree of freedom (" +
-                    std::to_string(tdof) + ")") | or_raise;
-              }
-              tdof /= nc_f;
-            }
-            if (tdof >= n_conf) {
-              ctx.registerErrorMessage(
-                  "reduce: the true degree of freedom (" +
-                  std::to_string(tdof) +
-                  ") is out of the range of the unknowns") | or_raise;
-            }
-            auto values = f(c, p);
-            for (size_type k = 0; k != nc_f; ++k) {
-              values[k] = read(tdof, k);
-            }
-          }
-        }
-        return;
-      }
-
-      // the points are the scalar degrees of freedom of the elements of the
-      // material: they are the true degrees of freedom if the finite element
-      // space of the unknowns has no throwaway degree of freedom
-      if (src_fespace.GetConformingRestriction() != nullptr) {
-        ctx.registerErrorMessage(
-            "reduce: the unknowns are defined on a finite element space with "
-            "throwaway degrees of freedom: only a direct correspondence "
-            "between the degrees of freedom is supported") | or_raise;
-      }
+    if (space.isDefinedOnABoundary()) {
+      // the points are the true degrees of freedom associated with the
+      // first component: they are indices into the true degree of freedom
+      // space of the destination finite element space
+      const auto dst_by_vdim =
+          (dst_fespace.GetOrdering() == mfem::Ordering::byVDIM);
       for (size_type c = 0; c != n_cells; ++c) {
         const auto points = space.getCellPoints(c);
         for (size_type p = 0; p != points.size(); ++p) {
-          const auto tdof = points[p];
+          auto tdof = points[p];
+          if (dst_by_vdim) {
+            // the true degrees of freedom are ordered by nodes: the points
+            // are the global true degrees of freedom of the first component
+            if (tdof % nc_f != 0) {
+              ctx.registerErrorMessage(
+                  "reduce: invalid true degree of freedom (" +
+                  std::to_string(tdof) + ")") | or_raise;
+            }
+            tdof /= nc_f;
+          }
           if (tdof >= n_conf) {
             ctx.registerErrorMessage(
-                "reduce: the degree of freedom (" + std::to_string(tdof) +
+                "reduce: the true degree of freedom (" +
+                std::to_string(tdof) +
                 ") is out of the range of the unknowns") | or_raise;
           }
           auto values = f(c, p);
@@ -129,124 +99,156 @@ namespace mfem_mgis::python {
           }
         }
       }
-    }  // end of reduce_on_same_mesh
+      return;
+    }
 
-    /*!
-     * \brief project the unknowns on a dof function defined on a different
-     * mesh of the same mesh discretization
-     *
-     * The values are copied element by element, using
-     * `MeshDiscretization::getElementsMapping`, as `assign_values` does for
-     * partial quadrature functions. The degrees of freedom of matching
-     * elements are mapped by their local index.
-     */
-    void reduce_with_elts_mapping(Context& ctx,
-                                  DOFFunction& f,
-                                  const UnknownsFunction& u) {
-      auto or_raise = ctx.getThrowingFailureHandler();
-
-      const auto& src_md =
-          static_cast<const MeshDiscretization&>(u.fed);
-      const auto& src_fespace = u.fed.getFiniteElementSpace<false>();
-      const auto& dst_fed = f.getSpace().getFiniteElementDiscretization();
-      const auto& dst_fespace = dst_fed.getFiniteElementSpace<false>();
-      const auto& space = f.getSpace();
-
-      // the points of a space defined on a boundary are true degrees of
-      // freedom: they cannot be mapped from the elements of another mesh
-      if (space.isDefinedOnABoundary()) {
-        ctx.registerErrorMessage(
-            "reduce: the points of a space defined on a boundary are true "
-            "degrees of freedom: the dof function and the unknowns must be "
-            "defined on the same mesh") | or_raise;
-      }
-
-      // the unknowns are indexed by true degrees of freedom
-      if (src_fespace.GetConformingRestriction() != nullptr) {
-        ctx.registerErrorMessage(
-            "reduce: the unknowns are defined on a finite element space with "
-            "throwaway degrees of freedom: only a direct correspondence "
-            "between the degrees of freedom is supported") | or_raise;
-      }
-
-      const auto omapping = src_md.getElementsMapping(
-          ctx, getMesh(dst_fespace), getMesh(src_fespace),
-          space.getLocationIdentifier());
-      if (isInvalid(omapping)) {
-        ctx.registerErrorMessage(
-            "reduce: the meshes of the dof function and of the unknowns "
-            "cannot be mapped") | or_raise;
-      }
-      const auto& mapping = *omapping;
-
-      // the cells of the space are the elements of the material: build the
-      // map from the index of an element to the index of the matching cell
-      std::vector<size_type> cell_of(dst_fespace.GetNE(), -1);
-      for (size_type c = 0; c != space.getNumberOfCells(); ++c) {
-        cell_of[space.getElementIndex(c)] = c;
-      }
-
-      const auto nc_f = f.getNumberOfComponents();
-      const auto nc_u = u.n_components;
-      const auto n_conf =
-          static_cast<size_type>(src_fespace.GetNConformingDofs());
-      const auto* const u_data = u.u->GetData();
-      const auto u_by_vdim = (u.ordering == mfem::Ordering::byVDIM);
-
-      for (int k = 0; k != mapping.from_indexes.Size(); ++k) {
-        // the elements of the mesh of the dof function
-        const auto e = mapping.from_indexes[k];
-        // the matching elements of the mesh of the unknowns
-        const auto ve = mapping.to_indexes[k];
-        if (e < 0 || e >= dst_fespace.GetNE()) {
+    // the points are the scalar degrees of freedom of the elements of the
+    // material: they are the true degrees of freedom if the finite element
+    // space of the unknowns has no throwaway degree of freedom
+    if (src_fespace.GetConformingRestriction() != nullptr) {
+      ctx.registerErrorMessage(
+          "reduce: the unknowns are defined on a finite element space with "
+          "throwaway degrees of freedom: only a direct correspondence "
+          "between the degrees of freedom is supported") | or_raise;
+    }
+    for (size_type c = 0; c != n_cells; ++c) {
+      const auto points = space.getCellPoints(c);
+      for (size_type p = 0; p != points.size(); ++p) {
+        const auto tdof = points[p];
+        if (tdof >= n_conf) {
           ctx.registerErrorMessage(
-              "reduce: invalid element index (" + std::to_string(e) + ")") |
-              or_raise;
+              "reduce: the degree of freedom (" + std::to_string(tdof) +
+              ") is out of the range of the unknowns") | or_raise;
         }
-        const auto c = cell_of[e];
-        if (c < 0) {
-          ctx.registerErrorMessage(
-              "reduce: the element (" + std::to_string(e) +
-              ") of the mesh of the unknowns does not belong to the dof "
-              "function") | or_raise;
-        }
-        // the degrees of freedom of the matching element of the unknowns
-        mfem::Array<int> u_dofs;
-        src_fespace.GetElementDofs(ve, u_dofs);
-        const auto points = space.getCellPoints(c);
-        for (size_type p = 0; p != points.size(); ++p) {
-          // the degrees of freedom of matching elements are mapped by their
-          // local index
-          const auto local = dst_fespace.GetLocalDofForDof(points[p]);
-          if (local < 0 || local >= u_dofs.Size()) {
-            ctx.registerErrorMessage(
-                "reduce: unmatched number of degrees of freedom") | or_raise;
-          }
-          const auto u_dof = u_dofs[local];
-          if (u_dof < 0 ||
-              static_cast<size_type>(u_dof) >= n_conf) {
-            ctx.registerErrorMessage(
-                "reduce: the degree of freedom (" +
-                std::to_string(u_dof) +
-                ") is out of the range of the unknowns") | or_raise;
-          }
-          auto values = f(c, p);
-          for (size_type j = 0; j != nc_f; ++j) {
-            const auto idx = u_by_vdim ? u_dof * nc_u + j
-                                       : j * n_conf + u_dof;
-            values[j] = u_data[idx];
-          }
+        auto values = f(c, p);
+        for (size_type k = 0; k != nc_f; ++k) {
+          values[k] = read(tdof, k);
         }
       }
-    }  // end of reduce_with_elts_mapping
+    }
+  }  // end of reduce_on_same_mesh
 
-  }  // namespace
+  /*!
+   * \brief project the unknowns on a dof function defined on a different
+   * mesh of the same mesh discretization
+   *
+   * The values are copied element by element, using
+   * `MeshDiscretization::getElementsMapping`, as `assign_values` does for
+   * partial quadrature functions. The degrees of freedom of matching
+   * elements are mapped by their local index.
+   */
+  static void reduce_with_elts_mapping(Context& ctx,
+                                DOFFunction& f,
+                                const UnknownsFunction& u) {
+    auto or_raise = ctx.getThrowingFailureHandler();
+
+    const auto& src_md =
+        static_cast<const MeshDiscretization&>(u.finite_element_discretization);
+    const auto& src_fespace = u.finite_element_discretization.getFiniteElementSpace<false>();
+    const auto& dst_fed = f.getSpace().getFiniteElementDiscretization();
+    const auto& dst_fespace = dst_fed.getFiniteElementSpace<false>();
+    const auto& space = f.getSpace();
+
+    // the points of a space defined on a boundary are true degrees of
+    // freedom: they cannot be mapped from the elements of another mesh
+    if (space.isDefinedOnABoundary()) {
+      ctx.registerErrorMessage(
+          "reduce: the points of a space defined on a boundary are true "
+          "degrees of freedom: the dof function and the unknowns must be "
+          "defined on the same mesh") | or_raise;
+    }
+
+    // the unknowns are indexed by true degrees of freedom
+    if (src_fespace.GetConformingRestriction() != nullptr) {
+      ctx.registerErrorMessage(
+          "reduce: the unknowns are defined on a finite element space with "
+          "throwaway degrees of freedom: only a direct correspondence "
+          "between the degrees of freedom is supported") | or_raise;
+    }
+
+    const auto omapping = src_md.getElementsMapping(
+        ctx, getMesh(dst_fespace), getMesh(src_fespace),
+        space.getLocationIdentifier());
+    if (isInvalid(omapping)) {
+      ctx.registerErrorMessage(
+          "reduce: the meshes of the dof function and of the unknowns "
+          "cannot be mapped") | or_raise;
+    }
+    const auto& mapping = *omapping;
+
+    // the cells of the space are the elements of the material: build the
+    // map from the index of an element to the index of the matching cell
+    std::vector<size_type> cell_of(dst_fespace.GetNE(), -1);
+    for (size_type c = 0; c != space.getNumberOfCells(); ++c) {
+      const auto oe = space.getElementIndex(c);
+      if (isInvalid(oe)) {
+        ctx.registerErrorMessage(
+            "reduce: the cell (" + std::to_string(c) +
+            ") does not correspond to an element") | or_raise;
+      }
+      cell_of[*oe] = c;
+    }
+
+    const auto nc_f = f.getNumberOfComponents();
+    const auto nc_u = u.n_components;
+    const auto n_conf =
+        static_cast<size_type>(src_fespace.GetNConformingDofs());
+    const auto* const u_data = u.unknowns->GetData();
+    const auto u_by_vdim = (u.ordering == mfem::Ordering::byVDIM);
+
+    for (int k = 0; k != mapping.from_indexes.Size(); ++k) {
+      // the elements of the mesh of the dof function
+      const auto e = mapping.from_indexes[k];
+      // the matching elements of the mesh of the unknowns
+      const auto ve = mapping.to_indexes[k];
+      if (e < 0 || e >= dst_fespace.GetNE()) {
+        ctx.registerErrorMessage(
+            "reduce: invalid element index (" + std::to_string(e) + ")") |
+            or_raise;
+      }
+      const auto c = cell_of[e];
+      if (c < 0) {
+        ctx.registerErrorMessage(
+            "reduce: the element (" + std::to_string(e) +
+            ") of the mesh of the unknowns does not belong to the dof "
+            "function") | or_raise;
+      }
+      // the degrees of freedom of the matching element of the unknowns
+      mfem::Array<int> u_dofs;
+      src_fespace.GetElementDofs(ve, u_dofs);
+      const auto points = space.getCellPoints(c);
+      for (size_type p = 0; p != points.size(); ++p) {
+        // the degrees of freedom of matching elements are mapped by their
+        // local index
+        const auto local = dst_fespace.GetLocalDofForDof(points[p]);
+        if (local < 0 || local >= u_dofs.Size()) {
+          ctx.registerErrorMessage(
+              "reduce: unmatched number of degrees of freedom") | or_raise;
+        }
+        const auto u_dof = u_dofs[local];
+        if (u_dof < 0 ||
+            static_cast<size_type>(u_dof) >= n_conf) {
+          ctx.registerErrorMessage(
+              "reduce: the degree of freedom (" +
+              std::to_string(u_dof) +
+              ") is out of the range of the unknowns") | or_raise;
+        }
+        auto values = f(c, p);
+        for (size_type j = 0; j != nc_f; ++j) {
+          const auto idx = u_by_vdim ? u_dof * nc_u + j
+                                     : j * n_conf + u_dof;
+          values[j] = u_data[idx];
+        }
+      }
+    }
+  }  // end of reduce_with_elts_mapping
+
 
   void declareReduce(py::module_& m) {
     m.def(
         "reduce",
         [](Context& ctx, DOFFunction& f, const UnknownsFunction& u) {
-          if (u.fed.describesAParallelComputation() ||
+          if (u.finite_element_discretization.describesAParallelComputation() ||
               f.getSpace()
                   .getFiniteElementDiscretization()
                   .describesAParallelComputation()) {
@@ -256,7 +258,7 @@ namespace mfem_mgis::python {
 
           // the two functions must be defined on the same mesh discretization
           const auto& src_md =
-              static_cast<const MeshDiscretization&>(u.fed);
+              static_cast<const MeshDiscretization&>(u.finite_element_discretization);
           const auto& dst_md = static_cast<const MeshDiscretization&>(
               f.getSpace().getFiniteElementDiscretization());
           if (src_md != dst_md) {
@@ -273,7 +275,7 @@ namespace mfem_mgis::python {
                                      std::to_string(nc_u) + ")") | or_raise;
           }
 
-          const auto& src_fespace = u.fed.getFiniteElementSpace<false>();
+          const auto& src_fespace = u.finite_element_discretization.getFiniteElementSpace<false>();
           const auto& dst_fespace =
               f.getSpace()
                   .getFiniteElementDiscretization()
@@ -290,7 +292,7 @@ namespace mfem_mgis::python {
           // the unknowns are indexed by true degrees of freedom
           const auto n_conf =
               static_cast<size_type>(src_fespace.GetNConformingDofs());
-          const auto u_size = static_cast<size_type>(u.u->Size());
+          const auto u_size = static_cast<size_type>(u.unknowns->Size());
           if (u_size != nc_u * n_conf) {
             ctx.registerErrorMessage(
                 "reduce: the size of the unknowns (" + std::to_string(u_size) +
