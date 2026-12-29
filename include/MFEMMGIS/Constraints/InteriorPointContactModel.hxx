@@ -159,6 +159,33 @@ namespace mfem_mgis {
                          mfem::Vector& wt,
                          mfem::Vector& s,
                          mfem::Vector& du) const = 0;
+
+   protected:
+    /*!
+     * \brief the residual of the extended model, the shared implementation
+     * of the sequential and the parallel models (the structural operator
+     * and its row count differing): `[A du - B_t^T rt + res; B_t du + w_t +
+     * E s - wt; wt (.) rt; s - ell(wt)]` negated
+     * \param[in] A: the structural tangent of the route (the free structural
+     * tangent, sequential model, or the parallel reduced jacobian)
+     * \param[in] B_t: the rescaled contact rows
+     * \param[in] res: the structural residual without the contact loads
+     * \param[in] w_t: the gap-driven kinematic term
+     * \param[in] m: the number of rows of `A` (the size of `du`)
+     * \param[in] n: the number of contact nodes
+     * \param[in] d: the cone dimension
+     * \param[in] state: the state, `[du (m); rt (nd); wt (nd); s (n)]`
+     * \param[out] r: the residual, of the same layout; sized by the caller
+     */
+    static void residualExtended(const mfem::Operator& A,
+                                 const mfem::Operator& B_t,
+                                 const mfem::Vector& res,
+                                 const mfem::Vector& w_t,
+                                 const std::size_t m,
+                                 const int n,
+                                 const int d,
+                                 const mfem::Vector& state,
+                                 mfem::Vector& r);
   };  // end of struct InteriorPointContactModel
 
   /*!

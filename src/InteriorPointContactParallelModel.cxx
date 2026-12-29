@@ -81,45 +81,12 @@ namespace mfem_mgis {
 
   void InteriorPointContactParallelModel::residual(const mfem::Vector& state,
                                                    mfem::Vector& r) const {
-    const std::size_t m = reduced.NumRows();
-    const std::size_t nd = n * d;
+    // the shared implementation of the seam (code hygiene audit C.1): the
+    // parallel model passes its reduced jacobian and its local row count
     r.SetSize(stateSize());
-    mfem::Vector du(state.GetData(), m);
-    mfem::Vector rt(state.GetData() + m, nd);
-    mfem::Vector wt(state.GetData() + m + nd, nd);
-    mfem::Vector s(state.GetData() + m + 2 * nd, n);
-    // the equilibrium block: A du - B_t^T rt + res
-    mfem::Vector t1(m), t2(m);
-    reduced.Mult(du, t1);
-    B_t.MultTranspose(rt, t2);
-    t1 -= t2;
-    t1 += res;
-    for (std::size_t i = 0; i != m; ++i) {
-      r[i] = -t1[i];
-    }
-    // the kinematic block: B_t du + w_t + E s - wt
-    mfem::Vector t3(nd);
-    B_t.Mult(du, t3);
-    t3 += w_t;
-    for (int i = 0; i != n; ++i) {
-      t3[static_cast<std::size_t>(i) * d + 0] += s[i];
-    }
-    t3 -= wt;
-    for (std::size_t i = 0; i != nd; ++i) {
-      r[m + i] = -t3[i];
-    }
-    // the Jordan and auxiliary blocks
-    for (int i = 0; i != n; ++i) {
-      InteriorPointContact::jprod(wt.GetData() + i * d, rt.GetData() + i * d,
-                                  r.GetData() + m + nd + i * d, d);
-      r[m + 2 * nd + i] = -(
-          s[i] - InteriorPointContact::tangentialNorm(wt.GetData() + i * d, d));
-    }
-    for (int i = 0; i != n; ++i) {
-      for (int k = 0; k != d; ++k) {
-        r[m + nd + i * d + k] = -r[m + nd + i * d + k];
-      }
-    }
+    InteriorPointContactModel::residualExtended(
+        reduced, B_t, res, w_t, static_cast<std::size_t>(reduced.NumRows()), n,
+        d, state, r);
   }
 
   void InteriorPointContactParallelModel::correctorTerm(

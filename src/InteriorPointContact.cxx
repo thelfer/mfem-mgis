@@ -617,11 +617,17 @@ namespace mfem_mgis {
     }
   }
 
-  void InteriorPointContactExtendedModel::residual(const mfem::Vector& state,
-                                                   mfem::Vector& r) const {
+  void InteriorPointContactModel::residualExtended(const mfem::Operator& A,
+                                                   const mfem::Operator& B_t,
+                                                   const mfem::Vector& res,
+                                                   const mfem::Vector& w_t,
+                                                   const std::size_t m,
+                                                   const int n,
+                                                   const int d,
+                                                   const mfem::Vector& state,
+                                                   mfem::Vector& r) {
     const std::size_t nd = n * d;
-    const std::size_t m = A.Width();
-    r.SetSize(stateSize());
+    // `r` is sized by the callers (the state size of the route)
     mfem::Vector du(state.GetData(), m);
     mfem::Vector rt(state.GetData() + m, nd);
     mfem::Vector wt(state.GetData() + m + nd, nd);
@@ -658,6 +664,15 @@ namespace mfem_mgis {
         r[m + nd + i * d + k] = -r[m + nd + i * d + k];
       }
     }
+  }  // end of InteriorPointContactModel::residualExtended
+
+  void InteriorPointContactExtendedModel::residual(const mfem::Vector& state,
+                                                   mfem::Vector& r) const {
+    // the shared implementation of the seam (code hygiene audit C.1): the
+    // sequential model passes its structural tangent
+    r.SetSize(stateSize());
+    InteriorPointContactModel::residualExtended(
+        A, B_t, res, w_t, static_cast<std::size_t>(A.Width()), n, d, state, r);
   }
 
   void InteriorPointContactExtendedModel::correctorTerm(
