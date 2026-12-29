@@ -2361,3 +2361,64 @@ Options for the next step, in order of promise:
    roll-back behaviour);
 3. accept the configuration as Chute-like and beyond the 1e-10 tolerance,
    and treat the polish as the settling stage it is.
+
+## Session 7 (cont.): the Pade extension is implemented; the path blocker is a path singularity
+
+The Pade step extension is implemented and committed (`d8fa5bae90`):
+`InteriorPointContactANMPade` builds the [N-1/N-1] rational approximant of
+each ANM step (modified Gram-Schmidt of the scaled series terms, the
+denominators read from the triangular factor, the scan of the step length
+with the polynomial-consistency test, the feasibility/residual safeguard),
+ported from the siconos `anm_pade_*`. It is gated by the new continuation
+parameter `padeTol` (the siconos default 1e-6 in the ANM fallback, zero
+elsewhere). The fast tier is unchanged (295/295).
+
+### The Pade works but does not reach the solution
+
+On the SSNP157 step-16 configuration the extension walks the path about
+ten times faster — the continuation reaches the same barrier in 31 steps
+instead of 300, each step extended 3 to 7 times (the siconos Chute class
+gets 2 to 3.4) — but it does not reach the exact complementarity. This
+confirms the earlier assessment recorded above: the Pade is a speed-up of
+the path following, not a remedy for the blocker.
+
+### The path blocker: a singularity of the central path, not a small radius
+
+A per-step trace of the continuation (temporary instrumentation, removed)
+shows why. Starting from tau = 1.01 the radius of convergence collapses:
+amax = 0.65, 0.52, 0.38, 0.27, 0.19, 0.12, 0.07, 0.045, 0.028, 0.016,
+0.009, ... down to 8.8e-4 at step 16, while the residual of the system
+stays pinned at 45 to 47 and the barrier barely moves (1.01 -> 0.965). The
+first-order barrier coefficient tau_1 falls to 1e-4, the ANM approaches
+tau = 0.965184 asymptotically, the path direction is reversed at the
+confirmed turning point, and the state then freezes — identical tau,
+residual and amax at every step (a roll-back loop at a fixed point) —
+until the stuck detection returns the best point.
+
+amax -> 0 means the series diverges: the central path has a degeneracy
+near tau = 0.965 that the continuation approaches but cannot pass. The
+Pade extends the radius of a convergent series; it cannot resolve a true
+path singularity, which is what the residual floor (45, nowhere near the
+tolerance) records. So the step-16 configuration is bounded by a
+singularity of the path itself, not by the step size.
+
+### Differences from the siconos reference (candidate leads)
+
+The siconos ANM differs in three ways that could matter for this
+configuration:
+
+1. the starting point puts the tangential components of the reaction and
+   the kinematic vector on OPPOSITE signs (r_T = -0.1, u_T = +0.1), while
+   the library uses the same sign for both — the starting point may lie on
+   a different branch of the path;
+2. the siconos reference has an optional hybrid path following: a
+   predictor-corrector loop first, then the ANM series from its end point
+   or from a checkpoint, which the library does not have;
+3. the siconos model carries a smoothing parameter (smooth_mu) at the
+   starting point.
+
+None of these is known to remove the singularity; resolving the blocker
+would require establishing whether the singularity is a property of the
+friction problem near its solution (as the siconos doc states for the
+degeneracy) or an artifact of the library formulation, which needs a
+side-by-side study of the two path following setups.
