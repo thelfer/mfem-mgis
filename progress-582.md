@@ -3075,3 +3075,47 @@ Findings 10, 12.4, 12.5, 16, 17, 18 remain flagged-unchanged (audit "no
 action recommended" or spec/policy decisions), as does the tolerance-policy
 question. PR #611 was updated to record the completed fixes, the
 verification pass and the remaining open items.
+
+## Code hygiene audit (2026-12-29): long functions, complexity, duplication
+
+Scripted audit of the branch's library code (the 43 changed `src/` +
+`include/` files; test code out of scope). Report:
+`/DISK2/tmp/audit-code-hygiene.md`; measurement scripts (function
+extraction + complexity proxies, exact + fuzzy duplication, master-vs-HEAD
+attribution) in `/DISK2/tmp/hygiene_*.py`. Every attribution was verified
+against `origin/master` content, not the diff text.
+
+**The findings that matter:**
+
+1. **The serial/parallel `residual` clone (new)**:
+   `InteriorPointContactExtendedModel::residual` and
+   `InteriorPointContactParallelModel::residual` are the same function
+   (ratio 0.92; differences: class name, `A.Width()` vs
+   `reduced.NumRows()`, `A.Mult` vs `reduced.Mult`). Factor through the
+   shared model seam (operator-parameterized or a private virtual hook).
+2. **`InteriorPointContactANMContinuation::run` (349 lines, 65 branches,
+   new)** — the only 300+ line function the branch introduces; five
+   self-contained phases (Pade extension, root finding, progress/hard
+   stop, roll-back, monotony) extract as private methods, pure move,
+   pinned by the ANM tests + the SSNP157 repro.
+3. **The barrier-series derivative is implemented twice (new)**:
+   `findTauRoot`'s `tauOfDer` lambda and the inline loop in `run` compute
+   the same derivative; one static helper.
+4. **`runANMFallback`'s two success blocks** (continuation vs polish
+   outcomes): six identical lines each, a local lambda removes the pair.
+5. **The branch grew pre-existing functions** (measured master -> HEAD):
+   `computeNewtonCorrection` 132 -> 254 (the scope-2 dispatch, extractable),
+   `parseFrictionModel` 186 -> 285, `addFrictionContribution` 104 -> 182,
+   `updateFrictionState` 247 -> 320, `assembleCoupledSystemParallel` 461 ->
+   505, `computeContactReaction` 93 -> 149, `buildConstraintData` 53 -> 110.
+   `RigidBodyUnilateralContact.cxx` is now 4262 lines.
+6. **Pre-existing, not introduced here**: the `checkTrueOutwardBoundaries`
+   triplication (three constraint families, ratios 0.99-1.00, all on
+   master); `diagnoseMultiplierRowDependence` (depth 10, worst nesting in
+   the repo, unchanged); `build` 660/120 and `computePrediction` 648/83
+   (untouched). The PR's stale figure for `solveConstrainedProblem` (~331)
+   corrected: 442 on master, 461 here.
+
+Checked and NOT duplication: the two IPM row builders and the
+friction/no-friction coupled assembly (similar skeletons, different
+bodies). No code was changed by this audit.
