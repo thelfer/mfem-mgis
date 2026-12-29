@@ -3033,3 +3033,45 @@ the serial route.
 the ASAN link pulled the system's incompatible C++-bindings library (the
 debug / release links already dropped it via the default --as-needed). This
 affects only the throwaway ASAN build tree, not the repository.
+
+## ANM continuation fixes (2026-12-29): audit findings 11, 12.1-12.3 and 13
+
+The last fixable group of the deep audit II (the ANM continuation) is
+implemented in `src/InteriorPointContactANM.cxx` and committed
+(`cfcb3b8572`), after the user chose to fix findings 11/12/13 before the
+PR update:
+
+- **Finding B.3.6 (root finding)**: `findTauRoot` sampled the step (100
+  points, as in the siconos `anm_find_root`), bisected the FIRST sign
+  change of the barrier (the whole-bracket bisection landed on an
+  arbitrary root when the series crossed zero several times), polished it
+  with five Newton steps on the series derivative, and rejected a root
+  pushed to or beyond the step magnitude. The continuation triggers the
+  root finding on a cone exit of the step point as well as on the negative
+  barrier (the siconos trigger).
+- **Finding B.3.10.1 (direction restoration)**: the history entries carry
+  the path direction (the initial entry carries the initial `-1.0`, as in
+  the siconos stack at `gfc3d_ipm_anm.c:1521/1529`) and the roll-back
+  restores it (`:1791`).
+- **Finding B.3.10.2 (`sinceRollBack`)**: reset at every roll-back
+  execution (monotony, feasibility, negative barrier), incremented only
+  when the step is accepted.
+- **Finding B.3.10.3 (refinement strictness)**: the roll-back accepts a
+  history point only when its fixed-tau refinement succeeds; a failed
+  refinement pops further back (up to `anm_roll_back_max`).
+- **Finding B.3.9 (hard stop)**: a relative state change below 1e-20 ends
+  the continuation at once and returns the best point (the paper's
+  Algorithm 3, siconos flag 7), instead of counting stalled steps.
+
+Verification: clang-format clean; the header doxygen updated to the new
+root-finding contract; library + tests rebuilt; the 8 InteriorPoint tests
+pass; the fast tier re-run at **295/295** (`-j8`, release). The SSNP157
+repro is unchanged (ROLLING step 2, the accepted weak-mode/drag limitation
+— the AL route remains its resolution, verified). `tests/CMakeLists.txt`
+stays out of the commit (the stress-tier IPM registrations remain
+uncommitted).
+
+Findings 10, 12.4, 12.5, 16, 17, 18 remain flagged-unchanged (audit "no
+action recommended" or spec/policy decisions), as does the tolerance-policy
+question. PR #611 was updated to record the completed fixes, the
+verification pass and the remaining open items.
