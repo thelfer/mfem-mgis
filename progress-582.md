@@ -2422,3 +2422,130 @@ would require establishing whether the singularity is a property of the
 friction problem near its solution (as the siconos doc states for the
 degeneracy) or an artifact of the library formulation, which needs a
 side-by-side study of the two path following setups.
+
+## Session 7 (cont.): the deep audit task — restart note (2026-12-29)
+
+> Restart note for a fresh session. The task is the **deep audit of the
+> differences between the current MFEM/MGIS interior point implementation
+> and (a) the paper (Acary, Armand, Nguyen, CMAME 461 Part C, 2026,
+> 119227, hal-05551912v2) and (b) the siconos sources**. The opposite-sign
+> start experiment was run and reverted (it did not fix SSNP157 step-16);
+> the working tree is back to the committed state.
+
+### State at the pause
+
+- Branch `582-ipm-friction-contact-study`, HEAD `eaa56eac38`. Chain since
+  the polish: `01f9c8d14f` (the globalized Newton polish), `600ee9396a`
+  (the polish wired into the ANM fallback), `d8fa5bae90` (the Pade step
+  extension), plus the notes `cc6fe09728`, `31ce0f3884`, `eaa56eac38`.
+  The branch is ahead of origin; **push awaits user approval**.
+- Working tree: only the intentionally-kept-out files
+  (`tests/CMakeLists.txt`, `tests/SSNP157RollerOnRubberTest.cxx`) and the
+  untracked `AGENTS.md`, `Testing/`. `src/InteriorPointContact.cxx` is
+  clean (the sign experiment reverted with `git checkout --`).
+- Validation state: fast tier 295/295; `InteriorPointContactANMTest`
+  passes. The SSNP157 scope-2 repro **fails at step 16** (the known-hard
+  case): the Mehrotra driver stalls at tau = 0.47, the ANM fallback (with
+  Pade) reaches tau = 0.965 in 31 steps and freezes (path singularity),
+  the polish stalls at residual 41.
+
+### The audit sources (all verified to exist)
+
+- **The paper**: `~/codes/mfem-mgis/bibliography/friction/p.pdf` (the
+  CMAME 2026 paper; also `AMAEPNTN_2026.pdf` in the same directory). The
+  spec transcription is `ipm-soccp-spec.md` (878 lines) in the repo root.
+- **The study notes**: `study-ipm-friction-contact.md` (the what-the-paper-
+  proposes / what-the-library-implements mapping, the design options, the
+  plan), `study-ipm-prototype-results.md`, `study-ipm-scope1-results.md`.
+- **The previous paper audit** (session 4, 2026-12-28): report at
+  `/tmp/opencode/audit-ipm-paper.md` (backup
+  `/DISK2/tmp/audit-ipm-paper.md`, 28986 bytes). It audited scopes 1 and 2
+  against the paper and the spec: verdict "faithful where the spec says it
+  is", with the SSNP157 scope-1 divergence root-caused (HIGH finding) and a
+  ranked list of other findings. **This new audit should extend it** (the
+  ANM continuation, the Pade, the polish, and the siconos comparison are
+  newer than that report).
+- **The siconos sources**: `/DISK2/codes/siconos/master/src/siconos` and
+  the study clone `/DISK2/tmp/siconos-main` (identical copies). Key files:
+  `numerics/src/FrictionContact/gfc3d_ipm_anm.c` (1923 lines: the model,
+  `anm_refinement` 761, `anm_series` 807, the Pade block 886-1058,
+  `anm_find_root` 1060, the predictor-corrector 1160-1493, the driver
+  1494-1875, the defaults 1877-1897),
+  `numerics/src/NonSmoothSolvers/nonsmooth_newton_levenberg_marquardt.c`
+  (the LM fallback, 76 lines),
+  `numerics/src/FrictionContact/gfc3d_nonsmooth_Newton_AlartCurnier.c`
+  (the NSN, 1693 lines), and the design doc
+  `docs/devel/GLOBAL_FRICTION_CONTACT.md` (3466 lines: the ANM section
+  2319+, the Chute section 2783+, the rescaling 3127-3149, the polishing
+  2007-2065).
+- **The library implementation** (the audit subject):
+  `src/InteriorPointContact.cxx` (the Mehrotra driver, the extended /
+  reduced / parallel models, the starting points),
+  `src/InteriorPointContactANM.cxx` +
+  `include/MFEMMGIS/Constraints/InteriorPointContactANM.hxx` (the ANM
+  system, the step, the continuation, the Pade, the polish),
+  `src/InteriorPointContactResolution.cxx` (the resolution, the ANM
+  fallback wiring), `src/RigidBodyUnilateralContact.cxx`
+  (`buildInteriorPointContactRows`, `resolveInteriorPointContact`, the
+  far-node cutoff), `src/InteriorPointContactParallelModel.cxx`.
+
+### What is already established (do not re-derive)
+
+- The library's homotopy shift matches siconos (`R(x) - mu R(x0)/mu0 = 0`).
+- The continuation management is aligned with siconos (roll-back ring,
+  events, periodic roll-back, stuck detection, best point, consistent
+  rescaling, 0.99 cone margin, turning-point reversal).
+- The Pade and the polish are implemented (this session).
+- The SSNP157 step-16 blocker is a **path singularity** near tau = 0.965:
+  amax collapses to ~1e-3, the residual pins at ~45, the state freezes.
+  The Pade speeds the path following ~10x but cannot pass the singularity.
+- The opposite-sign start (siconos convention) was tested and **did not**
+  fix it (reverted).
+- The siconos reference reaches only a ~3e-9 floor on the Chute class even
+  with the full ANM + Pade + NSN; the degeneracy "is a property of the
+  friction problem near its solution".
+
+### The audit plan (for the fresh session)
+
+Compare the library implementation against the paper and siconos, section
+by section, and report the differences. Suggested structure (extend the
+previous audit report rather than starting a new one):
+
+1. **The problem transcription** (the SOCCP, the kinematics `w_t`, the row
+   signs, the RR-7727 stick reference, the far-node cutoff): library vs.
+   paper eqs. (20)-(27) vs. siconos GFC3D model (`M`, `H`, `q`, `b`, `w`).
+   The previous audit covered this; verify it still holds and add the
+   far-node cutoff (a library-only mechanism, no siconos counterpart).
+2. **The Mehrotra driver** (Algorithm 1): stopping test, tau update,
+   predictor gate, centering, defaults. Covered by the previous audit;
+   spot-check.
+3. **The ANM continuation** (Algorithms 2-3, the paper; `anm_series`,
+   `anm_refinement`, the driver in `gfc3d_ipm_anm.c`): the Taylor
+   recurrence, the radius, the rescaling, the acceptance, the roll-backs,
+   the stuck detection, the direction. Compare the library's
+   `InteriorPointContactANMStep` / `Continuation` against the siconos
+   mechanisms (the alignment table in the session-5 section above is the
+   checklist).
+4. **The Pade step**: library `InteriorPointContactANMPade` vs. siconos
+   `anm_pade_*` (the QR, the denominators, the scan, the safeguard) —
+   verify the port is faithful (the scaling, the column-major R indexing,
+   the consistency test).
+5. **The polish**: library `InteriorPointContactPolish` vs. siconos NSN
+   (`gfc3d_nonsmooth_Newton_AlartCurnier.c`, the LM fallback). The library
+   uses a plain globalized Newton on the smooth Hadamard system (the
+   siconos Alart-Curnier function is not needed); document whether this is
+   faithful or a deviation, and whether the LM fallback matters.
+6. **The starting point and the path-following setup**: the dimensionless
+   start (library) vs. siconos (`start` scale 10, opposite tangential
+   signs, `smooth_mu`, the hybrid predictor-corrector hand-over). This is
+   where the SSNP157 step-16 difference likely lives.
+7. **Synthesis**: the differences that matter for the SSNP157 step-16
+   blocker, ranked, with the fix directions.
+
+Discipline: detailed prose; re-verify every finding against the sources
+(before, a subagent pass produced fabricated findings — trust nothing not
+checked in the code); clang-format; doxygen rules; keep
+`tests/CMakeLists.txt` and `tests/SSNP157RollerOnRubberTest.cxx` out of
+commits; `progress-582.md` notes commits are fine; **push only on user
+approval**. Use at most 8 cores (`-j8`), `TMPDIR=/DISK2/tmp`, rebuild lib
++ tests before ctest.
