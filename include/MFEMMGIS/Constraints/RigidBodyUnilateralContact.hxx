@@ -696,10 +696,10 @@ namespace mfem_mgis {
      * a frictionless contact. The route runs in sequential and parallel
      * computations, the dual iteration being synchronized across the
      * processes; the constant-operator mode (the FrozenTangent parameter of
-     * the constrained Newton solver) remains sequential, so the parallel
-     * primal solves use the true tangent, see ConstrainedNewtonSolver. The
-     * acceleration of the dual update is the Crossed-Secant algorithm,
-     * applied before the projection
+     * the constrained Newton solver) runs in parallel computations too, so
+     * the parallel primal solves can use the frozen tangent, see
+     * ConstrainedNewtonSolver. The acceleration of the dual update is the
+     * Crossed-Secant algorithm, applied before the projection
      * \see isSplittingEnforced, issue #594
      */
     void setSplittingEnforcement(const bool splitting) noexcept {

@@ -191,8 +191,9 @@ namespace mfem_mgis {
      *   iteration of each internal solve, and frozen during the remaining
      *   iterations of the solve, only the right-hand side being updated: the
      *   active-set loop is left untouched and the fixed point of the resolution
-     *   is the one of the exact tangent, the rate is not. The mode is not
-     *   supported in parallel computations;
+     *   is the one of the exact tangent, the rate is not. In parallel
+     *   computations the frozen reduced jacobian is a deep copy of the one
+     *   owned by the enforcement, which recomputes it at each call;
      * - `Acceleration`: the fixed-point acceleration of the chord iteration
      *   created by the frozen tangent, e.g. `CrossSecant`. This parameter is
      *   optional, defaults to `None`, and is only meaningful when
@@ -676,6 +677,15 @@ namespace mfem_mgis {
     //! valid only if `frozen_tangent` is true and the operator has been
     //! assembled, see `resetFrozenTangentState`
     mutable std::unique_ptr<mfem::SparseMatrix> frozen_jacobian;
+#ifdef MFEM_USE_MPI
+    //! \brief reduced jacobian frozen by the constant-operator solve mode in
+    //! parallel computations: a deep copy of the reduced jacobian owned by
+    //! the enforcement, which recomputes it at each call, so the copy keeps
+    //! it alive during the internal solve, only the right-hand side being
+    //! updated. It is valid only if `frozen_tangent` is true and the operator
+    //! has been assembled, see `resetFrozenTangentState`
+    mutable std::unique_ptr<mfem::HypreParMatrix> frozen_jacobian_parallel;
+#endif /* MFEM_USE_MPI */
     //! \brief true if the linear solver used for the corrections carries the
     //! frozen jacobian as its operator: `SetOperator` is then skipped by the
     //! next Newton iterations, so that the factorization of the direct solvers

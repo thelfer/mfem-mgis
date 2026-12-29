@@ -94,15 +94,6 @@ namespace mfem_mgis {
       if (isInvalid(ob)) {
         return false;
       }
-      if (*ob && this->is_parallel_computation) {
-        // the parallel port of the constant-operator solve mode is tracked by
-        // issue #594: the reduced jacobian of a parallel problem is a hypre
-        // parallel matrix, whose frozen copy and whose coupled KKT assemblies
-        // are not ported yet
-        return ctx.registerErrorMessage(
-            "the FrozenTangent parameter is not supported in parallel "
-            "computations");
-      }
       this->frozen_tangent = *ob;
       // the frozen jacobian is valid only for the constraint data and the
       // problem state of the resolution it was assembled with: a change of
@@ -419,6 +410,9 @@ namespace mfem_mgis {
     // the linear solver may be set again between two resolutions, see the
     // FrozenTangent parameter of setSolverParameters and issue #594
     this->frozen_jacobian.reset();
+#ifdef MFEM_USE_MPI
+    this->frozen_jacobian_parallel.reset();
+#endif /* MFEM_USE_MPI */
     this->frozen_jacobian_is_set = false;
     if (this->acceleration != nullptr) {
       this->acceleration->reset();
@@ -1650,8 +1644,15 @@ namespace mfem_mgis {
     // Newton iteration of the internal solve is frozen during the remaining
     // iterations of the solve, only the right-hand side being updated, see
     // the FrozenTangent parameter of setSolverParameters and issue #594
-    if (this->frozen_tangent && (this->frozen_jacobian != nullptr)) {
-      return *(this->frozen_jacobian);
+    if (this->frozen_tangent) {
+#ifdef MFEM_USE_MPI
+      if (this->frozen_jacobian_parallel != nullptr) {
+        return *(this->frozen_jacobian_parallel);
+      }
+#endif /* MFEM_USE_MPI */
+      if (this->frozen_jacobian != nullptr) {
+        return *(this->frozen_jacobian);
+      }
     }
     auto& J = this->oper->GetGradient(u);
 #ifdef MFEM_USE_MPI
@@ -1708,7 +1709,18 @@ namespace mfem_mgis {
           }
         }
       }
-      return *this->enforcement.reducedJacobianParallel(*Jh, extra_jacobian);
+      auto& Jred =
+          *this->enforcement.reducedJacobianParallel(*Jh, extra_jacobian);
+      if (this->frozen_tangent) {
+        // constant-operator solve mode: the reduced jacobian is frozen. The
+        // enforcement owns its reduced jacobian and recomputes it at each
+        // call, so it is deep-copied to keep it alive during the internal
+        // solve, only the right-hand side being updated
+        this->frozen_jacobian_parallel =
+            std::make_unique<mfem::HypreParMatrix>(Jred);
+        return *(this->frozen_jacobian_parallel);
+      }
+      return Jred;
     }
 #endif /* MFEM_USE_MPI */
     auto* Jsp = dynamic_cast<mfem::SparseMatrix*>(&J);
@@ -1776,7 +1788,17 @@ namespace mfem_mgis {
       // Lagrange multipliers
       const auto has_multipliers = isTrueOnAnyProcess(this->comm, R != 0);
       if (!has_multipliers) {
-        ls.SetOperator(this->getJacobian(u));
+        auto& J = this->getJacobian(u);
+        // in constant-operator solve mode, the frozen jacobian is carried by
+        // the linear solver since the first Newton iteration of the internal
+        // solve: SetOperator is skipped, so that the factorization of the
+        // direct solvers and the setup of the preconditioners of the
+        // iterative solvers are reused, only the right-hand side moving, see
+        // issue #594
+        if (!(this->frozen_tangent && this->frozen_jacobian_is_set)) {
+          ls.SetOperator(J);
+          this->frozen_jacobian_is_set = this->frozen_tangent;
+        }
         ls.Mult(r, this->work_correction);
         // lifting the correction back to the full space: c = P c_c
         this->enforcement.lift(this->work_correction, c);
@@ -1815,6 +1837,9 @@ namespace mfem_mgis {
           return false;
         }
         ls.SetOperator(*K);
+        // the coupled operator is rebuilt at each Newton iteration: the
+        // frozen jacobian is not the operator of the linear solver anymore
+        this->frozen_jacobian_is_set = false;
         this->coupled_solution.SetSize(this->Height() + R);
         ls.Mult(this->coupled_rhs, this->coupled_solution);
         // updating the Lagrange multipliers and extracting the correction:

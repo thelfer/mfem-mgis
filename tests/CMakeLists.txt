@@ -1664,6 +1664,22 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "--acceleration" "CrossSecant")
   set_property(TEST RigidBodyUnilateralContactFrozenTangentTestCrossSecant
                PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    # RigidBodyUnilateralContactFrozenTangentTestP: parallel variant of
+    # RigidBodyUnilateralContactFrozenTangentTest: the constant-operator solve
+    # mode in parallel computations, the frozen reduced jacobian being a deep
+    # copy of the one owned by the enforcement. The Saint Venant Kirchhoff
+    # equivalence phase runs the frozen routes, whose tangent depends on the
+    # unknowns, so the frozen operator is actually reused across the Newton
+    # iterations of the internal solves.
+    add_test(NAME RigidBodyUnilateralContactFrozenTangentTestP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2
+                     ./RigidBodyUnilateralContactFrozenTangentTest
+                     ${RigidBodyUnilateralContactFrozenTangentTestParameters}
+                     "--parallel" "1" "--linearsolver" "3" "--frozen-tangent" "1")
+    set_tests_properties(RigidBodyUnilateralContactFrozenTangentTestP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 600)
+  endif(MFEM_USE_MPI)
 
   # RigidBodyUnilateralContactSplittingTest executable: checks the
   # force-as-load splitting route of the frictionless contact constraint

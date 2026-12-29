@@ -567,8 +567,8 @@ convergence rate of the internal solves degrades to linear. The
 ``Acceleration`` parameter (``None`` by default) selects the fixed-point
 acceleration of the chord iteration created by the frozen tangent, e.g.
 ``CrossSecant``, which carries the inner convergence: it is only meaningful
-when ``FrozenTangent`` is true. The mode is not supported in parallel
-computations yet. Both parameters are also accepted by the
+when ``FrozenTangent`` is true. The mode runs in sequential and parallel
+computations. Both parameters are also accepted by the
 :cxx:`NewtonSolver` facade.
 
 The constraints whose strategy is ``Elimination``, i.e. the constraints

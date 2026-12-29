@@ -90,8 +90,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   created by the frozen tangent, e.g. `CrossSecant`, which carries the
   inner convergence. The active-set loop is left untouched and the fixed
   point of the resolution is the one of the exact tangent, the rate is
-  not. The mode is sequential for now, the parallel port being tracked by
-  Issue 594
+  not. The mode runs in sequential and parallel computations: in parallel
+  computations the frozen reduced jacobian is a deep copy of the one owned
+  by the enforcement, which recomputes it at each call
 - the force-as-load splitting route of the frictionless contact constraint
   (prototype of the constant-stiffness contact splitting, see Issue 594):
   the `setSplittingEnforcement` method of `RigidBodyUnilateralContact`
@@ -107,9 +108,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   runs in sequential and parallel computations: the dual iteration is
   synchronized across the processes, the iterate and failure decisions
   being OR-reduced, and the contact forces are stripped from the essential
-  degrees of freedom. The constant-operator mode remains sequential, so
-  the parallel primal solves use the true tangent; its parallel port is
-  tracked by Issue 594
+  degrees of freedom
 - the stall safeguard of the force-as-load splitting route (Issue 594):
   when the dual iteration of the splitting route does not converge within
   the iteration budget, `ConstrainedNewtonSolver` disables the route on the

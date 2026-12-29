@@ -286,9 +286,10 @@ disabled on the contact constraints, their rows are exposed again, and the
 resolution is run again with the exact route, the true tangent and the
 active-set loop. The splitting route runs in parallel computations too,
 the dual iteration being synchronized across the processes and the contact
-forces stripped from the essential degrees of freedom; the constant-operator
-mode remains sequential, its parallel port being tracked by issue #594. The
-exact routes above are the acceptance routes.
+forces stripped from the essential degrees of freedom. The constant-operator
+mode runs in parallel computations too, the frozen reduced jacobian being a
+deep copy of the one owned by the enforcement, which recomputes it at each
+call. The exact routes above are the acceptance routes.
 
 Coulomb friction: the augmented Lagrangian law
 ==============================================
