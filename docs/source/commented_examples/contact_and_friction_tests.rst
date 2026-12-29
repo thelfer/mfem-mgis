@@ -1600,13 +1600,15 @@ resolutions of the same benchmark (issue #599) are
 (the friction-only resolution, ``MFEM_MGIS_IPM_FRICTION``) and
 ``SSNP157RollerOnRubberTestFineIPMContact`` and
 ``SSNP157RollerOnRubberTestFineIPMContactP`` (the full contact-friction
-resolution, ``MFEM_MGIS_IPM_CONTACT``), on the mesh of the benchmark: the
-pressing stage of the full contact-friction resolution is cleared by the
-path following (the restarts and the Levenberg-Marquardt polish), the
-rolling stage is a documented weak-mode limitation of the coupled route
-(the belt held by friction alone under drag: the augmented Lagrangian
-route is its resolution, verified against the reference displacement),
-see the theory manual.
+resolution, ``MFEM_MGIS_IPM_CONTACT``), on the mesh of the benchmark: on
+the coarse mesh (60 x 5) the pressing stage of the full contact-friction
+resolution is cleared by the path following (the restarts and the
+Levenberg-Marquardt polish) and the rolling stage is a documented
+weak-mode limitation of the coupled route (the belt held by friction
+alone under drag: the augmented Lagrangian route is its resolution,
+verified against the reference displacement); on the mesh of the
+benchmark the resolution fails early (step 5 of 240, a non-finite
+correction), which remains under investigation. See the theory manual.
 
 SSNP155SheetFormingTest
 -----------------------

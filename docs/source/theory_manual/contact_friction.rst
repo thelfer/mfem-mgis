@@ -729,9 +729,12 @@ manufactured states). At the finite-element scale:
 ``Cast3MCoulomb3DTestIPMContactP`` (the Cast3M ``Coulomb3D`` benchmark in
 this resolution, the reactions checked against the Cast3M reference
 values), and the SSNP157 roller-on-belt benchmark (``SSNP157RollerOnRubberTestFineIPMContact``):
-the pressing stage is cleared by the path following below, the rolling
-stage being the documented weak-mode limitation (the augmented Lagrangian
-route is its resolution, verified against the same reference).
+on the coarse mesh (60 x 5) the pressing stage is cleared by the path
+following below and the rolling stage is the documented weak-mode
+limitation (the augmented Lagrangian route is its resolution, verified
+against the same reference); on the mesh of the benchmark (120 x 10) the
+resolution fails early (step 5 of 240, a non-finite correction), which
+remains under investigation.
 
 Path following, restarts and the endgame
 ----------------------------------------
