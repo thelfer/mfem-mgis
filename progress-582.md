@@ -2549,3 +2549,229 @@ checked in the code); clang-format; doxygen rules; keep
 commits; `progress-582.md` notes commits are fine; **push only on user
 approval**. Use at most 8 cores (`-j8`), `TMPDIR=/DISK2/tmp`, rebuild lib
 + tests before ctest.
+
+## Deep audit II (2026-12-29): library vs. the paper and the siconos sources
+
+The deep audit of the restart plan is DONE. Report:
+`/DISK2/tmp/audit-ipm-paper-v2.md` (copy `/tmp/opencode/audit-ipm-paper-v2.md`),
+extending the first audit (`audit-ipm-paper.md`). Every finding read in the
+sources at the line references given; no subagent reports on trust. The v1
+findings were re-verified where the code moved (the extended
+`stoppingBlocks` kinematic omission, the `sqrt(c1)` predictor gate, the
+dimensionless start, the scalar `mu` — all still present).
+
+**The findings that matter, ranked** (full table C.3 of the report):
+
+1. **HIGH — the Hadamard bilinear splitting is the product of norms, not
+   the polarization** (`InteriorPointContactANMSystem::bilinearPart`,
+   `InteriorPointContactANM.cxx:108-115`): `l_x * l_xt` (the paper's eq.
+   (41) read literally, `l` the norm map) is **not bilinear**; the ANM
+   recurrence needs the polarization `s.s~ - wt_x,T . wt_x~,T`, which is
+   what Acary's own siconos/Python reference uses (`gfc3d_ipm_anm.c:205`).
+   Orders 1-2 are correct (the diagonal agrees); orders >= 3 are wrong
+   whenever the tangential parts of two coefficients are not co-directed.
+   The library's bilinearity unit test is **vacuous** on this (`d = 2`,
+   co-directed test states: `|a+b| = |a| + |b|`). Library-specific; the
+   siconos reference does not carry it (its Chute floor is ~3e-9 with the
+   full machinery, the library's step-16 floor ~45). Fix: one line + a
+   non-vacuous test (anti-parallel tangentials, `d = 3`), then re-run the
+   step-16 repro. Causality for step 16 is not claimed — but every other
+   ANM mechanism rests on this.
+2. **MEDIUM-HIGH — the continuation terminates at the first negative-barrier
+   step** (`:873-877`: `tauMinSeen` updated unconditionally, so
+   `tau_anm > 1e3 * tauMinSeen` is identically true for `tau_anm < 0`; the
+   `tau_anm < 0` roll-back trigger at `:890` is dead code). Siconos guards
+   the minimum (`mu > 0`); the paper rolls back. Not exercised by step 16
+   (`tau` stays ~0.965) but a hard stop on any `tau` crossing.
+3. **MEDIUM — the parameters deviate from both references**
+   (`InteriorPointContactResolution.cxx:73-78`): `N = 8` (the paper: `N = 25`,
+   "with smaller series (N < 10) the accuracy is insufficient"); one
+   `tol = 1e-10` for success/radius/refinement (paper: tol / tolANM = 1e-12
+   / 1e-16; siconos the same split) — the radius tolerance alone makes
+   `amax` ~7x longer than the series supports at `N = 8`; maxSteps 300
+   (siconos 5000); `tauMax = 10 tau0` (siconos `mu0`); refinement
+   iterations 50 (siconos 10). The session-5 alignment plan (`N = 25`,
+   refinement tol 1e-16) was never implemented.
+4. **MEDIUM — re-anchoring + acceptance**: the homotopy is re-anchored at
+   every step at unrefined (potentially far off-path) expansion points (the
+   paper/siconos re-anchor only at refined points), and the acceptance is
+   feasibility-only (the paper gates on the residual). The two compound:
+   the expansion points drift off-path and degrade.
+5. **MEDIUM — the polish**: all-or-nothing acceptance discards the best
+   point (siconos keeps it, `info = 1`); no polish on the Mehrotra-stall
+   path (only after the ANM); no LM counterpart at singular Jacobians
+   (siconos NSN has one — exactly where degenerate contacts bite).
+6. **MEDIUM — no restart with a different starting point**: the paper's
+   prescribed remedy for trajectories that do not pass through 0 (text
+   lines 1720-1723) is absent; the fallback runs once.
+7. Corrections to the notes above: "the continuation management is aligned
+   with siconos" is **partly wrong** (the dead `tau < 0` trigger, the
+   direction not restored from history, `sinceRollBack` not reset at every
+   roll-back, the lax refinement acceptance). "The homotopy shift matches
+   siconos" and "the Pade is ported from siconos" are **confirmed** (the
+   Pade port is faithful mechanism by mechanism; one LOW: the safeguard is
+   stricter than siconos). The first-order normalization follows the paper
+   (`tau_1^2 + ||x_1||^2 = kappa^2`); siconos deviates (`||x_1|| = s`) —
+   do not "align" towards siconos there.
+
+**Fix order** (report C.2): the splitting fix + non-vacuous test; the
+parameter alignment; the `tauMinSeen` guard; the re-anchoring/acceptance
+policy; the polish acceptance/wiring; the restart remedy. The policy
+question stands (report C.1 item 7): the 1e-10 inner tolerance may be
+beyond reach for a degenerate configuration even with the full machinery.
+
+No code was changed by this audit (read-only). Build/test state unchanged:
+fast tier 295/295, the SSNP157 scope-2 repro fails at step 16 (the known
+hard case).
+
+## Post-audit fixes (2026-12-29): increments 1-6 and the step-16 verdict
+
+The audit's fix list (report C.2) was implemented on
+`582-ipm-friction-contact-study` (uncommitted; at most 2 cores, `-j2`,
+`TMPDIR=/DISK2/tmp`). The four algebraic/robustness fixes first, then the
+restart remedy:
+
+- **Increment 1 — the Hadamard splitting** (`InteriorPointContactANM.cxx`,
+  `bilinearPart`): the tangential dot product (the polarization of
+  `|wt_T|^2`) replaces the product of the tangential norms. The product of
+  norms is not bilinear and gave wrong Taylor coefficients from order 3 on
+  (audit B.3.2). The bilinearity test is now non-vacuous (anti-parallel
+  tangential components, both arguments; `tests/InteriorPointContactANMTest.cxx`).
+- **Increment 2 — the `tauMinSeen` guard**: the smallest barrier is tracked
+  over the positive values only, so a negative barrier no longer makes the
+  turning-back criterion fire identically (the `tau < 0` roll-back trigger
+  was dead code; audit B.3.5).
+- **Increment 3 — the parameter alignment**: `N = 25`, and the series
+  tolerance (`tolSeries = 1e-16`) and the refinement tolerance
+  (`refineTol = 1e-16`, 10 Newton iterations) are split from the success
+  tolerance (the driver's inner tol) in the continuation `Parameters` and the
+  fallback wiring (audit B.3.8).
+- **Increment 4 — re-anchoring**: the continuation refines the expansion
+  point onto the central path at each step (the first step keeps the
+  starting point), so the per-step re-anchoring no longer drifts off-path
+  (audit B.3.3). Feasibility acceptance kept (the residual gate stays a
+  diagnostic).
+
+**Instrumented re-run of the step-16 repro** (temporary `[ANM-DBG]` traces,
+removed): increments 1-4 did **not** move the failure. The numbers are
+identical to the pre-fix record — Mehrotra stalls at tau = 0.4679, the ANM
+freezes at tau = 0.9649 with residual floor 45.2, the polish stalls at 41.45.
+The residual floor is therefore not a bilinear-splitting artifact: it is the
+genuine central-path degeneracy.
+
+- **Issue #616 opened** (`thelfer/mfem-mgis`): a standalone augmented
+  Lagrangian friction-contact (SOCCP) solver — the AL counterpart of the
+  interior point resolution. Motivation: the FCLIB problems map to the
+  standalone scope-2 IPM but not to the FE-coupled AL (level mismatch), so the
+  AL cannot be stressed on the FCLIB class and the AL-vs-IPM comparison on
+  identical problems is not available. Full context in the issue.
+
+- **Increment 6 — the restart remedy** (`InteriorPointContactResolution.cxx`,
+  `runANMFallback`): the paper's prescription for a trajectory that does not
+  pass through zero barrier — retry the continuation from another initial
+  point. The fallback now loops over three strictly feasible starting points
+  (the standard dimensionless point first, so the behaviour is unchanged when
+  it works; then the siconos opposite-sign tangential point; then a rescaled
+  point at the siconos start scale), each with the continuation + polish; the
+  first that reaches the solution wins. A `buildRestartStartingState` helper
+  builds each start (cone pattern + equilibrium-consistent `du`).
+
+  **Verdict (instrumented, then cleaned):** the restart works — all three
+  variants run — but it does **not** clear step 16. Per variant at step 16:
+  standard (tau_start 1.01) → continuation fails at tau 0.965 (13 steps),
+  polish residual 41.45; opposite-sign (tau_start 0.99) → fails at tau 0.947
+  (46 steps), polish 38.09; rescaled (tau_start 101) → fails at tau 78.0 (14
+  steps), polish 19.17. The rescaled start gives the best polish residual, but
+  every path hits the same wall far above the 1e-10 tolerance. This confirms
+  the step-16 blocker is the intrinsic path degeneracy, not a starting-point
+  problem.
+
+Build/test state: library builds clean (`-j2`); the four IPM tests
+(`InteriorPointContactResolutionTest`, `...ANMTest`, `...Test`,
+`...ExtendedTest`) pass; fast tier **295/295** (`-j2`, 165 s). The changed
+code is the Mehrotra-stall fallback, which no fast-tier test reaches (they all
+converge), so the common path is untouched by construction. The SSNP157
+step-16 repro still fails at step 16 (the known hard case).
+
+**What remains for the step-16 class:** the restart (increment 6) and the
+splitting/parameter fixes (increments 1-4) are in, but the degeneracy is
+intrinsic. The remaining levers are increment 5 (the NSN polish with the
+Levenberg-Marquardt fallback — the siconos end-game, though it too only
+settles to a floor from a good endpoint), the tolerance-policy question (the
+1e-10 inner tolerance may be beyond reach for a degenerate configuration), or
+a different approach. The AL SOCCP solver (issue #616) would provide the
+AL-vs-IPM comparison on this class.
+
+## Increment 5 (2026-12-29): the Levenberg-Marquardt polish — and it clears step 16
+
+The polish gained the Levenberg-Marquardt regularization the siconos NSN
+carries (audit B.5). The seam `InteriorPointContactANMModel::factorize`
+gained a `lambda` parameter (default 0): the jacobian diagonal is shifted by
+`lambda` before the factorization (damped Newton). The polish iteration
+(`InteriorPointContactPolish::run`) wraps the Newton step + backtracking line
+search in a regularization loop: the plain Newton step (lambda = 0) is tried
+first; when it yields no residual-decreasing step — the jacobian is singular
+or ill-conditioned at the degenerate contacts, where the Jordan and Hadamard
+blocks vanish — the diagonal is shifted by a growing `lambda`
+(`lambdaStart * lambdaGrowth^(lm-1)`, up to `lmMaxRegularization`) and the
+step retried. The backtracking line search only ever accepts residual-decreasing
+steps, so the regularization widens the set of usable directions without ever
+degrading the accepted step. (The coupled jacobian is indefinite, so the
+damped Newton is not the siconos normal-equations form; the line search is the
+safety net. Normal equations `(J^T J + lambda I)` would guarantee descent but
+need a larger seam change — kept as a fallback if the damped form proves
+insufficient.) The ANM seam has a single implementer (the sequential system;
+the parallel ANM model does not exist yet), so the seam change is contained.
+
+**The result — increment 5 + increment 6 clear the documented step-16
+blocker.** The SSNP157 scope-2 repro (coarse 60x5) now gets past PRESSING
+step 16 for the first time. Per starting-point variant at step 16 (the
+restart of increment 6), with the LM polish:
+
+| variant | polish residual (was) | converged |
+|---|---|---|
+| standard (1, +0.1, +0.1) | 37.2 (was 41.4) | no |
+| opposite-sign (1, -0.1, +0.1) | 38.1 (was 38.1) | no |
+| **rescaled (10, +1, +1)** | **8.96e-11** (was 19.2) | **yes** (< 1e-10) |
+
+The rescaled variant is the one that works, and only with the LM polish: the
+LM took its residual from 19 down through eight orders of magnitude to
+8.96e-11, converging at iteration 101. Two consequences:
+
+- **the fix needs increment 5 and increment 6 together** — the standard and
+  opposite-sign starts stall at ~37-38 even with the LM; only the rescaled
+  start reaches the tolerance;
+- **the polish needed more than the siconos 100 iterations** (it converged at
+  101, one past the cap): `maxIter` was raised 100 -> 300 in the fallback
+  wiring. The end of the convergence is fast (the last factor ~2.8 per
+  iteration); the ~100 iterations are the LM escaping the degenerate
+  contacts. A persistent-lambda LM (decrease on success, increase on failure,
+  instead of the current cold start that retries lambda = 0 each iteration)
+  would be more efficient, but the current form converges.
+
+**A new, separate failure surfaced: the ROLLING stage, step 1.** With step 16
+no longer blocking the run, the repro advances to the ROLLING stage (the roller
+rotates and drags the belt) and fails at its first step: the outer structural
+Newton is sublinear there (convergence order ~0.54, vs ~2.0 in PRESSING), the
+scope-2 ANM produces garbage best points (the polish input residual is
+~1e13-1e16), and the polish stalls on them immediately (0-5 iterations). This
+is **not** caused by the LM change — the garbage comes from the continuation,
+and it was simply never reached before (step 16 blocked it). It is the
+strong-rotation / weak-tangential regime (the belt held by friction alone),
+analogous to the scope-1 ROLLING divergence that was root-caused earlier as a
+separate mechanism. It needs its own diagnosis; it is beyond increment 5.
+
+Build/test state: library builds clean; the ANM + resolution tests pass;
+fast tier **295/295** (`-j8`). The changed code (the polish, the ANM fallback)
+is not exercised by the fast tier (it runs only on Mehrotra stalls). The
+instrumentation used for the per-variant numbers was removed (the working tree
+and the binaries are clean). The changes are uncommitted (commit/push awaits
+approval).
+
+**State of the step-16 effort:** the documented scope-2 hard case (PRESSING
+step 16) is cleared by increments 5 + 6. The repro now fails later, at the
+ROLLING stage step 1 — a separate, harder problem (weak tangential modes under
+strong rotation). Remaining: the ROLLING step-1 diagnosis (separate effort),
+the polish best-point acceptance (audit 5c — not needed for the step-16 fix,
+which converged outright), and the tolerance-policy question (the 1e-10 inner
+tolerance was reached here, but only just, by the rescaled start + LM).
