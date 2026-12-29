@@ -2993,3 +2993,43 @@ work). The Option 1 guard (`c5e4d62a07`) stands as the improvement it is: it
 fixed the ROLLING step-1 garbage start. The repro test
 (`tests/SSNP157RollerOnRubberTest.cxx`, uncommitted) carries the
 `SSNP157_BC_IN_ROLLING` diagnostic gate used for the BC test above.
+
+## Verification pass (2026-12-29): coding guidelines, debug-build sanity, AddressSanitizer audit
+
+A verification pass after the low-severity fixes (56f09e383a, 61d0ff3cd8)
+covers the three checks requested for the PR.
+
+**Coding guidelines.** The changed files are clang-format clean; the doxygen
+additions follow the rules (lowercase after the command, no \brief duplicating
+the \return); no new inline virtual functions; the accessors removed with the
+vestigial scope-1 state (frictionForces, warmStart) had no other src/ callers.
+The pre-existing -Wshadow warnings in InteriorPointContactModel.hxx (method
+parameters shadowing the members) are unrelated to these changes.
+
+**Debug-build sanity.** A full Debug build (assertions enabled) ran the fast
+tier: 293/295. The two failures -- RigidBodyFrictionNonRegressionTestLMP
+(segfault) and RigidBodyFrictionReferenceTestEliminationP (timeout) -- are
+parallel-execution artifacts: under `ctest -j8` several `mpirun -n 3` tests
+oversubscribe the 8 cores, and the slow debug build pushed them into an
+OpenMPI shared-memory-transport crash / starvation. Both pass in isolation
+(3.6 s and 2.1 s). The library is sound in the debug build.
+
+**AddressSanitizer audit of the interior-point features.** The library and
+tests were built with -fsanitize=address and the seven serial interior-point
+tests run with leak detection: memory-corruption errors (overflow,
+use-after-free, double-free) 0; leaks or errors tracing into the library
+(src/) 0; all seven tests pass under ASAN. The only IPM-adjacent leak was a
+144-byte leak in test code (InteriorPointContactExtendedTest.cxx:210), fixed
+in c04e291277: the block-diagonal HypreParMatrix constructor copies the
+diagonal (CopyCSR, ownership flag false) and does not delete it, so the test's
+heap allocation leaked; a stack matrix fixes it. The remaining leak reports
+are PMIX/OpenMPI runtime allocations (present on every MPI-initialized
+process; third-party). The parallel interior-point test was not run under
+ASAN (ASAN+MPI deadlocks / per-rank noise); its library code is shared with
+the serial route.
+
+**Build-environment note (not a code issue).** The ASAN tree needed
+`-Wl,--as-needed` at link time: spack's OpenMPI 5.0 dropped libmpi_cxx, so
+the ASAN link pulled the system's incompatible C++-bindings library (the
+debug / release links already dropped it via the default --as-needed). This
+affects only the throwaway ASAN build tree, not the repository.
