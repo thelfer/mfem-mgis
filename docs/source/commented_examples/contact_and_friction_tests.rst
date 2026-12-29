@@ -1476,9 +1476,16 @@ Run the simulation
 The run takes about 12 minutes on a core. The registered variants are
 ``Cast3MCoulomb3DTestP`` (two ranks, unsymmetric MUMPS, ``--linearsolver
 6``) and ``Cast3MCoulomb3DTestEliminationP`` (two ranks, HyprePCG
-preconditioned by BoomerAMG, ``--linearsolver 7``, about 30 minutes):
-both are in the stress tier, excluded from ``make check`` and run by
-``make check-all``, see `issue #589 <https://github.com/thelfer/mfem-mgis/issues/589>`__.
+preconditioned by BoomerAMG, ``--linearsolver 7``, about 30 minutes). The
+interior point resolutions of the same benchmark (issue #599) are
+``Cast3MCoulomb3DTestIPM`` and ``Cast3MCoulomb3DTestIPMP`` (the
+friction-only resolution, selected by the ``MFEM_MGIS_IPM_FRICTION``
+environment variable) and ``Cast3MCoulomb3DTestIPMContact`` and
+``Cast3MCoulomb3DTestIPMContactP`` (the full contact-friction resolution,
+``MFEM_MGIS_IPM_CONTACT``): the same reference reactions are checked, the
+parallel variants factorizing the coupled system by MUMPS. All the
+variants above are in the stress tier, excluded from ``make check`` and
+run by ``make check-all``, see `issue #589 <https://github.com/thelfer/mfem-mgis/issues/589>`__.
 
 Cast3MCoulomb3DMeshFloorTest
 ----------------------------
@@ -1587,7 +1594,19 @@ The Lagrange multiplier route is used here: with the elimination route, the
 case needs the prediction and stops at step 161 of 240 on the mesh of the
 benchmark, for a cause which is not known (issue #598). The variant
 ``SSNP157RollerOnRubberTestFine``, which uses ``--length-elements 120
---height-elements 10``, is in the stress tier.
+--height-elements 10``, is in the stress tier. The interior point
+resolutions of the same benchmark (issue #599) are
+``SSNP157RollerOnRubberTestFineIPM`` and ``SSNP157RollerOnRubberTestFineIPMP``
+(the friction-only resolution, ``MFEM_MGIS_IPM_FRICTION``) and
+``SSNP157RollerOnRubberTestFineIPMContact`` and
+``SSNP157RollerOnRubberTestFineIPMContactP`` (the full contact-friction
+resolution, ``MFEM_MGIS_IPM_CONTACT``), on the mesh of the benchmark: the
+pressing stage of the full contact-friction resolution is cleared by the
+path following (the restarts and the Levenberg-Marquardt polish), the
+rolling stage is a documented weak-mode limitation of the coupled route
+(the belt held by friction alone under drag: the augmented Lagrangian
+route is its resolution, verified against the reference displacement),
+see the theory manual.
 
 SSNP155SheetFormingTest
 -----------------------

@@ -598,10 +598,9 @@ selected by the `Method` parameter of the `Coulomb` friction model,
 `InteriorPoint` (issue #599): the friction forces are resolved by a
 primal-dual interior point method on the second-order cone
 complementarity formulation of the discrete contact-friction problem,
-following V. Acary, P. Armand, H. M. Nguyen, *Solving contact problems with
-Coulomb friction using an interior point algorithm and path following
-techniques*, Computer Methods in Applied Mechanics and Engineering 461
-Part C, 2026, 119227. The formulation of this library, the algorithm and
+following :cite:`acary_solving_contact_2026`, the reference implementation
+of the algorithm being the Siconos friction-contact solvers
+:cite:`siconos_anm_reference`. The formulation of this library, the algorithm and
 the implementation invariants are fixed in ``ipm-soccp-spec.md`` (section
 9) at the root of the repository; the method driver is validated standalone
 by ``study-ipm-prototype.py`` (the full cone SOCCP, the Mehrotra
@@ -647,15 +646,20 @@ friction state. The barrier schedule drives the active-set iterations:
 the first internal solve is frictionless and provides the normal forces,
 then the path descends to the limit, the states emerging from it.
 
-The resolution is available on the sequential Lagrange multipliers route
-only: the extended system is indefinite (the barrier Hessian block) and
-the parallel coupled assembly does not carry the friction blocks yet (the
-Elimination strategy and the parallel computations are rejected with an
-explicit message). The augmented Lagrangian law remains the default: the
-two resolutions are complementary, the interior point path being the
-alternative at the tight tolerances and at the marginal stick/slip front
-states, where the fixed point of the augmented Lagrangian iteration is
-tolerance-limited (the history of the pitfalls above).
+The resolution requires the ``LagrangeMultipliers`` strategy (the
+elimination strategy is rejected with an explicit message: the extended
+system is indefinite, the barrier Hessian block) and is available in the
+sequential and in the parallel computations: the friction unknowns follow
+the multiplier rows of each process in the interleaved ordering of the
+parallel coupled system, and the barrier schedule is driven in lockstep.
+In parallel computations the coupled system is factorized by MUMPS: the
+iterative solver stagnates on the indefinite system
+(<https://github.com/thelfer/mfem-mgis/issues/610>`__). The augmented Lagrangian
+law remains the default: the two resolutions are complementary, the
+interior point path being the alternative at the tight tolerances and at
+the marginal stick/slip front states, where the fixed point of the
+augmented Lagrangian iteration is tolerance-limited (the history of the
+pitfalls above).
 
 Validation: ``RigidBodyCoulombFrictionTest`` runs the deep shear case
 (:math:`mu = 0.3`) and the slip-then-stick case (:math:`mu = 0.05`) in
@@ -695,21 +699,123 @@ resolved loads; the outer Newton loop re-linearizes the materials and the
 geometry and re-runs the path following. The contact states emerge
 continuously from the path, as in the friction-only resolution above.
 
-The structural degrees of freedom are condensed out (the reduced dense Schur
-route, staged before the extended sparse assembly of the paper): the
-structural tangent is factorized once per resolution and reused for the
-:math:`nd` right-hand sides of the condensation. The resolution is available
-on the sequential Lagrange multipliers route only, with a single contact
-constraint and no other multiplier row (a second multiplier block would
-corrupt the condensation): the violations are rejected with an explicit
-message. The candidate rows acting on an essential degree of freedom are
-withheld: their contact force is the boundary reaction.
+The resolution is available in the sequential and in the parallel
+computations, on the ``LagrangeMultipliers`` route (the elimination
+strategy is rejected). The default is the extended sparse coupled system
+of the paper :cite:`acary_solving_contact_2026`: the structural tangent
+and the contact rows keep their sparsity, and the coupled system is
+factorized once per Mehrotra iteration, shared by the affine and the
+corrector steps; in parallel computations the state and the contact rows
+are processor-local, assembled in the interleaved ordering (the degrees
+of freedom, the multiplier rows and the friction unknowns contiguous per
+process, no tie matrix), and the coupled system is factorized by MUMPS
+(the iterative solver stagnates on the indefinite system). The reduced
+dense Schur route -- the structural degrees of freedom condensed out,
+the structural tangent factorized once per resolution and reused for the
+:math:`nd` right-hand sides of the condensation -- is the validation
+route: reachable through the resolution API only
+(:cxx:`InteriorPointContactResolution::solve` with ``Route::reduced``), in
+sequential computations, with a single contact
+constraint and no other multiplier row. The candidate rows acting on an
+essential degree of freedom are withheld: their contact force is the
+boundary reaction.
 
 Validation: ``RigidBodyUnilateralContactInteriorPointContactTest`` (a block
 pressed and sheared on a rigid plane) against the augmented Lagrangian
 reference of the same problem, and ``InteriorPointContactResolutionTest``
 and ``InteriorPointContactTest`` (the mapping back and the driver, on the
-manufactured states).
+manufactured states). At the finite-element scale:
+``Cast3MCoulomb3DTestIPMContact`` and its two-process variant
+``Cast3MCoulomb3DTestIPMContactP`` (the Cast3M ``Coulomb3D`` benchmark in
+this resolution, the reactions checked against the Cast3M reference
+values), and the SSNP157 roller-on-belt benchmark (``SSNP157RollerOnRubberTestFineIPMContact``):
+the pressing stage is cleared by the path following below, the rolling
+stage being the documented weak-mode limitation (the augmented Lagrangian
+route is its resolution, verified against the same reference).
+
+Path following, restarts and the endgame
+----------------------------------------
+
+On the degenerate contact configurations -- the central path grazing the
+cone boundary, the Jordan and the auxiliary blocks vanishing -- the
+Mehrotra iteration stalls: the residual pins far above the tolerance and
+the step radius collapses. The resolution then hands the problem over to
+the analytic-newton-march continuation of :cite:`acary_solving_contact_2026`
+(Algorithm 3), ported mechanism by mechanism from the Siconos reference
+:cite:`siconos_anm_reference` (``gfc3d_ipm_anm.c``):
+
+- *the series*: the central path is represented around the current
+  expansion point by its Taylor series in the path parameter :math:`a`,
+  at the order :math:`N = 25` of the paper (with smaller series the
+  accuracy is insufficient). The first-order term comes from the scaling
+  :math:`tau_1^2 + |x_1|^2 = kappa^2`, the higher orders from the shifted
+  bilinear system (equations (48) and (51)-(55) of the paper), the
+  coefficients being consistently rescaled when they leave the safe
+  range;
+- *the Pade step extension*: the :math:`[N-1/N-1]` rational approximant
+  of the series extends the step beyond the polynomial radius -- the
+  mechanism that keeps the continuation following the path where the
+  series diverges at a small radius (the Siconos ``anm_pade_*`` stage).
+  The safeguard accepts the extension only when the Pade point is
+  feasible and its residual is not much larger than the polynomial
+  point's, the step length being brought back towards one otherwise;
+- *the first root of the barrier series*: when the barrier becomes
+  negative or the state leaves the cones, the solution of the problem is
+  the first root of :math:`tau(a)`: the step is sampled, the first sign
+  change bisected then polished by a few Newton steps (the Siconos
+  ``anm_find_root``);
+- *the roll-back management*: a history ring of the visited points (the
+  Siconos stack); the periodic roll-back (every ten steps while the
+  residual is above the near threshold, then every fifty), the monotony
+  roll-back (the first change of monotony of the barrier) and the
+  infeasibility roll-back; a history point is accepted only when its
+  fixed-tau refinement onto the central path succeeds, and the path
+  direction in force at the point is restored. A confirmed turning point
+  of the barrier reverses the direction instead of rolling back;
+- *the progress management*: the replayed-cycle window, the stuck
+  counter, the stopping criteria (the radius collapsed, the barrier
+  turned back well above its smallest positive value, the maximum
+  barrier exceeded) and the hard stop: a relative change of the state
+  below the round-off level ends the continuation at once (the paper's
+  Algorithm 3, the Siconos flag 7).
+
+The continuation parameters are aligned with both references (the
+expansion order, the series and refinement tolerances at :math:`10^{-16}`
+split from the success tolerance, the refinement capped at ten Newton
+iterations, the Pade tolerance at the Siconos default).
+
+*The restarts*: the remedy the paper prescribes for a trajectory which
+does not pass through zero barrier -- the degenerate configurations --
+is to retry the continuation from another strictly feasible starting
+point. The resolution loops over three starts: the standard dimensionless
+point, the Siconos opposite-sign tangential point and a rescaled point at
+the Siconos starting scale; the first attempt reaching the solution wins.
+The starting displacement correction is guarded against the near-singular
+structural tangent (the structure held by the contact alone): an
+essentially singular solve falls back to the zero correction, a valid
+interior point.
+
+*The endgame*: the globalized Newton polish of the Siconos non-smooth
+Newton stage refines the best point of the continuation at the exact
+complementarity (:math:`tau = 0`), where the series diverged or the
+barrier stalled. It is a damped Newton iteration: when the plain Newton
+step yields no residual-decreasing step -- the Jacobian singular or
+ill-conditioned at the degenerate contacts -- its diagonal is shifted by
+a growing regularization and the step retried; the backtracking line
+search only ever accepts residual-decreasing steps, the fraction-to-the
+boundary rule keeping the state feasible. This stage is what clears the
+documented hard case of the SSNP157 pressing stage, together with the
+restarts above.
+
+*The best-point acceptance*: when no attempt converges, the fallback
+retains the best state reached -- the lowest polish residual at the exact
+complementarity -- and reports it with the failure, as the Siconos
+reference does (``info = 1``), rather than discarding it.
+
+The continuation and the polish run on the sequential resolution only:
+the parallel analytic-newton-march model does not exist yet, and a Mehrotra
+stall in a parallel computation is a plain failure. The augmented
+Lagrangian law remains the default for the production runs.
 
 See also
 ========

@@ -967,8 +967,13 @@ the parameters of the model. The only valid model is ``Coulomb``:
      - Friction coefficient :math:`\mu`, a strictly positive real
    * - ``Method``
      - no (``AugmentedLagrangian``)
-     - Friction resolution method; the only valid value is
-       ``AugmentedLagrangian``
+     - Friction resolution method: ``AugmentedLagrangian``,
+       ``InteriorPoint`` (the friction forces are the unknowns of an
+       interior point resolution of the Coulomb law) or
+       ``InteriorPointContact`` (the full contact-friction problem is
+       resolved by the same interior point machinery, the contact
+       membership emerging from the path); see the theory manual and
+       `Interior point resolution` below
    * - ``Acceleration``
      - no (``UAnderson``)
      - Fixed-point acceleration of the outer Uzawa iteration of the
@@ -1079,6 +1084,78 @@ force, recovered from the Lagrange multipliers of the active rows, and the
 vertical displacement of the contacted nodes are compared with the analytical
 relations of the Hertz theory, with a 5% relative tolerance. See the
 :ref:`mfem_mgis_list_unit_tests` for the description of these tests.
+
+Interior point resolution
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The ``Method`` parameter of the ``Coulomb`` friction model selects an
+alternative resolution of the contact-friction problem by a primal-dual
+interior point method on the second-order cone complementarity
+formulation, following :cite:`acary_solving_contact_2026` (issue #599):
+the contact states emerge continuously from the path, no stick/slip
+status is decided combinatorially and no augmentation parameter appears.
+The algorithm is described in the theory manual, see
+:ref:`mfem_mgis_theory_contact_friction`.
+
+Two resolutions are available:
+
+- ``InteriorPoint``: the friction forces are the unknowns of the extended
+  coupled system, resolved by the log-barrier homotopy of the ball section
+  of the cone; the normal contact keeps its Lagrange multipliers;
+- ``InteriorPointContact``: the full contact-friction problem is resolved
+  by the reduced SOCCP path following, the contact membership itself
+  emerging from the path: no row of the constraint is exposed to the
+  enforcement and the Lagrange multipliers of the contact do not exist.
+
+Both require the ``LagrangeMultipliers`` enforcement strategy (the
+``Elimination`` strategy is rejected with an explicit message). The
+augmented Lagrangian law remains the default: the interior point
+resolutions are the alternative at the tight tolerances and at the
+marginal stick/slip front states. In parallel computations the coupled
+system is factorized by MUMPS (the iterative solver stagnates on the
+indefinite system), and the path-following rescue of a stalled iteration
+runs on the sequential resolution only.
+
+The same snippet as above, with the friction-only interior point
+resolution:
+
+.. code-block:: c++
+
+   problem.addBoundaryCondition(
+       ctx, "RigidBodyUnilateralContact",
+       mfem_mgis::Parameters{
+           {"Body",
+            mfem_mgis::Parameters{
+                {"Line",
+                 mfem_mgis::Parameters{{"Origin", mfem_mgis::list{0.0, 0.0}},
+                                       {"Normal",
+                                        mfem_mgis::list{0.0, 1.0}}}}}},
+           {"Boundaries", mfem_mgis::list{1}},
+           {"FrictionModel",
+            mfem_mgis::dict{
+                {"Coulomb",
+                 mfem_mgis::dict{{"Method", "InteriorPoint"},
+                                 {"FrictionCoefficient", 0.3}}}}}}) |
+       or_die;
+
+and the full contact-friction resolution:
+
+.. code-block:: c++
+
+   contact->setFrictionModel(
+       ctx,
+       mfem_mgis::dict{
+           {"Coulomb",
+            mfem_mgis::dict{{"Method", "InteriorPointContact"},
+                            {"FrictionCoefficient", 0.3}}}}) |
+       or_die;
+
+With the ``InteriorPoint`` method, the schedule of the barrier homotopy is
+tuned by the optional ``InteriorPointTolerance``, ``InteriorPointTheta``,
+``InteriorPointKappa``, ``InteriorPointFloor``, ``InteriorPointMargin``
+and ``InteriorPointBarrierStiffness`` keys of the model dictionary (see
+the theory manual). The interior point tests are described in the
+tests documentation, :ref:`mfem_mgis_contact_and_friction_tests`.
 
 Lagrange multipliers
 --------------------
