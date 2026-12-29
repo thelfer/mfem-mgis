@@ -51,12 +51,14 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual std::size_t stateSize() const noexcept = 0;
     /*!
-     * \brief the residual of the system: `R(x, tau) = A x + b + Q(x, x) - tau F`
+     * \brief the residual of the system: `R(x, tau) = A x + b + Q(x, x) - tau
+     * F`
      * \param[in] x: the state vector
      * \param[in] tau: the barrier parameter
      * \param[out] out: the residual, of the state layout
      */
-    virtual void residual(const mfem::Vector& x, const real tau,
+    virtual void residual(const mfem::Vector& x,
+                          const real tau,
                           mfem::Vector& out) const = 0;
     /*!
      * \brief the bilinear part of the system: `Q(x, xtilde)`
@@ -80,10 +82,17 @@ namespace mfem_mgis {
      * the method is const.
      * \param[in] ctx: execution context
      * \param[in] x: the state at which the jacobian is computed
+     * \param[in] lambda: the Levenberg-Marquardt regularization added to the
+     * diagonal of the jacobian before the factorization (damped Newton). It
+     * is zero for the plain Newton step; the polish increases it when the
+     * Newton step does not decrease the residual, so that a singular or
+     * ill-conditioned jacobian (the degenerate contacts, where the Jordan and
+     * Hadamard blocks vanish) still yields a usable descent direction
      * \return false if the assembly or the factorization failed
      */
     [[nodiscard]] virtual bool factorize(Context& ctx,
-                                         const mfem::Vector& x) const = 0;
+                                         const mfem::Vector& x,
+                                         real lambda = 0.0) const = 0;
     /*!
      * \brief solve the linear system with the factorization of `factorize`
      * \param[in] rhs: the right-hand side
@@ -129,8 +138,8 @@ namespace mfem_mgis {
      * \param[in] delta: the correction direction
      * \return the step fraction
      */
-    [[nodiscard]] virtual real coneStepLimit(const mfem::Vector& x,
-                                             const mfem::Vector& delta) const = 0;
+    [[nodiscard]] virtual real coneStepLimit(
+        const mfem::Vector& x, const mfem::Vector& delta) const = 0;
   };  // end of struct InteriorPointContactANMModel
 
   /*!
@@ -219,9 +228,14 @@ namespace mfem_mgis {
      * \param[out] out: the bilinear part, of the state layout
      *
      * The Jordan row reads `wt ∘ rttilde` and the Hadamard row
-     * `s . stilde - ell(wt) . ell(wttilde)`: the non-smooth equation is
-     * cast as a difference of Hadamard products so that the series
-     * expansion of the continuation is smooth at zero slip.
+     * `s . stilde - wt_T . wttilde_T`: the non-smooth equation is cast as a
+     * difference of products so that the series expansion of the continuation
+     * is smooth at zero slip. The tangential dot product is the polarization
+     * of the quadratic part `|wt_T|^2` (the unique symmetric bilinear form
+     * whose diagonal is `s^2 - |wt_T|^2`): the product of the tangential
+     * norms would agree on the diagonal but is not bilinear, and the Taylor
+     * recurrence computes the coefficients of the path only with the
+     * polarization.
      */
     void bilinearPart(const mfem::Vector& x,
                       const mfem::Vector& xtilde,
@@ -262,6 +276,8 @@ namespace mfem_mgis {
      * at `x` as an explicit sparse matrix
      * \param[in] x: the state vector at which the jacobian is computed
      * \param[out] out: the jacobian, a square matrix of the state layout
+     * \param[in] lambda: the Levenberg-Marquardt regularization added to the
+     * diagonal (damped Newton); zero for the plain jacobian
      *
      * The blocks are those of `jacobianApply`: the equilibrium and the
      * kinematic rows are constant, the Jordan rows carry the arrow matrices
@@ -271,12 +287,15 @@ namespace mfem_mgis {
      * solves the linear systems of all the orders with a single
      * factorization of this matrix, see `InteriorPointContactANMStep`
      */
-    void jacobianMatrix(const mfem::Vector& x, mfem::SparseMatrix& out) const;
+    void jacobianMatrix(const mfem::Vector& x,
+                        mfem::SparseMatrix& out,
+                        real lambda = 0.0) const;
     // the `InteriorPointContactANMModel` interface: the factorization shared
     // by the orders of the recurrence and the sequential reductions, which
     // are the identity
     [[nodiscard]] bool factorize(Context& ctx,
-                                 const mfem::Vector& x) const override;
+                                 const mfem::Vector& x,
+                                 real lambda = 0.0) const override;
     [[nodiscard]] bool solve(const mfem::Vector& rhs,
                              mfem::Vector& delta) const override;
     [[nodiscard]] real dot(const mfem::Vector& a,
@@ -393,10 +412,20 @@ namespace mfem_mgis {
   struct InteriorPointContactANMContinuation {
     /*! \brief the parameters of the continuation (the inputs of Algorithm 3) */
     struct Parameters {
-      //! \brief the convergence tolerance: an error (eq. (38)) below it
-      //! declares the solution; it is also the Newton tolerance of the
-      //! refinement
+      //! \brief the success tolerance: an error (eq. (38)) below it declares
+      //! the solution
       real tol;
+      //! \brief the series tolerance of the radius estimate: the radius is
+      //! the path parameter at which the last Taylor term is this fraction
+      //! of the first (eq. (56)). It is tighter than the success tolerance
+      //! (the paper and the siconos reference use 1e-16): a looser value
+      //! makes the steps longer than the truncated series can carry, which
+      //! floors the residual at the ANM points and collapses the radius
+      real tolSeries;
+      //! \brief the Newton tolerance of the refinement (the siconos reference
+      //! refines to 1e-16): the fixed-tau Newton iteration that brings a
+      //! roll-back point back to the central path
+      real refineTol;
       //! \brief the expansion order of the ANM steps
       size_type N;
       //! \brief the initial scaling parameter of the arc-length constraint
@@ -487,8 +516,8 @@ namespace mfem_mgis {
      * \param[in] x: the state to refine
      * \param[in] tau: the fixed barrier parameter
      * \return the refined state, or an empty optional if the Newton iterations
-     * were exhausted without reducing the residual below the convergence
-     * tolerance
+     * were exhausted without reducing the residual below the refinement
+     * tolerance (`Parameters::refineTol`)
      */
     [[nodiscard]] std::optional<mfem::Vector> refine(Context& ctx,
                                                      const mfem::Vector& x,
@@ -542,6 +571,19 @@ namespace mfem_mgis {
       //! \brief the minimum step of the line search: below it the iteration
       //! has stalled
       real alphaMin;
+      //! \brief the first Levenberg-Marquardt regularization: when the plain
+      //! Newton step (zero regularization) does not yield a residual-decreasing
+      //! step, the jacobian diagonal is shifted by this amount and the step
+      //! retried (the degenerate contacts make the plain jacobian singular or
+      //! ill-conditioned)
+      real lambdaStart;
+      //! \brief the growth factor of the regularization each time the step is
+      //! retried without success
+      real lambdaGrowth;
+      //! \brief the maximum number of regularization retries per iteration:
+      //! when they are all exhausted without a decreasing step, the polish has
+      //! stalled
+      size_type lmMaxRegularization;
     };
     /*! \brief the result of the polish */
     struct Result {
@@ -571,7 +613,8 @@ namespace mfem_mgis {
      * \return the result: the refined state, its residual, the convergence
      * flag and the number of iterations
      */
-    [[nodiscard]] Result run(Context& ctx, const mfem::Vector& x0,
+    [[nodiscard]] Result run(Context& ctx,
+                             const mfem::Vector& x0,
                              const real tau) const;
     //! \brief the system to polish
     const InteriorPointContactANMModel& sys;
@@ -658,7 +701,8 @@ namespace mfem_mgis {
     [[nodiscard]] real build(Context& ctx,
                              const std::vector<mfem::Vector>& xCoeffs,
                              const std::vector<real>& tauCoeffs,
-                             const mfem::Vector& x0, const real tau0,
+                             const mfem::Vector& x0,
+                             const real tau0,
                              const real h);
     /*!
      * \brief evaluate the approximant at a step length ratio
@@ -672,7 +716,7 @@ namespace mfem_mgis {
     //! \brief the parameters of the Pade extension
     Parameters params;
 
-  private:
+   private:
     //! \brief the degree of the approximant, N - 1
     std::size_t ld = 0;
     //! \brief the signed polynomial step h the approximant was built on: the
@@ -706,7 +750,9 @@ namespace mfem_mgis {
      * \param[in] t: the evaluation point
      * \param[out] w: the weights, w[1..L]
      */
-    static void weights(const std::vector<real>& d, const int L, const real t,
+    static void weights(const std::vector<real>& d,
+                        const int L,
+                        const real t,
                         std::vector<real>& w);
     /*!
      * \brief the denominator of degree L from the triangular factor: it
@@ -718,8 +764,10 @@ namespace mfem_mgis {
      * \param[out] d: the denominator, of degree L (d[0] = 1)
      * \return true when the triangular factor is non singular
      */
-    static bool denominator(const std::vector<real>& R, const std::size_t ld,
-                            const int L, const std::vector<real>& c,
+    static bool denominator(const std::vector<real>& R,
+                            const std::size_t ld,
+                            const int L,
+                            const std::vector<real>& c,
                             std::vector<real>& d);
     /*!
      * \brief the norm of `sum_{i=1}^L c_i y_i`, read from the triangular
@@ -730,8 +778,10 @@ namespace mfem_mgis {
      * \param[in] c: the coefficients, c[1..L]
      * \return the norm
      */
-    static real norm(const std::vector<real>& R, const std::size_t ld,
-                     const int L, const std::vector<real>& c);
+    static real norm(const std::vector<real>& R,
+                     const std::size_t ld,
+                     const int L,
+                     const std::vector<real>& c);
   };  // end of struct InteriorPointContactANMPade
 
 }  // end of namespace mfem_mgis

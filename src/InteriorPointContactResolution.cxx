@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 #include <mfem/linalg/operator.hpp>
+#include <mfem/linalg/solvers.hpp>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Constraints/ContactSchurReduction.hxx"
 #include "MFEMMGIS/Constraints/InteriorPointContactANM.hxx"
@@ -17,6 +18,60 @@
 namespace mfem_mgis {
 
   namespace {
+
+    /*!
+     * \brief build a strictly feasible starting state with a given cone
+     * pattern: the normal component is `normal`, the tangential components are
+     * `rt_tangent` (reaction) and `wt_tangent` (kinematic), `s = |wt_T|`, and
+     * the free displacement correction is the equilibrium-consistent
+     * `du = A^-1 (B_t^T rt - res)`. With `(1, 0.1, 0.1)` it reproduces the
+     * model's dimensionless starting point. It is the starting-point
+     * constructor of the restart remedy (issue #599, phase 3): the paper
+     * restarts the continuation "with another initial point" when the
+     * trajectory from the standard point does not pass through zero barrier
+     * (the degenerate contact configurations)
+     * \param[in] A: the free structural tangent, `m x m`
+     * \param[in] B_t: the rescaled contact rows, `nd x m`
+     * \param[in] res: the structural residual without the contact loads
+     * \param[in] n: the number of contact nodes
+     * \param[in] d: the cone dimension
+     * \param[in] normal: the normal component of each cone block
+     * \param[in] rt_tangent: the tangential component of the reaction block
+     * \param[in] wt_tangent: the tangential component of the kinematic block
+     * \param[out] state: the starting state, of the state layout
+     */
+    void buildRestartStartingState(const mfem::SparseMatrix& A,
+                                   const mfem::SparseMatrix& B_t,
+                                   const mfem::Vector& res,
+                                   const int n,
+                                   const int d,
+                                   const real normal,
+                                   const real rt_tangent,
+                                   const real wt_tangent,
+                                   mfem::Vector& state) {
+      const std::size_t m = A.Width();
+      const std::size_t nd = static_cast<std::size_t>(n) * d;
+      state.SetSize(m + 2 * nd + n);
+      state = 0.0;
+      for (int i = 0; i != n; ++i) {
+        state[m + static_cast<std::size_t>(i) * d + 0] = normal;
+        state[m + nd + static_cast<std::size_t>(i) * d + 0] = normal;
+        for (int k = 1; k != d; ++k) {
+          state[m + static_cast<std::size_t>(i) * d + k] = rt_tangent;
+          state[m + nd + static_cast<std::size_t>(i) * d + k] = wt_tangent;
+        }
+        state[m + 2 * nd + i] = InteriorPointContact::tangentialNorm(
+            state.GetData() + m + static_cast<std::size_t>(i) * d, d);
+      }
+      // the free displacement correction: du = A^-1 (B_t^T rt - res)
+      mfem::Vector tmp(m);
+      B_t.MultTranspose(mfem::Vector(state.GetData() + m, nd), tmp);
+      tmp -= res;
+      mfem::UMFPackSolver ls;
+      ls.SetOperator(A);
+      mfem::Vector du(state.GetData(), m);
+      ls.Mult(tmp, du);
+    }
 
     /*!
      * \brief run the Asymptotic Numerical Method continuation when the
@@ -55,84 +110,127 @@ namespace mfem_mgis {
                         const int d,
                         const real tol,
                         InteriorPointContact::Result& driver) {
-      // the expansion point: the driver's starting point, the same for both
-      // routes — the extended model provides it, with the free displacement
-      // correction
-      const InteriorPointContactExtendedModel start_model(A, B_t, res, w_t, n,
-                                                          d);
-      mfem::Vector x_start;
-      start_model.startingState(x_start);
-      const real* rt_start = nullptr;
-      const real* wt_start = nullptr;
-      start_model.coneBlocks(x_start, rt_start, wt_start);
-      const real tau_start = start_model.barrier(rt_start, wt_start);
-      if ((tau_start <= 0.0) || (!std::isfinite(tau_start))) {
-        return false;
-      }
-      const InteriorPointContactANMSystem sys(A, B_t, res, w_t, n, d);
-      InteriorPointContactANMContinuation::Parameters anm_params{
-          /*tol=*/tol,
-          /*N=*/8,             /*kappa0=*/1.0,
-          /*tauMax=*/10.0 * tau_start,
-          /*maxSteps=*/300,    /*newtonMaxIter=*/50,
-          /*padeTol=*/1e-6};
-      // the Pade tolerance is the siconos default: the largest step where the
-      // approximants of orders N and N-1 agree to this tolerance relative to
-      // the increment, which extends the step by 2 to 3.4 times the polynomial
-      // radius on the Chute class of degenerate contact configurations
-      const InteriorPointContactANMContinuation cont(sys, anm_params);
-      const auto anm = cont.run(ctx, x_start, tau_start);
-      if (!anm) {
-        return false;
-      }
       const std::size_t m = A.Width();
       const std::size_t nd = static_cast<std::size_t>(n) * d;
-      // the state to write back: the continuation's solution, or the best
-      // point it saw refined by the globalized Newton polish when the path
-      // following did not reach the solution. The polish is the siconos NSN
-      // stage: the backtracking line search globalizes the Newton iteration
-      // at the exact complementarity (tau = 0) where the series diverged or
-      // the barrier stalled, settling the contacts the path following leaves
-      // undecided.
-      mfem::Vector x_final;
-      if (anm->success) {
-        x_final = anm->x;
-      } else {
-        const InteriorPointContactPolish::Parameters polish_params{
-            /*maxIter=*/100,   /*tol=*/tol,
-            /*alpha0=*/1.0,    /*alphaReduce=*/0.5,
-            /*alphaMin=*/1e-12};
-        const InteriorPointContactPolish polish(sys, polish_params);
-        const auto polished = polish.run(ctx, anm->x, 0.0);
-        if (!polished.converged) {
-          return false;
+      const InteriorPointContactExtendedModel start_model(A, B_t, res, w_t, n,
+                                                          d);
+      const InteriorPointContactANMSystem sys(A, B_t, res, w_t, n, d);
+      // the restart remedy of the paper (the IPM-ANM failure analysis): for
+      // certain problems that fail at high precision, the starting point of
+      // the central path leads to a trajectory calculation that does not pass
+      // through zero barrier, and the algorithm should be restarted with
+      // another initial point. The series around the dimensionless start
+      // diverges before the path is reached on the degenerate contact
+      // configurations (the SSNP157 step-16 class: the residual pins and the
+      // radius collapses within a few steps). The fallback therefore retries
+      // the continuation from a small set of strictly feasible starting
+      // points — the standard point first (the behaviour is unchanged when it
+      // works), then the siconos opposite-sign tangential point, then a
+      // rescaled point (the siconos starting-point scale). Each attempt is
+      // bounded; the first that reaches the solution, directly or through the
+      // polish, wins.
+      struct StartingPoint {
+        real normal;
+        real rt_tangent;
+        real wt_tangent;
+      };
+      const std::vector<StartingPoint> starts{
+          {1.0, 0.1, 0.1},   // the standard dimensionless point
+          {1.0, -0.1, 0.1},  // the siconos opposite-sign tangential point
+          {10.0, 1.0, 1.0},  // a rescaled point (the siconos start scale)
+      };
+      for (const auto& start : starts) {
+        mfem::Vector x_start;
+        buildRestartStartingState(A, B_t, res, n, d, start.normal,
+                                  start.rt_tangent, start.wt_tangent, x_start);
+        const real* rt_start = nullptr;
+        const real* wt_start = nullptr;
+        start_model.coneBlocks(x_start, rt_start, wt_start);
+        const real tau_start = start_model.barrier(rt_start, wt_start);
+        if ((tau_start <= 0.0) || (!std::isfinite(tau_start))) {
+          continue;
         }
-        x_final = polished.x;
+        // the parameters are aligned with the paper and the siconos reference
+        // (audit II, finding B.3.8): the expansion order is the paper's 25
+        // (with smaller series the accuracy is insufficient), the series
+        // tolerance of the radius estimate and the refinement tolerance are
+        // the siconos 1e-16 (separate from the success tolerance, which is
+        // the driver's inner tolerance: the outer Newton loop re-linearizes
+        // and re-runs the resolution), and the refinement is capped at the
+        // siconos 10 Newton iterations. tauMax scales with the starting
+        // barrier.
+        const InteriorPointContactANMContinuation::Parameters anm_params{
+            /*tol=*/tol,
+            /*tolSeries=*/1e-16,
+            /*refineTol=*/1e-16,
+            /*N=*/25,
+            /*kappa0=*/1.0,
+            /*tauMax=*/10.0 * tau_start,
+            /*maxSteps=*/300,
+            /*newtonMaxIter=*/10,
+            /*padeTol=*/1e-6};
+        // the Pade tolerance is the siconos default: the largest step where
+        // the approximants of orders N and N-1 agree to this tolerance
+        // relative to the increment, which extends the step by 2 to 3.4
+        // times the polynomial radius on the Chute class
+        const InteriorPointContactANMContinuation cont(sys, anm_params);
+        const auto anm = cont.run(ctx, x_start, tau_start);
+        if (!anm) {
+          continue;  // the continuation could not start from this point
+        }
+        // the state to write back: the continuation's solution, or the best
+        // point it saw refined by the globalized Newton polish when the path
+        // following did not reach the solution. The polish is the siconos NSN
+        // stage: the backtracking line search globalizes the Newton iteration
+        // at the exact complementarity (tau = 0) where the series diverged or
+        // the barrier stalled, settling the contacts the path following
+        // leaves undecided.
+        mfem::Vector x_final;
+        bool reached = false;
+        if (anm->success) {
+          x_final = anm->x;
+          reached = true;
+        } else {
+          const InteriorPointContactPolish::Parameters polish_params{
+              /*maxIter=*/300,          /*tol=*/tol,
+              /*alpha0=*/1.0,           /*alphaReduce=*/0.5,
+              /*alphaMin=*/1e-12,
+              /*lambdaStart=*/1e-6,     /*lambdaGrowth=*/10.0,
+              /*lmMaxRegularization=*/8};
+          const InteriorPointContactPolish polish(sys, polish_params);
+          const auto polished = polish.run(ctx, anm->x, 0.0);
+          if (polished.converged) {
+            x_final = polished.x;
+            reached = true;
+          }
+        }
+        if (!reached ||
+            (static_cast<std::size_t>(x_final.Size()) != m + 2 * nd + n)) {
+          continue;  // this starting point did not reach the solution
+        }
+        // write the solution back into the driver result: the state layout is
+        // [du (m); rt (nd); wt (nd); s (n)]
+        driver.du.SetSize(m);
+        for (std::size_t i = 0; i != m; ++i) {
+          driver.du[i] = x_final[i];
+        }
+        driver.rt.SetSize(nd);
+        driver.wt.SetSize(nd);
+        for (std::size_t i = 0; i != nd; ++i) {
+          driver.rt[i] = x_final[m + i];
+          driver.wt[i] = x_final[m + nd + i];
+        }
+        driver.s.SetSize(n);
+        for (int i = 0; i != n; ++i) {
+          driver.s[i] = x_final[m + 2 * nd + i];
+        }
+        driver.converged = true;
+        driver.failure.clear();
+        driver.iterations = anm->steps;
+        driver.residual = 0.0;
+        return true;
       }
-      // write the solution back into the driver result: the state layout is
-      // [du (m); rt (nd); wt (nd); s (n)]
-      if (static_cast<std::size_t>(x_final.Size()) != m + 2 * nd + n) {
-        return false;
-      }
-      driver.du.SetSize(m);
-      for (std::size_t i = 0; i != m; ++i) {
-        driver.du[i] = x_final[i];
-      }
-      driver.rt.SetSize(nd);
-      driver.wt.SetSize(nd);
-      for (std::size_t i = 0; i != nd; ++i) {
-        driver.rt[i] = x_final[m + i];
-        driver.wt[i] = x_final[m + nd + i];
-      }
-      driver.s.SetSize(n);
-      for (int i = 0; i != n; ++i) {
-        driver.s[i] = x_final[m + 2 * nd + i];
-      }
-      driver.converged = true;
-      driver.failure.clear();
-      driver.iterations = anm->steps;
-      driver.residual = 0.0;
-      return true;
+      return false;
     }  // end of runANMFallback
 
   }  // namespace

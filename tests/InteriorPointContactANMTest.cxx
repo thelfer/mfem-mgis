@@ -237,7 +237,6 @@ struct InteriorPointContactANMTest final : public tfel::tests::TestCase {
     const auto w_t = makeVector({0.01, 0.02, -0.03, 0.04});
     InteriorPointContactANMSystem sys(A, B, res, w_t, n, d);
     const std::vector<real> x1v = makeState(0.0);
-    const std::vector<real> x2v = makeState(0.37);
     auto toVector = [](const std::vector<real>& v) {
       mfem::Vector x(v.size());
       for (std::size_t i = 0; i != v.size(); ++i) {
@@ -246,19 +245,40 @@ struct InteriorPointContactANMTest final : public tfel::tests::TestCase {
       return x;
     };
     const mfem::Vector x1 = toVector(x1v);
-    const mfem::Vector x2 = toVector(x2v);
-    // (x1 + x2, x1): linearity in the first argument
-    std::vector<real> sum(x1v.size());
-    for (std::size_t i = 0; i != sum.size(); ++i) {
-      sum[i] = x1v[i] + x2v[i];
-    }
-    const mfem::Vector sumv = toVector(sum);
-    mfem::Vector q_sum, q_1, q_2;
-    sys.bilinearPart(sumv, x1, q_sum);
-    sys.bilinearPart(x1, x1, q_1);
-    sys.bilinearPart(x2, x1, q_2);
-    for (std::size_t i = 0; i != q_sum.Size(); ++i) {
-      TFEL_TESTS_CHECK(std::abs(q_sum[i] - (q_1[i] + q_2[i])) < 1e-11);
+    // the linearity in the first argument is checked for a second state whose
+    // tangential components are co-directed with the first one (shift 0.37)
+    // and for a second state whose tangential components are anti-parallel
+    // (shift -0.7: the tangential component of the first node flips sign).
+    // The anti-parallel case is the discriminating one: a bilinear form whose
+    // Hadamard row is the product of the tangential norms instead of their
+    // dot product (not bilinear: the norm is not linear) satisfies the
+    // co-directed case and violates it here — the diagonal agreements
+    // (the residual and the Jacobian) hold for both forms, so this check is
+    // the only one that sees the difference (audit II, finding B.3.2).
+    for (const real shift : {0.37, -0.7}) {
+      const std::vector<real> x2v = makeState(shift);
+      const mfem::Vector x2 = toVector(x2v);
+      std::vector<real> sum(x1v.size());
+      for (std::size_t i = 0; i != sum.size(); ++i) {
+        sum[i] = x1v[i] + x2v[i];
+      }
+      const mfem::Vector sumv = toVector(sum);
+      // (x1 + x2, x1): linearity in the first argument
+      mfem::Vector q_sum, q_1, q_2;
+      sys.bilinearPart(sumv, x1, q_sum);
+      sys.bilinearPart(x1, x1, q_1);
+      sys.bilinearPart(x2, x1, q_2);
+      for (std::size_t i = 0; i != q_sum.Size(); ++i) {
+        TFEL_TESTS_CHECK(std::abs(q_sum[i] - (q_1[i] + q_2[i])) < 1e-11);
+      }
+      // (x1, x1 + x2): linearity in the second argument
+      mfem::Vector q_sump, q_1p, q_2p;
+      sys.bilinearPart(x1, sumv, q_sump);
+      sys.bilinearPart(x1, x1, q_1p);
+      sys.bilinearPart(x1, x2, q_2p);
+      for (std::size_t i = 0; i != q_sump.Size(); ++i) {
+        TFEL_TESTS_CHECK(std::abs(q_sump[i] - (q_1p[i] + q_2p[i])) < 1e-11);
+      }
     }
   }
 
@@ -500,6 +520,8 @@ struct InteriorPointContactANMTest final : public tfel::tests::TestCase {
   static InteriorPointContactANMContinuation::Parameters makeParams() {
     return InteriorPointContactANMContinuation::Parameters{
         /*tol=*/1e-9,
+        /*tolSeries=*/1e-9,
+        /*refineTol=*/1e-9,
         /*N=*/5,
         /*kappa0=*/1.0,
         /*tauMax=*/1.0e3,
@@ -630,13 +652,13 @@ struct InteriorPointContactANMTest final : public tfel::tests::TestCase {
     if (const auto refined = cont.refine(ctx, x, tau)) {
       mfem::Vector R;
       sys.residual(*refined, tau, R);
-      TFEL_TESTS_CHECK(R.Normlinf() < params.tol);
+      TFEL_TESTS_CHECK(R.Normlinf() < params.refineTol);
       TFEL_TESTS_ASSERT(cont.isFeasible(*refined));
       // a converged state is a fixed point of the refinement
       if (const auto again = cont.refine(ctx, *refined, tau)) {
         mfem::Vector R2;
         sys.residual(*again, tau, R2);
-        TFEL_TESTS_CHECK(R2.Normlinf() < params.tol);
+        TFEL_TESTS_CHECK(R2.Normlinf() < params.refineTol);
         TFEL_TESTS_ASSERT(cont.isFeasible(*again));
       }
     }
@@ -661,7 +683,10 @@ struct InteriorPointContactANMTest final : public tfel::tests::TestCase {
         /*tol=*/1e-9,
         /*alpha0=*/1.0,
         /*alphaReduce=*/0.5,
-        /*alphaMin=*/1e-12};
+        /*alphaMin=*/1e-12,
+        /*lambdaStart=*/1e-6,
+        /*lambdaGrowth=*/10.0,
+        /*lmMaxRegularization=*/8};
     InteriorPointContactPolish polish(sys, params);
     const std::vector<real> xv = makeState(0.0);
     mfem::Vector x(sys.stateSize());
@@ -726,8 +751,7 @@ struct InteriorPointContactANMTest final : public tfel::tests::TestCase {
     const InteriorPointContactANMPade::Parameters small{
         /*N=*/3, /*tol=*/1e-6, /*tMax=*/20.0, /*tRatio=*/1.02, /*shorten=*/8};
     InteriorPointContactANMPade pade_small(sys, small);
-    const real t_small =
-        pade_small.build(ctx, xCoeffs, tauCoeffs, x0, tau0, h);
+    const real t_small = pade_small.build(ctx, xCoeffs, tauCoeffs, x0, tau0, h);
     TFEL_TESTS_CHECK(std::abs(t_small) < 1e-15);
     // a well-formed series: a non-negative step length and a finite evaluation
     const InteriorPointContactANMPade::Parameters params{

@@ -102,16 +102,23 @@ namespace mfem_mgis {
           xtilde.GetData() + m + static_cast<std::size_t>(i) * d,
           out.GetData() + m + nd + static_cast<std::size_t>(i) * d, d);
     }
-    // the Hadamard block: s . stilde - ell(wt) . ell(wttilde), per node: the
-    // non-smooth equation is cast as a difference of Hadamard products so
-    // that the series expansion is smooth at zero slip
+    // the Hadamard block: s . stilde - wt_T . wttilde_T, per node: the
+    // non-smooth equation is cast as a difference of products so that the
+    // series expansion is smooth at zero slip. The second term is the
+    // polarization of the quadratic part |wt_T|^2 — the tangential dot
+    // product, not the product of the tangential norms: the bilinear part of
+    // the ANM system must be the polarization of the quadratic part
+    // s^2 - |wt_T|^2 (the unique symmetric bilinear form with that diagonal)
+    // for the Taylor recurrence to compute the coefficients of the path; the
+    // product of norms is not bilinear and gives wrong coefficients from
+    // order 3 on (audit II, finding B.3.2)
     for (int i = 0; i != n; ++i) {
-      const real l_x = InteriorPointContact::tangentialNorm(
-          x.GetData() + m + nd + static_cast<std::size_t>(i) * d, d);
-      const real l_xt = InteriorPointContact::tangentialNorm(
-          xtilde.GetData() + m + nd + static_cast<std::size_t>(i) * d, d);
-      out[m + 2 * nd + i] =
-          x[m + 2 * nd + i] * xtilde[m + 2 * nd + i] - l_x * l_xt;
+      real dot_t = 0.0;
+      for (int k = 1; k != d; ++k) {
+        dot_t += x.GetData()[m + nd + static_cast<std::size_t>(i) * d + k] *
+                 xtilde.GetData()[m + nd + static_cast<std::size_t>(i) * d + k];
+      }
+      out[m + 2 * nd + i] = x[m + 2 * nd + i] * xtilde[m + 2 * nd + i] - dot_t;
     }
   }  // end of bilinearPart
 
@@ -199,8 +206,9 @@ namespace mfem_mgis {
     }
   }  // end of jacobianApply
 
-  void InteriorPointContactANMSystem::jacobianMatrix(
-      const mfem::Vector& x, mfem::SparseMatrix& out) const {
+  void InteriorPointContactANMSystem::jacobianMatrix(const mfem::Vector& x,
+                                                     mfem::SparseMatrix& out,
+                                                     real lambda) const {
     const std::size_t nd = static_cast<std::size_t>(n) * d;
     const std::size_t m = A.Width();
     const std::size_t dim = stateSize();
@@ -260,14 +268,25 @@ namespace mfem_mgis {
       }
       out.Add(m + 2 * nd + i, m + 2 * nd + i, 2.0 * x[m + 2 * nd + i]);
     }
+    // the Levenberg-Marquardt regularization: lambda added to the diagonal
+    // (damped Newton). It regularizes the vanishing Jordan and Hadamard
+    // blocks of the degenerate contacts, where the plain jacobian is
+    // singular or ill-conditioned and the Newton step is not a descent
+    // direction
+    if (lambda > 0.0) {
+      for (std::size_t i = 0; i != dim; ++i) {
+        out.Add(i, i, lambda);
+      }
+    }
     out.Finalize();
   }  // end of jacobianMatrix
 
   bool InteriorPointContactANMSystem::factorize(Context&,
-                                                const mfem::Vector& x) const {
+                                                const mfem::Vector& x,
+                                                real lambda) const {
     // the jacobian of the recurrence is assembled and factorized once per
     // expansion point: the orders of the series reuse the factorization
-    jacobianMatrix(x, anm_J);
+    jacobianMatrix(x, anm_J, lambda);
     if (!anm_ls) {
       anm_ls = std::make_unique<mfem::UMFPackSolver>();
     }
@@ -289,18 +308,15 @@ namespace mfem_mgis {
     return a * b;
   }  // end of InteriorPointContactANMSystem::dot
 
-  real InteriorPointContactANMSystem::squaredNorm(
-      const mfem::Vector& v) const {
+  real InteriorPointContactANMSystem::squaredNorm(const mfem::Vector& v) const {
     return v * v;
   }  // end of InteriorPointContactANMSystem::squaredNorm
 
-  real InteriorPointContactANMSystem::infNorm(
-      const mfem::Vector& r) const {
+  real InteriorPointContactANMSystem::infNorm(const mfem::Vector& r) const {
     return r.Normlinf();
   }  // end of InteriorPointContactANMSystem::infNorm
 
-  bool InteriorPointContactANMSystem::isFeasible(
-      const mfem::Vector& x) const {
+  bool InteriorPointContactANMSystem::isFeasible(const mfem::Vector& x) const {
     const std::size_t nd = static_cast<std::size_t>(n) * d;
     const std::size_t m = A.Width();
     return InteriorPointContact::isConeStateFeasible(
@@ -449,8 +465,7 @@ namespace mfem_mgis {
       // kept the first-order coefficient stale)
       const real norm_k = std::sqrt(sys.squaredNorm(res.x[k - 1]));
       if ((norm_k >= 1e100) || (norm_k <= 1e-100)) {
-        const real ratio =
-            std::pow(1.0 / norm_k, 1.0 / static_cast<real>(k));
+        const real ratio = std::pow(1.0 / norm_k, 1.0 / static_cast<real>(k));
         real factor = 1.0;
         for (size_type e = 1; e <= k; ++e) {
           factor *= ratio;
@@ -476,8 +491,7 @@ namespace mfem_mgis {
     // rescaling above (the scaling is kept up to date)
     res.kappa = kappa_work;
     if ((nxN > 1e10) || (nxN < 1e-10)) {
-      res.kappa =
-          kappa_work * std::pow(1.0 / nxN, 1.0 / static_cast<real>(N));
+      res.kappa = kappa_work * std::pow(1.0 / nxN, 1.0 / static_cast<real>(N));
     }
     return res;
   }  // end of InteriorPointContactANMStep::compute
@@ -568,7 +582,7 @@ namespace mfem_mgis {
     mfem::Vector R(dim), negR(dim), delta(dim);
     for (size_type it = 0; it != params.newtonMaxIter; ++it) {
       sys.residual(x, tau, R);
-      if (sys.infNorm(R) < params.tol) {
+      if (sys.infNorm(R) < params.refineTol) {
         return x;
       }
       // the Newton correction of R(., tau): J delta = -R, the jacobian
@@ -600,15 +614,14 @@ namespace mfem_mgis {
       // small margin inside the cone (the siconos refinement steps to 0.99 of
       // the cone boundary, keeping the refined point away from the boundary
       // where the jacobian is ill-conditioned)
-      real alpha =
-          std::min(anm_cone_margin * sys.coneStepLimit(x, delta), 1.0);
+      real alpha = std::min(anm_cone_margin * sys.coneStepLimit(x, delta), 1.0);
       if (alpha <= 0.0) {
         break;  // the state is on the cone boundary: no feasible step
       }
       x.Add(alpha, delta);
     }
     sys.residual(x, tau, R);
-    if (sys.infNorm(R) < params.tol) {
+    if (sys.infNorm(R) < params.refineTol) {
       return x;
     }
     return std::nullopt;
@@ -682,9 +695,27 @@ namespace mfem_mgis {
     real direction = -1.0;
     bool firstStep = true;
     size_type lastMonotonyChange = static_cast<size_type>(-1);
-    InteriorPointContactANMStep anmStep(sys, params.N, params.tol);
+    InteriorPointContactANMStep anmStep(sys, params.N, params.tolSeries);
     while (steps < params.maxSteps) {
       ++steps;
+      // the expansion point is brought back to the central path at the
+      // current barrier before the series is computed: the shifted system of
+      // eq. (48) is rebuilt from the expansion point inside the ANM step, so
+      // an off-path expansion point re-anchors the homotopy on a local path
+      // through it and the continuation drifts (audit II, finding B.3.3).
+      // The fixed-tau refinement projects the point back — the accepted ANM
+      // point carries the series truncation error, and refining it at its
+      // barrier keeps the expansion points on the central path (the paper
+      // expands around one path, re-anchored only at refined points). The
+      // first step keeps the starting point as it is: the shifted system
+      // passes through it by construction (the paper's Algorithm 3, line 2).
+      // A failed refinement leaves the expansion point unchanged (the series
+      // remains valid, less accurate)
+      if (!firstStep) {
+        if (const auto refined = refine(ctx, x, tau)) {
+          x = *refined;
+        }
+      }
       // the progress test, first part: the step starts from a barrier
       // parameter already used within the window (a replayed cycle)
       auto no_progress = false;
@@ -740,8 +771,7 @@ namespace mfem_mgis {
           // safeguard
           sys.residual(x_anm, tau_anm, R);
           const real res_tol =
-              10.0 * sys.infNorm(R) +
-              1e-13 * (1.0 + x_anm.Normlinf());
+              10.0 * sys.infNorm(R) + 1e-13 * (1.0 + x_anm.Normlinf());
           real t = t_pade;
           mfem::Vector x_candidate;
           real tau_candidate = 0.0;
@@ -869,8 +899,16 @@ namespace mfem_mgis {
       }
       // the stopping criteria: the radius collapsed, the barrier grew well
       // above its smallest value (the path turns back), it exceeded the
-      // maximum
-      tauMinSeen = std::min(tauMinSeen, tau_anm);
+      // maximum. The smallest barrier is tracked over the positive values
+      // only: a negative barrier must not contaminate the reference, else
+      // `tau_anm > 1e3 * tauMinSeen` is identically true at a negative
+      // barrier and the continuation would terminate at the first step that
+      // crosses zero instead of rolling back (the `tau_anm < 0` roll-back
+      // trigger below would be dead code; the siconos reference guards its
+      // minimum the same way)
+      if (tau_anm > 0.0) {
+        tauMinSeen = std::min(tauMinSeen, tau_anm);
+      }
       if ((amax < 1e-10) || (tau_anm > 1e3 * tauMinSeen) ||
           (tau_anm > params.tauMax)) {
         return Result{xBest, tauBest, false, steps};
@@ -933,50 +971,64 @@ namespace mfem_mgis {
       if (bestResidual < params.tol) {
         return Result{x, bestResidual, true, it};
       }
-      // the Newton direction: J delta = -R, the jacobian factorized at x
-      if (!sys.factorize(ctx, x)) {
-        break;  // singular jacobian
-      }
-      for (std::size_t i = 0; i != dim; ++i) {
-        negR[i] = -R[i];
-      }
-      if (!sys.solve(negR, delta)) {
-        break;  // the solve failed
-      }
-      auto delta_valid = true;
-      for (std::size_t i = 0; i != dim; ++i) {
-        if (!std::isfinite(delta[i])) {
-          delta_valid = false;
-          break;
-        }
-      }
-      if (!delta_valid) {
-        break;  // singular jacobian
-      }
-      // the fraction to the cone boundary: the greatest step keeping the
-      // state feasible
-      const real alpha_max = sys.coneStepLimit(x, delta);
-      if (alpha_max <= 0.0) {
-        break;  // the state is on the cone boundary: no feasible step
-      }
-      // the backtracking line search on the residual norm: the first step
-      // decreasing the residual is accepted. A plain Newton step can increase
-      // the residual and oscillate on a degenerate configuration; the
-      // monotone decrease globalizes the iteration.
-      real alpha = std::min(params.alpha0, alpha_max);
+      // the Levenberg-Marquardt regularization loop: the plain Newton step
+      // (zero regularization) is tried first; when it does not yield a
+      // residual-decreasing step -- the jacobian is singular or ill-conditioned
+      // at the degenerate contacts, where the Jordan and Hadamard blocks
+      // vanish -- the jacobian diagonal is shifted by a growing regularization
+      // (damped Newton) and the step retried. The backtracking line search
+      // accepts only residual-decreasing steps, so the regularization widens
+      // the set of usable directions without ever degrading the accepted step.
+      // When every regularization is exhausted without a decreasing step, the
+      // iteration has stalled.
       auto accepted = false;
-      while (alpha >= params.alphaMin) {
-        x_trial = x;
-        x_trial.Add(alpha, delta);
-        sys.residual(x_trial, tau, R_trial);
-        if (sys.infNorm(R_trial) < bestResidual) {
-          accepted = true;
-          break;
+      for (size_type lm = 0; lm <= params.lmMaxRegularization && !accepted;
+           ++lm) {
+        const real lambda = (lm == 0) ? 0.0
+                                      : params.lambdaStart *
+                                            std::pow(params.lambdaGrowth,
+                                                     static_cast<real>(lm - 1));
+        // the Newton direction at the current regularization: J delta = -R
+        if (!sys.factorize(ctx, x, lambda)) {
+          continue;  // the factorization failed: try a larger regularization
         }
-        alpha *= params.alphaReduce;
+        for (std::size_t i = 0; i != dim; ++i) {
+          negR[i] = -R[i];
+        }
+        if (!sys.solve(negR, delta)) {
+          continue;
+        }
+        auto delta_valid = true;
+        for (std::size_t i = 0; i != dim; ++i) {
+          if (!std::isfinite(delta[i])) {
+            delta_valid = false;
+            break;
+          }
+        }
+        if (!delta_valid) {
+          continue;  // singular jacobian: try a larger regularization
+        }
+        // the fraction to the cone boundary: the greatest step keeping the
+        // state feasible
+        const real alpha_max = sys.coneStepLimit(x, delta);
+        if (alpha_max <= 0.0) {
+          continue;  // the state is on the cone boundary along this direction
+        }
+        // the backtracking line search on the residual norm
+        real alpha = std::min(params.alpha0, alpha_max);
+        while (alpha >= params.alphaMin) {
+          x_trial = x;
+          x_trial.Add(alpha, delta);
+          sys.residual(x_trial, tau, R_trial);
+          if (sys.infNorm(R_trial) < bestResidual) {
+            accepted = true;
+            break;
+          }
+          alpha *= params.alphaReduce;
+        }
       }
       if (!accepted) {
-        break;  // the line search stalled: no step decreases the residual
+        break;  // the regularization is exhausted: the iteration stalled
       }
       x = x_trial;
       sys.residual(x, tau, R);
@@ -988,7 +1040,8 @@ namespace mfem_mgis {
   }  // end of InteriorPointContactPolish::run
 
   real InteriorPointContactANMPade::den(const std::vector<real>& d,
-                                        const int L, const real t) {
+                                        const int L,
+                                        const real t) {
     real v = d[L];
     for (int j = L - 1; j >= 0; --j) {
       v = v * t + d[j];
@@ -997,7 +1050,8 @@ namespace mfem_mgis {
   }  // end of InteriorPointContactANMPade::den
 
   void InteriorPointContactANMPade::weights(const std::vector<real>& d,
-                                            const int L, const real t,
+                                            const int L,
+                                            const real t,
                                             std::vector<real>& w) {
     const real dv = den(d, L, t);
     real ti = 1.0;
@@ -1007,9 +1061,11 @@ namespace mfem_mgis {
     }
   }  // end of InteriorPointContactANMPade::weights
 
-  bool InteriorPointContactANMPade::denominator(
-      const std::vector<real>& R, const std::size_t ld, const int L,
-      const std::vector<real>& c, std::vector<real>& d) {
+  bool InteriorPointContactANMPade::denominator(const std::vector<real>& R,
+                                                const std::size_t ld,
+                                                const int L,
+                                                const std::vector<real>& c,
+                                                std::vector<real>& d) {
     std::vector<real> beta(L, 0.0);
     for (int i = L - 1; i >= 0; --i) {
       real v = -c[i];
@@ -1033,7 +1089,8 @@ namespace mfem_mgis {
   }  // end of InteriorPointContactANMPade::denominator
 
   real InteriorPointContactANMPade::norm(const std::vector<real>& R,
-                                         const std::size_t ld, const int L,
+                                         const std::size_t ld,
+                                         const int L,
                                          const std::vector<real>& c) {
     real n2 = 0.0;
     for (int i = 0; i < L; ++i) {
@@ -1047,9 +1104,12 @@ namespace mfem_mgis {
   }  // end of InteriorPointContactANMPade::norm
 
   real InteriorPointContactANMPade::build(
-      Context& ctx, const std::vector<mfem::Vector>& xCoeffs,
-      const std::vector<real>& tauCoeffs, const mfem::Vector& x0,
-      const real tau0, const real h_) {
+      Context& ctx,
+      const std::vector<mfem::Vector>& xCoeffs,
+      const std::vector<real>& tauCoeffs,
+      const mfem::Vector& x0,
+      const real tau0,
+      const real h_) {
     const std::size_t N = static_cast<std::size_t>(params.N);
     if ((N < 4) || (xCoeffs.size() < N) || (tauCoeffs.size() < N) ||
         (!std::isfinite(h_)) || (h_ == 0.0)) {
@@ -1138,10 +1198,8 @@ namespace mfem_mgis {
       for (std::size_t i = 1; i <= ld; ++i) {
         diff[i] = w[i] - wp[i];
       }
-      const real difference =
-          norm(R, ld, static_cast<int>(ld), diff);
-      if (!(difference <=
-            params.tol * norm(R, ld, static_cast<int>(ld), w))) {
+      const real difference = norm(R, ld, static_cast<int>(ld), diff);
+      if (!(difference <= params.tol * norm(R, ld, static_cast<int>(ld), w))) {
         break;
       }
       t_ok = t;
