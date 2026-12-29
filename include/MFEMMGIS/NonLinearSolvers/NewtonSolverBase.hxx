@@ -82,6 +82,30 @@ namespace mfem_mgis {
      * \note the default implementation returns zero
      */
     [[nodiscard]] virtual real getMinimalReferenceNorm() const noexcept;
+    /*!
+     * \brief post-process the updated estimate of the unknowns, e.g. to
+     * accelerate a fixed-point sequence
+     * \param[in, out] x: the updated estimate, i.e. the value of the iteration
+     * map at the previous estimate: the previous estimate being `x_previous`,
+     * the correction `c` and the update `x = x_previous - c`, on output it is
+     * the estimate at which the residual is evaluated at the next iteration
+     * \param[in] c: the correction computed at the previous estimate
+     * \param[in] update: the one-based index of the fixed-point update within
+     * the resolution
+     * \return true on success
+     * \note the default implementation does nothing: the residual is evaluated
+     * at the updated estimate. The hook is called after the update and before
+     * the integration trial of the updated estimate, so a processed estimate
+     * is integrated like any other one, the amplitude of the correction being
+     * reduced in case of integration failure. It is the extension point of the
+     * fixed-point acceleration of the solvers whose iteration map is a
+     * fixed-point iteration, e.g. the chord iteration of a Newton solver with
+     * a frozen tangent, see `ConstrainedNewtonSolver` and issue #594
+     * \see AccelerationAlgorithm
+     */
+    virtual bool postProcessUnknownsEstimate(mfem::Vector& x,
+                                             const mfem::Vector& c,
+                                             size_type update) const noexcept;
   };  // end of struct NewtonSolverBase
 
 }  // end of namespace mfem_mgis

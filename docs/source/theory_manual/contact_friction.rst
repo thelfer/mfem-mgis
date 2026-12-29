@@ -260,6 +260,36 @@ accelerated Uzawa and penalty-splitted algorithms for frictionless contact*,
 Computers & Mathematics with Applications 223, 2026, 165-190). It is
 not implemented here: the exact routes above are the acceptance routes, and
 the direction is tracked as `issue #594 <https://github.com/thelfer/mfem-mgis/issues/594>`__.
+Its first step is implemented as a prototype: the constant-operator solve
+mode of ``ConstrainedNewtonSolver`` (the ``FrozenTangent`` and
+``Acceleration`` parameters) freezes the jacobian of each internal Newton
+solve at its first Newton iteration, only the right-hand side being
+updated during the remaining iterations of the solve, so that the
+factorization of the direct linear solvers and the setup of the
+preconditioners of the iterative ones are reused, and accelerates the
+resulting chord iteration with the Crossed-Secant acceleration. The
+active-set loop is left untouched and the fixed point of the resolution is
+the one of the exact tangent: the mode is an economics of the solve, not a
+third enforcement strategy. The dual layer of the splitting route, with
+the contact force as a dual variable carried by a projected and accelerated
+update, is implemented as a prototype too: the ``setSplittingEnforcement``
+method of ``RigidBodyUnilateralContact`` selects the route for a
+frictionless contact. No row is exposed to the solver, the normal contact
+force is refreshed by the projected update
+``lambda <- Pi(lambda - rho g(u))`` with the Crossed-Secant acceleration
+applied before the projection, it enters the primal solve as an explicit
+nodal load, and the active-set loop is replaced by the dual iteration
+{primal solve; dual update}, whose fixed point is the Signorini solution.
+The splitting iteration is protected by a stall safeguard: when the dual
+iteration does not converge within the iteration budget, the route is
+disabled on the contact constraints, their rows are exposed again, and the
+resolution is run again with the exact route, the true tangent and the
+active-set loop. The splitting route runs in parallel computations too,
+the dual iteration being synchronized across the processes and the contact
+forces stripped from the essential degrees of freedom. The constant-operator
+mode runs in parallel computations too, the frozen reduced jacobian being a
+deep copy of the one owned by the enforcement, which recomputes it at each
+call. The exact routes above are the acceptance routes.
 
 Coulomb friction: the augmented Lagrangian law
 ==============================================

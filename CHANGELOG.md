@@ -79,6 +79,46 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - the `MaximumActiveSetIterations` parameter of `ConstrainedNewtonSolver`,
   which sets the maximum number of active-set iterations performed for the
   unilateral constraints
+- the constant-operator solve mode of `ConstrainedNewtonSolver`, prototype
+  of the constant-stiffness contact splitting (see Issue 594): the
+  `FrozenTangent` parameter freezes the jacobian of each internal Newton
+  solve at its first Newton iteration, only the right-hand side being
+  updated during the remaining iterations of the solve, so that the
+  factorization of the direct linear solvers and the setup of the
+  preconditioners of the iterative ones are reused, and the `Acceleration`
+  parameter selects the fixed-point acceleration of the chord iteration
+  created by the frozen tangent, e.g. `CrossSecant`, which carries the
+  inner convergence. The active-set loop is left untouched and the fixed
+  point of the resolution is the one of the exact tangent, the rate is
+  not. The mode runs in sequential and parallel computations: in parallel
+  computations the frozen reduced jacobian is a deep copy of the one owned
+  by the enforcement, which recomputes it at each call
+- the force-as-load splitting route of the frictionless contact constraint
+  (prototype of the constant-stiffness contact splitting, see Issue 594):
+  the `setSplittingEnforcement` method of `RigidBodyUnilateralContact`
+  selects the route for a frictionless contact. No row of the constraint is
+  exposed to the solver: the normal contact force is carried by a dual
+  variable, one entry per candidate node, refreshed by the projected dual
+  update `lambda <- Pi(lambda - rho g(u))` with the Crossed-Secant
+  acceleration applied before the projection, and it enters the primal
+  solve as an explicit nodal load, the contact tangent being dropped. The
+  active-set loop is replaced by the dual iteration {primal solve; dual
+  update}, whose fixed point is the Signorini solution. The primal solve
+  uses the constant-operator mode when `FrozenTangent` is set. The route
+  runs in sequential and parallel computations: the dual iteration is
+  synchronized across the processes, the iterate and failure decisions
+  being OR-reduced, and the contact forces are stripped from the essential
+  degrees of freedom
+- the stall safeguard of the force-as-load splitting route (Issue 594):
+  when the dual iteration of the splitting route does not converge within
+  the iteration budget, `ConstrainedNewtonSolver` disables the route on the
+  contact constraints, which expose their rows again through
+  `ContactConstraintBase::disableSplittingEnforcement`, and runs the
+  resolution again with the exact route, the true tangent and the active-set
+  loop. The disabling lasts for the current resolution only. The test
+  `RigidBodyUnilateralContactSplittingFallbackTest` starves the dual-iteration
+  budget so that the splitting iteration stalls, and checks that the fallback
+  produces the analytical solution
 - parallel variants of the tests exercising the constraints enforced by
   Lagrange multipliers: `ConstrainedSlidingTestLMP`,
   `ImposedNormalDisplacementEvolutionTestLMP`,

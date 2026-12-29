@@ -231,6 +231,17 @@ namespace mfem_mgis {
       //      add(x, -1, c, x);
       x -= c;
 
+      // the updated estimate may be post-processed, e.g. accelerated toward
+      // the fixed point of the iteration map: the residual is then evaluated
+      // at the processed estimate, which is integrated like any other one
+      if (!this->postProcessUnknownsEstimate(x, c, it + 1)) {
+        auto iteration = Parameters{};
+        add_to_iterations_information(iteration,
+                                      false);  // Reaching this line means the
+                                               // updated estimate was rejected
+        break;
+      }
+
       if (!this->processNewUnknownsEstimate(x)) {
         ++it;
         // basic line-search in case of integration failure
@@ -330,6 +341,11 @@ namespace mfem_mgis {
   real NewtonSolverBase::getMinimalReferenceNorm() const noexcept {
     return real{};
   }  // end of getMinimalReferenceNorm
+
+  bool NewtonSolverBase::postProcessUnknownsEstimate(
+      mfem::Vector &, const mfem::Vector &, size_type) const noexcept {
+    return true;
+  }  // end of postProcessUnknownsEstimate
 
   NewtonSolverBase::~NewtonSolverBase() = default;
 

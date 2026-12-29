@@ -664,6 +664,107 @@ namespace mfem_mgis {
                              bool& changed,
                              real& variation) noexcept override;
     /*!
+     * \brief returns true if the frictionless contact is enforced by the
+     * force-as-load splitting route of issue #594
+     * \return `splitting_enforcement` and false when the contact involves
+     * friction: the splitting route is the frictionless sibling of the
+     * friction loop and they are not combined
+     * \see ContactConstraintBase::isSplittingEnforced, setSplittingEnforcement
+     */
+    [[nodiscard]] bool isSplittingEnforced() const noexcept override;
+    /*!
+     * \brief disable the splitting route for the current resolution: the rows
+     * of the constraint are exposed again and the contact is enforced by the
+     * active-set method with the true tangent, see
+     * ContactConstraintBase::disableSplittingEnforcement
+     * \note this is the fallback of the splitting iteration when it stalls,
+     * see `ConstrainedNewtonSolver` and issue #594. The rows are rebuilt with
+     * the active set of the beginning of the time step, which the active-set
+     * method then refines. This method allocates: it is not marked `noexcept`
+     */
+    void disableSplittingEnforcement() override;
+    /*!
+     * \brief select the force-as-load splitting route of issue #594 for this
+     * frictionless contact
+     * \param[in] splitting: true to carry the normal contact force as a dual
+     * variable refreshed by a projected and accelerated update, false to
+     * enforce the contact by exposed rows, as usual
+     * \note the splitting route is the prototype of the constant-stiffness
+     * contact splitting: no row of the constraint is exposed to the solver,
+     * the normal contact force enters the primal solve as an explicit load
+     * and the active-set loop is replaced by the dual iteration. It requires
+     * a frictionless contact. The route runs in sequential and parallel
+     * computations, the dual iteration being synchronized across the
+     * processes; the constant-operator mode (the FrozenTangent parameter of
+     * the constrained Newton solver) runs in parallel computations too, so
+     * the parallel primal solves can use the frozen tangent, see
+     * ConstrainedNewtonSolver. The acceleration of the dual update is the
+     * Crossed-Secant algorithm, applied before the projection
+     * \see isSplittingEnforced, issue #594
+     */
+    void setSplittingEnforcement(const bool splitting) noexcept {
+      this->splitting_enforcement = splitting;
+    }
+    /*!
+     * \brief get the normal contact forces of the splitting route
+     * \return the dual variable of the splitting route, one entry per
+     * candidate row, empty when the route is not active or not initialized
+     * \note the forces are the physical nodal contact forces carried by the
+     * dual variable, see `updateSplittingState`. They are the contact
+     * reactions recovered by the splitting route, in place of the multipliers
+     * of the exposed rows
+     * \see updateSplittingState, issue #594
+     */
+    [[nodiscard]] const mfem::Vector& getContactForces() const noexcept {
+      return this->row_contact_forces;
+    }
+    /*!
+     * \brief initialize the normal contact force dual variable at the
+     * beginning of a resolution, see ContactConstraintBase
+     * \param[in, out] ctx: execution context
+     * \param[in] u0: solution at the beginning of the time step
+     * \return true on success
+     * \note the dual variable is reset to zero and the acceleration history
+     * is cleared: the splitting iteration starts from the structure without
+     * contact force
+     */
+    bool initializeSplittingState(Context& ctx,
+                                  const mfem::Vector& u0) noexcept override;
+    /*!
+     * \brief add the normal contact forces to the residual, see
+     * ContactConstraintBase
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the solution
+     * \param[out] residual: residual, to which the contact forces are added
+     * \return true on success
+     * \note the contact force of a candidate row is added along the contact
+     * normal at the node, `P_i n_{r,i}`, and no tangent is added: the frozen
+     * stiffness of the splitting route carries no penalty term
+     */
+    bool addSplittingContribution(Context& ctx, const mfem::Vector& u,
+                                  mfem::Vector& residual) noexcept override;
+    /*!
+     * \brief update the normal contact force dual variable from the solution
+     * of the last primal solve, see ContactConstraintBase
+     * \param[in, out] ctx: execution context
+     * \param[in] u: solution provided by the last primal solve
+     * \param[in] stiffnesses: diagonal of the jacobian of the problem, which
+     * gives the augmentation of each node, see `computeNodeStiffnesses`
+     * \param[in] force_tolerance: the forces smaller than this value are not
+     * significant
+     * \param[out] moved: true if the contact forces moved, so that the
+     * splitting iteration must iterate again
+     * \return true on success
+     * \note the row geometry is refreshed at `u`, the dual update
+     * `lambda <- Pi(lambda - rho g(u))` is run with the augmentation rho set
+     * from the node stiffnesses, and the Crossed-Secant acceleration is
+     * applied before the projection, see issue #594
+     */
+    bool updateSplittingState(Context& ctx, const mfem::Vector& u,
+                              const mfem::Vector& stiffnesses,
+                              const real force_tolerance,
+                              bool& moved) noexcept override;
+    /*!
      * \brief accumulate the coupling of the friction loads to the normal
      * contact multipliers, see ContactConstraintBase
      * \param[in, out] coupling: accumulated as `mu tau` for the slipping
@@ -1102,6 +1203,32 @@ namespace mfem_mgis {
     //! it at each Newton iteration would make the force discontinuous when
     //! the augmented semi-multiplier crosses zero, see `updateFrictionState`
     std::vector<mfem::Vector> row_slip_directions;
+    //! \brief true if the frictionless contact is enforced by the
+    //! force-as-load splitting route of issue #594, selected by
+    //! `setSplittingEnforcement`: no row is exposed to the solver and the
+    //! normal contact force is carried by `row_contact_forces`
+    bool splitting_enforcement = false;
+    //! \brief true if the splitting route has been disabled for the current
+    //! resolution because its iteration stalled: the rows are exposed again
+    //! and the contact is enforced by the active-set method, see
+    //! `disableSplittingEnforcement`. It is lifted at the beginning of the
+    //! next time step, see `updateConstraintValue`
+    bool splitting_disabled = false;
+    //! \brief normal contact force of each candidate row, i.e. the dual
+    //! variable of the splitting route, in physical units: it is refreshed by
+    //! the projected and accelerated update `updateSplittingState` and enters
+    //! the primal solve as an explicit load, see `addSplittingContribution`.
+    //! It is sized as the number of candidate rows and reset to zero at the
+    //! beginning of each resolution, see `initializeSplittingState`
+    mfem::Vector row_contact_forces;
+    //! \brief fixed-point acceleration of the dual update of the splitting
+    //! route, the Crossed-Secant algorithm applied before the projection,
+    //! created by `initializeSplittingState`, null when the route is inactive
+    std::unique_ptr<AccelerationAlgorithm> splitting_acceleration;
+    //! \brief number of dual updates carried out since the beginning of the
+    //! current resolution: it drives the trigger of the acceleration and is
+    //! reset by `initializeSplittingState`
+    size_type splitting_iteration = 0;
     //! \brief index of the exposed row of each candidate row, or -1 if the
     //! candidate row is not active; the exposed rows are the active rows, one
     //! normal row per active node, ordered as the candidate rows

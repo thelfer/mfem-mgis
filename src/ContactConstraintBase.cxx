@@ -49,6 +49,32 @@ namespace mfem_mgis {
     return true;
   }  // end of ContactConstraintBase::updateFrictionState
 
+  bool ContactConstraintBase::isSplittingEnforced() const noexcept {
+    return false;
+  }  // end of ContactConstraintBase::isSplittingEnforced
+
+  void ContactConstraintBase::disableSplittingEnforcement() {
+  }  // end of ContactConstraintBase::disableSplittingEnforcement
+
+  bool ContactConstraintBase::initializeSplittingState(
+      Context&, const mfem::Vector&) noexcept {
+    return true;
+  }  // end of ContactConstraintBase::initializeSplittingState
+
+  bool ContactConstraintBase::addSplittingContribution(
+      Context&, const mfem::Vector&, mfem::Vector&) noexcept {
+    return true;
+  }  // end of ContactConstraintBase::addSplittingContribution
+
+  bool ContactConstraintBase::updateSplittingState(Context&,
+                                                   const mfem::Vector&,
+                                                   const mfem::Vector&,
+                                                   const real,
+                                                   bool& moved) noexcept {
+    moved = false;
+    return true;
+  }  // end of ContactConstraintBase::updateSplittingState
+
   void ContactConstraintBase::accumulateFrictionCoupling(
       mfem::SparseMatrix& coupling,
       const mfem::Vector& row_multipliers,

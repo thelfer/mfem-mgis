@@ -553,6 +553,24 @@ for unilateral constraints. This parameter is optional, defaults to 100 and
 must be a strictly positive integer. It is also accepted by the
 :cxx:`NewtonSolver` facade.
 
+This solver additionally accepts the ``FrozenTangent`` and ``Acceleration``
+parameters, the prototype of the constant-stiffness contact splitting of
+`issue #594 <https://github.com/thelfer/mfem-mgis/issues/594>`__. When
+``FrozenTangent`` is true (false by default), the jacobian of each internal
+Newton solve is assembled once, at its first Newton iteration, and frozen
+during the remaining iterations of the solve, only the right-hand side
+being updated: the factorization of the direct linear solvers and the setup
+of the preconditioners of the iterative ones are reused, and the active-set
+loop is left untouched. The fixed point of the resolution is the one of the
+exact tangent, hence the solution is the one of the exact route; the
+convergence rate of the internal solves degrades to linear. The
+``Acceleration`` parameter (``None`` by default) selects the fixed-point
+acceleration of the chord iteration created by the frozen tangent, e.g.
+``CrossSecant``, which carries the inner convergence: it is only meaningful
+when ``FrozenTangent`` is true. The mode runs in sequential and parallel
+computations. Both parameters are also accepted by the
+:cxx:`NewtonSolver` facade.
+
 The constraints whose strategy is ``Elimination``, i.e. the constraints
 :math:`\mathbb{C}\,\mathbb{u} = \mathbb{d}`, are enforced by elimination.
 The degrees of freedom are split into primary (free)

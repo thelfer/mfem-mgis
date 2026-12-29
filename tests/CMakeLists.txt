@@ -1622,6 +1622,130 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # RigidBodyUnilateralContactFrozenTangentTest executable: checks the
+  # constant-operator solve mode of the constrained Newton solver (issue
+  # #594): the punch test of RigidBodyUnilateralContactTest, run with the
+  # jacobian of the internal Newton solves frozen during the iterations of
+  # each solve, the active-set loop being left untouched. The solution must
+  # match the analytical solution of the exact route, and the acceleration of
+  # the chord iteration is rejected when the frozen tangent is not selected.
+  # The mode is sequential: the parallel port is tracked by issue #594.
+  add_test_executable(RigidBodyUnilateralContactFrozenTangentTest)
+  set(RigidBodyUnilateralContactFrozenTangentTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactFrozenTangentTest
+           COMMAND ./RigidBodyUnilateralContactFrozenTangentTest
+                   ${RigidBodyUnilateralContactFrozenTangentTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--frozen-tangent" "1")
+  set_property(TEST RigidBodyUnilateralContactFrozenTangentTest
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactFrozenTangentTestLM: same test, with the contact
+  # enforced by Lagrange multipliers.
+  add_test(NAME RigidBodyUnilateralContactFrozenTangentTestLM
+           COMMAND ./RigidBodyUnilateralContactFrozenTangentTest
+                   ${RigidBodyUnilateralContactFrozenTangentTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--frozen-tangent" "1"
+                   "--nonlinear-solver" "ConstrainedNewton"
+                   "--constraint-strategy" "LagrangeMultipliers")
+  set_property(TEST RigidBodyUnilateralContactFrozenTangentTestLM
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactFrozenTangentTestCrossSecant: same test, with
+  # the chord iteration accelerated by the CrossSecant algorithm (the vector
+  # secant of Ramière and Helfer, the method of the Crossed-Secant paper).
+  add_test(NAME RigidBodyUnilateralContactFrozenTangentTestCrossSecant
+           COMMAND ./RigidBodyUnilateralContactFrozenTangentTest
+                   ${RigidBodyUnilateralContactFrozenTangentTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--frozen-tangent" "1"
+                   "--acceleration" "CrossSecant")
+  set_property(TEST RigidBodyUnilateralContactFrozenTangentTestCrossSecant
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    # RigidBodyUnilateralContactFrozenTangentTestP: parallel variant of
+    # RigidBodyUnilateralContactFrozenTangentTest: the constant-operator solve
+    # mode in parallel computations, the frozen reduced jacobian being a deep
+    # copy of the one owned by the enforcement. The Saint Venant Kirchhoff
+    # equivalence phase runs the frozen routes, whose tangent depends on the
+    # unknowns, so the frozen operator is actually reused across the Newton
+    # iterations of the internal solves.
+    add_test(NAME RigidBodyUnilateralContactFrozenTangentTestP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2
+                     ./RigidBodyUnilateralContactFrozenTangentTest
+                     ${RigidBodyUnilateralContactFrozenTangentTestParameters}
+                     "--parallel" "1" "--linearsolver" "3" "--frozen-tangent" "1")
+    set_tests_properties(RigidBodyUnilateralContactFrozenTangentTestP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 600)
+  endif(MFEM_USE_MPI)
+
+  # RigidBodyUnilateralContactSplittingTest executable: checks the
+  # force-as-load splitting route of the frictionless contact constraint
+  # (issue #594, step 2): no row is exposed, the normal contact force is
+  # carried by a dual variable refreshed by the projected and accelerated
+  # update, and the active-set loop is replaced by the dual iteration
+  # {primal solve; dual update}. The solution must match the analytical
+  # solution of the exact route.
+  add_test_executable(RigidBodyUnilateralContactSplittingTest)
+  set(RigidBodyUnilateralContactSplittingTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactSplittingTest
+           COMMAND ./RigidBodyUnilateralContactSplittingTest
+                   ${RigidBodyUnilateralContactSplittingTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--frozen-tangent" "0")
+  set_property(TEST RigidBodyUnilateralContactSplittingTest
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactSplittingTestFrozen: same test, with the
+  # constant-operator solve mode: the jacobian of the primal solves is
+  # assembled once and frozen, only the right-hand side moving.
+  add_test(NAME RigidBodyUnilateralContactSplittingTestFrozen
+           COMMAND ./RigidBodyUnilateralContactSplittingTest
+                   ${RigidBodyUnilateralContactSplittingTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--frozen-tangent" "1")
+  set_property(TEST RigidBodyUnilateralContactSplittingTestFrozen
+               PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    # RigidBodyUnilateralContactSplittingTestP: parallel variant of
+    # RigidBodyUnilateralContactSplittingTest: the dual iteration is
+    # synchronized across the processes (OR-reduced iterate and failure
+    # decisions) and the contact forces are stripped from the essential
+    # degrees of freedom. The constant-operator mode is sequential, so the
+    # primal solves use the true tangent.
+    add_test(NAME RigidBodyUnilateralContactSplittingTestP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2
+                     ./RigidBodyUnilateralContactSplittingTest
+                     ${RigidBodyUnilateralContactSplittingTestParameters}
+                     "--parallel" "1" "--linearsolver" "3" "--frozen-tangent" "0")
+    set_tests_properties(RigidBodyUnilateralContactSplittingTestP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+  endif(MFEM_USE_MPI)
+  # RigidBodyUnilateralContactSplittingFallbackTest executable: checks the
+  # stall safeguard of the splitting route (issue #594, step 3): the dual-
+  # iteration budget is starved so that the splitting iteration stalls and
+  # the solver falls back to the exact route, the true tangent and the
+  # active-set loop. The solution must still match the analytical solution.
+  add_test_executable(RigidBodyUnilateralContactSplittingFallbackTest)
+  set(RigidBodyUnilateralContactSplittingFallbackTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactSplittingFallbackTest
+           COMMAND ./RigidBodyUnilateralContactSplittingFallbackTest
+                   ${RigidBodyUnilateralContactSplittingFallbackTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactSplittingFallbackTest
+               PROPERTY DEPENDS BehaviourTest)
+
   # RigidBodyFrictionModelTest executable: checks the FrictionModel parameter
   # of the RigidBodyUnilateralContact constraint: the accepted and the
   # rejected forms of the parameter, the Coulomb model, the friction
