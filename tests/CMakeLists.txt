@@ -1695,6 +1695,21 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "--parallel" "0" "--linearsolver" "2" "--frozen-tangent" "1")
   set_property(TEST RigidBodyUnilateralContactSplittingTestFrozen
                PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    # RigidBodyUnilateralContactSplittingTestP: parallel variant of
+    # RigidBodyUnilateralContactSplittingTest: the dual iteration is
+    # synchronized across the processes (OR-reduced iterate and failure
+    # decisions) and the contact forces are stripped from the essential
+    # degrees of freedom. The constant-operator mode is sequential, so the
+    # primal solves use the true tangent.
+    add_test(NAME RigidBodyUnilateralContactSplittingTestP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2
+                     ./RigidBodyUnilateralContactSplittingTest
+                     ${RigidBodyUnilateralContactSplittingTestParameters}
+                     "--parallel" "1" "--linearsolver" "3" "--frozen-tangent" "0")
+    set_tests_properties(RigidBodyUnilateralContactSplittingTestP
+                         PROPERTIES DEPENDS BehaviourTest TIMEOUT 300)
+  endif(MFEM_USE_MPI)
   # RigidBodyUnilateralContactSplittingFallbackTest executable: checks the
   # stall safeguard of the splitting route (issue #594, step 3): the dual-
   # iteration budget is starved so that the splitting iteration stalls and

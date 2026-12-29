@@ -236,13 +236,16 @@ int main(int argc, char** argv) {
                "the expected value\n";
         success = false;
       }
+      // NOTE: in parallel computations, a process may own no contacted node,
+      // hence no contact force to check
       if ((n_candidates != 0) && (lam_min < -1e-10 * modulus)) {
         mfem_mgis::getErrorStream()
             << "the nodal contact force must be non negative (lambda = "
             << lam_min << ")\n";
         success = false;
       }
-      if (is_active && (lam_max <= 1e-8 * modulus)) {
+      if ((n_candidates != 0) && is_active &&
+          (lam_max <= 1e-8 * modulus)) {
         mfem_mgis::getErrorStream()
             << "the nodal contact force must be positive (lambda = "
             << lam_max << ")\n";

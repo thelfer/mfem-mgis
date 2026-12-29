@@ -693,9 +693,13 @@ namespace mfem_mgis {
      * contact splitting: no row of the constraint is exposed to the solver,
      * the normal contact force enters the primal solve as an explicit load
      * and the active-set loop is replaced by the dual iteration. It requires
-     * a frictionless contact and sequential computations, see
-     * ConstrainedNewtonSolver. The acceleration of the dual update is the
-     * Crossed-Secant algorithm, applied before the projection
+     * a frictionless contact. The route runs in sequential and parallel
+     * computations, the dual iteration being synchronized across the
+     * processes; the constant-operator mode (the FrozenTangent parameter of
+     * the constrained Newton solver) remains sequential, so the parallel
+     * primal solves use the true tangent, see ConstrainedNewtonSolver. The
+     * acceleration of the dual update is the Crossed-Secant algorithm,
+     * applied before the projection
      * \see isSplittingEnforced, issue #594
      */
     void setSplittingEnforcement(const bool splitting) noexcept {

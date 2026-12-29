@@ -104,7 +104,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   active-set loop is replaced by the dual iteration {primal solve; dual
   update}, whose fixed point is the Signorini solution. The primal solve
   uses the constant-operator mode when `FrozenTangent` is set. The route
-  is sequential for now; the parallel port is tracked by Issue 594
+  runs in sequential and parallel computations: the dual iteration is
+  synchronized across the processes, the iterate and failure decisions
+  being OR-reduced, and the contact forces are stripped from the essential
+  degrees of freedom. The constant-operator mode remains sequential, so
+  the parallel primal solves use the true tangent; its parallel port is
+  tracked by Issue 594
 - the stall safeguard of the force-as-load splitting route (Issue 594):
   when the dual iteration of the splitting route does not converge within
   the iteration budget, `ConstrainedNewtonSolver` disables the route on the

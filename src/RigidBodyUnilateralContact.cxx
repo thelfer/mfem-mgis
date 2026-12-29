@@ -3070,6 +3070,14 @@ namespace mfem_mgis {
         this->row_contact_forces.SetSize(n_rows);
         this->row_contact_forces = 0.0;
       }
+      // the augmentation parameter of the dual update: the stiffness of each
+      // node, see computeNodeStiffnesses. It is a convergence knob: the
+      // Crossed-Secant acceleration renders the convergence independent of
+      // its value, see issue #594. It is computed before the geometry refresh
+      // because it carries a collective reduction: a process whose geometry
+      // refresh fails must still take part in it, else the parallel
+      // computations would deadlock waiting for it
+      const auto node_stiffnesses = this->computeNodeStiffnesses(stiffnesses);
       // the row geometry is refreshed at the solution of the last primal
       // solve: the distances, the contact normals and the row gaps are read at
       // the deformed position of the nodes
@@ -3078,11 +3086,6 @@ namespace mfem_mgis {
       if (!this->refreshRowGeometry(ctx, u, distances, normal_change)) {
         return false;
       }
-      // the augmentation parameter of the dual update: the stiffness of each
-      // node, see computeNodeStiffnesses. It is a convergence knob: the
-      // Crossed-Secant acceleration renders the convergence independent of
-      // its value, see issue #594
-      const auto node_stiffnesses = this->computeNodeStiffnesses(stiffnesses);
       // the projected dual update lambda <- Pi(lambda - rho g(u)): Pi is the
       // projection onto the non-negative orthant. A penetrating node (g < 0)
       // sees its force increased, an open node (g > 0) its force decreased

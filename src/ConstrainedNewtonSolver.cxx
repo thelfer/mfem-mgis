@@ -1131,18 +1131,10 @@ namespace mfem_mgis {
     // load: no row is exposed and the active-set loop is replaced by the dual
     // iteration {primal solve; dual update}. The fixed point of the iteration
     // is the Signorini solution: the primal solve is exact at its fixed point
-    // and the dual update converges to the projected force. The mode is
-    // sequential: the parallel port is tracked by issue #594. The bound on the
+    // and the dual update converges to the projected force. The bound on the
     // dual iterations is the MaximumActiveSetIterations bound: it is the
     // budget of the outer iteration of the resolution
     if (this->hasSplittingContacts()) {
-      if (this->is_parallel_computation) {
-        std::ignore = ctx.registerErrorMessage(
-            "the force-as-load splitting route of the contact constraints is "
-            "not supported in parallel computations");
-        this->markResolutionFailure();
-        return;
-      }
       // the dual variable is initialized at the beginning of the resolution:
       // the splitting iteration starts from the structure without contact
       // force, and the acceleration history is cleared
@@ -1180,6 +1172,17 @@ namespace mfem_mgis {
             }
           }
         }
+#ifdef MFEM_USE_MPI
+        if (this->is_parallel_computation) {
+          // the dual iteration must run the same number of iterations on all
+          // the processes, else the collective calls of the primal solves and
+          // of the dual update would not be synchronized: the decision to
+          // iterate again and the failure are OR-reduced over the processes,
+          // like the global-branching decisions of the active-set loop
+          moved = isTrueOnAnyProcess(this->comm, moved);
+          failed = isTrueOnAnyProcess(this->comm, failed);
+        }
+#endif /* MFEM_USE_MPI */
         if (failed) {
           this->markResolutionFailure();
           return;
@@ -1576,6 +1579,19 @@ namespace mfem_mgis {
     // fixed point being exact and the rate not
     if (this->hasSplittingContacts()) {
       std::ignore = this->addSplittingContributions(u, r);
+#ifdef MFEM_USE_MPI
+      if (this->is_parallel_computation) {
+        // in parallel computations, the essential degrees of freedom are
+        // primary degrees of freedom: their residual, zeroed by the non
+        // linear form, must not receive the contact forces, which the
+        // essential boundary conditions balance, exactly as the friction
+        // forces, see issue #594
+        for (const auto i :
+             this->problem.getEssentialDegreesOfFreedom()) {
+          r[i] = real{0};
+        }
+      }
+#endif /* MFEM_USE_MPI */
     }
     // r <- r + M^T (lambda + (M u - d_M)), the augmented multiplier part of
     // the KKT residual: it prevents the residual monitored by the Newton
