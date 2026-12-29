@@ -86,6 +86,90 @@ namespace mfem_mgis {
      * of the interior point balls is a small fraction of the contact plane
      */
     constexpr const auto interior_point_margin_max = real{1e-3};
+    /*!
+     * \brief multiple of the characteristic length of the contacted boundary
+     * giving the clearance cutoff of the interior point resolution: a
+     * candidate node farther than ten times the largest boundary edge from
+     * the rigid body outer surface cannot participate in the contact during
+     * the incremental step and is withheld from the second-order cone
+     * complementarity problem, see `resolveInteriorPointContact` and the
+     * clearance cutoff member
+     */
+    constexpr const auto clearance_cutoff_factor = real{10};
+
+    /*!
+     * \brief characteristic length of the contacted boundary: the largest
+     * distance between two vertices of the boundary elements of the
+     * contacted boundary attributes (an upper bound of their edge lengths).
+     * In parallel computations the boundary elements are the local ones: the
+     * characteristic length is a local estimate, the cutoff being generous
+     * \param[in] fed: finite element discretization
+     * \param[in] atts: contacted boundary attributes
+     * \return the characteristic length, zero if no boundary element was
+     * found
+     */
+    template <bool parallel>
+    real computeContactBoundaryCharacteristicLength(
+        const FiniteElementDiscretization& fed,
+        const std::vector<size_type>& atts) {
+      auto& mesh = fed.getMesh<parallel>();
+      auto characteristic_length = real{};
+      for (int b = 0; b != mesh.GetNBE(); ++b) {
+        const auto attribute = mesh.GetBdrAttribute(b);
+        auto contacted = false;
+        for (const auto att : atts) {
+          if (attribute == static_cast<int>(att)) {
+            contacted = true;
+            break;
+          }
+        }
+        if (!contacted) {
+          continue;
+        }
+        const auto* const element = mesh.GetBdrElement(b);
+        mfem::Array<int> vertices;
+        element->GetVertices(vertices);
+        for (int i = 0; i != vertices.Size(); ++i) {
+          for (int j = i + 1; j != vertices.Size(); ++j) {
+            const auto* const p1 = mesh.GetVertex(vertices[i]);
+            const auto* const p2 = mesh.GetVertex(vertices[j]);
+            auto squared_distance = real{};
+            for (int k = 0; k != mesh.SpaceDimension(); ++k) {
+              const auto d = p1[k] - p2[k];
+              squared_distance += d * d;
+            }
+            characteristic_length = std::max(
+                characteristic_length, std::sqrt(squared_distance));
+          }
+        }
+      }
+      return characteristic_length;
+    }  // end of computeContactBoundaryCharacteristicLength
+
+    /*!
+     * \brief clearance cutoff of the interior point resolution: ten times
+     * the characteristic length of the contacted boundary, infinite when the
+     * characteristic length cannot be computed (no cutoff)
+     */
+    real computeClearanceCutoff(
+        const FiniteElementDiscretization& fed,
+        const std::vector<size_type>& atts) {
+      auto characteristic_length = real{};
+      if (!fed.describesAParallelComputation()) {
+        characteristic_length =
+            computeContactBoundaryCharacteristicLength<false>(fed, atts);
+      } else {
+#ifdef MFEM_USE_MPI
+        characteristic_length =
+            computeContactBoundaryCharacteristicLength<true>(fed, atts);
+#endif /* MFEM_USE_MPI */
+      }
+      if ((characteristic_length > real{}) &&
+          std::isfinite(characteristic_length)) {
+        return clearance_cutoff_factor * characteristic_length;
+      }
+      return std::numeric_limits<real>::infinity();
+    }  // end of computeClearanceCutoff
 
     /*!
      * \brief orthonormal tangent basis of the contact plane: t1 (and t2 in
@@ -715,6 +799,10 @@ namespace mfem_mgis {
     this->candidate_matrix =
         std::make_unique<mfem::SparseMatrix>(0, this->true_vsize);
     this->row_starts.Append(0);
+    // the clearance cutoff of the interior point resolution: ten times the
+    // characteristic length of the contacted boundary, see the helper
+    this->clearance_cutoff =
+        computeClearanceCutoff(fed, this->boundary_attributes);
   }  // end of
      // RigidBodyUnilateralContact::RigidBodyUnilateralContact
 
@@ -3600,6 +3688,25 @@ namespace mfem_mgis {
         if (any_essential) {
           continue;
         }
+        // the physical gap at the current estimate: the stored row gaps
+        // read `row . u - h sigma d` (the refreshed ones) or `-h sigma d`
+        // (the frozen ones, small strain hypothesis): subtracting the row
+        // action at the current estimate recovers the distance in both
+        // cases. The row action is recomputed here: under the small strain
+        // hypothesis the stored work vector is not refreshed
+        const auto gap = RigidBodyUnilateralContact::physicalGap(
+            row_u[r], this->row_gaps[r], this->row_scales[r],
+            this->row_sigmas[r]);
+        // the clearance cutoff: a candidate node farther than the cutoff
+        // from the rigid body outer surface is not a contact candidate of
+        // the second-order cone complementarity problem (the paper models
+        // declared near-contact points): its reaction vanishes at the
+        // solution and the converged solution is unaffected. An outer
+        // Newton iterate re-evaluates the clearances and re-admits a node
+        // which approaches contact
+        if (gap > this->clearance_cutoff) {
+          continue;
+        }
         row_of.push_back(r);
         normals.push_back(this->row_normals[r]);
         std::vector<int> dofs(dim);
@@ -3607,15 +3714,7 @@ namespace mfem_mgis {
           dofs[d] = primary_of[this->row_dofs[r][d]];
         }
         node_dofs.push_back(std::move(dofs));
-        // the physical gap at the current estimate: the stored row gaps
-        // read `row . u - h sigma d` (the refreshed ones) or `-h sigma d`
-        // (the frozen ones, small strain hypothesis): subtracting the row
-        // action at the current estimate recovers the distance in both
-        // cases. The row action is recomputed here: under the small strain
-        // hypothesis the stored work vector is not refreshed
-        gaps.push_back(RigidBodyUnilateralContact::physicalGap(
-            row_u[r], this->row_gaps[r], this->row_scales[r],
-            this->row_sigmas[r]));
+        gaps.push_back(gap);
         slips.push_back(this->computeSlip(r, u));
       }
       // the resolved forces are compacted: the essential rows are withheld

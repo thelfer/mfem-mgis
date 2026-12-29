@@ -200,6 +200,16 @@ namespace mfem_mgis {
    * the enforcement guard, which reports an error naming the constraint, the
    * row and the degree of freedom, see rebuildExposedData and finding 3.2 of
    * the audit of the RigidBodyContact code
+   * \note the interior point resolution of the contact-friction problem
+   * withholds the candidate nodes whose clearance at the current estimate
+   * exceeds a generous multiple (ten) of the characteristic length of the
+   * contacted boundary: the second-order cone complementarity problem of
+   * the paper models declared near-contact points, and the far candidates
+   * are open nodes whose reaction vanishes at the solution. The withheld
+   * nodes carry no contact load and the converged solution is unaffected;
+   * an outer Newton iterate re-evaluates the clearances and re-admits a
+   * node which approaches contact, see `resolveInteriorPointContact` and
+   * the clearance cutoff member
    * \see FractureSurfaceConstraint
    */
   struct MFEM_MGIS_EXPORT RigidBodyUnilateralContact
@@ -771,6 +781,10 @@ namespace mfem_mgis {
      * \note the candidate rows acting on an essential degree of freedom are
      * withheld: their contact force is the boundary reaction (documented
      * restriction of the reduced route)
+     * \note the candidate nodes whose clearance at the current estimate
+     * exceeds the clearance cutoff are withheld from the second-order cone
+     * complementarity problem: they are open nodes whose reaction vanishes
+     * at the solution, see the clearance cutoff member
      * \see InteriorPointContactResolution, ipm-soccp-spec.md section 3
      */
     [[nodiscard]] bool resolveInteriorPointContact(
@@ -1133,6 +1147,22 @@ namespace mfem_mgis {
     //! the normal at the deformed position of the nodes, and the previous
     //! value is kept to detect that the refresh has settled
     std::vector<mfem::Vector> row_normals;
+    /*!
+     * \brief clearance cutoff of the interior point resolution: a candidate
+     * node whose clearance at the current estimate exceeds it is withheld
+     * from the second-order cone complementarity problem, see
+     * `resolveInteriorPointContact`. It is ten times the characteristic
+     * length of the contacted boundary (the largest edge length of its
+     * boundary elements), computed once in the constructor: a node farther
+     * than that from the rigid body outer surface cannot participate in the
+     * contact during the incremental step. The withheld nodes are open
+     * nodes whose reaction vanishes at the solution, so the converged
+     * solution is unaffected; an outer Newton iterate re-admits a node which
+     * approaches contact, the clearance being re-evaluated at each
+     * resolution. Infinite when the characteristic length cannot be
+     * computed (no cutoff)
+     */
+    real clearance_cutoff = std::numeric_limits<real>::infinity();
     /*!
      * \brief cached tangent basis of the contact plane of each candidate
      * row: `row_tangent_t1[r]` (and `row_tangent_t2[r]` in three
