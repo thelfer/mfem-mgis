@@ -48,11 +48,8 @@ namespace mfem_mgis {
     return std::sqrt(norm2);
   }  // end of InteriorPointContact::tangentialNorm
 
-  bool InteriorPointContact::isConeStateFeasible(const real* rt,
-                                                 const real* wt,
-                                                 const real* s,
-                                                 const int n,
-                                                 const int d) {
+  bool InteriorPointContact::isConeStateFeasible(
+      const real* rt, const real* wt, const real* s, const int n, const int d) {
     for (int i = 0; i != n; ++i) {
       if (s[i] <= 0.0) {
         return false;
@@ -299,7 +296,11 @@ namespace mfem_mgis {
       // the predictor gate (step 3 of Algorithm 1): the non-smooth residual
       // stalls against the complementarity: full centering
       real sigma = p.sigma_max;
-      if (norm3 * norm3 < p.c1 * norm2 * norm2) {
+      // norm2 and norm3 are already squared norms (the squared Jordan and
+      // auxiliary residuals), so this is the paper's gate |s - ell(wt)|^2 <
+      // c1 |wt o rt|^2 directly; squaring them again would threshold the
+      // ratio at sqrt(c1) instead of c1 (audit v1, finding 4.1)
+      if (norm3 < p.c1 * norm2) {
         // the affine scaling step (step 4)
         rhs = r;
         if (!model.linearStep(x, rhs, delta)) {
@@ -773,6 +774,15 @@ namespace mfem_mgis {
       factorized = true;
     }
     ls->Mult(rhs, delta);
+    // UMFPack does not report a singular factorization: a singular coupled
+    // Jacobian surfaces as a non-finite correction. Detect it so the
+    // interface contract (false on a singular Jacobian) is reachable on the
+    // extended route too (audit v1, finding 1.2)
+    for (int i = 0; i != delta.Size(); ++i) {
+      if (!std::isfinite(delta[i])) {
+        return false;
+      }
+    }
     return true;
   }  // end of InteriorPointContactExtendedModel::linearStep
 
@@ -1015,7 +1025,11 @@ namespace mfem_mgis {
     nonsmooth = 0.0;
     norm2 = 0.0;
     norm3 = 0.0;
-    for (std::size_t i = 0; i != m; ++i) {
+    // the primary block: the structural equilibrium (rows 0..m-1) and the
+    // contact kinematics (rows m..m+nd-1) -- the paper's stopping test
+    // (equation (38)) takes the max over all four residual blocks; the
+    // kinematic rows were omitted from the norm (audit v1, finding 2.3)
+    for (std::size_t i = 0; i != m + nd; ++i) {
       primary = std::max(primary, std::abs(r[i]));
     }
     for (int i = 0; i != n; ++i) {
