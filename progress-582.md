@@ -2174,3 +2174,45 @@ mechanism (the weak tangential mode of the free belt).
    reductions, wired into the parallel branch of
    `resolveInteriorPointContact`; validate: a two-rank agreement test,
    then SSNP157/Cast3M parallel.
+
+### Addendum (end of session 6)
+
+The reduced-route validation landed (`339242c2e2`): the reduced route
+(the dense Schur condensation) runs the resolution test cases and matches
+the extended route on the reactions, the contact load and the displacement
+correction. The ANM fallback is route-independent (it always runs on the
+extended system), so this validates the reduced driver and the mapping
+back; the continuation itself is covered by `InteriorPointContactANMTest`.
+The reduced route at FE scale is not a practical target (the SSNP157
+scope-2 repro stalls at step 16 on any route; the dense condensation does
+not scale to the Cast3M mesh). Fast tier 295/295.
+
+Final state of the session — the paper's algorithm (the Mehrotra driver,
+the ANM Taylor recurrence and the ANM continuation loop, sequential) is
+implemented and validated; landed this session: the continuation
+acceptance/best-point/consistent-rescaling (`969c4b0bd6`), the far-node
+clearance cutoff (`e798324029`), the roll-back ring and the continuation
+management events (`941ada10f8`), the reduced-route validation
+(`339242c2e2`). Verified: fast tier 295/295, `Cast3MCoulomb3DTestIPMContact`
+(the FE-scale scope-2 benchmark), the ANM algebraic tests.
+
+What remains, in the order of the study:
+
+1. **Stage 3 — the parallel ANM**: the parallel ANM model implementing the
+   seam (the HypreParMatrix Jacobian with the Hadamard rows, MUMPS), the
+   global reductions (the seam already exposes them), wired into the
+   parallel branch of `resolveInteriorPointContact` (which currently has no
+   ANM fallback); validated by a two-rank agreement test, then the
+   Cast3M/SSNP157 parallel runs. A multi-session effort (the parallel
+   Mehrotra took three to four sessions).
+2. **The polishing stage**: the siconos NSN (semismooth Newton on the
+   Alart-Curnier function, 100 iterations) — a new solver the library does
+   not have. It is the one remedy the SSNP157 step-16 stall needs (the
+   continuation endpoint is limited by the degenerate contacts); the
+   library has no NSN, so this is the largest remaining item after the
+   parallel route.
+3. **The Pade step extension and the turning-point reversal**: the
+   remaining continuation-management mechanisms of the reference (longer
+   steps, folding paths). The Pade step is unit-testable against the
+   series; the turning-point reversal needs a path with folds, of which the
+   library has none (the SSNP157 stall is a divergence, not a fold).
