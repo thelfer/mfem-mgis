@@ -3119,3 +3119,42 @@ against `origin/master` content, not the diff text.
 Checked and NOT duplication: the two IPM row builders and the
 friction/no-friction coupled assembly (similar skeletons, different
 bodies). No code was changed by this audit.
+
+## Code hygiene fixes (2026-12-29): the recommended order, executed locally
+
+The four fixable items of the code hygiene audit
+(`/DISK2/tmp/audit-code-hygiene.md`, resolution status appended) are
+implemented in four local commits (nothing pushed), each verified before
+the next:
+
+- `97f493de4c` — the barrier-series derivative deduplicated
+  (`tauSeriesDerivative` static helper, used by `findTauRoot` and the
+  flatness check; the two implementations were verified term-by-term
+  equivalent, the step producing exactly N coefficients) and the two
+  success blocks of `runANMFallback` sharing the `accept` lambda;
+- `39458854c9` — `InteriorPointContactANMContinuation::run` split into
+  seven private methods over a private `PathState`/`PathPoint` pair
+  (the `InteriorPointContactANMPade` private-section pattern): 349 -> 128
+  lines, branches 65 -> 20, depth 6 -> 4. Pure move: the SSNP157 repro is
+  bit-identical (PRESSING step 16 clears, ROLLING step 2 fails at the
+  same Newton iterates 98.3168 -> 115.374 with the same best-point
+  report);
+- `a54fe7f700` — the scope-2 dispatch of `computeNewtonCorrection`
+  extracted as `computeInteriorPointCorrection` (254 -> 218 lines);
+- `88a1f1b701` — the serial/parallel `residual` clone removed: the block
+  residual is the protected static `InteriorPointContactModel::
+  residualExtended` on the shared seam (parameterized by the structural
+  operator), both models are thin wrappers; the output sizing stays with
+  the wrappers (`stateSize` of each route), so the semantics are exact.
+
+D.2 (the `RigidBodyUnilateralContact` router) skipped by design (its
+condition was further file growth). Deferred as before: C.2 (the
+pre-existing boundary-check triplication) and the pre-existing giants.
+
+Verification per commit: the 8 InteriorPoint tests; D.1 and D.3 also the
+SSNP157 repro (bit-identical) and the full fast tier (295/295 twice);
+C.1 the two-rank agreement test + the repro. Fuzzy re-scan: the
+`residual` pair is gone, only the pre-existing `checkTrueOutwardBoundaries`
+family remains flagged. Recorded, not fixed: the 15 pre-existing
+clang-format violations of `ConstrainedNewtonSolver.cxx` at HEAD and the
+`aff;;` double semicolon (`InteriorPointContactModel.hxx:503`).
