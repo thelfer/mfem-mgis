@@ -3222,3 +3222,70 @@ stage, not early pressing). The docs build is clean.
 **Open items:** the Cast3M IPMP failure attribution (isolated re-run +
 bisection if it reproduces); the SSNP157 scope-2 parallel MPI defect;
 the fine-mesh rolling non-finite-correction mode (both scopes).
+
+## The parallel interior point MPI defect: root-caused and fixed (2026-12-29)
+
+The SSNP157 fine-mesh two-rank scope-2 run crashed deterministically in
+1.6 s with `MPI_ERR_TRUNCATE` on an `MPI_Allreduce` over the job
+communicator (the campaign failure #239; the registration bug of the
+variant — the duplicate `--parallel` — was fixed first in the working
+tree, revealing the real defect).
+
+**Root cause (instrumented, then removed):** a process owning no local
+contact candidate row bailed out before the collectives while the other
+process entered them. Measured on the coarse mesh: rank 0 `n_loc = 0`,
+rank 1 `n_loc = 54` (the roller contact is localized; the Cast3M contact
+spans the whole floor, which is why the benchmark never showed it). The
+zero-node process failed at `buildInteriorPointContactRows` (`n <= 0`
+guard) — before the model constructor's `n_global` Allreduce and the
+driver's reductions; the other process called them → mismatched
+collectives → abort. The parallel branch of `resolveInteriorPointContact`
+stated the correct intent ("a process without a local contact row runs
+the driver with zero local nodes: the collectives are called uniformly")
+but the two guards contradicted it.
+
+**Fix (`fd53e771ff`):** both guards accept the zero node count (empty
+rows; the driver runs with empty cone blocks — the parallel model was
+already zero-node ready: scalar reductions, the barrier normalized by the
+global node count, the fraction-to-the-boundary 1 on empty blocks, the
+coupled assembly at zero extended rows). The sequential routes are
+unaffected (they handle the no-contact case earlier; the dense overload
+keeps its checks). Doxygen updated on both contracts.
+
+**Verification:** the new two-rank regression case
+(`InteriorPointContactParallelTest::testZeroNodeRank`: contact localized
+on the first process) converges on both processes and matches the
+sequential solution to 1e-6; the SSNP157 fine parallel run is crash-free
+and reaches the rolling stage, failing there exactly as the sequential
+run does; 8/8 InteriorPoint tests; fast tier 295/295; the coarse
+sequential repro unchanged.
+
+**Communicator audit (user directive: never `MPI_COMM_WORLD`, the
+communicator comes from the mesh/FE space):** the contact/solver/IPM
+stack is fully compliant — every comm is sourced from
+`getFiniteElementSpace<true>().GetComm()` / `GetComm()` of the mesh or
+the Jacobian (the constraint's `comm` member, the solver's `comm`, the
+enforcement's `tie_comm`, the parallel model's comm ← `A_par->GetComm()`);
+the driver is communicator-agnostic by design (the seam carries no comm).
+`MPI_COMM_WORLD` remains only in the intentional infrastructure: the mesh
+construction (MFEM convention — the mesh is born on the job comm),
+`getMPICommunicator`'s documented sequential fallback, the Profiler
+(global job timing), `Config` (`MPI_Abort` + the default-communicator
+rank/size helpers), and the `PartialQuadratureSpaceInformation` default
+initializer (always assigned from the fespace). My triage instrumentation
+had used `MPI_COMM_WORLD` twice — corrected during the audit (the driver
+print removed: the seam has no comm; the constraint print used
+`this->comm`), all removed before the commit.
+
+**Open items after this fix:**
+
+1. the rolling-stage NaN of the fine mesh (both routes: sequential step
+   5, parallel step 4-5 — "the norm of the residual is not finite"): the
+   weak-mode regime produces a non-finite correction; separate from the
+   MPI defect (the coarse mesh fails there by limit cycle instead);
+2. the latent fraction-to-the-boundary consistency in the parallel route
+   (alpha computed locally per process, no reduction: harmless while the
+   steps stay interior — recorded in the fix commit, not changed);
+3. the Cast3M IPMP attribution (the 32-step verification run was stopped
+   on request; the timeline evidence stands: the failure is probably the
+   test's 32→8 step change, `b89725b48a`).
