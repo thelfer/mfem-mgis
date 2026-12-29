@@ -2775,3 +2775,32 @@ strong rotation). Remaining: the ROLLING step-1 diagnosis (separate effort),
 the polish best-point acceptance (audit 5c — not needed for the step-16 fix,
 which converged outright), and the tolerance-policy question (the 1e-10 inner
 tolerance was reached here, but only just, by the rescaled start + LM).
+
+## Point 2 (2026-12-29): the best-point acceptance (audit 5c) — committed
+
+The fallback's best-point acceptance is implemented and committed
+(`05ec8997a5`). The ANM fallback no longer discards its result when no
+starting-point attempt converges: it keeps the best state reached over the
+attempts — the lowest polish residual at the exact complementarity — and, when
+none converges, writes it into the driver result and reports the failure with
+that best residual (the siconos `info = 1` semantics: the best point is
+returned, not thrown away). The state write-back is factored into a helper
+shared by the success and best-point paths.
+
+The success path is unchanged (the same state copy, the same converged
+result), verified at FE scale: the SSNP157 step-16 configuration still
+converges (the repro's failure moved from PRESSING step 16 to ROLLING step 1),
+and the new failure path is exercised there — at ROLLING step 1 every starting
+point fails, and the best state is retained and reported ("the best state
+reached by the path following and its polish is retained"), without a crash.
+
+Honest scope note: in the current architecture the retained state is not
+consumed by the Newton loop on failure (the scope-2 resolution reports failure
+and the time step fails regardless), so the acceptance is diagnostic — it makes
+the failure informative (how close the best effort got) and future-proofs the
+result — rather than changing any outcome. It is siconos parity, as requested.
+
+Tests: the ANM, resolution, driver and extended tests pass; fast tier 295/295.
+Commits so far this workstream session: `e6322be81d` (increments 1-6),
+`1d976eb474` (notes), `05ec8997a5` (point 2). The ROLLING step-1 failure (point
+1) is the next investigation.
