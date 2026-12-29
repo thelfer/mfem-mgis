@@ -207,9 +207,13 @@ struct InteriorPointContactExtendedTest final : public tfel::tests::TestCase {
     K_seq.Finalize();
     HYPRE_BigInt row_starts[2] = {0, m};
     HYPRE_BigInt col_starts[2] = {0, m};
-    auto* diag = new mfem::SparseMatrix(A);
+    // the block-diagonal HypreParMatrix constructor copies the diagonal and
+    // does not take ownership of it (the own_diag_offd variant is the one
+    // that deletes), so a stack matrix is sufficient -- a heap-allocated one
+    // would leak
+    mfem::SparseMatrix diag(A);
     const mfem::HypreParMatrix reduced(MPI_COMM_WORLD, m, m, row_starts,
-                                       col_starts, diag);
+                                       col_starts, &diag);
     mfem::SparseMatrix D;
     mfem::SparseMatrix O;
     std::vector<HYPRE_BigInt> cmap;
