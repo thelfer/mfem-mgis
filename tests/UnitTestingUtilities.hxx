@@ -56,6 +56,14 @@ namespace mfem_mgis::unit_tests {
     //! \brief number of time steps of the time loop; a non positive value
     //! lets the test use its own default
     int number_of_steps = 0;
+    //! \brief constant-operator solve mode of the constrained Newton solver:
+    //! 0 disables it, 1 activates it, see the FrozenTangent parameter and
+    //! issue #594
+    int frozen_tangent = 0;
+    //! \brief fixed-point acceleration of the chord iteration created by the
+    //! frozen tangent, `None` when no acceleration is selected, see the
+    //! Acceleration parameter and issue #594
+    const char* acceleration = "None";
   };  // end of struct TestParameters
 
   //! \brief results of a uniaxial test
@@ -124,6 +132,14 @@ namespace mfem_mgis::unit_tests {
     args.AddOption(&params.number_of_steps, "", "--number-of-steps",
                    "number of time steps of the time loop; a non positive "
                    "value lets the test use its own default");
+    args.AddOption(&params.frozen_tangent, "", "--frozen-tangent",
+                   "activate the constant-operator solve mode of the "
+                   "constrained Newton solver: the jacobian of the internal "
+                   "Newton solves is assembled once and frozen during the "
+                   "remaining iterations of each solve");
+    args.AddOption(&params.acceleration, "", "--acceleration",
+                   "fixed-point acceleration of the chord iteration created "
+                   "by the frozen tangent, e.g. CrossSecant");
     args.Parse();
     if (args.Help()) {
       args.PrintUsage(mfem_mgis::getOutputStream());

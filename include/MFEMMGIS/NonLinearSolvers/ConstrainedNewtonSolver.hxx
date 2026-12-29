@@ -33,6 +33,7 @@ namespace mfem_mgis {
   template <bool parallel>
   struct NonLinearEvolutionProblemImplementation;
   struct AbstractConstraint;
+  struct AccelerationAlgorithm;
 
   /*!
    * \brief implementation of the Newton solver accounting for multi-point
@@ -179,11 +180,26 @@ namespace mfem_mgis {
      * \param[in] params: parameters
      * \return true on success
      * \note in addition to the parameters supported by
-     * `NonLinearSolverBase::setSolverParameters`, the following parameter is
+     * `NonLinearSolverBase::setSolverParameters`, the following parameters are
      * supported:
      * - `MaximumActiveSetIterations`: the maximum number of active-set
      *   iterations performed for unilateral constraints. This parameter is
-     *   optional, defaults to 100 and must be a strictly positive integer
+     *   optional, defaults to 100 and must be a strictly positive integer;
+     * - `FrozenTangent`: the constant-operator solve mode of issue #594. This
+     *   parameter is optional, defaults to false. When it is true, the jacobian
+     *   of the internal Newton solves is assembled once, at the first Newton
+     *   iteration of each internal solve, and frozen during the remaining
+     *   iterations of the solve, only the right-hand side being updated: the
+     *   active-set loop is left untouched and the fixed point of the resolution
+     *   is the one of the exact tangent, the rate is not. The mode is not
+     *   supported in parallel computations;
+     * - `Acceleration`: the fixed-point acceleration of the chord iteration
+     *   created by the frozen tangent, e.g. `CrossSecant`. This parameter is
+     *   optional, defaults to `None`, and is only meaningful when
+     *   `FrozenTangent` is true: freezing the tangent drops the curvature and
+     *   the material tangent updates, the inner convergence slows down and the
+     *   acceleration carries it. The valid values are `None` and the names
+     *   registered by `make_acceleration_algorithm`
      */
     [[nodiscard]] bool setSolverParameters(
         Context& ctx, const Parameters& params) noexcept override;
@@ -253,6 +269,33 @@ namespace mfem_mgis {
      * errors are proportional to them
      */
     [[nodiscard]] real getMinimalReferenceNorm() const noexcept override;
+    /*!
+     * \brief post-process the updated estimate of the unknowns: accelerate the
+     * chord iteration created by the frozen tangent
+     * \param[in, out] x: the updated estimate, i.e. the value of the chord
+     * iteration map at the previous estimate; on output, the accelerated
+     * estimate, set to the updated estimate when no acceleration is selected
+     * or when the extrapolation is degenerate
+     * \param[in] c: the correction computed with the frozen jacobian
+     * \param[in] update: the one-based index of the fixed-point update within
+     * the resolution
+     * \return true on success
+     * \note the acceleration is applied to the sequence of the iterates of the
+     * chord iteration, before the next evaluation of the iteration map: the
+     * accelerated iterate is an iteration parameter which may leave the domain
+     * where the material is integrable, the integration trial of the next
+     * iteration and the reduction of the correction amplitude in case of
+     * failure are the guards against it. The iteration history is reset at the
+     * first update of each internal solve, see `NewtonSolverBase::Mult`, and
+     * at the beginning of each resolution, see `resetFrozenTangentState`. The
+     * extrapolation is rejected when it is not finite, the updated estimate
+     * being kept in this case. This method does nothing when no acceleration
+     * is selected, see the `Acceleration` parameter of `setSolverParameters`
+     * \see NewtonSolverBase::postProcessUnknownsEstimate, issue #594
+     */
+    bool postProcessUnknownsEstimate(mfem::Vector& x,
+                                     const mfem::Vector& c,
+                                     size_type update) const noexcept override;
 
    private:
     /*!
@@ -338,6 +381,18 @@ namespace mfem_mgis {
      * disagree with `GetConverged`
      */
     void markResolutionFailure() const noexcept;
+    /*!
+     * \brief reset the state of the constant-operator solve mode: the frozen
+     * jacobian, the record that it is set on the linear solver and the
+     * acceleration history
+     * \note this method is called at the beginning of each resolution, by
+     * `solveConstrainedProblem`, when the constraint data are rebuilt, and by
+     * `revert`: the frozen jacobian is valid only for the internal solves run
+     * with the current constraint data and the current problem state, and the
+     * linear solver may be set again between two resolutions
+     * \see setSolverParameters, issue #594
+     */
+    void resetFrozenTangentState() const noexcept;
     /*!
      * \brief diagnose the failure of a resolution involving constraints
      * enforced by Lagrange multipliers
@@ -571,6 +626,37 @@ namespace mfem_mgis {
     mutable std::unique_ptr<mfem::SparseMatrix> elimination_curvature;
     //! \brief unknowns at which the curvature term has been evaluated
     mutable mfem::Vector elimination_curvature_origin;
+    //! \brief true if the tangent is frozen during the internal Newton
+    //! iterations, i.e. if the constant-operator solve mode of issue #594 is
+    //! active, see the `FrozenTangent` parameter of `setSolverParameters`
+    bool frozen_tangent = false;
+    //! \brief reduced jacobian frozen by the constant-operator solve mode,
+    //! assembled at the first Newton iteration of the current internal solve
+    //! and reused by the remaining ones, only the right-hand side being
+    //! updated: the active-set loop is left untouched and the fixed point of
+    //! the resolution is the one of the exact tangent, the rate is not. It is
+    //! valid only if `frozen_tangent` is true and the operator has been
+    //! assembled, see `resetFrozenTangentState`
+    mutable std::unique_ptr<mfem::SparseMatrix> frozen_jacobian;
+    //! \brief true if the linear solver used for the corrections carries the
+    //! frozen jacobian as its operator: `SetOperator` is then skipped by the
+    //! next Newton iterations, so that the factorization of the direct solvers
+    //! and the setup of the preconditioners of the iterative solvers are
+    //! reused. It is cleared by `resetFrozenTangentState` and by the assembly
+    //! of the coupled KKT system, whose operator is rebuilt at each Newton
+    //! iteration
+    mutable bool frozen_jacobian_is_set = false;
+    //! \brief fixed-point acceleration of the chord iteration created by the
+    //! frozen tangent, null when no acceleration is selected, see the
+    //! `Acceleration` parameter of `setSolverParameters`
+    mutable std::unique_ptr<AccelerationAlgorithm> acceleration;
+    //! \brief work vector, sized as the number of degrees of freedom, holding
+    //! the previous estimate recovered from the updated estimate and the
+    //! correction: it is the current iterate fed to the acceleration algorithm
+    mutable mfem::Vector acceleration_previous_estimate;
+    //! \brief work vector, sized as the number of degrees of freedom, holding
+    //! the accelerated estimate provided by the acceleration algorithm
+    mutable mfem::Vector acceleration_estimate;
   };  // end of struct ConstrainedNewtonSolver
 
 }  // end of namespace mfem_mgis

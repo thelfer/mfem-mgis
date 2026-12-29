@@ -79,6 +79,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - the `MaximumActiveSetIterations` parameter of `ConstrainedNewtonSolver`,
   which sets the maximum number of active-set iterations performed for the
   unilateral constraints
+- the constant-operator solve mode of `ConstrainedNewtonSolver`, prototype
+  of the constant-stiffness contact splitting (see Issue 594): the
+  `FrozenTangent` parameter freezes the jacobian of each internal Newton
+  solve at its first Newton iteration, only the right-hand side being
+  updated during the remaining iterations of the solve, so that the
+  factorization of the direct linear solvers and the setup of the
+  preconditioners of the iterative ones are reused, and the `Acceleration`
+  parameter selects the fixed-point acceleration of the chord iteration
+  created by the frozen tangent, e.g. `CrossSecant`, which carries the
+  inner convergence. The active-set loop is left untouched and the fixed
+  point of the resolution is the one of the exact tangent, the rate is
+  not. The mode is sequential for now, the parallel port being tracked by
+  Issue 594
 - parallel variants of the tests exercising the constraints enforced by
   Lagrange multipliers: `ConstrainedSlidingTestLMP`,
   `ImposedNormalDisplacementEvolutionTestLMP`,

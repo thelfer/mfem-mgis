@@ -1622,6 +1622,49 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
+  # RigidBodyUnilateralContactFrozenTangentTest executable: checks the
+  # constant-operator solve mode of the constrained Newton solver (issue
+  # #594): the punch test of RigidBodyUnilateralContactTest, run with the
+  # jacobian of the internal Newton solves frozen during the iterations of
+  # each solve, the active-set loop being left untouched. The solution must
+  # match the analytical solution of the exact route, and the acceleration of
+  # the chord iteration is rejected when the frozen tangent is not selected.
+  # The mode is sequential: the parallel port is tracked by issue #594.
+  add_test_executable(RigidBodyUnilateralContactFrozenTangentTest)
+  set(RigidBodyUnilateralContactFrozenTangentTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactFrozenTangentTest
+           COMMAND ./RigidBodyUnilateralContactFrozenTangentTest
+                   ${RigidBodyUnilateralContactFrozenTangentTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--frozen-tangent" "1")
+  set_property(TEST RigidBodyUnilateralContactFrozenTangentTest
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactFrozenTangentTestLM: same test, with the contact
+  # enforced by Lagrange multipliers.
+  add_test(NAME RigidBodyUnilateralContactFrozenTangentTestLM
+           COMMAND ./RigidBodyUnilateralContactFrozenTangentTest
+                   ${RigidBodyUnilateralContactFrozenTangentTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--frozen-tangent" "1"
+                   "--nonlinear-solver" "ConstrainedNewton"
+                   "--constraint-strategy" "LagrangeMultipliers")
+  set_property(TEST RigidBodyUnilateralContactFrozenTangentTestLM
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactFrozenTangentTestCrossSecant: same test, with
+  # the chord iteration accelerated by the CrossSecant algorithm (the vector
+  # secant of Ramière and Helfer, the method of the Crossed-Secant paper).
+  add_test(NAME RigidBodyUnilateralContactFrozenTangentTestCrossSecant
+           COMMAND ./RigidBodyUnilateralContactFrozenTangentTest
+                   ${RigidBodyUnilateralContactFrozenTangentTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--frozen-tangent" "1"
+                   "--acceleration" "CrossSecant")
+  set_property(TEST RigidBodyUnilateralContactFrozenTangentTestCrossSecant
+               PROPERTY DEPENDS BehaviourTest)
+
   # RigidBodyFrictionModelTest executable: checks the FrictionModel parameter
   # of the RigidBodyUnilateralContact constraint: the accepted and the
   # rejected forms of the parameter, the Coulomb model, the friction
