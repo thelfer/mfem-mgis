@@ -5,6 +5,7 @@
  * \date   27/12/2026
  */
 
+#include <limits>
 #include <string>
 #include <vector>
 #include <mfem/linalg/operator.hpp>
@@ -139,6 +140,33 @@ namespace mfem_mgis {
           {1.0, -0.1, 0.1},  // the siconos opposite-sign tangential point
           {10.0, 1.0, 1.0},  // a rescaled point (the siconos start scale)
       };
+      // writes a state of the layout [du (m); rt (nd); wt (nd); s (n)] into
+      // the driver result
+      const auto state_size = m + 2 * nd + n;
+      auto writeState = [&driver, m, nd, n](const mfem::Vector& x) {
+        driver.du.SetSize(m);
+        for (std::size_t i = 0; i != m; ++i) {
+          driver.du[i] = x[i];
+        }
+        driver.rt.SetSize(nd);
+        driver.wt.SetSize(nd);
+        for (std::size_t i = 0; i != nd; ++i) {
+          driver.rt[i] = x[m + i];
+          driver.wt[i] = x[m + nd + i];
+        }
+        driver.s.SetSize(n);
+        for (int i = 0; i != n; ++i) {
+          driver.s[i] = x[m + 2 * nd + i];
+        }
+      };
+      // the best-point acceptance (siconos: the polished point replaces the
+      // interior point one when its error is the smallest seen, even above the
+      // tolerance, and the solver reports it with a failure flag rather than
+      // discarding it): the fallback keeps the best state it reached over the
+      // starting-point attempts — the lowest polish residual at the exact
+      // complementarity — and reports it when no attempt converged
+      mfem::Vector bestPoint;
+      real bestResidual = std::numeric_limits<real>::infinity();
       for (const auto& start : starts) {
         mfem::Vector x_start;
         buildRestartStartingState(A, B_t, res, n, d, start.normal,
@@ -178,57 +206,58 @@ namespace mfem_mgis {
         if (!anm) {
           continue;  // the continuation could not start from this point
         }
-        // the state to write back: the continuation's solution, or the best
-        // point it saw refined by the globalized Newton polish when the path
-        // following did not reach the solution. The polish is the siconos NSN
-        // stage: the backtracking line search globalizes the Newton iteration
+        if (anm->success &&
+            (static_cast<std::size_t>(anm->x.Size()) == state_size)) {
+          // the continuation reached the solution
+          writeState(anm->x);
+          driver.converged = true;
+          driver.failure.clear();
+          driver.iterations = anm->steps;
+          driver.residual = 0.0;
+          return true;
+        }
+        // the path following did not reach the solution: the globalized Newton
+        // polish (the siconos NSN stage) refines the continuation's best point
         // at the exact complementarity (tau = 0) where the series diverged or
-        // the barrier stalled, settling the contacts the path following
-        // leaves undecided.
-        mfem::Vector x_final;
-        bool reached = false;
-        if (anm->success) {
-          x_final = anm->x;
-          reached = true;
-        } else {
-          const InteriorPointContactPolish::Parameters polish_params{
-              /*maxIter=*/300,          /*tol=*/tol,
-              /*alpha0=*/1.0,           /*alphaReduce=*/0.5,
-              /*alphaMin=*/1e-12,
-              /*lambdaStart=*/1e-6,     /*lambdaGrowth=*/10.0,
-              /*lmMaxRegularization=*/8};
-          const InteriorPointContactPolish polish(sys, polish_params);
-          const auto polished = polish.run(ctx, anm->x, 0.0);
-          if (polished.converged) {
-            x_final = polished.x;
-            reached = true;
-          }
+        // the barrier stalled, settling the contacts the path following leaves
+        // undecided
+        const InteriorPointContactPolish::Parameters polish_params{
+            /*maxIter=*/300,          /*tol=*/tol,
+            /*alpha0=*/1.0,           /*alphaReduce=*/0.5,
+            /*alphaMin=*/1e-12,
+            /*lambdaStart=*/1e-6,     /*lambdaGrowth=*/10.0,
+            /*lmMaxRegularization=*/8};
+        const InteriorPointContactPolish polish(sys, polish_params);
+        const auto polished = polish.run(ctx, anm->x, 0.0);
+        if (polished.converged &&
+            (static_cast<std::size_t>(polished.x.Size()) == state_size)) {
+          writeState(polished.x);
+          driver.converged = true;
+          driver.failure.clear();
+          driver.iterations = anm->steps;
+          driver.residual = 0.0;
+          return true;
         }
-        if (!reached ||
-            (static_cast<std::size_t>(x_final.Size()) != m + 2 * nd + n)) {
-          continue;  // this starting point did not reach the solution
+        // the polish did not converge either: keep the improved state as the
+        // best point seen (the best-point acceptance), to be reported when no
+        // attempt reaches the solution
+        if ((static_cast<std::size_t>(polished.x.Size()) == state_size) &&
+            (polished.residual < bestResidual)) {
+          bestResidual = polished.residual;
+          bestPoint = polished.x;
         }
-        // write the solution back into the driver result: the state layout is
-        // [du (m); rt (nd); wt (nd); s (n)]
-        driver.du.SetSize(m);
-        for (std::size_t i = 0; i != m; ++i) {
-          driver.du[i] = x_final[i];
-        }
-        driver.rt.SetSize(nd);
-        driver.wt.SetSize(nd);
-        for (std::size_t i = 0; i != nd; ++i) {
-          driver.rt[i] = x_final[m + i];
-          driver.wt[i] = x_final[m + nd + i];
-        }
-        driver.s.SetSize(n);
-        for (int i = 0; i != n; ++i) {
-          driver.s[i] = x_final[m + 2 * nd + i];
-        }
-        driver.converged = true;
-        driver.failure.clear();
-        driver.iterations = anm->steps;
-        driver.residual = 0.0;
-        return true;
+      }
+      // no starting point reached the solution: report the best state the
+      // fallback reached (the siconos failure-with-best-point semantics)
+      // instead of leaving the untouched driver result behind
+      if (bestPoint.Size() > 0) {
+        writeState(bestPoint);
+        driver.converged = false;
+        driver.residual = bestResidual;
+        driver.failure =
+            "the contact-friction interior point resolution did not converge: "
+            "the best state reached by the path following and its polish is "
+            "retained";
       }
       return false;
     }  // end of runANMFallback
