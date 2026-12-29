@@ -17,6 +17,7 @@
 #define LIB_MFEMMGIS_CONSTRAINTS_INTERIORPOINTCONTACTANM_HXX
 
 #include <cstddef>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -549,6 +550,180 @@ namespace mfem_mgis {
     const InteriorPointContactANMModel& sys;
     //! \brief the parameters of the continuation
     Parameters params;
+
+   private:
+    //! \brief one visited point of the continuation, for the roll-backs
+    struct PathPoint {
+      //! \brief the state, of the state layout
+      mfem::Vector x;
+      //! \brief the barrier parameter
+      real tau;
+      //! \brief the scaling parameter of the series recurrence
+      real kappa;
+      //! \brief the path direction in force at the point
+      real direction;
+    };
+    //! \brief the mutable state of the continuation: the expansion point and
+    //! its series management, the roll-back history, the path direction and
+    //! the counters, and the best point seen so far
+    struct PathState {
+      //! \brief the expansion point, of the state layout
+      mfem::Vector x;
+      //! \brief the barrier parameter at the expansion point
+      real tau = 0.0;
+      //! \brief the scaling parameter of the series recurrence
+      real kappa = 0.0;
+      //! \brief the path direction (the sign of the step parameter)
+      real direction = -1.0;
+      //! \brief true until the first step has oriented the direction
+      bool firstStep = true;
+      //! \brief the number of steps performed
+      size_type steps = 0;
+      //! \brief the number of steps since the last roll-back
+      size_type sinceRollBack = 0;
+      //! \brief the number of consecutive steps without progress
+      size_type stuck = 0;
+      //! \brief the step at which the barrier monotony last changed
+      size_type lastMonotonyChange = static_cast<size_type>(-1);
+      //! \brief the smallest positive barrier seen so far
+      real tauMinSeen = 0.0;
+      //! \brief the visited points, for the roll-backs
+      std::vector<PathPoint> history;
+      //! \brief the window of the barrier parameters the steps started from
+      std::vector<real> tauStarts;
+      //! \brief the best state seen so far, by the residual of the system
+      mfem::Vector xBest;
+      //! \brief the barrier at the best state
+      real tauBest = 0.0;
+      //! \brief the residual of the system at the best state
+      real bestResidual = std::numeric_limits<real>::infinity();
+    };
+    /*!
+     * \brief record a state as the best seen so far when its residual is the
+     * smallest one
+     * \param[in,out] state: the continuation state
+     * \param[in] x: the state, of the state layout
+     * \param[in] tau: its barrier parameter
+     * \param[in] residual: the residual of the system at the state
+     */
+    void noteBest(PathState& state,
+                  const mfem::Vector& x,
+                  const real tau,
+                  const real residual) const;
+    /*!
+     * \brief record the barrier a step starts from in the replay window and
+     * report whether it was already used within it (a replayed cycle)
+     * \param[in,out] state: the continuation state
+     * \param[in] tau: the barrier at the start of the step
+     * \return true when the barrier was already used within the window
+     */
+    [[nodiscard]] bool noteTauStart(PathState& state, const real tau) const;
+    /*!
+     * \brief extend the polynomial step by the [N-1/N-1] Pade approximant of
+     * its series: when the extension is accepted (the Pade point feasible and
+     * its residual not much larger than the polynomial point's, the step
+     * length brought back towards 1 otherwise) the point is replaced and the
+     * Pade barrier derivative returned
+     * \param[in] ctx: execution context
+     * \param[in] xs: the state Taylor coefficients of the step
+     * \param[in] taus: the barrier Taylor coefficients of the step
+     * \param[in] x: the state at the expansion point
+     * \param[in] tau: the barrier at the expansion point
+     * \param[in] a: the signed polynomial step
+     * \param[in,out] x_anm: the state at the ANM point, replaced by the Pade
+     * point when the extension is accepted
+     * \param[in,out] tau_anm: the barrier at the ANM point, replaced when the
+     * extension is accepted
+     * \param[in,out] R: residual workspace
+     * \return the barrier derivative at the Pade point when the extension is
+     * accepted, an empty optional otherwise (the polynomial point is kept)
+     */
+    [[nodiscard]] std::optional<real> padeExtend(
+        Context& ctx,
+        const std::vector<mfem::Vector>& xs,
+        const std::vector<real>& taus,
+        const mfem::Vector& x,
+        const real tau,
+        const real a,
+        mfem::Vector& x_anm,
+        real& tau_anm,
+        mfem::Vector& R) const;
+    /*!
+     * \brief update the monotony management of the barrier: the sign of the
+     * derivative at the end of the step against the one at its start; the
+     * first change asks for a roll-back, a change seen at the next step
+     * confirms a turning point of the path and reverses the direction
+     * \param[in,out] state: the continuation state
+     * \param[in] taus: the barrier Taylor coefficients of the step
+     * \param[in] tauDer: the barrier derivative at the evaluation point
+     * \return true when the step must be rolled back
+     */
+    [[nodiscard]] bool updateMonotony(PathState& state,
+                                      const std::vector<real>& taus,
+                                      const real tauDer) const;
+    /*!
+     * \brief try the root finding: when the barrier became negative or the
+     * state left the cones, the solution of the problem is the first root of
+     * the barrier series; the best point is updated and the convergence test
+     * applied at the root
+     * \param[in,out] state: the continuation state
+     * \param[in] xs: the state Taylor coefficients of the step
+     * \param[in] taus: the barrier Taylor coefficients of the step
+     * \param[in] a: the signed polynomial step
+     * \param[in] x_anm: the state at the ANM point
+     * \param[in] tau_anm: the barrier at the ANM point
+     * \param[in,out] R: residual workspace
+     * \return the success result when the root reaches the convergence
+     * tolerance, an empty optional otherwise
+     */
+    [[nodiscard]] std::optional<Result> tryRootFind(
+        PathState& state,
+        const std::vector<mfem::Vector>& xs,
+        const std::vector<real>& taus,
+        const real a,
+        const mfem::Vector& x_anm,
+        const real tau_anm,
+        mfem::Vector& R) const;
+    /*!
+     * \brief push the step point onto the history, run the round-off progress
+     * test and the stuck counter, and apply the stopping criteria (the radius
+     * collapsed, the barrier turned back well above its smallest positive
+     * value, the maximum barrier exceeded)
+     * \param[in,out] state: the continuation state
+     * \param[in] x_anm: the state at the ANM point
+     * \param[in] tau_anm: the barrier at the ANM point
+     * \param[in] amax: the radius of convergence of the step
+     * \param[in] replayed: true when the step started from a barrier already
+     * used within the replay window
+     * \return true when the continuation must stop (the best point is
+     * returned by the caller)
+     */
+    [[nodiscard]] bool manageStep(PathState& state,
+                                  const mfem::Vector& x_anm,
+                                  const real tau_anm,
+                                  const real amax,
+                                  const bool replayed) const;
+    /*!
+     * \brief decide and run the fate of the step point: roll back to an
+     * earlier history point (the monotony change, the periodic trigger, the
+     * negative barrier or the cone exit), brought to the central path by the
+     * fixed-tau refinement, or accept it
+     * \param[in] ctx: execution context
+     * \param[in,out] state: the continuation state
+     * \param[in] monotonyRollBack: true when the monotony management asks
+     * for a roll-back
+     * \param[in] res_anm: the residual at the ANM point
+     * \param[in] x_anm: the state at the ANM point
+     * \param[in] tau_anm: the barrier at the ANM point
+     * \return false when the roll-backs did not give a point inside the cones
+     * (the continuation stops, the best point is returned by the caller)
+     */
+    [[nodiscard]] bool rollBackOrAccept(Context& ctx,
+                                        PathState& state,
+                                        const bool monotonyRollBack,
+                                        const real res_anm,
+                                        const mfem::Vector& x_anm,
+                                        const real tau_anm) const;
   };  // end of struct InteriorPointContactANMContinuation
 
   /*!

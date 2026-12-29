@@ -701,330 +701,362 @@ namespace mfem_mgis {
           "be at least 2");
       return std::nullopt;
     }
-    const std::size_t dim = sys.stateSize();
-    mfem::Vector x = x0;
-    real tau = tau0;
-    real kappa = params.kappa0;
-    // the smallest barrier seen so far: the reference of the divergence guard
-    real tauMinSeen = tau0;
-    // the history of the visited states, for the roll-backs: a stack capped
-    // at anm_history entries. A step pushes its point before the roll-back
-    // decision, so a roll-back pops it (and possibly more): the roll-back
-    // undoes the last steps instead of restoring the expansion point, which
-    // would recompute the same step (the roll-back loop of the former
-    // acceptance gate)
-    struct HistoryEntry {
-      mfem::Vector x;
-      real tau;
-      real kappa;
-      real direction;
-    };
-    std::vector<HistoryEntry> history;
+    // the continuation state: the expansion point and its series management,
+    // the roll-back history, the path direction and the counters, the best
+    // point seen so far. The phases of the step live in the helpers below
+    // (code hygiene audit, D.1): the loop keeps the algorithm's order
+    PathState state;
+    state.x = x0;
+    state.tau = tau0;
+    state.kappa = params.kappa0;
+    state.tauMinSeen = tau0;
     // the starting point: its direction is the initial value (the first step
     // orients `direction` below); restored as-is if a roll-back reaches it
-    history.push_back({x, tau, kappa, -1.0});
-    size_type steps = 0;
-    mfem::Vector R(dim);
-    // the best point seen so far, by the residual of the system: it is
-    // returned when the continuation does not reach the solution, as the end
-    // of the path leaves the state at its most accurate (the siconos
-    // reference tracks the best point the same way)
-    mfem::Vector xBest = x;
-    real tauBest = tau;
-    real bestResidual = std::numeric_limits<real>::infinity();
-    sys.residual(x, tau, R);
-    bestResidual = sys.infNorm(R);
-    // the roll-back and stuck management (the siconos reference): the steps
-    // since the last roll-back, the stuck counter and the window of the
-    // barrier parameters the steps started from
-    size_type sinceRollBack = 0;
-    size_type stuck = 0;
-    std::vector<real> tauStarts;
-    tauStarts.reserve(anm_stuck_window);
-    // the path direction and the turning-point management (the siconos
-    // reference): the direction of the step parameter is persistent, so that a
-    // fold of the barrier can be followed by reversing it at the confirmed
-    // turning points; the first step orients it from the first-order term
-    // (the barrier decreasing), the sentinel makes the first monotony change a
-    // roll-back rather than a reversal
-    real direction = -1.0;
-    bool firstStep = true;
-    size_type lastMonotonyChange = static_cast<size_type>(-1);
+    state.history.push_back({x0, tau0, params.kappa0, -1.0});
+    state.tauStarts.reserve(anm_stuck_window);
+    state.xBest = x0;
+    state.tauBest = tau0;
+    mfem::Vector R(sys.stateSize());
+    sys.residual(state.x, state.tau, R);
+    state.bestResidual = sys.infNorm(R);
     InteriorPointContactANMStep anmStep(sys, params.N, params.tolSeries);
-    while (steps < params.maxSteps) {
-      ++steps;
+    while (state.steps < params.maxSteps) {
+      ++state.steps;
       // the expansion point is brought back to the central path at the
       // current barrier before the series is computed: the shifted system of
       // eq. (48) is rebuilt from the expansion point inside the ANM step, so
       // an off-path expansion point re-anchors the homotopy on a local path
       // through it and the continuation drifts (audit II, finding B.3.3).
-      // The fixed-tau refinement projects the point back — the accepted ANM
-      // point carries the series truncation error, and refining it at its
-      // barrier keeps the expansion points on the central path (the paper
-      // expands around one path, re-anchored only at refined points). The
-      // first step keeps the starting point as it is: the shifted system
+      // The first step keeps the starting point as it is: the shifted system
       // passes through it by construction (the paper's Algorithm 3, line 2).
       // A failed refinement leaves the expansion point unchanged (the series
       // remains valid, less accurate)
-      if (!firstStep) {
-        if (const auto refined = refine(ctx, x, tau)) {
-          x = *refined;
+      if (!state.firstStep) {
+        if (const auto refined = refine(ctx, state.x, state.tau)) {
+          state.x = *refined;
         }
       }
       // the progress test, first part: the step starts from a barrier
       // parameter already used within the window (a replayed cycle)
-      auto no_progress = false;
-      for (const real t : tauStarts) {
-        if (t == tau) {
-          no_progress = true;
-          break;
-        }
-      }
-      if (tauStarts.size() == anm_stuck_window) {
-        tauStarts.erase(tauStarts.begin());
-      }
-      tauStarts.push_back(tau);
+      const auto replayed = noteTauStart(state, state.tau);
       // the ANM step at the current expansion point: the barrier shift of
       // eq. (48) is applied inside, from the residual at (x, tau)
-      const auto anm = anmStep.compute(ctx, x, tau, kappa);
+      const auto anm = anmStep.compute(ctx, state.x, state.tau, state.kappa);
       if (!anm) {
-        return Result{xBest, tauBest, false, steps};
+        return Result{state.xBest, state.tauBest, false, state.steps};
       }
-      kappa = anm->kappa;
+      state.kappa = anm->kappa;
       const auto& xs = anm->x;
       const auto& taus = anm->tau;
       const real amax = anm->amax;
       // the direction: persistent, oriented from the first-order term on the
       // first step (the barrier decreasing along the path), and reversed at
       // the confirmed turning points of the barrier below
-      if (firstStep) {
-        direction = (taus[0] > 0.0) ? -1.0 : 1.0;
-        firstStep = false;
+      if (state.firstStep) {
+        state.direction = (taus[0] > 0.0) ? -1.0 : 1.0;
+        state.firstStep = false;
       }
-      const real a = direction * amax;
+      const real a = state.direction * amax;
       // the evaluation of the series at a
       mfem::Vector x_anm;
       real tau_anm;
-      evalSeries(xs, taus, x, tau, a, x_anm, tau_anm);
+      evalSeries(xs, taus, state.x, state.tau, a, x_anm, tau_anm);
       // the Pade step extension: the [N-1/N-1] rational approximant of the
       // series extends the step beyond the polynomial radius, which is what
-      // keeps the continuation following the path when the series diverges at
-      // a small radius. When it is accepted — the safeguard: the Pade point
-      // feasible and its residual not much larger than the polynomial point's,
-      // the step length brought back towards 1 otherwise — it replaces the
-      // polynomial point and its barrier derivative.
-      real tauDer_pade = 0.0;
-      auto padeAccepted = false;
-      if ((params.padeTol > 0.0) && (params.N >= 4)) {
-        const InteriorPointContactANMPade::Parameters pade_params{
-            params.N, params.padeTol, anm_pade_t_max, anm_pade_t_ratio,
-            anm_pade_shorten};
-        InteriorPointContactANMPade pade(sys, pade_params);
-        const real t_pade = pade.build(ctx, xs, taus, x, tau, a);
-        if (t_pade > 1.0) {
-          // the residual of the polynomial point is the reference of the
-          // safeguard
-          sys.residual(x_anm, tau_anm, R);
-          const real res_tol =
-              10.0 * sys.infNorm(R) + 1e-13 * (1.0 + x_anm.Normlinf());
-          real t = t_pade;
-          mfem::Vector x_candidate;
-          real tau_candidate = 0.0;
-          auto ok = false;
-          for (size_type k = 0; k < anm_pade_shorten && !ok; ++k) {
-            if (k != 0) {
-              t = 1.0 + 0.5 * (t - 1.0);
-            }
-            if (t < 1.05) {
-              break;  // the step is not longer than the polynomial one
-            }
-            const auto pr = pade.eval(t);
-            if ((pr.tau <= 0.0) || (!sys.isFeasible(pr.x))) {
-              continue;  // the Pade point left the feasible set
-            }
-            sys.residual(pr.x, pr.tau, R);
-            ok = sys.infNorm(R) <= res_tol;
-            if (ok) {
-              x_candidate = pr.x;
-              tau_candidate = pr.tau;
-              tauDer_pade = pr.tauDer;
-            }
-          }
-          if (ok) {
-            x_anm = x_candidate;
-            tau_anm = tau_candidate;
-            padeAccepted = true;
-          }
-        }
-      }
+      // keeps the continuation following the path when the series diverges
+      // at a small radius
+      const auto tauDer_pade =
+          padeExtend(ctx, xs, taus, state.x, state.tau, a, x_anm, tau_anm, R);
       // the residual at the ANM point: the error estimate, eq. (38). It
       // drives the success test and the best-point tracking
       sys.residual(x_anm, tau_anm, R);
       const real res_anm = sys.infNorm(R);
-      if (res_anm < bestResidual) {
-        bestResidual = res_anm;
-        xBest = x_anm;
-        tauBest = tau_anm;
-      }
+      noteBest(state, x_anm, tau_anm, res_anm);
       if (res_anm < params.tol) {
-        return Result{x_anm, tau_anm, true, steps};
+        return Result{x_anm, tau_anm, true, state.steps};
       }
       // the flat curve check: the derivative of the barrier at the evaluation
       // point must not vanish, else the path makes no progress toward tau = 0.
       // It is the Pade derivative when the extension was accepted, the
       // polynomial one otherwise
-      real tauDer = 0.0;
-      if (padeAccepted) {
-        tauDer = tauDer_pade;
-      } else {
-        tauDer = tauSeriesDerivative(taus, a);
-      }
+      const real tauDer =
+          tauDer_pade ? *tauDer_pade : tauSeriesDerivative(taus, a);
       if (std::abs(tauDer) < anm_flatness) {
-        return Result{xBest, tauBest, false, steps};
+        return Result{state.xBest, state.tauBest, false, state.steps};
       }
-      // the change of monotony of the barrier along the step: the sign of the
-      // derivative at the end of the step against the one at its start (the
-      // first-order term). The first change rolls back; when the next step
-      // sees it again — a true turning point of the path — the direction is
-      // reversed instead and the point is kept (the siconos reference)
-      auto monotonyRollBack = false;
-      if (!((std::abs(taus[0]) < anm_flatness) &&
-            (std::abs(tauDer) < anm_flatness))) {
-        if ((tauDer < -anm_flatness && taus[0] > 0.0) ||
-            (tauDer > 0.0 && taus[0] < -anm_flatness)) {
-          if (lastMonotonyChange == steps - 1) {
-            direction = -direction;  // confirmed turning point: reverse
-          } else {
-            monotonyRollBack = true;  // first change: roll back
-          }
-          lastMonotonyChange = steps;
-        }
-      }
+      // the monotony management: the first change of monotony of the barrier
+      // asks for a roll-back, a change seen at the next step confirms a
+      // turning point of the path and reverses the direction
+      const auto monotonyRollBack = updateMonotony(state, taus, tauDer);
       // the root finding: when the barrier became negative or the state left
       // the cones, the solution of the problem is the first root of tau(a)
       // (siconos triggers it on mu < 0 or a cone violation, audit II B.3.6)
-      if (tau_anm < 0.0 || !isFeasible(x_anm)) {
-        const auto root =
-            findTauRoot(taus, tau, 0.0, a, 100, 1e-15 * std::abs(a));
-        if (root) {
-          mfem::Vector x_root;
-          real tau_root;
-          evalSeries(xs, taus, x, tau, *root, x_root, tau_root);
-          sys.residual(x_root, tau_root, R);
-          if (sys.infNorm(R) < bestResidual) {
-            bestResidual = sys.infNorm(R);
-            xBest = x_root;
-            tauBest = tau_root;
-          }
-          if (sys.infNorm(R) < params.tol) {
-            return Result{x_root, tau_root, true, steps};
-          }
-        }
+      if (const auto rootResult =
+              tryRootFind(state, xs, taus, a, x_anm, tau_anm, R)) {
+        return *rootResult;
       }
-      // the step pushes its point onto the history before the roll-back
-      // decision: an accepted point may be undone by a later roll-back, as in
-      // the siconos reference
-      history.push_back({x_anm, tau_anm, kappa, direction});
-      if (history.size() > anm_history) {
-        history.erase(history.begin());
+      // the history push, the progress test, the stuck counter and the
+      // stopping criteria
+      if (manageStep(state, x_anm, tau_anm, amax, replayed)) {
+        return Result{state.xBest, state.tauBest, false, state.steps};
       }
-      // the progress test, second part: the step moves the state and the
-      // barrier by round-off only (the series collapsed)
-      {
-        real dx = 0.0;
-        real nx = 0.0;
-        for (std::size_t i = 0; i != dim; ++i) {
-          dx = std::max(dx, std::abs(x_anm[i] - x[i]));
-          nx = std::max(nx, std::abs(x[i]));
-        }
-        // the hard stop: the state has stopped moving at the round-off level
-        // (audit II, finding B.3.9): end at once, as the paper (Algorithm 3)
-        // and siconos (flag 7) do, rather than counting stalled steps
-        if (dx < anm_hard_stop_rel * nx) {
-          return Result{xBest, tauBest, false, steps};
-        }
-        if ((dx <= anm_stuck_rel * nx) &&
-            (std::abs(tau_anm - tau) <= anm_stuck_rel * std::abs(tau))) {
-          no_progress = true;
-        }
-      }
-      if (no_progress) {
-        if (++stuck >= anm_stuck_steps) {
-          return Result{xBest, tauBest, false, steps};
-        }
-      } else {
-        stuck = 0;
-      }
-      // the stopping criteria: the radius collapsed, the barrier grew well
-      // above its smallest value (the path turns back), it exceeded the
-      // maximum. The smallest barrier is tracked over the positive values
-      // only: a negative barrier must not contaminate the reference, else
-      // `tau_anm > 1e3 * tauMinSeen` is identically true at a negative
-      // barrier and the continuation would terminate at the first step that
-      // crosses zero instead of rolling back (the `tau_anm < 0` roll-back
-      // trigger below would be dead code; the siconos reference guards its
-      // minimum the same way)
-      if (tau_anm > 0.0) {
-        tauMinSeen = std::min(tauMinSeen, tau_anm);
-      }
-      if ((amax < 1e-10) || (tau_anm > 1e3 * tauMinSeen) ||
-          (tau_anm > params.tauMax)) {
-        return Result{xBest, tauBest, false, steps};
-      }
-      // the roll-back decision: the first change of monotony of the barrier,
-      // periodically (every 10 steps while the residual is above the near
-      // threshold, then every 50), or when the barrier became negative or the
-      // state left the cones (the root of tau(a) was tried above)
-      auto roll_back = monotonyRollBack;
-      if (((sinceRollBack >= anm_roll_back_period_far) &&
-           (res_anm > anm_roll_back_error_near)) ||
-          ((sinceRollBack >= anm_roll_back_period_near) &&
-           (res_anm <= anm_roll_back_error_near))) {
-        roll_back = true;
-      }
-      if ((tau_anm < 0.0) || (!isFeasible(x_anm))) {
-        roll_back = true;
-      }
-      if (roll_back) {
-        // back to an earlier point, brought to the central path by the
-        // fixed-tau refinement: up to anm_roll_back_max steps are undone. A
-        // failed refinement rejects the point and the roll-back continues
-        // further back (siconos accepts a roll-back point only when its
-        // refinement succeeds cleanly), and the direction in force at the
-        // restored point is restored (audit II, finding B.3.10)
-        auto ok = false;
-        for (size_type k = 0; (k < anm_roll_back_max) && !ok; ++k) {
-          if (history.size() > 1) {
-            history.pop_back();
-          }
-          const HistoryEntry& top = history.back();
-          x = top.x;
-          tau = top.tau;
-          kappa = top.kappa;
-          direction = top.direction;
-          auto refined = refine(ctx, x, tau);
-          if (!refined) {
-            continue;
-          }
-          x = *refined;
-          ok = (tau > 0.0) && isFeasible(x);
-        }
-        if (!ok) {
-          // the roll-backs did not give a point inside the cones
-          return Result{xBest, tauBest, false, steps};
-        }
-        // reset at every roll-back execution (the siconos reference), not
-        // only at the periodic trigger
-        sinceRollBack = 0;
-      } else {
-        // the point is accepted: it is already the top of the history
-        x = x_anm;
-        tau = tau_anm;
-        ++sinceRollBack;
+      // the roll-back decision and execution, or the acceptance of the point
+      if (!rollBackOrAccept(ctx, state, monotonyRollBack, res_anm, x_anm,
+                            tau_anm)) {
+        return Result{state.xBest, state.tauBest, false, state.steps};
       }
     }
-    return Result{xBest, tauBest, false, steps};
+    return Result{state.xBest, state.tauBest, false, state.steps};
   }  // end of InteriorPointContactANMContinuation::run
+
+  void InteriorPointContactANMContinuation::noteBest(
+      PathState& state,
+      const mfem::Vector& x,
+      const real tau,
+      const real residual) const {
+    if (residual < state.bestResidual) {
+      state.bestResidual = residual;
+      state.xBest = x;
+      state.tauBest = tau;
+    }
+  }  // end of InteriorPointContactANMContinuation::noteBest
+
+  bool InteriorPointContactANMContinuation::noteTauStart(PathState& state,
+                                                         const real tau) const {
+    auto replayed = false;
+    for (const real t : state.tauStarts) {
+      if (t == tau) {
+        replayed = true;
+        break;
+      }
+    }
+    if (state.tauStarts.size() == anm_stuck_window) {
+      state.tauStarts.erase(state.tauStarts.begin());
+    }
+    state.tauStarts.push_back(tau);
+    return replayed;
+  }  // end of InteriorPointContactANMContinuation::noteTauStart
+
+  std::optional<real> InteriorPointContactANMContinuation::padeExtend(
+      Context& ctx,
+      const std::vector<mfem::Vector>& xs,
+      const std::vector<real>& taus,
+      const mfem::Vector& x,
+      const real tau,
+      const real a,
+      mfem::Vector& x_anm,
+      real& tau_anm,
+      mfem::Vector& R) const {
+    if ((params.padeTol <= 0.0) || (params.N < 4)) {
+      return std::nullopt;
+    }
+    const InteriorPointContactANMPade::Parameters pade_params{
+        params.N, params.padeTol, anm_pade_t_max, anm_pade_t_ratio,
+        anm_pade_shorten};
+    InteriorPointContactANMPade pade(sys, pade_params);
+    const real t_pade = pade.build(ctx, xs, taus, x, tau, a);
+    if (t_pade <= 1.0) {
+      return std::nullopt;  // the extension does not lengthen the step
+    }
+    // the residual of the polynomial point is the reference of the safeguard
+    sys.residual(x_anm, tau_anm, R);
+    const real res_tol =
+        10.0 * sys.infNorm(R) + 1e-13 * (1.0 + x_anm.Normlinf());
+    real t = t_pade;
+    mfem::Vector x_candidate;
+    real tau_candidate = 0.0;
+    real tauDer = 0.0;
+    auto ok = false;
+    for (size_type k = 0; k < anm_pade_shorten && !ok; ++k) {
+      if (k != 0) {
+        t = 1.0 + 0.5 * (t - 1.0);
+      }
+      if (t < 1.05) {
+        break;  // the step is not longer than the polynomial one
+      }
+      const auto pr = pade.eval(t);
+      if ((pr.tau <= 0.0) || (!sys.isFeasible(pr.x))) {
+        continue;  // the Pade point left the feasible set
+      }
+      sys.residual(pr.x, pr.tau, R);
+      ok = sys.infNorm(R) <= res_tol;
+      if (ok) {
+        x_candidate = pr.x;
+        tau_candidate = pr.tau;
+        tauDer = pr.tauDer;
+      }
+    }
+    if (!ok) {
+      return std::nullopt;  // the safeguard rejected the extension
+    }
+    x_anm = x_candidate;
+    tau_anm = tau_candidate;
+    return tauDer;
+  }  // end of InteriorPointContactANMContinuation::padeExtend
+
+  bool InteriorPointContactANMContinuation::updateMonotony(
+      PathState& state,
+      const std::vector<real>& taus,
+      const real tauDer) const {
+    auto monotonyRollBack = false;
+    if (!((std::abs(taus[0]) < anm_flatness) &&
+          (std::abs(tauDer) < anm_flatness))) {
+      if ((tauDer < -anm_flatness && taus[0] > 0.0) ||
+          (tauDer > 0.0 && taus[0] < -anm_flatness)) {
+        if (state.lastMonotonyChange == state.steps - 1) {
+          state.direction = -state.direction;  // confirmed turning point
+        } else {
+          monotonyRollBack = true;  // first change: roll back
+        }
+        state.lastMonotonyChange = state.steps;
+      }
+    }
+    return monotonyRollBack;
+  }  // end of InteriorPointContactANMContinuation::updateMonotony
+
+  std::optional<InteriorPointContactANMContinuation::Result>
+  InteriorPointContactANMContinuation::tryRootFind(
+      PathState& state,
+      const std::vector<mfem::Vector>& xs,
+      const std::vector<real>& taus,
+      const real a,
+      const mfem::Vector& x_anm,
+      const real tau_anm,
+      mfem::Vector& R) const {
+    if ((tau_anm >= 0.0) && isFeasible(x_anm)) {
+      return std::nullopt;  // the path has not ended
+    }
+    const auto root =
+        findTauRoot(taus, state.tau, 0.0, a, 100, 1e-15 * std::abs(a));
+    if (!root) {
+      return std::nullopt;
+    }
+    mfem::Vector x_root;
+    real tau_root;
+    evalSeries(xs, taus, state.x, state.tau, *root, x_root, tau_root);
+    sys.residual(x_root, tau_root, R);
+    const real res_root = sys.infNorm(R);
+    noteBest(state, x_root, tau_root, res_root);
+    if (res_root < params.tol) {
+      return Result{x_root, tau_root, true, state.steps};
+    }
+    return std::nullopt;
+  }  // end of InteriorPointContactANMContinuation::tryRootFind
+
+  bool InteriorPointContactANMContinuation::manageStep(
+      PathState& state,
+      const mfem::Vector& x_anm,
+      const real tau_anm,
+      const real amax,
+      const bool replayed) const {
+    // the step pushes its point onto the history before the roll-back
+    // decision: an accepted point may be undone by a later roll-back, as in
+    // the siconos reference
+    state.history.push_back({x_anm, tau_anm, state.kappa, state.direction});
+    if (state.history.size() > anm_history) {
+      state.history.erase(state.history.begin());
+    }
+    // the progress test, second part: the step moves the state and the
+    // barrier by round-off only (the series collapsed)
+    const std::size_t dim = sys.stateSize();
+    real dx = 0.0;
+    real nx = 0.0;
+    for (std::size_t i = 0; i != dim; ++i) {
+      dx = std::max(dx, std::abs(x_anm[i] - state.x[i]));
+      nx = std::max(nx, std::abs(state.x[i]));
+    }
+    // the hard stop: the state has stopped moving at the round-off level
+    // (audit II, finding B.3.9): end at once, as the paper (Algorithm 3)
+    // and siconos (flag 7) do, rather than counting stalled steps
+    if (dx < anm_hard_stop_rel * nx) {
+      return true;
+    }
+    auto no_progress = replayed;
+    if ((dx <= anm_stuck_rel * nx) && (std::abs(tau_anm - state.tau) <=
+                                       anm_stuck_rel * std::abs(state.tau))) {
+      no_progress = true;
+    }
+    if (no_progress) {
+      if (++state.stuck >= anm_stuck_steps) {
+        return true;
+      }
+    } else {
+      state.stuck = 0;
+    }
+    // the stopping criteria: the radius collapsed, the barrier grew well
+    // above its smallest value (the path turns back), it exceeded the
+    // maximum. The smallest barrier is tracked over the positive values
+    // only: a negative barrier must not contaminate the reference, else
+    // the continuation would terminate at the first step crossing zero
+    // instead of rolling back (audit II, finding B.3.5; the siconos
+    // reference guards its minimum the same way)
+    if (tau_anm > 0.0) {
+      state.tauMinSeen = std::min(state.tauMinSeen, tau_anm);
+    }
+    return (amax < 1e-10) || (tau_anm > 1e3 * state.tauMinSeen) ||
+           (tau_anm > params.tauMax);
+  }  // end of InteriorPointContactANMContinuation::manageStep
+
+  bool InteriorPointContactANMContinuation::rollBackOrAccept(
+      Context& ctx,
+      PathState& state,
+      const bool monotonyRollBack,
+      const real res_anm,
+      const mfem::Vector& x_anm,
+      const real tau_anm) const {
+    // the roll-back decision: the first change of monotony of the barrier,
+    // periodically (every 10 steps while the residual is above the near
+    // threshold, then every 50), or when the barrier became negative or the
+    // state left the cones (the root of tau(a) was tried above)
+    auto roll_back = monotonyRollBack;
+    if (((state.sinceRollBack >= anm_roll_back_period_far) &&
+         (res_anm > anm_roll_back_error_near)) ||
+        ((state.sinceRollBack >= anm_roll_back_period_near) &&
+         (res_anm <= anm_roll_back_error_near))) {
+      roll_back = true;
+    }
+    if ((tau_anm < 0.0) || (!isFeasible(x_anm))) {
+      roll_back = true;
+    }
+    if (!roll_back) {
+      // the point is accepted: it is already the top of the history
+      state.x = x_anm;
+      state.tau = tau_anm;
+      ++state.sinceRollBack;
+      return true;
+    }
+    // back to an earlier point, brought to the central path by the fixed-tau
+    // refinement: up to anm_roll_back_max steps are undone. A failed
+    // refinement rejects the point and the roll-back continues further back
+    // (siconos accepts a roll-back point only when its refinement succeeds
+    // cleanly), and the direction in force at the restored point is restored
+    // (audit II, finding B.3.10)
+    auto ok = false;
+    for (size_type k = 0; (k < anm_roll_back_max) && !ok; ++k) {
+      if (state.history.size() > 1) {
+        state.history.pop_back();
+      }
+      const PathPoint& top = state.history.back();
+      state.x = top.x;
+      state.tau = top.tau;
+      state.kappa = top.kappa;
+      state.direction = top.direction;
+      auto refined = refine(ctx, state.x, state.tau);
+      if (!refined) {
+        continue;
+      }
+      state.x = *refined;
+      ok = (state.tau > 0.0) && isFeasible(state.x);
+    }
+    if (!ok) {
+      // the roll-backs did not give a point inside the cones
+      return false;
+    }
+    // reset at every roll-back execution (the siconos reference), not only
+    // at the periodic trigger
+    state.sinceRollBack = 0;
+    return true;
+  }  // end of InteriorPointContactANMContinuation::rollBackOrAccept
 
   InteriorPointContactPolish::Result InteriorPointContactPolish::run(
       Context& ctx, const mfem::Vector& x0, const real tau) const {
