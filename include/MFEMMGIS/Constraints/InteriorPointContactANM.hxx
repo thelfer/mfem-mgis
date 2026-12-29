@@ -376,13 +376,17 @@ namespace mfem_mgis {
    * series is evaluated at `delta a_max`, the direction `delta` is set from
    * the sign of the first-order term so that the barrier decreases, and if
    * the barrier becomes negative the root of `tau(a)` is found (the
-   * solution of the problem). The series solves the shifted system of
-   * eq. (48), so a step is accepted when its residual with respect to that
-   * system — the residual on the central path — is below `tolANM` and the
-   * state remains feasible (`s` positive, `(rt, wt)` in the cones); the raw
-   * residual drives the success test, which is met when the path approaches
-   * the exact complementarity. Otherwise the method rolls back to the last
-   * accepted point and refines it by a cone-guarded Newton iteration at
+   * solution of the problem). A step is accepted when the ANM point is
+   * feasible (`s` positive, `(rt, wt)` in the cones): the residual with
+   * respect to the shifted system of eq. (48) is a diagnostic of the path
+   * following, not an acceptance gate, because the series truncation error
+   * sets a floor above any tight tolerance and a gate at that floor rejects
+   * accurate steps and traps the continuation in a roll-back loop on the
+   * same expansion point. The raw residual drives the success test, which is
+   * met when the path approaches the exact complementarity, and the best
+   * point (the smallest residual seen) is returned when the continuation
+   * does not reach the solution. An infeasible ANM point triggers a roll-back
+   * to the last accepted point, refined by a cone-guarded Newton iteration at
    * fixed `tau`.
    * \see InteriorPointContactANMStep, ipm-soccp-spec.md
    */
@@ -393,10 +397,6 @@ namespace mfem_mgis {
       //! declares the solution; it is also the Newton tolerance of the
       //! refinement
       real tol;
-      //! \brief the acceptance tolerance: a feasible ANM step whose residual
-      //! on the central path — with respect to the shifted system of eq.
-      //! (48) — is below it is accepted
-      real tolANM;
       //! \brief the expansion order of the ANM steps
       size_type N;
       //! \brief the initial scaling parameter of the arc-length constraint

@@ -71,7 +71,6 @@ namespace mfem_mgis {
       const InteriorPointContactANMSystem sys(A, B_t, res, w_t, n, d);
       InteriorPointContactANMContinuation::Parameters anm_params{
           /*tol=*/tol,
-          /*tolANM=*/std::max<real>(1e-6, 1e3 * tol),
           /*N=*/8,             /*kappa0=*/1.0,
           /*tauMax=*/10.0 * tau_start,
           /*maxSteps=*/300,    /*newtonMaxIter=*/50};

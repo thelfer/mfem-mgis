@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 #include "MFEMMGIS/Constraints/InteriorPointContactANM.hxx"
 #include "MFEMMGIS/Constraints/InteriorPointContact.hxx"
@@ -350,8 +351,14 @@ namespace mfem_mgis {
         return std::nullopt;
       }
     }
-    const real tau1 =
-        kappa / std::sqrt(1.0 + sys.squaredNorm(xbar1));
+    // tau_1 and the arc length are locals: the consistent rescaling below
+    // updates them within the recurrence. The order 1: J xbar_1 = F~ ;
+    // tau_1 = kappa / sqrt(1 + ||xbar_1||^2) and x_1 = tau_1 xbar_1, so that
+    // tau_1^2 + ||x_1||^2 = kappa^2 (eqs. (51)-(52))
+    real tau1 = kappa / std::sqrt(1.0 + sys.squaredNorm(xbar1));
+    // the working arc length: rescaled within the recurrence, returned as the
+    // scaling of the next step
+    real kappa_work = kappa;
     mfem::Vector x1 = xbar1;
     x1 *= tau1;
     // the first-order coefficient is moved into res.x[0]; the recurrence
@@ -383,11 +390,33 @@ namespace mfem_mgis {
           return std::nullopt;
         }
       }
-      const real tk = -tau1 * sys.dot(res.x[0], xbar) / (kappa * kappa);
+      const real tk =
+          -tau1 * sys.dot(res.x[0], xbar) / (kappa_work * kappa_work);
       mfem::Vector xk = xbar;
       xk.Add(tk / tau1, res.x[0]);
       res.x.push_back(std::move(xk));
       res.tau.push_back(tk);
+      // consistent rescaling: when the k-th coefficient leaves [1e-100, 1e100]
+      // the path parameter is rescaled (a -> a / ratio, the term e multiplied
+      // by ratio^e), so that the coefficients remain in the safe range and the
+      // radius of convergence does not explode on a degenerate coefficient.
+      // Every coefficient up to the current order is rescaled and the arc
+      // length and the first-order barrier coefficient are kept up to date —
+      // the consistent version of the siconos reference (the Python reference
+      // kept the first-order coefficient stale)
+      const real norm_k = std::sqrt(sys.squaredNorm(res.x[k - 1]));
+      if ((norm_k >= 1e100) || (norm_k <= 1e-100)) {
+        const real ratio =
+            std::pow(1.0 / norm_k, 1.0 / static_cast<real>(k));
+        real factor = 1.0;
+        for (size_type e = 1; e <= k; ++e) {
+          factor *= ratio;
+          res.x[e - 1] *= factor;
+          res.tau[e - 1] *= factor;
+        }
+        kappa_work *= ratio;
+        tau1 *= ratio;
+      }
     }
     // the radius of convergence, eq. (56)
     const real nx1 = std::sqrt(sys.squaredNorm(res.x.front()));
@@ -399,10 +428,13 @@ namespace mfem_mgis {
       return std::nullopt;
     }
     res.amax = std::pow(tol * nx1 / nxN, 1.0 / static_cast<real>(N - 1));
-    // the rescaling of the scaling parameter (Algorithm 2, lines 10-13)
-    res.kappa = kappa;
+    // the arc length of the next step is adapted when the last coefficient
+    // leaves [1e-10, 1e10]: a multiplicative adaptation, consistent with the
+    // rescaling above (the scaling is kept up to date)
+    res.kappa = kappa_work;
     if ((nxN > 1e10) || (nxN < 1e-10)) {
-      res.kappa = std::pow(1.0 / nxN, 1.0 / static_cast<real>(N));
+      res.kappa =
+          kappa_work * std::pow(1.0 / nxN, 1.0 / static_cast<real>(N));
     }
     return res;
   }  // end of InteriorPointContactANMStep::compute
@@ -566,24 +598,27 @@ namespace mfem_mgis {
     // the history of the accepted states, for the roll-back
     std::vector<std::pair<mfem::Vector, real>> history;
     history.emplace_back(x, tau);
-    mfem::Vector prevX;
-    bool hasPrev = false;
     size_type steps = 0;
     mfem::Vector R(dim);
-    // the residual at the expansion point: the series solves the shifted
-    // system of eq. (48), whose residual is R - (tau/tau_anchor) r0
-    mfem::Vector r0(dim);
+    // the best point seen so far, by the residual of the system: it is
+    // returned when the continuation does not reach the solution, as the end
+    // of the path leaves the state at its most accurate (the siconos
+    // reference tracks the best point the same way)
+    mfem::Vector xBest = x;
+    real tauBest = tau;
+    real bestResidual = std::numeric_limits<real>::infinity();
+    sys.residual(x, tau, R);
+    bestResidual = sys.infNorm(R);
+    mfem::Vector prevX;
+    bool hasPrev = false;
     InteriorPointContactANMStep anmStep(sys, params.N, params.tol);
     while (steps < params.maxSteps) {
       ++steps;
-      // the residual at the anchor point, the one the shift of eq. (48) is
-      // built from inside the ANM step
-      sys.residual(x, tau, r0);
       // the ANM step at the current expansion point: the barrier shift of
       // eq. (48) is applied inside, from the residual at (x, tau)
       const auto anm = anmStep.compute(ctx, x, tau, kappa);
       if (!anm) {
-        return Result{x, tau, false, steps};
+        return Result{xBest, tauBest, false, steps};
       }
       kappa = anm->kappa;
       const auto& xs = anm->x;
@@ -597,9 +632,16 @@ namespace mfem_mgis {
       mfem::Vector x_anm;
       real tau_anm;
       evalSeries(xs, taus, x, tau, a, x_anm, tau_anm);
-      // the error estimate, eq. (38): the residual at the ANM point
+      // the residual at the ANM point: the error estimate, eq. (38). It
+      // drives the success test and the best-point tracking
       sys.residual(x_anm, tau_anm, R);
-      if (sys.infNorm(R) < params.tol) {
+      const real res_anm = sys.infNorm(R);
+      if (res_anm < bestResidual) {
+        bestResidual = res_anm;
+        xBest = x_anm;
+        tauBest = tau_anm;
+      }
+      if (res_anm < params.tol) {
         return Result{x_anm, tau_anm, true, steps};
       }
       // the flat curve check: the derivative of the barrier at the evaluation
@@ -611,7 +653,7 @@ namespace mfem_mgis {
         apow *= a;
       }
       if (std::abs(tauDer) < 1e-20) {
-        return Result{x, tau, false, steps};
+        return Result{xBest, tauBest, false, steps};
       }
       // the root finding: when the barrier became negative, the solution of
       // the problem is the first root of tau(a)
@@ -623,22 +665,29 @@ namespace mfem_mgis {
           real tau_root;
           evalSeries(xs, taus, x, tau, *root, x_root, tau_root);
           sys.residual(x_root, tau_root, R);
+          if (sys.infNorm(R) < bestResidual) {
+            bestResidual = sys.infNorm(R);
+            xBest = x_root;
+            tauBest = tau_root;
+          }
           if (sys.infNorm(R) < params.tol) {
             return Result{x_root, tau_root, true, steps};
           }
         }
       }
-      // the acceptance of the step, or the roll-back and the refinement: the
-      // series solves the shifted system of eq. (48), so a step is accepted
-      // when its residual with respect to that system — R - (tau/tau_anchor)
-      // r0 — is below tolANM and the state is feasible. The raw residual
-      // drives the success test above, not the acceptance.
-      sys.residual(x_anm, tau_anm, R);
-      const real ratio = tau_anm / tau;
-      for (std::size_t i = 0; i != dim; ++i) {
-        R[i] -= ratio * r0[i];
-      }
-      if ((sys.infNorm(R) > params.tolANM) || (!isFeasible(x_anm))) {
+      // the acceptance of the step: the ANM point is accepted when it is
+      // feasible (the cones hold and s is positive). The shifted residual —
+      // the residual with respect to the shifted system of eq. (48) — is a
+      // diagnostic of the path following, not a hard acceptance gate: the
+      // series truncation error sets a floor above any tight tolerance, so a
+      // gate just above that floor rejects accurate steps and traps the
+      // continuation in a roll-back loop on the same expansion point (the
+      // roll-back restores the anchor and the same step is recomputed). The
+      // raw residual drives the success test above, the infeasibility drives
+      // the roll-back, and the best point (the smallest residual seen) is
+      // returned when the continuation does not reach the solution.
+      const bool feasible = isFeasible(x_anm);
+      if (!feasible) {
         x = history.back().first;
         tau = history.back().second;
         if (const auto refined = refine(ctx, x, tau)) {
@@ -655,7 +704,7 @@ namespace mfem_mgis {
       // maximum, or the state stagnated
       tauMinSeen = std::min(tauMinSeen, tau);
       if ((amax < 1e-10) || (tau > 1e3 * tauMinSeen) || (tau > params.tauMax)) {
-        return Result{x, tau, false, steps};
+        return Result{xBest, tauBest, false, steps};
       }
       if (hasPrev) {
         mfem::Vector dx(dim);
@@ -664,13 +713,13 @@ namespace mfem_mgis {
         }
         const real nx = std::sqrt(sys.squaredNorm(x));
         if ((std::sqrt(sys.squaredNorm(dx)) / std::max(nx, 1e-300)) < 1e-20) {
-          return Result{x, tau, false, steps};
+          return Result{xBest, tauBest, false, steps};
         }
       }
       prevX = x;
       hasPrev = true;
     }
-    return Result{x, tau, false, steps};
+    return Result{xBest, tauBest, false, steps};
   }  // end of InteriorPointContactANMContinuation::run
 
 }  // end of namespace mfem_mgis

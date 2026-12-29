@@ -498,7 +498,6 @@ struct InteriorPointContactANMTest final : public tfel::tests::TestCase {
   static InteriorPointContactANMContinuation::Parameters makeParams() {
     return InteriorPointContactANMContinuation::Parameters{
         /*tol=*/1e-9,
-        /*tolANM=*/1e-7,
         /*N=*/5,
         /*kappa0=*/1.0,
         /*tauMax=*/1.0e3,
