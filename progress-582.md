@@ -3158,3 +3158,65 @@ C.1 the two-rank agreement test + the repro. Fuzzy re-scan: the
 family remains flagged. Recorded, not fixed: the 15 pre-existing
 clang-format violations of `ConstrainedNewtonSolver.cxx` at HEAD and the
 `aff;;` double semicolon (`InteriorPointContactModel.hxx:503`).
+
+## IPM vs AL benchmark campaign (2026-12-29): the comparison and the failures
+
+The performance comparison requested for the PR (all working variants,
+sequential and parallel), run serially (`ctest -j1`, release binaries of
+the branch). Report: `/DISK2/tmp/bench-ipm-al-report.md` (architecture
+assessment + results + triage); logs: `/DISK2/tmp/bench-ipm-al-campaign*.log`,
+`/DISK2/tmp/ssnp-fineipm*.log`, `/DISK2/tmp/cast3m-ipmp-rerun.log`.
+
+**Cast3M Coulomb3D (17^3 grid, 8 steps):** AL sequential 85.0 s / AL two
+ranks 68.7 s; IPM friction sequential 1086.4 s (**12.8x AL**) / IPM
+friction two ranks FAILED (373.5 s, non-convergence at t = 1.5); IPM
+contact sequential 128.3 s (1.5x AL) / IPM contact two ranks **56.7 s
+(faster than AL parallel)**. The scope-2 route is cost-competitive (the
+driver converges quadratically, one shared factorization per Mehrotra
+iteration; the earlier 1426 s record predates the FE-scale optimizations);
+the scope-1 barrier homotopy is the performance outlier.
+
+**SSNP157:** AL coarse 11.7 s / AL fine 132.1 s. The interior point
+variants on the fine mesh: scope 1 FAILED (ROLLING step 2/240,
+non-finite residual), scope 2 FAILED (ROLLING step 5/240, same mode);
+the pressing stage passes in both modes. The step counters are the
+per-stage counters (`SSNP157RollerOnRubberTest.cxx:246`: the rolling
+stage runs 240 steps on the fine mesh): the failures are the weak-mode
+rolling regime, as the coarse limitation, with a different failure mode
+(a non-finite correction instead of the frozen solve).
+
+**The two parallel SSNP157 registrations were broken** (uncommitted
+CMakeLists): the shared parameter bundle carries `--parallel 0
+--linearsolver 2` and the variants appended their own `--parallel 1
+--linearsolver 6` — "Option --parallel provided multiple times", the
+tests refused in 2-4 s. Fixed in the working tree (a parallel parameter
+variable without the sequential linear choices; the file stays out of
+the commits). The re-runs: scope 1 two ranks failed identically to the
+sequential run (ROLLING step 2, 356.8 s — the rolling difficulty is not
+parallel-specific); scope 2 two ranks **crashed deterministically in
+1.6 s: `MPI_ERR_TRUNCATE` on an `MPI_Allreduce` over MPI_COMM_WORLD** —
+a genuine parallel defect of the scope-2 path on this benchmark (the
+Cast3M scope-2 parallel passes, so it is configuration-specific). To
+triage.
+
+**Cast3MCoulomb3DTestIPMP (scope 1, two ranks) failed** (373.5 s,
+non-convergence at t = 1.5, mid-shear): code-path analysis says none of
+the branch's recent changes reaches the scope-1 parallel path (the
+scope-2 dispatch branch does not execute; the residual/ANM/dedup changes
+are scope-2 files); the last recorded passing run (2007 iterations, exit
+0) predates several merges and the full stress re-run was pending —
+likely pre-existing. Isolated re-run for reproducibility: pending.
+
+**Documentation** (committed): the four layers carry the interior point
+resolution — the user guide (the Method table + the two declarations),
+the theory manual (the paper and siconos as bibliography entries; the
+stale route descriptions corrected; the new "Path following, restarts
+and the endgame" section), the developer guide (the new
+`interior_point_contact.rst` page), the tests (the nine unit-test entries
++ the Cast3M/SSNP157 variants). The SSNP157 statements were corrected
+twice as the campaign data arrived (the fine-mesh failures are rolling-
+stage, not early pressing). The docs build is clean.
+
+**Open items:** the Cast3M IPMP failure attribution (isolated re-run +
+bisection if it reproduces); the SSNP157 scope-2 parallel MPI defect;
+the fine-mesh rolling non-finite-correction mode (both scopes).
