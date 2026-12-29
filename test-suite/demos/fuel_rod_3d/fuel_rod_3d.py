@@ -189,7 +189,7 @@ for k, block in enumerate(mesh.cells):
 # read back at the end of the simulation: the values are sorted by nodes, in
 # the same order as the nodes of the mesh (the discretization is H1 of order
 # 1 and the unknowns are not split over several components).
-temperature = np.asarray(problem.getUnknowns(mfem_mgis.ets))
+temperature = problem.getUnknowns(mfem_mgis.ets).as_numpy()
 assert len(mesh.points) == len(temperature)
 
 with open("temperature_by_material.res", "w") as f:

@@ -44,6 +44,7 @@ pybind11_add_module(_mfem_mgis
   src/PartialQuadratureFunction.cxx
   src/PeriodicNonLinearEvolutionProblem.cxx
   src/Simulation.cxx
+  src/UnknownField.cxx
   src/_mfem_mgis.cxx)
 
 target_link_libraries(_mfem_mgis PRIVATE MFEMMGIS)

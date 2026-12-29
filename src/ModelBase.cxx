@@ -15,13 +15,14 @@ namespace mfem_mgis {
     return getCouplingItemParametersDescription();
   }  // end of getParametersDescription
 
-  ModelBase::ModelBase(Context &, const MeshDiscretization &m) noexcept
-      : mesh(m) {}  // end of ModelBase
+  ModelBase::ModelBase(Context &,
+                       const FiniteElementSpacesManager &m) noexcept
+      : fespaces_manager(m) {}  // end of ModelBase
 
   ModelBase::ModelBase(Context &ctx,
-                       const MeshDiscretization &m,
+                       const FiniteElementSpacesManager &m,
                        const Parameters &parameters)
-      : mesh(m) {
+      : fespaces_manager(m) {
     checkParameters(throwing, parameters,
                     ModelBase::getParametersDescription());
 
@@ -30,8 +31,23 @@ namespace mfem_mgis {
   }  // end of ModelBase
 
   MeshDiscretization ModelBase::getMeshDiscretization() const noexcept {
-    return this->mesh;
+    return this->fespaces_manager.getMeshDiscretization();
   }  // end of getMeshDiscretization
+
+  FiniteElementSpacesManager
+  ModelBase::getFiniteElementSpacesManager() const noexcept {
+    return this->fespaces_manager;
+  }  // end of getFiniteElementSpacesManager
+
+  bool ModelBase::checkCompatibility(
+      Context& ctx, const FiniteElementSpacesManager& manager) const noexcept {
+    if (this->getFiniteElementSpacesManager() != manager) {
+      return ctx.registerErrorMessage(
+          "the model is not based on the given finite element spaces "
+          "manager");
+    }
+    return true;
+  }  // end of checkCompatibility
 
   std::string ModelBase::getIdentifier() const noexcept {
     return this->getName();
@@ -172,7 +188,8 @@ namespace mfem_mgis {
     auto dt = *odt;
 #ifdef MFEM_USE_MPI
     MPI_Allreduce(MPI_IN_PLACE, &dt, 1, mpi_type<real>, MPI_MIN,
-                  getMPICommunicator(this->mesh));
+                  getMPICommunicator(
+                      this->fespaces_manager.getMeshDiscretization()));
 #endif /*MFEM_USE_MPI*/
     //
     return dt;

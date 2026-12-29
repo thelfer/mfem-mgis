@@ -25,6 +25,7 @@ namespace mfem_mgis::python {
   void declarePartialQuadratureFunction(py::module_&);
   void declarePeriodicNonLinearEvolutionProblem(py::module_&);
   void declareSimulation(py::module_&);
+  void declareUnknownField(py::module_&);
 
   /*!
    * \brief initializes the MFEM/MGIS library
@@ -75,6 +76,10 @@ PYBIND11_MODULE(_mfem_mgis, m) {
   mfem_mgis::python::declareTimeStepStage(m);
   mfem_mgis::python::declarePartialQuadratureFunction(m);
   mfem_mgis::python::declareMechanicalPostProcessings(m);
+  /* the unknown field is declared before the non linear evolution problem:
+   * it is returned by `getUnknowns`, so that the signatures shown by `help`
+   * hold the python type */
+  mfem_mgis::python::declareUnknownField(m);
   /* the periodic non linear evolution problem is declared after the non
    * linear evolution problem: it is derived from it */
   mfem_mgis::python::declareNonLinearEvolutionProblem(m);

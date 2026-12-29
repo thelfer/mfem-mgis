@@ -10,26 +10,6 @@
 
 namespace mfem_mgis {
 
-  NonLinearModel::NonLinearModel(Context &ctx,
-                                 MeshDiscretization &m,
-                                 const Parameters &parameters)
-      : ModelBase(
-            ctx,
-            m,
-            extract(
-                throwing, parameters, ModelBase::getParametersDescription())),
-        problem(std::make_shared<NonLinearEvolutionProblem>(
-            ctx,
-            m,
-            remove(parameters, ModelBase::getParametersDescription()))) {
-    auto valid_parameters = NonLinearEvolutionProblem::getParametersList();
-    for (const auto &[k, d] : ModelBase::getParametersDescription()) {
-      static_cast<void>(d);
-      valid_parameters.push_back(k);
-    }
-    checkParameters(throwing, parameters, valid_parameters);
-  }
-
   /*!
    * \return the given problem
    * \param[in] p: non linear evolution problem
@@ -45,7 +25,9 @@ namespace mfem_mgis {
 
   NonLinearModel::NonLinearModel(Context &ctx,
                                  std::shared_ptr<NonLinearEvolutionProblem> p)
-      : ModelBase(ctx, checkProblem(p).getFiniteElementDiscretization()),
+      : ModelBase(ctx, checkProblem(p)
+                           .getFiniteElementDiscretization()
+                           .getFiniteElementSpacesManager()),
         problem(p) {}  // end of NonLinearModel
 
   NonLinearEvolutionProblem &NonLinearModel::getProblem() noexcept {

@@ -241,15 +241,15 @@ damage.executeInitialPostProcessings(0.0)
 for t, dt in zip(times[:-1], np.diff(times)):
     mechanics.solve(t, dt)
     # transfer the energy release rate to the damage problem
-    y = np.asarray(mfem_mgis.getInternalStateVariable(
-        mech_material, "EnergyReleaseRate").getValues()).ravel()
+    y = mfem_mgis.getInternalStateVariable(
+        mech_material, "EnergyReleaseRate").as_numpy().ravel()
     assert y.size <= energy_release_rate_buffer.size
     energy_release_rate_buffer[:y.size] = y
 
     damage.solve(t, dt)
     # transfer the damage to the mechanical problem
-    d = np.asarray(mfem_mgis.getInternalStateVariable(
-        dmg_material, "Damage").getValues()).ravel()
+    d = mfem_mgis.getInternalStateVariable(
+        dmg_material, "Damage").as_numpy().ravel()
     assert d.size <= damage_buffer.size
     damage_buffer[:d.size] = d
 
@@ -265,11 +265,10 @@ for t, dt in zip(times[:-1], np.diff(times)):
 with open("summary.res", "w") as f:
     f.write("# minimum, mean and maximum values at the end of the "
             "simulation\n")
-    damage_values = np.asarray(
-        mfem_mgis.getInternalStateVariable(
-            dmg_material, "Damage").getValues()).ravel()
-    micromorphic_damage_values = np.asarray(
-        damage.getUnknowns(mfem_mgis.ets)).ravel()
+    damage_values = mfem_mgis.getInternalStateVariable(
+        dmg_material, "Damage").as_numpy().ravel()
+    micromorphic_damage_values = damage.getUnknowns(
+        mfem_mgis.ets).as_numpy().ravel()
     for name, values in (("Damage", damage_values),
                          ("MicromorphicDamage", micromorphic_damage_values)):
         f.write(f"{name} {values.min():.14e} {values.mean():.14e} "

@@ -67,6 +67,10 @@ class RecordingModel(mfem_mgis.AbstractModel):
     def getMeshDiscretization(self):
         return self.mesh
 
+    def checkCompatibility(self, ctx, manager):
+        # the test items declare themselves compatible with any manager
+        return True
+
     def getLocations(self):
         return ["recording-model"]
 
@@ -119,6 +123,10 @@ class RecordingScheme(mfem_mgis.AbstractCouplingScheme):
 
     def getMeshDiscretization(self):
         return self.mesh
+
+    def checkCompatibility(self, ctx, manager):
+        # the test items declare themselves compatible with any manager
+        return True
 
     def getLocations(self):
         return ["recording-scheme"]
@@ -228,6 +236,77 @@ class PhysicalSystemTest(unittest.TestCase):
         ps = build_system()
         mesh = ps.getMeshDiscretization()
         self.assertIsInstance(mesh, mfem_mgis.MeshDiscretization)
+
+
+class PhysicalSystemManagerTest(unittest.TestCase):
+    """Tests of the finite element spaces manager of the physical system."""
+
+    def build_system(self):
+        return mfem_mgis.PhysicalSystem({
+            "MeshFileName": MESH_FILE,
+            "FiniteElementFamily": "H1",
+            "FiniteElementOrder": 1,
+        })
+
+    def build_problem(self, manager=None, mesh=None):
+        if manager is not None:
+            return mfem_mgis.NonLinearEvolutionProblem(
+                manager, {"UnknownsSize": 2, "Hypothesis": "PlaneStrain"})
+        if mesh is not None:
+            # the problem shares the mesh of the physical system but builds
+            # its own finite element spaces manager
+            return mfem_mgis.NonLinearEvolutionProblem(
+                mesh, {"UnknownsSize": 2, "Hypothesis": "PlaneStrain"})
+        return mfem_mgis.NonLinearEvolutionProblem({
+            "MeshFileName": MESH_FILE,
+            "Hypothesis": "PlaneStrain",
+            "UnknownsSize": 2,
+        })
+
+    def test_manager_is_exposed(self):
+        ps = self.build_system()
+        manager = ps.getFiniteElementSpacesManager()
+        self.assertIsInstance(
+            manager, mfem_mgis.FiniteElementSpacesManager)
+
+    def test_problem_built_on_the_manager(self):
+        ps = self.build_system()
+        problem = self.build_problem(ps.getFiniteElementSpacesManager())
+        # the problem is usable: its unknowns have the expected size
+        u = problem.getUnknowns(mfem_mgis.ets)
+        self.assertEqual(u.as_numpy().shape[1], 2)
+
+    def test_set_model_with_shared_manager(self):
+        ps = self.build_system()
+        problem = self.build_problem(ps.getFiniteElementSpacesManager())
+        # the model is based on the manager of the physical system: it is
+        # accepted
+        ps.setModel(mfem_mgis.NonLinearModel(problem))
+
+    def test_set_model_with_foreign_manager(self):
+        ps = self.build_system()
+        # the problem shares the mesh of the physical system but not its
+        # manager: it is refused
+        problem = self.build_problem(mesh=ps.getMeshDiscretization())
+        with self.assertRaises(RuntimeError) as cm:
+            ps.setModel(mfem_mgis.NonLinearModel(problem))
+        self.assertIn("finite element spaces manager", str(cm.exception))
+
+    def test_coupling_scheme_with_shared_manager(self):
+        ps = self.build_system()
+        problem = self.build_problem(ps.getFiniteElementSpacesManager())
+        scheme = mfem_mgis.IterativeCouplingScheme(ps.getFiniteElementSpacesManager())
+        scheme.addModel(problem)
+        ps.setCouplingScheme(scheme)
+
+    def test_coupling_scheme_with_foreign_manager(self):
+        ps = self.build_system()
+        problem = self.build_problem(mesh=ps.getMeshDiscretization())
+        scheme = mfem_mgis.IterativeCouplingScheme(ps.getFiniteElementSpacesManager())
+        scheme.addModel(problem)
+        with self.assertRaises(RuntimeError) as cm:
+            ps.setCouplingScheme(scheme)
+        self.assertIn("finite element spaces manager", str(cm.exception))
 
 
 class TimeStepTest(unittest.TestCase):

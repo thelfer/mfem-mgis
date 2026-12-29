@@ -23,8 +23,8 @@ namespace mfem_mgis {
     return {};
   }  // end of getParametersDescription
 
-  IterativeCouplingScheme::IterativeCouplingScheme(Context &ctx,
-                                                   const MeshDiscretization &m)
+  IterativeCouplingScheme::IterativeCouplingScheme(
+      Context &ctx, const FiniteElementSpacesManager &m)
       : CouplingSchemeBase(ctx, m) {}  // end of IterativeCouplingScheme
 
   bool IterativeCouplingScheme::setMaximumNumberOfIterations(

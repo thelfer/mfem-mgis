@@ -16,6 +16,7 @@
 #include "MFEMMGIS/ExitStatus.hxx"
 #include "MFEMMGIS/MeshDiscretization.hxx"
 #include "MFEMMGIS/ComputeNextStateOutput.hxx"
+#include "MFEMMGIS/FiniteElementSpacesManager.hxx"
 
 namespace mfem_mgis {
 
@@ -48,6 +49,32 @@ namespace mfem_mgis {
     [[nodiscard]] virtual std::string getName() const noexcept = 0;
     //! \return the mesh discretization
     virtual MeshDiscretization getMeshDiscretization() const noexcept = 0;
+    /*!
+     * \brief return the finite element spaces manager the coupling item is
+     * built on
+     * \return a copy of the finite element spaces manager
+     *
+     * Everything concrete coupling item is built on a finite element spaces
+     * manager: for a model, this is the manager passed to its constructor;
+     * for a coupling scheme, this is the manager on which its coupling items
+     * are built. See `checkCompatibility`.
+     */
+    [[nodiscard]] virtual FiniteElementSpacesManager
+    getFiniteElementSpacesManager() const noexcept = 0;
+    /*!
+     * \brief check that the coupling item is compatible with the given finite
+     * element spaces manager
+     * \param[in, out] ctx: execution context
+     * \param[in] manager: finite element spaces manager
+     * \return true on success
+     *
+     * A model is compatible with the manager it is built on. A coupling
+     * scheme is compatible with a manager if all its coupling items are:
+     * see `checkCompatibility`.
+     */
+    [[nodiscard]] virtual bool checkCompatibility(
+        Context& ctx, const FiniteElementSpacesManager& manager)
+        const noexcept = 0;
     //! \return the list of locations on which the item works
     [[nodiscard]] virtual std::vector<std::string> getLocations()
         const noexcept = 0;

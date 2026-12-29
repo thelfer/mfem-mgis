@@ -44,7 +44,8 @@ struct MaximumNumberOfTimeStepsTest final : public tfel::tests::TestCase {
     TFEL_TESTS_ASSERT(isValid(ps));
     // creating the coupling scheme
     auto c = make_shared<LoopCouplingScheme>(
-        ctx, *mesh, Parameters{{"NumberOfIterations", 1}});
+        ctx, ps->getFiniteElementSpacesManager(),
+        Parameters{{"NumberOfIterations", 1}});
     TFEL_TESTS_ASSERT(isValid(c));
     TFEL_TESTS_ASSERT(ps->setCouplingScheme(ctx, c));
     constexpr auto nSteps = size_type{10};

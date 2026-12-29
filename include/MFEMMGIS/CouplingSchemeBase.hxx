@@ -13,6 +13,7 @@
 #include <string_view>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/AbstractCouplingScheme.hxx"
+#include "MFEMMGIS/FiniteElementSpacesManager.hxx"
 
 namespace mfem_mgis {
 
@@ -27,21 +28,30 @@ namespace mfem_mgis {
     /*!
      * \brief constructor
      * \param[in, out] ctx: execution context
-     * \param[in] m: mesh
+     * \param[in] m: finite element spaces manager the coupling items of the
+     * scheme are built on
      */
-    CouplingSchemeBase(Context &ctx, const MeshDiscretization &m) noexcept;
+    CouplingSchemeBase(Context &ctx,
+                       const FiniteElementSpacesManager &m) noexcept;
 
     /*!
      * \brief constructor
      * \param[in, out] ctx: execution context
-     * \param[in] m: mesh
+     * \param[in] m: finite element spaces manager the coupling items of the
+     * scheme are built on
      * \param[in] parameters: parameters
      */
     CouplingSchemeBase(Context &ctx,
-                       const MeshDiscretization &m,
+                       const FiniteElementSpacesManager &m,
                        const Parameters &parameters);
     //
     MeshDiscretization getMeshDiscretization() const noexcept override;
+    /*!
+     * \return a copy of the finite element spaces manager the coupling items
+     * of the scheme are built on, i.e. the manager passed to the constructor
+     */
+    [[nodiscard]] FiniteElementSpacesManager
+    getFiniteElementSpacesManager() const noexcept override;
     void setName(std::string_view n) noexcept override final;
     //! \return an empty list, a coupling scheme has no location
     [[nodiscard]] std::vector<std::string> getLocations()
@@ -83,6 +93,16 @@ namespace mfem_mgis {
     [[nodiscard]] bool addModel(
         Context &ctx,
         std::shared_ptr<NonLinearEvolutionProblem> m) noexcept override;
+    /*!
+     * \brief check that all the coupling items of the scheme are compatible
+     * with the given finite element spaces manager
+     * \param[in, out] ctx: execution context
+     * \param[in] manager: finite element spaces manager
+     * \return true on success
+     */
+    [[nodiscard]] bool checkCompatibility(
+        Context &ctx, const FiniteElementSpacesManager &manager)
+        const noexcept override;
     //     [[nodiscard]] bool declareDependencies(
     //         Context &, DependenciesManager &) const noexcept override;
     //     [[nodiscard]] bool initializeBeforeResourcesAllocation(
@@ -171,8 +191,8 @@ namespace mfem_mgis {
     //! \return a description of the coupling items
     [[nodiscard]] virtual std::string getCouplingItemsDescription()
         const noexcept;
-    //! \brief mesh discretization
-    MeshDiscretization mesh;
+    //! \brief finite element spaces manager the coupling items are built on
+    FiniteElementSpacesManager fespaces_manager;
     //! \brief list of registered coupling items
     std::vector<std::shared_ptr<AbstractCouplingItem>> items;
     //! \brief the verbosity level associated with the coupling scheme

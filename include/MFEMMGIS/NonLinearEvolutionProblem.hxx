@@ -15,6 +15,7 @@
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/FiniteElementSpacesManager.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
 
 namespace mfem_mgis {
@@ -114,6 +115,20 @@ namespace mfem_mgis {
      */
     NonLinearEvolutionProblem(Context &ctx,
                               const FiniteElementDiscretization &fed,
+                              const Parameters &p);
+    /*!
+     * \brief constructor
+     * \param[in, out] ctx: execution context
+     * \param[in] manager: finite element spaces manager on which the finite
+     * element discretization of the problem is built
+     * \param[in] p: parameters
+     * \note the finite element discretization of the problem is built on top
+     * of the given manager: the problem can then be coupled with the other
+     * problems built on the same manager, see
+     * `resolveBehaviourIntegratorsDependencies`
+     */
+    NonLinearEvolutionProblem(Context &ctx,
+                              const FiniteElementSpacesManager &manager,
                               const Parameters &p);
     /*!
      * \brief constructor

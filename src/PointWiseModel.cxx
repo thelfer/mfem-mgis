@@ -36,7 +36,8 @@ namespace mfem_mgis {
   PointWiseModel::PointWiseModel(Context& ctx,
                                  const PartialQuadratureSpace& qspace,
                                  const Parameters& parameters)
-      : ModelBase(ctx, qspace.getFiniteElementDiscretization()),
+      : ModelBase(ctx, qspace.getFiniteElementDiscretization()
+                               .getFiniteElementSpacesManager()),
         Material(qspace, loadModel(throwing, parameters)) {
     checkParameters(throwing, parameters,
                     PointWiseModel::getParametersDescription());

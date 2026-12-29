@@ -7,6 +7,7 @@ the constructors and methods are exposed and that the error handling works as
 expected.
 """
 
+import gc
 import unittest
 from pathlib import Path
 
@@ -395,6 +396,86 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             problem.getMaterial(
                 mfem_mgis.BehaviourIntegratorIdentifier(1, 42))
+
+
+class UnknownFieldTest(unittest.TestCase):
+    def build(self, **params):
+        p = {"MeshFileName": MESH_FILE, "Hypothesis": "PlaneStrain",
+             "UnknownsSize": 2}
+        p.update(params)
+        return mfem_mgis.NonLinearEvolutionProblem(p)
+
+    def test_class_is_exposed(self):
+        self.assertTrue(hasattr(mfem_mgis, "UnknownField"))
+        problem = self.build()
+        self.assertIsInstance(problem.getUnknowns(mfem_mgis.ets),
+                              mfem_mgis.UnknownField)
+
+    def test_values_are_shared(self):
+        # the numpy array returned by `as_numpy` shares its memory with the
+        # problem: modifying it modifies the unknowns
+        problem = self.build()
+        values = problem.getUnknowns(mfem_mgis.ets).as_numpy()
+        values[:] = 1.25
+        self.assertTrue(
+            (problem.getUnknowns(mfem_mgis.ets).as_numpy() == 1.25).all())
+        # `setUnknowns` sets the unknowns as before
+        problem.setUnknowns(mfem_mgis.ets, 2.5)
+        self.assertTrue(
+            (problem.getUnknowns(mfem_mgis.ets).as_numpy() == 2.5).all())
+
+    def test_lifetime(self):
+        # the problem is not referenced by the caller: the returned field
+        # keeps it alive
+        def build():
+            problem = self.build()
+            problem.setUnknowns(mfem_mgis.ets, 3.0)
+            return problem.getUnknowns(mfem_mgis.ets)
+
+        field = build()
+        gc.collect()
+        self.assertTrue((field.as_numpy() == 3.0).all())
+
+    def test_ordering(self):
+        # the degrees of freedom are ordered by components when the ordering
+        # of the finite element space is `byNODES` and by nodes when it is
+        # `byVDIM`: in both cases the index is the first argument of the
+        # array and the component the second one
+        for ordering in ("byNODES", "byVDIM"):
+            with self.subTest(ordering=ordering):
+                problem = self.build(FiniteElementSpaceOrdering=ordering)
+                n = problem.getUnknowns(mfem_mgis.ets).as_numpy().shape[0]
+                flat = np.arange(2 * n, dtype=float)
+                problem.setUnknowns(mfem_mgis.ets, flat)
+                values = problem.getUnknowns(mfem_mgis.ets).as_numpy()
+                self.assertEqual(values.shape, (n, 2))
+                if ordering == "byNODES":
+                    # the value of the component j at the index i is stored at
+                    # the position j * n + i
+                    self.assertTrue(
+                        np.array_equal(values, flat.reshape(2, n).T))
+                else:
+                    # the value of the component j at the index i is stored at
+                    # the position i * 2 + j
+                    self.assertTrue(
+                        np.array_equal(values, flat.reshape(n, 2)))
+
+    def test_scalar_field(self):
+        # the unknowns of a scalar field are handled through a one-dimensional
+        # array
+        problem = self.build(UnknownsSize=1)
+        values = problem.getUnknowns(mfem_mgis.ets).as_numpy()
+        self.assertEqual(values.ndim, 1)
+        values[:] = 0.5
+        self.assertTrue(
+            (problem.getUnknowns(mfem_mgis.ets).as_numpy() == 0.5).all())
+
+    def test_values_cannot_be_resized(self):
+        # the array shares its memory with the problem: it cannot be resized
+        problem = self.build()
+        values = problem.getUnknowns(mfem_mgis.ets).as_numpy()
+        with self.assertRaises(ValueError):
+            values.resize((values.shape[0] + 1, values.shape[1]))
 
 
 if __name__ == "__main__":

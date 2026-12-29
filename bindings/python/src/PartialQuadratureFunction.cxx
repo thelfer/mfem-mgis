@@ -41,7 +41,7 @@ namespace mfem_mgis::python {
         },
         "returns the number of components of the function");
     pqf.def(
-        "getValues",
+        "as_numpy",
         [](PartialQuadratureFunction& self) {
           const auto nc = self.getNumberOfComponents();
           const auto stride = self.getDataStride();

@@ -24,12 +24,12 @@ namespace mfem_mgis {
     return d;
   }  // end of getParametersDescription
 
-  LoopCouplingScheme::LoopCouplingScheme(Context &ctx,
-                                         const MeshDiscretization &m)
+  LoopCouplingScheme::LoopCouplingScheme(
+      Context &ctx, const FiniteElementSpacesManager &m)
       : CouplingSchemeBase(ctx, m) {}  // end of LoopCouplingScheme
 
   LoopCouplingScheme::LoopCouplingScheme(Context &ctx,
-                                         const MeshDiscretization &m,
+                                         const FiniteElementSpacesManager &m,
                                          const Parameters &params)
       : CouplingSchemeBase(
             ctx,

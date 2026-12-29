@@ -47,6 +47,7 @@
 #include "MFEMMGIS/AbstractCouplingSchemeConvergenceCriterion.hxx"
 #include "MFEMMGIS/AbstractModel.hxx"
 #include "MFEMMGIS/ComputeNextStateOutput.hxx"
+#include "MFEMMGIS/FiniteElementSpacesManager.hxx"
 #include "MFEMMGIS/FirstIterationConvergenceCriterion.hxx"
 #include "MFEMMGIS/IterativeCouplingScheme.hxx"
 #include "MFEMMGIS/L2ProjectionModel.hxx"
@@ -161,6 +162,24 @@ namespace mfem_mgis::python {
         // raised by the python override cannot be contained
         PYBIND11_OVERRIDE_PURE(MeshDiscretization, Base,
                                getMeshDiscretization, );
+      }
+      FiniteElementSpacesManager getFiniteElementSpacesManager()
+          const noexcept override {
+        // no default manager can be returned: the exception raised by the
+        // python override cannot be contained
+        PYBIND11_OVERRIDE_PURE(FiniteElementSpacesManager, Base,
+                               getFiniteElementSpacesManager, );
+      }
+      bool checkCompatibility(
+          Context& ctx, const FiniteElementSpacesManager& manager)
+          const noexcept override {
+        try {
+          PYBIND11_OVERRIDE_PURE(bool, Base, checkCompatibility,
+                                 context_to_python(ctx), manager);
+        } catch (...) {
+          std::ignore = registerExceptionInErrorBacktrace(ctx);
+        }
+        return false;
       }
       std::vector<std::string> getLocations() const noexcept override {
         // the exception raised by the python override cannot be reported
@@ -505,6 +524,19 @@ namespace mfem_mgis::python {
     py::class_<MeshDiscretization> md{m, "MeshDiscretization"};
     md.doc() = "the mesh discretization, not yet exposed";
 
+    // the finite element spaces manager: exposed as an opaque type, so that
+    // the problems and the models can be built on top of the manager of a
+    // physical system
+    py::class_<FiniteElementSpacesManager> fesm{m,
+                                                "FiniteElementSpacesManager"};
+    fesm.doc() =
+        "the manager of the finite element spaces, not exposed.\n"
+        "\n"
+        "Instances of this class are returned by "
+        "`PhysicalSystem.getFiniteElementSpacesManager`: the finite element "
+        "discretizations of the problems and of the models composing a "
+        "physical system shall be built on top of this manager.";
+
     // the physical system: the type is registered before the post-processing
     // so that `AbstractPostProcessing::getPhysicalSystem` can be bound; the
     // methods of the physical system are declared afterwards
@@ -543,10 +575,14 @@ namespace mfem_mgis::python {
         .def("getName", &AbstractCouplingItem::getName)
         .def("getMeshDiscretization",
              &AbstractCouplingItem::getMeshDiscretization)
+        .def("getFiniteElementSpacesManager",
+             &AbstractCouplingItem::getFiniteElementSpacesManager)
         .def("getLocations", &AbstractCouplingItem::getLocations)
         .def("getVerbosityLevel", &AbstractCouplingItem::getVerbosityLevel)
         .def("setVerbosityLevel", &AbstractCouplingItem::setVerbosityLevel,
              py::arg("level"));
+    def(aci, "checkCompatibility",
+        &AbstractCouplingItem::checkCompatibility, py::arg("manager"));
     def(aci, "describe", &AbstractCouplingItem::describe, py::arg("b"),
         py::arg("parameters"));
     def(aci, "performInitializationTaksAtTheBeginningOfTheTimeStep",
@@ -817,24 +853,26 @@ namespace mfem_mgis::python {
         "criteria are satisfied or the maximum number of iterations is "
         "reached.\n"
         "\n"
-        "The scheme is initialized from the mesh discretization of the "
-        "physical system it is assigned to. The maximum number of coupling "
+        "The scheme is initialized from the finite element spaces manager of "
+        "the physical system it is assigned to. The maximum number of coupling "
         "iterations is set with `setMaximumNumberOfIterations` (1 by default) "
         "and at least one convergence criterion shall be added with "
         "`addConvergenceCriterion`.";
-    ics.def(py::init([](MeshDiscretization &md) -> IterativeCouplingScheme * {
+    ics.def(py::init([](FiniteElementSpacesManager &manager)
+                          -> IterativeCouplingScheme * {
               mgis::Context ctx;
-              return new IterativeCouplingScheme(ctx, md);
+              return new IterativeCouplingScheme(ctx, manager);
             }),
-            py::arg("mesh"),
-            "initializes the scheme from a mesh discretization");
+            py::arg("manager"),
+            "initializes the scheme from a finite element spaces manager");
     ics.def(py::init([](mgis::Context &ctx,
-                        MeshDiscretization &md) -> IterativeCouplingScheme * {
-              return new IterativeCouplingScheme(ctx, md);
+                        FiniteElementSpacesManager &manager)
+                         -> IterativeCouplingScheme * {
+              return new IterativeCouplingScheme(ctx, manager);
             }),
-            py::arg("ctx"), py::arg("mesh"),
-            "initializes the scheme from a mesh discretization and an "
-            "explicit context");
+            py::arg("ctx"), py::arg("manager"),
+            "initializes the scheme from a finite element spaces manager and "
+            "an explicit context");
     def(ics, "setMaximumNumberOfIterations",
         &IterativeCouplingScheme::setMaximumNumberOfIterations, py::arg("n"),
         "sets the maximum number of coupling iterations");
@@ -867,17 +905,17 @@ namespace mfem_mgis::python {
         &AbstractPostProcessing::executePostProcessingTasks,
         py::arg("timestep"), py::arg("is_post_processing_required"));
 
-    // constructors of the physical system: the mesh discretization is built
-    // from the parameters
+    // constructors of the physical system: the mesh discretization and the
+    // finite element spaces manager are built from the parameters
     ps.def(py::init([](const Parameters& p) -> PhysicalSystem* {
              mgis::Context ctx;
-             return new PhysicalSystem(MeshDiscretization(ctx, p));
+             return new PhysicalSystem(ctx, p);
            }),
            py::arg("params"),
            "initializes the physical system from a dictionary of parameters");
     ps.def(py::init(
                [](mgis::Context& ctx, const Parameters& p) -> PhysicalSystem* {
-                 return new PhysicalSystem(MeshDiscretization(ctx, p));
+                 return new PhysicalSystem(ctx, p);
                }),
            py::arg("ctx"), py::arg("params"),
            "initializes the physical system from a dictionary of parameters "
@@ -885,13 +923,13 @@ namespace mfem_mgis::python {
     ps.def(py::init([](py::kwargs kwargs) -> PhysicalSystem* {
              auto p = detail::convertKwargsToParameters(kwargs);
              mgis::Context ctx;
-             return new PhysicalSystem(MeshDiscretization(ctx, p));
+             return new PhysicalSystem(ctx, p);
            }),
            "initializes the physical system from keyword arguments");
     ps.def(
         py::init([](mgis::Context& ctx, py::kwargs kwargs) -> PhysicalSystem* {
           auto p = detail::convertKwargsToParameters(kwargs);
-          return new PhysicalSystem(MeshDiscretization(ctx, p));
+          return new PhysicalSystem(ctx, p);
         }),
         "initializes the physical system from keyword arguments and an "
         "explicit context");
@@ -900,6 +938,8 @@ namespace mfem_mgis::python {
     def(ps, "describe", &PhysicalSystem::describe, py::arg("b"),
         py::arg("parameters"));
     ps.def("getMeshDiscretization", &PhysicalSystem::getMeshDiscretization);
+    ps.def("getFiniteElementSpacesManager",
+           &PhysicalSystem::getFiniteElementSpacesManager);
     ps.def("isCouplingSchemeDefined", &PhysicalSystem::isCouplingSchemeDefined);
     def(ps, "setCouplingScheme", &PhysicalSystem::setCouplingScheme,
         py::arg("scheme"));

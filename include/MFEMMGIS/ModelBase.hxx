@@ -15,6 +15,7 @@
 #include <string_view>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/AbstractModel.hxx"
+#include "MFEMMGIS/FiniteElementSpacesManager.hxx"
 
 namespace mfem_mgis {
 
@@ -29,22 +30,38 @@ namespace mfem_mgis {
     /*!
      * \brief constructor
      * \param[in, out] ctx: execution context
-     * \param[in] m: mesh
+     * \param[in] m: finite element spaces manager the model is based on
      */
-    ModelBase(Context &ctx, const MeshDiscretization &m) noexcept;
+    ModelBase(Context &ctx, const FiniteElementSpacesManager &m) noexcept;
 
     /*!
      * \brief constructor
      * \param[in, out] ctx: execution context
-     * \param[in] m: mesh
+     * \param[in] m: finite element spaces manager the model is based on
      * \param[in] parameters: parameters
      */
     ModelBase(Context &ctx,
-              const MeshDiscretization &m,
+              const FiniteElementSpacesManager &m,
               const Parameters &parameters);
     //
     [[nodiscard]] std::string getIdentifier() const noexcept override final;
     MeshDiscretization getMeshDiscretization() const noexcept override;
+    /*!
+     * \return a copy of the finite element spaces manager the model is built
+     * on, i.e. the manager passed to the constructor
+     */
+    [[nodiscard]] FiniteElementSpacesManager
+    getFiniteElementSpacesManager() const noexcept override;
+    /*!
+     * \brief check that the given finite element spaces manager is equivalent
+     * to the one the model is built on
+     * \param[in, out] ctx: execution context
+     * \param[in] manager: finite element spaces manager
+     * \return true on success
+     */
+    [[nodiscard]] bool checkCompatibility(
+        Context& ctx, const FiniteElementSpacesManager& manager)
+        const noexcept override;
     //! \return the verbosity level of the model or the default one if unset
     [[nodiscard]] VerbosityLevel getVerbosityLevel()
         const noexcept override final;
@@ -199,8 +216,8 @@ namespace mfem_mgis {
     std::optional<std::string> name;
 
    private:
-    //! \brief mesh discretization
-    MeshDiscretization mesh;
+    //! \brief finite element spaces manager the model is based on
+    FiniteElementSpacesManager fespaces_manager;
     //! \brief list of registered post-processings
     std::vector<std::function<bool(Context &, bool)>> postProcessings;
     //! \brief the verbosity level associated with the model

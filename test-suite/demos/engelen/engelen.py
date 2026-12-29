@@ -69,8 +69,6 @@ except ImportError:
 
 import mgis.behaviour
 
-import numpy as np
-
 # regularization length and maximum imposed displacement
 lc = 0.08e-6 ** 0.5
 umax = 7.83e-5
@@ -82,18 +80,19 @@ material_properties = {"YoungModulus": 183e9,
                        "YieldStrength": 443e6,
                        "HardeningSlope": 300e6}
 
-# declaration of the physical system: the mesh discretization is shared with
-# the problem and with the coupling scheme, since mesh discretizations are
-# compared by identity when coupling items are added to a coupling scheme
-ps = mfem_mgis.PhysicalSystem(MeshFileName="mesh.msh")
-md = ps.getMeshDiscretization()
+# declaration of the physical system: the mesh discretization and the finite
+# element spaces manager are shared with the problem and with the coupling
+# scheme, since mesh discretizations are compared by identity and models must
+# be based on the manager of the physical system when coupling items are added
+ps = mfem_mgis.PhysicalSystem({"MeshFileName": "mesh.msh",
+                               "FiniteElementFamily": "H1",
+                               "FiniteElementOrder": 1})
 
-# declaration of the mechanics problem
-problem = mfem_mgis.NonLinearEvolutionProblem(md, {
-    "FiniteElementFamily": "H1",
-    "FiniteElementOrder": 1,
-    "UnknownsSize": 2,
-    "Hypothesis": "PlaneStrain"})
+# declaration of the mechanics problem: its finite element discretization is
+# built on top of the manager of the physical system
+problem = mfem_mgis.NonLinearEvolutionProblem(
+    ps.getFiniteElementSpacesManager(),
+    {"UnknownsSize": 2, "Hypothesis": "PlaneStrain"})
 
 problem.addBehaviourIntegrator(
     "Mechanics", "plate", "src/libBehaviour.so",
@@ -152,7 +151,8 @@ smoother = mfem_mgis.L2ProjectionModel(
 
 # coupling scheme: the mechanics model and the smoother are iterated until
 # the nonlocal equivalent plastic strain is stationary
-scheme = mfem_mgis.IterativeCouplingScheme(md)
+scheme = mfem_mgis.IterativeCouplingScheme(
+    ps.getFiniteElementSpacesManager())
 scheme.setMaximumNumberOfIterations(500)
 scheme.addModel(problem)
 scheme.addModel(smoother)
@@ -178,7 +178,7 @@ with open("summary.res", "w") as f:
     for name in ("EquivalentPlasticStrain",
                  "MaximumNonLocalEquivalentPlasticStrain"):
         qf = mfem_mgis.getInternalStateVariable(material, name)
-        values = np.asarray(qf.getValues())
+        values = qf.as_numpy()
         f.write(f"{name} {values.min():.14e} {values.mean():.14e} "
                 f"{values.max():.14e}\n")
         print(f"{name}: [{values.min():.6e}, {values.max():.6e}]")

@@ -129,6 +129,20 @@ namespace mfem_mgis {
 
   NonLinearEvolutionProblem::NonLinearEvolutionProblem(
       Context& ctx,
+      const FiniteElementSpacesManager& manager,
+      const Parameters& p)
+      : NonLinearEvolutionProblem(
+            ctx,
+            FiniteElementDiscretization(
+                ctx, manager,
+                extract(throwing, p,
+                        std::vector<std::string>{
+                            FiniteElementDiscretization::UnknownsSize})),
+            remove(p, FiniteElementDiscretization::getParametersList())) {
+  }  // end of NonLinearEvolutionProblem
+
+  NonLinearEvolutionProblem::NonLinearEvolutionProblem(
+      Context& ctx,
       const FiniteElementDiscretization& fed,
       const Hypothesis h,
       const Parameters& p) {

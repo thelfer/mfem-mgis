@@ -14,8 +14,28 @@
 
 namespace mfem_mgis {
 
-  PhysicalSystem::PhysicalSystem(const MeshDiscretization &m) noexcept
-      : mesh(m) {}  // end of PhysicalSystem
+  namespace {
+    //! \brief build a finite element spaces manager on top of a mesh
+    //! discretization
+    FiniteElementSpacesManager buildFiniteElementSpacesManager(
+        const MeshDiscretization &m, const Parameters &parameters) {
+      mgis::Context ctx;
+      return FiniteElementSpacesManager(
+          ctx, m,
+          extract(throwing, parameters,
+                  FiniteElementSpacesManager::
+                      getFiniteElementCollectionParametersList()));
+    }  // end of buildFiniteElementSpacesManager
+  }  // namespace
+
+  PhysicalSystem::PhysicalSystem(Context &ctx, const Parameters &parameters)
+      : fespaces_manager(FiniteElementSpacesManager(ctx, parameters)) {
+  }  // end of PhysicalSystem
+
+  PhysicalSystem::PhysicalSystem(const MeshDiscretization &m,
+                                 const Parameters &parameters)
+      : fespaces_manager(buildFiniteElementSpacesManager(m, parameters)) {
+  }  // end of PhysicalSystem
 
   std::optional<std::string> PhysicalSystem::describe(
       Context &ctx, const bool b, const Parameters &parameters) const noexcept {
@@ -179,8 +199,13 @@ namespace mfem_mgis {
   }  // end of describe
 
   MeshDiscretization PhysicalSystem::getMeshDiscretization() const noexcept {
-    return this->mesh;
+    return this->fespaces_manager.getMeshDiscretization();
   }  // end of getMeshDiscretization
+
+  FiniteElementSpacesManager
+  PhysicalSystem::getFiniteElementSpacesManager() const noexcept {
+    return this->fespaces_manager;
+  }  // end of getFiniteElementSpacesManager
 
   bool PhysicalSystem::isCouplingSchemeDefined() const noexcept {
     return this->coupling_scheme.get() != nullptr;
@@ -204,8 +229,12 @@ namespace mfem_mgis {
     if (c.get() == nullptr) {
       return ctx.registerErrorMessage("invalid coupling scheme specified");
     }
-    if (c->getMeshDiscretization() != this->mesh) {
+    if (c->getMeshDiscretization() !=
+        this->fespaces_manager.getMeshDiscretization()) {
       return ctx.registerErrorMessage("inconsistent meshes");
+    }
+    if (!c->checkCompatibility(ctx, this->fespaces_manager)) {
+      return false;
     }
     this->coupling_scheme = std::move(c);
     return true;
@@ -220,10 +249,14 @@ namespace mfem_mgis {
     if (m.get() == nullptr) {
       return ctx.registerErrorMessage("invalid model specified");
     }
-    if (m->getMeshDiscretization() != this->mesh) {
+    if (m->getMeshDiscretization() !=
+        this->fespaces_manager.getMeshDiscretization()) {
       return ctx.registerErrorMessage("inconsistent meshes");
     }
-    auto c = make_shared<LoopCouplingScheme>(ctx, std::ref(this->mesh));
+    if (!m->checkCompatibility(ctx, this->fespaces_manager)) {
+      return false;
+    }
+    auto c = make_shared<LoopCouplingScheme>(ctx, this->fespaces_manager);
     if (isInvalid(c)) {
       return false;
     }

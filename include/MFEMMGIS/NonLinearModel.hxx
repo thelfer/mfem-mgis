@@ -18,19 +18,11 @@ namespace mfem_mgis {
   //! \brief a model based on a nonlinear evolution problem
   struct MFEM_MGIS_EXPORT NonLinearModel : ModelBase {
     /*!
-     * \brief constructor from a mesh and parameters
-     * \param[in, out] ctx: execution context
-     * \param[in] m: mesh
-     * \param[in] parameters: parameters of the model and of the non linear
-     * evolution problem
-     */
-    NonLinearModel(Context &ctx,
-                   MeshDiscretization &m,
-                   const Parameters &parameters);
-    /*!
      * \brief constructor from an existing problem
      * \param[in, out] ctx: execution context
      * \param[in] p: non linear evolution problem
+     * \note the model is based on the finite element spaces manager of the
+     * problem
      */
     NonLinearModel(Context &ctx, std::shared_ptr<NonLinearEvolutionProblem> p);
     //! \return the underlying problem

@@ -121,7 +121,8 @@ problem.update()
 # writing the profile of the micromorphic damage along the bottom of the
 # bar. The bottom nodes are the first nx + 1 nodes of the Cartesian mesh and
 # the values of the unknowns are sorted by nodes
-u = problem.getUnknowns(mfem_mgis.TimeStepStage.END_OF_TIME_STEP)
+u = problem.getUnknowns(
+    mfem_mgis.TimeStepStage.END_OF_TIME_STEP).as_numpy()
 with open("micromorphic-damage.res", "w") as f:
     f.write("# x coordinate and micromorphic damage along the bottom of the "
             "bar at the end of the simulation\n")

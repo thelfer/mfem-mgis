@@ -28,8 +28,10 @@
 
 #include "MFEMMGIS/AbstractBehaviourIntegrator.hxx"
 #include "MFEMMGIS/BehaviourIntegratorIdentifier.hxx"
+#include "MFEMMGIS/FiniteElementSpacesManager.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/UnknownField.hxx"
 
 namespace py = pybind11;
 
@@ -146,6 +148,27 @@ namespace mfem_mgis::python {
             py::arg("ctx"), py::arg("mesh"),
             "initializes the problem from an existing mesh discretization, "
             "keyword arguments and an explicit context");
+
+    // constructors taking a finite element spaces manager: the finite element
+    // discretization of the problem is built on top of the given manager, so
+    // that the problem can be coupled with the problems built on the same
+    // manager, e.g. the manager of a physical system
+    cls.def(py::init([](const FiniteElementSpacesManager& manager,
+                        const Parameters& p) -> NonLinearEvolutionProblem* {
+              mgis::Context ctx;
+              return new NonLinearEvolutionProblem(ctx, manager, p);
+            }),
+            py::arg("manager"), py::arg("params"),
+            "initializes the problem from a finite element spaces manager and "
+            "a dictionary of parameters");
+    cls.def(py::init([](mgis::Context& ctx,
+                        const FiniteElementSpacesManager& manager,
+                        const Parameters& p) -> NonLinearEvolutionProblem* {
+              return new NonLinearEvolutionProblem(ctx, manager, p);
+            }),
+            py::arg("ctx"), py::arg("manager"), py::arg("params"),
+            "initializes the problem from a finite element spaces manager, a "
+            "dictionary of parameters and an explicit context");
 
     // sets the parameters of the non linear solver
     def(cls, "setSolverParameters",
@@ -421,21 +444,27 @@ namespace mfem_mgis::python {
         "The unknowns at the beginning of the time step are replaced by the "
         "unknowns at the end of the time step and the state of the materials "
         "is updated. This is used to commit a time step.");
-    // returns the values of the unknowns at the given time step stage. This
-    // method does not take a context: a copy of the values is returned to
-    // python as a list. Modifying the returned list has no effect on the
-    // problem: see `setUnknowns` to set the unknowns.
+    // returns the unknowns at the given time step stage. The returned
+    // `UnknownField` wraps the `mfem::Vector` holding the unknowns: it shares
+    // its memory with the problem, so modifying the numpy array returned by
+    // its `as_numpy` method modifies the unknowns.
     cls.def("getUnknowns",
             [](NonLinearEvolutionProblem& self, TimeStepStage stage) {
-              const auto& u = self.getUnknowns(stage);
-              return std::vector<real>(u.begin(), u.end());
+              auto& u = self.getUnknowns(stage);
+              const auto fed = self.getFiniteElementDiscretization();
+              return UnknownField{&u, mfem_mgis::getNumberOfComponents(fed),
+                                  getFiniteElementSpaceOrdering(fed)};
             },
             py::arg("time_step_stage"),
-            "returns the values of the unknowns at the given time step stage, "
-            "as a list.\n"
+            // the returned field keeps the problem alive
+            py::keep_alive<0, 1>(),
+            "returns the unknowns at the given time step stage.\n"
             "\n"
-            "The returned list is a copy of the unknowns: modifying it does "
-            "not modify the problem. See `setUnknowns` to set the unknowns.");
+            "The returned `UnknownField` wraps the vector holding the "
+            "unknowns: it shares its memory with the problem. The numpy array "
+            "returned by its `as_numpy` method is a view of the unknowns: "
+            "modifying it modifies the problem. See `setUnknowns` to set the "
+            "unknowns.");
 
     // sets the values of the unknowns at the given time step stage. This is
     // the way to set the initial state of the problem, e.g. the initial

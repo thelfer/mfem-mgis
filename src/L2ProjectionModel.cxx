@@ -55,7 +55,9 @@ namespace mfem_mgis {
 
   L2ProjectionModel::L2ProjectionModel(
       Context &ctx, NonLinearEvolutionProblem &p, const Parameters &parameters)
-      : ModelBase(ctx, p.getFiniteElementDiscretization()), problem(&p) {
+      : ModelBase(ctx, p.getFiniteElementDiscretization()
+                           .getFiniteElementSpacesManager()),
+        problem(&p) {
     this->material_name =
         get<std::string>(throwing, parameters, MaterialParameter);
     this->source_variable =
