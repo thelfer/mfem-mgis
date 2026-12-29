@@ -890,11 +890,28 @@ namespace mfem_mgis {
     this->last_solution.SetSize(0);
     this->multiplier_estimate.SetSize(0);
     this->resetFrozenTangentState();
+    this->splitting_fallback_requested = false;
   }  // end of ConstrainedNewtonSolver::revert
 
   void ConstrainedNewtonSolver::Mult(const mfem::Vector& b,
                                      mfem::Vector& x) const {
+    this->splitting_fallback_requested = false;
     this->solveConstrainedProblem(b, x);
+    if (this->splitting_fallback_requested) {
+      // the force-as-load splitting iteration stalled: the route is disabled
+      // on the contact constraints, which expose their rows again, and the
+      // resolution is run again with the exact route, the true tangent and
+      // the active-set loop, see issue #594. The estimate x provided by the
+      // stalled iteration is a valid starting point for the exact route
+      for (const auto& c : this->problem.getConstraints()) {
+        if (auto* const contact =
+                dynamic_cast<ContactConstraintBase*>(c.get())) {
+          contact->disableSplittingEnforcement();
+        }
+      }
+      this->splitting_fallback_requested = false;
+      this->solveConstrainedProblem(b, x);
+    }
     // the curvature term only makes sense during the active-set iterations
     this->elimination_curvature.reset();
     // the next resolution must not depend on a failed one, whose multipliers
@@ -1173,10 +1190,13 @@ namespace mfem_mgis {
         }
       }
       if (!is_splitting_converged) {
-        std::ignore = ctx.registerErrorMessage(
-            "ConstrainedNewtonSolver::Mult: the force-as-load splitting "
-            "iteration of the contact constraints did not converge");
-        this->markResolutionFailure();
+        // the splitting iteration stalled: request the fallback to the exact
+        // route, the true tangent and the active-set loop. `Mult` disables
+        // the route on the contact constraints and runs the resolution again,
+        // see issue #594. No error is registered here: the fallback is the
+        // expected recovery, and the exact route registers its own errors if
+        // it fails
+        this->splitting_fallback_requested = true;
         return;
       }
       // the solution is recorded by the last primal solve and the multipliers

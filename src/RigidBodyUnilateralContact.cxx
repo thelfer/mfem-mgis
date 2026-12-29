@@ -1442,6 +1442,9 @@ namespace mfem_mgis {
       this->visited_active_sets.clear();
       this->single_status_updates = false;
       this->visited_statuses.clear();
+      // the splitting route is tried again in the new time step: a stall in
+      // the previous one does not disable it permanently, see issue #594
+      this->splitting_disabled = false;
       // the contact normal follows the motion of the rigid body under the
       // finite strain hypothesis: it is evaluated again at the reference
       // position of the nodes and at the time at the end of the time step,
@@ -2972,9 +2975,21 @@ namespace mfem_mgis {
 
   bool RigidBodyUnilateralContact::isSplittingEnforced() const noexcept {
     // the splitting route is the frictionless sibling of the friction loop:
-    // the two are not combined, see issue #594
-    return this->splitting_enforcement && (!this->hasFriction());
+    // the two are not combined, see issue #594. It is disabled for the current
+    // resolution when its iteration stalled, see disableSplittingEnforcement
+    return this->splitting_enforcement && (!this->hasFriction()) &&
+           (!this->splitting_disabled);
   }  // end of RigidBodyUnilateralContact::isSplittingEnforced
+
+  void RigidBodyUnilateralContact::disableSplittingEnforcement() {
+    // the splitting iteration stalled: the route is disabled for the current
+    // resolution and the rows are exposed again, so that the contact is
+    // enforced by the active-set method with the true tangent, see issue
+    // #594. The rows are rebuilt with the active set of the beginning of the
+    // time step, which the active-set method then refines
+    this->splitting_disabled = true;
+    this->rebuildExposedData();
+  }  // end of RigidBodyUnilateralContact::disableSplittingEnforcement
 
   bool RigidBodyUnilateralContact::initializeSplittingState(
       Context& ctx, const mfem::Vector&) noexcept {

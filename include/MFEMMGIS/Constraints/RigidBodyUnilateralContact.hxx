@@ -673,6 +673,17 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool isSplittingEnforced() const noexcept override;
     /*!
+     * \brief disable the splitting route for the current resolution: the rows
+     * of the constraint are exposed again and the contact is enforced by the
+     * active-set method with the true tangent, see
+     * ContactConstraintBase::disableSplittingEnforcement
+     * \note this is the fallback of the splitting iteration when it stalls,
+     * see `ConstrainedNewtonSolver` and issue #594. The rows are rebuilt with
+     * the active set of the beginning of the time step, which the active-set
+     * method then refines. This method allocates: it is not marked `noexcept`
+     */
+    void disableSplittingEnforcement() override;
+    /*!
      * \brief select the force-as-load splitting route of issue #594 for this
      * frictionless contact
      * \param[in] splitting: true to carry the normal contact force as a dual
@@ -1193,6 +1204,12 @@ namespace mfem_mgis {
     //! `setSplittingEnforcement`: no row is exposed to the solver and the
     //! normal contact force is carried by `row_contact_forces`
     bool splitting_enforcement = false;
+    //! \brief true if the splitting route has been disabled for the current
+    //! resolution because its iteration stalled: the rows are exposed again
+    //! and the contact is enforced by the active-set method, see
+    //! `disableSplittingEnforcement`. It is lifted at the beginning of the
+    //! next time step, see `updateConstraintValue`
+    bool splitting_disabled = false;
     //! \brief normal contact force of each candidate row, i.e. the dual
     //! variable of the splitting route, in physical units: it is refreshed by
     //! the projected and accelerated update `updateSplittingState` and enters

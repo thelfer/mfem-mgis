@@ -104,8 +104,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   active-set loop is replaced by the dual iteration {primal solve; dual
   update}, whose fixed point is the Signorini solution. The primal solve
   uses the constant-operator mode when `FrozenTangent` is set. The route
-  is sequential for now and the stall safeguard falling back to the exact
-  route is tracked by Issue 594
+  is sequential for now; the parallel port is tracked by Issue 594
+- the stall safeguard of the force-as-load splitting route (Issue 594):
+  when the dual iteration of the splitting route does not converge within
+  the iteration budget, `ConstrainedNewtonSolver` disables the route on the
+  contact constraints, which expose their rows again through
+  `ContactConstraintBase::disableSplittingEnforcement`, and runs the
+  resolution again with the exact route, the true tangent and the active-set
+  loop. The disabling lasts for the current resolution only. The test
+  `RigidBodyUnilateralContactSplittingFallbackTest` starves the dual-iteration
+  budget so that the splitting iteration stalls, and checks that the fallback
+  produces the analytical solution
 - parallel variants of the tests exercising the constraints enforced by
   Lagrange multipliers: `ConstrainedSlidingTestLMP`,
   `ImposedNormalDisplacementEvolutionTestLMP`,

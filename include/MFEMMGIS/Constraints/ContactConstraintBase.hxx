@@ -137,6 +137,18 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual bool isSplittingEnforced() const noexcept;
     /*!
+     * \brief disable the force-as-load splitting route for the current
+     * resolution, falling back to the exact route
+     * \note the default does nothing; the contact constraints enforcing the
+     * splitting route override it: they expose their rows again, so that the
+     * constraint is enforced by the active-set method with the true tangent.
+     * It is called by the constrained nonlinear solver when the splitting
+     * iteration stalls, see `ConstrainedNewtonSolver` and issue #594. The
+     * disabling lasts for the current resolution only: it is lifted at the
+     * beginning of the next time step, see `updateConstraintValue`
+     */
+    virtual void disableSplittingEnforcement();
+    /*!
      * \brief initialize the normal contact force dual variable of a contact
      * constraint enforced by the splitting route at the beginning of a
      * resolution

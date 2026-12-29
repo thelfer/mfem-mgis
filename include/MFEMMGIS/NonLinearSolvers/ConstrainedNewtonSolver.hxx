@@ -614,6 +614,12 @@ namespace mfem_mgis {
     //! \brief number of active-set iterations carried out during the last
     //! resolution
     mutable size_type active_set_iterations = 0;
+    //! \brief true if the force-as-load splitting iteration stalled during
+    //! the last call to `solveConstrainedProblem`: `Mult` then disables the
+    //! splitting route on the contact constraints and runs the resolution
+    //! again with the exact route, the true tangent and the active-set loop,
+    //! see issue #594. It is reset at the beginning of each call to `Mult`
+    mutable bool splitting_fallback_requested = false;
     //! \brief work vector, sized as the number of primary degrees of freedom
     //! in sequential computations and as the local vector size in parallel
     //! computations

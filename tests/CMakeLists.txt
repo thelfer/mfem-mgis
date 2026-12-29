@@ -1695,6 +1695,25 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "--parallel" "0" "--linearsolver" "2" "--frozen-tangent" "1")
   set_property(TEST RigidBodyUnilateralContactSplittingTestFrozen
                PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactSplittingFallbackTest executable: checks the
+  # stall safeguard of the splitting route (issue #594, step 3): the dual-
+  # iteration budget is starved so that the splitting iteration stalls and
+  # the solver falls back to the exact route, the true tangent and the
+  # active-set loop. The solution must still match the analytical solution.
+  add_test_executable(RigidBodyUnilateralContactSplittingFallbackTest)
+  set(RigidBodyUnilateralContactSplittingFallbackTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactSplittingFallbackTest
+           COMMAND ./RigidBodyUnilateralContactSplittingFallbackTest
+                   ${RigidBodyUnilateralContactSplittingFallbackTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactSplittingFallbackTest
+               PROPERTY DEPENDS BehaviourTest)
 
   # RigidBodyFrictionModelTest executable: checks the FrictionModel parameter
   # of the RigidBodyUnilateralContact constraint: the accepted and the

@@ -280,9 +280,12 @@ force is refreshed by the projected update
 applied before the projection, it enters the primal solve as an explicit
 nodal load, and the active-set loop is replaced by the dual iteration
 {primal solve; dual update}, whose fixed point is the Signorini solution.
-The production orchestration of the route, the stall detection falling
-back to the exact routes and the parallel port, remain to be implemented:
-the exact routes above are the acceptance routes.
+The splitting iteration is protected by a stall safeguard: when the dual
+iteration does not converge within the iteration budget, the route is
+disabled on the contact constraints, their rows are exposed again, and the
+resolution is run again with the exact route, the true tangent and the
+active-set loop. The parallel port remains to be implemented: the exact
+routes above are the acceptance routes.
 
 Coulomb friction: the augmented Lagrangian law
 ==============================================

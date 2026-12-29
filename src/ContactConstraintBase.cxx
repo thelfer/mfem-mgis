@@ -53,6 +53,9 @@ namespace mfem_mgis {
     return false;
   }  // end of ContactConstraintBase::isSplittingEnforced
 
+  void ContactConstraintBase::disableSplittingEnforcement() {
+  }  // end of ContactConstraintBase::disableSplittingEnforcement
+
   bool ContactConstraintBase::initializeSplittingState(
       Context&, const mfem::Vector&) noexcept {
     return true;
