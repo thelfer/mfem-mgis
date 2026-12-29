@@ -115,6 +115,7 @@ struct InteriorPointContactANMTest final : public tfel::tests::TestCase {
     this->testFindTauRoot();
     this->testIsFeasible();
     this->testRefine();
+    this->testPolish();
     this->testContinuation();
     return this->result;
   }
@@ -643,6 +644,45 @@ struct InteriorPointContactANMTest final : public tfel::tests::TestCase {
     mfem::Vector infeasible = x;
     infeasible[sys.A.Width() + 1] = 10.0;
     (void)cont.refine(ctx, infeasible, tau);
+  }
+
+  // the globalized Newton polish: it converges at a fixed barrier, a
+  // converged state is a fixed point, and it terminates on an infeasible
+  // input (the cone guard clips the step)
+  void testPolish() {
+    const auto A = makeA();
+    const auto B = makeBt();
+    const auto res = makeVector({0.1, -0.2, 0.05, 0.3});
+    const auto w_t = makeVector({0.01, 0.02, -0.03, 0.04});
+    InteriorPointContactANMSystem sys(A, B, res, w_t, n, d);
+    const InteriorPointContactPolish::Parameters params{
+        /*maxIter=*/60,
+        /*tol=*/1e-9,
+        /*alpha0=*/1.0,
+        /*alphaReduce=*/0.5,
+        /*alphaMin=*/1e-12};
+    InteriorPointContactPolish polish(sys, params);
+    const std::vector<real> xv = makeState(0.0);
+    mfem::Vector x(sys.stateSize());
+    for (std::size_t i = 0; i != xv.size(); ++i) {
+      x[i] = xv[i];
+    }
+    Context ctx;
+    const real tau = 0.3;
+    const auto result = polish.run(ctx, x, tau);
+    TFEL_TESTS_CHECK(result.converged);
+    TFEL_TESTS_CHECK(result.residual < params.tol);
+    TFEL_TESTS_CHECK(result.iterations <= params.maxIter);
+    TFEL_TESTS_ASSERT(sys.isFeasible(x));
+    // a converged state is a fixed point of the polish
+    const auto again = polish.run(ctx, result.x, tau);
+    TFEL_TESTS_CHECK(again.converged);
+    TFEL_TESTS_CHECK(again.residual < params.tol);
+    // the polish terminates on an infeasible input as well: only the
+    // termination is required here
+    mfem::Vector infeasible = x;
+    infeasible[sys.A.Width() + 1] = 10.0;
+    (void)polish.run(ctx, infeasible, tau);
   }
 
   // the continuation loop: it terminates, returns a valid result, refuses the

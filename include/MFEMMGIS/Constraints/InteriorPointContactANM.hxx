@@ -507,6 +507,73 @@ namespace mfem_mgis {
     Parameters params;
   };  // end of struct InteriorPointContactANMContinuation
 
+  /*!
+   * \brief a globalized Newton polish of the contact-friction SOCCP solution
+   *
+   * The non-smooth Newton stage of the siconos reference: it refines an
+   * approximate solution of the contact-friction problem by a globalized
+   * Newton iteration on the system at a fixed barrier. Near a degenerate
+   * contact configuration the central path grazes the cone boundary and the
+   * path following (the interior point driver, the Asymptotic Numerical
+   * Method continuation) stalls or diverges; a plain Newton iteration on the
+   * system stalls the same way, because the Newton step can increase the
+   * residual. A backtracking line search on the residual globalizes the
+   * iteration, and the fraction to the cone boundary keeps the state
+   * feasible. It settles the contacts the path following leaves undecided.
+   * \see InteriorPointContactANMContinuation, ipm-soccp-spec.md
+   */
+  struct InteriorPointContactPolish {
+    /*! \brief the parameters of the polish */
+    struct Parameters {
+      //! \brief the maximum number of Newton iterations
+      size_type maxIter;
+      //! \brief the convergence tolerance on the residual of the system
+      real tol;
+      //! \brief the initial step of the backtracking line search
+      real alpha0;
+      //! \brief the reduction factor of the line search when the residual does
+      //! not decrease
+      real alphaReduce;
+      //! \brief the minimum step of the line search: below it the iteration
+      //! has stalled
+      real alphaMin;
+    };
+    /*! \brief the result of the polish */
+    struct Result {
+      //! \brief the refined state, of the state layout
+      mfem::Vector x;
+      //! \brief the residual of the system at the return
+      real residual;
+      //! \brief true when the residual is below the convergence tolerance
+      bool converged;
+      //! \brief the number of iterations performed
+      size_type iterations;
+    };
+    /*!
+     * \brief constructor
+     * \param[in] sys_: the system to polish
+     * \param[in] params_: the parameters of the polish
+     */
+    InteriorPointContactPolish(const InteriorPointContactANMModel& sys_,
+                               const Parameters& params_)
+        : sys(sys_), params(params_) {}
+    /*!
+     * \brief polish the state at a fixed barrier by a globalized Newton
+     * iteration
+     * \param[in] ctx: execution context
+     * \param[in] x0: the state to refine
+     * \param[in] tau: the fixed barrier parameter
+     * \return the result: the refined state, its residual, the convergence
+     * flag and the number of iterations
+     */
+    [[nodiscard]] Result run(Context& ctx, const mfem::Vector& x0,
+                             const real tau) const;
+    //! \brief the system to polish
+    const InteriorPointContactANMModel& sys;
+    //! \brief the parameters of the polish
+    Parameters params;
+  };  // end of struct InteriorPointContactPolish
+
 }  // end of namespace mfem_mgis
 
 #endif /* LIB_MFEMMGIS_CONSTRAINTS_INTERIORPOINTCONTACTANM_HXX */

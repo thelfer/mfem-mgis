@@ -855,4 +855,70 @@ namespace mfem_mgis {
     return Result{xBest, tauBest, false, steps};
   }  // end of InteriorPointContactANMContinuation::run
 
+  InteriorPointContactPolish::Result InteriorPointContactPolish::run(
+      Context& ctx, const mfem::Vector& x0, const real tau) const {
+    const std::size_t dim = sys.stateSize();
+    mfem::Vector x = x0;
+    mfem::Vector R(dim), R_trial(dim), negR(dim), delta(dim), x_trial(dim);
+    sys.residual(x, tau, R);
+    real bestResidual = sys.infNorm(R);
+    size_type it = 0;
+    for (; it < params.maxIter; ++it) {
+      if (bestResidual < params.tol) {
+        return Result{x, bestResidual, true, it};
+      }
+      // the Newton direction: J delta = -R, the jacobian factorized at x
+      if (!sys.factorize(ctx, x)) {
+        break;  // singular jacobian
+      }
+      for (std::size_t i = 0; i != dim; ++i) {
+        negR[i] = -R[i];
+      }
+      if (!sys.solve(negR, delta)) {
+        break;  // the solve failed
+      }
+      auto delta_valid = true;
+      for (std::size_t i = 0; i != dim; ++i) {
+        if (!std::isfinite(delta[i])) {
+          delta_valid = false;
+          break;
+        }
+      }
+      if (!delta_valid) {
+        break;  // singular jacobian
+      }
+      // the fraction to the cone boundary: the greatest step keeping the
+      // state feasible
+      const real alpha_max = sys.coneStepLimit(x, delta);
+      if (alpha_max <= 0.0) {
+        break;  // the state is on the cone boundary: no feasible step
+      }
+      // the backtracking line search on the residual norm: the first step
+      // decreasing the residual is accepted. A plain Newton step can increase
+      // the residual and oscillate on a degenerate configuration; the
+      // monotone decrease globalizes the iteration.
+      real alpha = std::min(params.alpha0, alpha_max);
+      auto accepted = false;
+      while (alpha >= params.alphaMin) {
+        x_trial = x;
+        x_trial.Add(alpha, delta);
+        sys.residual(x_trial, tau, R_trial);
+        if (sys.infNorm(R_trial) < bestResidual) {
+          accepted = true;
+          break;
+        }
+        alpha *= params.alphaReduce;
+      }
+      if (!accepted) {
+        break;  // the line search stalled: no step decreases the residual
+      }
+      x = x_trial;
+      sys.residual(x, tau, R);
+      bestResidual = sys.infNorm(R);
+    }
+    sys.residual(x, tau, R);
+    const real final_residual = sys.infNorm(R);
+    return Result{x, final_residual, final_residual < params.tol, it};
+  }  // end of InteriorPointContactPolish::run
+
 }  // end of namespace mfem_mgis
