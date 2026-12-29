@@ -2277,3 +2277,47 @@ beyond reach for any of these methods, and the question becomes whether
 that tolerance is appropriate for a degenerate configuration, or whether
 a different strategy is needed there. The NSN should be implemented and
 tried, with this expectation.
+
+## Session 7: the NSN polishing stage is implemented
+
+The polishing stage the siconos reference runs after the ANM is now in
+the library: `InteriorPointContactPolish` (in
+`include/MFEMMGIS/Constraints/InteriorPointContactANM.hxx` and
+`src/InteriorPointContactANM.cxx`), committed `01f9c8d14f`.
+
+It is a globalized Newton iteration on the system at a fixed barrier.
+The Newton direction solves `J delta = -R` with the jacobian factorized
+at the current state (the `InteriorPointContactANMModel` seam, so the
+sequential bilinear system and the parallel coupled system share it).
+Two globalizations keep the iteration from oscillating where a plain
+Newton stalls:
+
+- a backtracking line search on the residual norm: the first step that
+  decreases the residual is accepted, the step is halved otherwise, and
+  the iteration stops below `alphaMin`;
+- the fraction to the cone boundary (`coneStepLimit`) caps the step so
+  the state stays feasible.
+
+The polish reports the refined state, its residual, the convergence
+flag and the number of iterations, and it terminates (rather than
+diverges) on a singular jacobian, a non-finite direction, an infeasible
+input or a stalled line search.
+
+Design notes:
+
+- The library's SOCCP system at tau = 0 is smooth (the Hadamard
+  reformulation `s.s - |wt_T|^2 = 0` has the smooth derivative
+  `2 wt_T`); the nonsmoothness is in the cone complementarity, not the
+  equations. So the siconos Alart-Curnier function is not needed here:
+  the polish is a plain globalized Newton on the residual, which is the
+  faithful analogue for this formulation. The Levenberg-Marquardt
+  fallback of the siconos NSN is not added: the line search already
+  globalizes the iteration, and the LM would only matter where the
+  jacobian is singular, which the polish treats as a termination.
+- The polish is a standalone stage; wiring it into the resolution
+  (calling it after the ANM fallback, or after a stalled Mehrotra) is
+  the next integration step, not part of this commit.
+
+Verified: InteriorPointContactANMTest passes (the polish converges at a
+fixed barrier, a converged state is a fixed point, an infeasible input
+terminates); fast tier 295/295.
