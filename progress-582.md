@@ -2321,3 +2321,43 @@ Design notes:
 Verified: InteriorPointContactANMTest passes (the polish converges at a
 fixed barrier, a converged state is a fixed point, an infeasible input
 terminates); fast tier 295/295.
+
+## Session 7 (cont.): the polish is wired in; SSNP157 step-16 still blocked
+
+The polish is wired into the resolution as a recovery stage of the ANM
+fallback (`600ee9396a`): when the continuation does not reach the
+solution, its best point is refined at tau = 0 by the globalized Newton
+iteration. The fast tier is unchanged (295/295): the stage only runs on
+the failure path.
+
+### The SSNP157 step-16 evaluation (temporary instrumentation, removed)
+
+The stage runs on the step-16 configuration but does not recover the
+solution. The instrumented run gives:
+
+- the continuation starts at tau_start = 1.01 and returns its best point
+  at tau = 0.96 after the full 300 steps — the series diverges almost
+  immediately, so the best point is essentially the starting point;
+- the polish, started from that far state at tau = 0, runs 5 iterations
+  and stalls at a residual of 41 (it does not reach the tolerance, nor
+  even the siconos Chute floor of ~3e-9).
+
+So the polish is the right stage but it needs a continuation that gets
+close first. The blocker is confirmed to be the series divergence of the
+continuation near the degenerate contacts, not the polish: there is no
+good starting point to polish. The deferred Pade step extension — which
+extends the path radius against the series divergence — is the candidate
+to get the continuation close; until then the step-16 configuration is
+beyond reach, consistent with the siconos finding that the degeneracy is
+a property of the friction problem near its solution.
+
+Options for the next step, in order of promise:
+
+1. implement the Pade step extension (the deferred item), which is the
+   siconos mechanism that keeps the continuation following the path on
+   the Chute class;
+2. investigate why the continuation diverges at the first steps on this
+   configuration (the expansion order N, the arc-length kappa, the
+   roll-back behaviour);
+3. accept the configuration as Chute-like and beyond the 1e-10 tolerance,
+   and treat the polish as the settling stage it is.
