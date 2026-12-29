@@ -74,7 +74,12 @@ namespace mfem_mgis {
           /*tol=*/tol,
           /*N=*/8,             /*kappa0=*/1.0,
           /*tauMax=*/10.0 * tau_start,
-          /*maxSteps=*/300,    /*newtonMaxIter=*/50};
+          /*maxSteps=*/300,    /*newtonMaxIter=*/50,
+          /*padeTol=*/1e-6};
+      // the Pade tolerance is the siconos default: the largest step where the
+      // approximants of orders N and N-1 agree to this tolerance relative to
+      // the increment, which extends the step by 2 to 3.4 times the polynomial
+      // radius on the Chute class of degenerate contact configurations
       const InteriorPointContactANMContinuation cont(sys, anm_params);
       const auto anm = cont.run(ctx, x_start, tau_start);
       if (!anm) {

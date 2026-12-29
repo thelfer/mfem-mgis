@@ -407,6 +407,11 @@ namespace mfem_mgis {
       size_type maxSteps;
       //! \brief the maximum number of Newton iterations of the refinement
       size_type newtonMaxIter;
+      //! \brief the agreement tolerance of the Pade step extension: when it
+      //! is positive and the expansion order is at least 4, the
+      //! [N-1/N-1] rational approximant of each step extends it beyond the
+      //! polynomial radius; zero disables the extension (the polynomial step)
+      real padeTol;
     };
     //! \brief the result of the continuation
     struct Result {
@@ -573,6 +578,161 @@ namespace mfem_mgis {
     //! \brief the parameters of the polish
     Parameters params;
   };  // end of struct InteriorPointContactPolish
+
+  /*!
+   * \brief the Pade step extension of the Asymptotic Numerical Method
+   * continuation (issue #599, phase 3)
+   *
+   * The Taylor series of a path step is truncated at the expansion order N
+   * and evaluated up to its radius of convergence; near a degenerate contact
+   * configuration the series diverges at a small radius and the step is
+   * tiny. The Pade extension replaces the truncated polynomial by a
+   * [N-1/N-1] rational approximant of the same series, which extends the
+   * valid radius: the approximant is built from the series coefficients by a
+   * Gram-Schmidt orthogonalization of the scaled terms, the denominators of
+   * the [N/N-1] and [N-1/N-1] approximants being read from the triangular
+   * factor, and the step length is the largest t for which the two
+   * approximants agree within the tolerance and their denominators stay
+   * positive. This is the siconos `anm_pade_*` stage, the mechanism that
+   * keeps the continuation following the path on the Chute class.
+   * \see InteriorPointContactANMStep, InteriorPointContactANMContinuation,
+   * ipm-soccp-spec.md
+   */
+  struct InteriorPointContactANMPade {
+    /*! \brief the parameters of the Pade extension */
+    struct Parameters {
+      //! \brief the expansion order of the series: at least 4, the Pade
+      //! approximant of a series truncated below that order being undefined
+      size_type N;
+      //! \brief the agreement tolerance of the two approximants: the step
+      //! length is the largest t with |P_N(t) - P_{N-1}(t)| below
+      //! `tol |P_N(t) - x_0|`
+      real tol;
+      //! \brief the maximum step length ratio scanned, in units of the
+      //! polynomial radius
+      real tMax;
+      //! \brief the geometric ratio of the scan of the step length
+      real tRatio;
+      //! \brief the number of shortening iterations of the safeguard: the
+      //! step length is brought back towards 1 while the Pade point is not
+      //! feasible or its residual too large
+      size_type shorten;
+    };
+    /*! \brief the result of the evaluation of the approximant */
+    struct Result {
+      //! \brief the state at the Pade point, of the state layout
+      mfem::Vector x;
+      //! \brief the barrier parameter at the Pade point
+      real tau;
+      //! \brief the derivative of the barrier with respect to the path
+      //! parameter at the Pade point
+      real tauDer;
+      //! \brief the step length ratio at which the point was evaluated
+      real t;
+    };
+    /*!
+     * \brief constructor
+     * \param[in] sys_: the bilinear system of the continuation, providing
+     * the state size and the scalar reductions
+     * \param[in] params_: the parameters of the Pade extension
+     */
+    InteriorPointContactANMPade(const InteriorPointContactANMModel& sys_,
+                                const Parameters& params_)
+        : sys(sys_), params(params_) {}
+    /*!
+     * \brief build the [N-1/N-1] approximant of the series of a step
+     * \param[in] ctx: execution context
+     * \param[in] xCoeffs: the state Taylor coefficients `x_k`, k = 1..N, of
+     * the state layout
+     * \param[in] tauCoeffs: the barrier Taylor coefficients `tau_k`,
+     * k = 1..N
+     * \param[in] x0: the state at the expansion point
+     * \param[in] tau0: the barrier parameter at the expansion point
+     * \param[in] h: the signed polynomial step, the direction times the
+     * radius of convergence: the approximant is built on the scaled terms
+     * `h^k x_k`
+     * \return the largest valid step length t in units of h (the Pade step is
+     * accepted when it is greater than 1), or 0 when the approximant could
+     * not be built (a degenerate orthogonalization or a singular denominator)
+     */
+    [[nodiscard]] real build(Context& ctx,
+                             const std::vector<mfem::Vector>& xCoeffs,
+                             const std::vector<real>& tauCoeffs,
+                             const mfem::Vector& x0, const real tau0,
+                             const real h);
+    /*!
+     * \brief evaluate the approximant at a step length ratio
+     * \param[in] t: the step length in units of the polynomial step h
+     * \return the result: the state, the barrier, the derivative of the
+     * barrier with respect to the path parameter and the ratio
+     */
+    [[nodiscard]] Result eval(real t) const;
+    //! \brief the bilinear system of the continuation
+    const InteriorPointContactANMModel& sys;
+    //! \brief the parameters of the Pade extension
+    Parameters params;
+
+  private:
+    //! \brief the degree of the approximant, N - 1
+    std::size_t ld = 0;
+    //! \brief the signed polynomial step h the approximant was built on: the
+    //! barrier derivative with respect to the path parameter divides by it
+    real h = 0.0;
+    //! \brief the scaled state terms `h^k x_k`, k = 0..N (x_0 unscaled)
+    std::vector<mfem::Vector> y;
+    //! \brief the scaled barrier terms `h^k tau_k`, k = 0..N
+    std::vector<real> nu;
+    //! \brief the orthonormal basis of the scaled terms `x_1 .. x_{N-1}`
+    std::vector<mfem::Vector> Q;
+    //! \brief the triangular factor of the orthogonalization, ld x ld,
+    //! column major
+    std::vector<real> R;
+    //! \brief the denominator of the [N/N-1] approximant, degree ld
+    std::vector<real> dN;
+    //! \brief the denominator of the [N-1/N-1] approximant, degree ld - 1
+    std::vector<real> dM;
+    /*!
+     * \brief the denominator polynomial D_L at t (Horner's scheme)
+     * \param[in] d: the coefficients, of degree L
+     * \param[in] L: the degree
+     * \param[in] t: the evaluation point
+     * \return the value of the polynomial
+     */
+    static real den(const std::vector<real>& d, const int L, const real t);
+    /*!
+     * \brief the weights `w_i = t^i D_{L-i}(t) / D_L(t)`, i = 1..L
+     * \param[in] d: the coefficients of the denominator, of degree L
+     * \param[in] L: the degree
+     * \param[in] t: the evaluation point
+     * \param[out] w: the weights, w[1..L]
+     */
+    static void weights(const std::vector<real>& d, const int L, const real t,
+                        std::vector<real>& w);
+    /*!
+     * \brief the denominator of degree L from the triangular factor: it
+     * solves `R[0:L, 0:L] beta = -c` by back substitution
+     * \param[in] R: the triangular factor, ld x ld, column major
+     * \param[in] ld: the stride of the factor
+     * \param[in] L: the degree of the denominator
+     * \param[in] c: the right-hand side, of length L
+     * \param[out] d: the denominator, of degree L (d[0] = 1)
+     * \return true when the triangular factor is non singular
+     */
+    static bool denominator(const std::vector<real>& R, const std::size_t ld,
+                            const int L, const std::vector<real>& c,
+                            std::vector<real>& d);
+    /*!
+     * \brief the norm of `sum_{i=1}^L c_i y_i`, read from the triangular
+     * factor through the orthogonalization
+     * \param[in] R: the triangular factor, ld x ld, column major
+     * \param[in] ld: the stride of the factor
+     * \param[in] L: the number of terms
+     * \param[in] c: the coefficients, c[1..L]
+     * \return the norm
+     */
+    static real norm(const std::vector<real>& R, const std::size_t ld,
+                     const int L, const std::vector<real>& c);
+  };  // end of struct InteriorPointContactANMPade
 
 }  // end of namespace mfem_mgis
 

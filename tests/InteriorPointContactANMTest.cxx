@@ -116,6 +116,7 @@ struct InteriorPointContactANMTest final : public tfel::tests::TestCase {
     this->testIsFeasible();
     this->testRefine();
     this->testPolish();
+    this->testPade();
     this->testContinuation();
     return this->result;
   }
@@ -683,6 +684,69 @@ struct InteriorPointContactANMTest final : public tfel::tests::TestCase {
     mfem::Vector infeasible = x;
     infeasible[sys.A.Width() + 1] = 10.0;
     (void)polish.run(ctx, infeasible, tau);
+  }
+
+  // the Pade step extension: it builds the [N-1/N-1] approximant of a series
+  // and evaluates it. The degenerate inputs (an expansion order below 4, a
+  // null step) are refused; a well-formed series gives a non-negative step
+  // length and a finite evaluation.
+  void testPade() {
+    const auto A = makeA();
+    const auto B = makeBt();
+    const auto res = makeVector({0.1, -0.2, 0.05, 0.3});
+    const auto w_t = makeVector({0.01, 0.02, -0.03, 0.04});
+    InteriorPointContactANMSystem sys(A, B, res, w_t, n, d);
+    Context ctx;
+    const std::size_t dim = static_cast<std::size_t>(sys.stateSize());
+    // a series of order 5: the state coefficients are the powers of the index
+    // (linearly independent, so the orthogonalization is non-degenerate), the
+    // barrier coefficients positive and decaying
+    constexpr std::size_t N = 5;
+    std::vector<mfem::Vector> xCoeffs(N);
+    std::vector<real> tauCoeffs(N);
+    for (std::size_t k = 1; k <= N; ++k) {
+      xCoeffs[k - 1].SetSize(dim);
+      for (std::size_t i = 0; i != dim; ++i) {
+        real p = 1.0;
+        for (std::size_t e = 1; e != k; ++e) {
+          p *= static_cast<real>(i + 1);
+        }
+        xCoeffs[k - 1][i] = 1e-4 * p;
+      }
+      tauCoeffs[k - 1] = -0.05 / static_cast<real>(k);
+    }
+    const std::vector<real> xv = makeState(0.0);
+    mfem::Vector x0(dim);
+    for (std::size_t i = 0; i != xv.size(); ++i) {
+      x0[i] = xv[i];
+    }
+    const real tau0 = 0.3;
+    const real h = 0.1;
+    // the expansion order must be at least 4 for the approximant to be defined
+    const InteriorPointContactANMPade::Parameters small{
+        /*N=*/3, /*tol=*/1e-6, /*tMax=*/20.0, /*tRatio=*/1.02, /*shorten=*/8};
+    InteriorPointContactANMPade pade_small(sys, small);
+    const real t_small =
+        pade_small.build(ctx, xCoeffs, tauCoeffs, x0, tau0, h);
+    TFEL_TESTS_CHECK(std::abs(t_small) < 1e-15);
+    // a well-formed series: a non-negative step length and a finite evaluation
+    const InteriorPointContactANMPade::Parameters params{
+        /*N=*/5, /*tol=*/1e-6, /*tMax=*/20.0, /*tRatio=*/1.02, /*shorten=*/8};
+    InteriorPointContactANMPade pade(sys, params);
+    const real t = pade.build(ctx, xCoeffs, tauCoeffs, x0, tau0, h);
+    TFEL_TESTS_CHECK(std::isfinite(t));
+    TFEL_TESTS_CHECK(t >= 0.0);
+    if (t > 0.0) {
+      const auto evaluated = pade.eval(t);
+      TFEL_TESTS_CHECK(std::isfinite(evaluated.tau));
+      TFEL_TESTS_CHECK(std::isfinite(evaluated.tauDer));
+      for (std::size_t i = 0; i != dim; ++i) {
+        TFEL_TESTS_CHECK(std::isfinite(evaluated.x[i]));
+      }
+    }
+    // a null step is refused
+    const real t_null = pade.build(ctx, xCoeffs, tauCoeffs, x0, tau0, 0.0);
+    TFEL_TESTS_CHECK(std::abs(t_null) < 1e-15);
   }
 
   // the continuation loop: it terminates, returns a valid result, refuses the

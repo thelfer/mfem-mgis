@@ -49,6 +49,14 @@ namespace mfem_mgis {
     //! \brief the cone margin of the refinement step: the greatest step
     //! fraction keeps this fraction of the distance to the cone boundary
     constexpr real anm_cone_margin = 0.99;
+    /*! \brief the Pade step extension, taken from the siconos reference
+     * (gfc3d_ipm_anm.c): the maximum step length ratio scanned in units of
+     * the polynomial radius, the geometric ratio of that scan, and the number
+     * of shortening iterations of the safeguard bringing the step back towards
+     * the polynomial one */
+    constexpr real anm_pade_t_max = 20.0;
+    constexpr real anm_pade_t_ratio = 1.02;
+    constexpr size_type anm_pade_shorten = 8;
 
   }  // end of anonymous namespace
 
@@ -712,6 +720,58 @@ namespace mfem_mgis {
       mfem::Vector x_anm;
       real tau_anm;
       evalSeries(xs, taus, x, tau, a, x_anm, tau_anm);
+      // the Pade step extension: the [N-1/N-1] rational approximant of the
+      // series extends the step beyond the polynomial radius, which is what
+      // keeps the continuation following the path when the series diverges at
+      // a small radius. When it is accepted — the safeguard: the Pade point
+      // feasible and its residual not much larger than the polynomial point's,
+      // the step length brought back towards 1 otherwise — it replaces the
+      // polynomial point and its barrier derivative.
+      real tauDer_pade = 0.0;
+      auto padeAccepted = false;
+      if ((params.padeTol > 0.0) && (params.N >= 4)) {
+        const InteriorPointContactANMPade::Parameters pade_params{
+            params.N, params.padeTol, anm_pade_t_max, anm_pade_t_ratio,
+            anm_pade_shorten};
+        InteriorPointContactANMPade pade(sys, pade_params);
+        const real t_pade = pade.build(ctx, xs, taus, x, tau, a);
+        if (t_pade > 1.0) {
+          // the residual of the polynomial point is the reference of the
+          // safeguard
+          sys.residual(x_anm, tau_anm, R);
+          const real res_tol =
+              10.0 * sys.infNorm(R) +
+              1e-13 * (1.0 + x_anm.Normlinf());
+          real t = t_pade;
+          mfem::Vector x_candidate;
+          real tau_candidate = 0.0;
+          auto ok = false;
+          for (size_type k = 0; k < anm_pade_shorten && !ok; ++k) {
+            if (k != 0) {
+              t = 1.0 + 0.5 * (t - 1.0);
+            }
+            if (t < 1.05) {
+              break;  // the step is not longer than the polynomial one
+            }
+            const auto pr = pade.eval(t);
+            if ((pr.tau <= 0.0) || (!sys.isFeasible(pr.x))) {
+              continue;  // the Pade point left the feasible set
+            }
+            sys.residual(pr.x, pr.tau, R);
+            ok = sys.infNorm(R) <= res_tol;
+            if (ok) {
+              x_candidate = pr.x;
+              tau_candidate = pr.tau;
+              tauDer_pade = pr.tauDer;
+            }
+          }
+          if (ok) {
+            x_anm = x_candidate;
+            tau_anm = tau_candidate;
+            padeAccepted = true;
+          }
+        }
+      }
       // the residual at the ANM point: the error estimate, eq. (38). It
       // drives the success test and the best-point tracking
       sys.residual(x_anm, tau_anm, R);
@@ -725,12 +785,18 @@ namespace mfem_mgis {
         return Result{x_anm, tau_anm, true, steps};
       }
       // the flat curve check: the derivative of the barrier at the evaluation
-      // point must not vanish, else the path makes no progress toward tau = 0
+      // point must not vanish, else the path makes no progress toward tau = 0.
+      // It is the Pade derivative when the extension was accepted, the
+      // polynomial one otherwise
       real tauDer = 0.0;
-      real apow = 1.0;
-      for (size_type k = 1; k <= params.N; ++k) {
-        tauDer += static_cast<real>(k) * taus[k - 1] * apow;
-        apow *= a;
+      if (padeAccepted) {
+        tauDer = tauDer_pade;
+      } else {
+        real apow = 1.0;
+        for (size_type k = 1; k <= params.N; ++k) {
+          tauDer += static_cast<real>(k) * taus[k - 1] * apow;
+          apow *= a;
+        }
       }
       if (std::abs(tauDer) < anm_flatness) {
         return Result{xBest, tauBest, false, steps};
@@ -920,5 +986,201 @@ namespace mfem_mgis {
     const real final_residual = sys.infNorm(R);
     return Result{x, final_residual, final_residual < params.tol, it};
   }  // end of InteriorPointContactPolish::run
+
+  real InteriorPointContactANMPade::den(const std::vector<real>& d,
+                                        const int L, const real t) {
+    real v = d[L];
+    for (int j = L - 1; j >= 0; --j) {
+      v = v * t + d[j];
+    }
+    return v;
+  }  // end of InteriorPointContactANMPade::den
+
+  void InteriorPointContactANMPade::weights(const std::vector<real>& d,
+                                            const int L, const real t,
+                                            std::vector<real>& w) {
+    const real dv = den(d, L, t);
+    real ti = 1.0;
+    for (int i = 1; i <= L; ++i) {
+      ti *= t;
+      w[i] = ti * den(d, L - i, t) / dv;
+    }
+  }  // end of InteriorPointContactANMPade::weights
+
+  bool InteriorPointContactANMPade::denominator(
+      const std::vector<real>& R, const std::size_t ld, const int L,
+      const std::vector<real>& c, std::vector<real>& d) {
+    std::vector<real> beta(L, 0.0);
+    for (int i = L - 1; i >= 0; --i) {
+      real v = -c[i];
+      for (int j = i + 1; j < L; ++j) {
+        v -= R[i + j * ld] * beta[j];
+      }
+      if (R[i + i * ld] == 0.0) {
+        return false;
+      }
+      beta[i] = v / R[i + i * ld];
+      if (!std::isfinite(beta[i])) {
+        return false;
+      }
+    }
+    d.assign(L + 1, 0.0);
+    d[0] = 1.0;
+    for (int i = 0; i < L; ++i) {
+      d[L - i] = beta[i];
+    }
+    return true;
+  }  // end of InteriorPointContactANMPade::denominator
+
+  real InteriorPointContactANMPade::norm(const std::vector<real>& R,
+                                         const std::size_t ld, const int L,
+                                         const std::vector<real>& c) {
+    real n2 = 0.0;
+    for (int i = 0; i < L; ++i) {
+      real v = 0.0;
+      for (int j = i; j < L; ++j) {
+        v += R[i + j * ld] * c[j + 1];
+      }
+      n2 += v * v;
+    }
+    return std::sqrt(n2);
+  }  // end of InteriorPointContactANMPade::norm
+
+  real InteriorPointContactANMPade::build(
+      Context& ctx, const std::vector<mfem::Vector>& xCoeffs,
+      const std::vector<real>& tauCoeffs, const mfem::Vector& x0,
+      const real tau0, const real h_) {
+    const std::size_t N = static_cast<std::size_t>(params.N);
+    if ((N < 4) || (xCoeffs.size() < N) || (tauCoeffs.size() < N) ||
+        (!std::isfinite(h_)) || (h_ == 0.0)) {
+      return 0.0;
+    }
+    const std::size_t dim = static_cast<std::size_t>(x0.Size());
+    ld = N - 1;
+    h = h_;
+    // the scaled terms of the series: y_k = h^k x_k (x_0 the expansion point,
+    // unscaled) and nu_k = h^k tau_k, so that the polynomial step is the sum
+    // of the y_k and the Pade step a scan of their weights
+    y.assign(N + 1, mfem::Vector(dim));
+    nu.assign(N + 1, 0.0);
+    y[0] = x0;
+    nu[0] = tau0;
+    real f = h_;
+    for (std::size_t k = 1; k <= N; ++k) {
+      y[k] = xCoeffs[k - 1];
+      y[k] *= f;
+      nu[k] = tauCoeffs[k - 1] * f;
+      f *= h_;
+    }
+    // the orthogonalization of the scaled terms x_1 .. x_{N-1}: modified
+    // Gram-Schmidt with reorthogonalization, the triangular factor R carrying
+    // the projections. A degenerate term (a zero norm) aborts the build: the
+    // approximant is undefined.
+    Q.assign(ld, mfem::Vector(dim));
+    R.assign(ld * ld, 0.0);
+    for (std::size_t j = 0; j < ld; ++j) {
+      mfem::Vector q = y[j + 1];
+      for (int pass = 0; pass < 2; ++pass) {
+        for (std::size_t i = 0; i < j; ++i) {
+          const real r = sys.dot(Q[i], q);
+          R[i + j * ld] += r;
+          q.Add(-r, Q[i]);
+        }
+      }
+      const real nq = std::sqrt(sys.squaredNorm(q));
+      if (!(nq > 0.0)) {
+        return 0.0;
+      }
+      R[j + j * ld] = nq;
+      q *= 1.0 / nq;
+      Q[j] = q;
+    }
+    // the [N/N-1] approximant: the projection of the highest term y_N on the
+    // span of y_1 .. y_{N-1} is the right-hand side of its denominator
+    std::vector<real> c(ld + 1, 0.0);
+    for (std::size_t i = 0; i < ld; ++i) {
+      c[i] = sys.dot(Q[i], y[N]);
+    }
+    if (!denominator(R, ld, static_cast<int>(ld), c, dN)) {
+      return 0.0;
+    }
+    // the [N-1/N-1] approximant: the projection of y_{N-1} on the same span
+    // is the column ld-1 of the triangular factor
+    for (std::size_t i = 0; i + 1 < ld; ++i) {
+      c[i] = R[i + (ld - 1) * ld];
+    }
+    if (!denominator(R, ld, static_cast<int>(ld) - 1, c, dM)) {
+      return 0.0;
+    }
+    // the scan of the step length: the largest t in [1, tMax] for which the
+    // denominators stay positive on the segment and the two approximants
+    // agree within the tolerance, |P_N(t) - P_{N-1}(t)| <= tol |P_N(t) - x_0|
+    real t_ok = 0.0;
+    for (real t = 1.0; t <= params.tMax; t *= params.tRatio) {
+      const real t0 = (t == 1.0) ? 0.0 : t / params.tRatio;
+      const int samples = (t == 1.0) ? 50 : 8;
+      auto positive = true;
+      for (int k = 0; k <= samples && positive; ++k) {
+        const real s = t0 + (t - t0) * static_cast<real>(k) / samples;
+        if ((den(dN, static_cast<int>(ld), s) <= 0.0) ||
+            (den(dM, static_cast<int>(ld) - 1, s) <= 0.0)) {
+          positive = false;
+        }
+      }
+      if (!positive) {
+        break;
+      }
+      std::vector<real> w(ld + 1, 0.0), wp(ld + 1, 0.0);
+      weights(dN, static_cast<int>(ld), t, w);
+      weights(dM, static_cast<int>(ld) - 1, t, wp);
+      wp[ld] = 0.0;
+      std::vector<real> diff(ld + 1, 0.0);
+      for (std::size_t i = 1; i <= ld; ++i) {
+        diff[i] = w[i] - wp[i];
+      }
+      const real difference =
+          norm(R, ld, static_cast<int>(ld), diff);
+      if (!(difference <=
+            params.tol * norm(R, ld, static_cast<int>(ld), w))) {
+        break;
+      }
+      t_ok = t;
+    }
+    return t_ok;
+  }  // end of InteriorPointContactANMPade::build
+
+  InteriorPointContactANMPade::Result InteriorPointContactANMPade::eval(
+      real t) const {
+    const int L = static_cast<int>(ld);
+    std::vector<real> w(ld + 1, 0.0);
+    weights(dN, L, t, w);
+    Result res;
+    res.t = t;
+    // the state: x_0 plus the weighted higher terms
+    res.x = y[0];
+    for (std::size_t i = 1; i <= ld; ++i) {
+      res.x.Add(w[i], y[i]);
+    }
+    // the barrier and its derivative with respect to the path parameter (the
+    // central difference of the weighted barrier terms)
+    real m = nu[0];
+    for (std::size_t i = 1; i <= ld; ++i) {
+      m += w[i] * nu[i];
+    }
+    res.tau = m;
+    const real e = 1e-6;
+    std::vector<real> wp(ld + 1, 0.0);
+    real m_plus = nu[0], m_minus = nu[0];
+    weights(dN, L, t * (1.0 + e), wp);
+    for (std::size_t i = 1; i <= ld; ++i) {
+      m_plus += wp[i] * nu[i];
+    }
+    weights(dN, L, t * (1.0 - e), wp);
+    for (std::size_t i = 1; i <= ld; ++i) {
+      m_minus += wp[i] * nu[i];
+    }
+    res.tauDer = (m_plus - m_minus) / (2.0 * e * t * h);
+    return res;
+  }  // end of InteriorPointContactANMPade::eval
 
 }  // end of namespace mfem_mgis
