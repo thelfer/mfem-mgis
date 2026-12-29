@@ -3205,7 +3205,9 @@ the branch's recent changes reaches the scope-1 parallel path (the
 scope-2 dispatch branch does not execute; the residual/ANM/dedup changes
 are scope-2 files); the last recorded passing run (2007 iterations, exit
 0) predates several merges and the full stress re-run was pending —
-likely pre-existing. Isolated re-run for reproducibility: pending.
+likely pre-existing. Isolated re-run: **reproduced** (349.9 s, same
+t = 1.5 failure, 1154 Newton iterations at sublinear orders 0.29-0.57
+before the death). Attribution pending bisection (the code-path
 
 **Documentation** (committed): the four layers carry the interior point
 resolution — the user guide (the Method table + the two declarations),
