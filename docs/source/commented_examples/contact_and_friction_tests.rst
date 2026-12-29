@@ -1607,8 +1607,10 @@ Levenberg-Marquardt polish) and the rolling stage is a documented
 weak-mode limitation of the coupled route (the belt held by friction
 alone under drag: the augmented Lagrangian route is its resolution,
 verified against the reference displacement); on the mesh of the
-benchmark the resolution fails early (step 5 of 240, a non-finite
-correction), which remains under investigation. See the theory manual.
+benchmark the pressing stage is cleared as well and the resolution fails
+in the rolling stage (step 5 of 240, a non-finite correction): the same
+weak-mode regime, a different failure mode, under investigation. See the
+theory manual.
 
 SSNP155SheetFormingTest
 -----------------------

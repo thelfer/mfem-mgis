@@ -733,8 +733,10 @@ on the coarse mesh (60 x 5) the pressing stage is cleared by the path
 following below and the rolling stage is the documented weak-mode
 limitation (the augmented Lagrangian route is its resolution, verified
 against the same reference); on the mesh of the benchmark (120 x 10) the
-resolution fails early (step 5 of 240, a non-finite correction), which
-remains under investigation.
+pressing stage is cleared as well and the resolution fails in the rolling
+stage (step 5 of 240, a non-finite correction): the same weak-mode
+regime as the coarse mesh, with a different failure mode, which remains
+under investigation.
 
 Path following, restarts and the endgame
 ----------------------------------------
