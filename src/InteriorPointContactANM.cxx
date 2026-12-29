@@ -17,6 +17,41 @@
 
 namespace mfem_mgis {
 
+  namespace {
+
+    /*!
+     * \brief the continuation management constants of the Asymptotic
+     * Numerical Method, taken from the siconos reference implementation
+     * (gfc3d_ipm_anm.c): the roll-back ring, the periodic roll-back, the
+     * flatness of the barrier derivative and the stuck detection
+     */
+    //! \brief the number of visited states kept for the roll-backs
+    constexpr size_type anm_history = 10;
+    //! \brief the maximum number of steps undone by one roll-back
+    constexpr size_type anm_roll_back_max = 5;
+    //! \brief the barrier derivative is flat below this value
+    constexpr real anm_flatness = 1e-20;
+    //! \brief the number of consecutive steps without progress that declare
+    //! the continuation stuck
+    constexpr size_type anm_stuck_steps = 10;
+    //! \brief the window of the barrier parameters the steps started from
+    constexpr size_type anm_stuck_window = 16;
+    //! \brief a step moves the state and the barrier by less than this
+    //! relative value: it makes no progress (the series collapsed)
+    constexpr real anm_stuck_rel = 1e-10;
+    //! \brief the periodic roll-back: every this many steps while the residual
+    //! is above the near threshold, then every this many steps
+    constexpr size_type anm_roll_back_period_far = 10;
+    constexpr size_type anm_roll_back_period_near = 50;
+    //! \brief the residual threshold separating the far and near roll-back
+    //! periods
+    constexpr real anm_roll_back_error_near = 1e-5;
+    //! \brief the cone margin of the refinement step: the greatest step
+    //! fraction keeps this fraction of the distance to the cone boundary
+    constexpr real anm_cone_margin = 0.99;
+
+  }  // end of anonymous namespace
+
   void InteriorPointContactANMSystem::linearPart(const mfem::Vector& x,
                                                  mfem::Vector& out) const {
     const std::size_t nd = static_cast<std::size_t>(n) * d;
@@ -553,8 +588,12 @@ namespace mfem_mgis {
           return std::nullopt;
         }
       }
-      // the cone guard: the greatest step keeping the state feasible
-      real alpha = std::min(sys.coneStepLimit(x, delta), 1.0);
+      // the cone guard: the greatest step keeping the state feasible, with a
+      // small margin inside the cone (the siconos refinement steps to 0.99 of
+      // the cone boundary, keeping the refined point away from the boundary
+      // where the jacobian is ill-conditioned)
+      real alpha =
+          std::min(anm_cone_margin * sys.coneStepLimit(x, delta), 1.0);
       if (alpha <= 0.0) {
         break;  // the state is on the cone boundary: no feasible step
       }
@@ -595,9 +634,19 @@ namespace mfem_mgis {
     real kappa = params.kappa0;
     // the smallest barrier seen so far: the reference of the divergence guard
     real tauMinSeen = tau0;
-    // the history of the accepted states, for the roll-back
-    std::vector<std::pair<mfem::Vector, real>> history;
-    history.emplace_back(x, tau);
+    // the history of the visited states, for the roll-backs: a stack capped
+    // at anm_history entries. A step pushes its point before the roll-back
+    // decision, so a roll-back pops it (and possibly more): the roll-back
+    // undoes the last steps instead of restoring the expansion point, which
+    // would recompute the same step (the roll-back loop of the former
+    // acceptance gate)
+    struct HistoryEntry {
+      mfem::Vector x;
+      real tau;
+      real kappa;
+    };
+    std::vector<HistoryEntry> history;
+    history.push_back({x, tau, kappa});
     size_type steps = 0;
     mfem::Vector R(dim);
     // the best point seen so far, by the residual of the system: it is
@@ -609,11 +658,29 @@ namespace mfem_mgis {
     real bestResidual = std::numeric_limits<real>::infinity();
     sys.residual(x, tau, R);
     bestResidual = sys.infNorm(R);
-    mfem::Vector prevX;
-    bool hasPrev = false;
+    // the roll-back and stuck management (the siconos reference): the steps
+    // since the last roll-back, the stuck counter and the window of the
+    // barrier parameters the steps started from
+    size_type sinceRollBack = 0;
+    size_type stuck = 0;
+    std::vector<real> tauStarts;
+    tauStarts.reserve(anm_stuck_window);
     InteriorPointContactANMStep anmStep(sys, params.N, params.tol);
     while (steps < params.maxSteps) {
       ++steps;
+      // the progress test, first part: the step starts from a barrier
+      // parameter already used within the window (a replayed cycle)
+      auto no_progress = false;
+      for (const real t : tauStarts) {
+        if (t == tau) {
+          no_progress = true;
+          break;
+        }
+      }
+      if (tauStarts.size() == anm_stuck_window) {
+        tauStarts.erase(tauStarts.begin());
+      }
+      tauStarts.push_back(tau);
       // the ANM step at the current expansion point: the barrier shift of
       // eq. (48) is applied inside, from the residual at (x, tau)
       const auto anm = anmStep.compute(ctx, x, tau, kappa);
@@ -652,7 +719,7 @@ namespace mfem_mgis {
         tauDer += static_cast<real>(k) * taus[k - 1] * apow;
         apow *= a;
       }
-      if (std::abs(tauDer) < 1e-20) {
+      if (std::abs(tauDer) < anm_flatness) {
         return Result{xBest, tauBest, false, steps};
       }
       // the root finding: when the barrier became negative, the solution of
@@ -675,49 +742,84 @@ namespace mfem_mgis {
           }
         }
       }
-      // the acceptance of the step: the ANM point is accepted when it is
-      // feasible (the cones hold and s is positive). The shifted residual —
-      // the residual with respect to the shifted system of eq. (48) — is a
-      // diagnostic of the path following, not a hard acceptance gate: the
-      // series truncation error sets a floor above any tight tolerance, so a
-      // gate just above that floor rejects accurate steps and traps the
-      // continuation in a roll-back loop on the same expansion point (the
-      // roll-back restores the anchor and the same step is recomputed). The
-      // raw residual drives the success test above, the infeasibility drives
-      // the roll-back, and the best point (the smallest residual seen) is
-      // returned when the continuation does not reach the solution.
-      const bool feasible = isFeasible(x_anm);
-      if (!feasible) {
-        x = history.back().first;
-        tau = history.back().second;
-        if (const auto refined = refine(ctx, x, tau)) {
-          x = *refined;
+      // the step pushes its point onto the history before the roll-back
+      // decision: an accepted point may be undone by a later roll-back, as in
+      // the siconos reference
+      history.push_back({x_anm, tau_anm, kappa});
+      if (history.size() > anm_history) {
+        history.erase(history.begin());
+      }
+      // the progress test, second part: the step moves the state and the
+      // barrier by round-off only (the series collapsed)
+      {
+        real dx = 0.0;
+        real nx = 0.0;
+        for (std::size_t i = 0; i != dim; ++i) {
+          dx = std::max(dx, std::abs(x_anm[i] - x[i]));
+          nx = std::max(nx, std::abs(x[i]));
         }
-        history.emplace_back(x, tau);
+        if ((dx <= anm_stuck_rel * nx) &&
+            (std::abs(tau_anm - tau) <= anm_stuck_rel * std::abs(tau))) {
+          no_progress = true;
+        }
+      }
+      if (no_progress) {
+        if (++stuck >= anm_stuck_steps) {
+          return Result{xBest, tauBest, false, steps};
+        }
       } else {
-        x = x_anm;
-        tau = tau_anm;
-        history.emplace_back(x, tau);
+        stuck = 0;
       }
       // the stopping criteria: the radius collapsed, the barrier grew well
       // above its smallest value (the path turns back), it exceeded the
-      // maximum, or the state stagnated
-      tauMinSeen = std::min(tauMinSeen, tau);
-      if ((amax < 1e-10) || (tau > 1e3 * tauMinSeen) || (tau > params.tauMax)) {
+      // maximum
+      tauMinSeen = std::min(tauMinSeen, tau_anm);
+      if ((amax < 1e-10) || (tau_anm > 1e3 * tauMinSeen) ||
+          (tau_anm > params.tauMax)) {
         return Result{xBest, tauBest, false, steps};
       }
-      if (hasPrev) {
-        mfem::Vector dx(dim);
-        for (std::size_t i = 0; i != dim; ++i) {
-          dx[i] = x[i] - prevX[i];
+      // the roll-back decision: periodically (every 10 steps while the
+      // residual is above the near threshold, then every 50), or when the
+      // barrier became negative or the state left the cones (the root of
+      // tau(a) was tried above)
+      auto roll_back = false;
+      if (((sinceRollBack >= anm_roll_back_period_far) &&
+           (res_anm > anm_roll_back_error_near)) ||
+          ((sinceRollBack >= anm_roll_back_period_near) &&
+           (res_anm <= anm_roll_back_error_near))) {
+        roll_back = true;
+        sinceRollBack = 0;
+      }
+      if ((tau_anm < 0.0) || (!isFeasible(x_anm))) {
+        roll_back = true;
+      }
+      if (roll_back) {
+        // back to an earlier point, brought to the central path by the
+        // fixed-tau refinement: up to anm_roll_back_max steps are undone
+        auto ok = false;
+        for (size_type k = 0; (k < anm_roll_back_max) && !ok; ++k) {
+          if (history.size() > 1) {
+            history.pop_back();
+          }
+          const HistoryEntry& top = history.back();
+          x = top.x;
+          tau = top.tau;
+          kappa = top.kappa;
+          if (const auto refined = refine(ctx, x, tau)) {
+            x = *refined;
+          }
+          ok = (tau > 0.0) && isFeasible(x);
         }
-        const real nx = std::sqrt(sys.squaredNorm(x));
-        if ((std::sqrt(sys.squaredNorm(dx)) / std::max(nx, 1e-300)) < 1e-20) {
+        if (!ok) {
+          // the roll-backs did not give a point inside the cones
           return Result{xBest, tauBest, false, steps};
         }
+      } else {
+        // the point is accepted: it is already the top of the history
+        x = x_anm;
+        tau = tau_anm;
       }
-      prevX = x;
-      hasPrev = true;
+      ++sinceRollBack;
     }
     return Result{xBest, tauBest, false, steps};
   }  // end of InteriorPointContactANMContinuation::run
