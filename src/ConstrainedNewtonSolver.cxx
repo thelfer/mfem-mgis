@@ -1635,43 +1635,7 @@ namespace mfem_mgis {
       }
     }
     if (ip_contact != nullptr) {
-      // the inner tolerance of the driver at each Newton iterate: the
-      // path following is run to this tolerance within the Newton
-      // iteration, the outer loop re-linearizing and re-running it. The
-      // tolerance is tight because the contact laws are only enforced
-      // here: the solver convergence criterion monitors the structural
-      // residual, so the laws are sharp only at the root of the Newton
-      // iteration
-      constexpr auto inner_tolerance = real{1e-10};
-      // the execution context may not exist: the holder owns the fallback
-      auto ipm_ctx_holder = context_holder(this->ctx_ptr);
-      // the reference applies the holder's conversion: the downstream code
-      // uses the context unchanged
-      Context& ipm_ctx = ipm_ctx_holder;
-      mfem::Vector r0(this->Height());
-      NonLinearSolverBase::computeResidual(r0, u);
-      // the primary dofs of this process: in parallel computations the work
-      // vector is sized as the local space, which may be larger than the
-      // primary space (the coarse couplings are bypassed by the scope 2
-      // resolution): the loop is bounded by the primary dofs
-      std::vector<int> primary_dofs(this->enforcement.primaryDofs().begin(),
-                                    this->enforcement.primaryDofs().end());
-      for (std::size_t i = 0; i != primary_dofs.size(); ++i) {
-        this->work_primary[i] = r0[primary_dofs[i]];
-      }
-      auto& J_ref = this->getJacobian(u);
-      InteriorPointContactResolution::Result result;
-      if (!ip_contact->resolveInteriorPointContact(
-              ipm_ctx, u, ls, J_ref, this->work_primary, primary_dofs,
-              inner_tolerance, result)) {
-        return false;
-      }
-      // the caller computes x <- x - c: the correction is -du
-      for (std::size_t i = 0; i != primary_dofs.size(); ++i) {
-        this->work_correction[i] = -result.du[i];
-      }
-      this->enforcement.lift(this->work_correction, c);
-      return true;
+      return this->computeInteriorPointCorrection(*ip_contact, c, u, ls);
     }
 #ifdef MFEM_USE_MPI
     if (this->is_parallel_computation) {
@@ -1845,6 +1809,49 @@ namespace mfem_mgis {
     }
     return hasConverged(ls);
   }  // end of computeNewtonCorrection
+
+  bool ConstrainedNewtonSolver::computeInteriorPointCorrection(
+      ContactConstraintBase& ip_contact,
+      mfem::Vector& c,
+      const mfem::Vector& u,
+      mfem::Solver& ls) const noexcept {
+    // the inner tolerance of the driver at each Newton iterate: the path
+    // following is run to this tolerance within the Newton iteration, the
+    // outer loop re-linearizing and re-running it. The tolerance is tight
+    // because the contact laws are only enforced here: the solver
+    // convergence criterion monitors the structural residual, so the laws
+    // are sharp only at the root of the Newton iteration
+    constexpr auto inner_tolerance = real{1e-10};
+    // the execution context may not exist: the holder owns the fallback
+    auto ipm_ctx_holder = context_holder(this->ctx_ptr);
+    // the reference applies the holder's conversion: the downstream code
+    // uses the context unchanged
+    Context& ipm_ctx = ipm_ctx_holder;
+    mfem::Vector r0(this->Height());
+    NonLinearSolverBase::computeResidual(r0, u);
+    // the primary dofs of this process: in parallel computations the work
+    // vector is sized as the local space, which may be larger than the
+    // primary space (the coarse couplings are bypassed by the scope 2
+    // resolution): the loop is bounded by the primary dofs
+    std::vector<int> primary_dofs(this->enforcement.primaryDofs().begin(),
+                                  this->enforcement.primaryDofs().end());
+    for (std::size_t i = 0; i != primary_dofs.size(); ++i) {
+      this->work_primary[i] = r0[primary_dofs[i]];
+    }
+    auto& J_ref = this->getJacobian(u);
+    InteriorPointContactResolution::Result result;
+    if (!ip_contact.resolveInteriorPointContact(
+            ipm_ctx, u, ls, J_ref, this->work_primary, primary_dofs,
+            inner_tolerance, result)) {
+      return false;
+    }
+    // the caller computes x <- x - c: the correction is -du
+    for (std::size_t i = 0; i != primary_dofs.size(); ++i) {
+      this->work_correction[i] = -result.du[i];
+    }
+    this->enforcement.lift(this->work_correction, c);
+    return true;
+  }  // end of ConstrainedNewtonSolver::computeInteriorPointCorrection
 
   LinearSolver& ConstrainedNewtonSolver::getCorrectionLinearSolver()
       const noexcept {

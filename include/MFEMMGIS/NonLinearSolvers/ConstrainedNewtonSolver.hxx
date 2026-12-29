@@ -33,6 +33,7 @@ namespace mfem_mgis {
   template <bool parallel>
   struct NonLinearEvolutionProblemImplementation;
   struct AbstractConstraint;
+  struct ContactConstraintBase;
 
   /*!
    * \brief implementation of the Newton solver accounting for multi-point
@@ -283,6 +284,29 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool refreshConstraintRows(
         const mfem::Vector& u) const noexcept;
+    /*!
+     * \brief compute the Newton correction by the interior point resolution
+     * of the contact-friction SOCCP (scope 2, ipm-soccp-spec.md section 3):
+     * the contact membership, the friction state and the contact forces
+     * emerge from the path following at the Newton iterate, the correction
+     * being the displacement correction of the resolution. The path
+     * following is run to a tight inner tolerance: the contact laws are only
+     * enforced here, the solver convergence criterion monitoring the
+     * structural residual
+     * \param[in] ip_contact: the constraint carrying the interior point
+     * resolution
+     * \param[out] c: opposite of the Newton correction, lifted back to the
+     * full space
+     * \param[in] u: current estimate of the unknowns
+     * \param[in] ls: the linear solver of the constrained resolution
+     * \return true on success
+     * \see computeNewtonCorrection, issue #599
+     */
+    [[nodiscard]] bool computeInteriorPointCorrection(
+        ContactConstraintBase& ip_contact,
+        mfem::Vector& c,
+        const mfem::Vector& u,
+        mfem::Solver& ls) const noexcept;
     //! \brief set the sizes of the work vectors from the enforcement data
     void resizeWorkVectors() const noexcept;
     /*!
