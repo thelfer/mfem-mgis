@@ -2019,6 +2019,16 @@ if(MFEM_MGIS_HAVE_TFEL)
       "2"
       "--constraint-strategy"
       "LagrangeMultipliers")
+  # the same parameters without the sequential linear choices: the parallel
+  # interior point variants provide their own --parallel and --linearsolver
+  # (passing --parallel twice makes the test refuse the option)
+  set(SSNP157RollerOnRubberTestParallelParameters
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      NeoHookeanElasticity
+      "--constraint-strategy"
+      "LagrangeMultipliers")
   add_test(NAME SSNP157RollerOnRubberTest
            COMMAND ./SSNP157RollerOnRubberTest
                    "--length-elements" "60" "--height-elements" "5"
@@ -2062,6 +2072,64 @@ if(MFEM_MGIS_HAVE_TFEL)
     ${SSNP157RollerOnRubberTestsIPMContact}
     PROPERTIES DEPENDS BehaviourTest TIMEOUT 5400 LABELS stress ENVIRONMENT
                "MFEM_MGIS_IPM_CONTACT=1")
+  # SSNP157RollerOnRubberTestFineIPM: the benchmark mesh in the friction-only
+  # interior point resolution of the Coulomb friction law (issue #599): the
+  # friction forces are the unknowns of the
+  # extended coupled system, resolved by the log-barrier homotopy of the ball
+  # section of the cone. The method is selected by the environment variable
+  # and the reference displacement of the belt is checked as in the augmented
+  # Lagrangian runs (the two-process variant is registered below)
+  add_test(NAME SSNP157RollerOnRubberTestFineIPM
+           COMMAND ./SSNP157RollerOnRubberTest
+                   "--length-elements" "120" "--height-elements" "10"
+                   ${SSNP157RollerOnRubberTestParameters})
+  set_property(TEST SSNP157RollerOnRubberTestFineIPM
+               PROPERTY DEPENDS BehaviourTest)
+  set_property(TEST SSNP157RollerOnRubberTestFineIPM PROPERTY TIMEOUT 5400)
+  set_property(TEST SSNP157RollerOnRubberTestFineIPM PROPERTY LABELS stress)
+  set_property(TEST SSNP157RollerOnRubberTestFineIPM
+               PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
+  # SSNP157RollerOnRubberTestFineIPMP: the same run on two processes, the
+  # friction unknowns following the multiplier rows of each process in the
+  # interleaved ordering of the parallel coupled system (issue #599, scope
+  # 1). The linear solver is MUMPS (identifier 6), for the reason documented
+  # on Cast3MCoulomb3DTestIPMContactP
+  if(MFEM_USE_MPI)
+    add_test(NAME SSNP157RollerOnRubberTestFineIPMP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2
+                     ./SSNP157RollerOnRubberTest
+                     "--length-elements" "120" "--height-elements" "10"
+                     ${SSNP157RollerOnRubberTestParallelParameters} "--parallel" "1"
+                     "--linearsolver" "6")
+    set_property(TEST SSNP157RollerOnRubberTestFineIPMP
+                 PROPERTY DEPENDS BehaviourTest)
+    set_property(TEST SSNP157RollerOnRubberTestFineIPMP PROPERTY TIMEOUT 5400)
+    set_property(TEST SSNP157RollerOnRubberTestFineIPMP PROPERTY LABELS stress)
+    set_property(TEST SSNP157RollerOnRubberTestFineIPMP
+                 PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
+  endif()
+  # SSNP157RollerOnRubberTestFineIPMContactP: the same run on two processes,
+  # the scope-2 resolution of the parallel extended route (issue #599,
+  # stage 2). The linear solver is MUMPS
+  # (identifier 6) and not the identifier 2 of the sequential registrations:
+  # in parallel computations the identifier 2 is HypreFGMRES, which
+  # stagnates on the indefinite coupled system (issue #610)
+  if(MFEM_USE_MPI)
+    add_test(NAME SSNP157RollerOnRubberTestFineIPMContactP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2
+                     ./SSNP157RollerOnRubberTest
+                     "--length-elements" "120" "--height-elements" "10"
+                     ${SSNP157RollerOnRubberTestParallelParameters} "--parallel" "1"
+                     "--linearsolver" "6")
+    set_property(TEST SSNP157RollerOnRubberTestFineIPMContactP
+                 PROPERTY DEPENDS BehaviourTest)
+    set_property(TEST SSNP157RollerOnRubberTestFineIPMContactP
+                 PROPERTY TIMEOUT 5400)
+    set_property(TEST SSNP157RollerOnRubberTestFineIPMContactP
+                 PROPERTY LABELS stress)
+    set_property(TEST SSNP157RollerOnRubberTestFineIPMContactP
+                 PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_CONTACT=1")
+  endif()
 
   # NonZeroDirichletWithConstraintTest executable: checks that the constrained
   # Newton solver preserves the values of non zero Dirichlet boundary conditions
