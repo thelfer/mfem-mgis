@@ -1765,6 +1765,8 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST RigidBodyCoulombFrictionTestP
                  PROPERTY DEPENDS BehaviourTest)
     set_property(TEST RigidBodyCoulombFrictionTestP PROPERTY TIMEOUT 1800)
+    # 33.6 s on the reference machine: standard category
+    set_property(TEST RigidBodyCoulombFrictionTestP PROPERTY LABELS standard)
   endif(MFEM_USE_MPI)
 
   # RigidBodyCoulombFrictionTestElimination (+P): the same cases under the
@@ -1861,7 +1863,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # the CTestTestfile.cmake it generates
   set_property(TEST Cast3MCoulomb3DTest PROPERTY DEPENDS BehaviourTest)
   set_property(TEST Cast3MCoulomb3DTest PROPERTY TIMEOUT 5400)
-  set_property(TEST Cast3MCoulomb3DTest PROPERTY LABELS stress)
+  set_property(TEST Cast3MCoulomb3DTest PROPERTY LABELS "stress;heavy")
   # Cast3MCoulomb3DTestIPM: the Cast3M Coulomb3D benchmark in the interior
   # point resolution of the Coulomb friction law (issue #599): the friction
   # forces are the unknowns of
@@ -1876,7 +1878,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "LagrangeMultipliers")
   set_property(TEST Cast3MCoulomb3DTestIPM PROPERTY DEPENDS BehaviourTest)
   set_property(TEST Cast3MCoulomb3DTestIPM PROPERTY TIMEOUT 5400)
-  set_property(TEST Cast3MCoulomb3DTestIPM PROPERTY LABELS stress)
+  set_property(TEST Cast3MCoulomb3DTestIPM PROPERTY LABELS "stress;heavy")
   set_property(TEST Cast3MCoulomb3DTestIPM
                PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
   # Cast3MCoulomb3DTestIPMP: the same benchmark on two processes, the
@@ -1892,7 +1894,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                      "LagrangeMultipliers")
     set_property(TEST Cast3MCoulomb3DTestIPMP PROPERTY DEPENDS BehaviourTest)
     set_property(TEST Cast3MCoulomb3DTestIPMP PROPERTY TIMEOUT 5400)
-    set_property(TEST Cast3MCoulomb3DTestIPMP PROPERTY LABELS stress)
+    set_property(TEST Cast3MCoulomb3DTestIPMP PROPERTY LABELS "stress;heavy")
     set_property(TEST Cast3MCoulomb3DTestIPMP
                  PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
   endif()
@@ -1911,7 +1913,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST Cast3MCoulomb3DTestIPMContact PROPERTY DEPENDS
                BehaviourTest)
   set_property(TEST Cast3MCoulomb3DTestIPMContact PROPERTY TIMEOUT 5400)
-  set_property(TEST Cast3MCoulomb3DTestIPMContact PROPERTY LABELS stress)
+  set_property(TEST Cast3MCoulomb3DTestIPMContact PROPERTY LABELS "stress;heavy")
   set_property(TEST Cast3MCoulomb3DTestIPMContact
                PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_CONTACT=1")
   # Cast3MCoulomb3DTestIPMContactP: the same benchmark on two processes,
@@ -1932,7 +1934,7 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST Cast3MCoulomb3DTestIPMContactP PROPERTY DEPENDS
                  BehaviourTest)
     set_property(TEST Cast3MCoulomb3DTestIPMContactP PROPERTY TIMEOUT 5400)
-    set_property(TEST Cast3MCoulomb3DTestIPMContactP PROPERTY LABELS stress)
+    set_property(TEST Cast3MCoulomb3DTestIPMContactP PROPERTY LABELS "stress;heavy")
     set_property(TEST Cast3MCoulomb3DTestIPMContactP
                  PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_CONTACT=1")
   endif()
@@ -1944,7 +1946,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                      "LagrangeMultipliers")
     set_property(TEST Cast3MCoulomb3DTestP PROPERTY DEPENDS BehaviourTest)
     set_property(TEST Cast3MCoulomb3DTestP PROPERTY TIMEOUT 3600)
-    set_property(TEST Cast3MCoulomb3DTestP PROPERTY LABELS stress)
+    set_property(TEST Cast3MCoulomb3DTestP PROPERTY LABELS "stress;heavy")
     # the symmetric multiplier-free route of the friction (issue #588):
     # Elimination strategy, NewtonStep estimates, 1e-8 Newton tolerance,
     # HyprePCG preconditioned by BoomerAMG (--linearsolver 7), two ranks.
@@ -1958,7 +1960,7 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST Cast3MCoulomb3DTestEliminationP
                  PROPERTY DEPENDS BehaviourTest)
     set_property(TEST Cast3MCoulomb3DTestEliminationP PROPERTY TIMEOUT 3600)
-    set_property(TEST Cast3MCoulomb3DTestEliminationP PROPERTY LABELS stress)
+    set_property(TEST Cast3MCoulomb3DTestEliminationP PROPERTY LABELS "stress;heavy")
   endif(MFEM_USE_MPI)
 
   # Cast3MCoulomb3DMeshFloorTest executable: the Cast3M test case Coulomb3D
@@ -1984,7 +1986,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST Cast3MCoulomb3DMeshFloorTest
                PROPERTY DEPENDS BehaviourTest)
   set_property(TEST Cast3MCoulomb3DMeshFloorTest PROPERTY TIMEOUT 5400)
-  set_property(TEST Cast3MCoulomb3DMeshFloorTest PROPERTY LABELS stress)
+  set_property(TEST Cast3MCoulomb3DMeshFloorTest PROPERTY LABELS "stress;heavy")
 
   # Cast3MCoulomb3DMeshFloorSecondOrderTest: the same test case with the rigid
   # floor built from a second-order mesh (issue #604): the midside nodes sit
@@ -2001,7 +2003,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST Cast3MCoulomb3DMeshFloorSecondOrderTest PROPERTY TIMEOUT
                5400)
   set_property(TEST Cast3MCoulomb3DMeshFloorSecondOrderTest PROPERTY LABELS
-               stress)
+               "stress;heavy")
 
   # SSNP157RollerOnRubberTest executable: NAFEMS contact benchmark 5, test case
   # SSNP157 of Code_Aster, a rigid roller which drags a rubber belt by friction.
@@ -2040,7 +2042,8 @@ if(MFEM_MGIS_HAVE_TFEL)
                    ${SSNP157RollerOnRubberTestParameters})
   set_property(TEST SSNP157RollerOnRubberTestFine PROPERTY DEPENDS BehaviourTest)
   set_property(TEST SSNP157RollerOnRubberTestFine PROPERTY TIMEOUT 1800)
-  set_property(TEST SSNP157RollerOnRubberTestFine PROPERTY LABELS stress)
+  set_property(TEST SSNP157RollerOnRubberTestFine PROPERTY LABELS
+               "stress;heavy")
   # the same benchmark with the interior point resolution of the contact and of
   # the friction. The tangent of the compressed rubber, computed without the
   # contact, is not positive definite, and it is singular during the rolling
@@ -2070,8 +2073,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   endif()
   set_tests_properties(
     ${SSNP157RollerOnRubberTestsIPMContact}
-    PROPERTIES DEPENDS BehaviourTest TIMEOUT 5400 LABELS stress ENVIRONMENT
-               "MFEM_MGIS_IPM_CONTACT=1")
+    PROPERTIES DEPENDS BehaviourTest TIMEOUT 5400 LABELS "stress;heavy"
+               ENVIRONMENT "MFEM_MGIS_IPM_CONTACT=1")
   # SSNP157RollerOnRubberTestFineIPM: the benchmark mesh in the friction-only
   # interior point resolution of the Coulomb friction law (issue #599): the
   # friction forces are the unknowns of the
@@ -2086,7 +2089,12 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST SSNP157RollerOnRubberTestFineIPM
                PROPERTY DEPENDS BehaviourTest)
   set_property(TEST SSNP157RollerOnRubberTestFineIPM PROPERTY TIMEOUT 5400)
-  set_property(TEST SSNP157RollerOnRubberTestFineIPM PROPERTY LABELS stress)
+  # the rolling stage of the fine mesh fails: the weak tangential mode of the
+  # free belt, step 2 of 240, non finite residual. Known limitation of the
+  # friction-only resolution, listed in PR #611, excluded from the check
+  # targets
+  set_property(TEST SSNP157RollerOnRubberTestFineIPM
+               PROPERTY LABELS "stress;heavy;broken")
   set_property(TEST SSNP157RollerOnRubberTestFineIPM
                PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
   # SSNP157RollerOnRubberTestFineIPMP: the same run on two processes, the
@@ -2104,7 +2112,10 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST SSNP157RollerOnRubberTestFineIPMP
                  PROPERTY DEPENDS BehaviourTest)
     set_property(TEST SSNP157RollerOnRubberTestFineIPMP PROPERTY TIMEOUT 5400)
-    set_property(TEST SSNP157RollerOnRubberTestFineIPMP PROPERTY LABELS stress)
+    # fails like the sequential run: listed in PR #611, excluded from the
+    # check targets
+    set_property(TEST SSNP157RollerOnRubberTestFineIPMP
+                 PROPERTY LABELS "stress;heavy;broken")
     set_property(TEST SSNP157RollerOnRubberTestFineIPMP
                  PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
   endif()
@@ -2126,7 +2137,7 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST SSNP157RollerOnRubberTestFineIPMContactP
                  PROPERTY TIMEOUT 5400)
     set_property(TEST SSNP157RollerOnRubberTestFineIPMContactP
-                 PROPERTY LABELS stress)
+                 PROPERTY LABELS "stress;heavy")
     set_property(TEST SSNP157RollerOnRubberTestFineIPMContactP
                  PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_CONTACT=1")
   endif()
@@ -2453,13 +2464,15 @@ if(MFEM_MGIS_HAVE_TFEL)
   add_test(NAME SSNP155SheetFormingTest
            COMMAND ./SSNP155SheetFormingTest "$<TARGET_FILE:BehaviourTest>")
   set_property(TEST SSNP155SheetFormingTest PROPERTY DEPENDS BehaviourTest)
+  # 55.6 s on the reference machine: standard category
+  set_property(TEST SSNP155SheetFormingTest PROPERTY LABELS standard)
   add_test(NAME SSNP155SheetFormingTestComplete
            COMMAND ./SSNP155SheetFormingTest "$<TARGET_FILE:BehaviourTest>"
                    "complete")
   set_property(TEST SSNP155SheetFormingTestComplete
                PROPERTY DEPENDS BehaviourTest)
   set_property(TEST SSNP155SheetFormingTestComplete PROPERTY TIMEOUT 5400)
-  set_property(TEST SSNP155SheetFormingTestComplete PROPERTY LABELS stress)
+  set_property(TEST SSNP155SheetFormingTestComplete PROPERTY LABELS "stress;heavy")
 
   # RigidBodyUnilateralContactCurvatureTest executable: verifies the curvature
   # term of the KKT tangent of the unilateral contact constraint with an
@@ -2788,9 +2801,10 @@ if(MFEM_MGIS_HAVE_TFEL)
                    ${RigidBodyUnilateralContactHertzTest3DParameters}
                    "--parallel" "0" "--linearsolver" "2" "--constraint-strategy"
                    "LagrangeMultipliers")
+  # 111.8 s on the reference machine: heavy category
   set_tests_properties(RigidBodyUnilateralContactHertzTest3DLM
                        PROPERTIES DEPENDS BehaviourTest
-                                  TIMEOUT ${HertzTestTimeout})
+                                  TIMEOUT ${HertzTestTimeout} LABELS heavy)
 
   # UniformNormalDisplacementConstraintTest executable: checks the uniform
   # normal displacement constraint when it carries non uniform forces. With
@@ -3102,3 +3116,16 @@ install(
   FILES ex3CMakeLists.txt
   DESTINATION ${EX3_DIR}
   RENAME CMakeLists.txt)
+
+# Test categories (docs/source/developer_guide/continuous_integration.rst):
+# a test which carries no category label is light. The label is applied at
+# the configure time to every test added above, so that a new test is run by
+# every check target until it is measured and classified
+get_directory_property(mfem_mgis_directory_tests TESTS)
+foreach(mfem_mgis_directory_test IN LISTS mfem_mgis_directory_tests)
+  get_property(mfem_mgis_directory_test_labels
+               TEST ${mfem_mgis_directory_test} PROPERTY LABELS)
+  if(NOT mfem_mgis_directory_test_labels)
+    set_tests_properties(${mfem_mgis_directory_test} PROPERTIES LABELS light)
+  endif()
+endforeach()

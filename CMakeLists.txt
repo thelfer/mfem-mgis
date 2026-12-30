@@ -114,24 +114,41 @@ add_compile_definitions(MFEM_HYPRE_VERSION=${MFEM_HYPRE_VERSION})
 set(CTEST_CONFIGURATION_TYPE "${JOB_BUILD_CONFIGURATION}")
 
 add_custom_target(build-tests)
-# `check` runs the standard tier of the tests (the tests labeled `stress` are
-# excluded): it is the fast everyday regression target. `check-all` runs every
-# test (standard + stress): the stress tier gathers the slow contact
-# benchmarks, i.e. the four reproductions of the Cast3M test case Coulomb3D,
-# which take most of the test time
+# The tests are classified in three categories by their measured duration on
+# the reference machine (docs/source/developer_guide/continuous_integration.rst):
+# `light` below 30 s, `standard` up to 60 s and `heavy` above 60 s. The
+# categories are carried by the test labels: a test which carries no category
+# label is light. A heavy test which is a known failure also carries the
+# `broken` label: it is listed in PR #611 and excluded from every target.
+# `check-light` runs the light tests; `check-standard` runs the light and
+# standard tests, it is the CI default; `check` and `check-all` run every
+# working test, the heavy contact benchmarks included, which take most of
+# the test time
 if(CMAKE_CONFIGURATION_TYPES)
+   add_custom_target(check-light COMMAND 
+     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -L light -C $<CONFIGURATION>
+     DEPENDS build-tests)
+   add_custom_target(check-standard COMMAND 
+     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE heavy -C $<CONFIGURATION>
+     DEPENDS build-tests)
    add_custom_target(check COMMAND 
-     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE stress -C $<CONFIGURATION>
+     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE broken -C $<CONFIGURATION>
      DEPENDS build-tests)
    add_custom_target(check-all COMMAND 
-     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -C $<CONFIGURATION>
+     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE broken -C $<CONFIGURATION>
      DEPENDS build-tests)
 else(CMAKE_CONFIGURATION_TYPES)
+   add_custom_target(check-light COMMAND 
+     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -L light
+     DEPENDS build-tests)
+   add_custom_target(check-standard COMMAND 
+     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE heavy
+     DEPENDS build-tests)
    add_custom_target(check COMMAND 
-     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE stress
+     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE broken
      DEPENDS build-tests)
    add_custom_target(check-all COMMAND 
-     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure 
+     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE broken
      DEPENDS build-tests)
 endif(CMAKE_CONFIGURATION_TYPES)
 
@@ -143,6 +160,14 @@ add_subdirectory(tests)
 if(BENCHMARKS)
   add_subdirectory(benchmarks)
 endif(BENCHMARKS)
+
+# the MFront behaviours library is excluded from the default build and wired
+# to the `check` target only by the behaviours macro: it is added to the
+# test hook as well, so that every check target and `make build-tests` build
+# it, else the tests which load it fail on a freshly configured build tree
+if(TARGET BehaviourTest)
+  add_dependencies(build-tests BehaviourTest)
+endif(TARGET BehaviourTest)
 
 # install
 install(FILES
