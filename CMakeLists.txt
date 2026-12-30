@@ -42,6 +42,14 @@ if(MFEM_DIR)
 endif(MFEM_DIR)
 find_package(MFEM REQUIRED)
 
+# The tests use the std::function overload of mfem::Mesh::Transform, which was
+# introduced in MFEM 4.9: MFEM 4.8 only provides the function pointer overload,
+# which prevents capturing lambdas
+if(MFEM_VERSION VERSION_LESS 40900)
+  message(FATAL_ERROR
+    "MFEM ${MFEM_VERSION_STRING} (${MFEM_VERSION}) is too old: mfem-mgis requires MFEM 4.9 or a newer version")
+endif()
+
 if (MFEM_USE_MPI)
   message(STATUS "MFEM: using MPI, so mfem_mgis will use MPI")
   find_package(MPI REQUIRED)
