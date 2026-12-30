@@ -174,7 +174,10 @@ namespace mfem_mgis {
     // Lagrange multipliers has modified its exposed data since the last
     // sync: a constraint reports the modification through the revision of
     // its exposed data, captured by the records at the last sync (issue
-    // #582, dirty flag). The time dependence of the right-hand sides is
+    // #582, dirty flag). A null revision means that the constraint does not
+    // report its modifications, e.g. a constraint defined outside the
+    // library: they cannot be excluded, and the enforcement is synced. The
+    // time dependence of the right-hand sides is
     // carried by the particular solution, which is computed again at each
     // active-set iteration and does not depend on the sync
     auto sync_needed = false;
@@ -182,9 +185,9 @@ namespace mfem_mgis {
       if (record.strategy != Strategy::LagrangeMultipliers) {
         continue;
       }
+      const auto revision = record.constraint_ptr->getConstraintDataRevision();
       sync_needed =
-          sync_needed || (record.constraint_ptr->getConstraintDataRevision() !=
-                          record.data_revision);
+          sync_needed || (revision == 0) || (revision != record.data_revision);
     }
 #ifdef MFEM_USE_MPI
     if (this->is_parallel_computation) {
@@ -210,12 +213,13 @@ namespace mfem_mgis {
       for (std::size_t k = 0; k != this->constraint_records.size(); ++k) {
         auto& record = this->constraint_records[k];
         const auto* const c = record.constraint_ptr;
+        const auto revision = c->getConstraintDataRevision();
         if ((record.strategy != Strategy::LagrangeMultipliers) ||
-            (c->getConstraintDataRevision() == record.data_revision)) {
+            ((revision != 0) && (revision == record.data_revision))) {
           continue;
         }
         record.rows = c->getConstraintMatrix();
-        record.data_revision = c->getConstraintDataRevision();
+        record.data_revision = revision;
       }
     }
     return ok;

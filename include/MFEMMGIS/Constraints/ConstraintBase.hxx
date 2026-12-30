@@ -196,7 +196,9 @@ namespace mfem_mgis {
     }
     //! \brief revision of the exposed constraint data: the constraint matrix,
     //! its row starts and its right-hand side, together with the global rows
-    //! and their right-hand side
+    //! and their right-hand side. It is null as long as
+    //! `markConstraintDataChanged` has not been called: the modifications of
+    //! the data are then considered as not reported
     std::size_t constraint_data_revision = 0;
     //! \brief strategy used to enforce the constraint
     Strategy strategy = Strategy::Elimination;

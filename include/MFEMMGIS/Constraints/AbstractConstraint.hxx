@@ -258,10 +258,11 @@ namespace mfem_mgis {
      * multipliers has changed its exposed data, see the dirty flag of
      * issue #582
      *
-     * \note the default implementation returns zero, which reports a data
-     * that never changes: a constraint modifying its exposed data outside
-     * the construction shall override this method, or derive from
-     * `ConstraintBase` whose mutators mark the change
+     * \note the default implementation returns zero, which means that the
+     * constraint does not report the modifications of its data: the
+     * enforcement is then synced at each evaluation of the residual. A
+     * constraint which returns another value shall change it at each
+     * modification, see `ConstraintBase::markConstraintDataChanged`
      * \see ConstraintBase::markConstraintDataChanged
      */
     [[nodiscard]] virtual std::size_t getConstraintDataRevision()

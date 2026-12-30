@@ -365,14 +365,19 @@ namespace mfem_mgis::unit_tests {
       if (this->update_rows) {
         this->update_rows(*this, t);
       }
-      // the rows or the right-hand side may depend on the time: the revision
-      // of the constraint data is marked, see
-      // AbstractConstraint::getConstraintDataRevision
-      this->markConstraintDataChanged();
+      return true;
+    }
+    bool refreshConstraintRows(Context&,
+                               const mfem::Vector& u) noexcept override {
+      if (this->refresh_rows) {
+        this->refresh_rows(*this, u);
+      }
       return true;
     }
     //! \brief function modifying the rows with the time, if any
     std::function<void(RowsConstraint&, const real)> update_rows;
+    //! \brief function modifying the rows with the unknowns, if any
+    std::function<void(RowsConstraint&, const mfem::Vector&)> refresh_rows;
 
    private:
     int columns;
@@ -766,6 +771,48 @@ namespace mfem_mgis::unit_tests {
     }
     return success;
   }  // end of checkEvolvingRows
+
+  /*!
+   * \brief a constraint defined outside the library, which linearizes its row
+   * at each estimate of the unknowns without reporting it, must be satisfied:
+   * its refreshed row used to be ignored
+   */
+  template <bool parallel>
+  static bool checkRowsDependingOnTheUnknowns(Context& ctx,
+                                              const std::string& library) {
+    auto p = Problem<parallel>{ctx, library, "IsotropicLinearElasticity"};
+    p.impose(left, 0);
+    p.impose(left, 1);
+    const auto i = p.getDegreeOfFreedom(1, 1, 0);
+    const auto j = p.getDegreeOfFreedom(1, 1, 1);
+    auto c = std::make_unique<RowsConstraint>(p.getNumberOfUnknowns(),
+                                              Strategy::LagrangeMultipliers);
+    // the upper right corner stays at a unit distance of the point (1.4, 2)
+    if (i >= 0) {
+      c->refresh_rows = [i, j](RowsConstraint& r, const mfem::Vector& u) {
+        const auto x = u[i] - 0.4;
+        const auto y = u[j] - 1;
+        const auto d = std::hypot(x, y);
+        r.setLocalRow({{i, x / d}, {j, y / d}},
+                      (x * u[i] + y * u[j]) / d - (d - 1));
+      };
+      auto u = mfem::Vector(p.getNumberOfUnknowns());
+      u = real{};
+      c->refresh_rows(*c, u);
+    }
+    p.problem.addBoundaryCondition(ctx, std::move(c)) | p.or_die;
+    if (!p.problem.solve(ctx, 0, 1)) {
+      return failure(ctx, "rows depending on the unknowns: no convergence");
+    }
+    const auto d = std::hypot(p.getDisplacement(1, 1, 0) - 0.4,
+                              p.getDisplacement(1, 1, 1) - 1);
+    if (!(std::abs(d - 1) < 1e-10)) {
+      return failure(ctx,
+                     "rows depending on the unknowns: constraint not "
+                     "satisfied");
+    }
+    return true;
+  }  // end of checkRowsDependingOnTheUnknowns
 
   /*!
    * \brief a constraint enforced by Lagrange multipliers acting on a degree of
@@ -1276,6 +1323,8 @@ namespace mfem_mgis::unit_tests {
     check("global rows enforced by elimination",
           checkGlobalRowsWithElimination<parallel>(ctx, library));
     check("evolving rows", checkEvolvingRows<parallel>(ctx, library));
+    check("rows depending on the unknowns",
+          checkRowsDependingOnTheUnknowns<parallel>(ctx, library));
     check("rows on eliminated degrees of freedom",
           checkRowsOnEliminatedDegreesOfFreedom<parallel>(ctx, library));
     check("global row on a Dirichlet degree of freedom",
