@@ -10,6 +10,9 @@ list(APPEND MFEMMGIS_SOURCES
   MeshDiscretization.cxx
   FiniteElementDiscretization.cxx
   FiniteElementSpacesManager.cxx
+  DOFSpace.cxx
+  DOFFunction.cxx
+  DofCoordinates.cxx
   GridFunctionUtilities.cxx
   AxisymmetricalUtilities.cxx
   PartialQuadratureSpace.cxx
@@ -45,6 +48,7 @@ list(APPEND MFEMMGIS_SOURCES
   BoundaryConditionBase.cxx
   BoundaryConditionFactory.cxx
   AbstractLoadingEvolution.cxx
+  ConstantLoadingEvolution.cxx
   FunctionLoadingEvolution.cxx
   LoadingEvolutionFactory.cxx
   LoadingEvolutionHandle.cxx
@@ -55,6 +59,8 @@ list(APPEND MFEMMGIS_SOURCES
   AbstractNonLinearEvolutionProblemPostProcessing.cxx
   NonLinearEvolutionProblemPostProcessingBase.cxx
   PostProcessingFactory.cxx
+  ExportedFields.cxx
+  ParaviewCollection.cxx
   ParaviewExportIntegrationPointResultsAtNodes.cxx
   ComputeResultantForceOnBoundary.cxx
   AbstractNonLinearEvolutionProblem.cxx
@@ -115,6 +121,8 @@ list(APPEND MFEMMGIS_SOURCES
   TransientHeatTransferBehaviourIntegrator.cxx
   Faltus2026RegularizedBehaviourIntegrators.cxx
   L2Projection.cxx
+  L2ProjectionModel.cxx
+  VTKExport.cxx
   AbstractTimeStepValidator.cxx
   TimeStepValidatorBase.cxx
   DefaultTimeStepValidator.cxx
@@ -134,6 +142,7 @@ list(APPEND MFEMMGIS_SOURCES
   AbstractCouplingScheme.cxx
   AbstractCouplingSchemeConvergenceCriterion.cxx
   FirstIterationConvergenceCriterion.cxx
+  StationaryResultConvergenceCriterion.cxx
   CouplingSchemeBase.cxx
   CouplingSchemeConvergenceCriterionBase.cxx
   LoopCouplingScheme.cxx

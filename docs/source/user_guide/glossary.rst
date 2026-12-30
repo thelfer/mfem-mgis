@@ -58,9 +58,15 @@ MUMPS Solver
 
 **Example:**
 
-.. code-block:: cpp
-  
-  problem.setLinearSolver(ctx, "MUMPSSolver", {{"Symmetric", true}}) | or_die;
+.. tab-set-code::
+
+   .. code-block:: cpp
+
+     problem.setLinearSolver(ctx, "MUMPSSolver", {{"Symmetric", true}}) | or_die;
+
+   .. code-block:: python
+
+     problem.setLinearSolver("MUMPSSolver", Symmetric=True)
 
 UMFPack Solver
 ^^^^^^^^^^^^^^
@@ -75,9 +81,15 @@ UMFPack Solver
 
 **Example:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-  problem.setLinearSolver(ctx, "UMFPackSolver", {}) | or_die;
+   .. code-block:: cpp
+
+     problem.setLinearSolver(ctx, "UMFPackSolver", {}) | or_die;
+
+   .. code-block:: python
+
+     problem.setLinearSolver("UMFPackSolver")
 
 .. note::
 
@@ -122,14 +134,23 @@ Conjugate Gradient
 
 **Example:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-  problem.setLinearSolver(ctx, "CGSolver",
-                          {{"VerbosityLevel", 1},
-                           {"AbsoluteTolerance", 1e-12},
-                           {"RelativeTolerance", 1e-12},
-                           {"MaximumNumberOfIterations", 5000}}) |
-      or_die;
+   .. code-block:: cpp
+
+     problem.setLinearSolver(ctx, "CGSolver",
+                             {{"VerbosityLevel", 1},
+                              {"AbsoluteTolerance", 1e-12},
+                              {"RelativeTolerance", 1e-12},
+                              {"MaximumNumberOfIterations", 5000}}) |
+         or_die;
+
+   .. code-block:: python
+
+     problem.setLinearSolver("CGSolver", VerbosityLevel=1,
+                             AbsoluteTolerance=1e-12,
+                             RelativeTolerance=1e-12,
+                             MaximumNumberOfIterations=5000)
 
 
 Generalized Minimal Residual (GMRES)
@@ -155,14 +176,23 @@ Generalized Minimal Residual (GMRES)
 
 **Example:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-  problem.setLinearSolver(ctx, "GMRESSolver",
-                          {{"VerbosityLevel", 1},
-                           {"AbsoluteTolerance", 1e-12},
-                           {"RelativeTolerance", 1e-12},
-                           {"MaximumNumberOfIterations", 100000}}) |
-      or_die;
+   .. code-block:: cpp
+
+     problem.setLinearSolver(ctx, "GMRESSolver",
+                             {{"VerbosityLevel", 1},
+                              {"AbsoluteTolerance", 1e-12},
+                              {"RelativeTolerance", 1e-12},
+                              {"MaximumNumberOfIterations", 100000}}) |
+         or_die;
+
+   .. code-block:: python
+
+     problem.setLinearSolver("GMRESSolver", VerbosityLevel=1,
+                             AbsoluteTolerance=1e-12,
+                             RelativeTolerance=1e-12,
+                             MaximumNumberOfIterations=100000)
 
 
 Biconjugate Gradient Stabilized (BiCGSTAB)
@@ -188,14 +218,23 @@ Biconjugate Gradient Stabilized (BiCGSTAB)
 
 **Example:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-  problem.setLinearSolver(ctx, "BiCGSTABSolver",
-                          {{"VerbosityLevel", 1},
-                           {"AbsoluteTolerance", 1e-12},
-                           {"RelativeTolerance", 1e-12},
-                           {"MaximumNumberOfIterations", 1000}}) |
-      or_die;
+   .. code-block:: cpp
+
+     problem.setLinearSolver(ctx, "BiCGSTABSolver",
+                             {{"VerbosityLevel", 1},
+                              {"AbsoluteTolerance", 1e-12},
+                              {"RelativeTolerance", 1e-12},
+                              {"MaximumNumberOfIterations", 1000}}) |
+         or_die;
+
+   .. code-block:: python
+
+     problem.setLinearSolver("BiCGSTABSolver", VerbosityLevel=1,
+                             AbsoluteTolerance=1e-12,
+                             RelativeTolerance=1e-12,
+                             MaximumNumberOfIterations=1000)
 
 
 Minimal Residual (MINRES)
@@ -221,14 +260,23 @@ Minimal Residual (MINRES)
 
 **Example:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-  problem.setLinearSolver(ctx, "MINRESSolver",
-                          {{"VerbosityLevel", 1},
-                           {"AbsoluteTolerance", 1e-12},
-                           {"RelativeTolerance", 1e-12},
-                           {"MaximumNumberOfIterations", 1000}}) |
-      or_die;
+   .. code-block:: cpp
+
+     problem.setLinearSolver(ctx, "MINRESSolver",
+                             {{"VerbosityLevel", 1},
+                              {"AbsoluteTolerance", 1e-12},
+                              {"RelativeTolerance", 1e-12},
+                              {"MaximumNumberOfIterations", 1000}}) |
+         or_die;
+
+   .. code-block:: python
+
+     problem.setLinearSolver("MINRESSolver", VerbosityLevel=1,
+                             AbsoluteTolerance=1e-12,
+                             RelativeTolerance=1e-12,
+                             MaximumNumberOfIterations=1000)
 
 Stationary Linear Iteration (SLI)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -253,14 +301,23 @@ Stationary Linear Iteration (SLI)
 
 **Example:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-  problem.setLinearSolver(ctx, "SLISolver",
-                          {{"VerbosityLevel", 1},
-                           {"AbsoluteTolerance", 1e-12},
-                           {"RelativeTolerance", 1e-12},
-                           {"MaximumNumberOfIterations", 1000}}) |
-      or_die;
+   .. code-block:: cpp
+
+     problem.setLinearSolver(ctx, "SLISolver",
+                             {{"VerbosityLevel", 1},
+                              {"AbsoluteTolerance", 1e-12},
+                              {"RelativeTolerance", 1e-12},
+                              {"MaximumNumberOfIterations", 1000}}) |
+         or_die;
+
+   .. code-block:: python
+
+     problem.setLinearSolver("SLISolver", VerbosityLevel=1,
+                             AbsoluteTolerance=1e-12,
+                             RelativeTolerance=1e-12,
+                             MaximumNumberOfIterations=1000)
 
 Preconditioned Conjugate Gradient (HyprePCG)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -288,14 +345,23 @@ Preconditioned Conjugate Gradient (HyprePCG)
 
 **Example with a Jacobi preconditioner:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-    problem.setLinearSolver(ctx, "HyprePCG",
-                            {{"VerbosityLevel", 1},
-                             {"Tolerance", 1e-12},
-                             {"Preconditioner", diagscale},
-                             {"MaximumNumberOfIterations", 5000}}) |
-        or_die;
+   .. code-block:: cpp
+
+     problem.setLinearSolver(ctx, "HyprePCG",
+                             {{"VerbosityLevel", 1},
+                              {"Tolerance", 1e-12},
+                              {"Preconditioner", diagscale},
+                              {"MaximumNumberOfIterations", 5000}}) |
+         or_die;
+
+   .. code-block:: python
+
+     problem.setLinearSolver("HyprePCG", VerbosityLevel=1, Tolerance=1e-12,
+                             Preconditioner={"Name": "HypreDiagScale",
+                                             "Options": {"VerbosityLevel": 0}},
+                             MaximumNumberOfIterations=5000)
 
 .. note::
   
@@ -328,14 +394,23 @@ Generalized Minimal Residual (HypreGMRES)
 
 **Example with a  Parasail preconditioner:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-   problem.setLinearSolver(ctx, "HypreGMRES",
-                           {{"VerbosityLevel", 1},
-                            {"Tolerance", 1e-12},
-                            {"Preconditioner", parasail},
-                            {"MaximumNumberOfIterations", 5000}}) |
-       or_die;
+   .. code-block:: cpp
+
+     problem.setLinearSolver(ctx, "HypreGMRES",
+                             {{"VerbosityLevel", 1},
+                              {"Tolerance", 1e-12},
+                              {"Preconditioner", parasail},
+                              {"MaximumNumberOfIterations", 5000}}) |
+         or_die;
+
+   .. code-block:: python
+
+     problem.setLinearSolver("HypreGMRES", VerbosityLevel=1, Tolerance=1e-12,
+                             Preconditioner={"Name": "HypreParaSails",
+                                             "Options": {"VerbosityLevel": 0}},
+                             MaximumNumberOfIterations=5000)
 
 .. note::
   
@@ -369,14 +444,23 @@ Flexible GMRES (HypreFGMRES)
 
 **Example with a ILU preconditioner:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-  problem.setLinearSolver(ctx, "HypreFGMRES",
-                          {{"VerbosityLevel", 1},
-                           {"Tolerance", 1e-12},
-                           {"Preconditioner", ilu},
-                           {"MaximumNumberOfIterations", 5000}}) |
-      or_die;
+   .. code-block:: cpp
+
+     problem.setLinearSolver(ctx, "HypreFGMRES",
+                             {{"VerbosityLevel", 1},
+                              {"Tolerance", 1e-12},
+                              {"Preconditioner", ilu},
+                              {"MaximumNumberOfIterations", 5000}}) |
+         or_die;
+
+   .. code-block:: python
+
+     problem.setLinearSolver("HypreFGMRES", VerbosityLevel=1, Tolerance=1e-12,
+                             Preconditioner={"Name": "HypreILU",
+                                             "Options": {"HypreILULevelOfFill": 1}},
+                             MaximumNumberOfIterations=5000)
 
 
 .. note::
@@ -414,10 +498,17 @@ Algebraic MultiGrid (AMG)
 
 **Example:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-    auto options = mfem_mgis::Parameters{{"VerbosityLevel", 0}, {"Strategy", System}};
-    auto amg = mfem_mgis::Parameters{{"Name","HypreBoomerAMG"}, {"Options",options}};
+   .. code-block:: cpp
+
+     auto options = mfem_mgis::Parameters{{"VerbosityLevel", 0}, {"Strategy", "System"}};
+     auto amg = mfem_mgis::Parameters{{"Name","HypreBoomerAMG"}, {"Options",options}};
+
+   .. code-block:: python
+
+     amg = {"Name": "HypreBoomerAMG",
+            "Options": {"VerbosityLevel": 0, "Strategy": "System"}}
 
 **Reference:**
 
@@ -440,10 +531,16 @@ Euclid (HypreEuclid)
 
 **Example:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-    auto options = mfem_mgis::Parameters{{"VerbosityLevel", 0}};
-    auto euclid = mfem_mgis::Parameters{{"Name","HypreEuclid"}, {"Options",options}};
+   .. code-block:: cpp
+
+     auto options = mfem_mgis::Parameters{{"VerbosityLevel", 0}};
+     auto euclid = mfem_mgis::Parameters{{"Name","HypreEuclid"}, {"Options",options}};
+
+   .. code-block:: python
+
+     euclid = {"Name": "HypreEuclid", "Options": {"VerbosityLevel": 0}}
 
 **Reference:**
 
@@ -471,9 +568,15 @@ Incomplete LU factorization (HypreILU)
 
 **Example:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-    auto ilu = mfem_mgis::Parameters{{"Name","HypreILU"}, {"Options", mfem_mgis::Parameters{{"HypreILULevelOfFill", 1}}}};
+   .. code-block:: cpp
+
+     auto ilu = mfem_mgis::Parameters{{"Name","HypreILU"}, {"Options", mfem_mgis::Parameters{{"HypreILULevelOfFill", 1}}}};
+
+   .. code-block:: python
+
+     ilu = {"Name": "HypreILU", "Options": {"HypreILULevelOfFill": 1}}
 
 
 Sparse Approximate Inverse (HypreParaSails)
@@ -493,10 +596,16 @@ Sparse Approximate Inverse (HypreParaSails)
 
 **Example:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-    auto options = mfem_mgis::Parameters{{"VerbosityLevel", 0}};
-    auto parasail = mfem_mgis::Parameters{{"Name","HypreParaSails"}, {"Options",options}};
+   .. code-block:: cpp
+
+     auto options = mfem_mgis::Parameters{{"VerbosityLevel", 0}};
+     auto parasail = mfem_mgis::Parameters{{"Name","HypreParaSails"}, {"Options",options}};
+
+   .. code-block:: python
+
+     parasail = {"Name": "HypreParaSails", "Options": {"VerbosityLevel": 0}}
 
 **Reference:**
 
@@ -522,10 +631,16 @@ Jacobi (HypreDiagScale)
 
 **Example:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-    auto options = mfem_mgis::Parameters{{"VerbosityLevel", 0}};
-    auto diagscale = mfem_mgis::Parameters{{"Name","HypreDiagScale"}, {"Options",options}};
+   .. code-block:: cpp
+
+     auto options = mfem_mgis::Parameters{{"VerbosityLevel", 0}};
+     auto diagscale = mfem_mgis::Parameters{{"Name","HypreDiagScale"}, {"Options",options}};
+
+   .. code-block:: python
+
+     diagscale = {"Name": "HypreDiagScale", "Options": {"VerbosityLevel": 0}}
 
 Setup Your NonLinearProblem
 ===========================
@@ -561,16 +676,32 @@ PeriodicNonLinearEvolutionProblem
 
 CPP example:
 
-.. code-block:: cpp
+.. tab-set-code::
 
-  auto fed = std::make_shared<mfem_mgis::FiniteElementDiscretization>(
-      mfem_mgis::Parameters{{"MeshFileName", p.mesh_file},
-      {"FiniteElementFamily", "H1"},
-      {"FiniteElementOrder", 2},
-      {"UnknownsSize", 3},
-      {"NumberOfUniformRefinements", 2},
-      {"Parallel", true}});
-  mfem_mgis::PeriodicNonLinearEvolutionProblem problem(fed);
+   .. code-block:: cpp
+
+     auto fed = std::make_shared<mfem_mgis::FiniteElementDiscretization>(
+         mfem_mgis::Parameters{{"MeshFileName", p.mesh_file},
+         {"FiniteElementFamily", "H1"},
+         {"FiniteElementOrder", 2},
+         {"UnknownsSize", 3},
+         {"NumberOfUniformRefinements", 2},
+         {"Parallel", true}});
+     mfem_mgis::PeriodicNonLinearEvolutionProblem problem(fed);
+
+   .. code-block:: python
+
+     # the finite element discretization is not exposed: the same
+     # parameters are passed to the problem, whose periodic boundary
+     # conditions are set from the two opposite corners of the domain
+     problem = mfem_mgis.PeriodicNonLinearEvolutionProblem(
+         {"MeshFileName": p.mesh_file,
+          "FiniteElementFamily": "H1",
+          "FiniteElementOrder": 2,
+          "UnknownsSize": 3,
+          "NumberOfUniformRefinements": 2,
+          "Parallel": True},
+         [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
 
 
 Material parameters
@@ -606,16 +737,26 @@ This is how to apply a dirichlet boundary condition to several boundaries.
 
 **Example:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-  // boundary conditions
-  for (const auto boundary : {"left", "right"}) {
-    for (const auto dof : {0, 1}) {
-      problem.addBoundaryCondition(
-          ctx, std::make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-                   problem.getFiniteElementDiscretizationPointer(), boundary,
-                   dof)) |
-          or_die;
-    }
-  }
+   .. code-block:: cpp
+
+     // boundary conditions
+     for (const auto boundary : {"left", "right"}) {
+       for (const auto dof : {0, 1}) {
+         problem.addBoundaryCondition(
+             ctx, std::make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
+                      problem.getFiniteElementDiscretizationPointer(), boundary,
+                      dof)) |
+             or_die;
+       }
+     }
+
+   .. code-block:: python
+
+     # boundary conditions
+     for boundary in ("left", "right"):
+       for dof in (0, 1):
+         problem.addBoundaryCondition("UniformDirichlet",
+                                      Boundary=boundary, Component=dof)
 

@@ -18,15 +18,27 @@ transfer, and micromorphic damage.
 
 The following snippet declares a new nonlinear evolution problem:
 
-.. code:: c++
+.. tab-set-code::
 
-   mfem_mgis::NonLinearEvolutionProblem problem(
-       {{"MeshFileName", "fuel.msh"},
-        {"FiniteElementFamily", "H1"},
-        {"FiniteElementOrder", 6},
-        {"UnknownsSize", 1},
-        {"Hypothesis", "Tridimensional"},
-        {"Parallel", true}});
+   .. code:: c++
+
+     mfem_mgis::NonLinearEvolutionProblem problem(
+         {{"MeshFileName", "fuel.msh"},
+          {"FiniteElementFamily", "H1"},
+          {"FiniteElementOrder", 6},
+          {"UnknownsSize", 1},
+          {"Hypothesis", "Tridimensional"},
+          {"Parallel", true}});
+
+   .. code-block:: python
+
+     problem = mfem_mgis.NonLinearEvolutionProblem(
+         MeshFileName="fuel.msh",
+         FiniteElementFamily="H1",
+         FiniteElementOrder=6,
+         UnknownsSize=1,
+         Hypothesis="Tridimensional",
+         Parallel=True)
 
 As the unknown is scalar (according to the ``UnknownsSize`` parameter),
 this problem can be used to describe heat transfer or micromorphic
@@ -80,12 +92,20 @@ The following snippet assigns the behaviour integrator named
 ``Mechanics`` to the material named ``beam`` to the mechanical non
 linear evolution problem named ``Mechanics``:
 
-.. code:: c++
+.. tab-set-code::
 
-   mechanics.addBehaviourIntegrator(ctx, "Mechanics", "beam",
-                                    "src/libBehaviour.so",
-                                    "MicromorphicDamageI_SpectralSplit") |
-       or_die;
+   .. code:: c++
+
+     mechanics.addBehaviourIntegrator(ctx, "Mechanics", "beam",
+                                      "src/libBehaviour.so",
+                                      "MicromorphicDamageI_SpectralSplit") |
+         or_die;
+
+   .. code-block:: python
+
+     mechanics.addBehaviourIntegrator("Mechanics", "beam",
+                                      "src/libBehaviour.so",
+                                      "MicromorphicDamageI_SpectralSplit")
 
 The behaviour ``MicromorphicDamageI_SpectralSplit`` is loaded from a
 library named ``libBehaviour.so`` which shall have been generated using

@@ -22,11 +22,20 @@ namespace mfem_mgis {
   struct MFEM_MGIS_EXPORT AbstractPostProcessing {
     //! \return the name of the post-processing
     [[nodiscard]] virtual std::string getName() const noexcept = 0;
-    //! \return the underlying physical system
-    [[nodiscard]] virtual PhysicalSystem &getPhysicalSystem() noexcept = 0;
-    //! \return the underlying physical system
-    [[nodiscard]] virtual const PhysicalSystem &getPhysicalSystem()
-        const noexcept = 0;
+    /*!
+     * \brief return the underlying physical system
+     * \return the underlying physical system
+     * \note this method is not noexcept: an implementation may throw, e.g.
+     * a python override raising an exception
+     */
+    [[nodiscard]] virtual PhysicalSystem &getPhysicalSystem() = 0;
+    /*!
+     * \brief return the underlying physical system
+     * \return the underlying physical system
+     * \note this method is not noexcept: an implementation may throw, e.g.
+     * a python override raising an exception
+     */
+    [[nodiscard]] virtual const PhysicalSystem &getPhysicalSystem() const = 0;
     //! \return the `executeInitialPostProcessing` has already been called
     [[nodiscard]] virtual bool
     hasExecuteInitialPostProcessingTasksAlreadyBeenCalled() const noexcept = 0;

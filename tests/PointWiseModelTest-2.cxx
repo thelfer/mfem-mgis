@@ -51,8 +51,19 @@ bool test(mfem_mgis::Context& ctx, const TestParameters& params) {
                           {"NumberOfUniformRefinements", parallel ? 1 : 0},
                           {"Parallel", parallel}}) |
       or_die;
+  // the physical system builds its own finite element spaces manager on top
+  // of the mesh of the problem: the model shall be based on this manager
+  auto ps = construct<PhysicalSystem>(
+                ctx, *fed,
+                Parameters{{"FiniteElementFamily", "H1"},
+                           {"FiniteElementOrder", params.order}}) |
+            or_die;
+  auto fed2 = make_shared<FiniteElementDiscretization>(
+                  ctx, ps.getFiniteElementSpacesManager(),
+                  Parameters{{"UnknownsSize", 1}}) |
+              or_die;
   auto qspace = construct<PartialQuadratureSpace>(
-                    ctx, *fed, MaterialIdentifier{.id = 5},
+                    ctx, *fed2, MaterialIdentifier{.id = 5},
                     [](const mfem::FiniteElement& e,
                        const mfem::ElementTransformation&) noexcept
                     -> const mfem::IntegrationRule& {
@@ -75,7 +86,6 @@ bool test(mfem_mgis::Context& ctx, const TestParameters& params) {
   mgis::behaviour::setExternalStateVariable(ctx, m.s1, "BurnUp_AtPercent", 5) |
       or_die;
   //
-  auto ps = construct<PhysicalSystem>(ctx, *fed) | or_die;
   ps.setModel(ctx, model) | or_die;
   const auto r = ps.computeNextState(ctx, {.begin = 0, .end = 1, .dt = 1});
   if (!r.first.shallContinue()) {

@@ -78,6 +78,11 @@ struct BoundaryConditionFactoryTest final : public tfel::tests::TestCase {
         ctx, "UniformImposedPressure",
         Parameters{{"Boundary", 2}, {"LoadingEvolution", pressure}}));
     TFEL_TESTS_CHECK(problem->getBoundaryConditions().size() == 1);
+    // a raw number is converted to a constant loading evolution
+    TFEL_TESTS_CHECK(problem->addBoundaryCondition(
+        ctx, "UniformImposedPressure",
+        Parameters{{"Boundary", 3}, {"LoadingEvolution", 5.0}}));
+    TFEL_TESTS_CHECK(problem->getBoundaryConditions().size() == 2);
     // unknown name
     auto ctx2 = Context{};
     TFEL_TESTS_CHECK(

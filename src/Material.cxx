@@ -204,11 +204,19 @@ namespace mfem_mgis {
     if (isInvalid(os)) {
       return {};
     }
-    return PartialQuadratureFunction::borrow(
+    auto of = PartialQuadratureFunction::borrow(
         ctx, qs, values,
         {.data_begin = static_cast<size_type>(*oo),
          .data_size = static_cast<size_type>(*os),
          .data_stride = static_cast<size_type>(*ostride)});
+    if (isInvalid(of)) {
+      return {};
+    }
+    // the name of the function is the name of the variable it holds
+    if (!of->setName(ctx, n)) {
+      return {};
+    }
+    return of;
   }  // end of buildPartialQuadratureFunction
 
   //   static PartialQuadratureFunction buildPartialQuadratureFunction(
@@ -261,6 +269,20 @@ namespace mfem_mgis {
                                           m.b.gradients, n, m.b.hypothesis);
   }  // end of getGradient
 
+  std::optional<PartialQuadratureFunction> getGradient(
+      Context& ctx,
+      AbstractBehaviourIntegrator& bi,
+      const std::string_view n,
+      const Material::StateSelection s) noexcept {
+    const auto om = bi.getMaterial(ctx);
+    if (isInvalid(om)) {
+      return ctx.registerErrorMessage(
+          "getGradient: the behaviour integrator is not "
+          "associated with a material");
+    }
+    return getGradient(ctx, *om, n, s);
+  }  // end of getGradient
+
   std::optional<ImmutablePartialQuadratureFunctionView> getGradient(
       Context &ctx,
       const Material &m,
@@ -280,6 +302,20 @@ namespace mfem_mgis {
         ctx, m.getPartialQuadratureSpace(),
         getStateManager(m, s).thermodynamic_forces, m.b.thermodynamic_forces, n,
         m.b.hypothesis);
+  }  // end of getThermodynamicForce
+
+  std::optional<PartialQuadratureFunction> getThermodynamicForce(
+      Context& ctx,
+      AbstractBehaviourIntegrator& bi,
+      const std::string_view n,
+      const Material::StateSelection s) noexcept {
+    const auto om = bi.getMaterial(ctx);
+    if (isInvalid(om)) {
+      return ctx.registerErrorMessage(
+          "getThermodynamicForce: the behaviour integrator is not "
+          "associated with a material");
+    }
+    return getThermodynamicForce(ctx, *om, n, s);
   }  // end of getThermodynamicForce
 
   std::optional<ImmutablePartialQuadratureFunctionView> getThermodynamicForce(
@@ -302,6 +338,20 @@ namespace mfem_mgis {
         ctx, m.getPartialQuadratureSpace(),
         getStateManager(m, s).internal_state_variables, m.b.isvs, n,
         m.b.hypothesis);
+  }  // end of getInternalStateVariable
+
+  std::optional<PartialQuadratureFunction> getInternalStateVariable(
+      Context& ctx,
+      AbstractBehaviourIntegrator& bi,
+      const std::string_view n,
+      const Material::StateSelection s) noexcept {
+    const auto om = bi.getMaterial(ctx);
+    if (isInvalid(om)) {
+      return ctx.registerErrorMessage(
+          "getInternalStateVariable: the behaviour integrator is not "
+          "associated with a material");
+    }
+    return getInternalStateVariable(ctx, *om, n, s);
   }  // end of getInternalStateVariable
 
   std::optional<ImmutablePartialQuadratureFunctionView>

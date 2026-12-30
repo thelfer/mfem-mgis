@@ -6,5 +6,6 @@ sphinx-reredirects
 myst-parser
 myst_nb
 nbsphinx
+sphinx-design
 commonmark
 recommonmark

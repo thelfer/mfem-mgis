@@ -8,6 +8,7 @@
 #include <array>
 #include <iomanip>
 #include <memory>
+#include <tuple>
 #include <utility>
 #include "MFEMMGIS/Parameters.hxx"
 #include "MGIS/Profiling.hxx"
@@ -38,8 +39,18 @@ namespace mfem_mgis {
             : mgis::ProfilingSection{};  // fallback RAII
     MFEM_ASSERT(this->oper != nullptr,
                 "the Operator is not set (use SetOperator).");
-    MFEM_ASSERT(this->prec != nullptr,
-                "the Solver is not set (use setLinearSolver).");
+    // the linear solver is not set at construction time: using it while it
+    // is not set is reported as a clean error instead of being left to the
+    // MFEM assertions, which are disabled in release builds
+    if (this->prec == nullptr) {
+      if (this->ctx_ptr != nullptr) {
+        std::ignore = this->ctx_ptr->registerErrorMessage(
+            "the linear solver is not set (use setLinearSolver)");
+      }
+      this->iterations_information.clear();
+      this->converged = 0;
+      return;
+    }
     //
     this->iterations_information.clear();
     auto add_to_iterations_information = [this](Parameters &iteration,

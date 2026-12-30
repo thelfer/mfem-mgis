@@ -1,0 +1,145 @@
+'DEBPROC' MESH tab '*' 'TABLE';
+
+'OPTION' 'DIME'  2;
+'OPTION' 'ELEM' 'TRI3';
+
+******************
+*** Param�tres ***
+******************
+
+* G�om�trie
+
+Rc = tab.'FuelPellet.Radius';
+Ri = tab.'Cladding.InnerRadius';
+Re = tab.'Cladding.ExternalRadius';
+
+ang = 22.5;
+* ang = 90.;
+
+* Discr�tisation
+
+d1 = 0.02 * Rc;
+eps = d1 * 1e-6;
+
+'DENSITE' d1;
+
+****************
+*** Maillage ***
+****************
+
+mesh = 'TABLE';
+
+mesh.'0PI00' = (0. 0.);
+mesh.'0PO01' = (Rc 0.);
+mesh.'0PO02' = 'TOURNER' mesh.'0PO01' ang mesh.'0PI00';
+
+mesh.'0LR01' = 'DROIT' mesh.'0PI00' mesh.'0PO01';
+mesh.'0LR02' = 'DROIT' mesh.'0PI00' mesh.'0PO02';
+mesh.'0SOO'  = 'CERCLE' mesh.'0PO02' mesh.'0PI00' mesh.'0PO01';
+
+mesh.'FUEL' = 'SURFACE' (mesh.'0LR01' 'ET'
+                         mesh.'0LR02' 'ET'
+                         mesh.'0SOO');
+
+x y = 'COORDONNEE' mesh.'0SOO';
+ux = x '*' ((Ri '/' Rc) '-' 1.);
+uy = y '*' ((Ri '/' Rc) '-' 1.);
+u = ('NOMC' 'UX' ('CHANGER' 'ATTRIBUT' ux 'NATURE' 'DISCRET')) 'ET'
+    ('NOMC' 'UY' ('CHANGER' 'ATTRIBUT' uy 'NATURE' 'DISCRET'));
+
+mesh.'1SOI'  = mesh.'0SOO'  'PLUS' u ;
+
+** gas
+
+'OPTION' 'ELEM'  'QUA8';
+mesh.'GAS' = mesh.'0SOO' 'REGLER' 1 mesh.'1SOI';
+
+** cladding
+* 'OPTION' 'ELEM'  'TRI3';
+
+x y = 'COORDONNEE' mesh.'1SOI';
+ux = x '*' ((Re '/'  Ri) '-' 1.);
+uy = y '*' ((Re '/'  Ri) '-' 1.);
+u = ('NOMC' 'UX' ('CHANGER' 'ATTRIBUT' ux 'NATURE' 'DISCRET')) 'ET'
+    ('NOMC' 'UY' ('CHANGER' 'ATTRIBUT' uy 'NATURE' 'DISCRET'));
+
+mesh.'1SOO'  = mesh.'1SOI'  'PLUS' u ;
+mesh.'1PI01' = (Ri 0.);
+mesh.'1PI02' = 'TOURNER' mesh.'1PI01' ang mesh.'0PI00';
+mesh.'1PO01' = (Re 0.);
+mesh.'1PO02' = 'TOURNER' mesh.'1PO01' ang mesh.'0PI00';
+
+mesh.'CLADDING' = mesh.'1SOI' 'REGLER' 20 mesh.'1SOO';
+
+mesh.'1LR01' = 'FACE' 2 mesh.'CLADDING';
+mesh.'1LR02' = 'FACE' 4 mesh.'CLADDING';
+
+'SI' (tab.'VERBOSE_MODE');
+
+   'SI' ('EGA' tab.'SCREEN_OUTPUT' FAUX);
+      'SI' ('EGA' ('EXISTE' tab 'OUTPUT_SET') FAUX);
+         'OPTION' 'TRACER' psc;
+         'OPTION' 'FTRAC'  'alcyoneMesh.ps';   
+         tab.'OUTPUT_SET' = VRAI;
+      'FINSI';
+   'FINSI';
+
+   'TRACER' (('COULEUR' mesh.'FUEL' 'ROUG') 'ET'
+             ('COULEUR' mesh.'CLADDING' 'BLEU')) 'FACE' 'CACHE';
+   'TRACER' (('COULEUR' mesh.'FUEL' 'ROUG') 'ET'
+             ('COULEUR' mesh.'GAS' 'JAUN') 'ET'
+             ('COULEUR' mesh.'CLADDING' 'BLEU')) 'FACE' 'CACHE';
+   
+'FINSI';
+
+'FINPROC' mesh;
+
+
+tab = 'TABLE';
+
+tab. 'VERBOSE_MODE' = FAUX;
+tab. 'SCREEN_OUTPUT' = FAUX;
+tab. 'FuelPellet.Radius'       = 4.0e-3;
+tab. 'Cladding.InnerRadius'    = 4.2e-3;
+tab. 'Cladding.ExternalRadius' = 4.4e-3;
+
+meshes = MESH tab;
+
+* 'TRACER' (meshes. 'FUEL');
+* 'TRACER' meshes;
+* named meshes read by manta (lowercase names, no leading digit: '0LR01' -> 'lr01_0')
+gas      = meshes.'GAS';
+fuel     = meshes.'FUEL';
+cladding = meshes.'CLADDING';
+soo_0    = meshes.'0SOO';
+soi_1    = meshes.'1SOI';
+soo_1    = meshes.'1SOO';
+lr01_0   = meshes.'0LR01';
+lr02_0   = meshes.'0LR02';
+lr01_1   = meshes.'1LR01';
+lr02_1   = meshes.'1LR02';
+* edges of the gas and of the cladding lying on the line y = 0
+pty0               = 1. 0.;
+bottomlinegas      = ('CONTOUR' gas) 'ELEM' 'APPUYE' 'STRICTEMENT'
+                     (('CONTOUR' gas) 'POIN' 'DROITE' (0. 0.) pty0 1.e-12);
+bottomlinecladding = ('CONTOUR' cladding) 'ELEM' 'APPUYE' 'STRICTEMENT'
+                     (('CONTOUR' cladding) 'POIN' 'DROITE' (0. 0.) pty0 1.e-12);
+
+meshes_out = 'TABLE';
+meshes_out.'gas' = gas;
+meshes_out.'fuel' = fuel;
+meshes_out.'cladding' = cladding;
+meshes_out.'soo_0' = soo_0;
+meshes_out.'soi_1' = soi_1;
+meshes_out.'soo_1' = soo_1;
+meshes_out.'lr01_0' = lr01_0;
+meshes_out.'lr02_0' = lr02_0;
+meshes_out.'lr01_1' = lr01_1;
+meshes_out.'lr02_1' = lr02_1;
+meshes_out.'bottomlinegas' = bottomlinegas;
+meshes_out.'bottomlinecladding' = bottomlinecladding;
+
+'OPTION' 'SORTIR' 'mesh.med';
+'SORTIR' 'MED' meshes_out;
+
+'FIN';

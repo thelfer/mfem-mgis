@@ -17,6 +17,10 @@
 #include <string_view>
 #include "mfem/fem/datacollection.hpp"
 #include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/ExportedFields.hxx"
+#include "MFEMMGIS/L2Projection.hxx"
+#include "MFEMMGIS/LinearSolverHandler.hxx"
+#include "MFEMMGIS/ParaviewCollection.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/PostProcessing/NonLinearEvolutionProblemPostProcessingBase.hxx"
 #include "MFEMMGIS/PartialQuadratureFunction.hxx"
@@ -40,18 +44,19 @@ namespace mfem_mgis {
    * versions
    */
   struct MFEM_MGIS_EXPORT ParaviewExportIntegrationPointResultsAtNodesBase {
-    //! \brief a simple structure to describe the functions to be exported.
-    struct ExportedFunctionsDescription {
-      //! \brief name of the exported function in the Paraview's file
-      const std::string name;
-      //! \brief exported functions, one per material
-      const std::vector<ImmutablePartialQuadratureFunctionView> functions;
-    };
+    //! \brief a simple alias for the description of the functions to be
+    //! exported: the name of the field and the functions defining it, one
+    //! per material
+    using ExportedFunctionsDescription = ExportedField;
     /*!
      * \brief constructor
      * \param[in] d: output directory name
+     * \param[in] fed: finite element discretization used to check the success
+     * of the write operations on all the processes
      */
-    ParaviewExportIntegrationPointResultsAtNodesBase(const std::string &d);
+    ParaviewExportIntegrationPointResultsAtNodesBase(const std::string &d,
+                                                     const MeshDiscretization
+                                                         &fed);
     //! \brief move constructor
     ParaviewExportIntegrationPointResultsAtNodesBase(
         ParaviewExportIntegrationPointResultsAtNodesBase &&) noexcept = default;
@@ -79,13 +84,6 @@ namespace mfem_mgis {
        */
       std::vector<const AbstractBehaviourIntegrator *> behaviour_integrators;
     };
-    /*!
-     * \brief extract the material identifiers from the description of
-     * the exported functions
-     * \param[in] ds: functions to be exported
-     */
-    void extractMaterialIdentifiers(
-        const std::vector<ExportedFunctionsDescription> &ds);
     /*!
      * \brief get information about the given result (number of components,
      * category and behaviour integrators providing the result)
@@ -117,7 +115,7 @@ namespace mfem_mgis {
         const MaterialIntegrationPointResultBase &r,
         const TimeStepStage s = ets) noexcept;
     //! \brief paraview exporter
-    mfem::ParaViewDataCollection exporter;
+    ParaviewCollection exporter;
     //! \brief list of material identifiers
     std::vector<size_type> materials_identifiers;
     //! \brief number of records
@@ -126,13 +124,19 @@ namespace mfem_mgis {
 
   /*!
    * \brief a post-processing to export integration points results to paraview
-   * after projecting them to nodes
+   * after mapping them to the nodes of the mesh
    *
    * The functions to be exported can be either:
    *
    * 1. automatically extracted from the materials defined in a nonlinear
    * evolution problem
    * 2. explicitly given by the user
+   *
+   * The mapping is driven by the `Method` parameter: the functions are
+   * either averaged at the nodes of each element (`AveragingAtNodes`, the
+   * default) or projected on the nodes of the mesh through a continuous L2
+   * projection (`L2Projection`). See `exportToVTK` for the export of
+   * arbitrary partial quadrature functions.
    */
   template <bool parallel>
   struct ParaviewExportIntegrationPointResultsAtNodesImplementation final
@@ -211,16 +215,12 @@ namespace mfem_mgis {
     //! \brief description of a result and of the grid function exporting it
     struct MaterialIntegrationPointResult
         : public MaterialIntegrationPointResultBase {
-      //! \brief grid function
-      std::unique_ptr<GridFunction<parallel>> f;
+      //! \brief grid function exporting the result, allocated on the whole
+      //! mesh or on a submesh
+      L2ProjectionResult<parallel> projection;
+      //! \brief linear solver used by the L2 projection method
+      LinearSolverHandler solver;
     };
-    /*!
-     * \brief create the sub mesh once the material identifiers are known
-     * \param[in, out] ctx: execution context
-     * \param[in] p: non linear problem
-     */
-    void createSubMesh(Context &ctx,
-                       NonLinearEvolutionProblemImplementation<parallel> &p);
     /*!
      * \brief update the grid functions and export them
      * \param[in, out] ctx: execution context
@@ -258,11 +258,23 @@ namespace mfem_mgis {
      * time of the simulation
      */
     const bool shallExecuteInitialPostProcessing;
+    /*!
+     * \brief boolean stating if the results are mapped onto the nodes of the
+     * mesh by a continuous L2 projection instead of being averaged at the
+     * nodes of each element
+     */
+    const bool use_l2_projection;
   };  // end of struct
       // ParaviewExportIntegrationPointResultsAtNodesImplementation
 
   /*!
    * \brief a facade to export quadrature functions in sequential and parallel.
+   *
+   * \note this post-processing is limited by design to the quantities
+   * provided by the behaviour integrators: gradients, thermodynamic forces
+   * and internal state variables. Arbitrary partial quadrature functions,
+   * including functions computed outside the problem, are exported by the
+   * `exportToVTK` function declared in `MFEMMGIS/VTKExport.hxx`.
    */
   struct ParaviewExportIntegrationPointResultsAtNodes {
     //! \brief a simple alias

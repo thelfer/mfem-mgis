@@ -134,6 +134,25 @@ namespace mfem_mgis {
       const Material::StateSelection s = Material::END_OF_TIME_STEP) noexcept;
   /*!
    * \brief get a gradient of the material
+   *
+   * The material is resolved from the behaviour integrator: an error is
+   * registered if the behaviour integrator is not associated with a
+   * material.
+   *
+   * \return a partial quadrature function for the given gradient
+   * \param[in, out] ctx: execution context
+   * \param[in] bi: behaviour integrator
+   * \param[in] n: name of the gradient
+   * \param[in] s: state considered
+   */
+  MFEM_MGIS_EXPORT [[nodiscard]] std::optional<PartialQuadratureFunction>
+  getGradient(
+      Context& ctx,
+      AbstractBehaviourIntegrator& bi,
+      const std::string_view n,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP) noexcept;
+  /*!
+   * \brief get a gradient of the material
    * \return a partial quadrature function for the given gradient
    *
    * \param[in, out] ctx: execution context
@@ -165,6 +184,25 @@ namespace mfem_mgis {
       const Material::StateSelection s = Material::END_OF_TIME_STEP) noexcept;
   /*!
    * \brief get a thermodynamic force of the material
+   *
+   * The material is resolved from the behaviour integrator: an error is
+   * registered if the behaviour integrator is not associated with a
+   * material.
+   *
+   * \return a partial quadrature function for the given thermodynamic force
+   * \param[in, out] ctx: execution context
+   * \param[in] bi: behaviour integrator
+   * \param[in] n: name of the thermodynamic force
+   * \param[in] s: state considered
+   */
+  MFEM_MGIS_EXPORT [[nodiscard]] std::optional<PartialQuadratureFunction>
+  getThermodynamicForce(
+      Context& ctx,
+      AbstractBehaviourIntegrator& bi,
+      const std::string_view n,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP) noexcept;
+  /*!
+   * \brief get a thermodynamic force of the material
    * \return a partial quadrature function for the given thermodynamic force
    *
    * \param[in, out] ctx: execution context
@@ -192,6 +230,25 @@ namespace mfem_mgis {
   getInternalStateVariable(
       Context &ctx,
       Material &m,
+      const std::string_view n,
+      const Material::StateSelection s = Material::END_OF_TIME_STEP) noexcept;
+  /*!
+   * \brief get an internal state variable of the material
+   *
+   * The material is resolved from the behaviour integrator: an error is
+   * registered if the behaviour integrator is not associated with a
+   * material.
+   *
+   * \return a partial quadrature function for the given state variable
+   * \param[in, out] ctx: execution context
+   * \param[in] bi: behaviour integrator
+   * \param[in] n: name of the state variable
+   * \param[in] s: state considered
+   */
+  MFEM_MGIS_EXPORT [[nodiscard]] std::optional<PartialQuadratureFunction>
+  getInternalStateVariable(
+      Context& ctx,
+      AbstractBehaviourIntegrator& bi,
       const std::string_view n,
       const Material::StateSelection s = Material::END_OF_TIME_STEP) noexcept;
   /*!

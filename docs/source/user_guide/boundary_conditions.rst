@@ -20,12 +20,18 @@ a prescribed value on a boundary.
 The following snippet sets to zero the first component of the unknowns
 on the boundary labeled :code:`5`:
 
-.. code:: c++
+.. tab-set-code::
 
-   problem.addBoundaryCondition(
-       ctx, std::make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-                problem.getFiniteElementDiscretizationPointer(), 5, 0)) |
-       or_die;
+   .. code:: c++
+
+     problem.addBoundaryCondition(
+         ctx, std::make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
+                  problem.getFiniteElementDiscretizationPointer(), 5, 0)) |
+         or_die;
+
+   .. code-block:: python
+
+     problem.addBoundaryCondition("UniformDirichlet", Boundary=5, Component=0)
 
 Mechanical boundary conditions
 ==============================
@@ -78,16 +84,26 @@ below.
 The following snippet imposes a uniform pressure, which evolves linearly
 with time, on the boundary labeled :code:`3`:
 
-.. code:: c++
+.. tab-set-code::
 
-   problem.addBoundaryCondition(
-       ctx, "UniformImposedPressure",
-       mfem_mgis::Parameters{{"Boundary", 3},
-                             {"LoadingEvolution",
-                              [](const mfem_mgis::real t) {
-                                return 150e6 * t;
-                              }}}) |
-       or_die;
+   .. code:: c++
+
+     problem.addBoundaryCondition(
+         ctx, "UniformImposedPressure",
+         mfem_mgis::Parameters{{"Boundary", 3},
+                               {"LoadingEvolution",
+                                [](const mfem_mgis::real t) {
+                                  return 150e6 * t;
+                                }}}) |
+         or_die;
+
+   .. code-block:: python
+
+     # a function of time cannot be stored in a dictionary: it is
+     # registered as a loading evolution and referenced by name
+     problem.addLoadingEvolution("pressure", lambda t: 150e6 * t)
+     problem.addBoundaryCondition("UniformImposedPressure",
+                                  Boundary=3, LoadingEvolution="pressure")
 
 Small strain formulation
 ~~~~~~~~~~~~~~~~~~~~~~~~
@@ -120,17 +136,26 @@ strain formulation; the small strain formulation is obtained by passing
 The same behaviour is obtained from parameters by setting the
 :code:`SmallStrainHypothesis` parameter to :code:`true`:
 
-.. code:: c++
+.. tab-set-code::
 
-   problem.addBoundaryCondition(
-       ctx, "UniformImposedPressure",
-       mfem_mgis::Parameters{{"Boundary", 3},
-                             {"LoadingEvolution",
-                              [](const mfem_mgis::real t) {
-                                return 150e6 * t;
-                              }},
-                             {"SmallStrainHypothesis", true}}) |
-       or_die;
+   .. code:: c++
+
+     problem.addBoundaryCondition(
+         ctx, "UniformImposedPressure",
+         mfem_mgis::Parameters{{"Boundary", 3},
+                               {"LoadingEvolution",
+                                [](const mfem_mgis::real t) {
+                                  return 150e6 * t;
+                                }},
+                               {"SmallStrainHypothesis", true}}) |
+         or_die;
+
+   .. code-block:: python
+
+     problem.addLoadingEvolution("pressure", lambda t: 150e6 * t)
+     problem.addBoundaryCondition(
+         "UniformImposedPressure", Boundary=3, LoadingEvolution="pressure",
+         SmallStrainHypothesis=True)
 
 Axisymmetrical hypotheses
 ~~~~~~~~~~~~~~~~~~~~~~~~~

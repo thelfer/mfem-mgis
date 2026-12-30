@@ -16,6 +16,7 @@
 #include "MFEMMGIS/ExitStatus.hxx"
 #include "MFEMMGIS/ComputeNextStateOutput.hxx"
 #include "MFEMMGIS/MeshDiscretization.hxx"
+#include "MFEMMGIS/FiniteElementSpacesManager.hxx"
 
 namespace mfem_mgis {
 
@@ -34,9 +35,26 @@ namespace mfem_mgis {
   struct MFEM_MGIS_EXPORT PhysicalSystem {
     /*!
      * \brief constructor
-     * \param[in] m: mesh
+     * \param[in, out] ctx: execution context
+     * \param[in] parameters: parameters
+     *
+     * The mesh discretization and the finite element spaces manager are built
+     * from the parameters: the latter requires the finite element collection
+     * parameters (`FiniteElementFamily` and `FiniteElementOrder`), which
+     * default to `H1` and 1.
      */
-    PhysicalSystem(const MeshDiscretization& m) noexcept;
+    PhysicalSystem(Context &ctx, const Parameters &parameters);
+    /*!
+     * \brief constructor
+     * \param[in] m: mesh discretization the finite element spaces manager is
+     * built on
+     * \param[in] parameters: finite element collection parameters
+     *
+     * \note the finite element spaces manager is built on top of the given
+     * mesh discretization
+     */
+    PhysicalSystem(const MeshDiscretization &m,
+                   const Parameters &parameters = Parameters{});
     /*!
      * \return a description of the physical system
      * \param[in, out] ctx: execution context
@@ -53,6 +71,14 @@ namespace mfem_mgis {
         const Parameters& parameters) const noexcept;
     //! \return the mesh discretization
     MeshDiscretization getMeshDiscretization() const noexcept;
+    /*!
+     * \return the finite element spaces manager of the physical system
+     * \note the finite element discretizations of the problems and of the
+     * models composing the physical system shall be built on top of this
+     * manager
+     */
+    [[nodiscard]] FiniteElementSpacesManager getFiniteElementSpacesManager()
+        const noexcept;
     //! \return if the coupling scheme is defined
     bool isCouplingSchemeDefined() const noexcept;
     /*!
@@ -205,8 +231,8 @@ namespace mfem_mgis {
     ~PhysicalSystem() noexcept;
 
    private:
-    //! \brief underlying mesh
-    MeshDiscretization mesh;
+    //! \brief finite element spaces manager of the physical system
+    FiniteElementSpacesManager fespaces_manager;
     //! \brief coupling scheme
     std::shared_ptr<AbstractCouplingScheme> coupling_scheme;
     //! \brief list of registered post processing

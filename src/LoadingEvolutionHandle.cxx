@@ -10,9 +10,12 @@
 #include <string>
 #include <utility>
 #include "MGIS/Raise.hxx"
+#include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/Loading/ConstantLoadingEvolution.hxx"
 #include "MFEMMGIS/Loading/FunctionLoadingEvolution.hxx"
+#include "MFEMMGIS/Loading/LoadingEvolutionFactory.hxx"
 #include "MFEMMGIS/Loading/LoadingEvolutionHandle.hxx"
 #include "MFEMMGIS/Loading/LoadingEvolutionManager.hxx"
 
@@ -46,6 +49,10 @@ namespace mfem_mgis {
     this->manager = &p.getLoadingEvolutionManager();
     if (is<std::string>(v)) {
       this->name = mfem_mgis::get<std::string>(throwing, v);
+    } else if (is<double>(v)) {
+      // a raw number is converted to a ConstantLoadingEvolution
+      this->evolution = std::make_shared<ConstantLoadingEvolution>(
+          mfem_mgis::get<double>(throwing, v));
     } else if (is<std::function<real(const real)>>(v)) {
       const auto& f =
           mfem_mgis::get<std::function<real(const real)>>(throwing, v);
@@ -56,10 +63,17 @@ namespace mfem_mgis {
             std::string{n} + "' is empty");
       }
       this->evolution = std::make_shared<FunctionLoadingEvolution>(f);
+    } else if (is<Parameters>(v)) {
+      // specification of a loading evolution, as in the `addLoadingEvolution`
+      // method
+      Context ctx;
+      this->evolution =
+          makeLoadingEvolution(ctx, v) | ctx.getThrowingFailureHandler();
     } else {
       raise("LoadingEvolutionHandle::LoadingEvolutionHandle: parameter '" +
             std::string{n} +
-            "' must be a string or a std::function<real(const real)>");
+            "' must be a string, a number, the specification of a loading "
+            "evolution or a function");
     }
   }  // end of LoadingEvolutionHandle::LoadingEvolutionHandle
 

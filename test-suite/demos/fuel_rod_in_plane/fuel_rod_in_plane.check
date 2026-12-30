@@ -1,0 +1,13 @@
+@Command "@mfront@ --obuild --interface=generic GasHeatTransfer.mfront";
+@Command "@mfront@ --obuild --interface=generic UO2HeatTransfer.mfront";
+@Command "@mfront@ --obuild --interface=generic CladdingHeatTransfer.mfront";
+@Command "@python@ fuel_rod_in_plane.py";
+
+// the temperature profiles along the fuel, gas and cladding lines are
+// compared to the reference solutions: the first column is the curvilinear
+// abscissa and the second one is the temperature
+@TestType Relative;
+@Precision 1.e-6;
+@Test "reference/temperature_fuel.res" "temperature_fuel.res" 1 2;
+@Test "reference/temperature_gas.res" "temperature_gas.res" 1 2;
+@Test "reference/temperature_cladding.res" "temperature_cladding.res" 1 2;

@@ -20,11 +20,19 @@ material. Behaviour integrators are associated with:
    :code:`NonLinearEvolutionProblem` class, as in the
    following example:
 
-   .. code:: c++
+   .. tab-set-code::
 
-      mechanics.addBehaviourIntegrator(ctx, "Mechanics", "beam",
-                                       "src/libBehaviour.so",
-                                       "MicromorphicDamageI_SpectralSplit");
+      .. code:: c++
+
+        mechanics.addBehaviourIntegrator(ctx, "Mechanics", "beam",
+                                         "src/libBehaviour.so",
+                                         "MicromorphicDamageI_SpectralSplit");
+
+      .. code-block:: python
+
+        mechanics.addBehaviourIntegrator("Mechanics", "beam",
+                                         "src/libBehaviour.so",
+                                         "MicromorphicDamageI_SpectralSplit")
 
    Based on the generic category :code:`Mechanics`, this declaration
    automatically handles the selection of
@@ -91,14 +99,21 @@ element-wise convergence criterion to compute the reference residuals
 associated with the elements, see
 :ref:`mfem_mgis_nonlinear_algorithms`, as follows:
 
-.. code:: c++
+.. tab-set-code::
 
-  mechanics.addBehaviourIntegrator(ctx, "Mechanics", "beam", library,
-                                   behaviour,
-                                   {{"ReferenceThermodynamicForceAmplitude",
-                                     mfem_mgis::Parameters{{"Value",
-                                                            150e6}}}}) |
-      or_die;
+   .. code:: c++
+
+     mechanics.addBehaviourIntegrator(ctx, "Mechanics", "beam", library,
+                                      behaviour,
+                                      {{"ReferenceThermodynamicForceAmplitude",
+                                        mfem_mgis::Parameters{{"Value",
+                                                               150e6}}}}) |
+         or_die;
+
+   .. code-block:: python
+
+     mechanics.addBehaviourIntegrator("Mechanics", "beam", library, behaviour,
+                                      ReferenceThermodynamicForceAmplitude={"Value": 150e6})
 
 The :code:`Value` key can only be used if the behaviour declares a
 unique thermodynamic force. When the behaviour declares several
@@ -107,18 +122,27 @@ thermodynamic forces that may have different magnitudes, the
 dictionary mapping the name of each thermodynamic force declared by the
 behaviour to its reference amplitude:
 
-.. code:: c++
+.. tab-set-code::
 
-  mechanics.addBehaviourIntegrator(ctx, "Mechanics", "beam", library,
-                                   behaviour,
-                                   {{"ReferenceThermodynamicForceAmplitude",
-                                     mfem_mgis::Parameters{{"Values",
-                                                            mfem_mgis::Parameters{
-                                                                {"Force1",
-                                                                 150e6},
-                                                                {"Force2",
-                                                                 30e6}}}}}}) |
-      or_die;
+   .. code:: c++
+
+     mechanics.addBehaviourIntegrator(ctx, "Mechanics", "beam", library,
+                                      behaviour,
+                                      {{"ReferenceThermodynamicForceAmplitude",
+                                        mfem_mgis::Parameters{{"Values",
+                                                               mfem_mgis::Parameters{
+                                                                   {"Force1",
+                                                                    150e6},
+                                                                   {"Force2",
+                                                                    30e6}}}}}}) |
+         or_die;
+
+   .. code-block:: python
+
+     mechanics.addBehaviourIntegrator("Mechanics", "beam", library, behaviour,
+                                      ReferenceThermodynamicForceAmplitude={
+                                          "Values": {"Force1": 150e6,
+                                                     "Force2": 30e6}})
 
 The :code:`Value` and :code:`Values` keys are mutually exclusive and
 all the thermodynamic forces declared by the behaviour must be provided
@@ -157,12 +181,19 @@ rates of convergence in Newton-Raphson schemes.
 This formulation is enabled by passing an additional parameter to the
 :cxx:`Mechanics` behaviour integrator, as follows:
 
-.. code:: c++
+.. tab-set-code::
 
-  const auto fbar_parameters = mfem_mgis::dict{
-      {"Regularization", mfem_mgis::dict{{"FBar", mfem_mgis::list{}}}}};
-  mechanics.addBehaviourIntegrator(ctx, "Mechanics", library,
-                                   behaviour, fbar_parameters) | or_die;
+   .. code:: c++
+
+     const auto fbar_parameters = mfem_mgis::dict{
+         {"Regularization", mfem_mgis::dict{{"FBar", mfem_mgis::Parameters{}}}}};
+     mechanics.addBehaviourIntegrator(ctx, "Mechanics", "beam", library,
+                                      behaviour, fbar_parameters) | or_die;
+
+   .. code-block:: python
+
+     mechanics.addBehaviourIntegrator("Mechanics", "beam", library, behaviour,
+                                      Regularization={"FBar": {}})
 
 Faltus 2026 regularization
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -189,15 +220,24 @@ where :math:`\alpha` is a penalization coefficient.
 This regularization is enabled by passing an additional parameter to the
 :cxx:`Mechanics` behaviour integrator, as follows:
 
-.. code:: c++
+.. tab-set-code::
 
-  const auto faltus_parameters = mfem_mgis::Parameters{
-      {"Regularization",
-       mfem_mgis::Parameters{
-           {"Faltus2026",
-            mfem_mgis::Parameters{{{"PenalizationCoefficient", 1e11}}}}}};
-  mechanics.addBehaviourIntegrator(ctx, "Mechanics", "ThirdMedium", library,
-                                   behaviour2, faltus_parameters) | or_die;
+   .. code:: c++
+
+     const auto faltus_parameters = mfem_mgis::Parameters{
+         {"Regularization",
+          mfem_mgis::Parameters{
+              {"Faltus2026",
+               mfem_mgis::Parameters{{{"PenalizationCoefficient", 1e11}}}}}};
+     mechanics.addBehaviourIntegrator(ctx, "Mechanics", "ThirdMedium", library,
+                                      behaviour2, faltus_parameters) | or_die;
+
+   .. code-block:: python
+
+     mechanics.addBehaviourIntegrator("Mechanics", "ThirdMedium", library,
+                                      behaviour2,
+                                      Regularization={"Faltus2026":
+                                                      {"PenalizationCoefficient": 1e11}})
 
 
 Heat transfer behaviour integrators

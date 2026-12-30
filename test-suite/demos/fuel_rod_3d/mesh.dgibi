@@ -1,0 +1,322 @@
+'OPTION' 'DIME' 3 ;
+'OPTION' 'ELEM' 'TET4';
+
+'DEBPROC' ELIMALL tab*'TABLE'
+                  eps*'FLOTTANT';
+   msh = 'RIEN';
+   idx = 'INDEX' tab;
+   nb  = 'DIME'  idx;
+   'REPETER' bcl nb;
+      ind = 'CHAINE' idx.&bcl;
+      'SI' ('EGA' ('TYPE' tab.ind) 'MOT');
+         'MESSAGE' ('CHAINE' ind ' est un mot');
+         'ERREUR' 'indice non valide';
+      'FINSI';
+      'SI' (&bcl 'EGA' 1);
+         msh = tab.ind;
+      'SINON';
+         msh = msh 'ET' tab.ind;
+      'FINSI';
+   'FIN' bcl;
+   'ELIMINATION' msh eps;
+'FINPROC';
+
+'DEBPROC' ROTATALL tab*'TABLE'
+                   ang*'FLOTTANT'
+                    p0*'POINT'
+                    p1*'POINT'
+                   eps*'FLOTTANT';
+   idx = 'INDEX' tab;
+   nb  = 'DIME'  idx;
+   'REPETER' bcl nb;
+      ind = 'CHAINE' idx.&bcl;
+      tab.ind = 'TOURNER' (tab.ind) ang p0 p1;   
+   'FIN' bcl;
+   ELIMALL tab eps;
+'FINPROC';
+
+'DEBPROC' MESH tab '*' 'TABLE';
+
+******************
+*** Paramètres ***
+******************
+
+* Géométrie
+
+Rc = tab.'FuelPellet.Radius';
+h  = tab.'FuelPellet.Height';
+Ri = tab.'Cladding.InnerRadius';
+Re = tab.'Cladding.ExternalRadius';
+
+
+ang = 22.5;
+
+
+* Discrétisation
+
+d1 = 0.05 * h ;
+eps = d1 * 1e-6;
+
+'DENSITE' d1;
+
+****************
+*** Maillage ***
+****************
+
+PO = (0. 0. 0.);
+PB = (Rc 0.  0.);
+PC = (Rc 0. h);
+PD = (0. 0. h);
+
+l1 = 'DROIT'  PO PB;
+l2 = 'DROIT'  PB PC;
+
+
+l3 = 'DROIT'  PC PD;
+l4 = 'DROIT'  PD PO;
+l_bas = l1;
+
+tr1 = l_bas 'ET' l2 'ET' l3 'ET' l4 ;
+
+'ELIMINATION' tr1 eps;
+s1 = 'SURFACE' tr1 'PLAN' ;
+
+s2 = 'TOUR' s1 ang (0. 0. 0.) (0. 0. h) ;
+'ELIMINATION' s2 s1 eps;
+
+* Surface du haut
+
+PC_2 = 'TOUR' PC ang (0. 0. 0.) (0. 0. h) ;
+l3_2 = 'DROIT' PD PC_2;
+c2   = 'CERCLE' PC PD  PC_2;
+tr2  = ('INVERSE' l3) 'ET' c2 'ET'  l3_2;
+s_haut   = 'SURFACE' tr2 'PLAN' ;
+
+* Surfaces du bas
+
+PB_2 = 'TOUR' PB ang (0. 0. 0.) (0. 0. h) ;
+c5   = 'CERCLE' PB PO PB_2;
+l1_2 = 'DROIT' PB_2 PO;
+
+tr3 = l1 'ET' c5 ET l1_2;
+
+'ELIMINATION' tr3 eps;
+s_bas_2 = 'SURFACE' tr3 'PLAN';
+'ELIMINATION' s_bas_2 eps;
+
+s_bas =  s_bas_2;
+'ELIMINATION' s_bas s1 eps;
+'ELIMINATION' s_bas s2 eps;
+
+* Surface externe
+
+l6  = 'DROIT'  PB_2 PC_2;
+
+tr4 = c5 'ET' l6 'ET' c2 'ET' l2;
+s_ext = 'SURFACE' tr4 'CYLINDRIQUE' (0. 0. 0.) (0. 0. h) ;
+
+
+'ELIMINATION'  s_ext s_haut eps;
+'ELIMINATION'  s_ext s_bas  eps;
+'ELIMINATION'  s_ext s1  eps;
+'ELIMINATION'  s_ext s2  eps;
+
+* Surface totale
+
+s_tot = s1 'ET' s2 'ET' s_ext 'ET' s_haut 'ET' s_bas;
+TRAC  (s1 'ET' s2 ET s_ext); 
+'ELIMINATION' s_tot eps;
+
+mesh = 'TABLE';
+
+'MESSAGE' 'FUEL';
+
+mesh.'FUEL'    = 'VOLUME' s_tot;
+
+** sorties pour FEniCS
+
+FUEL = mesh.'FUEL';
+
+** fin sorties pour FEniCS
+
+mesh.'00LRM01' = l3;
+mesh.'00LRM02' = l3_2;
+
+mesh.'00POD01' = PB;
+mesh.'00POM01' = PC;
+mesh.'00PIM00' = PD;
+mesh.'00POD02' = PB_2;
+mesh.'00POM02' = PC_2;
+
+mesh.'00SR01' = s1;
+mesh.'00SR02' = s2;
+mesh.'00SAD-02' = s_bas_2;
+mesh.'00SAD'    = s_bas;
+mesh.'00SOO'    = s_ext;
+mesh.'00LAO01'  = l2;
+mesh.'00LAO02'  = l6;
+mesh.'00COOM'   = c2;
+mesh.'00COOD'   = c5;
+mesh.'00SAM'    = s_haut;
+
+** gas
+
+* surface interne de la gaine
+x y z = 'COORDONNEE' mesh.'00SOO';
+r = ((x '*' x) '+' (y '*' y)) '**' 0.5;
+ux = x '*' ((Ri '*' (r '**' -1.)) '-' 1.);
+uy = y '*' ((Ri '*' (r '**' -1.)) '-' 1.);
+u = ('NOMC' 'UX' ('CHANGER' 'ATTRIBUT' ux 'NATURE' 'DISCRET')) 'ET'
+    ('NOMC' 'UY' ('CHANGER' 'ATTRIBUT' uy 'NATURE' 'DISCRET')) 'ET'
+    ('CHANGER' 'ATTRIBUT' ('MANU' 'CHPO'  mesh.'00SOO' 1 'UZ' 0.)
+               'NATURE' 'DISCRET');
+    
+mesh.'01SOI'     = mesh.'00SOO'   'PLUS' u; 
+
+mesh.'01LAI01'   = mesh.'00LAO01' 'PLUS' u;
+mesh.'01LAI02'   = mesh.'00LAO02' 'PLUS' u;
+mesh.'01COIM'    = mesh.'00COOM'  'PLUS' u;
+mesh.'01COID'    = mesh.'00COOD'  'PLUS' u;
+mesh.'01PID01'   = mesh.'00POD01' 'PLUS' u;
+mesh.'01PIM01'   = mesh.'00POM01' 'PLUS' u;
+mesh.'01PID02'   = mesh.'00POD02' 'PLUS' u;
+mesh.'01PIM02'   = mesh.'00POM02' 'PLUS' u;
+
+ELIMALL mesh eps;
+
+* génération du gas
+'OPTION' 'ELEM' 'PRI6';
+
+mesh.'GAS' = 'COULEUR' (mesh.'00SOO' 'VOLUME' 1 mesh.'01SOI') 'VERT';
+egas0 = 'ENVELOPPE' mesh.'GAS';
+s1 = egas0 'ELEM' 'APPUYE' 'STRICTEMENT' ('CHANGER' 'POI1' mesh.'FUEL');
+
+'OPTION' 'ELEM' 'TET4';
+
+
+* génération de la gaine
+
+x y z = 'COORDONNEE' mesh.'01SOI';
+ux = x '*' ((Re '/' Ri) '-' 1.);
+uy = y '*' ((Re '/' Ri) '-' 1.);
+u = ('NOMC' 'UX' ('CHANGER' 'ATTRIBUT' ux 'NATURE' 'DISCRET')) 'ET'
+    ('NOMC' 'UY' ('CHANGER' 'ATTRIBUT' uy 'NATURE' 'DISCRET'));
+mesh.'01SOO'     = mesh.'01SOI'   'PLUS' u; 
+mesh.'01LAO01'   = mesh.'01LAI01' 'PLUS' u;
+mesh.'01LAO02'   = mesh.'01LAI02' 'PLUS' u;
+mesh.'01COOM'    = mesh.'01COIM'  'PLUS' u;
+mesh.'01COOD'    = mesh.'01COID'  'PLUS' u;
+mesh.'01POD01'   = mesh.'01PID01' 'PLUS' u;
+mesh.'01POM01'   = mesh.'01PIM01' 'PLUS' u;
+mesh.'01POD02'   = mesh.'01PID02' 'PLUS' u;
+mesh.'01POM02'   = mesh.'01PIM02' 'PLUS' u;
+
+'OPTION' 'ELEM' 'PRI6';
+mesh.'CLADDING' = 'VOLUME' mesh.'01SOI' mesh.'01SOO' 12;
+
+cf  = 'FACE' 3 mesh.'CLADDING';
+pcf = 'CHANGER' 'POI1' cf;
+
+mesh.'01SR01' = cf 'ELEM' 'APPUYE' 'STRICTEMENT'
+                (cf 'POIN' 'PLAN' mesh.'01PID01' mesh.'01POD01'
+                                  mesh.'01PIM01' eps);
+
+mesh.'01SR02' = cf 'ELEM' 'APPUYE' 'STRICTEMENT'
+                (cf 'POIN' 'PLAN' mesh.'01PID02' mesh.'01POD02'
+                                  mesh.'01PIM02' eps);
+
+mesh.'01SAD'  = cf 'ELEM' 'APPUYE' 'STRICTEMENT'
+                (cf 'POIN' 'PLAN' mesh.'01PID01' mesh.'01POD01'
+                                  mesh.'01PID02' eps);
+
+mesh.'01SAM'  = cf 'ELEM' 'APPUYE' 'STRICTEMENT'
+                (cf 'POIN' 'PLAN' mesh.'01PIM01' mesh.'01POM01'
+                                  mesh.'01PIM02' eps);
+
+
+
+ELIMALL mesh eps;
+
+
+dh=0.0;
+x y z  = 'COORDONNEE' mesh.'CLADDING';
+uz = z '*' (dh '/' h);
+u  = 'NOMC' 'UZ' ('CHANGER' 'ATTRIBUT' uz 'NATURE' 'DISCRET');
+'DEPLACER' mesh.'CLADDING' 'PLUS' u;
+
+mesh.'01LRD01' = ('CONTOUR' mesh.'01SR01') 'ELEM' 'APPUYE' 'STRICTEMENT'
+                 (('CONTOUR' mesh.'01SR01') 'POIN' 'DROIT'
+                     mesh.'01PID01'
+                     mesh.'01POD01');
+mesh.'01LRD02' = ('CONTOUR' mesh.'01SR02') 'ELEM' 'APPUYE' 'STRICTEMENT'
+                 (('CONTOUR' mesh.'01SR02') 'POIN' 'DROIT'
+                     mesh.'01PID02'
+                     mesh.'01POD02');
+mesh.'01LRM01' = ('CONTOUR' mesh.'01SR01') 'ELEM' 'APPUYE' 'STRICTEMENT'
+                 (('CONTOUR' mesh.'01SR01') 'POIN' 'DROIT'
+                     mesh.'01PIM01'
+                     mesh.'01POM01');
+mesh.'01LRM02' = ('CONTOUR' mesh.'01SR02') 'ELEM' 'APPUYE' 'STRICTEMENT'
+                 (('CONTOUR' mesh.'01SR02') 'POIN' 'DROIT'
+                     mesh.'01PIM02'
+                     mesh.'01POM02');
+
+* convenience for CelaenoThermalModel
+mesh.'EXTERNALTEMPERATURESURFACE' = mesh.'01SOO';
+* convenience for CelaenoMechanialModel
+mesh.'EXTERNALPRESSURESURFACE'    = mesh.'01SOO';
+
+
+
+ELIMALL mesh eps;
+ROTATALL mesh 90. PO PD eps;
+
+'SI' (tab.'VERBOSE_MODE');
+
+   'SI' ('EGA' tab.'SCREEN_OUTPUT' FAUX);
+      'SI' ('EGA' ('EXISTE' tab 'OUTPUT_SET') FAUX);
+         'OPTION' 'TRACER' psc;
+         'OPTION' 'FTRAC'  'celaenoMesh.ps';   
+         tab.'OUTPUT_SET' = VRAI;
+      'FINSI';
+   'FINSI';
+
+   'TRACER' (('COULEUR' mesh.'FUEL' 'ROUG') 'ET'
+             ('COULEUR' mesh.'CLADDING' 'BLEU')) 'FACE' 'CACHE';
+   'TRACER' (('COULEUR' mesh.'FUEL' 'ROUG') 'ET'
+             ('COULEUR' mesh.'GAS' 'JAUN') 'ET'
+             ('COULEUR' mesh.'CLADDING' 'BLEU')) 'FACE' 'CACHE';
+   
+'FINSI';
+
+'FINPROC' mesh;
+
+tab = 'TABLE';
+tab. 'VERBOSE_MODE' = VRAI;
+tab. 'SCREEN_OUTPUT' = VRAI;
+
+tab.'FuelPellet.Radius'       = 4.0e-3;
+tab.'FuelPellet.Height'       = 6.7e-3;
+tab.'Cladding.InnerRadius'    = 4.2e-3;
+tab.'Cladding.ExternalRadius' = 4.4e-3;
+
+meshes = MESH tab;
+
+* named meshes read by manta (lowercase names, no leading digit: '0LR01' -> 'lr01_0')
+gas      = meshes.'GAS';
+fuel     = meshes.'FUEL';
+cladding = meshes.'CLADDING';
+soi_01   = meshes.'01SOI';
+* at most 24 characters in a Cast3M name
+ext_temperature_surface = meshes.'EXTERNALTEMPERATURESURFACE';
+
+meshes_out = 'TABLE';
+meshes_out.'gas' = gas;
+meshes_out.'fuel' = fuel;
+meshes_out.'cladding' = cladding;
+meshes_out.'soi_01' = soi_01;
+meshes_out.'ext_temperature_surface' = ext_temperature_surface;
+
+'OPTION' 'SORTIR' 'mesh.med';
+'SORTIR' 'MED' meshes_out;
+FIN;

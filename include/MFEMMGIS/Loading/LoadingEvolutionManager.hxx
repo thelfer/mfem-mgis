@@ -17,8 +17,8 @@
 
 namespace mfem_mgis {
 
-  // forward declarations
-  struct Parameters;
+  // forward declaration
+  struct Parameter;
 
   /*!
    * \brief a manager handling a set of loading evolutions, sorted by names
@@ -38,14 +38,17 @@ namespace mfem_mgis {
      * `LoadingEvolutionFactory`
      * \param[in, out] ctx: execution context
      * \param[in] n: name of the loading evolution
-     * \param[in] params: dictionary with a unique entry, associating the type
-     * of the loading evolution, as declared in the `LoadingEvolutionFactory`,
-     * to its parameters
+     * \param[in] params: specification of the loading evolution: a raw
+     * number, which is converted to a `ConstantLoadingEvolution`, or a
+     * dictionary with a unique entry, associating the type of the loading
+     * evolution, as declared in the `LoadingEvolutionFactory`, to its
+     * parameters
      * \return true on success
+     * \see makeLoadingEvolution
      */
     [[nodiscard]] bool add(Context& ctx,
                            std::string_view n,
-                           const Parameters& params) noexcept;
+                           const Parameter& params) noexcept;
     /*!
      * \brief register a loading evolution
      * \param[in, out] ctx: execution context

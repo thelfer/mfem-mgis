@@ -84,7 +84,8 @@ struct PerTimeStepPostProcessingTest final : public tfel::tests::TestCase {
     TFEL_TESTS_ASSERT(isValid(ps));
     // a coupling scheme is required by the post-processing methods
     auto c = make_shared<LoopCouplingScheme>(
-        ctx, *mesh, Parameters{{"NumberOfIterations", 1}});
+        ctx, ps->getFiniteElementSpacesManager(),
+        Parameters{{"NumberOfIterations", 1}});
     TFEL_TESTS_ASSERT(isValid(c));
     TFEL_TESTS_ASSERT(ps->setCouplingScheme(ctx, c));
     // register the counting post-processing

@@ -27,9 +27,10 @@ namespace mfem_mgis {
     /*!
      * \brief constructor
      * \param[in, out] ctx: execution context
-     * \param[in] m: mesh
+     * \param[in] m: finite element spaces manager the coupling items of the
+     * scheme are built on
      */
-    IterativeCouplingScheme(Context &ctx, const MeshDiscretization &m);
+    IterativeCouplingScheme(Context &ctx, const FiniteElementSpacesManager &m);
     /*!
      * \brief set the maximum number of iterations
      * \param[in, out] ctx: execution context
