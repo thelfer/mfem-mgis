@@ -226,15 +226,11 @@ reused, so that both modules are built with the same pybind11 version.</p>
 </section>
 <section id="spack-yml">
 <h3><a class="toc-backref" href="#id4" role="doc-backlink"><code class="docutils literal notranslate"><span class="pre">spack.yml</span></code></a><a class="headerlink" href="#spack-yml" title="Link to this heading"></a></h3>
-<p>The <code class="docutils literal notranslate"><span class="pre">build</span></code> job covers two versions of Spack, with and without MPI:</p>
-<ul class="simple">
-<li><p>Spack 1.1.0 with the <code class="docutils literal notranslate"><span class="pre">releases/v2025.11</span></code> packages, on Ubuntu 24.04. They
-do not provide mfem-mgis, which comes from the
-<a class="reference external" href="https://github.com/rprat-pro/spack-repo-mfem-mgis">mfem-mgis Spack repository</a>.
-Their m4 does not build with the glibc of Ubuntu 26.04.</p></li>
-<li><p>Spack 1.2.2 with the <code class="docutils literal notranslate"><span class="pre">develop</span></code> packages, which provide mfem-mgis, on the
-latest Ubuntu.</p></li>
-</ul>
+<p>The <code class="docutils literal notranslate"><span class="pre">build</span></code> job covers Spack 1.2.2 with the <code class="docutils literal notranslate"><span class="pre">develop</span></code> packages, which
+provide mfem-mgis, with and without MPI, on the latest Ubuntu. The older
+package releases are not tested anymore: the mfem of <code class="docutils literal notranslate"><span class="pre">releases/v2025.11</span></code>,
+which was the last package release usable with an older Spack version, stops at
+4.8.0, which is below the minimum MFEM version required by mfem-mgis.</p>
 <p>The job first creates a Spack environment, where <code class="docutils literal notranslate"><span class="pre">spack</span> <span class="pre">develop</span></code> points
 mfem-mgis to the checked out sources. It installs the dependencies and, on
 <code class="docutils literal notranslate"><span class="pre">master</span></code>, pushes them to the cache. <code class="docutils literal notranslate"><span class="pre">spack</span> <span class="pre">install</span> <span class="pre">--test=root</span></code> then builds
