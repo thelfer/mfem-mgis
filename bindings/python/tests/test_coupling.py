@@ -311,7 +311,7 @@ class PhysicalSystemManagerTest(unittest.TestCase):
             "FiniteElementOrder": 1,
         })
 
-    def build_problem(self, manager=None, mesh=None):
+    def build_problem(self, manager=None, mesh=None, order=1):
         if manager is not None:
             return mfem_mgis.NonLinearEvolutionProblem(
                 manager, {"UnknownsSize": 2, "Hypothesis": "PlaneStrain"})
@@ -319,7 +319,8 @@ class PhysicalSystemManagerTest(unittest.TestCase):
             # the problem shares the mesh of the physical system but builds
             # its own finite element spaces manager
             return mfem_mgis.NonLinearEvolutionProblem(
-                mesh, {"UnknownsSize": 2, "Hypothesis": "PlaneStrain"})
+                mesh, {"UnknownsSize": 2, "Hypothesis": "PlaneStrain",
+                       "FiniteElementOrder": order})
         return mfem_mgis.NonLinearEvolutionProblem({
             "MeshFileName": MESH_FILE,
             "Hypothesis": "PlaneStrain",
@@ -354,14 +355,17 @@ class PhysicalSystemManagerTest(unittest.TestCase):
                 "FiniteElementOrder": 2})
         self.assertIn("FiniteElementOrder", str(cm.exception))
 
-    def test_set_model_with_foreign_manager(self):
+    def test_set_model_with_another_manager(self):
         ps = self.build_system()
-        # the problem shares the mesh of the physical system but not its
-        # manager: it is refused
+        # the problem shares the mesh of the physical system
         problem = self.build_problem(mesh=ps.getMeshDiscretization())
+        ps.setModel(mfem_mgis.NonLinearModel(problem))
+
+    def test_set_model_with_another_mesh(self):
+        ps = self.build_system()
         with self.assertRaises(RuntimeError) as cm:
-            ps.setModel(mfem_mgis.NonLinearModel(problem))
-        self.assertIn("finite element spaces manager", str(cm.exception))
+            ps.setModel(mfem_mgis.NonLinearModel(self.build_problem()))
+        self.assertIn("inconsistent meshes", str(cm.exception))
 
     def test_coupling_scheme_with_shared_manager(self):
         ps = self.build_system()
@@ -370,14 +374,47 @@ class PhysicalSystemManagerTest(unittest.TestCase):
         scheme.addModel(problem)
         ps.setCouplingScheme(scheme)
 
-    def test_coupling_scheme_with_foreign_manager(self):
+    @unittest.skipUnless(LIBRARY, "BEHAVIOUR_LIBRARY is not set")
+    def test_problems_of_different_orders(self):
+        # the unknowns of the coupled problems may have different orders
         ps = self.build_system()
-        problem = self.build_problem(mesh=ps.getMeshDiscretization())
-        scheme = mfem_mgis.IterativeCouplingScheme(ps.getFiniteElementSpacesManager())
-        scheme.addModel(problem)
-        with self.assertRaises(RuntimeError) as cm:
-            ps.setCouplingScheme(scheme)
-        self.assertIn("finite element spaces manager", str(cm.exception))
+        scheme = mfem_mgis.IterativeCouplingScheme(
+            ps.getFiniteElementSpacesManager())
+        scheme.addConvergenceCriterion(
+            mfem_mgis.FirstIterationConvergenceCriterion())
+        scheme.setMaximumNumberOfIterations(5)
+        problems = []
+        for order in (1, 2):
+            problem = self.build_problem(
+                mesh=ps.getMeshDiscretization(), order=order)
+            problem.addBehaviourIntegrator(
+                "Mechanics", 1, LIBRARY, "IsotropicLinearElasticity")
+            material = problem.getMaterial(1, 0)
+            for s in (material.s0, material.s1):
+                for name in ("FirstLameCoefficient", "ShearModulus"):
+                    mgis.behaviour.setMaterialProperty(s, name, 1e9)
+                mgis.behaviour.setExternalStateVariable(
+                    s, "Temperature", 293.15)
+            problem.addLoadingEvolution("u", lambda t: 1e-3 * t)
+            problem.addBoundaryCondition("UniformDirichlet", {
+                "Boundary": 2, "Component": 1, "LoadingEvolution": "u"})
+            for component in (0, 1):
+                problem.addBoundaryCondition(
+                    "UniformDirichlet",
+                    {"Boundary": 4, "Component": component})
+            problem.setLinearSolver("UMFPackSolver", {})
+            problem.setSolverParameters({
+                "RelativeTolerance": 1e-8, "AbsoluteTolerance": 1e-6})
+            scheme.addModel(problem)
+            problems.append(problem)
+        ps.setCouplingScheme(scheme)
+        ps.computeNextState(mfem_mgis.TimeStep(0.0, 1.0, 1.0))
+        sizes = []
+        for problem in problems:
+            u = problem.getUnknowns(mfem_mgis.ets).asNumpy()
+            self.assertAlmostEqual(np.abs(u[:, 1]).max(), 1e-3, places=8)
+            sizes.append(len(u))
+        self.assertLess(sizes[0], sizes[1])
 
 
 class TimeStepTest(unittest.TestCase):

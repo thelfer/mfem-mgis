@@ -78,7 +78,8 @@ namespace mfem_mgis {
      * \param[in] manager: finite element spaces manager
      * \return true on success
      *
-     * A model is compatible with the manager it is built on. A coupling
+     * A model is compatible with the managers built on the same mesh: coupled
+     * models may use finite element spaces of different orders. A coupling
      * scheme is compatible with a manager if all its coupling items are:
      * see `checkCompatibility`.
      */

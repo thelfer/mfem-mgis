@@ -41,10 +41,11 @@ namespace mfem_mgis {
 
   bool ModelBase::checkCompatibility(
       Context& ctx, const FiniteElementSpacesManager& manager) const noexcept {
-    if (this->getFiniteElementSpacesManager() != manager) {
+    // models based on finite element spaces of different orders can be coupled
+    if (this->getMeshDiscretization() != manager.getMeshDiscretization()) {
       return ctx.registerErrorMessage(
-          "the model is not based on the given finite element spaces "
-          "manager");
+          "the model is not based on the mesh of the given finite element "
+          "spaces manager");
     }
     return true;
   }  // end of checkCompatibility
