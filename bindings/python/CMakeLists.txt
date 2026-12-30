@@ -118,6 +118,25 @@ if(_mgis_python_path)
   string(APPEND _tests_pythonpath ":${_mgis_python_path}")
 endif()
 
+# Some tests import numpy. When it is not installed in the site-packages
+# directory of the interpreter, e.g. in an isolated installation such as the
+# one provided by Spack, its directory is looked for with the interpreter and
+# added to the PYTHONPATH of the tests.
+set(_numpy_python_path "")
+execute_process(
+  COMMAND "${Python_EXECUTABLE}" -c
+          "import numpy, os; print(os.path.dirname(os.path.dirname(numpy.__file__)))"
+  OUTPUT_VARIABLE _numpy_python_path
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  ERROR_QUIET
+  RESULT_VARIABLE _numpy_import_status)
+if(_numpy_import_status EQUAL 0 AND _numpy_python_path)
+  string(APPEND _tests_pythonpath ":${_numpy_python_path}")
+else()
+  message(WARNING "the numpy module was not found by '${Python_EXECUTABLE}': some python tests might not be able to import it")
+  set(_numpy_python_path "")
+endif()
+
 add_test(NAME python_mfem_mgis
   COMMAND "${Python_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mfem_mgis.py")
 set_tests_properties(python_mfem_mgis PROPERTIES

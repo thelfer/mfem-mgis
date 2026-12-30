@@ -88,6 +88,15 @@ the ``Release`` build type only.
 The ``Coverage`` job uploads its report as the ``code-coverage-report``
 artifact.
 
+The ``python_bindings`` job builds the python bindings with
+``-Denable-python-bindings=ON`` and runs the python tests, which the other
+jobs do not cover because their dependencies are installed without Python.
+TFEL and MGIS are built with their python bindings: the python bindings of
+MGIS require the python bindings of TFEL (the ``mfront.database`` module).
+The bindings are built against the python of Spack, which is the one the
+python bindings of MGIS are built with, and the pybind11 recorded by MGIS is
+reused, so that both modules are built with the same pybind11 version.
+
 ``spack.yml``
 -------------
 
