@@ -170,6 +170,15 @@ Known incompatibilities
   ``mesh`` of :cxx:`ModelBase` and :cxx:`CouplingSchemeBase` is removed.
 - The :cxx:`AbstractCouplingItem` class has two new pure virtual methods,
   :cxx:`getFiniteElementSpacesManager` and :cxx:`checkCompatibility`.
+- The direct constructors of :cxx:`UniformImposedPressureBoundaryCondition`
+  now default to the finite strain formulation: the imposed pressure follows
+  the deformation of the boundary. The previous behaviour, in which the
+  pressure is applied along the normals of the boundary in the initial
+  configuration and does not follow the deformation, is obtained by passing
+  :cxx:`true` as the :cxx:`small_strain_hypothesis` argument (see `Issue 606
+  <https://github.com/thelfer/mfem-mgis/issues/606>`__). Code building this
+  boundary condition from a finite element discretization without choosing a
+  formulation silently switches to the finite strain formulation.
 
 New features
 ============
