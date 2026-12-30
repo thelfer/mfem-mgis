@@ -92,7 +92,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - the `InteriorPointFriction` class, which carries the barrier law, the
   schedule, the fraction-to-the-boundary rule on the balls and the state
   management of the friction-only interior point resolution of the Coulomb
-  friction law (see Issue 599 and `ipm-soccp-spec.md`, section 9), and its
+  friction law (see Issue 599), and its
   test, `InteriorPointFrictionTest`. The `Method` parameter of the `Coulomb`
   friction model of the `RigidBodyUnilateralContact` constraint accepts the
   `InteriorPoint` value, which selects this resolution: the augmented
@@ -105,7 +105,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the unknowns of the extended coupled system, in which the slip rows, the
   loads and the primal-dual friction block follow the multiplier rows, and the
   barrier schedule drives the active-set iterations, which end once the
-  friction equations are satisfied (`ipm-soccp-spec.md`, section 9.5). The
+  friction equations are satisfied. The
   Elimination
   strategy is rejected with an explicit message.
   `RigidBodyCoulombFrictionTest` runs the deep shear and
@@ -122,8 +122,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   The linearized problem is solved in a dimensionless form, and the Newton
   iterations are resumed until the laws of contact are satisfied.
   The resolution is available on the Lagrange multipliers route only, in
-  sequential and in parallel computations, with a single contact constraint
-  (`ipm-soccp-spec.md`, section 3). It is validated by
+  sequential and in parallel computations, with a single contact constraint.
+  It is validated by
   `RigidBodyUnilateralContactInteriorPointContactTest` and
   `InteriorPointContactComparisonTest` against the augmented Lagrangian
   reference, and by the `SSNP157RollerOnRubberTestIPMContact` benchmark

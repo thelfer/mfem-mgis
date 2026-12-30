@@ -603,13 +603,10 @@ contact and the friction together and whose reference implementation is
 the one of the Siconos friction-contact solvers
 :cite:`siconos_anm_reference`, is selected by the `InteriorPointContact`
 value described below. The formulation of this library, the algorithm and
-the implementation invariants are fixed in ``ipm-soccp-spec.md`` (section
-9) at the root of the repository; the method driver is validated standalone
-by ``study-ipm-prototype.py`` (the full cone SOCCP, the Mehrotra
-predictor-corrector of the paper: 13/13 tests) and
-``study-ipm-scope1-prototype.py`` (the friction-only resolution: 10/10
-tests), and the wiring invariants are recorded in the specification,
-section 9.6.
+the implementation are documented in the developer guide,
+:ref:`mfem_mgis_developer_interior_point_contact`; the method driver and
+the friction-only resolution are validated by their unit tests,
+``InteriorPointContactTest`` and ``InteriorPointFrictionTest``.
 
 With the contact statuses frozen (the normal rows exact, the normal forces
 read from the multipliers), the resolution at the Newton level is the

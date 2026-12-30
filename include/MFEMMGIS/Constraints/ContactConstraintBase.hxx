@@ -177,13 +177,13 @@ namespace mfem_mgis {
      * \return false by default; the contact constraints involving the
      * interior point resolution override it, see
      * RigidBodyUnilateralContact
-     * \see InteriorPointFriction, ipm-soccp-spec.md section 9
+     * \see InteriorPointFriction
      */
     [[nodiscard]] virtual bool hasInteriorPointFriction() const noexcept;
     /*!
      * \brief the contact-friction problem of the constraint is resolved by
      * the reduced second-order cone complementarity problem (scope 2 of
-     * the interior point resolution, ipm-soccp-spec.md section 3)
+     * the interior point resolution)
      * \return false by default; the contact constraints involving the
      * full interior point resolution override it, see
      * RigidBodyUnilateralContact

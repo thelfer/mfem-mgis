@@ -113,7 +113,7 @@ namespace mfem_mgis {
       mfem::Vector& delta) const {
     // the coupled system is assembled once per iteration and the
     // factorization is shared by the affine and the corrector steps
-    // (shared-Jacobian invariant, ipm-soccp-spec.md section 9.6)
+    // (shared-Jacobian invariant)
     if (!factorized) {
       if (!InteriorPointContactExtendedModel::assembleCoupledSystemParallel(
               ctx, comm, reduced, B_t, state, local_primary_dofs, d, K, cmap)) {

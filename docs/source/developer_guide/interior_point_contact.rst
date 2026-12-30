@@ -6,9 +6,7 @@ Interior point resolution of contact and friction
 This page documents the implementation of the interior point resolution
 of the contact-friction problem (issue #599), the alternative to the
 augmented Lagrangian law. The algorithm is described in the theory manual,
-:ref:`mfem_mgis_theory_contact_friction`; the formulation and the
-implementation invariants are fixed in ``ipm-soccp-spec.md`` at the root
-of the repository.
+:ref:`mfem_mgis_theory_contact_friction`.
 
 Two resolutions share the same machinery:
 
@@ -35,8 +33,8 @@ Files and classes
      - the Mehrotra predictor-corrector driver
        (:cxx:`InteriorPointContact::solve`: one factorization of the
        coupled system per iteration, shared by the affine and the
-       corrector steps -- the shared-Jacobian invariant, specification
-       section 9.6), the cone helpers (:cxx:`jprod`,
+       corrector steps -- the shared-Jacobian invariant), the cone helpers
+       (:cxx:`jprod`,
        :cxx:`tangentialNorm`, the :cxx:`fillArw` worker) and the two model
        implementations (see below).
    * - ``include/MFEMMGIS/Constraints/InteriorPointContactModel.hxx``

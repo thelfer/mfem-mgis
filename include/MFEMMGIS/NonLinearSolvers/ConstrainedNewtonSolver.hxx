@@ -286,7 +286,7 @@ namespace mfem_mgis {
         const mfem::Vector& u) const noexcept;
     /*!
      * \brief compute the Newton correction by the interior point resolution
-     * of the contact-friction SOCCP (scope 2, ipm-soccp-spec.md section 3):
+     * of the contact-friction SOCCP (scope 2):
      * the contact membership, the friction state and the contact forces
      * emerge from the path following at the Newton iterate, the correction
      * being the displacement correction of the resolution. The path

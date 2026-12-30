@@ -482,7 +482,7 @@ namespace mfem_mgis::unit_tests {
            .lateral_boundary_condition = true});
     }
     // the interior point resolution of the Coulomb friction law (issue
-    // #599, ipm-soccp-spec.md section 9): the friction forces are the
+    // #599): the friction forces are the
     // unknowns of the extended coupled system, resolved by the log-barrier
     // homotopy of the ball section of the cone. The physics is the same as
     // the augmented Lagrangian route: the same reference forces and the

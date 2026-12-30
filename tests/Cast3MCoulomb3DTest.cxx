@@ -189,7 +189,7 @@ namespace {
       contact->setStrategy(mfem_mgis::Strategy::LagrangeMultipliers);
     }
     // the interior point resolution of the Coulomb friction law (issue
-    // #599, ipm-soccp-spec.md section 9): selected by the
+    // #599): selected by the
     // MFEM_MGIS_IPM_FRICTION environment variable (the registration with
     // the environment variable is Cast3MCoulomb3DTestIPM), Lagrange
     // multipliers route: the barrier law carries no augmentation parameter,
@@ -201,7 +201,7 @@ namespace {
     const bool ipm_friction =
         (getenv("MFEM_MGIS_IPM_FRICTION") != nullptr) && (!is_elimination);
     // the full contact-friction interior point resolution (issue #599,
-    // scope 2, ipm-soccp-spec.md section 3): the same environment variable
+    // scope 2): the same environment variable
     // pattern, selecting the reduced SOCCP path following that resolves the
     // contact membership and the friction state together
     const bool ipm_contact =

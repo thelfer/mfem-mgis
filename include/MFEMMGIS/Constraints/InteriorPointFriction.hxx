@@ -21,7 +21,7 @@ namespace mfem_mgis {
    *
    * This class carries the barrier law and the schedule of the
    * friction-only interior point resolution of the Coulomb friction law
-   * (issue #599, specification `ipm-soccp-spec.md`, section 9): the
+   * (issue #599): the
    * friction forces of the contacted nodes are resolved monolithically by
    * the log-barrier homotopy of the ball section of the Coulomb cone, the
    * cone radius of a node being `c_i = mu P_i`, `P_i` the normal contact
@@ -62,8 +62,7 @@ namespace mfem_mgis {
     /*!
      * \brief the schedule parameters of the barrier homotopy
      *
-     * The defaults are the values validated by the scope 1 prototype
-     * (`study-ipm-scope1-prototype.py`, 10/10 tests): the initial barrier
+     * The defaults are: the initial barrier
      * is anchored on the scales of the problem, the schedule is geometric,
      * and the path limit and the ball margin are consistent: at the
      * sliding states the barrier solution sits at `c - |T| ~ mu_b/|sigma|`,

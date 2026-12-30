@@ -1,7 +1,7 @@
 /*!
  * \file   tests/InteriorPointContactParallelTest.cxx
  * \brief  Tests of the parallel extended route of the contact-friction
- * SOCCP resolution (issue #599, stage 2, ipm-soccp-spec.md section 10.1):
+ * SOCCP resolution (issue #599, stage 2):
  * on two processes, the parallel coupled system (interleaved ordering and
  * column map) assembled from the processor-local data must drive the
  * Mehrotra iteration to the same solution as the sequential extended route

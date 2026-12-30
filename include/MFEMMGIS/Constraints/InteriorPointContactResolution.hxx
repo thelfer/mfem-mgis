@@ -105,8 +105,7 @@ namespace mfem_mgis {
    * displacement correction
    *
    * This class composes the pieces of the interior point resolution of the
-   * contact-friction problem (issue #599, phase 2, `ipm-soccp-spec.md`,
-   * sections 3.5 and 10):
+   * contact-friction problem (issue #599, phase 2):
    *
    * - the rescaled contact rows and the gap-driven kinematic term
    *   `RigidBodyUnilateralContact::buildInteriorPointContactRows`
@@ -136,7 +135,7 @@ namespace mfem_mgis {
    * corrected displacement (section 3.5 of the specification).
    *
    * \see InteriorPointContact, InteriorPointContactExtendedModel,
-   * RigidBodyUnilateralContact, ipm-soccp-spec.md
+   * RigidBodyUnilateralContact
    */
   struct MFEM_MGIS_EXPORT InteriorPointContactResolution {
     /*!

@@ -145,8 +145,8 @@ namespace mfem_mgis {
           }
           // the parallel computations are supported: the friction unknowns
           // follow the multiplier rows of each process in the interleaved
-          // ordering of the parallel coupled system (issue #599,
-          // ipm-soccp-spec.md section 9), the barrier schedule is driven in
+          // ordering of the parallel coupled system (issue #599), the
+          // barrier schedule is driven in
           // lockstep (the pending flag is synchronized across the processes)
         }
         if (contact->hasInteriorPointContactResolution()) {
@@ -158,7 +158,7 @@ namespace mfem_mgis {
             return false;
           }
           // the parallel computations are supported: the coupled system is
-          // assembled in parallel (ipm-soccp-spec.md section 10.1)
+          // assembled in parallel
           ++n_ip_contact;
         }
       }
@@ -1678,7 +1678,7 @@ namespace mfem_mgis {
     // linear solver of the problem otherwise, else the linear solver of the
     // problem
     auto& ls = this->getCorrectionLinearSolver();
-    // scope 2 (reduced SOCCP, ipm-soccp-spec.md section 3): dispatched in
+    // scope 2 (reduced SOCCP): dispatched in
     // both modes, the Newton correction of the resolution is the displacement
     // correction of the contact-friction SOCCP: the contact membership, the
     // friction state and the contact forces emerge from the path following

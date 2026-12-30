@@ -715,8 +715,8 @@ namespace mfem_mgis {
      * unknowns
      *
      * The friction unknowns of the constraints involving the interior point
-     * resolution of the Coulomb friction law (issue #599,
-     * ipm-soccp-spec.md, section 9.5) follow the multiplier rows of the
+     * resolution of the Coulomb friction law (issue #599) follow the
+     * multiplier rows of the
      * coupled system: the system extends from `(Np + R)^2` to
      * `(Np + R + n)^2`, `n` the total number of friction unknowns:
      *

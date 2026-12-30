@@ -26,8 +26,7 @@ namespace mfem_mgis {
    * V. Acary, P. Armand, H. M. Nguyen, *Solving contact problems with
    * Coulomb friction using an interior point algorithm and path following
    * techniques*, CMAME 461 Part C, 2026, 119227, Algorithm 1, on the
-   * reduced second-order cone complementarity problem fixed by
-   * `ipm-soccp-spec.md`, section 3.4 and section 4 (issue #599, phase 2):
+   * reduced second-order cone complementarity problem (issue #599, phase 2):
    *
    * `W rt + q + E s = wt`, `s = ell(wt)`, `wt (.) rt = tau e`,
    * `(wt, rt) in int K^2`
@@ -57,7 +56,7 @@ namespace mfem_mgis {
    * assembly of the phase 2 wiring reuses the Jordan primitives and the
    * step-length rules of this class.
    *
-   * \see InteriorPointFriction, ipm-soccp-spec.md
+   * \see InteriorPointFriction
    */
   struct MFEM_MGIS_EXPORT InteriorPointContact {
     /*!
@@ -129,7 +128,7 @@ namespace mfem_mgis {
       /// \brief the auxiliary variables, one per node
       mfem::Vector s;
       /// \brief the displacement correction of the extended route (the
-      /// sparse coupled system, `ipm-soccp-spec.md` section 10): empty for
+      /// sparse coupled system): empty for
       /// the reduced route, whose structural degrees of freedom are
       /// condensed out
       mfem::Vector du;
@@ -292,8 +291,7 @@ namespace mfem_mgis {
      * corrector and the fraction-to-the-boundary rules); the linear algebra
      * underneath is the model's: the reduced route (the dense Schur
      * complement, `InteriorPointContactReducedModel`) or the extended sparse
-     * coupled system (`InteriorPointContactExtendedModel`,
-     * `ipm-soccp-spec.md` section 10).
+     * coupled system (`InteriorPointContactExtendedModel`).
      * \param[in, out] ctx: execution context
      * \param[in] model: the linear model of the iteration
      * \param[in] n: the number of contact nodes: zero is valid, a parallel

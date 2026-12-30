@@ -214,7 +214,7 @@ int main(int argc, char** argv) {
                                           {"Regularization", 1e-3}}}}}},
         false, std::string{}, 0.0, std::string{}, 0.0);
   // the interior point resolution of the Coulomb friction law (issue
-  // #599, ipm-soccp-spec.md section 9): the Method parameter selects it,
+  // #599): the Method parameter selects it,
   // the augmentation parameter of the augmented Lagrangian law is not
   // required, and the schedule parameters are optional
   check({{"Boundaries", mfem_mgis::list{4}},

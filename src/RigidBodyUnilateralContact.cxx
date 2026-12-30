@@ -893,9 +893,7 @@ namespace mfem_mgis {
     auto uzawa_tolerance_found = false;
     auto ipm_params_found = false;
     // the schedule parameters of the interior point resolution of the
-    // Coulomb friction law: the defaults are the values validated by the
-    // scope 1 prototype (study-ipm-scope1-prototype.py), see
-    // InteriorPointFriction::Parameters
+    // Coulomb friction law, see InteriorPointFriction::Parameters
     InteriorPointFriction::Parameters ipm_parameters;
     for (const auto& [name, value] : model_parameters) {
       if (name == "Method") {
@@ -1024,8 +1022,7 @@ namespace mfem_mgis {
                  name == "InteriorPointMargin") {
         // the schedule parameters of the interior point resolution of the
         // Coulomb friction law: they tune the log-barrier homotopy of the
-        // ball section of the cone, see ipm-soccp-spec.md, section 9. The
-        // ranges are the ones validated by the scope 1 prototype
+        // ball section of the cone
         if (!is<real>(value)) {
           raise("the " + name + " parameter of the friction model '" + model +
                 "' must be a real");
@@ -1102,8 +1099,8 @@ namespace mfem_mgis {
           "meaningful for the InteriorPoint friction resolution method");
     }
     if (method != "AugmentedLagrangian") {
-      // the interior point resolution of the Coulomb friction law
-      // (ipm-soccp-spec.md, section 9): the augmented Lagrangian machinery
+      // the interior point resolution of the Coulomb friction law: the
+      // augmented Lagrangian machinery
       // is not part of it: the acceleration of the outer Uzawa iteration and
       // its tolerances are rejected, and the acceleration algorithm is not
       // created
@@ -2416,7 +2413,7 @@ namespace mfem_mgis {
     // until then no tangential row is exposed. The interior point
     // resolution exposes no tangential row: the friction forces are the
     // unknowns of the extended coupled system, not the multipliers of the
-    // stick rows, see ipm-soccp-spec.md, section 9.5
+    // stick rows
     const auto has_state =
         this->hasFriction() && !this->hasInteriorPointFriction() &&
         this->sticking_rows.size() == static_cast<std::size_t>(n_rows) &&
@@ -2948,8 +2945,8 @@ namespace mfem_mgis {
   bool RigidBodyUnilateralContact::initializeFrictionState(
       Context& ctx, const mfem::Vector& u0) noexcept {
     try {
-      // the interior point resolution of the Coulomb friction law
-      // (ipm-soccp-spec.md, section 9): the component is configured and the
+      // the interior point resolution of the Coulomb friction law: the
+      // component is configured and the
       // friction state is reset: the friction forces start at the center of
       // their balls and the cone radii are zero, the schedule starting at
       // the first active-set iteration, when the radii are read from the
@@ -3465,8 +3462,7 @@ namespace mfem_mgis {
     // the interior point resolution carries no J_uc^f coupling: the
     // dependence of the friction loads on the friction forces is the loads
     // block of the extended coupled system, and the bound of the friction
-    // force is the cone radius of the barrier equation, see
-    // ipm-soccp-spec.md, section 9.5
+    // force is the cone radius of the barrier equation
     if (this->hasInteriorPointFriction()) {
       return;
     }

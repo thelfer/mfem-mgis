@@ -45,7 +45,7 @@ namespace mfem_mgis {
    * structural degrees of freedom (the dense Schur complement `W`, the
    * dense elimination of the paper), the extended route keeps the sparsity
    * of the structural tangent and of the contact rows (the coupled system
-   * of the paper, equation (34), `ipm-soccp-spec.md` section 10). This
+   * of the paper, equation (34)). This
    * abstraction is that difference: the driver works on the flat state
    * vector and on the blocks the model reports, never on the layout itself.
    *
@@ -59,7 +59,7 @@ namespace mfem_mgis {
    * model `[A du - B_t^T rt + res; B_t du + w_t + E s - wt; wt (.) rt;
    * s - ell(wt)]` negated.
    *
-   * \see InteriorPointContact, ipm-soccp-spec.md sections 3.4 and 10
+   * \see InteriorPointContact
    */
   struct MFEM_MGIS_EXPORT InteriorPointContactModel {
     //! \brief destructor
@@ -210,7 +210,6 @@ namespace mfem_mgis {
    * the linear step is the dense elimination of the reduced Jacobian of the
    * paper (equation (35)). This model validates the driver on small problems:
    * the contact constraints use the extended one.
-   * \see ipm-soccp-spec.md section 3.4
    */
   struct MFEM_MGIS_EXPORT InteriorPointContactReducedModel
       : public InteriorPointContactModel {
@@ -283,7 +282,7 @@ namespace mfem_mgis {
    * factorized once per iteration and shared by the affine and the corrector
    * steps. The contact rows act on the structural degrees of freedom
    * (`B_t`, the rescaled rows of the interior point contact resolution).
-   * \see InteriorPointContactExtendedSystem, ipm-soccp-spec.md section 10
+   * \see InteriorPointContactExtendedSystem
    */
   struct MFEM_MGIS_EXPORT InteriorPointContactExtendedModel
       : public InteriorPointContactModel {
@@ -327,7 +326,7 @@ namespace mfem_mgis {
      * \param[in] d: the cone dimension
      * \param[out] K: the coupled system, not finalized by this method
      * \note the parallel assembler of the extended route mirrors this
-     * decomposition block by block (ipm-soccp-spec.md section 10.1)
+     * decomposition block by block
      */
     static void assembleCoupledSystem(const mfem::SparseMatrix& A,
                                       const mfem::SparseMatrix& B_t,
@@ -502,7 +501,7 @@ namespace mfem_mgis {
     const int d;
     //! \brief mutable state of the linear step: the factorization is
     //! rebuilt once per iteration and shared by the affine and the corrector
-    //! steps (the shared-Jacobian invariant, ipm-soccp-spec.md section 9.6)
+    //! steps (the shared-Jacobian invariant)
     mutable bool factorized = false;
     //! \brief the linear solver of the coupled system: created at the first
     //! factorization of the resolution. \warning the model holds its inputs

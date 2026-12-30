@@ -54,37 +54,37 @@ add_simple_test(UnitTestParameters)
 add_simple_tfel_test(ParametersValidatorTest)
 add_simple_tfel_test(TimeDiscretizationTest)
 # InteriorPointFrictionTest: the friction-only interior point resolution of
-# the Coulomb friction law (issue #599, ipm-soccp-spec.md section 9): the
+# the Coulomb friction law (issue #599): the
 # barrier law, the schedule and the fraction-to-the-boundary rule of the
 # component, validated on the manufactured problems with known solutions
 add_simple_tfel_test(InteriorPointFrictionTest)
 # InteriorPointContactTest: the Mehrotra interior point driver of the full
-# contact-friction SOCCP (issue #599, ipm-soccp-spec.md section 4): the
+# contact-friction SOCCP (issue #599): the
 # Jordan primitives, the cone step-length rule and the driver, validated on
 # the manufactured problems with known solutions, the brute-force state
 # enumeration reference and the mu rescaling mapping
 add_simple_tfel_test(InteriorPointContactTest)
 # InteriorPointContactRowsTest: the rescaled contact rows assembly of the
-# interior point contact resolution (issue #599, phase 2, ipm-soccp-spec.md
-# section 3.4): the normal rows (unit contact normal) and the mu-scaled
+# interior point contact resolution (issue #599, phase 2): the normal
+# rows (unit contact normal) and the mu-scaled
 # tangential rows, validated on synthetic geometry
 add_simple_tfel_test(InteriorPointContactRowsTest)
 # InteriorPointContactResolutionTest: the resolution of the contact-friction
-# SOCCP at a Newton iterate (issue #599, phase 2, ipm-soccp-spec.md sections
-# 3.5 and 10): the composition of the rescaled rows and of the Mehrotra driver,
+# SOCCP at a Newton iterate (issue #599, phase 2): the composition of the
+# rescaled rows and of the Mehrotra driver,
 # and the mapping back to the contact forces and the displacement correction,
 # validated on the hand-computed stick, slip and take-off states
 add_simple_tfel_test(InteriorPointContactResolutionTest)
 # InteriorPointContactExtendedTest: the extended sparse route of the
-# contact-friction SOCCP resolution (issue #599, stage 2,
-# ipm-soccp-spec.md section 10): the reduced and extended linear models of
+# contact-friction SOCCP resolution (issue #599, stage 2): the reduced and
+# extended linear models of
 # the Mehrotra iteration, driven on the same manufactured problem, converge
 # to the same solution and the displacement correction of the extended route
 # is the free equilibrium correction at the reactions
 add_simple_tfel_test(InteriorPointContactExtendedTest)
 # InteriorPointContactParallelTest: the parallel extended route of the
-# contact-friction SOCCP resolution (issue #599, stage 2,
-# ipm-soccp-spec.md section 10.1): on two processes, the coupled system
+# contact-friction SOCCP resolution (issue #599, stage 2): on two processes,
+# the coupled system
 # assembled from the processor-local data (interleaved ordering and column
 # map) drives the Mehrotra iteration to the same solution as the sequential
 # extended route on the global problem. The test is run with mpirun -n 2 only
@@ -95,7 +95,7 @@ if(MFEM_USE_MPI AND MFEM_MGIS_ENABLE_TFEL_TESTS)
 endif()
 # RigidBodyUnilateralContactInteriorPointContactTest: validation of the
 # interior point resolution of the contact-friction SOCCP (issue #599, scope
-# 2, ipm-soccp-spec.md section 3): a block pressed and sheared on a rigid
+# 2): a block pressed and sheared on a rigid
 # plane, resolved by the reduced SOCCP path following and by the augmented
 # Lagrangian law of the same problem, the two runs agreeing on the unknowns
 # and on the contact forces. The test is registered for the sequential
@@ -1863,8 +1863,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST Cast3MCoulomb3DTest PROPERTY TIMEOUT 5400)
   set_property(TEST Cast3MCoulomb3DTest PROPERTY LABELS stress)
   # Cast3MCoulomb3DTestIPM: the Cast3M Coulomb3D benchmark in the interior
-  # point resolution of the Coulomb friction law (issue #599,
-  # ipm-soccp-spec.md section 9): the friction forces are the unknowns of
+  # point resolution of the Coulomb friction law (issue #599): the friction
+  # forces are the unknowns of
   # the extended coupled system, resolved by the log-barrier homotopy of
   # the ball section of the cone. The same reference reactions are
   # checked; the method is selected by the environment variable, the
@@ -1897,7 +1897,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                  PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
   endif()
   # Cast3MCoulomb3DTestIPMContact: the full contact-friction interior point
-  # resolution (issue #599, scope 2, ipm-soccp-spec.md section 3): the
+  # resolution (issue #599, scope 2): the
   # reduced SOCCP path following resolves the contact membership and the
   # friction state together, the reactions checked against the same Cast3M
   # reference values as the augmented Lagrangian runs. Lagrange multipliers
@@ -1916,7 +1916,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_CONTACT=1")
   # Cast3MCoulomb3DTestIPMContactP: the same benchmark on two processes,
   # the interior point contact resolution of the parallel extended route
-  # (issue #599, stage 2, ipm-soccp-spec.md section 10.1). The linear
+  # (issue #599, stage 2). The linear
   # solver is MUMPS (identifier 6) and not the identifier 2 of the
   # sequential registration: in parallel computations the identifier 2 is
   # HypreFGMRES, which stagnates on the indefinite coupled system (and

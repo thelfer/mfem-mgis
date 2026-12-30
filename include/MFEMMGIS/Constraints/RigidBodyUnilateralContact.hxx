@@ -263,7 +263,7 @@ namespace mfem_mgis {
      * law, whose augmentation parameter is deduced from the stiffness of the
      * contacted nodes and of their Coulomb bound, see `updateFrictionState`,
      * or `InteriorPoint`, the interior point resolution of the Coulomb
-     * friction law (issue #599, `ipm-soccp-spec.md`, section 9): the
+     * friction law (issue #599): the
      * friction forces are the unknowns of the extended coupled system of
      * the sequential Lagrange multipliers route, resolved by the log-barrier
      * homotopy of the ball section of the cone, its schedule being tuned by
@@ -534,8 +534,7 @@ namespace mfem_mgis {
      * \brief get the schedule parameters of the interior point resolution
      * \return the schedule parameters of the interior point resolution of
      * the Coulomb friction law, selected by the `Method` parameter of the
-     * friction model: the defaults are the values validated by the scope 1
-     * prototype (`study-ipm-scope1-prototype.py`)
+     * friction model
      * \see getFrictionMethod, InteriorPointFriction
      */
     [[nodiscard]] const InteriorPointFriction::Parameters&
@@ -743,7 +742,7 @@ namespace mfem_mgis {
      * point resolution of the Coulomb friction law
      * \return true when the `Method` parameter of the friction model is
      * `InteriorPoint`, false otherwise
-     * \see InteriorPointFriction, ipm-soccp-spec.md section 9
+     * \see InteriorPointFriction
      */
     [[nodiscard]] bool hasInteriorPointFriction() const noexcept override;
     /*!
@@ -783,7 +782,7 @@ namespace mfem_mgis {
      * \note the candidate nodes whose clearance at the current estimate
      * exceeds the clearance cutoff are withheld from the second-order cone
      * complementarity problem, see the clearance cutoff member
-     * \see InteriorPointContactResolution, ipm-soccp-spec.md section 3
+     * \see InteriorPointContactResolution
      */
     [[nodiscard]] bool resolveInteriorPointContact(
         Context& ctx,
@@ -868,8 +867,7 @@ namespace mfem_mgis {
         const noexcept override;
     /*!
      * \brief assemble the rescaled contact rows of the interior point
-     * contact resolution (issue #599, phase 2, ipm-soccp-spec.md section
-     * 3.4)
+     * contact resolution (issue #599, phase 2)
      *
      * For each candidate node, the normal row and the tangential rows (the
      * orthonormal tangent basis of the contact plane, scaled by the friction

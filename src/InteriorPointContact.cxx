@@ -245,7 +245,7 @@ namespace mfem_mgis {
       return failure;
     }
     // the reduced route: the structural degrees of freedom are condensed
-    // out (the dense Schur complement route, ipm-soccp-spec.md section 3.4)
+    // out (the dense Schur complement route)
     InteriorPointContactReducedModel model(W, q, n, d);
     return solve(ctx, model, n, d, tol, p, track, max_iter);
   }  // end of InteriorPointContact::solve
@@ -294,8 +294,7 @@ namespace mfem_mgis {
     real stop = 0.0;
     for (std::size_t it = 0; it < max_iter; ++it) {
       // the factorization of the linear step is shared by the affine and
-      // the corrector steps of the iteration (shared-Jacobian invariant,
-      // ipm-soccp-spec.md section 9.6)
+      // the corrector steps of the iteration (shared-Jacobian invariant)
       model.beginIteration();
       // the residual, negated: the right-hand side of the affine step
       model.residual(x, r);
