@@ -13,10 +13,22 @@
 #include <tuple>
 #include <vector>
 #include <mfem/linalg/solvers.hpp>
+#include "MGIS/Raise.hxx"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Constraints/InteriorPointContact.hxx"
 
 namespace mfem_mgis {
+
+  std::unique_ptr<mfem::Solver> makeInteriorPointContactLinearSolver() {
+#ifdef MFEM_USE_SUITESPARSE
+    return std::make_unique<mfem::UMFPackSolver>();
+#else  /* MFEM_USE_SUITESPARSE */
+    mgis::raise(
+        "makeInteriorPointContactLinearSolver: the interior point resolution "
+        "of the contact requires MFEM to be built with SuiteSparse in "
+        "sequential computations");
+#endif /* MFEM_USE_SUITESPARSE */
+  }  // end of makeInteriorPointContactLinearSolver
 
   void InteriorPointContact::jprod(const real* x,
                                    const real* y,
@@ -263,9 +275,21 @@ namespace mfem_mgis {
     const std::size_t dim = model.stateSize();
     // the state and the working vectors: the layout is the model's
     mfem::Vector x(dim), r(dim), rhs(dim), delta(dim), xaff(dim);
-    // the starting point: the paper's dimensionless point for the cone
-    // blocks, the free displacement correction for the extended model
+    // the starting point of the paper for the cone blocks, and a null
+    // displacement correction for the extended model
     model.startingState(x);
+    x *= p.starting_point;
+    if (n != 0) {
+      const real* rt = nullptr;
+      const real* wt = nullptr;
+      model.coneBlocks(x, rt, wt);
+      auto* const x_rt = x.GetData() + (rt - x.GetData());
+      for (int i = 0; i != n; ++i) {
+        for (int k = 1; k != d; ++k) {
+          x_rt[i * d + k] *= p.starting_friction;
+        }
+      }
+    }
     real gamma = p.gamma0;
     real stop = 0.0;
     for (std::size_t it = 0; it < max_iter; ++it) {
@@ -281,8 +305,17 @@ namespace mfem_mgis {
       real norm2 = 0.0;
       real norm3 = 0.0;
       model.stoppingBlocks(r, primary, comp, nonsmooth, norm2, norm3);
+      // the maxima ignore the values which are not numbers, the sums do not:
+      // these values appear if the displacements diverge, e.g. if nothing
+      // balances the loads
+      if (!std::isfinite(norm2 + norm3)) {
+        result.iterations = it;
+        result.residual = norm2 + norm3;
+        result.failure = "non finite residual";
+        return result;
+      }
       // the stopping test (equation (38) of the paper)
-      stop = std::max({primary, nonsmooth, comp});
+      stop = std::max({primary, nonsmooth, comp / p.complementarity});
       const real* rt = nullptr;
       const real* wt = nullptr;
       model.coneBlocks(x, rt, wt);
@@ -317,9 +350,9 @@ namespace mfem_mgis {
         const real* drt = nullptr;
         const real* dwt = nullptr;
         model.coneBlocks(delta, drt, dwt);
-        const real alpha_a = fractionToBoundary(rt, wt, drt, dwt, 1.0, n, d);
+        const real alpha_a = model.reduceStepLength(
+            fractionToBoundary(rt, wt, drt, dwt, 1.0, n, d));
         // tau_a at the affine point
-        mfem::Vector xaff(dim);
         for (std::size_t i = 0; i != dim; ++i) {
           xaff[i] = x[i] + alpha_a * delta[i];
         }
@@ -329,7 +362,10 @@ namespace mfem_mgis {
         const real tau_a = model.barrier(rt_a, wt_a);
         const real beta =
             (tau > p.eta1) ? std::max(1.0, p.eta2 * alpha_a * alpha_a) : p.eta3;
-        sigma = p.sigma_max * std::min(1.0, std::pow(tau_a / tau, beta));
+        // there is no contact node on any process if tau is null
+        sigma = tau > 0.0
+                    ? p.sigma_max * std::min(1.0, std::pow(tau_a / tau, beta))
+                    : 0.0;
       }
       // the corrector (step 10, equation (37))
       rhs = r;
@@ -345,7 +381,8 @@ namespace mfem_mgis {
       const real* drt = nullptr;
       const real* dwt = nullptr;
       model.coneBlocks(delta, drt, dwt);
-      const real alpha = fractionToBoundary(rt, wt, drt, dwt, gamma, n, d);
+      const real alpha = model.reduceStepLength(
+          fractionToBoundary(rt, wt, drt, dwt, gamma, n, d));
       if (alpha < p.step_floor) {
         result.iterations = it;
         result.residual = stop;
@@ -355,6 +392,18 @@ namespace mfem_mgis {
       gamma = p.gamma1 + alpha * p.gamma2;      // step 12
       for (std::size_t i = 0; i != dim; ++i) {  // step 13
         x[i] += alpha * delta[i];
+      }
+      // the linearization of `s = |wt_t|` underestimates the norm if the
+      // tangential part of `wt` rotates or, in 2D, changes sign: the next
+      // steps would then be stopped by the boundary of the cone. The norm is
+      // assigned to `s`, and the normal part of `wt` is increased as much as
+      // `s`, which leaves the kinematic equation and the cone satisfied
+      auto* const x_wt = x.GetData() + (wt - x.GetData());
+      auto* const x_s = x_wt + nd;
+      for (int i = 0; i != n; ++i) {
+        const auto norm = tangentialNorm(x_wt + i * d, d);
+        x_wt[i * d] += std::max(norm - x_s[i], real{});
+        x_s[i] = norm;
       }
     }
     if (!result.converged) {
@@ -582,43 +631,8 @@ namespace mfem_mgis {
       state[m + 2 * nd + i] = InteriorPointContact::tangentialNorm(
           state.GetData() + m + nd + i * d, d);
     }
-    // the free displacement correction at the starting point:
-    // du = A^-1 (B_t^T rt - res)
-    mfem::Vector tmp(m);
-    B_t.MultTranspose(mfem::Vector(state.GetData() + m, nd), tmp);
-    tmp -= res;
-    if (!ls) {
-      ls = std::make_unique<mfem::UMFPackSolver>();
-    }
-    ls->SetOperator(A);
-    mfem::Vector du(state.GetData(), m);
-    ls->Mult(tmp, du);
-    // ill-conditioning guard (SSNP157 ROLLING diagnosis, point 1): the
-    // structural tangent A is near-singular when the structure is held by the
-    // contact alone — no Dirichlet boundary condition in the loaded direction
-    // (the ROLLING stage releases the horizontal one) — and the free mode
-    // makes A^-1 amplify without bound: du is then garbage (~1e14 in SSNP157),
-    // from which neither the Mehrotra iteration nor the ANM series recovers.
-    // Detect it (a non-finite du, or an amplification ‖du‖/‖rhs‖ beyond a
-    // limit only an essentially singular A reaches) and fall back to du = 0:
-    // du is an SOCCP unknown driven to equilibrium during the iteration, so a
-    // zero start is a valid strictly feasible point (the cone blocks are
-    // untouched). Well-conditioned cases (amplification O(1)) are unaffected.
-    constexpr real amplification_limit = 1e8;
-    bool du_ill_conditioned = false;
-    for (int i = 0; i != du.Size(); ++i) {
-      if (!std::isfinite(du[i])) {
-        du_ill_conditioned = true;
-        break;
-      }
-    }
-    if (!du_ill_conditioned &&
-        (du.Normlinf() > amplification_limit * tmp.Normlinf())) {
-      du_ill_conditioned = true;
-    }
-    if (du_ill_conditioned) {
-      du = 0.0;
-    }
+    // the displacement correction is null: the one in balance with the initial
+    // reactions is not defined if only the contact holds the structure
   }
 
   void InteriorPointContactModel::residualExtended(const mfem::Operator& A,
@@ -787,7 +801,7 @@ namespace mfem_mgis {
     // the iteration (shared-Jacobian invariant): `beginIteration` resets it
     if (!factorized) {
       if (!ls) {
-        ls = std::make_unique<mfem::UMFPackSolver>();
+        ls = makeInteriorPointContactLinearSolver();
       }
       ls->SetOperator(K);
       factorized = true;
@@ -977,8 +991,9 @@ namespace mfem_mgis {
     // [oprim[rank], oprim[rank] + mc[rank] + Lc[rank]): the primary dofs
     // first, then the extended rows (orow[rank] is the first extended row,
     // not the first owned row)
-    HYPRE_BigInt my_part[2] = {part.oprim[rank],
-                               part.oprim[rank] + mc[rank] + Lc[rank]};
+    HYPRE_BigInt my_part[2] = {
+        static_cast<HYPRE_BigInt>(part.oprim[rank]),
+        static_cast<HYPRE_BigInt>(part.oprim[rank] + mc[rank] + Lc[rank])};
     auto* D_ptr = new mfem::SparseMatrix(std::move(D));
     auto* O_ptr = new mfem::SparseMatrix(std::move(O));
     K.reset(new mfem::HypreParMatrix(comm, part.total, part.total, my_part,

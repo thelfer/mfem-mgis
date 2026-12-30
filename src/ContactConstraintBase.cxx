@@ -88,6 +88,16 @@ namespace mfem_mgis {
         "constraint does not involve the reduced SOCCP resolution");
   }  // end of ContactConstraintBase::resolveInteriorPointContact
 
+  bool ContactConstraintBase::areInteriorPointContactLawsSatisfied(
+      const mfem::Vector&, const real) const noexcept {
+    return true;
+  }  // end of ContactConstraintBase::areInteriorPointContactLawsSatisfied
+
+  bool ContactConstraintBase::actOnContactCandidates(
+      const mfem::SparseMatrix&) const noexcept {
+    return false;
+  }  // end of ContactConstraintBase::actOnContactCandidates
+
   bool ContactConstraintBase::collectInteriorPointFrictionState(
       std::vector<int>& active_rows, std::size_t& n_t) const noexcept {
     std::ignore = active_rows;

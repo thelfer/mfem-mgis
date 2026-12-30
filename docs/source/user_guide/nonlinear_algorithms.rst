@@ -36,6 +36,11 @@ resolution. For a linear problem, the constrained prediction is the
 exact solution of the constrained linear problem. See
 :ref:`mfem_mgis_multi_point_constraints`.
 
+The prediction strategies which solve a linear system are ignored, and the
+default one is used, if a contact is resolved by the
+``InteriorPointContact`` method: this contact would be absent from the
+system.
+
 Available strategies
 --------------------
 

@@ -100,13 +100,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   tolerance) is rejected under it, and the schedule is tuned by the optional
   `InteriorPointTolerance`, `InteriorPointTheta`, `InteriorPointKappa`,
   `InteriorPointFloor` and `InteriorPointMargin` keys. The resolution is
-  wired into the constrained Newton solver on the sequential Lagrange
-  multipliers route: the friction forces are the unknowns of the extended
-  coupled system, in which the slip rows, the loads and the barrier Hessian
-  follow the multiplier rows, and the barrier schedule drives the
-  active-set iterations (`ipm-soccp-spec.md`, section 9.5). The Elimination
-  strategy and the parallel computations are rejected with an explicit
-  message. `RigidBodyCoulombFrictionTest` runs the deep shear and
+  wired into the constrained Newton solver on the Lagrange multipliers
+  route, in sequential and in parallel computations: the friction forces are
+  the unknowns of the extended coupled system, in which the slip rows, the
+  loads and the barrier Hessian follow the multiplier rows, and the barrier
+  schedule drives the active-set iterations (`ipm-soccp-spec.md`, section 9.5). The Elimination
+  strategy is rejected with an explicit message.
+  `RigidBodyCoulombFrictionTest` runs the deep shear and
   slip-then-stick cases in this resolution, against the same reference
   forces as the augmented Lagrangian route
 - the full contact-friction interior point resolution (issue #599, scope 2):
@@ -118,10 +118,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   predictor-corrector runs to an inner tolerance, the Newton correction is
   its displacement correction, and the contact action enters the residual as
   the resolved loads. No row of the constraint is exposed to the enforcement.
-  The resolution is available on the sequential Lagrange multipliers route
-  only, with a single contact constraint (`ipm-soccp-spec.md`, section 3),
-  validated by `RigidBodyUnilateralContactInteriorPointContactTest` against
-  the augmented Lagrangian reference
+  The linearized problem is solved in a dimensionless form, and the Newton
+  iterations are resumed until the laws of contact are satisfied.
+  The resolution is available on the Lagrange multipliers route only, in
+  sequential and in parallel computations, with a single contact constraint
+  (`ipm-soccp-spec.md`, section 3). It is validated by
+  `RigidBodyUnilateralContactInteriorPointContactTest` and
+  `InteriorPointContactComparisonTest` against the augmented Lagrangian
+  reference, and by the `SSNP157RollerOnRubberTestIPMContact` benchmark
 - the `MeshRigidBody2D` and `MeshRigidBody3D` classes, which build a rigid
   body from the boundary facets of an `mfem::Mesh`: the signed distance is
   the signed minimum distance to the facets, evaluated in the body frame,

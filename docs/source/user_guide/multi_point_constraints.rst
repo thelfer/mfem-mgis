@@ -1089,9 +1089,8 @@ Interior point resolution
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The ``Method`` parameter of the ``Coulomb`` friction model selects an
-alternative resolution of the contact-friction problem by a primal-dual
-interior point method on the second-order cone complementarity
-formulation, following :cite:`acary_solving_contact_2026` (issue #599):
+alternative resolution of the contact-friction problem by an interior
+point method (issue #599):
 the contact states emerge continuously from the path, no stick/slip
 status is decided combinatorially and no augmentation parameter appears.
 The algorithm is described in the theory manual, see
@@ -1103,9 +1102,12 @@ Two resolutions are available:
   coupled system, resolved by the log-barrier homotopy of the ball section
   of the cone; the normal contact keeps its Lagrange multipliers;
 - ``InteriorPointContact``: the full contact-friction problem is resolved
-  by the reduced SOCCP path following, the contact membership itself
-  emerging from the path: no row of the constraint is exposed to the
-  enforcement and the Lagrange multipliers of the contact do not exist.
+  by the primal-dual method of :cite:`acary_solving_contact_2026`, the
+  contact membership itself emerging from the path: no row of the constraint
+  is exposed to the enforcement and the Lagrange multipliers of the contact
+  do not exist. No other constraint may be enforced by Lagrange multipliers,
+  and a constraint enforced by elimination may not act on a node which may
+  come into contact.
 
 Both require the ``LagrangeMultipliers`` enforcement strategy (the
 ``Elimination`` strategy is rejected with an explicit message). The

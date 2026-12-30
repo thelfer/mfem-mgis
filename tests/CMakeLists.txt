@@ -125,6 +125,27 @@ add_test(NAME RigidBodyUnilateralContactInteriorPointContactTest
                  "--parallel" "0" "--linearsolver" "2")
 set_property(TEST RigidBodyUnilateralContactInteriorPointContactTest
              PROPERTY DEPENDS BehaviourTest)
+# InteriorPointContactComparisonTest: comparison of the interior point
+# resolution of the contact with friction to the augmented Lagrangian method
+add_test_executable(InteriorPointContactComparisonTest)
+set(InteriorPointContactComparisonTestParameters
+    "--library" "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+    IsotropicLinearElasticity)
+add_test(NAME InteriorPointContactComparisonTest
+         COMMAND ./InteriorPointContactComparisonTest
+                 ${InteriorPointContactComparisonTestParameters}
+                 "--parallel" "0" "--linearsolver" "2")
+set_property(TEST InteriorPointContactComparisonTest
+             PROPERTY DEPENDS BehaviourTest)
+if(MFEM_USE_MUMPS)
+  add_test(NAME InteriorPointContactComparisonTestP
+           COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3
+                   ./InteriorPointContactComparisonTest
+                   ${InteriorPointContactComparisonTestParameters}
+                   "--parallel" "1" "--linearsolver" "6")
+  set_property(TEST InteriorPointContactComparisonTestP
+               PROPERTY DEPENDS BehaviourTest)
+endif()
 add_tfel_test_executable(MaximumNumberOfTimeStepsTest)
 add_test(NAME MaximumNumberOfTimeStepsTest COMMAND ./MaximumNumberOfTimeStepsTest
          "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")
@@ -2024,6 +2045,37 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST SSNP157RollerOnRubberTestFine PROPERTY DEPENDS BehaviourTest)
   set_property(TEST SSNP157RollerOnRubberTestFine PROPERTY TIMEOUT 1800)
   set_property(TEST SSNP157RollerOnRubberTestFine PROPERTY LABELS stress)
+  # the same benchmark with the interior point resolution of the contact and of
+  # the friction. The tangent of the compressed rubber, computed without the
+  # contact, is not positive definite, and it is singular during the rolling
+  # stage
+  add_test(NAME SSNP157RollerOnRubberTestIPMContact
+           COMMAND ./SSNP157RollerOnRubberTest
+                   "--length-elements" "60" "--height-elements" "5"
+                   ${SSNP157RollerOnRubberTestParameters})
+  add_test(NAME SSNP157RollerOnRubberTestFineIPMContact
+           COMMAND ./SSNP157RollerOnRubberTest
+                   "--length-elements" "120" "--height-elements" "10"
+                   ${SSNP157RollerOnRubberTestParameters})
+  set(SSNP157RollerOnRubberTestsIPMContact
+      SSNP157RollerOnRubberTestIPMContact
+      SSNP157RollerOnRubberTestFineIPMContact)
+  if(MFEM_USE_MUMPS)
+    add_test(NAME SSNP157RollerOnRubberTestIPMContactP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2
+                     ./SSNP157RollerOnRubberTest
+                     "--length-elements" "60" "--height-elements" "5"
+                     "--library" "$<TARGET_FILE:BehaviourTest>"
+                     "--behaviour" NeoHookeanElasticity
+                     "--parallel" "1" "--linearsolver" "6"
+                     "--constraint-strategy" "LagrangeMultipliers")
+    list(APPEND SSNP157RollerOnRubberTestsIPMContact
+         SSNP157RollerOnRubberTestIPMContactP)
+  endif()
+  set_tests_properties(
+    ${SSNP157RollerOnRubberTestsIPMContact}
+    PROPERTIES DEPENDS BehaviourTest TIMEOUT 5400 LABELS stress ENVIRONMENT
+               "MFEM_MGIS_IPM_CONTACT=1")
 
   # NonZeroDirichletWithConstraintTest executable: checks that the constrained
   # Newton solver preserves the values of non zero Dirichlet boundary conditions

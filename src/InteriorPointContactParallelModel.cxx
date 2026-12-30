@@ -5,16 +5,18 @@
  * \date   28/12/2026
  */
 
-// the mfem config chain defines MFEM_USE_MPI: the includes must precede the
-// guard below
+// this header defines MFEM_USE_MPI
+#include <mfem/config/config.hpp>
+
+#ifdef MFEM_USE_MPI
+
 #include <mpi.h>
 #include <mfem/linalg/hypre.hpp>
 #include <algorithm>
+#include <cmath>
 #include "MFEMMGIS/Constraints/InteriorPointContact.hxx"
 #include "MFEMMGIS/Constraints/InteriorPointContactParallelModel.hxx"
 #include "MFEMMGIS/MPI.hxx"
-
-#ifdef MFEM_USE_MPI
 
 namespace mfem_mgis {
 
@@ -69,14 +71,8 @@ namespace mfem_mgis {
       state[m + 2 * nd + i] = InteriorPointContact::tangentialNorm(
           state.GetData() + m + nd + i * d, d);
     }
-    // the free displacement correction at the starting point:
-    // du = A^-1 (B_t^T rt - res)
-    mfem::Vector tmp(m);
-    B_t.MultTranspose(mfem::Vector(state.GetData() + m, nd), tmp);
-    tmp -= res;
-    ls.SetOperator(reduced);
-    mfem::Vector du(state.GetData(), m);
-    ls.Mult(tmp, du);
+    // the displacement correction is null, see
+    // `InteriorPointContactExtendedModel::startingState`
   }
 
   void InteriorPointContactParallelModel::residual(const mfem::Vector& state,
@@ -127,7 +123,13 @@ namespace mfem_mgis {
       factorized = true;
     }
     ls.Mult(rhs, delta);
-    return true;
+    // a singular coupled jacobian surfaces as a non-finite correction, as in
+    // the sequential model. The status must be the same on all the processes
+    auto finite = true;
+    for (int i = 0; i != delta.Size(); ++i) {
+      finite = finite && std::isfinite(delta[i]);
+    }
+    return !isTrueOnAnyProcess(comm, !finite);
   }
 
   void InteriorPointContactParallelModel::beginIteration() const noexcept {
@@ -144,7 +146,15 @@ namespace mfem_mgis {
     }
     real tau = 0.0;
     MPI_Allreduce(&local, &tau, 1, mfem_mgis::mpi_type<real>, MPI_SUM, comm);
-    return tau / n_global;
+    return n_global == 0 ? real{} : tau / n_global;
+  }
+
+  real InteriorPointContactParallelModel::reduceStepLength(
+      const real alpha) const {
+    auto smallest = alpha;
+    MPI_Allreduce(MPI_IN_PLACE, &smallest, 1, mfem_mgis::mpi_type<real>,
+                  MPI_MIN, comm);
+    return smallest;
   }
 
   void InteriorPointContactParallelModel::stoppingBlocks(const mfem::Vector& r,
@@ -157,7 +167,8 @@ namespace mfem_mgis {
     const std::size_t nd = n * d;
     real local_max[3] = {0.0, 0.0, 0.0};
     real local_sum[2] = {0.0, 0.0};
-    for (std::size_t i = 0; i != m; ++i) {
+    // the equilibrium and the kinematic blocks, as in the sequential model
+    for (std::size_t i = 0; i != m + nd; ++i) {
       local_max[0] = std::max(local_max[0], std::abs(r[i]));
     }
     for (int i = 0; i != n; ++i) {

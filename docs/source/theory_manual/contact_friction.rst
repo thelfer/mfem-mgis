@@ -596,11 +596,12 @@ The augmented Lagrangian law above is the default and the acceptance route
 of the reproduction. An alternative resolution of the same Coulomb law is
 selected by the `Method` parameter of the `Coulomb` friction model,
 `InteriorPoint` (issue #599): the friction forces are resolved by a
-primal-dual interior point method on the second-order cone
-complementarity formulation of the discrete contact-friction problem,
-following :cite:`acary_solving_contact_2026`, the reference implementation
-of the algorithm being the Siconos friction-contact solvers
-:cite:`siconos_anm_reference`. The formulation of this library, the algorithm and
+barrier method, the normal forces being frozen during each resolution.
+The method of :cite:`acary_solving_contact_2026`, which resolves the
+contact and the friction together and whose reference implementation is
+the one of the Siconos friction-contact solvers
+:cite:`siconos_anm_reference`, is selected by the `InteriorPointContact`
+value described below. The formulation of this library, the algorithm and
 the implementation invariants are fixed in ``ipm-soccp-spec.md`` (section
 9) at the root of the repository; the method driver is validated standalone
 by ``study-ipm-prototype.py`` (the full cone SOCCP, the Mehrotra
@@ -654,7 +655,7 @@ the multiplier rows of each process in the interleaved ordering of the
 parallel coupled system, and the barrier schedule is driven in lockstep.
 In parallel computations the coupled system is factorized by MUMPS: the
 iterative solver stagnates on the indefinite system
-(<https://github.com/thelfer/mfem-mgis/issues/610>`__). The augmented Lagrangian
+(`issue #610 <https://github.com/thelfer/mfem-mgis/issues/610>`__). The augmented Lagrangian
 law remains the default: the two resolutions are complementary, the
 interior point path being the alternative at the tight tolerances and at
 the marginal stick/slip front states, where the fixed point of the
@@ -715,10 +716,67 @@ the structural tangent factorized once per resolution and reused for the
 :math:`nd` right-hand sides of the condensation -- is the validation
 route: reachable through the resolution API only
 (:cxx:`InteriorPointContactResolution::solve` with ``Route::reduced``), in
-sequential computations, with a single contact
-constraint and no other multiplier row. The candidate rows acting on an
-essential degree of freedom are withheld: their contact force is the
-boundary reaction.
+sequential computations.
+
+The contact constraint must be the only constraint enforced by Lagrange
+multipliers, and the constraints enforced by elimination must not act on a
+node which may come into contact: these cases are rejected with an
+explicit message. The degrees of freedom whose displacement is imposed do
+not appear in the contact rows, and a node whose normal displacement is
+wholly imposed is withheld: its contact force is the boundary reaction.
+
+The convergence criteria of the Newton iterations only check the balance
+of the forces, which does not imply the laws of contact if the rigid body
+moves or if its surface is curved. The Newton iterations are thus
+resumed as long as a node penetrates the body, or as long as the gap and
+the slip of a loaded node differ from the ones of the last linearized
+problem. The tolerance is :math:`10^{-8}` times the largest contact force
+divided by the stiffness of the contact nodes: the displacements may be much
+larger than the deformations, if the body slides over a long distance. It is
+not smaller than :math:`10^{-12}` times the largest displacement, which
+bounds the precision if the deformations are smaller than :math:`10^{-4}`
+times the displacements.
+
+The prediction of the displacements is not available with this method, and is
+skipped: the contact, which exposes no row, would be ignored.
+
+The starting point of the paper and the tolerance are absolute, and the
+stopping test compares forces, lengths and products of both. The
+linearized problem is therefore solved in a dimensionless form
+(:cxx:`InteriorPointContactScaling`):
+
+- the characteristic stiffness :math:`k` is the largest diagonal term of the
+  structural tangent on the degrees of freedom of the contact nodes. The
+  equations of the degrees of freedom which are stiffer are divided by their
+  own stiffness;
+- the characteristic length is the largest of the penetrations, of the
+  slips, of the tenth of the gaps and of the residual divided by the
+  stiffness.
+
+The products of the reactions and of the gaps or slips are compared to the
+square of the displacements which balance the residual, and not to the square of
+the characteristic length: the contact forces may be small with respect to the
+product of the stiffness and of the gaps. If these displacements are smaller
+than the characteristic length by a factor of more than :math:`10^4`, their
+square would be below the round-off errors: it is replaced by their product with
+:math:`10^{-4}` times the characteristic length.
+
+This choice also matters for the robustness. The structural tangent is
+computed without the contact: it may be singular, if the structure is only
+held by the contact, or not positive definite, if the structure is
+compressed. The iterations then reach the solution if the barrier is at
+least as stiff as the structure at the starting point, which is the case of
+the dimensionless one. No starting point suits every problem of this kind:
+if the iterations fail, they start again from five other points, which are
+multiples of the first one (from 0.1 to 100), with the same friction forces or
+with the opposite ones.
+
+After each step, the auxiliary variables :math:`s` are set to the norms of
+the tangential parts of :math:`wt`, which their linearization
+underestimates, and the normal parts of :math:`wt` are increased as much.
+This leaves the kinematic equations satisfied, and avoids that a slip which
+rotates or changes sign blocks the following steps at the boundary of the
+cone.
 
 Validation: ``RigidBodyUnilateralContactInteriorPointContactTest`` (a block
 pressed and sheared on a rigid plane) against the augmented Lagrangian
@@ -728,24 +786,20 @@ manufactured states). At the finite-element scale:
 ``Cast3MCoulomb3DTestIPMContact`` and its two-process variant
 ``Cast3MCoulomb3DTestIPMContactP`` (the Cast3M ``Coulomb3D`` benchmark in
 this resolution, the reactions checked against the Cast3M reference
-values), and the SSNP157 roller-on-belt benchmark (``SSNP157RollerOnRubberTestFineIPMContact``):
-on the coarse mesh (60 x 5) the pressing stage is cleared by the path
-following below and the rolling stage is the documented weak-mode
-limitation (the augmented Lagrangian route is its resolution, verified
-against the same reference); on the mesh of the benchmark (120 x 10) the
-pressing stage is cleared as well and the resolution fails in the rolling
-stage (step 5 of 240, a non-finite correction): the same weak-mode
-regime as the coarse mesh, with a different failure mode, which remains
-under investigation.
+values), and the SSNP157 roller-on-belt benchmark on two meshes
+(``SSNP157RollerOnRubberTestIPMContact``, its two-process variant
+``SSNP157RollerOnRubberTestIPMContactP`` and
+``SSNP157RollerOnRubberTestFineIPMContact``). The rubber belt is compressed,
+then only held by the contact and by the friction during the rolling stage.
+``InteriorPointContactComparisonTest`` compares this resolution to the
+augmented Lagrangian law for several units, bodies and boundary conditions.
 
 Path following, restarts and the endgame
 ----------------------------------------
 
-On the degenerate contact configurations -- the central path grazing the
-cone boundary, the Jordan and the auxiliary blocks vanishing -- the
-Mehrotra iteration stalls: the residual pins far above the tolerance and
-the step radius collapses. The resolution then hands the problem over to
-the analytic-newton-march continuation of :cite:`acary_solving_contact_2026`
+If the Mehrotra iteration fails from all its starting points, the
+resolution hands the problem over to the continuation by the asymptotic
+numerical method of :cite:`acary_solving_contact_2026`
 (Algorithm 3), ported mechanism by mechanism from the Siconos reference
 :cite:`siconos_anm_reference` (``gfc3d_ipm_anm.c``):
 
@@ -800,6 +854,12 @@ structural tangent (the structure held by the contact alone): an
 essentially singular solve falls back to the zero correction, a valid
 interior point.
 
+*The acceptance*: the state reached by the continuation or by the polish
+is accepted if it satisfies the stopping test of the driver, and if the
+reactions and the kinematic vectors are in their cones. The equations also
+have roots outside of the cones, at which a node pulls the structure or
+penetrates the body.
+
 *The endgame*: the globalized Newton polish of the Siconos non-smooth
 Newton stage refines the best point of the continuation at the exact
 complementarity (:math:`tau = 0`), where the series diverged or the
@@ -808,9 +868,7 @@ step yields no residual-decreasing step -- the Jacobian singular or
 ill-conditioned at the degenerate contacts -- its diagonal is shifted by
 a growing regularization and the step retried; the backtracking line
 search only ever accepts residual-decreasing steps, the fraction-to-the
-boundary rule keeping the state feasible. This stage is what clears the
-documented hard case of the SSNP157 pressing stage, together with the
-restarts above.
+boundary rule keeping the state feasible.
 
 *The best-point acceptance*: when no attempt converges, the fallback
 retains the best state reached -- the lowest polish residual at the exact
@@ -818,7 +876,7 @@ complementarity -- and reports it with the failure, as the Siconos
 reference does (``info = 1``), rather than discarding it.
 
 The continuation and the polish run on the sequential resolution only:
-the parallel analytic-newton-march model does not exist yet, and a Mehrotra
+the parallel model of the continuation does not exist yet, and a Mehrotra
 stall in a parallel computation is a plain failure. The augmented
 Lagrangian law remains the default for the production runs.
 

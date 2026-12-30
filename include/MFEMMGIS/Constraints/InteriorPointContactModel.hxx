@@ -26,8 +26,13 @@ namespace mfem {
 
 namespace mfem_mgis {
 
-  // forward declaration
-  struct Context;
+  /*!
+   * \return the direct solver used by the interior point resolution of the
+   * contact in sequential computations. An exception is thrown if `MFEM` is
+   * built without `SuiteSparse`
+   */
+  MFEM_MGIS_EXPORT [[nodiscard]] std::unique_ptr<mfem::Solver>
+  makeInteriorPointContactLinearSolver();
 
   /*!
    * \brief the linear model of the Mehrotra interior point iteration
@@ -115,11 +120,20 @@ namespace mfem_mgis {
     [[nodiscard]] virtual real barrier(const real* rt,
                                        const real* wt) const = 0;
     /*!
+     * \brief the smallest value over the processes of a step length: all the
+     * processes shall apply the same step to the global system
+     * \param[in] alpha: the step length allowed by the nodes of this process
+     * \return the step length allowed by all the nodes
+     */
+    [[nodiscard]] virtual real reduceStepLength(const real alpha) const {
+      return alpha;
+    }
+    /*!
      * \brief the components of the stopping test (equation (38) of the
      * paper) and of the predictor gate from the residual
      * \param[in] r: the residual (negated)
-     * \param[out] primary: the maximum absolute entry of the equilibrium
-     * block
+     * \param[out] primary: the maximum absolute entry of the equilibrium and
+     * kinematic blocks
      * \param[out] comp: the maximum cone norm of the Jordan block
      * \param[out] nonsmooth: the maximum absolute entry of the auxiliary
      * block

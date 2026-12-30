@@ -1596,21 +1596,15 @@ benchmark, for a cause which is not known (issue #598). The variant
 ``SSNP157RollerOnRubberTestFine``, which uses ``--length-elements 120
 --height-elements 10``, is in the stress tier. The interior point
 resolutions of the same benchmark (issue #599) are
-``SSNP157RollerOnRubberTestFineIPM`` and ``SSNP157RollerOnRubberTestFineIPMP``
-(the friction-only resolution, ``MFEM_MGIS_IPM_FRICTION``) and
-``SSNP157RollerOnRubberTestFineIPMContact`` and
-``SSNP157RollerOnRubberTestFineIPMContactP`` (the full contact-friction
-resolution, ``MFEM_MGIS_IPM_CONTACT``), on the mesh of the benchmark: on
-the coarse mesh (60 x 5) the pressing stage of the full contact-friction
-resolution is cleared by the path following (the restarts and the
-Levenberg-Marquardt polish) and the rolling stage is a documented
-weak-mode limitation of the coupled route (the belt held by friction
-alone under drag: the augmented Lagrangian route is its resolution,
-verified against the reference displacement); on the mesh of the
-benchmark the pressing stage is cleared as well and the resolution fails
-in the rolling stage (step 5 of 240, a non-finite correction): the same
-weak-mode regime, a different failure mode, under investigation. See the
-theory manual.
+``SSNP157RollerOnRubberTestIPMContact``, its two-process variant
+``SSNP157RollerOnRubberTestIPMContactP`` and
+``SSNP157RollerOnRubberTestFineIPMContact`` (the full contact-friction
+resolution, selected by the ``MFEM_MGIS_IPM_CONTACT`` environment variable),
+all in the stress tier. The belt is compressed, then only held by the contact
+and by the friction during the rolling stage: the structural tangent computed
+without the contact is not positive definite, see the theory manual. The
+``MFEM_MGIS_IPM_FRICTION`` environment variable selects the friction-only
+resolution, which is not registered as a test.
 
 SSNP155SheetFormingTest
 -----------------------

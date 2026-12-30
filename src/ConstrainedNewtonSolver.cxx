@@ -189,8 +189,48 @@ namespace mfem_mgis {
     // outside the coupled system: no multiplier row of any other constraint
     // shall remain, else the coupled system and the SOCCP would correct the
     // same degrees of freedom twice
-    if ((n_ip_contact > 0) &&
-        (this->enforcement.multiplier_matrix.Height() != 0)) {
+    if (n_ip_contact > 0) {
+      // the rows of the second-order cone complementarity problem act on the
+      // degrees of freedom of the nodes: the elimination of one of them is not
+      // taken into account
+      auto eliminated = false;
+      for (const auto& contact : constraints) {
+        const auto* const ip_contact =
+            dynamic_cast<const ContactConstraintBase*>(contact.get());
+        if ((ip_contact == nullptr) ||
+            (!ip_contact->hasInteriorPointContactResolution())) {
+          continue;
+        }
+        for (const auto& c : constraints) {
+          eliminated =
+              eliminated ||
+              ((c->getStrategy() == Strategy::Elimination) &&
+               ip_contact->actOnContactCandidates(c->getConstraintMatrix()));
+        }
+      }
+#ifdef MFEM_USE_MPI
+      if (this->is_parallel_computation) {
+        eliminated = isTrueOnAnyProcess(this->comm, eliminated);
+      }
+#endif /* MFEM_USE_MPI */
+      if (eliminated) {
+        std::ignore = ctx.registerErrorMessage(
+            "ConstrainedNewtonSolver::buildConstraintData: the interior point "
+            "contact resolution does not support a constraint enforced by "
+            "elimination acting on a node which may come into contact");
+        return false;
+      }
+    }
+    auto has_multiplier_rows =
+        this->enforcement.multiplier_matrix.Height() != 0;
+#ifdef MFEM_USE_MPI
+    if (this->is_parallel_computation) {
+      // the rows may be held by some processes only, and all the processes must
+      // leave this method
+      has_multiplier_rows = isTrueOnAnyProcess(this->comm, has_multiplier_rows);
+    }
+#endif /* MFEM_USE_MPI */
+    if ((n_ip_contact > 0) && has_multiplier_rows) {
       std::ignore = ctx.registerErrorMessage(
           "ConstrainedNewtonSolver::buildConstraintData: the interior point "
           "contact resolution requires the contact constraint to be the only "
@@ -255,7 +295,10 @@ namespace mfem_mgis {
     // Lagrange multipliers has modified its exposed data since the last
     // sync: a constraint reports the modification through the revision of
     // its exposed data, captured by the records at the last sync (issue
-    // #582, dirty flag). The time dependence of the right-hand sides is
+    // #582, dirty flag). A null revision means that the constraint does not
+    // report its modifications, e.g. a constraint defined outside the
+    // library: they cannot be excluded, and the enforcement is synced. The
+    // time dependence of the right-hand sides is
     // carried by the particular solution, which is computed again at each
     // active-set iteration and does not depend on the sync
     auto sync_needed = false;
@@ -263,9 +306,9 @@ namespace mfem_mgis {
       if (record.strategy != Strategy::LagrangeMultipliers) {
         continue;
       }
+      const auto revision = record.constraint_ptr->getConstraintDataRevision();
       sync_needed =
-          sync_needed || (record.constraint_ptr->getConstraintDataRevision() !=
-                          record.data_revision);
+          sync_needed || (revision == 0) || (revision != record.data_revision);
     }
 #ifdef MFEM_USE_MPI
     if (this->is_parallel_computation) {
@@ -291,12 +334,13 @@ namespace mfem_mgis {
       for (std::size_t k = 0; k != this->constraint_records.size(); ++k) {
         auto& record = this->constraint_records[k];
         const auto* const c = record.constraint_ptr;
+        const auto revision = c->getConstraintDataRevision();
         if ((record.strategy != Strategy::LagrangeMultipliers) ||
-            (c->getConstraintDataRevision() == record.data_revision)) {
+            ((revision != 0) && (revision == record.data_revision))) {
           continue;
         }
         record.rows = c->getConstraintMatrix();
-        record.data_revision = c->getConstraintDataRevision();
+        record.data_revision = revision;
       }
     }
     return ok;
@@ -1007,6 +1051,46 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
       return excess <= 0.0;
     };  // end of are_multiplier_constraints_satisfied
+    // the contact laws of the constraints whose whole contact is resolved by an
+    // interior point method are enforced by the Newton correction: they are not
+    // satisfied by an estimate which has not been corrected, although its
+    // residual, which does not contain any contact force, may vanish
+    auto has_ip_contact = false;
+    for (const auto& c : this->problem.getConstraints()) {
+      const auto* const contact =
+          dynamic_cast<const ContactConstraintBase*>(c.get());
+      has_ip_contact =
+          has_ip_contact || ((contact != nullptr) &&
+                             (contact->hasInteriorPointContactResolution()));
+    }
+    auto are_contact_laws_satisfied = [&]() noexcept -> bool {
+      if (!has_ip_contact) {
+        return true;
+      }
+      auto u_max = x.Size() != 0 ? static_cast<real>(x.Normlinf()) : real{};
+#ifdef MFEM_USE_MPI
+      if (this->is_parallel_computation) {
+        MPI_Allreduce(MPI_IN_PLACE, &u_max, 1, mpi_type<real>, MPI_MAX,
+                      this->comm);
+      }
+#endif /* MFEM_USE_MPI */
+      auto satisfied = true;
+      for (const auto& c : this->problem.getConstraints()) {
+        const auto* const contact =
+            dynamic_cast<const ContactConstraintBase*>(c.get());
+        if ((contact != nullptr) &&
+            (contact->hasInteriorPointContactResolution())) {
+          satisfied = satisfied &&
+                      contact->areInteriorPointContactLawsSatisfied(x, u_max);
+        }
+      }
+#ifdef MFEM_USE_MPI
+      if (this->is_parallel_computation) {
+        satisfied = isTrueOnAllProcesses(this->comm, satisfied);
+      }
+#endif /* MFEM_USE_MPI */
+      return satisfied;
+    };  // end of are_contact_laws_satisfied
     // the convergence criteria only check the augmented residual. The solution
     // is corrected again as long as the constraints enforced by Lagrange
     // multipliers are not satisfied, e.g. because of an iterative linear
@@ -1031,7 +1115,8 @@ namespace mfem_mgis {
                      has_multiplier_rows;
       for (auto i = size_type{};
            this->converged &&
-           (correct || !are_multiplier_constraints_satisfied());
+           (correct || !are_multiplier_constraints_satisfied() ||
+            !are_contact_laws_satisfied());
            ++i) {
         auto r = mfem::Vector(this->Height());
         auto c = mfem::Vector(this->Height());
@@ -1094,13 +1179,17 @@ namespace mfem_mgis {
     // is small with respect to the forces which are in balance, and these
     // forces become the reference
     auto is_balance_checked = false;
-    // boolean stating if a unilateral constraint has an active row
+    // boolean stating if a unilateral constraint has an active row. The
+    // constraints whose whole contact is resolved by an interior point method
+    // do not expose their rows: the balance of the forces is always checked
     const auto has_active_rows = [&]() -> bool {
-      auto active = std::any_of(
-          constraints.begin(), constraints.end(), [](const auto& c) {
-            return c->isUnilateral() &&
-                   (c->getConstraintMatrix().Height() != 0);
-          });
+      auto active =
+          has_ip_contact ||
+          std::any_of(constraints.begin(), constraints.end(),
+                      [](const auto& c) {
+                        return c->isUnilateral() &&
+                               (c->getConstraintMatrix().Height() != 0);
+                      });
 #ifdef MFEM_USE_MPI
       if (this->is_parallel_computation) {
         active = isTrueOnAnyProcess(this->comm, active);
@@ -1820,8 +1909,11 @@ namespace mfem_mgis {
     // outer loop re-linearizing and re-running it. The tolerance is tight
     // because the contact laws are only enforced here: the solver
     // convergence criterion monitors the structural residual, so the laws
-    // are sharp only at the root of the Newton iteration
-    constexpr auto inner_tolerance = real{1e-10};
+    // are sharp only at the root of the Newton iteration. The balance of the
+    // forces is one of the equations of the driver: its precision limits the
+    // one of the Newton iterations, whose tolerance may be smaller
+    const auto inner_tolerance =
+        std::clamp(this->rel_tol / 10, real{1e-12}, real{1e-10});
     // the execution context may not exist: the holder owns the fallback
     auto ipm_ctx_holder = context_holder(this->ctx_ptr);
     // the reference applies the holder's conversion: the downstream code
@@ -1835,13 +1927,15 @@ namespace mfem_mgis {
     // resolution): the loop is bounded by the primary dofs
     std::vector<int> primary_dofs(this->enforcement.primaryDofs().begin(),
                                   this->enforcement.primaryDofs().end());
-    for (std::size_t i = 0; i != primary_dofs.size(); ++i) {
-      this->work_primary[i] = r0[primary_dofs[i]];
-    }
+    // the residual is projected onto the null space of the constraints enforced
+    // by elimination, as the jacobian
+    auto projected_residual =
+        mfem::Vector(static_cast<int>(primary_dofs.size()));
+    this->enforcement.projectTranspose(r0, projected_residual);
     auto& J_ref = this->getJacobian(u);
     InteriorPointContactResolution::Result result;
     if (!ip_contact.resolveInteriorPointContact(
-            ipm_ctx, u, ls, J_ref, this->work_primary, primary_dofs,
+            ipm_ctx, u, ls, J_ref, projected_residual, primary_dofs,
             inner_tolerance, result)) {
       return false;
     }

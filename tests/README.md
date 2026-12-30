@@ -223,9 +223,9 @@ Multi-point constraints
 - `InteriorPointContactResolutionTest`: tests of the resolution driver on
   manufactured states: the reduced and the extended routes and the mapping
   back of the SOCCP forces.
-- `InteriorPointContactANMTest`: tests of the analytic-newton-march
-  continuation: the Taylor series of the central path, the Pade step
-  extension, the first root of the barrier series, the fixed-tau
+- `InteriorPointContactANMTest`: tests of the continuation by the
+  asymptotic numerical method: the Taylor series of the central path, the
+  Pade step extension, the first root of the barrier series, the fixed-tau
   refinement and the continuation.
 - `InteriorPointContactParallelTestP`: the two-process agreement of the
   parallel extended model with the sequential solution.
@@ -233,6 +233,10 @@ Multi-point constraints
   dispatch of the full contact-friction interior point resolution (a block
   pressed and sheared on a rigid plane), against the augmented Lagrangian
   reference of the same problem.
+- `InteriorPointContactComparisonTest`: comparison of the full
+  contact-friction interior point resolution to the augmented Lagrangian
+  law, for several units, bodies and boundary conditions (sequential and
+  three processes).
 - `ContactFrictionExtraRowsTest`: the remote-column numbering regression of
   the extra rows path with the interior point friction unknowns
   (sequential, two and three processes): a frictional contact block tied

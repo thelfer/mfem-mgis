@@ -8,10 +8,6 @@
 #ifndef LIB_MFEM_MGIS_CONSTRAINTS_INTERIORPOINTCONTACTPARALLELMODEL_HXX
 #define LIB_MFEM_MGIS_CONSTRAINTS_INTERIORPOINTCONTACTPARALLELMODEL_HXX
 
-// the mfem config chain defines MFEM_USE_MPI: the includes must precede the
-// guard below
-#include <mpi.h>
-#include <mfem/linalg/hypre.hpp>
 #include <memory>
 #include <vector>
 #include <mfem/linalg/sparsemat.hpp>
@@ -19,12 +15,13 @@
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Constraints/InteriorPointContactModel.hxx"
 
+// the previous headers include the configuration of mfem, which defines
+// MFEM_USE_MPI
 #ifdef MFEM_USE_MPI
+#include <mpi.h>
+#include <mfem/linalg/hypre.hpp>
 
 namespace mfem_mgis {
-
-  // forward declaration
-  struct Context;
 
   /*!
    * \brief the extended model of the parallel computations
@@ -84,6 +81,7 @@ namespace mfem_mgis {
                                   mfem::Vector& delta) const override;
     void beginIteration() const noexcept override;
     [[nodiscard]] real barrier(const real* rt, const real* wt) const override;
+    [[nodiscard]] real reduceStepLength(const real alpha) const override;
     void stoppingBlocks(const mfem::Vector& r,
                         real& primary,
                         real& comp,

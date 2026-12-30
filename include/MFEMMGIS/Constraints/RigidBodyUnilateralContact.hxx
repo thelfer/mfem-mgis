@@ -52,10 +52,11 @@ namespace mfem_mgis {
    * to the facets and the normal is the facet normal at the closest point,
    * piecewise constant and exact within a facet, the Hessian of the signed
    * distance vanishing within a facet and being unavailable at the edges
-   * and at the corners, see MeshRigidBody2D and MeshRigidBody3D. The body provides, for a point `x` of
-   * the global frame and a time `t`, the signed distance `d(x, t)` to its
-   * outer surface, positive as long as `x` does not penetrate the body, and
-   * the outward unit normal `n(x, t)` of the outer surface.
+   * and at the corners, see MeshRigidBody2D and MeshRigidBody3D. The body
+   * provides, for a point `x` of the global frame and a time `t`, the signed
+   * distance `d(x, t)` to its outer surface, positive as long as `x` does not
+   * penetrate the body, and the outward unit normal `n(x, t)` of the outer
+   * surface.
    *
    * For each node `i` of the contacted boundary, with `x_i` the reference
    * position of the node, the contact normal is
@@ -204,12 +205,11 @@ namespace mfem_mgis {
    * withholds the candidate nodes whose clearance at the current estimate
    * exceeds a generous multiple (ten) of the characteristic length of the
    * contacted boundary: the second-order cone complementarity problem of
-   * the paper models declared near-contact points, and the far candidates
-   * are open nodes whose reaction vanishes at the solution. The withheld
-   * nodes carry no contact load and the converged solution is unaffected;
-   * an outer Newton iterate re-evaluates the clearances and re-admits a
-   * node which approaches contact, see `resolveInteriorPointContact` and
-   * the clearance cutoff member
+   * the paper models declared near-contact points. The withheld nodes carry
+   * no contact load. The clearances are evaluated again at each Newton
+   * iteration, and an estimate at which a node penetrates the body is not
+   * accepted, see `resolveInteriorPointContact` and the clearance cutoff
+   * member
    * \see FractureSurfaceConstraint
    */
   struct MFEM_MGIS_EXPORT RigidBodyUnilateralContact
@@ -778,13 +778,12 @@ namespace mfem_mgis {
      * \param[out] result: the resolution result, carrying the displacement
      * correction (primary space) and the resolved reactions
      * \return true on success
-     * \note the candidate rows acting on an essential degree of freedom are
-     * withheld: their contact force is the boundary reaction (documented
-     * restriction of the reduced route)
+     * \note the essential degrees of freedom do not appear in the rows of the
+     * linearized problem. The nodes whose normal displacement is wholly
+     * imposed are withheld: their contact force is the boundary reaction
      * \note the candidate nodes whose clearance at the current estimate
      * exceeds the clearance cutoff are withheld from the second-order cone
-     * complementarity problem: they are open nodes whose reaction vanishes
-     * at the solution, see the clearance cutoff member
+     * complementarity problem, see the clearance cutoff member
      * \see InteriorPointContactResolution, ipm-soccp-spec.md section 3
      */
     [[nodiscard]] bool resolveInteriorPointContact(
@@ -796,6 +795,11 @@ namespace mfem_mgis {
         const std::vector<int>& primary_dofs,
         const real tol,
         InteriorPointContactResolution::Result& result) noexcept override;
+    [[nodiscard]] bool areInteriorPointContactLawsSatisfied(
+        const mfem::Vector& u,
+        const real largest_displacement) const noexcept override;
+    [[nodiscard]] bool actOnContactCandidates(
+        const mfem::SparseMatrix& rows) const noexcept override;
     /*!
      * \brief the contact forces resolved by the reduced SOCCP at the last
      * Newton iterate of the resolution
@@ -1048,25 +1052,39 @@ namespace mfem_mgis {
      * gap reads `row . u - h sigma d` (the refreshed rows, `u` the
      * displacement at the refresh) or `-h sigma d` (the frozen rows, small
      * strain hypothesis), so subtracting the row action at the current
-     * estimate and dividing by the row scale and the orientation factor
-     * recovers the distance in both cases. Inverse of \ref scaledGap
+     * estimate and dividing by the row scale recovers the gap `-sigma d` in
+     * both cases. It is positive if the node does not penetrate the body,
+     * whatever the sign of the function which defines the body
      * \param[in] row_action: the row action `row . u` at the current
      * estimate
      * \param[in] stored_gap: the stored row gap
      * \param[in] scale: row scale
-     * \param[in] sigma: orientation factor
      */
     [[nodiscard]] static real physicalGap(const real row_action,
                                           const real stored_gap,
-                                          const real scale,
-                                          const real sigma) noexcept {
-      return (row_action - stored_gap) / (scale * sigma);
+                                          const real scale) noexcept {
+      return (stored_gap - row_action) / scale;
     }
+    /*!
+     * \brief add the derivative of the normal force of a node with respect to
+     * its displacement, which is due to the rotation of the normal of a curved
+     * body
+     * \param[in, out] hessian: matrix to which the terms are added
+     * \param[in] r: candidate row
+     * \param[in] normal_force: normal force of the node
+     * \param[in] u: current estimate of the unknowns
+     */
+    void addNodeCurvature(mfem::SparseMatrix& hessian,
+                          const int r,
+                          const real normal_force,
+                          const mfem::Vector& u) const;
     /*!
      * \brief compute the scaled gap `-h_i sigma_i d(x_i, t)` of each candidate
      * row, at the reference position of the boundary nodes
      * \param[in, out] ctx: execution context
      * \param[in] t: time at the end of the time step
+     * \param[in] row_sigmas: scaling factors `sigma_i` of the candidate rows
+     * \param[out] row_gaps_out: scaled gaps
      * \return true on success, false on failure
      * \warning it fails and a message is registered in the context if the
      * signed distance to the rigid body outer surface is not finite at one of
@@ -1154,14 +1172,12 @@ namespace mfem_mgis {
      * from the second-order cone complementarity problem, see
      * `resolveInteriorPointContact`. It is ten times the characteristic
      * length of the contacted boundary (the largest edge length of its
-     * boundary elements), computed once in the constructor: a node farther
-     * than that from the rigid body outer surface cannot participate in the
-     * contact during the incremental step. The withheld nodes are open
-     * nodes whose reaction vanishes at the solution, so the converged
-     * solution is unaffected; an outer Newton iterate re-admits a node which
-     * approaches contact, the clearance being re-evaluated at each
-     * resolution. Infinite when the characteristic length cannot be
-     * computed (no cutoff)
+     * boundary elements), computed once in the constructor. The clearances
+     * are evaluated again at each resolution, and
+     * `areInteriorPointContactLawsSatisfied` rejects an estimate at which a
+     * withheld node penetrates the rigid body: the converged solution does not
+     * depend on the cutoff. It is infinite when the characteristic length
+     * cannot be computed (no cutoff)
      */
     real clearance_cutoff = std::numeric_limits<real>::infinity();
     /*!
@@ -1422,6 +1438,27 @@ namespace mfem_mgis {
     //! one block of `mesh_dimension - 1` entries per candidate row, in the
     //! tangent basis of the rows
     mutable mfem::Vector ip_contact_friction_forces;
+    //! \brief value of `ip_contact_normal_forces` at the beginning of the time
+    //! step
+    mfem::Vector saved_ip_contact_normal_forces;
+    //! \brief value of `ip_contact_friction_forces` at the beginning of the
+    //! time step
+    mfem::Vector saved_ip_contact_friction_forces;
+    //! \brief gaps predicted by the last linearized problem (scope 2), one per
+    //! candidate row
+    mfem::Vector ip_contact_gaps;
+    //! \brief slips predicted by the last linearized problem (scope 2), one
+    //! per candidate row
+    std::vector<mfem::Vector> ip_contact_slips;
+    //! \brief stiffness of the candidate nodes used to scale the last
+    //! linearized problem (scope 2), null if no problem has been resolved
+    real ip_contact_stiffness = real{};
+    //! \brief largest normal force of the last linearized problem (scope 2)
+    real ip_contact_largest_force = real{};
+    //! \brief largest product of a contact force and of the associated gap and
+    //! slip in the last linearized problem (scope 2), which is null if the
+    //! contact laws are satisfied
+    real ip_contact_complementarity = real{};
     //! \brief the interior point friction unknown set of the last
     //! updateFrictionState call: when the set changes (a node comes into or
     //! leaves contact under compression), the enforcement records, built

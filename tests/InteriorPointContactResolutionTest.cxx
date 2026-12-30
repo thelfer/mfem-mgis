@@ -8,7 +8,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 #include "TFEL/Tests/TestCase.hxx"
 #include "TFEL/Tests/TestProxy.hxx"
@@ -88,6 +90,18 @@ namespace {
                   .T = {0.0}};
   }
 
+  // a model whose linear solver returns values which are not numbers
+  struct FailingLinearSolverModel final : InteriorPointContactReducedModel {
+    using InteriorPointContactReducedModel::InteriorPointContactReducedModel;
+    bool linearStep(const mfem::Vector& state,
+                    const mfem::Vector&,
+                    mfem::Vector& delta) const override {
+      delta.SetSize(state.Size());
+      delta = std::numeric_limits<real>::quiet_NaN();
+      return true;
+    }
+  };
+
 }  // namespace
 
 struct InteriorPointContactResolutionTest final : public tfel::tests::TestCase {
@@ -100,8 +114,14 @@ struct InteriorPointContactResolutionTest final : public tfel::tests::TestCase {
     this->testReducedRoute();
     this->testMixedNodes();
     this->testThreeDimensions();
+    this->testStructureHeldByContact();
+    this->testIndefiniteTangent();
+    this->testProblemWithoutSolution();
+    this->testStiffDegreesOfFreedom();
+    this->testSmallForces();
     this->testNoContactRows();
     this->testInvalidSizes();
+    this->testFailureOfTheLinearSolver();
     return this->result;
   }
 
@@ -231,6 +251,179 @@ struct InteriorPointContactResolutionTest final : public tfel::tests::TestCase {
     checkComponent("3d", result.load, 2, -2.0, 1e-8);
   }
 
+  // a pressed and sheared node, whose tangential displacement is only held by
+  // the friction: the tangential stiffness of the structure is positive, null
+  // or negative. The solution shall not depend on the units
+  void testStructureHeldByContact() {
+    const auto mu = real{0.3};
+    const auto stiffness = real{1e3};
+    for (const auto d : {2, 3}) {
+      auto normal = mfem::Vector(d);
+      normal = 0.0;
+      normal[d - 1] = 1.0;
+      auto slip = mfem::Vector(d);
+      slip = 0.0;
+      auto dofs = std::vector<int>(d);
+      for (int i = 0; i != d; ++i) {
+        dofs[i] = i;
+      }
+      for (const auto force : {1e-6, 1e-3, 1., 1e6}) {
+        for (const auto length : {1e-3, 1.}) {
+          // ratio of the shear force to the Coulomb bound: no equilibrium
+          // exists above one if the structure has no tangential stiffness. With
+          // a negative stiffness, the node may also slide, which is an unstable
+          // equilibrium: the shear force is far from the bound
+          for (const auto [tangential_ratio, shear_ratio] :
+               {std::pair{1., 0.5}, std::pair{0., 0.5}, std::pair{0., 0.9},
+                std::pair{-0.01, 0.5}, std::pair{0., 1.5}}) {
+            const auto k = stiffness * force / length;
+            auto A = mfem::SparseMatrix(d, d);
+            for (int i = 0; i != d; ++i) {
+              A.Add(i, i, (i == d - 1) ? k : tangential_ratio * k);
+            }
+            A.Finalize();
+            auto res = mfem::Vector(d);
+            res = 0.0;
+            res[0] = shear_ratio * mu * force;
+            res[d - 1] = -force;
+            mfem::UMFPackSolver solver;
+            auto ctx = Context{};
+            const auto result = InteriorPointContactResolution::solve(
+                ctx, solver, A, res, d, mu, {normal}, {dofs}, {0.0}, {slip},
+                1e-12);
+            if (shear_ratio > 1) {
+              TFEL_TESTS_CHECK(!result.failure.empty());
+              continue;
+            }
+            TFEL_TESTS_CHECK(result.failure.empty());
+            if (!result.failure.empty()) {
+              continue;
+            }
+            // the node sticks: the contact balances the loads
+            for (int i = 0; i != d; ++i) {
+              checkComponent("held", result.load, i, res[i], 1e-5 * force);
+              checkComponent("held", result.du, i, 0.0, 1e-5 * force / k);
+            }
+          }
+        }
+      }
+    }
+  }  // end of testStructureHeldByContact
+
+  // solve a one-node two dimensional problem. The contact normal is (0,1) and
+  // there is no slip at the current estimate
+  static InteriorPointContactResolution::Result solveOneNodeProblem(
+      const mfem::SparseMatrix& A,
+      const std::vector<real>& res,
+      const real gap,
+      const real mu) {
+    const std::vector<mfem::Vector> normals = {makeVector({0.0, 1.0})};
+    const std::vector<std::vector<int>> node_dofs = {{0, 1}};
+    const std::vector<real> gaps = {gap};
+    const std::vector<mfem::Vector> slips = {makeVector({0.0, 0.0})};
+    mfem::UMFPackSolver solver;
+    auto ctx = Context{};
+    return InteriorPointContactResolution::solve(
+        ctx, solver, A, makeVector(res), 2, mu, normals, node_dofs, gaps, slips,
+        1e-10);
+  }
+
+  // a symmetric 2 x 2 structural tangent
+  static mfem::SparseMatrix makeTangent(const real xx,
+                                        const real xy,
+                                        const real yy) {
+    mfem::SparseMatrix A(2, 2);
+    A.Add(0, 0, xx);
+    A.Add(0, 1, xy);
+    A.Add(1, 0, xy);
+    A.Add(1, 1, yy);
+    A.Finalize();
+    return A;
+  }
+
+  // the structural tangent is computed without the contact: it may have a
+  // negative direction, although the structure held by the contact is stable.
+  // The solution of each problem is the only one of the four states of the
+  // node (open, sticking, sliding in both directions) which is admissible
+  void testIndefiniteTangent() {
+    // sliding: the slip follows from the equilibrium in the direction x and
+    // the pressure from the one in the direction y
+    const auto r = solveOneNodeProblem(makeTangent(-1, -1, 4), {4, -4}, 0, 0.5);
+    TFEL_TESTS_CHECK(r.failure.empty());
+    if (r.failure.empty()) {
+      checkComponent("indefinite", r.du, 0, 12, 1e-6);
+      checkComponent("indefinite", r.du, 1, 0, 1e-6);
+      checkComponent("indefinite", r.P, 0, 16, 1e-6);
+    }
+    const auto r2 =
+        solveOneNodeProblem(makeTangent(-1, -1, 2), {-2, -4}, 0.5, 0.5);
+    TFEL_TESTS_CHECK(r2.failure.empty());
+    if (r2.failure.empty()) {
+      checkComponent("indefinite", r2.du, 0, -8.0 / 3, 1e-6);
+      checkComponent("indefinite", r2.du, 1, 0.5, 1e-6);
+    }
+  }
+
+  // none of the four states of the node is admissible: the resolution must
+  // fail and not return a root of the equations which violates the laws of
+  // contact and friction
+  void testProblemWithoutSolution() {
+    const auto r =
+        solveOneNodeProblem(makeTangent(3, -1, -1), {2, -1}, -0.5, 0.5);
+    TFEL_TESTS_CHECK(!r.failure.empty());
+    TFEL_TESTS_CHECK(!r.driver.converged);
+  }
+
+  // a node of the structure, which is not in contact, is much stiffer than the
+  // contact node, and its large residual must not degrade the precision
+  void testStiffDegreesOfFreedom() {
+    const auto k = real{1e5};
+    auto A = mfem::SparseMatrix(3, 3);
+    for (const auto i : {0, 1}) {
+      A.Add(i, i, 2);
+    }
+    A.Add(1, 2, -1);
+    A.Add(2, 1, -1);
+    A.Add(2, 2, k);
+    A.Finalize();
+    mfem::UMFPackSolver solver;
+    auto ctx = Context{};
+    // the stiff degree of freedom moves by one and pushes the node on the body
+    const auto r = InteriorPointContactResolution::solve(
+        ctx, solver, A, makeVector({0.1, 0, -k}), 2, 0.3,
+        {makeVector({0.0, 1.0})}, {{0, 1}}, {0.0}, {makeVector({0.0, 0.0})},
+        1e-10);
+    TFEL_TESTS_ASSERT(r.failure.empty());
+    checkComponent("stiff", r.du, 0, 0, 1e-8);
+    checkComponent("stiff", r.du, 1, 0, 1e-8);
+    checkComponent("stiff", r.du, 2, 1, 1e-8);
+    checkComponent("stiff", r.P, 0, 1, 1e-8);
+    checkComponent("stiff", r.load, 0, 0.1, 1e-8);
+  }
+
+  // a node of a soft structure in contact, and a distant node of a stiff one:
+  // the contact force is small with respect to the products of the stiffnesses
+  // and of the gaps
+  void testSmallForces() {
+    auto A = mfem::SparseMatrix(4, 4);
+    A.Add(0, 0, 1);
+    A.Add(1, 1, 1);
+    A.Add(2, 2, 1e6);
+    A.Add(3, 3, 1e6);
+    A.Finalize();
+    const auto normal = makeVector({0.0, 1.0});
+    const auto slip = makeVector({0.0, 0.0});
+    mfem::UMFPackSolver solver;
+    auto ctx = Context{};
+    const auto r = InteriorPointContactResolution::solve(
+        ctx, solver, A, makeVector({0, -1e-3, 0, 0}), 2, 0.3, {normal, normal},
+        {{0, 1}, {2, 3}}, {0.0, 1.0}, {slip, slip}, 1e-10);
+    TFEL_TESTS_ASSERT(r.failure.empty());
+    checkComponent("small forces", r.P, 0, 1e-3, 1e-9);
+    checkComponent("small forces", r.P, 1, 0, 1e-9);
+    checkComponent("small forces", r.du, 1, 0, 1e-9);
+  }
+
   void testNoContactRows() {
     // no candidate row: the resolution reduces to the free equilibrium
     // correction du = -A^-1 res
@@ -253,6 +446,21 @@ struct InteriorPointContactResolutionTest final : public tfel::tests::TestCase {
     TFEL_TESTS_ASSERT(result.P.Size() == 0);
     TFEL_TESTS_ASSERT(result.T.Size() == 0);
   }
+
+  void testFailureOfTheLinearSolver() {
+    auto W = mfem::DenseMatrix(2, 2);
+    W = 0.0;
+    W(0, 0) = W(1, 1) = 1.0;
+    const auto q = makeVector({-1.0, 0.1});
+    const auto model = FailingLinearSolverModel{W, q, 1, 2};
+    auto ctx = Context{};
+    TFEL_TESTS_CHECK(
+        !InteriorPointContact::solve(ctx, model, 1, 2, 1e-10).converged);
+    TFEL_TESTS_CHECK(
+        !InteriorPointContactResolution::solveFromSeveralStartingPoints(
+             ctx, model, 1, 2, 1e-10, InteriorPointContact::Parameters{})
+             .converged);
+  }  // end of testFailureOfTheLinearSolver
 
   void testInvalidSizes() {
     const int d = 2;

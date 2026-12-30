@@ -180,6 +180,24 @@ struct InteriorPointContactParallelTest final : public tfel::tests::TestCase {
       const InteriorPointContactParallelModel model(
           par_ctx, MPI_COMM_WORLD, A_par, B_t_loc, res_loc, w_t_loc,
           local_primary, /*n_loc=*/1, d, ls);
+      // the step length is the same on the two processes
+      TFEL_TESTS_CHECK(
+          std::abs(model.reduceStepLength((rank == 0) ? 0.5 : 0.25) - 0.25) <
+          1e-14);
+      // an error of the second process on its kinematic equation is seen by the
+      // stopping test of both processes
+      {
+        auto r = mfem::Vector(static_cast<int>(model.stateSize()));
+        r = 0.0;
+        r[m_loc] = (rank == 0) ? 0.0 : 2.0;
+        auto primary = real{};
+        auto comp = real{};
+        auto nonsmooth = real{};
+        auto norm2 = real{};
+        auto norm3 = real{};
+        model.stoppingBlocks(r, primary, comp, nonsmooth, norm2, norm3);
+        TFEL_TESTS_CHECK(std::abs(primary - 2) < 1e-14);
+      }
       const auto r_par =
           InteriorPointContact::solve(par_ctx, model, 1, d, 1e-10);
       TFEL_TESTS_ASSERT(r_par.converged);

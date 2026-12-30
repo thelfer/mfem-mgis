@@ -297,7 +297,7 @@ namespace mfem_mgis {
     // expansion point: the orders of the series reuse the factorization
     jacobianMatrix(x, anm_J, lambda);
     if (!anm_ls) {
-      anm_ls = std::make_unique<mfem::UMFPackSolver>();
+      anm_ls = makeInteriorPointContactLinearSolver();
     }
     anm_ls->SetOperator(anm_J);
     return true;
@@ -772,7 +772,11 @@ namespace mfem_mgis {
       sys.residual(x_anm, tau_anm, R);
       const real res_anm = sys.infNorm(R);
       noteBest(state, x_anm, tau_anm, res_anm);
-      if (res_anm < params.tol) {
+      // the success test is the one of the driver, eq. (38), in which the
+      // barrier vanishes: every point of the central path, whatever its barrier
+      // parameter, satisfies the shifted system
+      sys.residual(x_anm, real{}, R);
+      if ((sys.infNorm(R) < params.tol) && isFeasible(x_anm)) {
         return Result{x_anm, tau_anm, true, state.steps};
       }
       // the flat curve check: the derivative of the barrier at the evaluation
@@ -937,7 +941,8 @@ namespace mfem_mgis {
     sys.residual(x_root, tau_root, R);
     const real res_root = sys.infNorm(R);
     noteBest(state, x_root, tau_root, res_root);
-    if (res_root < params.tol) {
+    sys.residual(x_root, real{}, R);
+    if (sys.infNorm(R) < params.tol) {
       return Result{x_root, tau_root, true, state.steps};
     }
     return std::nullopt;

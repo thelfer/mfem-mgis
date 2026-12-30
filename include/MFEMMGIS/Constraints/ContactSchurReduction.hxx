@@ -21,9 +21,6 @@ namespace mfem {
 
 namespace mfem_mgis {
 
-  // forward declaration
-  struct Context;
-
   /*!
    * \brief condensation of the structural degrees of freedom in the
    * contact-friction interior point resolution

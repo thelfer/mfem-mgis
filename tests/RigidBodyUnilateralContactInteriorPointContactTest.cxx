@@ -259,6 +259,23 @@ namespace mfem_mgis::unit_tests {
         result.history.back()[j] = u[j];
       }
     }
+    if (method == "InteriorPointContact") {
+      // the displacement of the last but one time step is imposed again, then
+      // this resolution is discarded: its forces must be discarded too
+      mfem::Vector P, T, P2, T2;
+      const auto n = static_cast<real>(steps.size());
+      check(contact_ptr->getInteriorPointContactForces(P, T), "no force");
+      check(p.solve(ctx, n - 1, 0.4), "no convergence");
+      check(contact_ptr->getInteriorPointContactForces(P2, T2), "no force");
+      T2 -= T;
+      check(T2.Normlinf() > 1e-6, "the forces do not change");
+      p.revert(ctx) | or_die;
+      check(contact_ptr->getInteriorPointContactForces(P2, T2), "no force");
+      P2 -= P;
+      T2 -= T;
+      check((P2.Normlinf() == 0) && (T2.Normlinf() == 0),
+            "the forces of a discarded time step are not discarded");
+    }
     return result;
   }  // end of runCase
 

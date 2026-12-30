@@ -247,6 +247,12 @@ namespace mfem_mgis::unit_tests {
     const mfem::Vector& getConstraintRHS() const noexcept override {
       return this->constraint_rhs;
     }  // end of getConstraintRHS
+    /*!
+     * \brief update the right-hand side of the owned global rows
+     * \param[in] ctx: execution context, unused
+     * \param[in] t: time at the end of the time step
+     * \return true
+     */
     [[nodiscard]] bool updateConstraintValue(
         mgis::Context& ctx, const mfem_mgis::real t) noexcept override {
       for (auto rl = 0; rl != static_cast<int>(this->owned_rows.size()); ++rl) {

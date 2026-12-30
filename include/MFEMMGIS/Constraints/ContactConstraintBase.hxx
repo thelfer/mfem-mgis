@@ -223,6 +223,30 @@ namespace mfem_mgis {
         const real tol,
         InteriorPointContactResolution::Result& result) noexcept;
     /*!
+     * \brief check that the contact laws are satisfied at the given estimate
+     * of the solution by the forces resolved by `resolveInteriorPointContact`
+     * \param[in] u: estimate of the solution, at which the residual has been
+     * evaluated
+     * \param[in] largest_displacement: largest displacement of the structure on
+     * all the processes
+     * \return true if the contact laws are satisfied on this process
+     * \note the convergence criteria of the solver only monitor the balance of
+     * the forces, which holds whatever the contact laws when no contact force
+     * has been resolved yet, or when the gap depends on the displacement in a
+     * non linear way
+     */
+    [[nodiscard]] virtual bool areInteriorPointContactLawsSatisfied(
+        const mfem::Vector& u, const real largest_displacement) const noexcept;
+    /*!
+     * \brief check if a constraint enforced by elimination acts on a node which
+     * may come into contact
+     * \param[in] rows: rows of the other constraint
+     * \return true if one of the columns of the rows is a degree of freedom of
+     * a candidate node of this process
+     */
+    [[nodiscard]] virtual bool actOnContactCandidates(
+        const mfem::SparseMatrix& rows) const noexcept;
+    /*!
      * \brief collect the interior point friction unknowns of the constraint
      * \param[out] active_rows: the candidate row of each friction unknown
      * block, in the extension order: the blocks are laid out as

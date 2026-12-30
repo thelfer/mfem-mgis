@@ -5,6 +5,9 @@
  * \date   27/12/2026
  */
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <limits>
 #include <string>
 #include <vector>
@@ -68,10 +71,10 @@ namespace mfem_mgis {
       mfem::Vector tmp(m);
       B_t.MultTranspose(mfem::Vector(state.GetData() + m, nd), tmp);
       tmp -= res;
-      mfem::UMFPackSolver ls;
-      ls.SetOperator(A);
+      const auto ls = makeInteriorPointContactLinearSolver();
+      ls->SetOperator(A);
       mfem::Vector du(state.GetData(), m);
-      ls.Mult(tmp, du);
+      ls->Mult(tmp, du);
       // ill-conditioning guard (SSNP157 ROLLING diagnosis, point 1): as in
       // InteriorPointContactExtendedModel::startingState, the structural
       // tangent A is near-singular when the structure is held by the contact
@@ -120,6 +123,8 @@ namespace mfem_mgis {
      * \param[in] n: the number of contact nodes
      * \param[in] d: the cone dimension
      * \param[in] tol: the driver tolerance, reused as the ANM tolerance
+     * \param[in] complementarity: the magnitude of the products in the
+     * stopping test of the driver
      * \param[in, out] driver: the driver result, updated in place when the
      * continuation (or its polish) reaches the solution
      * \return true if the continuation reached the solution, or the
@@ -133,6 +138,7 @@ namespace mfem_mgis {
                         const int n,
                         const int d,
                         const real tol,
+                        const real complementarity,
                         InteriorPointContact::Result& driver) {
       const std::size_t m = A.Width();
       const std::size_t nd = static_cast<std::size_t>(n) * d;
@@ -182,6 +188,20 @@ namespace mfem_mgis {
           driver.s[i] = x[m + 2 * nd + i];
         }
       };
+      auto computeStoppingResidual = [&](const mfem::Vector& x) {
+        auto r = mfem::Vector(static_cast<int>(state_size));
+        start_model.residual(x, r);
+        auto primary = real{};
+        auto comp = real{};
+        auto nonsmooth = real{};
+        auto norm2 = real{};
+        auto norm3 = real{};
+        start_model.stoppingBlocks(r, primary, comp, nonsmooth, norm2, norm3);
+        // the maxima ignore the values which are not numbers, the sums do not
+        return std::isfinite(norm2 + norm3)
+                   ? std::max({primary, nonsmooth, comp / complementarity})
+                   : std::numeric_limits<real>::infinity();
+      };
       // accepts a state: the driver result is written and the fallback
       // reports the convergence (the continuation and the polish outcomes
       // share it)
@@ -190,7 +210,30 @@ namespace mfem_mgis {
         driver.converged = true;
         driver.failure.clear();
         driver.iterations = steps_done;
-        driver.residual = 0.0;
+        driver.residual = computeStoppingResidual(x);
+        return true;
+      };
+      // checks that a state is a solution: it must satisfy the stopping test of
+      // the driver and be in the cones. The residual also vanishes outside of
+      // the cones, where a node pulls the structure or penetrates the body
+      auto isSolution = [&](const mfem::Vector& x) {
+        if (!(computeStoppingResidual(x) <= tol)) {
+          return false;
+        }
+        const auto tolerance =
+            real{1e-8} * std::max(real{1}, static_cast<real>(x.Normlinf()));
+        for (int i = 0; i != 2 * n; ++i) {
+          const auto* const block = x.GetData() + m + i * d;
+          if (block[0] <
+              InteriorPointContact::tangentialNorm(block, d) - tolerance) {
+            return false;
+          }
+        }
+        for (int i = 0; i != n; ++i) {
+          if (x[m + 2 * nd + i] < -tolerance) {
+            return false;
+          }
+        }
         return true;
       };
       // the best-point acceptance (siconos: the polished point replaces the
@@ -241,7 +284,8 @@ namespace mfem_mgis {
           continue;  // the continuation could not start from this point
         }
         if (anm->success &&
-            (static_cast<std::size_t>(anm->x.Size()) == state_size)) {
+            (static_cast<std::size_t>(anm->x.Size()) == state_size) &&
+            isSolution(anm->x)) {
           // the continuation reached the solution
           return accept(anm->x, anm->steps);
         }
@@ -259,7 +303,8 @@ namespace mfem_mgis {
         const InteriorPointContactPolish polish(sys, polish_params);
         const auto polished = polish.run(ctx, anm->x, 0.0);
         if (polished.converged &&
-            (static_cast<std::size_t>(polished.x.Size()) == state_size)) {
+            (static_cast<std::size_t>(polished.x.Size()) == state_size) &&
+            isSolution(polished.x)) {
           return accept(polished.x, anm->steps);
         }
         // the polish did not converge either: keep the improved state as the
@@ -287,6 +332,135 @@ namespace mfem_mgis {
     }  // end of runANMFallback
 
   }  // namespace
+
+  InteriorPointContactScaling::InteriorPointContactScaling(
+      const mfem::Vector& diagonal,
+      const mfem::SparseMatrix& B_t,
+      const mfem::Vector& res,
+      const mfem::Vector& w_t,
+      const int d,
+      const std::function<real(const real)>& maximum)
+      : factors(diagonal.Size()) {
+    auto k = real{};
+    for (int i = 0; i != B_t.NumNonZeroElems(); ++i) {
+      k = std::max(k, std::abs(diagonal[B_t.GetJ()[i]]));
+    }
+    k = maximum(k);
+    // the diagonal is null if the structure has no stiffness
+    this->stiffness = k > 0 ? k : real{1};
+    auto residual_length = real{};
+    for (int i = 0; i != diagonal.Size(); ++i) {
+      const auto ki = std::max(this->stiffness, std::abs(diagonal[i]));
+      this->factors[i] = std::sqrt(this->stiffness / ki);
+      residual_length = std::max(residual_length, std::abs(res[i]) / ki);
+    }
+    auto penetration = real{};
+    auto gap = real{};
+    auto slip = real{};
+    for (int i = 0; i != w_t.Size(); i += d) {
+      penetration = std::max(penetration, -w_t[i]);
+      gap = std::max(gap, w_t[i]);
+      slip = std::max(
+          slip, InteriorPointContact::tangentialNorm(w_t.GetData() + i, d));
+    }
+    const auto l =
+        maximum(std::max({residual_length, penetration, slip, gap / real{10}}));
+    // the solution is null if the structure is not loaded
+    this->length = l > 0 ? l : real{1};
+    // the contact forces balance the residual, or the forces created by the
+    // correction of the penetrations, which are smaller than the product of the
+    // characteristic stiffness and of the penetrations
+    const auto r = std::clamp(
+        maximum(std::max(residual_length, penetration / 100)) / this->length,
+        real{1e-8}, real{1});
+    // the terms of the products of a node which slides are of the order of `r`:
+    // the lower bound, proportional to `r`, keeps the tolerance above their
+    // round-off errors and below the one of
+    // `RigidBodyUnilateralContact::areInteriorPointContactLawsSatisfied`
+    this->complementarity = r * std::max(r, real{1e-4});
+  }  // end of InteriorPointContactScaling::InteriorPointContactScaling
+
+  real InteriorPointContactScaling::getStiffness() const noexcept {
+    return this->stiffness;
+  }  // end of InteriorPointContactScaling::getStiffness
+
+  const mfem::Vector& InteriorPointContactScaling::getFactors() const noexcept {
+    return this->factors;
+  }  // end of InteriorPointContactScaling::getFactors
+
+  real InteriorPointContactScaling::getComplementarity() const noexcept {
+    return this->complementarity;
+  }  // end of InteriorPointContactScaling::getComplementarity
+
+  void InteriorPointContactScaling::scale(mfem::Vector& res,
+                                          mfem::Vector& w_t) const {
+    res *= this->factors;
+    res /= this->stiffness * this->length;
+    w_t /= this->length;
+  }  // end of InteriorPointContactScaling::scale
+
+  void InteriorPointContactScaling::unscale(
+      InteriorPointContact::Result& result) const {
+    // the displacement correction is not computed by the reduced route
+    if (result.du.Size() == this->factors.Size()) {
+      result.du *= this->factors;
+      result.du *= this->length;
+    }
+    result.rt *= this->stiffness * this->length;
+    result.wt *= this->length;
+    result.s *= this->length;
+  }  // end of InteriorPointContactScaling::unscale
+
+  InteriorPointContact::Result
+  InteriorPointContactResolution::solveFromSeveralStartingPoints(
+      Context& ctx,
+      const InteriorPointContactModel& model,
+      const int n,
+      const int d,
+      const real tol,
+      const InteriorPointContact::Parameters& params,
+      const bool track,
+      const std::size_t max_iter) {
+    auto result = InteriorPointContact::Result{};
+    // factors applied to the starting point and to the tangential parts of its
+    // reactions
+    constexpr auto factors = std::array<std::array<real, 2>, 6>{
+        {{1, 1}, {10, 1}, {1, -1}, {0.1, 1}, {100, 1}, {10, -1}}};
+    for (const auto& [point, friction] : factors) {
+      auto p = params;
+      p.starting_point *= point;
+      p.starting_friction *= friction;
+      result = InteriorPointContact::solve(ctx, model, n, d, tol, p, track,
+                                           max_iter / factors.size());
+      if (result.converged) {
+        break;
+      }
+    }
+    return result;
+  }  // end of InteriorPointContactResolution::solveFromSeveralStartingPoints
+
+  void InteriorPointContactResolution::mapBack(Result& result,
+                                               const mfem::SparseMatrix& B_t,
+                                               const int d,
+                                               const real mu) {
+    // the reactions carry the normal force in their scalar component and the
+    // friction force divided by mu in their tangential components
+    const auto n = result.driver.rt.Size() / d;
+    result.rt = result.driver.rt;
+    result.P.SetSize(n);
+    result.T.SetSize(n * (d - 1));
+    for (int i = 0; i != n; ++i) {
+      result.P[i] = result.rt[i * d + 0];
+      for (int j = 1; j != d; ++j) {
+        result.T[i * (d - 1) + (j - 1)] = mu * result.rt[i * d + j];
+      }
+    }
+    // the contact action of the body on the structure and the displacement
+    // correction of the linearized problem
+    result.load.SetSize(B_t.Width());
+    B_t.MultTranspose(result.rt, result.load);
+    result.du = result.driver.du;
+  }  // end of InteriorPointContactResolution::mapBack
 
   InteriorPointContactResolution::Result InteriorPointContactResolution::solve(
       Context& ctx,
@@ -343,76 +517,68 @@ namespace mfem_mgis {
     // the rows are accumulated with Add: they must be finalized before the
     // condensation reads them (GetRowColumns) and the mapping back
     B_t.Finalize();
+    // the dimensionless problem
+    mfem::Vector diagonal;
+    A.GetDiag(diagonal);
+    const auto scaling =
+        InteriorPointContactScaling(diagonal, B_t, res, w_t, d);
+    auto scaled_A = A;
+    scaled_A.ScaleRows(scaling.getFactors());
+    scaled_A.ScaleColumns(scaling.getFactors());
+    scaled_A *= 1 / scaling.getStiffness();
+    auto scaled_res = res;
+    scaling.scale(scaled_res, w_t);
+    auto scaled_params = params;
+    scaled_params.complementarity *= scaling.getComplementarity();
     // the linear route: the reduced condensation (the dense Schur
     // complement, the validation route) or the extended sparse coupled
     // system (the scalable route): the iteration is the same Mehrotra
     // skeleton, the linear algebra is the model's
     if (route == Route::extended) {
-      const InteriorPointContactExtendedModel model(A, B_t, res, w_t, n, d);
-      result.driver = InteriorPointContact::solve(ctx, model, n, d, tol, params,
-                                                  track, max_iter);
-      // when the Mehrotra driver stalls, the central path is followed with
-      // the Asymptotic Numerical Method from the driver's starting point
-      // (issue #599, phase 3; Algorithm 3 of the paper). The fallback is
-      // safe: when the continuation does not reach the solution, the driver
-      // result is left unchanged and its failure is reported below.
-      if (!result.driver.converged) {
-        std::ignore =
-            runANMFallback(ctx, A, B_t, res, w_t, n, d, tol, result.driver);
-      }
+      const InteriorPointContactExtendedModel model(scaled_A, B_t, scaled_res,
+                                                    w_t, n, d);
+      result.driver = solveFromSeveralStartingPoints(
+          ctx, model, n, d, tol, scaled_params, track, max_iter);
     } else {
       // the condensation factorizes the structural tangent once and reuses
       // the factorization for every right-hand side
-      const auto reduced =
-          ContactSchurReduction::reduce(ctx, ls, A, B_t, res, w_t);
+      const auto reduced = ContactSchurReduction::reduce(ctx, ls, scaled_A, B_t,
+                                                         scaled_res, w_t);
       if (!reduced.failure.empty()) {
         result.failure = reduced.failure;
         return result;
       }
-      result.driver = InteriorPointContact::solve(
-          ctx, reduced.W, reduced.q, n, d, tol, params, track, max_iter);
-      // the same fallback for the reduced route: the continuation runs on
-      // the extended system from the driver's starting point, the extended
-      // model providing the displacement correction
-      if (!result.driver.converged) {
-        std::ignore =
-            runANMFallback(ctx, A, B_t, res, w_t, n, d, tol, result.driver);
+      const InteriorPointContactReducedModel model(reduced.W, reduced.q, n, d);
+      result.driver = solveFromSeveralStartingPoints(
+          ctx, model, n, d, tol, scaled_params, track, max_iter);
+      if (result.driver.converged) {
+        // the displacement correction is recovered from the factorization of
+        // the condensation (the solver must not be re-factorized here)
+        mfem::Vector rhs(N);
+        B_t.MultTranspose(result.driver.rt, rhs);
+        rhs -= scaled_res;
+        result.driver.du.SetSize(N);
+        ls.Mult(rhs, result.driver.du);
       }
     }
+    // when the Mehrotra driver stalls, the central path is followed with the
+    // Asymptotic Numerical Method on the extended system, whatever the route.
+    // If this continuation does not reach the solution, the failure of the
+    // driver is reported below
+    if (!result.driver.converged) {
+      std::ignore =
+          runANMFallback(ctx, scaled_A, B_t, scaled_res, w_t, n, d, tol,
+                         scaled_params.complementarity, result.driver);
+    }
+    scaling.unscale(result.driver);
     if (!result.driver.converged) {
       result.failure = result.driver.failure.empty()
                            ? "the driver did not converge"
                            : result.driver.failure;
       return result;
     }
-    // the mapping back: the reactions carry the normal force in their
-    // scalar component (unchanged by the P_mu rescaling) and the friction
-    // force divided by mu in their tangential components
-    result.rt = result.driver.rt;
-    result.P.SetSize(n);
-    result.T.SetSize(n * (d - 1));
-    for (int i = 0; i != n; ++i) {
-      result.P[i] = result.rt[i * d + 0];
-      for (int j = 1; j != d; ++j) {
-        result.T[i * (d - 1) + (j - 1)] = mu * result.rt[i * d + j];
-      }
-    }
-    // the contact action of the body on the structure and the displacement
-    // correction of the linearized problem: the extended route carries the
-    // correction in the driver result, the reduced route recovers it from
-    // the factorization of the condensation (the solver must not be
-    // re-factorized here)
-    result.load.SetSize(N);
-    B_t.MultTranspose(result.rt, result.load);
-    if (route == Route::extended) {
-      result.du = result.driver.du;
-    } else {
-      mfem::Vector du_rhs(N);
-      du_rhs = result.load;
-      du_rhs -= res;
-      result.du.SetSize(N);
-      ls.Mult(du_rhs, result.du);
-    }
+    mapBack(result, B_t, d, mu);
+    result.stiffness = scaling.getStiffness();
     return result;
   }  // end of InteriorPointContactResolution::solve
 

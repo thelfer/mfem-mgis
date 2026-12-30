@@ -92,6 +92,15 @@ namespace mfem_mgis {
       /// gate and the affine scaling update cap the centering reduction at
       /// this value (the Mehrotra 0.998 convention)
       real sigma_max = 0.998;
+      /// \brief the factor applied to the starting point of the paper
+      real starting_point = 1;
+      /// \brief the factor by which the tangential parts of the reactions of
+      /// the starting point are multiplied, between -1 and 1
+      real starting_friction = 1;
+      /// \brief the magnitude of the products of the reactions and of the
+      /// kinematic vectors to which the tolerance of the stopping test is
+      /// relative
+      real complementarity = 1;
     };  // end of struct Parameters
 
     /*!
@@ -259,6 +268,23 @@ namespace mfem_mgis {
                                       const std::size_t max_iter = 200);
     /*!
      * \brief run the Mehrotra interior point method on a linear model of
+     * the contact-friction SOCCP, with the default parameters
+     * \param[in, out] ctx: execution context
+     * \param[in] model: the linear model of the iteration
+     * \param[in] n: the number of contact nodes
+     * \param[in] d: the cone dimension, `mesh_dimension`
+     * \param[in] tol: the tolerance of the stopping test (equation (38))
+     * \return the result
+     */
+    [[nodiscard]] static Result solve(Context& ctx,
+                                      const InteriorPointContactModel& model,
+                                      const int n,
+                                      const int d,
+                                      const real tol) {
+      return solve(ctx, model, n, d, tol, Parameters{}, false, 200);
+    }
+    /*!
+     * \brief run the Mehrotra interior point method on a linear model of
      * the contact-friction SOCCP
      *
      * The iteration is the skeleton of Algorithm 1 of the paper (the
@@ -283,13 +309,6 @@ namespace mfem_mgis {
      * of the extended route (empty for the reduced one)
      * \see InteriorPointContactModel
      */
-    [[nodiscard]] static Result solve(Context& ctx,
-                                      const InteriorPointContactModel& model,
-                                      const int n,
-                                      const int d,
-                                      const real tol) {
-      return solve(ctx, model, n, d, tol, Parameters{}, false, 200);
-    }
     [[nodiscard]] static Result solve(Context& ctx,
                                       const InteriorPointContactModel& model,
                                       const int n,
