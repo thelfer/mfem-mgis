@@ -75,6 +75,20 @@ An exception raised by a python function called by the library during the
 resolution (loading evolution, task, resolution of a model) is reported on
 every process.
 
+Limitations
+-----------
+
+Two limitations remain:
+
+- the content of an invalid mesh file stops the interpreter: MFEM is
+  compiled without exceptions and its mesh readers abort the process on
+  malformed input. The absence of the mesh file is reported as an exception,
+  but a corrupt one is not;
+- a task or a loading evolution which refers to its own simulation or to its
+  own problem is never freed by python: the callback and the object it refers
+  to keep each other alive. Such a callback shall refer to another object or
+  to a weak reference.
+
 The ``Context`` class
 ---------------------
 
