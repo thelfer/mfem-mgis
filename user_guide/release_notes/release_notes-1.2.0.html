@@ -289,6 +289,14 @@ The manager of a physical system is returned by its
 <code class="docutils literal notranslate"><span class="pre">mesh</span></code> of <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ModelBase</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">CouplingSchemeBase</span></code> is removed.</p></li>
 <li><p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractCouplingItem</span></code> class has two new pure virtual methods,
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getFiniteElementSpacesManager</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">checkCompatibility</span></code>.</p></li>
+<li><p>The direct constructors of <code class="code highlight c++ docutils literal highlight-c++"><span class="n">UniformImposedPressureBoundaryCondition</span></code>
+now default to the finite strain formulation: the imposed pressure follows
+the deformation of the boundary. The previous behaviour, in which the
+pressure is applied along the normals of the boundary in the initial
+configuration and does not follow the deformation, is obtained by passing
+<code class="code highlight c++ docutils literal highlight-c++"><span class="nb">true</span></code> as the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">small_strain_hypothesis</span></code> argument (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/606">Issue 606</a>). Code building this
+boundary condition from a finite element discretization without choosing a
+formulation silently switches to the finite strain formulation.</p></li>
 </ul>
 </section>
 <section id="new-features">
