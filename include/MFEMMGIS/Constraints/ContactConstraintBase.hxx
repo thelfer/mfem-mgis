@@ -200,9 +200,8 @@ namespace mfem_mgis {
      * the reduced second-order cone complementarity problem (scope 2)
      * \param[in, out] ctx: execution context
      * \param[in] u: current estimate of the solution
-     * \param[in] ls: linear solver for the free structural tangent: the
-     * condensation factorizes it once and the mapping back reuses the
-     * factorization
+     * \param[in] ls: linear solver for the free structural tangent, only used
+     * without candidate node, or in parallel computations without `MUMPS`
      * \param[in] A: the free structural tangent, primary space
      * \param[in] res_primary: the structural residual without the contact
      * loads, primary space

@@ -1,6 +1,6 @@
 /*!
  * \file   tests/InteriorPointContactResolutionTest.cxx
- * \brief  Tests of the condensed resolution of the contact-friction SOCCP
+ * \brief  Tests of the resolution of the contact-friction SOCCP
  * \author Thomas Helfer
  * \date   27/12/2026
  */
@@ -111,7 +111,6 @@ struct InteriorPointContactResolutionTest final : public tfel::tests::TestCase {
 
   tfel::tests::TestResult execute() override {
     this->testTwoDimensions();
-    this->testReducedRoute();
     this->testMixedNodes();
     this->testThreeDimensions();
     this->testStructureHeldByContact();
@@ -140,10 +139,7 @@ struct InteriorPointContactResolutionTest final : public tfel::tests::TestCase {
   }
 
   // run a one-node two dimensional case and check the mapping back
-  void run2D(const Case2D& c,
-             const char* name,
-             const InteriorPointContactResolution::Route route =
-                 InteriorPointContactResolution::Route::extended) {
+  void run2D(const Case2D& c, const char* name) {
     const int d = 2, N = 2;
     const real mu = 0.3;
     const std::vector<mfem::Vector> normals = {makeVector({0.0, 1.0})};
@@ -154,8 +150,7 @@ struct InteriorPointContactResolutionTest final : public tfel::tests::TestCase {
     auto ctx = Context{};
     const auto result = InteriorPointContactResolution::solve(
         ctx, solver, makeA(N), makeVector(c.res), d, mu, normals, node_dofs,
-        gaps, slips, 1e-10, InteriorPointContact::Parameters{}, false, 200,
-        route);
+        gaps, slips, 1e-10);
     TFEL_TESTS_ASSERT(result.failure.empty());
     TFEL_TESTS_ASSERT(result.driver.converged);
     checkComponent(name, result.rt, 0, c.rt[0], 1e-8);
@@ -172,20 +167,6 @@ struct InteriorPointContactResolutionTest final : public tfel::tests::TestCase {
     run2D(stick_case(), "stick");
     run2D(slip_case(), "slip");
     run2D(takeoff_case(), "take-off");
-  }
-
-  // the reduced route (the dense Schur condensation, the validation route)
-  // solves the same SOCCP as the extended route: the same hand-computed
-  // values are checked. The ANM fallback is route-independent (it always runs
-  // on the extended system), so this validates the reduced driver and the
-  // mapping back, the parts specific to the route
-  void testReducedRoute() {
-    run2D(stick_case(), "reduced-stick",
-          InteriorPointContactResolution::Route::reduced);
-    run2D(slip_case(), "reduced-slip",
-          InteriorPointContactResolution::Route::reduced);
-    run2D(takeoff_case(), "reduced-take-off",
-          InteriorPointContactResolution::Route::reduced);
   }
 
   void testMixedNodes() {

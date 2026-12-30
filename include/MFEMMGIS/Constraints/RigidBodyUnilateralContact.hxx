@@ -761,13 +761,12 @@ namespace mfem_mgis {
         const noexcept override;
     /*!
      * \brief resolve the contact-friction problem at a Newton iterate by
-     * the reduced SOCCP: gather the candidate rows, condense the structural
-     * degrees of freedom, follow the path and store the resolved forces
+     * an interior point method: gather the candidate rows, follow the path and
+     * store the resolved forces
      * \param[in, out] ctx: execution context
      * \param[in] u: current estimate of the solution
-     * \param[in] ls: linear solver for the free structural tangent: the
-     * condensation factorizes it once and the mapping back reuses the
-     * factorization
+     * \param[in] ls: linear solver for the free structural tangent, only used
+     * without candidate node, or in parallel computations without `MUMPS`
      * \param[in] A: the free structural tangent (the reduced jacobian
      * without the friction tangent and without the rows of this constraint),
      * primary space
@@ -876,8 +875,7 @@ namespace mfem_mgis {
      * orthonormal tangent basis of the contact plane, scaled by the friction
      * coefficient), placed at the degrees of freedom of the node: this is
      * the rescaled row matrix `B_t` (normal rows unscaled, tangential rows
-     * scaled by mu), the geometry input of the Schur condensation
-     * ContactSchurReduction. The normal row carries the unit contact normal
+     * scaled by mu). The normal row carries the unit contact normal
      * reversed, the normal pointing from the rigid body into the structure:
      * in the kinematic equation of the paper (`M v + f = H^T r`, `r` in the
      * Coulomb cone, its normal component the compression), the contact
@@ -915,7 +913,7 @@ namespace mfem_mgis {
      * space (`computeSlip`)
      * \param[out] w_t: the gap-driven kinematic term, `n d` entries
      * \return true on success
-     * \see ContactSchurReduction, InteriorPointContact
+     * \see InteriorPointContact
      */
     [[nodiscard]] static bool buildInteriorPointContactRows(
         Context& ctx,

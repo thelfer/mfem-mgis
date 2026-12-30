@@ -37,9 +37,7 @@ list(APPEND MFEMMGIS_SOURCES
   InteriorPointFriction.cxx
   InteriorPointContact.cxx
   InteriorPointContactParallelModel.cxx
-  ContactSchurReduction.cxx
   InteriorPointContactResolution.cxx
-  InteriorPointContactANM.cxx
   NormalConstraints.cxx
   ImposedNormalDisplacementConstraint.cxx
   UniformNormalDisplacementConstraint.cxx

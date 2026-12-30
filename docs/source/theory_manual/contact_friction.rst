@@ -702,21 +702,15 @@ continuously from the path, as in the friction-only resolution above.
 
 The resolution is available in the sequential and in the parallel
 computations, on the ``LagrangeMultipliers`` route (the elimination
-strategy is rejected). The default is the extended sparse coupled system
-of the paper :cite:`acary_solving_contact_2026`: the structural tangent
+strategy is rejected). The linear systems are the extended sparse coupled
+systems of the paper :cite:`acary_solving_contact_2026`: the structural tangent
 and the contact rows keep their sparsity, and the coupled system is
 factorized once per Mehrotra iteration, shared by the affine and the
 corrector steps; in parallel computations the state and the contact rows
 are processor-local, assembled in the interleaved ordering (the degrees
 of freedom, the multiplier rows and the friction unknowns contiguous per
 process, no tie matrix), and the coupled system is factorized by MUMPS
-(the iterative solver stagnates on the indefinite system). The reduced
-dense Schur route -- the structural degrees of freedom condensed out,
-the structural tangent factorized once per resolution and reused for the
-:math:`nd` right-hand sides of the condensation -- is the validation
-route: reachable through the resolution API only
-(:cxx:`InteriorPointContactResolution::solve` with ``Route::reduced``), in
-sequential computations.
+(the iterative solver stagnates on the indefinite system).
 
 The contact constraint must be the only constraint enforced by Lagrange
 multipliers, and the constraints enforced by elimination must not act on a
@@ -769,7 +763,8 @@ least as stiff as the structure at the starting point, which is the case of
 the dimensionless one. No starting point suits every problem of this kind:
 if the iterations fail, they start again from five other points, which are
 multiples of the first one (from 0.1 to 100), with the same friction forces or
-with the opposite ones.
+with the opposite ones. The paper proposes in this case a continuation of the
+central path by the asymptotic numerical method, which is not implemented.
 
 After each step, the auxiliary variables :math:`s` are set to the norms of
 the tangential parts of :math:`wt`, which their linearization
@@ -794,91 +789,7 @@ then only held by the contact and by the friction during the rolling stage.
 ``InteriorPointContactComparisonTest`` compares this resolution to the
 augmented Lagrangian law for several units, bodies and boundary conditions.
 
-Path following, restarts and the endgame
-----------------------------------------
-
-If the Mehrotra iteration fails from all its starting points, the
-resolution hands the problem over to the continuation by the asymptotic
-numerical method of :cite:`acary_solving_contact_2026`
-(Algorithm 3), ported mechanism by mechanism from the Siconos reference
-:cite:`siconos_anm_reference` (``gfc3d_ipm_anm.c``):
-
-- *the series*: the central path is represented around the current
-  expansion point by its Taylor series in the path parameter :math:`a`,
-  at the order :math:`N = 25` of the paper (with smaller series the
-  accuracy is insufficient). The first-order term comes from the scaling
-  :math:`tau_1^2 + |x_1|^2 = kappa^2`, the higher orders from the shifted
-  bilinear system (equations (48) and (51)-(55) of the paper), the
-  coefficients being consistently rescaled when they leave the safe
-  range;
-- *the Pade step extension*: the :math:`[N-1/N-1]` rational approximant
-  of the series extends the step beyond the polynomial radius -- the
-  mechanism that keeps the continuation following the path where the
-  series diverges at a small radius (the Siconos ``anm_pade_*`` stage).
-  The safeguard accepts the extension only when the Pade point is
-  feasible and its residual is not much larger than the polynomial
-  point's, the step length being brought back towards one otherwise;
-- *the first root of the barrier series*: when the barrier becomes
-  negative or the state leaves the cones, the solution of the problem is
-  the first root of :math:`tau(a)`: the step is sampled, the first sign
-  change bisected then polished by a few Newton steps (the Siconos
-  ``anm_find_root``);
-- *the roll-back management*: a history ring of the visited points (the
-  Siconos stack); the periodic roll-back (every ten steps while the
-  residual is above the near threshold, then every fifty), the monotony
-  roll-back (the first change of monotony of the barrier) and the
-  infeasibility roll-back; a history point is accepted only when its
-  fixed-tau refinement onto the central path succeeds, and the path
-  direction in force at the point is restored. A confirmed turning point
-  of the barrier reverses the direction instead of rolling back;
-- *the progress management*: the replayed-cycle window, the stuck
-  counter, the stopping criteria (the radius collapsed, the barrier
-  turned back well above its smallest positive value, the maximum
-  barrier exceeded) and the hard stop: a relative change of the state
-  below the round-off level ends the continuation at once (the paper's
-  Algorithm 3, the Siconos flag 7).
-
-The continuation parameters are aligned with both references (the
-expansion order, the series and refinement tolerances at :math:`10^{-16}`
-split from the success tolerance, the refinement capped at ten Newton
-iterations, the Pade tolerance at the Siconos default).
-
-*The restarts*: the remedy the paper prescribes for a trajectory which
-does not pass through zero barrier -- the degenerate configurations --
-is to retry the continuation from another strictly feasible starting
-point. The resolution loops over three starts: the standard dimensionless
-point, the Siconos opposite-sign tangential point and a rescaled point at
-the Siconos starting scale; the first attempt reaching the solution wins.
-The starting displacement correction is guarded against the near-singular
-structural tangent (the structure held by the contact alone): an
-essentially singular solve falls back to the zero correction, a valid
-interior point.
-
-*The acceptance*: the state reached by the continuation or by the polish
-is accepted if it satisfies the stopping test of the driver, and if the
-reactions and the kinematic vectors are in their cones. The equations also
-have roots outside of the cones, at which a node pulls the structure or
-penetrates the body.
-
-*The endgame*: the globalized Newton polish of the Siconos non-smooth
-Newton stage refines the best point of the continuation at the exact
-complementarity (:math:`tau = 0`), where the series diverged or the
-barrier stalled. It is a damped Newton iteration: when the plain Newton
-step yields no residual-decreasing step -- the Jacobian singular or
-ill-conditioned at the degenerate contacts -- its diagonal is shifted by
-a growing regularization and the step retried; the backtracking line
-search only ever accepts residual-decreasing steps, the fraction-to-the
-boundary rule keeping the state feasible.
-
-*The best-point acceptance*: when no attempt converges, the fallback
-retains the best state reached -- the lowest polish residual at the exact
-complementarity -- and reports it with the failure, as the Siconos
-reference does (``info = 1``), rather than discarding it.
-
-The continuation and the polish run on the sequential resolution only:
-the parallel model of the continuation does not exist yet, and a Mehrotra
-stall in a parallel computation is a plain failure. The augmented
-Lagrangian law remains the default for the production runs.
+The augmented Lagrangian law remains the default for the production runs.
 
 See also
 ========

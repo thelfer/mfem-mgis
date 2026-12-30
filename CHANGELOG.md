@@ -113,8 +113,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the `InteriorPointContact` value of the `Method` parameter of the `Coulomb`
   friction model resolves the contact membership and the friction state by
   the path following of the reduced second-order cone complementarity problem
-  (`InteriorPointContactResolution`, `ContactSchurReduction`,
-  `InteriorPointContact`): at each Newton iterate the Mehrotra
+  (`InteriorPointContactResolution`, `InteriorPointContact`): at each Newton iterate the Mehrotra
   predictor-corrector runs to an inner tolerance, the Newton correction is
   its displacement correction, and the contact action enters the residual as
   the resolved loads. No row of the constraint is exposed to the enforcement.

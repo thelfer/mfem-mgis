@@ -64,23 +64,16 @@ add_simple_tfel_test(InteriorPointFrictionTest)
 # the manufactured problems with known solutions, the brute-force state
 # enumeration reference and the mu rescaling mapping
 add_simple_tfel_test(InteriorPointContactTest)
-# ContactSchurReductionTest: the condensation of the structural degrees of
-# freedom in the contact-friction interior point resolution (issue #599,
-# phase 2, ipm-soccp-spec.md section 3.4): the Schur complement
-# W = B_t A^-1 B_t^T and the gap-driven term q = w_t - B_t A^-1 res, validated
-# on the manufactured extended solution and the Schur symmetry
-add_simple_tfel_test(ContactSchurReductionTest)
 # InteriorPointContactRowsTest: the rescaled contact rows assembly of the
 # interior point contact resolution (issue #599, phase 2, ipm-soccp-spec.md
 # section 3.4): the normal rows (unit contact normal) and the mu-scaled
 # tangential rows, validated on synthetic geometry
 add_simple_tfel_test(InteriorPointContactRowsTest)
-# InteriorPointContactResolutionTest: the condensed resolution of the
-# contact-friction SOCCP at a Newton iterate (issue #599, phase 2,
-# ipm-soccp-spec.md sections 3.4 and 3.5): the composition of the rescaled
-# rows, the Schur condensation and the Mehrotra driver, and the mapping back
-# to the contact forces and the displacement correction, validated on the
-# hand-computed stick, slip and take-off states
+# InteriorPointContactResolutionTest: the resolution of the contact-friction
+# SOCCP at a Newton iterate (issue #599, phase 2, ipm-soccp-spec.md sections
+# 3.5 and 10): the composition of the rescaled rows and of the Mehrotra driver,
+# and the mapping back to the contact forces and the displacement correction,
+# validated on the hand-computed stick, slip and take-off states
 add_simple_tfel_test(InteriorPointContactResolutionTest)
 # InteriorPointContactExtendedTest: the extended sparse route of the
 # contact-friction SOCCP resolution (issue #599, stage 2,
@@ -89,13 +82,6 @@ add_simple_tfel_test(InteriorPointContactResolutionTest)
 # to the same solution and the displacement correction of the extended route
 # is the free equilibrium correction at the reactions
 add_simple_tfel_test(InteriorPointContactExtendedTest)
-# InteriorPointContactANMTest: algebraic tests of the bilinear system of the
-# contact-friction SOCCP for the Asymptotic Numerical Method continuation
-# (issue #599, phase 3): the linear and bilinear parts of
-# R(x, tau) = A x + b + Q(x, x) - tau F are checked against an explicit
-# computation, the bilinear form against its linearity, and the Jacobian
-# against a finite-difference derivative of the residual
-add_simple_tfel_test(InteriorPointContactANMTest)
 # InteriorPointContactParallelTest: the parallel extended route of the
 # contact-friction SOCCP resolution (issue #599, stage 2,
 # ipm-soccp-spec.md section 10.1): on two processes, the coupled system

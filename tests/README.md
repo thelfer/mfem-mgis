@@ -221,12 +221,8 @@ Multi-point constraints
   system of the paper: its assembly, its parallel partition and the
   parallel assembly of the extended blocks.
 - `InteriorPointContactResolutionTest`: tests of the resolution driver on
-  manufactured states: the reduced and the extended routes and the mapping
-  back of the SOCCP forces.
-- `InteriorPointContactANMTest`: tests of the continuation by the
-  asymptotic numerical method: the Taylor series of the central path, the
-  Pade step extension, the first root of the barrier series, the fixed-tau
-  refinement and the continuation.
+  manufactured states: the mapping back of the SOCCP forces, the structures
+  which are only held by the contact, the units and the failures.
 - `InteriorPointContactParallelTestP`: the two-process agreement of the
   parallel extended model with the sequential solution.
 - `RigidBodyUnilateralContactInteriorPointContactTest`: the constraint

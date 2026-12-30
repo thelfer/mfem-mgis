@@ -15,10 +15,10 @@
 #include "TFEL/Tests/TestCase.hxx"
 #include "TFEL/Tests/TestProxy.hxx"
 #include "TFEL/Tests/TestManager.hxx"
-#include "MFEMMGIS/Constraints/ContactSchurReduction.hxx"
 #include "MFEMMGIS/Constraints/InteriorPointContact.hxx"
 #include "MFEMMGIS/Constraints/InteriorPointContactModel.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
+#include <mfem/linalg/densemat.hpp>
 #include <mfem/linalg/sparsemat.hpp>
 #ifdef MFEM_USE_MPI
 #include <mfem/linalg/hypre.hpp>
@@ -86,10 +86,10 @@ struct InteriorPointContactExtendedTest final : public tfel::tests::TestCase {
   }
 
  private:
-  // run both routes on the same manufactured problem and compare the
-  // solution blocks: the reduced route condenses the structural dofs (the
-  // dense Schur complement), the extended route keeps them (the sparse
-  // coupled system): the Mehrotra iteration is the same skeleton
+  // solve the same manufactured problem with both models and compare the
+  // solution blocks: the structural dofs are condensed out of the reduced
+  // model (the dense Schur complement), the extended model keeps them (the
+  // sparse coupled system): the Mehrotra iteration is the same skeleton
   void runBoth(const int d,
                const std::vector<mfem::Vector>& normals,
                const std::vector<std::vector<int>>& node_dofs,
@@ -107,17 +107,19 @@ struct InteriorPointContactExtendedTest final : public tfel::tests::TestCase {
     TFEL_TESTS_ASSERT(RigidBodyUnilateralContact::buildInteriorPointContactRows(
         rows_ctx, d, mu, normals, node_dofs, B_t, gaps, slips, w_t));
     B_t.Finalize();
-    // the reduced route: the condensation, then the dense driver
-    mfem::UMFPackSolver ls;
+    // the reduced model: the structural degrees of freedom are condensed out,
+    // the tangent being the identity
     auto ctx = Context{};
-    const auto reduced = ContactSchurReduction::reduce(ctx, ls, makeA(N), B_t,
-                                                       makeVector(res), w_t);
-    TFEL_TESTS_ASSERT(reduced.failure.empty());
-    const auto r_red =
-        InteriorPointContact::solve(ctx, reduced.W, reduced.q, n, d, 1e-10);
+    mfem::DenseMatrix rows;
+    B_t.ToDenseMatrix(rows);
+    mfem::DenseMatrix W(n * d);
+    mfem::MultAAt(rows, W);
+    auto q = w_t;
+    B_t.AddMult(makeVector(res), q, -1);
+    const auto r_red = InteriorPointContact::solve(ctx, W, q, n, d, 1e-10);
     if (!r_red.converged) {
       std::cerr << name
-                << ": the reduced route did not converge: " << r_red.failure
+                << ": the reduced model did not converge: " << r_red.failure
                 << std::endl;
     }
     TFEL_TESTS_ASSERT(r_red.converged);
@@ -129,7 +131,7 @@ struct InteriorPointContactExtendedTest final : public tfel::tests::TestCase {
     const auto r_ext = InteriorPointContact::solve(ctx, model, n, d, 1e-10);
     if (!r_ext.converged) {
       std::cerr << name
-                << ": the extended route did not converge: " << r_ext.failure
+                << ": the extended model did not converge: " << r_ext.failure
                 << std::endl;
     }
     TFEL_TESTS_ASSERT(r_ext.converged);

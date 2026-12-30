@@ -206,10 +206,11 @@ namespace mfem_mgis {
    * \brief the reduced model: the dense Schur complement route
    *
    * The state is `[rt (nd); wt (nd); s (n)]`: the structural degrees of
-   * freedom are condensed out (the condensation of `ContactSchurReduction`
-   * provides `W` and `q`), and the linear step is the dense elimination of
-   * the reduced Jacobian of the paper (equation (35)).
-   * \see ContactSchurReduction, ipm-soccp-spec.md section 3.4
+   * freedom are condensed out by the caller, which provides `W` and `q`, and
+   * the linear step is the dense elimination of the reduced Jacobian of the
+   * paper (equation (35)). This model validates the driver on small problems:
+   * the contact constraints use the extended one.
+   * \see ipm-soccp-spec.md section 3.4
    */
   struct MFEM_MGIS_EXPORT InteriorPointContactReducedModel
       : public InteriorPointContactModel {
