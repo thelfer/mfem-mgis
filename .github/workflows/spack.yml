@@ -38,8 +38,10 @@ jobs:
       fail-fast: false
       matrix:
         spack:
-          # the m4 of the releases/v2025.11 packages does not build with the glibc of Ubuntu 26.04
-          - {version: v1.1.0, packages: releases/v2025.11, os: ubuntu-24.04}
+          # the older package releases are not tested anymore: the mfem of
+          # releases/v2025.11, which was the last one usable with an older
+          # Spack version, stops at 4.8.0, which is below the minimum MFEM
+          # version required by mfem-mgis
           - {version: v1.2.2, packages: develop, os: ubuntu-latest}
         mpi: ["+mpi", "~mpi"]
     runs-on: ${{ matrix.spack.os }}
