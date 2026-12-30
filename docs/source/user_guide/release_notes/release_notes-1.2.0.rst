@@ -22,6 +22,13 @@ This version inherits from all the features introduced in:
 Highlights
 ==========
 
+- The library can now be used from ``python``, through the ``mfem_mgis``
+  module (see `Issue 110 <https://github.com/thelfer/mfem-mgis/issues/110>`__): the
+  problems, their boundary conditions, constraints and post-processings
+  are described by dictionaries of parameters or by keyword arguments,
+  the unknowns and the states of the materials are available as ``numpy``
+  arrays without any copy, and the demos of the ``test-suite`` directory
+  are written in ``python``.
 - Support for multi-point constraints has been introduced (see `Issue 518 <https://github.com/thelfer/mfem-mgis/issues/518>`__). The first supported constraint, ``ImposedNormalDisplacementConstraint``,
   constrains the normal component of the displacement on a set of
   boundaries, while leaving the tangential component free, which
@@ -176,7 +183,8 @@ problems, their boundary conditions, constraints and post-processings are
 described by dictionaries of parameters or by keyword arguments, and the
 unknowns and the states of the materials are available as ``numpy`` arrays
 without any copy. The demos of the ``test-suite`` directory are written in
-``python``. See the page on the python bindings of the developer guide.
+``python``. See :ref:`the page on the python bindings
+<mfem_mgis_developer_guide_python_bindings>` of the developer guide.
 
 Multi-point constraints
 -----------------------
