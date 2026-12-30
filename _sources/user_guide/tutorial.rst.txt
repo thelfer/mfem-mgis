@@ -154,9 +154,17 @@ Initialization of the resolution
 The ``initialize`` function must be called at the very beginning of the
 ``main`` function to process the command line arguments:
 
-.. code:: cpp
+.. tab-set-code::
 
-   mfem_mgis::initialize(argc, argv);
+   .. code:: cpp
+
+      mfem_mgis::initialize(argc, argv);
+
+   .. code:: python
+
+      # the library is initialized when the module is imported: in parallel
+      # builds, the interpreter arguments are consumed by ``MPI_Init``
+      import mfem_mgis
 
 ..
 
@@ -179,17 +187,33 @@ Execution context
 Most functions of the library take an execution context as first argument.
 This context stores the error messages:
 
-.. code:: cpp
+.. tab-set-code::
 
-     auto ctx = mfem_mgis::Context{};
-     auto or_die = ctx.getFatalFailureHandler();
+   .. code:: cpp
+
+      auto ctx = mfem_mgis::Context{};
+      auto or_die = ctx.getFatalFailureHandler();
+
+   .. code:: python
+
+      # the context is optional: a temporary one is created for each call
+      import mfem_mgis
+
+      ctx = mfem_mgis.Context()
 
 These functions report their failures. The ``or_die`` handler stops the
 program with the error message when a failure occurs:
 
-.. code:: cpp
+.. tab-set-code::
 
-     problem.update(ctx) | or_die;
+   .. code:: cpp
+
+      problem.update(ctx) | or_die;
+
+   .. code:: python
+
+      # a failure raises an exception carrying the error messages
+      problem.update()
 
 Constant variables
 ~~~~~~~~~~~~~~~~~~
@@ -303,23 +327,38 @@ Declaring the non linear problem
 
 The non linear evolution problem is defined as follows:
 
-.. code:: cpp
+.. tab-set-code::
 
-     auto problem =
-         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
-             ctx,
-             mfem_mgis::Parameters{
-                 {"MeshFileName", mesh_file},
-                 {"FiniteElementFamily", "H1"},
-                 {"FiniteElementOrder", order},
-                 {"UnknownsSize", dim},
-                 {"Materials", mfem_mgis::Parameters{{"NotchedBeam", 1}}},
-                 {"Boundaries", mfem_mgis::Parameters{{"LowerBoundary", 3},
-                                                      {"SymmetryAxis", 4},
-                                                      {"UpperBoundary", 2}}},
-                 {"Hypothesis", "PlaneStrain"},
-                 {"Parallel", parallel}}) |
-         or_die;
+   .. code:: cpp
+
+      auto problem =
+          mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+              ctx,
+              mfem_mgis::Parameters{
+                  {"MeshFileName", mesh_file},
+                  {"FiniteElementFamily", "H1"},
+                  {"FiniteElementOrder", order},
+                  {"UnknownsSize", dim},
+                  {"Materials", mfem_mgis::Parameters{{"NotchedBeam", 1}}},
+                  {"Boundaries", mfem_mgis::Parameters{{"LowerBoundary", 3},
+                                                       {"SymmetryAxis", 4},
+                                                       {"UpperBoundary", 2}}},
+                  {"Hypothesis", "PlaneStrain"},
+                  {"Parallel", parallel}}) |
+          or_die;
+
+   .. code:: python
+
+      problem = mfem_mgis.NonLinearEvolutionProblem(
+          MeshFileName=mesh_file,
+          FiniteElementFamily="H1",
+          FiniteElementOrder=order,
+          UnknownsSize=dim,
+          Materials={"NotchedBeam": 1},
+          Boundaries={"LowerBoundary": 3, "SymmetryAxis": 4,
+                      "UpperBoundary": 2},
+          Hypothesis="PlaneStrain",
+          Parallel=parallel)
 
 The ``construct`` function calls the constructor of the
 ``NonLinearEvolutionProblem`` class. This constructor takes an
@@ -327,6 +366,8 @@ object of ``Parameters`` type which is able to store various kinds of
 data in a hierarchical structure. The valid parameters for the
 construction of a non linear evolution problem are described in the
 ``doxygen`` documentation of the ``NonLinearEvolutionProblem`` class.
+In python, the parameters can be passed either as a dictionary or as
+keyword arguments, as shown above.
 
 The ``NonLinearEvolutionProblem`` class is the main class manipulated by
 the end-users of the ``MFEM/MGIS`` library. It is meant to handle all
@@ -342,9 +383,11 @@ one at runtime.
 
    **Input files and ``python`` wrappers**
 
-   This high level API can be used to configure a resolution from an
-   input file or to wrap the library in ``python``. Those features are
-   not yet implemented.
+   This high level API is available in ``python``, see the :ref:`python
+   bindings <mfem_mgis_developer_guide_python_bindings>` page of the
+   developer guide and the demos of the ``test-suite`` directory. It can
+   also be used to configure a resolution from an input file, but this
+   feature is not yet implemented.
 
 Although based on the ``MFEM`` library, the standard end-user of the
 ``MFEM/MGIS`` library would barely ever directly use the ``MFEM``
@@ -370,11 +413,18 @@ Declaring the mechanical behaviour
 The following line associates a mechanical behaviour to the first
 material:
 
-.. code:: cpp
+.. tab-set-code::
 
-     problem.addBehaviourIntegrator(ctx, "Mechanics", "NotchedBeam", library,
-                                    behaviour) |
-         or_die;
+   .. code:: cpp
+
+      problem.addBehaviourIntegrator(ctx, "Mechanics", "NotchedBeam", library,
+                                     behaviour) |
+          or_die;
+
+   .. code:: python
+
+      problem.addBehaviourIntegrator("Mechanics", "NotchedBeam", library,
+                                     behaviour)
 
 The four arguments of the ``addBehaviourIntegrator`` method following the
 execution context are:
@@ -394,13 +444,21 @@ execution context are:
 With the ``--use-fbar`` option, the ``Regularization`` parameter selects the
 FBar formulation:
 
-.. code:: cpp
+.. tab-set-code::
 
-     problem.addBehaviourIntegrator(
-         ctx, "Mechanics", "NotchedBeam", library, behaviour,
-         {{"Regularization",
-           mfem_mgis::Parameters{{"FBar", mfem_mgis::Parameters{}}}}}) |
-         or_die;
+   .. code:: cpp
+
+      problem.addBehaviourIntegrator(
+          ctx, "Mechanics", "NotchedBeam", library, behaviour,
+          {{"Regularization",
+            mfem_mgis::Parameters{{"FBar", mfem_mgis::Parameters{}}}}}) |
+          or_die;
+
+   .. code:: python
+
+      problem.addBehaviourIntegrator(
+          "Mechanics", "NotchedBeam", library, behaviour,
+          Regularization={"FBar": {}})
 
 The FBar formulation avoids the volumetric locking of linear elements, due to
 the incompressibility of the plastic flow.
@@ -429,13 +487,23 @@ Initialisation of the temperature
 The following lines define a uniform temperature on the material at the
 beginning of the time step and at the end of time step:
 
-.. code:: cpp
+.. tab-set-code::
 
-     auto& m1 = problem.getMaterial(ctx, "NotchedBeam", 0) | or_die;
-     mgis::behaviour::setExternalStateVariable(ctx, m1.s0, "Temperature", 293.15) |
-         or_die;
-     mgis::behaviour::setExternalStateVariable(ctx, m1.s1, "Temperature", 293.15) |
-         or_die;
+   .. code:: cpp
+
+      auto& m1 = problem.getMaterial(ctx, "NotchedBeam", 0) | or_die;
+      mgis::behaviour::setExternalStateVariable(ctx, m1.s0, "Temperature", 293.15) |
+          or_die;
+      mgis::behaviour::setExternalStateVariable(ctx, m1.s1, "Temperature", 293.15) |
+          or_die;
+
+   .. code:: python
+
+      import mgis.behaviour
+
+      m1 = problem.getMaterial("NotchedBeam", 0)
+      mgis.behaviour.setExternalStateVariable(m1.s0, "Temperature", 293.15)
+      mgis.behaviour.setExternalStateVariable(m1.s1, "Temperature", 293.15)
 
 Defining the temperature is required by all ``MFront`` behaviours.
 
@@ -456,22 +524,36 @@ The ``NonLinearEvolutionProblem`` class allows defining uniform
 Dirichlet boundary conditions (imposed displacement) using the
 ``addUniformDirichletBoundaryCondition`` method as follows:
 
-.. code:: cpp
+.. tab-set-code::
 
-     problem.addUniformDirichletBoundaryCondition(
-         ctx, {{"Boundary", "LowerBoundary"}, {"Component", 1}}) |
-         or_die;
-     problem.addUniformDirichletBoundaryCondition(
-         ctx, {{"Boundary", "SymmetryAxis"}, {"Component", 0}}) |
-         or_die;
-     problem.addUniformDirichletBoundaryCondition(
-         ctx, {{"Boundary", "UpperBoundary"},
-               {"Component", 1},
-               {"LoadingEvolution", [](const auto t) {
-                  const auto u = 6e-3 * t;
-                  return u;
-                }}}) |
-         or_die;
+   .. code:: cpp
+
+      problem.addUniformDirichletBoundaryCondition(
+          ctx, {{"Boundary", "LowerBoundary"}, {"Component", 1}}) |
+          or_die;
+      problem.addUniformDirichletBoundaryCondition(
+          ctx, {{"Boundary", "SymmetryAxis"}, {"Component", 0}}) |
+          or_die;
+      problem.addUniformDirichletBoundaryCondition(
+          ctx, {{"Boundary", "UpperBoundary"},
+                {"Component", 1},
+                {"LoadingEvolution", [](const auto t) {
+                   const auto u = 6e-3 * t;
+                   return u;
+                 }}}) |
+          or_die;
+
+   .. code:: python
+
+      problem.addLoadingEvolution("imposed_displacement",
+                                  lambda t: 6e-3 * t)
+      problem.addBoundaryCondition(
+          "UniformDirichlet", Boundary="LowerBoundary", Component=1)
+      problem.addBoundaryCondition(
+          "UniformDirichlet", Boundary="SymmetryAxis", Component=0)
+      problem.addBoundaryCondition(
+          "UniformDirichlet", Boundary="UpperBoundary", Component=1,
+          LoadingEvolution="imposed_displacement")
 
 Again, the code is almost self-explanatory. If the value of the imposed
 displacement is not specified (using the ``LoadingEvolution``
@@ -481,7 +563,9 @@ imposed displacement using a function of time (defined here using a
 ``C++`` lambda expression). It also accepts the name of a loading
 evolution registered in the problem with the ``addLoadingEvolution``
 method, in which case the loading evolution is looked up the first time
-it is required.
+it is required. In python, a function of time cannot be stored in a
+``Parameters`` dictionary: it is registered with the
+``addLoadingEvolution`` method and referenced by name, as shown above.
 
 Non linear solver parameters.
 -----------------------------
@@ -490,18 +574,28 @@ If ``PETSc`` is not used, the following lines set the prediction policy and
 the parameters of the Newton-Raphson solver used to find the equilibrium of
 the whole structure:
 
-.. code:: cpp
+.. tab-set-code::
 
-     if (!mfem_mgis::usePETSc()) {
-       problem.setPredictionPolicy(
-           {.strategy =
-                mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
-       problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
-                                         {"RelativeTolerance", 1e-6},
-                                         {"AbsoluteTolerance", 0.},
-                                         {"MaximumNumberOfIterations", 10}}) |
-           or_die;
-     }
+   .. code:: cpp
+
+      if (!mfem_mgis::usePETSc()) {
+        problem.setPredictionPolicy(
+            {.strategy =
+                 mfem_mgis::PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
+        problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                          {"RelativeTolerance", 1e-6},
+                                          {"AbsoluteTolerance", 0.},
+                                          {"MaximumNumberOfIterations", 10}}) |
+            or_die;
+      }
+
+   .. code:: python
+
+      problem.setPredictionPolicy(
+          Strategy="BEGINNING_OF_TIME_STEP_PREDICTION", Operator="ELASTIC")
+      problem.setSolverParameters(VerbosityLevel=0, RelativeTolerance=1e-6,
+                                  AbsoluteTolerance=0.0,
+                                  MaximumNumberOfIterations=10)
 
 The default prediction only imposes the increment of the displacement on the
 upper boundary. It concentrates this increment in the elements next to this
@@ -524,15 +618,24 @@ If ``PETSc`` is not used, the linear solver can be selected using the
 ``setLinearSolver`` method. Here we select ``MUMPS``, in parallel and
 ``UMFPack`` in sequential:
 
-.. code:: cpp
+.. tab-set-code::
 
-     if (!mfem_mgis::usePETSc()) {
-       if (parallel) {
-         problem.setLinearSolver(ctx, "MUMPSSolver", {}) | or_die;
-       } else {
-         problem.setLinearSolver(ctx, "UMFPackSolver", {}) | or_die;
-       }
-     }
+   .. code:: cpp
+
+      if (!mfem_mgis::usePETSc()) {
+        if (parallel) {
+          problem.setLinearSolver(ctx, "MUMPSSolver", {}) | or_die;
+        } else {
+          problem.setLinearSolver(ctx, "UMFPackSolver", {}) | or_die;
+        }
+      }
+
+   .. code:: python
+
+      if parallel:
+        problem.setLinearSolver("MUMPSSolver", {})
+      else:
+        problem.setLinearSolver("UMFPackSolver", {})
 
 The second argument is an object of the ``Parameters`` type which can be
 used to fine tune the linear solver and, in the case of iterative
@@ -550,29 +653,63 @@ In this example, we export the displacements for visualization in
 force on the boundary where the displacement is imposed. The resultant force
 is written in ``force.txt``, or in ``force-fbar.txt`` with FBar:
 
-.. code:: cpp
+.. tab-set-code::
 
-     const auto* const output_file = use_fbar ? "force-fbar.txt" : "force.txt";
-     problem.addPostProcessing(
-         ctx, "ComputeResultantForceOnBoundary",
-         {{"Boundary", 2}, {"OutputFileName", output_file}}) |
-         or_die;
-     problem.addPostProcessing(ctx, "ParaviewExportResults",
-                               {{"OutputFileName", "ssna303-displacements"}}) |
-         or_die;
-     problem.addPostProcessing(ctx, "ParaviewExportIntegrationPointResultsAtNodes",
-                               {{{"Results", "FirstPiolaKirchhoffStress"},
-                                 {"OutputFileName", "ssna303-stress"}}}) |
-         or_die;
-     problem.addPostProcessing(
-         ctx, "ParaviewExportIntegrationPointResultsAtNodes",
-         {{{"Results", "EquivalentPlasticStrain"},
-           {"OutputFileName", "ssna303-equivalent-plastic-strain"}}}) |
-         or_die;
+   .. code:: cpp
+
+      const auto* const output_file = use_fbar ? "force-fbar.txt" : "force.txt";
+      problem.addPostProcessing(
+          ctx, "ComputeResultantForceOnBoundary",
+          {{"Boundary", 2}, {"OutputFileName", output_file}}) |
+          or_die;
+      problem.addPostProcessing(ctx, "ParaviewExportResults",
+                                {{"OutputFileName", "ssna303-displacements"}}) |
+          or_die;
+      problem.addPostProcessing(ctx, "ParaviewExportIntegrationPointResultsAtNodes",
+                                {{{"Results", "FirstPiolaKirchhoffStress"},
+                                  {"OutputFileName", "ssna303-stress"}}}) |
+          or_die;
+      problem.addPostProcessing(
+          ctx, "ParaviewExportIntegrationPointResultsAtNodes",
+          {{{"Results", "EquivalentPlasticStrain"},
+            {"OutputFileName", "ssna303-equivalent-plastic-strain"}}}) |
+          or_die;
+
+   .. code:: python
+
+      output_file = "force-fbar.txt" if use_fbar else "force.txt"
+      problem.addPostProcessing(
+          "ComputeResultantForceOnBoundary",
+          Boundary=2, OutputFileName=output_file)
+      problem.addPostProcessing(
+          "ParaviewExportResults",
+          OutputFileName="ssna303-displacements")
+      problem.addPostProcessing(
+          "ParaviewExportIntegrationPointResultsAtNodes",
+          Results="FirstPiolaKirchhoffStress",
+          OutputFileName="ssna303-stress")
+      problem.addPostProcessing(
+          "ParaviewExportIntegrationPointResultsAtNodes",
+          Results="EquivalentPlasticStrain",
+          OutputFileName="ssna303-equivalent-plastic-strain")
 
 These post-processings are called using the ``executePostProcessings``
 method at runtime using the state at the end of the time step. The
 user may also plug in their own post-processing.
+
+The ``ParaviewExportIntegrationPointResultsAtNodes`` post-processing
+maps the integration point results onto the nodes of the mesh with
+the strategy given by the ``Method`` parameter: ``AveragingAtNodes``
+(the default), which interpolates the results at the nodes of each
+element, or ``L2Projection``, which projects them onto the nodes of
+the mesh through a continuous L2 projection solved with the linear
+solver given by the ``LinearSolver`` and ``LinearSolverParameters``
+parameters. This post-processing is limited by design to the
+quantities provided by the behaviour integrators, that is gradients,
+thermodynamic forces and internal state variables: arbitrary partial
+quadrature functions, including functions computed outside the
+problem, are exported with the :ref:`exportToVTK
+<mfem_mgis_pqf_vtk_export>` function.
 
 Resolution
 ----------
@@ -644,6 +781,17 @@ and the time is incremented.
        t += dt;
        ++iteration;
      }
+
+The same resolution is written in three lines in python: the ``Simulation``
+class handles the time sequence, the substepping on failure (the
+``AllowSubStepping`` parameter, true by default) and the post-processings:
+
+.. code:: python
+
+   simulation = mfem_mgis.Simulation(
+       problem, [i * end_time / nbsteps for i in range(nbsteps + 1)])
+   status, output = simulation.run()
+   assert status == mfem_mgis.ExitStatus.success
 
 Comparison to the reference values
 ----------------------------------

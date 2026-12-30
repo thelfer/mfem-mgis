@@ -10,6 +10,7 @@
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
@@ -17,6 +18,7 @@
       <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
       <script>window.MathJax = {"tex": {"macros": {"paren": ["{\\left(#1\\right)}", 1], "transpose": ["{\\left.#1\\right.^{T}}", 1], "bts": ["{\\left.#1\\right|_{\\mathrm{bts}}}", 1], "ets": ["{\\left.#1\\right|_{\\mathrm{ets}}}", 1]}}}</script>
       <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script src="../../_static/js/theme.js"></script>
@@ -125,15 +127,29 @@
 <li><p><a class="reference internal" href="#known-incompatibilities" id="id2">Known incompatibilities</a></p></li>
 <li><p><a class="reference internal" href="#new-features" id="id3">New features</a></p>
 <ul>
-<li><p><a class="reference internal" href="#multi-point-constraints" id="id4">Multi-point constraints</a></p></li>
+<li><p><a class="reference internal" href="#python-bindings" id="id4">Python bindings</a></p></li>
+<li><p><a class="reference internal" href="#multi-point-constraints" id="id5">Multi-point constraints</a></p></li>
+<li><p><a class="reference internal" href="#mesh-generation" id="id6">Mesh generation</a></p></li>
+<li><p><a class="reference internal" href="#post-processings-taking-a-behaviour-integrator" id="id7">Post-processings taking a behaviour integrator</a></p></li>
+<li><p><a class="reference internal" href="#names-for-partial-quadrature-functions" id="id8">Names for partial quadrature functions</a></p></li>
+<li><p><a class="reference internal" href="#vtk-export-of-partial-quadrature-functions" id="id9">VTK export of partial quadrature functions</a></p></li>
+<li><p><a class="reference internal" href="#mapping-the-integration-points-results-onto-the-nodes" id="id10">Mapping the integration points results onto the nodes</a></p></li>
+<li><p><a class="reference internal" href="#missing-linear-solver" id="id11">Missing linear solver</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#issues-fixed" id="id5">Issues fixed</a></p></li>
+<li><p><a class="reference internal" href="#issues-fixed" id="id12">Issues fixed</a></p></li>
 </ul>
 </nav>
 <section id="highlights">
 <h2>Highlights<a class="headerlink" href="#highlights" title="Link to this heading"></a></h2>
 <ul class="simple">
+<li><p>The library can now be used from <code class="docutils literal notranslate"><span class="pre">python</span></code>, through the <code class="docutils literal notranslate"><span class="pre">mfem_mgis</span></code>
+module (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/110">Issue 110</a>): the
+problems, their boundary conditions, constraints and post-processings
+are described by dictionaries of parameters or by keyword arguments,
+the unknowns and the states of the materials are available as <code class="docutils literal notranslate"><span class="pre">numpy</span></code>
+arrays without any copy, and the demos of the <code class="docutils literal notranslate"><span class="pre">test-suite</span></code> directory
+are written in <code class="docutils literal notranslate"><span class="pre">python</span></code>.</p></li>
 <li><p>Support for multi-point constraints has been introduced (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/518">Issue 518</a>). The first supported constraint, <code class="docutils literal notranslate"><span class="pre">ImposedNormalDisplacementConstraint</span></code>,
 constrains the normal component of the displacement on a set of
 boundaries, while leaving the tangential component free, which
@@ -162,6 +178,13 @@ surface and rigid-body motions (see <a class="reference external" href="https://
 active-set method implemented in the <code class="docutils literal notranslate"><span class="pre">ConstrainedNewtonSolver</span></code>
 nonlinear solver and the Lagrange multipliers associated with the
 active rows give the nodal contact forces.</p></li>
+<li><p>The mesh can now be built by a mesh generator rather than being read
+from a file (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/208">Issue 208</a>). The generator is declared with the
+<code class="docutils literal notranslate"><span class="pre">MeshGenerator</span></code> parameter of <code class="docutils literal notranslate"><span class="pre">MeshDiscretization</span></code>, a factory
+argument which is incompatible with the <code class="docutils literal notranslate"><span class="pre">MeshFileName</span></code> parameter. The
+first supported generator, <code class="docutils literal notranslate"><span class="pre">CartesianMesh</span></code>, exposes the Cartesian mesh
+construction helpers of MFEM, such as <code class="docutils literal notranslate"><span class="pre">mfem::MakeCartesian3D</span></code>, in one,
+two and three space dimensions.</p></li>
 <li><p>The prediction takes the multi-point constraints into account (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/539">Issue 539</a>): the linearized prediction system is solved on the states satisfying
 the constraints at the end of the time step. For a linear problem the
 constrained prediction is the exact solution of the constrained linear
@@ -251,10 +274,35 @@ rigid body, the names of the materials and of the boundaries loaded
 from the mesh being taken into account. An input which was valid with
 Version 1.1.0 may thus be rejected, for instance if a point has the
 same name as a boundary.</p></li>
+<li><p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">addBehaviourIntegrator</span></code> method of a nonlinear evolution problem
+returns the identifiers of the added behaviour integrators as a vector of
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">BehaviourIntegratorIdentifier</span></code>, instead of a map spanning from the
+material identifiers to the identifiers of the behaviour integrators. A
+behaviour integrator can be retrieved from its identifier with the new
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">getBehaviourIntegrator</span></code> overload taking a
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">BehaviourIntegratorIdentifier</span></code> (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/410">Issue 410</a>).</p></li>
+<li><p>The constructors of the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ModelBase</span></code>, <code class="code highlight c++ docutils literal highlight-c++"><span class="n">CouplingSchemeBase</span></code>,
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">LoopCouplingScheme</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">IterativeCouplingScheme</span></code> classes take a
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">FiniteElementSpacesManager</span></code> instead of a <code class="code highlight c++ docutils literal highlight-c++"><span class="n">MeshDiscretization</span></code>.
+The manager of a physical system is returned by its
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">getFiniteElementSpacesManager</span></code> method. The protected data member
+<code class="docutils literal notranslate"><span class="pre">mesh</span></code> of <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ModelBase</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">CouplingSchemeBase</span></code> is removed.</p></li>
+<li><p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractCouplingItem</span></code> class has two new pure virtual methods,
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">getFiniteElementSpacesManager</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">checkCompatibility</span></code>.</p></li>
 </ul>
 </section>
 <section id="new-features">
 <h2>New features<a class="headerlink" href="#new-features" title="Link to this heading"></a></h2>
+<section id="python-bindings">
+<h3>Python bindings<a class="headerlink" href="#python-bindings" title="Link to this heading"></a></h3>
+<p>The library can be used from <code class="docutils literal notranslate"><span class="pre">python</span></code>, through the <code class="docutils literal notranslate"><span class="pre">mfem_mgis</span></code> module
+which is compiled if the <code class="docutils literal notranslate"><span class="pre">enable-python-bindings</span></code> option is set. The
+problems, their boundary conditions, constraints and post-processings are
+described by dictionaries of parameters or by keyword arguments, and the
+unknowns and the states of the materials are available as <code class="docutils literal notranslate"><span class="pre">numpy</span></code> arrays
+without any copy. The demos of the <code class="docutils literal notranslate"><span class="pre">test-suite</span></code> directory are written in
+<code class="docutils literal notranslate"><span class="pre">python</span></code>. See <a class="reference internal" href="../../developer_guide/python_bindings.html#mfem-mgis-developer-guide-python-bindings"><span class="std std-ref">the page on the python bindings</span></a> of the developer guide.</p>
+</section>
 <section id="multi-point-constraints">
 <h3>Multi-point constraints<a class="headerlink" href="#multi-point-constraints" title="Link to this heading"></a></h3>
 <p>Support for multi-point constraints has been introduced (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/518">Issue 518</a>).
@@ -396,6 +444,140 @@ spherical indenter descends onto an elastic block and the total contact force
 and the vertical displacement of the contacted nodes are compared with the
 analytical relations of the Hertz theory, with a 5% relative tolerance.</p>
 </section>
+<section id="mesh-generation">
+<h3>Mesh generation<a class="headerlink" href="#mesh-generation" title="Link to this heading"></a></h3>
+<p>The mesh can be built by a mesh generator rather than being read from a
+file (see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/208">Issue 208</a>). The generator is declared with the
+<code class="docutils literal notranslate"><span class="pre">MeshGenerator</span></code> parameter of <code class="code highlight c++ docutils literal highlight-c++"><span class="n">MeshDiscretization</span></code>, which is a
+factory argument:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">auto</span><span class="w"> </span><span class="n">omesh</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">construct</span><span class="o">&lt;</span><span class="n">MeshDiscretization</span><span class="o">&gt;</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span>
+<span class="w">    </span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"MeshGenerator"</span><span class="p">,</span>
+<span class="w">                </span><span class="n">dict</span><span class="p">{{</span><span class="s">"CartesianMesh"</span><span class="p">,</span>
+<span class="w">                     </span><span class="n">dict</span><span class="p">{{</span><span class="s">"SpaceDimension"</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">},</span>
+<span class="w">                          </span><span class="p">{</span><span class="s">"Lengths"</span><span class="p">,</span><span class="w"> </span><span class="n">list</span><span class="p">{</span><span class="mf">1.0</span><span class="p">,</span><span class="w"> </span><span class="mf">2.0</span><span class="p">,</span><span class="w"> </span><span class="mf">3.0</span><span class="p">}},</span>
+<span class="w">                          </span><span class="p">{</span><span class="s">"CenterPosition"</span><span class="p">,</span><span class="w"> </span><span class="n">list</span><span class="p">{</span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">}},</span>
+<span class="w">                          </span><span class="p">{</span><span class="s">"NumberOfElements"</span><span class="p">,</span><span class="w"> </span><span class="n">list</span><span class="p">{</span><span class="mi">4</span><span class="p">,</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span><span class="w"> </span><span class="mi">12</span><span class="p">}}}}}}});</span>
+</pre></div>
+</div>
+<p>The <code class="docutils literal notranslate"><span class="pre">MeshGenerator</span></code> parameter is incompatible with the <code class="docutils literal notranslate"><span class="pre">MeshFileName</span></code>
+parameter: one of them must be defined. The only supported generator is
+<code class="docutils literal notranslate"><span class="pre">CartesianMesh</span></code>, which exposes the Cartesian mesh construction helpers
+of MFEM, such as <code class="docutils literal notranslate"><span class="pre">mfem::MakeCartesian1D</span></code>, <code class="docutils literal notranslate"><span class="pre">mfem::MakeCartesian2D</span></code> and
+<code class="docutils literal notranslate"><span class="pre">mfem::MakeCartesian3D</span></code>. It accepts the following parameters:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">SpaceDimension</span></code>: the space dimension of the mesh. The allowed values
+are 1, 2 and 3.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Lengths</span></code>: the lengths of the mesh along each axis. This array shall
+have <code class="docutils literal notranslate"><span class="pre">SpaceDimension</span></code> values, each one being strictly positive.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">CenterPosition</span></code>: the position of the center of the mesh. This array
+shall have <code class="docutils literal notranslate"><span class="pre">SpaceDimension</span></code> values.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">NumberOfElements</span></code>: the number of elements along each axis. This array
+shall have <code class="docutils literal notranslate"><span class="pre">SpaceDimension</span></code> values, each one being a strictly positive
+integer.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Material</span></code>: the name of the material filling the mesh. The default name
+is <code class="docutils literal notranslate"><span class="pre">line</span></code> in 1D, <code class="docutils literal notranslate"><span class="pre">square</span></code> in 2D and <code class="docutils literal notranslate"><span class="pre">cube</span></code> in 3D.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Boundaries</span></code>: the mapping between the default names of the boundaries
+and their new names. The default names are <code class="docutils literal notranslate"><span class="pre">left</span></code>, <code class="docutils literal notranslate"><span class="pre">right</span></code>, <code class="docutils literal notranslate"><span class="pre">bottom</span></code>,
+<code class="docutils literal notranslate"><span class="pre">top</span></code>, <code class="docutils literal notranslate"><span class="pre">front</span></code> and <code class="docutils literal notranslate"><span class="pre">rear</span></code> (the latter two being only available in
+3D).</p></li>
+</ul>
+<p>The material and the boundaries are named so that they can be referred to by
+their name, for instance to impose a boundary condition. The default names
+only depend on the space dimension: the material is named <code class="docutils literal notranslate"><span class="pre">line</span></code> in 1D,
+<code class="docutils literal notranslate"><span class="pre">square</span></code> in 2D and <code class="docutils literal notranslate"><span class="pre">cube</span></code> in 3D, and the boundaries are named <code class="docutils literal notranslate"><span class="pre">left</span></code>,
+<code class="docutils literal notranslate"><span class="pre">right</span></code>, <code class="docutils literal notranslate"><span class="pre">bottom</span></code>, <code class="docutils literal notranslate"><span class="pre">top</span></code> and, in 3D, <code class="docutils literal notranslate"><span class="pre">front</span></code> and <code class="docutils literal notranslate"><span class="pre">rear</span></code>. The
+boundaries and their default names are sketched in the <a class="reference internal" href="../mesh/mesh_discretization.html#mfem-mgis-mesh-discretization"><span class="std std-ref">MeshDiscretization</span></a> page of the user guide. These default names
+can be modified with the <code class="docutils literal notranslate"><span class="pre">Material</span></code> and <code class="docutils literal notranslate"><span class="pre">Boundaries</span></code> parameters: the
+<code class="docutils literal notranslate"><span class="pre">Material</span></code> parameter sets the name of the material filling the mesh, whereas
+the <code class="docutils literal notranslate"><span class="pre">Boundaries</span></code> parameter maps the default names of the boundaries to their
+new names, for instance <code class="docutils literal notranslate"><span class="pre">{&quot;Boundaries&quot;,</span> <span class="pre">dict{{&quot;left&quot;,</span> <span class="pre">&quot;Oxz0&quot;}}}</span></code> renames the
+<code class="docutils literal notranslate"><span class="pre">left</span></code> boundary to <code class="docutils literal notranslate"><span class="pre">Oxz0</span></code>. The names shall be valid and unique.</p>
+<p>The generated mesh is then handled as any other mesh: it is refined with
+the <code class="docutils literal notranslate"><span class="pre">NumberOfUniformRefinements</span></code> parameter and it is distributed over
+the MPI processes when the <code class="docutils literal notranslate"><span class="pre">Parallel</span></code> parameter is set to true. The
+<code class="docutils literal notranslate"><span class="pre">MeshReadMode</span></code> parameter now requires the <code class="docutils literal notranslate"><span class="pre">MeshFileName</span></code> parameter to
+be defined.</p>
+</section>
+<section id="post-processings-taking-a-behaviour-integrator">
+<h3>Post-processings taking a behaviour integrator<a class="headerlink" href="#post-processings-taking-a-behaviour-integrator" title="Link to this heading"></a></h3>
+<p>The six functions computing stress based quantities declared in
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">MechanicalPostProcessings</span><span class="p">.</span><span class="n">hxx</span></code> and the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getGradient</span></code>,
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">getThermodynamicForce</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getInternalStateVariable</span></code>
+functions declared in <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Material</span><span class="p">.</span><span class="n">hxx</span></code> have an overload taking an
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractBehaviourIntegrator</span></code>: the material is resolved from the
+behaviour integrator, which is typically retrieved from a
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">BehaviourIntegratorIdentifier</span></code> returned by
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">addBehaviourIntegrator</span></code>. An error is reported if the behaviour
+integrator is not associated with a material.</p>
+</section>
+<section id="names-for-partial-quadrature-functions">
+<h3>Names for partial quadrature functions<a class="headerlink" href="#names-for-partial-quadrature-functions" title="Link to this heading"></a></h3>
+<p>A partial quadrature function can hold a name, set with
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">setName</span></code> and retrieved with <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getName</span></code>. The name shall be a
+valid C++ identifier, optionally followed by an index between square
+brackets, as checked by the constexpr function
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">isValidPartialQuadratureFunctionName</span></code>. A function which already has
+a name can be renamed. The names of the functions returned by
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">getGradient</span></code>, <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getThermodynamicForce</span></code> and
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">getInternalStateVariable</span></code> are the names of the variables they hold;
+the functions declared in <code class="code highlight c++ docutils literal highlight-c++"><span class="n">MechanicalPostProcessings</span><span class="p">.</span><span class="n">hxx</span></code> are named
+after the quantity they compute. See <a class="reference internal" href="../partial_quadrature_functions/partial_quadrature_functions.html#mfem-mgis-pqf-names"><span class="std std-ref">Names</span></a>
+for details.</p>
+</section>
+<section id="vtk-export-of-partial-quadrature-functions">
+<h3>VTK export of partial quadrature functions<a class="headerlink" href="#vtk-export-of-partial-quadrature-functions" title="Link to this heading"></a></h3>
+<p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">exportToVTK</span></code> function declared in <code class="code highlight c++ docutils literal highlight-c++"><span class="n">VTKExport</span><span class="p">.</span><span class="n">hxx</span></code> exports
+a set of partial quadrature functions to VTK: each function is exported
+as a field named after the name it holds, the export failing if a
+function has no name. Two strategies are available through the
+<code class="docutils literal notranslate"><span class="pre">Method</span></code> parameter: <code class="docutils literal notranslate"><span class="pre">AveragingAtNodes</span></code>, which interpolates the
+functions at the nodes of each element, as
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">ParaviewExportIntegrationPointResultsAtNodes</span></code> does, and
+<code class="docutils literal notranslate"><span class="pre">L2Projection</span></code>, which projects the functions on the nodes of the mesh
+through a continuous <span class="math notranslate nohighlight">\(L_{2}\)</span> projection solved with a linear
+solver selected by the user. The functions sharing the same name define a
+unique field, which allows exporting fields defined on several materials. A new
+collection is written unless the <code class="docutils literal notranslate"><span class="pre">Append</span></code> parameter is set to true, in which
+case the exported cycle is appended to the existing collection, <code class="code highlight c++ docutils literal highlight-c++"><span class="n">MFEM</span></code>’s
+condition on the cycles being verified beforehand so that a violation is
+reported as a clean error. See <a class="reference internal" href="../partial_quadrature_functions/partial_quadrature_functions.html#mfem-mgis-pqf-vtk-export"><span class="std std-ref">Exporting to VTK</span></a> for details.</p>
+</section>
+<section id="mapping-the-integration-points-results-onto-the-nodes">
+<h3>Mapping the integration points results onto the nodes<a class="headerlink" href="#mapping-the-integration-points-results-onto-the-nodes" title="Link to this heading"></a></h3>
+<p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ParaviewExportIntegrationPointResultsAtNodes</span></code> post-processing maps
+the integration points results onto the nodes of the mesh through the strategy
+given by the <code class="docutils literal notranslate"><span class="pre">Method</span></code> parameter: <code class="docutils literal notranslate"><span class="pre">AveragingAtNodes</span></code> (the default), which
+interpolates the results at the nodes of each element, or <code class="docutils literal notranslate"><span class="pre">L2Projection</span></code>,
+which projects them on the nodes of the mesh through a continuous
+<span class="math notranslate nohighlight">\(L_{2}\)</span> projection solved with the linear solver given by the
+<code class="docutils literal notranslate"><span class="pre">LinearSolver</span></code> parameter (default: <code class="docutils literal notranslate"><span class="pre">CGSolver</span></code>) and driven by the
+<code class="docutils literal notranslate"><span class="pre">LinearSolverParameters</span></code> parameter. The linear solver is generated once, at
+the construction of the post-processing, and the projection is updated at each
+time step.</p>
+<p>This post-processing shares its machinery with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">exportToVTK</span></code>
+function: the functions sharing a name define a unique field and the fields
+are defined on a submesh when the materials on which they are defined do not
+cover the whole mesh. The failures of its write operations are reported
+through the execution context. This post-processing is limited by design to
+the quantities provided by the behaviour integrators: gradients,
+thermodynamic forces and internal state variables. Arbitrary partial
+quadrature functions are exported with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">exportToVTK</span></code> function, see
+<a class="reference internal" href="../partial_quadrature_functions/partial_quadrature_functions.html#mfem-mgis-pqf-vtk-export"><span class="std std-ref">Exporting to VTK</span></a>.</p>
+</section>
+<section id="missing-linear-solver">
+<h3>Missing linear solver<a class="headerlink" href="#missing-linear-solver" title="Link to this heading"></a></h3>
+<p>The solve step of a non linear evolution problem requires a linear
+solver: this is checked at the beginning of the solve step, before the
+prediction step and the non linear resolution. The check is performed
+through the MGIS error handling: the error is registered in the context
+and the resolution is reported as a failure that does not stem from a
+convergence issue, through the new <code class="code highlight c++ docutils literal highlight-c++"><span class="n">convergenceFailure</span></code> field of
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">NonLinearResolutionOutput</span></code>. The simulation does not retry such a
+time step with sub-stepping: it returns an unrecoverable error. The
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">NewtonSolver</span></code> nonlinear solver also checks that its linear solver
+is set, as a defense in depth.</p>
+</section>
 </section>
 <section id="issues-fixed">
 <h2>Issues fixed<a class="headerlink" href="#issues-fixed" title="Link to this heading"></a></h2>
@@ -406,6 +588,9 @@ analytical relations of the Hertz theory, with a 5% relative tolerance.</p>
 <li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/524">Issue 524</a>: Add the RigidBodyUnilateralContact constraint</p></li>
 <li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/522">Issue 522</a>: Add the FractureSurface constraint</p></li>
 <li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/518">Issue 518</a>: Add support for multi-point constraints</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/410">Issue 410</a>: Add a BehaviourIntegratorIdentifier class for an expressive API</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/208">Issue 208</a>: Expose mesh construction helpers, such as mfem::MakeCartesianMesh3D</p></li>
+<li><p><a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/110">Issue 110</a>: Create a python interface</p></li>
 </ul>
 </section>
 </section>

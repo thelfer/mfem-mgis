@@ -1,0 +1,291 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ssna303 Example (2D and 3D) &mdash; The MFEM MGIS project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
+
+  
+      <script src="../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Satoh" href="satoh.html" />
+    <link rel="prev" title="AxisymmetricalCalculationsTest" href="axisymmetrical_calculations_test.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../index.html" class="icon icon-home">
+            The MFEM MGIS project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../installation_guide/installation_guide.html">Installation guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../user_guide/user_guide.html">User guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../theory_manual/theory_manual.html">Theory manual</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../index.html">Commented Examples</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="index.html">Basic test</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="mechanical_tests.html">Mechanical tests</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="tensile_test.html">TensileTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="imposed_pressure_test.html">ImposedPressureTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="imposed_pressure_test_2.html">ImposedPressureTest2</a></li>
+<li class="toctree-l4"><a class="reference internal" href="imposed_pressure_finite_strain_test.html">ImposedPressureFiniteStrainTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="axisymmetrical_calculations_test.html">AxisymmetricalCalculationsTest</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">Ssna303 Example (2D and 3D)</a></li>
+<li class="toctree-l4"><a class="reference internal" href="satoh.html">Satoh</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="multi_point_constraints.html">Multi-point constraints</a></li>
+<li class="toctree-l3"><a class="reference internal" href="heat_transfer.html">Heat transfer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="micromorphic_damage.html">Micromorphic damage</a></li>
+<li class="toctree-l3"><a class="reference internal" href="point_wise_models.html">Point-wise models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="unit_tests.html">Unit tests</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../demos/index.html">Demos</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mfem_mgis_examples.html">mfem-mgis-examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mm_opera_hpc.html">mm-opera-hpc</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../developer_guide/developer_guide.html">Developer guide</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">The MFEM MGIS project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../index.html">Commented Examples</a></li>
+          <li class="breadcrumb-item"><a href="index.html">Basic test</a></li>
+          <li class="breadcrumb-item"><a href="mechanical_tests.html">Mechanical tests</a></li>
+      <li class="breadcrumb-item active">Ssna303 Example (2D and 3D)</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../../_sources/commented_examples/basic_tests/ssna303.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="ssna303-example-2d-and-3d">
+<h1>Ssna303 Example (2D and 3D)<a class="headerlink" href="#ssna303-example-2d-and-3d" title="Link to this heading"></a></h1>
+<ul class="simple">
+<li><p>website 2D example: <a class="reference external" href="https://github.com/latug0/mfem-mgis-examples/tree/master/ex2">https://github.com/latug0/mfem-mgis-examples/tree/master/ex2</a></p></li>
+<li><p>website 3D example: <a class="reference external" href="https://github.com/latug0/mfem-mgis-examples/tree/master/ex4">https://github.com/latug0/mfem-mgis-examples/tree/master/ex4</a></p></li>
+</ul>
+<p>Description:</p>
+<p>Tensile test on a notched beam with a finite-strain plastic behaviour. The 2D
+example ex2 is in plane strain. The <a class="reference internal" href="../../user_guide/tutorial.html#mfem-mgis-tutorial"><span class="std std-ref">tutorial</span></a>
+describes it. The 3D example ex4 is described below.</p>
+<figure class="align-center">
+<img alt="Illustration of the start of the 3D ssna303 simulation." src="../../_images/ssna303Start.png" />
+</figure>
+<figure class="align-center">
+<img alt="Illustration of the end of the 3D ssna303 simulation." src="../../_images/ssna303End.png" />
+</figure>
+<section id="problem-solved-in-3d">
+<h2>Problem solved in 3D<a class="headerlink" href="#problem-solved-in-3d" title="Link to this heading"></a></h2>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>The mesh ssna303_3d.msh is made of hexahedra. Lengths are in meters.
+The mesh is 1.5e-3 thick.
+
+Plastic behaviour with linear isotropic hardening,
+IsotropicLinearHardeningPlasticity.mfront :
+[ parameters      , material ]
+[ Young Modulus   , 70e9     ];
+[ Poisson Ratio   , 0.34     ];
+[ Yield Stress    , 300e6    ];
+[ Hardening Slope , 10e9     ];
+
+Boundary conditions:
+- uy = 0 on the lower boundary y = 0
+- ux = 0 on the symmetry plane x = 0
+- uz = 0 on the symmetry plane z = 0
+- uy = 6e-3 * t on the upper boundary y = 0.03
+
+Time: 50 steps from t = 0 to t = 1
+
+Element:
+- Family H1
+- Order 1
+</pre></div>
+</div>
+</section>
+<section id="run-the-3d-simulation">
+<h2>Run the 3D simulation<a class="headerlink" href="#run-the-3d-simulation" title="Link to this heading"></a></h2>
+<p>Three executables solve this problem with different linear solvers:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">ssna303_3d_mumps</span></code> uses MUMPS in parallel and UMFPack sequentially. It
+requires MFEM built with MUMPS. It also offers the FBar formulation.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ssna303_3d_hypre</span></code> uses the FGMRES solver of hypre with the BoomerAMG
+preconditioner.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ssna303_3d_petsc</span></code> uses PETSc with the configuration file <code class="docutils literal notranslate"><span class="pre">rc_ex10p</span></code>.
+It requires MFEM built with PETSc.</p></li>
+</ul>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mpirun<span class="w"> </span>-n<span class="w"> </span><span class="m">4</span><span class="w"> </span>./ssna303_3d_mumps
+mpirun<span class="w"> </span>-n<span class="w"> </span><span class="m">4</span><span class="w"> </span>./ssna303_3d_hypre
+mpirun<span class="w"> </span>-n<span class="w"> </span><span class="m">4</span><span class="w"> </span>./ssna303_3d_petsc
+</pre></div>
+</div>
+</section>
+<section id="available-options">
+<h2>Available options<a class="headerlink" href="#available-options" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Command line</p></th>
+<th class="head"><p>Description</p></th>
+<th class="head"><p>Default</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--order</span></code> or <code class="docutils literal notranslate"><span class="pre">-o</span></code></p></td>
+<td><p>Finite element order</p></td>
+<td><p>1</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--nbsteps</span></code> or <code class="docutils literal notranslate"><span class="pre">-ns</span></code></p></td>
+<td><p>Number of time steps</p></td>
+<td><p>50</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--end-time</span></code> or <code class="docutils literal notranslate"><span class="pre">-et</span></code></p></td>
+<td><p>End time. The displacement of the
+upper boundary is 6e-3 * t.</p></td>
+<td><p>1</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--reference-file</span></code> or <code class="docutils literal notranslate"><span class="pre">-rf</span></code></p></td>
+<td><p>Reference values of the resultant
+force on the upper boundary</p></td>
+<td><p>no comparison</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--use-fbar</span></code> or <code class="docutils literal notranslate"><span class="pre">-fb</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--no-use-fbar</span></code> or <code class="docutils literal notranslate"><span class="pre">-no-fb</span></code></p></td>
+<td><p>Use or not the FBar formulation.
+It requires MGIS built with TFEL.
+Only for <code class="docutils literal notranslate"><span class="pre">ssna303_3d_mumps</span></code>.</p></td>
+<td><p>no FBar</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--standard-reference-file</span></code> or
+<code class="docutils literal notranslate"><span class="pre">-srf</span></code></p></td>
+<td><p>Reference values computed without
+FBar, compared with a larger
+tolerance. Only for
+<code class="docutils literal notranslate"><span class="pre">ssna303_3d_mumps</span></code>.</p></td>
+<td><p>no comparison</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--parallel</span></code> or <code class="docutils literal notranslate"><span class="pre">-p</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--no-parallel</span></code> or <code class="docutils literal notranslate"><span class="pre">-no-p</span></code></p></td>
+<td><p>Run in parallel with MUMPS or
+sequentially with UMFPack. Only
+for <code class="docutils literal notranslate"><span class="pre">ssna303_3d_mumps</span></code>.</p></td>
+<td><p>parallel</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--linearsolver</span></code> or <code class="docutils literal notranslate"><span class="pre">-ls</span></code></p></td>
+<td><p>Linear solver. Only for
+<code class="docutils literal notranslate"><span class="pre">ssna303_3d_hypre</span></code>.</p></td>
+<td><p>HypreFGMRES</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--preconditioner</span></code> or <code class="docutils literal notranslate"><span class="pre">-pc</span></code></p></td>
+<td><p>Preconditioner of the linear
+solver. Only for
+<code class="docutils literal notranslate"><span class="pre">ssna303_3d_hypre</span></code>.</p></td>
+<td><p>HypreBoomerAMG</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--refinement</span></code> or <code class="docutils literal notranslate"><span class="pre">-r</span></code></p></td>
+<td><p>Number of uniform refinements of
+the mesh. Not for
+<code class="docutils literal notranslate"><span class="pre">ssna303_3d_mumps</span></code>.</p></td>
+<td><p>0</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--use-petsc</span></code> and
+<code class="docutils literal notranslate"><span class="pre">--petsc-configuration-file</span></code></p></td>
+<td><p>Use PETSc with the given
+configuration file. It requires
+MFEM built with PETSc. Not for
+<code class="docutils literal notranslate"><span class="pre">ssna303_3d_hypre</span></code>.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">rc_ex10p</span></code> for
+<code class="docutils literal notranslate"><span class="pre">ssna303_3d_petsc</span></code>,
+no PETSc otherwise</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="tests">
+<h2>Tests<a class="headerlink" href="#tests" title="Link to this heading"></a></h2>
+<p>In the full test mode, <code class="docutils literal notranslate"><span class="pre">ssna303_3d_mumps</span></code> and <code class="docutils literal notranslate"><span class="pre">ssna303_3d_hypre</span></code> compute
+the whole loading in 10 time steps. In the restricted test mode, they only
+compute the first time step, up to 0.1. The resultant force is compared to
+<code class="docutils literal notranslate"><span class="pre">ssna303_3d-force-10steps.ref</span></code>.</p>
+<p>The test <code class="docutils literal notranslate"><span class="pre">ssna303_3d_mumps-fbar</span></code> does the same with FBar. It compares the
+resultant force to <code class="docutils literal notranslate"><span class="pre">ssna303_3d-force-10steps-fbar.ref</span></code>, and to the reference
+values without FBar with a larger tolerance.</p>
+<p>The test <code class="docutils literal notranslate"><span class="pre">ssna303_3d_petsc</span></code> always computes one time step up to 0.02. It
+compares the resultant force to <code class="docutils literal notranslate"><span class="pre">ssna303_3d-force-1step.ref</span></code>.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="axisymmetrical_calculations_test.html" class="btn btn-neutral float-left" title="AxisymmetricalCalculationsTest" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="satoh.html" class="btn btn-neutral float-right" title="Satoh" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021-2026, Thomas Helfer, Guillaume Latu, Raphaël Prat, Maxence Wangermez.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

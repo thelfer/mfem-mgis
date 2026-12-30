@@ -22,6 +22,13 @@ This version inherits from all the features introduced in:
 Highlights
 ==========
 
+- The library can now be used from ``python``, through the ``mfem_mgis``
+  module (see `Issue 110 <https://github.com/thelfer/mfem-mgis/issues/110>`__): the
+  problems, their boundary conditions, constraints and post-processings
+  are described by dictionaries of parameters or by keyword arguments,
+  the unknowns and the states of the materials are available as ``numpy``
+  arrays without any copy, and the demos of the ``test-suite`` directory
+  are written in ``python``.
 - Support for multi-point constraints has been introduced (see `Issue 518 <https://github.com/thelfer/mfem-mgis/issues/518>`__). The first supported constraint, ``ImposedNormalDisplacementConstraint``,
   constrains the normal component of the displacement on a set of
   boundaries, while leaving the tangential component free, which
@@ -50,6 +57,13 @@ Highlights
   active-set method implemented in the ``ConstrainedNewtonSolver``
   nonlinear solver and the Lagrange multipliers associated with the
   active rows give the nodal contact forces.
+- The mesh can now be built by a mesh generator rather than being read
+  from a file (see `Issue 208 <https://github.com/thelfer/mfem-mgis/issues/208>`__). The generator is declared with the
+  ``MeshGenerator`` parameter of ``MeshDiscretization``, a factory
+  argument which is incompatible with the ``MeshFileName`` parameter. The
+  first supported generator, ``CartesianMesh``, exposes the Cartesian mesh
+  construction helpers of MFEM, such as ``mfem::MakeCartesian3D``, in one,
+  two and three space dimensions.
 - The prediction takes the multi-point constraints into account (see `Issue 539 <https://github.com/thelfer/mfem-mgis/issues/539>`__): the linearized prediction system is solved on the states satisfying
   the constraints at the end of the time step. For a linear problem the
   constrained prediction is the exact solution of the constrained linear
@@ -141,9 +155,36 @@ Known incompatibilities
   from the mesh being taken into account. An input which was valid with
   Version 1.1.0 may thus be rejected, for instance if a point has the
   same name as a boundary.
+- The :cxx:`addBehaviourIntegrator` method of a nonlinear evolution problem
+  returns the identifiers of the added behaviour integrators as a vector of
+  :cxx:`BehaviourIntegratorIdentifier`, instead of a map spanning from the
+  material identifiers to the identifiers of the behaviour integrators. A
+  behaviour integrator can be retrieved from its identifier with the new
+  :cxx:`getBehaviourIntegrator` overload taking a
+  :cxx:`BehaviourIntegratorIdentifier` (see `Issue 410 <https://github.com/thelfer/mfem-mgis/issues/410>`__).
+- The constructors of the :cxx:`ModelBase`, :cxx:`CouplingSchemeBase`,
+  :cxx:`LoopCouplingScheme` and :cxx:`IterativeCouplingScheme` classes take a
+  :cxx:`FiniteElementSpacesManager` instead of a :cxx:`MeshDiscretization`.
+  The manager of a physical system is returned by its
+  :cxx:`getFiniteElementSpacesManager` method. The protected data member
+  ``mesh`` of :cxx:`ModelBase` and :cxx:`CouplingSchemeBase` is removed.
+- The :cxx:`AbstractCouplingItem` class has two new pure virtual methods,
+  :cxx:`getFiniteElementSpacesManager` and :cxx:`checkCompatibility`.
 
 New features
 ============
+
+Python bindings
+---------------
+
+The library can be used from ``python``, through the ``mfem_mgis`` module
+which is compiled if the ``enable-python-bindings`` option is set. The
+problems, their boundary conditions, constraints and post-processings are
+described by dictionaries of parameters or by keyword arguments, and the
+unknowns and the states of the materials are available as ``numpy`` arrays
+without any copy. The demos of the ``test-suite`` directory are written in
+``python``. See :ref:`the page on the python bindings
+<mfem_mgis_developer_guide_python_bindings>` of the developer guide.
 
 Multi-point constraints
 -----------------------
@@ -304,6 +345,152 @@ spherical indenter descends onto an elastic block and the total contact force
 and the vertical displacement of the contacted nodes are compared with the
 analytical relations of the Hertz theory, with a 5% relative tolerance.
 
+Mesh generation
+---------------
+
+The mesh can be built by a mesh generator rather than being read from a
+file (see `Issue 208 <https://github.com/thelfer/mfem-mgis/issues/208>`__). The generator is declared with the
+``MeshGenerator`` parameter of :cxx:`MeshDiscretization`, which is a
+factory argument:
+
+.. code-block:: c++
+
+   auto omesh = construct<MeshDiscretization>(
+       ctx,
+       Parameters{{"MeshGenerator",
+                   dict{{"CartesianMesh",
+                        dict{{"SpaceDimension", 3},
+                             {"Lengths", list{1.0, 2.0, 3.0}},
+                             {"CenterPosition", list{0.0, 0.0, 0.0}},
+                             {"NumberOfElements", list{4, 8, 12}}}}}}});
+
+The ``MeshGenerator`` parameter is incompatible with the ``MeshFileName``
+parameter: one of them must be defined. The only supported generator is
+``CartesianMesh``, which exposes the Cartesian mesh construction helpers
+of MFEM, such as ``mfem::MakeCartesian1D``, ``mfem::MakeCartesian2D`` and
+``mfem::MakeCartesian3D``. It accepts the following parameters:
+
+- ``SpaceDimension``: the space dimension of the mesh. The allowed values
+  are 1, 2 and 3.
+- ``Lengths``: the lengths of the mesh along each axis. This array shall
+  have ``SpaceDimension`` values, each one being strictly positive.
+- ``CenterPosition``: the position of the center of the mesh. This array
+  shall have ``SpaceDimension`` values.
+- ``NumberOfElements``: the number of elements along each axis. This array
+  shall have ``SpaceDimension`` values, each one being a strictly positive
+  integer.
+- ``Material``: the name of the material filling the mesh. The default name
+  is ``line`` in 1D, ``square`` in 2D and ``cube`` in 3D.
+- ``Boundaries``: the mapping between the default names of the boundaries
+  and their new names. The default names are ``left``, ``right``, ``bottom``,
+  ``top``, ``front`` and ``rear`` (the latter two being only available in
+  3D).
+
+The material and the boundaries are named so that they can be referred to by
+their name, for instance to impose a boundary condition. The default names
+only depend on the space dimension: the material is named ``line`` in 1D,
+``square`` in 2D and ``cube`` in 3D, and the boundaries are named ``left``,
+``right``, ``bottom``, ``top`` and, in 3D, ``front`` and ``rear``. The
+boundaries and their default names are sketched in the :ref:`MeshDiscretization
+<mfem_mgis_mesh_discretization>` page of the user guide. These default names
+can be modified with the ``Material`` and ``Boundaries`` parameters: the
+``Material`` parameter sets the name of the material filling the mesh, whereas
+the ``Boundaries`` parameter maps the default names of the boundaries to their
+new names, for instance ``{"Boundaries", dict{{"left", "Oxz0"}}}`` renames the
+``left`` boundary to ``Oxz0``. The names shall be valid and unique.
+
+The generated mesh is then handled as any other mesh: it is refined with
+the ``NumberOfUniformRefinements`` parameter and it is distributed over
+the MPI processes when the ``Parallel`` parameter is set to true. The
+``MeshReadMode`` parameter now requires the ``MeshFileName`` parameter to
+be defined.
+
+Post-processings taking a behaviour integrator
+----------------------------------------------
+
+The six functions computing stress based quantities declared in
+:cxx:`MechanicalPostProcessings.hxx` and the :cxx:`getGradient`,
+:cxx:`getThermodynamicForce` and :cxx:`getInternalStateVariable`
+functions declared in :cxx:`Material.hxx` have an overload taking an
+:cxx:`AbstractBehaviourIntegrator`: the material is resolved from the
+behaviour integrator, which is typically retrieved from a
+:cxx:`BehaviourIntegratorIdentifier` returned by
+:cxx:`addBehaviourIntegrator`. An error is reported if the behaviour
+integrator is not associated with a material.
+
+Names for partial quadrature functions
+--------------------------------------
+
+A partial quadrature function can hold a name, set with
+:cxx:`setName` and retrieved with :cxx:`getName`. The name shall be a
+valid C++ identifier, optionally followed by an index between square
+brackets, as checked by the constexpr function
+:cxx:`isValidPartialQuadratureFunctionName`. A function which already has
+a name can be renamed. The names of the functions returned by
+:cxx:`getGradient`, :cxx:`getThermodynamicForce` and
+:cxx:`getInternalStateVariable` are the names of the variables they hold;
+the functions declared in :cxx:`MechanicalPostProcessings.hxx` are named
+after the quantity they compute. See :ref:`Names <mfem_mgis_pqf_names>`
+for details.
+
+VTK export of partial quadrature functions
+------------------------------------------
+
+The :cxx:`exportToVTK` function declared in :cxx:`VTKExport.hxx` exports
+a set of partial quadrature functions to VTK: each function is exported
+as a field named after the name it holds, the export failing if a
+function has no name. Two strategies are available through the
+``Method`` parameter: ``AveragingAtNodes``, which interpolates the
+functions at the nodes of each element, as
+:cxx:`ParaviewExportIntegrationPointResultsAtNodes` does, and
+``L2Projection``, which projects the functions on the nodes of the mesh
+through a continuous :math:`L_{2}` projection solved with a linear
+solver selected by the user. The functions sharing the same name define a
+unique field, which allows exporting fields defined on several materials. A new
+collection is written unless the ``Append`` parameter is set to true, in which
+case the exported cycle is appended to the existing collection, :cxx:`MFEM`'s
+condition on the cycles being verified beforehand so that a violation is
+reported as a clean error. See :ref:`Exporting to VTK
+<mfem_mgis_pqf_vtk_export>` for details.
+
+Mapping the integration points results onto the nodes
+-----------------------------------------------------
+
+The :cxx:`ParaviewExportIntegrationPointResultsAtNodes` post-processing maps
+the integration points results onto the nodes of the mesh through the strategy
+given by the ``Method`` parameter: ``AveragingAtNodes`` (the default), which
+interpolates the results at the nodes of each element, or ``L2Projection``,
+which projects them on the nodes of the mesh through a continuous
+:math:`L_{2}` projection solved with the linear solver given by the
+``LinearSolver`` parameter (default: ``CGSolver``) and driven by the
+``LinearSolverParameters`` parameter. The linear solver is generated once, at
+the construction of the post-processing, and the projection is updated at each
+time step.
+
+This post-processing shares its machinery with the :cxx:`exportToVTK`
+function: the functions sharing a name define a unique field and the fields
+are defined on a submesh when the materials on which they are defined do not
+cover the whole mesh. The failures of its write operations are reported
+through the execution context. This post-processing is limited by design to
+the quantities provided by the behaviour integrators: gradients,
+thermodynamic forces and internal state variables. Arbitrary partial
+quadrature functions are exported with the :cxx:`exportToVTK` function, see
+:ref:`Exporting to VTK <mfem_mgis_pqf_vtk_export>`.
+
+Missing linear solver
+---------------------
+
+The solve step of a non linear evolution problem requires a linear
+solver: this is checked at the beginning of the solve step, before the
+prediction step and the non linear resolution. The check is performed
+through the MGIS error handling: the error is registered in the context
+and the resolution is reported as a failure that does not stem from a
+convergence issue, through the new :cxx:`convergenceFailure` field of
+:cxx:`NonLinearResolutionOutput`. The simulation does not retry such a
+time step with sub-stepping: it returns an unrecoverable error. The
+:cxx:`NewtonSolver` nonlinear solver also checks that its linear solver
+is set, as a defense in depth.
+
 Issues fixed
 ============
 
@@ -314,3 +501,6 @@ Issues fixed
 - `Issue 522 <https://github.com/thelfer/mfem-mgis/issues/522>`__: Add the FractureSurface constraint
 
 - `Issue 518 <https://github.com/thelfer/mfem-mgis/issues/518>`__: Add support for multi-point constraints
+- `Issue 410 <https://github.com/thelfer/mfem-mgis/issues/410>`__: Add a BehaviourIntegratorIdentifier class for an expressive API
+- `Issue 208 <https://github.com/thelfer/mfem-mgis/issues/208>`__: Expose mesh construction helpers, such as mfem::MakeCartesianMesh3D
+- `Issue 110 <https://github.com/thelfer/mfem-mgis/issues/110>`__: Create a python interface

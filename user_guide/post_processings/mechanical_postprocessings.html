@@ -10,6 +10,7 @@
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
@@ -17,6 +18,7 @@
       <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
     <script src="../../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" />
@@ -55,7 +57,11 @@
 <li class="toctree-l2"><a class="reference internal" href="../multi_point_constraints.html">Multi-point constraints</a></li>
 <li class="toctree-l2 current"><a class="reference internal" href="post_processings.html">Post-processings</a><ul class="current">
 <li class="toctree-l3"><a class="reference internal" href="general_post_processings.html">General post-processings</a></li>
-<li class="toctree-l3 current"><a class="current reference internal" href="#">Mechanical post-processings</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">Mechanical post-processings</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#taking-a-behaviour-integrator">Taking a behaviour integrator</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#exporting-the-results">Exporting the results</a></li>
+</ul>
+</li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="../nonlinear_algorithms.html">Available nonlinear algorithms</a></li>
@@ -98,7 +104,7 @@
            <div itemprop="articleBody">
              
   <section id="mechanical-post-processings">
-<h1>Mechanical post-processings<a class="headerlink" href="#mechanical-post-processings" title="Link to this heading"></a></h1>
+<span id="mfem-mgis-mechanical-postprocessings"></span><h1>Mechanical post-processings<a class="headerlink" href="#mechanical-post-processings" title="Link to this heading"></a></h1>
 <p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">MechanicalPostProcessings</span><span class="p">.</span><span class="n">hxx</span></code> header declares various utility
 functions:</p>
 <ul class="simple">
@@ -117,7 +123,59 @@ strain behaviours, the first Piola-Kirchhoff stress is returned.</p></li>
 <li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">computeCauchyStressInGlobalFrame</span></code>: compute the Cauchy stress in
 the global frame. This function is only valid for orthotropic finite
 strain behaviours.</p></li>
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">computeCauchyStress</span></code>: compute the Cauchy stress. This function
+is only valid for finite strain behaviours.</p></li>
 </ul>
+<p>The functions returning a partial quadrature function set its name after
+the computed quantity and consider the end of the time step by default:
+see <a class="reference internal" href="../partial_quadrature_functions/partial_quadrature_functions.html#mfem-mgis-pqf-names"><span class="std std-ref">Names</span></a> for details.</p>
+<p>The returned function holds its own values: they are not updated if the state
+of the material changes afterwards. On the contrary, the functions returned by
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">getGradient</span></code>, <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getThermodynamicForce</span></code> and
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">getInternalStateVariable</span></code> refer to the values stored in the state of the
+material: they always give the current values.</p>
+<section id="taking-a-behaviour-integrator">
+<h2>Taking a behaviour integrator<a class="headerlink" href="#taking-a-behaviour-integrator" title="Link to this heading"></a></h2>
+<p>Each of the functions listed above, as well as the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getGradient</span></code>,
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">getThermodynamicForce</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getInternalStateVariable</span></code>
+functions declared in <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Material</span><span class="p">.</span><span class="n">hxx</span></code>, has an overload taking an
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">AbstractBehaviourIntegrator</span></code>: the material is resolved from the
+behaviour integrator and an error is reported if the behaviour integrator
+is not associated with a material.</p>
+<section id="example">
+<h3>Example<a class="headerlink" href="#example" title="Link to this heading"></a></h3>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-0" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-0-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-0">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-0-content">
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">auto</span><span class="o">&amp;</span><span class="w"> </span><span class="n">behaviour_integrator</span><span class="w"> </span><span class="o">=</span>
+<span class="w">    </span><span class="n">problem</span><span class="p">.</span><span class="n">getBehaviourIntegrator</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">identifier</span><span class="p">)</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">or_die</span><span class="p">;</span>
+<span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="n">stress</span><span class="w"> </span><span class="o">=</span>
+<span class="w">    </span><span class="n">computeCauchyStress</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">behaviour_integrator</span><span class="p">,</span>
+<span class="w">                        </span><span class="n">Material</span><span class="o">::</span><span class="n">END_OF_TIME_STEP</span><span class="p">)</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+</div>
+<input id="sd-tab-item-1" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-1-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-1">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-1-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">behaviour_integrator</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">getBehaviourIntegrator</span><span class="p">(</span><span class="n">identifier</span><span class="p">)</span>
+<span class="n">stress</span> <span class="o">=</span> <span class="n">computeCauchyStress</span><span class="p">(</span><span class="n">behaviour_integrator</span><span class="p">,</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">ets</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</section>
+</section>
+<section id="exporting-the-results">
+<h2>Exporting the results<a class="headerlink" href="#exporting-the-results" title="Link to this heading"></a></h2>
+<p>The partial quadrature functions returned by these functions can be
+exported to VTK with the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">exportToVTK</span></code> function declared in
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">VTKExport</span><span class="p">.</span><span class="n">hxx</span></code>. The exported fields are named after the names held
+by the partial quadrature functions. See
+<a class="reference internal" href="../partial_quadrature_functions/partial_quadrature_functions.html#mfem-mgis-partial-quadrature-functions"><span class="std std-ref">Partial quadrature functions</span></a> for details.</p>
+</section>
 </section>
 
 

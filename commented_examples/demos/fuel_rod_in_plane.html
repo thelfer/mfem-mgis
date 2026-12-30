@@ -1,0 +1,522 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fuel Rod Pellet (2D In-Plane Model) &mdash; The MFEM MGIS project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
+
+  
+      <script src="../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
+      <script>window.MathJax = {"tex": {"macros": {"paren": ["{\\left(#1\\right)}", 1], "transpose": ["{\\left.#1\\right.^{T}}", 1], "bts": ["{\\left.#1\\right|_{\\mathrm{bts}}}", 1], "ets": ["{\\left.#1\\right|_{\\mathrm{ets}}}", 1]}}}</script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Fuel Rod Pellet (3D Model)" href="fuel_rod_3d.html" />
+    <link rel="prev" title="Heat transfer in solid material" href="solid_heat_transfer.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../index.html" class="icon icon-home">
+            The MFEM MGIS project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../installation_guide/installation_guide.html">Installation guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../user_guide/user_guide.html">User guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../theory_manual/theory_manual.html">Theory manual</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../index.html">Commented Examples</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../basic_tests/index.html">Basic test</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="index.html">Demos</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="elasticity.html">Elasticity</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="solid_heat_transfer.html">Heat transfer in solid material</a><ul class="current">
+<li class="toctree-l4 current"><a class="current reference internal" href="#">Fuel Rod Pellet (2D In-Plane Model)</a></li>
+<li class="toctree-l4"><a class="reference internal" href="fuel_rod_3d.html">Fuel Rod Pellet (3D Model)</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="damage_and_fracture.html">Damage and fracture mechanics modelling</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../mfem_mgis_examples.html">mfem-mgis-examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mm_opera_hpc.html">mm-opera-hpc</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../developer_guide/developer_guide.html">Developer guide</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">The MFEM MGIS project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../index.html">Commented Examples</a></li>
+          <li class="breadcrumb-item"><a href="index.html">Demos</a></li>
+          <li class="breadcrumb-item"><a href="solid_heat_transfer.html">Heat transfer in solid material</a></li>
+      <li class="breadcrumb-item active">Fuel Rod Pellet (2D In-Plane Model)</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../../_sources/commented_examples/demos/fuel_rod_in_plane.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="fuel-rod-pellet-2d-in-plane-model">
+<h1><a class="toc-backref" href="#id8" role="doc-backlink">Fuel Rod Pellet (2D In-Plane Model)</a><a class="headerlink" href="#fuel-rod-pellet-2d-in-plane-model" title="Link to this heading"></a></h1>
+<nav class="contents" id="contents">
+<p class="topic-title">Contents</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="#fuel-rod-pellet-2d-in-plane-model" id="id8">Fuel Rod Pellet (2D In-Plane Model)</a></p>
+<ul>
+<li><p><a class="reference internal" href="#description" id="id9">Description</a></p>
+<ul>
+<li><p><a class="reference internal" href="#geometry" id="id10">Geometry</a></p></li>
+<li><p><a class="reference internal" href="#materials" id="id11">Materials</a></p></li>
+<li><p><a class="reference internal" href="#analytical-solution" id="id12">Analytical solution</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#mesh-generation" id="id13">Mesh generation</a></p></li>
+<li><p><a class="reference internal" href="#run-the-demo" id="id14">Run the demo</a></p></li>
+<li><p><a class="reference internal" href="#commented-source-code" id="id15">Commented source code</a></p></li>
+<li><p><a class="reference internal" href="#results" id="id16">Results</a></p></li>
+</ul>
+</li>
+</ul>
+</nav>
+<p>This demo reproduces a test case of Manta <span class="bibtex-citation" id="id1">[<a class="reference internal" href="../../index.html#id25" title="Olivier Jamond, Nicolas Lelong, Axel Fourmont, Joffrey Bluthé, Matthieu Breuze, Pascal Bouda, Guillaume Brooking, Florence Drui, Alexandre Epalle, Olivier Fandeur, and others. MANTA: un code HPC généraliste pour la simulation de problèmes complexes en mécanique. In CSMA 2022, 15ème Colloque National en Calcul des Structures. 2022.">JLF+22</a>]</span>, see this
+page for details: <a class="reference external" href="https://manta-project.gitlab.io/manta/demos/frontend_examples/solid_heat_transfer/fuel_rod/nuclear_fuel_pellet_heat_transfer.html">https://manta-project.gitlab.io/manta/demos/frontend_examples/solid_heat_transfer/fuel_rod/nuclear_fuel_pellet_heat_transfer.html</a>. It is installed in
+<code class="docutils literal notranslate"><span class="pre">share/mfem-mgis/test-suite/demos/fuel_rod_in_plane</span></code> when the library is built
+with the python bindings (<code class="docutils literal notranslate"><span class="pre">-Denable-python-bindings=ON</span></code>).</p>
+<p>In this tutorial we will show how to calculate the temperature profile in the
+fuel rod of a Pressurized Water Reactor (PWR). Such a fuel rod is made of a
+stack of almost cylindrical pellets made of Uranium Dioxide enclosed in a
+cladding made of an alloy of Zirconium. The fuel rod is pressurized with
+helium which fills the space left between the fuel pellet and the cladding.
+Only one pellet is considered in this tutorial: the demo computes the
+temperature field in its <span class="math notranslate nohighlight">\((r, \theta)\)</span> cross section. Following common
+practices in fuel performance codes <span class="bibtex-citation" id="id2">[<a class="reference internal" href="../../index.html#id18" title="Bruno Michel, Isabelle Ramière, Isabelle Viallard, Clément Introini, Marc Lainet, Nathalie Chauvin, Vincent Marelle, Antoine Boulore, Thomas Helfer, Renaud Masson, Jérôme Sercombe, Jean-Christophe Dumas, Laurence Noirot, and Stéphane Bernaud. Two fuel performance codes of the PLEIADES platform: ALCYONE and GERMINAL. In Nuclear Power Plant Design and Analysis Codes, pages 207–233. Elsevier, 2021. URL: https://cea.hal.science/cea-03581238, doi:10.1016/B978-0-12-818190-4.00009-7.">MRV+21</a>]</span>, the small
+perturbation hypothesis holds: the problem is a stationary heat conduction
+problem solved at the end of the time step, with a temperature-dependent
+thermal conductivity. Each material is described by its own MFront behaviour:
+<code class="docutils literal notranslate"><span class="pre">UO2HeatTransfer</span></code>, <code class="docutils literal notranslate"><span class="pre">GasHeatTransfer</span></code> and <code class="docutils literal notranslate"><span class="pre">CladdingHeatTransfer</span></code>,
+compiled with the generic interface.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>The computations are based on a (very) simplified model, especially when
+compared to the models used in fuel performance codes developed in the
+PLEIADES platform <span class="bibtex-citation" id="id3">[<a class="reference internal" href="../../index.html#id19" title="Stéphane Bernaud, Isabelle Ramière, Guillaume Latu, and Bruno Michel. PLEIADES: A numerical framework dedicated to the multiphysics and multiscale nuclear fuel behavior simulation. Annals of Nuclear Energy, 205:110577, 2024. URL: https://www.sciencedirect.com/science/article/pii/S0306454924002408, doi:10.1016/j.anucene.2024.110577.">BRLM24</a>, <a class="reference internal" href="../../index.html#id18" title="Bruno Michel, Isabelle Ramière, Isabelle Viallard, Clément Introini, Marc Lainet, Nathalie Chauvin, Vincent Marelle, Antoine Boulore, Thomas Helfer, Renaud Masson, Jérôme Sercombe, Jean-Christophe Dumas, Laurence Noirot, and Stéphane Bernaud. Two fuel performance codes of the PLEIADES platform: ALCYONE and GERMINAL. In Nuclear Power Plant Design and Analysis Codes, pages 207–233. Elsevier, 2021. URL: https://cea.hal.science/cea-03581238, doi:10.1016/B978-0-12-818190-4.00009-7.">MRV+21</a>]</span>.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>This tutorial is based on a practical work given during the Master 2
+Materials Science for Nuclear Energy (INP Grenoble - Phelma 2)
+<span class="bibtex-citation" id="id4">[<a class="reference internal" href="../../index.html#id20" title="Thomas Helfer, Victor Blanc, and Éric Brunon. Basic modelling of a fuel rod: a tutorial class for the INPG/MANUEN master. 2020.">HBB20</a>]</span>.</p>
+</div>
+<section id="description">
+<h2><a class="toc-backref" href="#id9" role="doc-backlink">Description</a><a class="headerlink" href="#description" title="Link to this heading"></a></h2>
+<section id="geometry">
+<h3><a class="toc-backref" href="#id10" role="doc-backlink">Geometry</a><a class="headerlink" href="#geometry" title="Link to this heading"></a></h3>
+<table class="docutils align-center" id="id5">
+<caption><span class="caption-text">Main parameters used in this demo</span><a class="headerlink" href="#id5" title="Link to this table"></a></caption>
+<tbody>
+<tr class="row-odd"><td><p>Radius of the fuel <span class="math notranslate nohighlight">\(R_f\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(4.0\, \mbox{mm}\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>Inner radius of the cladding <span class="math notranslate nohighlight">\(R_i\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(4.2\, \mbox{mm}\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>External radius of the cladding <span class="math notranslate nohighlight">\(R_e\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(4.4\, \mbox{mm}\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>Temperature imposed on the outer boundary <span class="math notranslate nohighlight">\(T_e\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(613.15\, \mbox{K}\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>Heat source in the fuel <span class="math notranslate nohighlight">\(q_f\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(3\, 10^{8}\, \mbox{W}\,\mbox{m}^{-3}\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p>The mesh is the <span class="math notranslate nohighlight">\((r, \theta)\)</span> cross section of the pellet: a disk of
+radius <span class="math notranslate nohighlight">\(R_f\)</span> (the fuel), enclosed in an annulus of inner radius
+<span class="math notranslate nohighlight">\(R_i\)</span> and external radius <span class="math notranslate nohighlight">\(R_e\)</span> (the gas gap and the cladding).
+The problem is solved under the plane strain hypothesis with first-order
+Lagrange finite elements. The heat source grows linearly with time and the
+temperature imposed on the outer boundary grows linearly from the initial
+temperature <span class="math notranslate nohighlight">\(T_i = 293.15\, \mbox{K}\)</span> to <span class="math notranslate nohighlight">\(T_e\)</span>: since the problem
+is stationary, the solution is evaluated at the end of the time step, where
+the loadings reach their final values.</p>
+<figure class="align-center" id="id6">
+<a class="reference internal image-reference" href="../../_images/fuel_rod_in_plane_mesh.png"><img alt="../../_images/fuel_rod_in_plane_mesh.png" src="../../_images/fuel_rod_in_plane_mesh.png" style="width: 70%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Mesh of the cross section of the pellet: the fuel (orange), the gas gap
+(light blue) and the cladding (grey-blue).</span><a class="headerlink" href="#id6" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+</section>
+<section id="materials">
+<h3><a class="toc-backref" href="#id11" role="doc-backlink">Materials</a><a class="headerlink" href="#materials" title="Link to this heading"></a></h3>
+<p>The nonlinear thermal conductivity laws are given:</p>
+<ul>
+<li><p>for the <span class="math notranslate nohighlight">\(UO_2\)</span> fuel by</p>
+<div class="math notranslate nohighlight">
+\[k_f(T) = \frac{1}{A_{f} + B_{f} \cdot T}\]</div>
+<p>with <span class="math notranslate nohighlight">\(A_{f} = 0.0375\)</span> and <span class="math notranslate nohighlight">\(B_{f} = 2.165\cdot 10^{-4}\)</span>,</p>
+</li>
+<li><p>for the gas by</p>
+<div class="math notranslate nohighlight">
+\[k_g (T) = A_g T^{n_g}\]</div>
+<p>with <span class="math notranslate nohighlight">\(A_g = 2.8424 \cdot 10^{-3}\)</span> and <span class="math notranslate nohighlight">\(n_g = 0.7\)</span>.</p>
+</li>
+</ul>
+<p>The thermal conductivity of the cladding is assumed constant, equal to
+<span class="math notranslate nohighlight">\(16\)</span>.</p>
+</section>
+<section id="analytical-solution">
+<h3><a class="toc-backref" href="#id12" role="doc-backlink">Analytical solution</a><a class="headerlink" href="#analytical-solution" title="Link to this heading"></a></h3>
+<p>In the absence of chamfer and dishing, it is possible to establish analytical
+solutions for the temperature profiles in the various materials. With
+<span class="math notranslate nohighlight">\(Q_f = q_f R_f^{2}/2\)</span> (the heat generated per unit length of pellet):</p>
+<ul>
+<li><p>the temperature in the cladding is given by:</p>
+<div class="math notranslate nohighlight">
+\[T(r) = T_e + \frac{Q_f}{k_c} \log \Big(\frac{R_e}{r}\Big)\]</div>
+</li>
+<li><p>the temperature in the gas is given by:</p>
+<div class="math notranslate nohighlight">
+\[T(r) = \sqrt[{n_g + 1}]{T(R_f)^{n_g + 1} - \frac{n_g +1}{A_g}Q_f \log\Big( \frac{r}{R_f} \Big)}\]</div>
+</li>
+<li><p>the temperature in the fuel is given by:</p>
+<div class="math notranslate nohighlight">
+\[T(r) = \frac{1}{B_f} \Bigg([A_f + B_f \;T_0] \exp{\Bigg(-\frac{q_f\,B_f}{4}\,r^{2}\Bigg)}   - A_f  \Bigg)\]</div>
+<p>where <span class="math notranslate nohighlight">\(T_0\)</span> is the temperature in the center of the fuel.</p>
+</li>
+</ul>
+<p>In practice, one uses the first profile to determine the temperature at the
+inner boundary of the cladding, then the second expression to determine the
+temperature at the outer surface of the pellet and the last one to determine
+the temperature in the center of the pellet. Such expressions are useful to
+verify the implementation.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>A quantitative evaluation of the error between the analytical solution and
+the calculated solution is given by the evaluation of the <span class="math notranslate nohighlight">\(L_{2}\)</span>
+distance. This evaluation is left as an exercise to the reader.</p>
+</div>
+</section>
+</section>
+<section id="mesh-generation">
+<h2><a class="toc-backref" href="#id13" role="doc-backlink">Mesh generation</a><a class="headerlink" href="#mesh-generation" title="Link to this heading"></a></h2>
+<p>The mesh is the cross section of the pellet: it has been generated with Cast3M
+from the Cast3M script <code class="docutils literal notranslate"><span class="pre">mesh_2d_inplane.dgibi</span></code> and converted to the Gmsh
+format with meshio (the <code class="docutils literal notranslate"><span class="pre">med2gmsh.py</span></code> converter and the regeneration
+commands are shipped with the demo and documented in the README of the
+test-suite). The materials (<code class="docutils literal notranslate"><span class="pre">gas</span></code>, <code class="docutils literal notranslate"><span class="pre">fuel</span></code>, <code class="docutils literal notranslate"><span class="pre">cladding</span></code>) and the
+boundaries are tagged in the mesh: their names are read from the
+<code class="docutils literal notranslate"><span class="pre">$PhysicalNames</span></code> section of the mesh file.</p>
+<p>Note that the Cast3M script imposes the outer temperature with the formula
+<code class="docutils literal notranslate"><span class="pre">Te*t</span> <span class="pre">-</span> <span class="pre">Ti*(1-t)</span></code>, which evaluates to <code class="docutils literal notranslate"><span class="pre">-Ti</span></code> at <code class="docutils literal notranslate"><span class="pre">t</span> <span class="pre">=</span> <span class="pre">0</span></code>: this looks like
+a typo. The linear ramp <code class="docutils literal notranslate"><span class="pre">Ti</span> <span class="pre">+</span> <span class="pre">(Te</span> <span class="pre">-</span> <span class="pre">Ti)*t/te</span></code> used here evaluates to the
+same outer temperature at the end of the time step, where the loading
+evolutions are evaluated for this stationary problem.</p>
+</section>
+<section id="run-the-demo">
+<h2><a class="toc-backref" href="#id14" role="doc-backlink">Run the demo</a><a class="headerlink" href="#run-the-demo" title="Link to this heading"></a></h2>
+<p>The three behaviours are compiled with MFront and the simulation is run with
+python:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mfront<span class="w"> </span>--obuild<span class="w"> </span>--interface<span class="o">=</span>generic<span class="w"> </span>GasHeatTransfer.mfront
+mfront<span class="w"> </span>--obuild<span class="w"> </span>--interface<span class="o">=</span>generic<span class="w"> </span>UO2HeatTransfer.mfront
+mfront<span class="w"> </span>--obuild<span class="w"> </span>--interface<span class="o">=</span>generic<span class="w"> </span>CladdingHeatTransfer.mfront
+python3<span class="w"> </span>fuel_rod_in_plane.py
+</pre></div>
+</div>
+<p>The script requires meshio and numpy in addition to <code class="docutils literal notranslate"><span class="pre">mfem_mgis</span></code>. The
+simulation generates four files:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">Temperature.pvd</span></code>, which can be used to visualize the temperature field
+in Paraview;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">temperature_fuel.res</span></code>, <code class="docutils literal notranslate"><span class="pre">temperature_gas.res</span></code> and
+<code class="docutils literal notranslate"><span class="pre">temperature_cladding.res</span></code>, which contain the temperature profiles along
+the lines <code class="docutils literal notranslate"><span class="pre">lr01_0</span></code> (fuel), <code class="docutils literal notranslate"><span class="pre">bottomlinegas</span></code> (gas) and
+<code class="docutils literal notranslate"><span class="pre">bottomlinecladding</span></code> (cladding), as the <code class="docutils literal notranslate"><span class="pre">LineCurves</span></code> post-processing
+does: the first column is the curvilinear abscissa and the second one
+is the temperature. They are computed in python from the unknowns of the
+problem, because the curve post-processings of MFEM/MGIS are not available
+from python yet.</p></li>
+</ul>
+<p>The demo is also run by <cite>tfel-check</cite> (see the <code class="docutils literal notranslate"><span class="pre">fuel_rod_in_plane.check</span></code>
+file):</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>&lt;prefix&gt;/share/mfem-mgis/test-suite/demos
+tfel-check
+</pre></div>
+</div>
+</section>
+<section id="commented-source-code">
+<h2><a class="toc-backref" href="#id15" role="doc-backlink">Commented source code</a><a class="headerlink" href="#commented-source-code" title="Link to this heading"></a></h2>
+<p>The script starts with the same <code class="docutils literal notranslate"><span class="pre">sys.path</span></code> fallback as the other demos (see
+the <a class="reference external" href="plate_with_hole.html">plate with a hole</a> documentation):</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">try</span><span class="p">:</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">mfem_mgis</span>
+<span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
+    <span class="c1"># when the test-suite is run from the installation directory, the python</span>
+    <span class="c1"># modules live in &lt;prefix&gt;/lib/pythonX.Y/site-packages, where &lt;prefix&gt; is</span>
+    <span class="c1"># the installation prefix of the library, i.e. five directories above this</span>
+    <span class="c1"># script</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">glob</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+
+    <span class="n">prefix</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span>
+        <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)),</span>
+                     <span class="o">*</span><span class="p">([</span><span class="n">os</span><span class="o">.</span><span class="n">pardir</span><span class="p">]</span> <span class="o">*</span> <span class="mi">5</span><span class="p">)))</span>
+    <span class="n">sys</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
+        <span class="n">glob</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">prefix</span><span class="p">,</span> <span class="s2">"lib"</span><span class="p">,</span> <span class="s2">"python*"</span><span class="p">,</span> <span class="s2">"site-packages"</span><span class="p">)))</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">mfem_mgis</span>
+</pre></div>
+</div>
+<p>The main parameters are the heat source in the fuel, the initial temperature,
+the temperature imposed on the outer boundary and the end of the simulation:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># main parameters of the simulation</span>
+<span class="n">heat_source_value</span> <span class="o">=</span> <span class="mf">3.0e8</span>  <span class="c1"># heat source in the fuel [W.m-3]</span>
+<span class="n">ti</span> <span class="o">=</span> <span class="mf">293.15</span>                <span class="c1"># initial temperature [K]</span>
+<span class="n">te</span> <span class="o">=</span> <span class="mf">613.15</span>                <span class="c1"># temperature imposed on the outer boundary [K]</span>
+<span class="n">tf</span> <span class="o">=</span> <span class="mf">1.0</span>                   <span class="c1"># end of the simulation [s]</span>
+</pre></div>
+</div>
+<p>The problem is declared by a <code class="docutils literal notranslate"><span class="pre">NonLinearEvolutionProblem</span></code> reading the mesh
+file: the discretization is <code class="docutils literal notranslate"><span class="pre">H1</span></code> of order 1 with a single unknown per node
+(the temperature) under the plane strain hypothesis:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># declaration of the physical system. The mesh has been generated with Cast3M</span>
+<span class="c1"># and converted to the Gmsh format with meshio (see the module documentation).</span>
+<span class="n">problem</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">NonLinearEvolutionProblem</span><span class="p">({</span>
+    <span class="s2">"MeshFileName"</span><span class="p">:</span> <span class="s2">"mesh.msh"</span><span class="p">,</span>
+    <span class="s2">"FiniteElementFamily"</span><span class="p">:</span> <span class="s2">"H1"</span><span class="p">,</span>
+    <span class="s2">"FiniteElementOrder"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span>
+    <span class="s2">"UnknownsSize"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span>
+    <span class="s2">"Hypothesis"</span><span class="p">:</span> <span class="s2">"PlaneStrain"</span><span class="p">})</span>
+</pre></div>
+</div>
+<p>Each material is described by its own MFront behaviour through the
+<code class="docutils literal notranslate"><span class="pre">StationaryNonLinearHeatTransfer</span></code> behaviour integrator. The libraries have
+been generated by MFront (see the module documentation):</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># declaration of the thermal models: each material is described by its own</span>
+<span class="c1"># MFront behaviour. The libraries have been generated by mfront (see the</span>
+<span class="c1"># module documentation). The first argument is the name of the generator</span>
+<span class="c1"># declared by the behaviour integrator factory</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span>
+    <span class="s2">"StationaryNonLinearHeatTransfer"</span><span class="p">,</span> <span class="s2">"gas"</span><span class="p">,</span> <span class="s2">"src/libBehaviour.so"</span><span class="p">,</span>
+    <span class="s2">"GasHeatTransfer"</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span>
+    <span class="s2">"StationaryNonLinearHeatTransfer"</span><span class="p">,</span> <span class="s2">"fuel"</span><span class="p">,</span> <span class="s2">"src/libBehaviour.so"</span><span class="p">,</span>
+    <span class="s2">"UO2HeatTransfer"</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span>
+    <span class="s2">"StationaryNonLinearHeatTransfer"</span><span class="p">,</span> <span class="s2">"cladding"</span><span class="p">,</span> <span class="s2">"src/libBehaviour.so"</span><span class="p">,</span>
+    <span class="s2">"CladdingHeatTransfer"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The heat transfer integrators require the temperature to be provided as a
+mutable external state variable: they interpolate the unknowns into it at
+each integration point. One numpy buffer per material is allocated and shared
+between the state at the beginning (<code class="docutils literal notranslate"><span class="pre">s0</span></code>) and at the end (<code class="docutils literal notranslate"><span class="pre">s1</span></code>) of the
+time step, as done by the C++ tests of the library. With the
+<code class="docutils literal notranslate"><span class="pre">EXTERNAL_STORAGE</span></code> mode the manager uses the buffers without copy:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># The heat transfer integrators require the temperature to be provided as a</span>
+<span class="c1"># mutable external state variable: they interpolate the unknowns into it at</span>
+<span class="c1"># each integration point. One buffer per material is allocated and shared</span>
+<span class="c1"># between the state at the beginning (s0) and at the end (s1) of the time</span>
+<span class="c1"># step, as done by the C++ tests of the library. The buffers are kept alive</span>
+<span class="c1"># for the whole simulation: with the EXTERNAL_STORAGE mode the manager uses</span>
+<span class="c1"># them without copy.</span>
+<span class="n">temperature_buffers</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="k">for</span> <span class="n">material_name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"gas"</span><span class="p">,</span> <span class="s2">"fuel"</span><span class="p">,</span> <span class="s2">"cladding"</span><span class="p">):</span>
+    <span class="n">material</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">getMaterial</span><span class="p">(</span><span class="n">material_name</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+    <span class="n">buffer</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">material</span><span class="o">.</span><span class="n">s0</span><span class="o">.</span><span class="n">n</span><span class="p">,</span> <span class="n">ti</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+    <span class="n">mode</span> <span class="o">=</span> <span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">MaterialStateManagerStorageMode</span><span class="o">.</span><span class="n">EXTERNAL_STORAGE</span>
+    <span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">setExternalStateVariable</span><span class="p">(</span><span class="n">material</span><span class="o">.</span><span class="n">s0</span><span class="p">,</span> <span class="s2">"Temperature"</span><span class="p">,</span>
+                                            <span class="n">buffer</span><span class="p">,</span> <span class="n">mode</span><span class="p">)</span>
+    <span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">setExternalStateVariable</span><span class="p">(</span><span class="n">material</span><span class="o">.</span><span class="n">s1</span><span class="p">,</span> <span class="s2">"Temperature"</span><span class="p">,</span>
+                                            <span class="n">buffer</span><span class="p">,</span> <span class="n">mode</span><span class="p">)</span>
+    <span class="n">temperature_buffers</span><span class="p">[</span><span class="n">material_name</span><span class="p">]</span> <span class="o">=</span> <span class="n">buffer</span>
+</pre></div>
+</div>
+<p>The heat source grows linearly with time and the temperature imposed on the
+outer boundary grows linearly from the initial temperature to the imposed
+one:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># loading evolutions: the heat source grows linearly with time and the</span>
+<span class="c1"># temperature imposed on the outer boundary grows linearly from ti to te</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addLoadingEvolution</span><span class="p">(</span>
+    <span class="s2">"PowerDensity"</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">t</span><span class="p">:</span> <span class="n">heat_source_value</span> <span class="o">*</span> <span class="p">(</span><span class="n">t</span> <span class="o">/</span> <span class="n">tf</span><span class="p">))</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addLoadingEvolution</span><span class="p">(</span>
+    <span class="s2">"OuterFuelTemperature"</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">t</span><span class="p">:</span> <span class="p">(</span><span class="n">te</span> <span class="o">-</span> <span class="n">ti</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">t</span> <span class="o">/</span> <span class="n">tf</span><span class="p">)</span> <span class="o">+</span> <span class="n">ti</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The volumetric heat source is imposed on the fuel with the
+<code class="docutils literal notranslate"><span class="pre">UniformHeatSource</span></code> boundary condition and the temperature is imposed on
+the outer boundary of the cladding (<code class="docutils literal notranslate"><span class="pre">soo_1</span></code>) with the <code class="docutils literal notranslate"><span class="pre">UniformDirichlet</span></code>
+boundary condition:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># boundary conditions: a volumetric heat source is imposed on the fuel and the</span>
+<span class="c1"># temperature is imposed on the outer boundary of the cladding</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"UniformHeatSource"</span><span class="p">,</span>
+    <span class="p">{</span><span class="s2">"Material"</span><span class="p">:</span> <span class="s2">"fuel"</span><span class="p">,</span> <span class="s2">"LoadingEvolution"</span><span class="p">:</span> <span class="s2">"PowerDensity"</span><span class="p">})</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"UniformDirichlet"</span><span class="p">,</span>
+    <span class="p">{</span><span class="s2">"Boundary"</span><span class="p">:</span> <span class="s2">"soo_1"</span><span class="p">,</span> <span class="s2">"Component"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span>
+     <span class="s2">"LoadingEvolution"</span><span class="p">:</span> <span class="s2">"OuterFuelTemperature"</span><span class="p">})</span>
+</pre></div>
+</div>
+<p>A Newton algorithm is used by default; the convergence tolerance is the one
+used in the original test case:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># solver parameters. A Newton algorithm is used by default; the convergence</span>
+<span class="c1"># tolerance is the one used in the original test case</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">setLinearSolver</span><span class="p">(</span><span class="s2">"UMFPackSolver"</span><span class="p">,</span> <span class="p">{})</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">setSolverParameters</span><span class="p">({</span><span class="s2">"RelativeTolerance"</span><span class="p">:</span> <span class="mf">1e-6</span><span class="p">,</span>
+                             <span class="s2">"AbsoluteTolerance"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span>
+                             <span class="s2">"MaximumNumberOfIterations"</span><span class="p">:</span> <span class="mi">50</span><span class="p">})</span>
+</pre></div>
+</div>
+<p>The temperature field is exported in VTK format:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># post-processing: the temperature field is exported in VTK format</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span><span class="s2">"ParaviewExportResults"</span><span class="p">,</span>
+                          <span class="p">{</span><span class="s2">"OutputFileName"</span><span class="p">:</span> <span class="s2">"Temperature"</span><span class="p">})</span>
+</pre></div>
+</div>
+<p>The unknowns are filled with the initial temperature, as done by the C++ tests
+of the library. Starting Newton’s algorithm from a state that is far from the
+imposed boundary temperature would make it overshoot and diverge:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># initial temperature field: the unknowns are filled with the initial</span>
+<span class="c1"># temperature, as done by the C++ tests of the library. Starting Newton's</span>
+<span class="c1"># algorithm from a state that is far from the imposed boundary temperature</span>
+<span class="c1"># would make it overshoot and diverge.</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">setUnknowns</span><span class="p">(</span><span class="n">mfem_mgis</span><span class="o">.</span><span class="n">bts</span><span class="p">,</span> <span class="n">ti</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">setUnknowns</span><span class="p">(</span><span class="n">mfem_mgis</span><span class="o">.</span><span class="n">ets</span><span class="p">,</span> <span class="n">ti</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The problem is stationary: a single time step is enough, the loading
+evolutions being evaluated at the end of the time step:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># running the simulation. The problem is stationary: a single time step is</span>
+<span class="c1"># enough, the loading evolutions being evaluated at the end of the time step</span>
+<span class="n">simulation</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">Simulation</span><span class="p">(</span><span class="n">problem</span><span class="p">,</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">tf</span><span class="p">])</span>
+<span class="n">status</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">simulation</span><span class="o">.</span><span class="n">run</span><span class="p">()</span>
+<span class="k">assert</span> <span class="n">status</span> <span class="o">==</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">ExitStatus</span><span class="o">.</span><span class="n">success</span>
+</pre></div>
+</div>
+<p>The temperature profiles along the named lines are computed in python, in
+place of the <code class="docutils literal notranslate"><span class="pre">LineCurves</span></code> post-processing, which is not available
+from python yet: the edges of the physical group named after the line are
+chained into a polyline, the curvilinear abscissa is computed and the
+temperatures of the nodes are written. The unknowns of this scalar problem
+are the nodal temperatures, sorted by nodes:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># The unknowns of this scalar problem are the nodal temperatures. They are</span>
+<span class="c1"># read back at the end of the simulation: the values are sorted by nodes, in</span>
+<span class="c1"># the same order as the nodes of the mesh (the discretization is H1 of order</span>
+<span class="c1"># 1 and the unknowns are not split over several components).</span>
+<span class="n">temperature</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">getUnknowns</span><span class="p">(</span><span class="n">mfem_mgis</span><span class="o">.</span><span class="n">ets</span><span class="p">)</span><span class="o">.</span><span class="n">asNumpy</span><span class="p">()</span>
+<span class="n">mesh</span> <span class="o">=</span> <span class="n">meshio</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="s2">"mesh.msh"</span><span class="p">)</span>
+<span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">mesh</span><span class="o">.</span><span class="n">points</span><span class="p">)</span> <span class="o">==</span> <span class="nb">len</span><span class="p">(</span><span class="n">temperature</span><span class="p">)</span>
+
+<span class="n">write_profile</span><span class="p">(</span><span class="s2">"lr01_0"</span><span class="p">,</span> <span class="n">mesh</span><span class="p">,</span> <span class="n">temperature</span><span class="p">,</span> <span class="s2">"temperature_fuel.res"</span><span class="p">)</span>
+<span class="n">write_profile</span><span class="p">(</span><span class="s2">"bottomlinegas"</span><span class="p">,</span> <span class="n">mesh</span><span class="p">,</span> <span class="n">temperature</span><span class="p">,</span> <span class="s2">"temperature_gas.res"</span><span class="p">)</span>
+<span class="n">write_profile</span><span class="p">(</span><span class="s2">"bottomlinecladding"</span><span class="p">,</span> <span class="n">mesh</span><span class="p">,</span> <span class="n">temperature</span><span class="p">,</span>
+              <span class="s2">"temperature_cladding.res"</span><span class="p">)</span>
+</pre></div>
+</div>
+</section>
+<section id="results">
+<h2><a class="toc-backref" href="#id16" role="doc-backlink">Results</a><a class="headerlink" href="#results" title="Link to this heading"></a></h2>
+<figure class="align-center" id="id7">
+<a class="reference internal image-reference" href="../../_images/fuel_rod_in_plane_temperature.png"><img alt="../../_images/fuel_rod_in_plane_temperature.png" src="../../_images/fuel_rod_in_plane_temperature.png" style="width: 75%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Temperature profiles along the lines of the fuel, of the gas gap and of
+the cladding.</span><a class="headerlink" href="#id7" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+<p>The temperature profiles written in <code class="docutils literal notranslate"><span class="pre">temperature_fuel.res</span></code>,
+<code class="docutils literal notranslate"><span class="pre">temperature_gas.res</span></code> and <code class="docutils literal notranslate"><span class="pre">temperature_cladding.res</span></code> are shown above: the
+temperature reaches <span class="math notranslate nohighlight">\(1348.6\, \mbox{K}\)</span> in the center of the fuel,
+<span class="math notranslate nohighlight">\(1000.4\, \mbox{K}\)</span> at the fuel/gas interface, <span class="math notranslate nohighlight">\(620.1\, \mbox{K}\)</span>
+at the gas/cladding interface and <span class="math notranslate nohighlight">\(613.15\, \mbox{K}\)</span> on the outer
+boundary of the cladding, where the temperature is imposed. These profiles
+can be compared to the analytical solutions given above: the numerical
+temperatures at the interfaces (<span class="math notranslate nohighlight">\(T(R_f)\)</span>, <span class="math notranslate nohighlight">\(T(R_i)\)</span>), in the
+center of the fuel and on the outer boundary of the cladding must match the
+analytical values. In the original test case, the profiles of the three
+geometric assumptions are compared to the analytical solution obtained with a
+simplified geometry, and the computations are further verified by evaluating
+the total heat flux through the external surface, which must equal the
+integral of the heat source in the pellet in a stationary setting. This
+verification requires the reaction on the outer cladding boundary, whose
+post-processing is not available from python yet: the temperature field can
+be visualized in Paraview from <code class="docutils literal notranslate"><span class="pre">Temperature.pvd</span></code>.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="solid_heat_transfer.html" class="btn btn-neutral float-left" title="Heat transfer in solid material" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="fuel_rod_3d.html" class="btn btn-neutral float-right" title="Fuel Rod Pellet (3D Model)" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021-2026, Thomas Helfer, Guillaume Latu, Raphaël Prat, Maxence Wangermez.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

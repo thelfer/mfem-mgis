@@ -10,6 +10,7 @@
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
@@ -17,10 +18,11 @@
       <script src="../_static/documentation_options.js?v=5929fcd5"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
     <script src="../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="Reviewing" href="reviewing.html" />
+    <link rel="next" title="Python Bindings" href="python_bindings.html" />
     <link rel="prev" title="Guidelines" href="guidelines.html" /> 
 </head>
 
@@ -68,6 +70,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#examples">Examples</a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="python_bindings.html">Python Bindings</a></li>
 <li class="toctree-l2"><a class="reference internal" href="reviewing.html">Reviewing</a></li>
 <li class="toctree-l2"><a class="reference internal" href="main_classes/main_classes.html">Main classes</a></li>
 </ul>
@@ -191,6 +194,20 @@ parameters:</p>
 <li><p>Add custom validators.</p></li>
 </ul>
 <p>The <code class="docutils literal notranslate"><span class="pre">addIncompatibleParametersList</span></code> method declares mutually exclusive parameters.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">addRequirements</span></code> method declares that the presence of a parameter requires the
+presence of other parameters:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">auto</span><span class="w"> </span><span class="n">validator</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ParametersValidator</span><span class="p">{}</span>
+<span class="w">    </span><span class="p">.</span><span class="n">add</span><span class="o">&lt;</span><span class="n">std</span><span class="o">::</span><span class="n">string</span><span class="o">&gt;</span><span class="p">(</span><span class="s">"MeshReadMode"</span><span class="p">)</span>
+<span class="w">    </span><span class="p">.</span><span class="n">add</span><span class="o">&lt;</span><span class="n">std</span><span class="o">::</span><span class="n">string</span><span class="o">&gt;</span><span class="p">(</span><span class="s">"MeshFileName"</span><span class="p">)</span>
+<span class="w">    </span><span class="p">.</span><span class="n">addRequirements</span><span class="p">(</span><span class="s">"MeshReadMode"</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="s">"MeshFileName"</span><span class="p">});</span>
+
+<span class="c1">// fails with: parameter 'MeshReadMode' requires parameter 'MeshFileName'</span>
+<span class="k">auto</span><span class="w"> </span><span class="n">ctx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Context</span><span class="p">{};</span>
+<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">validator</span><span class="p">.</span><span class="n">validate</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"MeshReadMode"</span><span class="p">,</span><span class="w"> </span><span class="s">"FromScratch"</span><span class="p">}}))</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="p">{};</span>
+<span class="p">}</span>
+</pre></div>
+</div>
 </section>
 <section id="predefined-validators">
 <h3>Predefined Validators<a class="headerlink" href="#predefined-validators" title="Link to this heading"></a></h3>
@@ -246,6 +263,8 @@ and documentation.</p></li>
 option in <code class="docutils literal notranslate"><span class="pre">AddArguments</span></code>.</p></li>
 <li><p><strong>Incompatible parameters</strong>: Use <code class="docutils literal notranslate"><span class="pre">addIncompatibleParametersList</span></code> to enforce mutual
 exclusivity between parameters.</p></li>
+<li><p><strong>Conditional requirements</strong>: Use <code class="docutils literal notranslate"><span class="pre">addRequirements</span></code> to declare that the presence of a
+parameter implies the presence of other parameters.</p></li>
 </ol>
 </section>
 <section id="examples">
@@ -295,7 +314,7 @@ exclusivity between parameters.</p></li>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
         <a href="guidelines.html" class="btn btn-neutral float-left" title="Guidelines" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="reviewing.html" class="btn btn-neutral float-right" title="Reviewing" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="python_bindings.html" class="btn btn-neutral float-right" title="Python Bindings" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>

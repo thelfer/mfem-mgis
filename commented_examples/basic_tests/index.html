@@ -1,0 +1,175 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Basic test &mdash; The MFEM MGIS project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
+
+  
+      <script src="../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Mechanical tests" href="mechanical_tests.html" />
+    <link rel="prev" title="Commented Examples" href="../index.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../index.html" class="icon icon-home">
+            The MFEM MGIS project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../installation_guide/installation_guide.html">Installation guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../user_guide/user_guide.html">User guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../theory_manual/theory_manual.html">Theory manual</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../index.html">Commented Examples</a><ul class="current">
+<li class="toctree-l2 current"><a class="current reference internal" href="#">Basic test</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="mechanical_tests.html">Mechanical tests</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multi_point_constraints.html">Multi-point constraints</a></li>
+<li class="toctree-l3"><a class="reference internal" href="heat_transfer.html">Heat transfer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="micromorphic_damage.html">Micromorphic damage</a></li>
+<li class="toctree-l3"><a class="reference internal" href="point_wise_models.html">Point-wise models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="unit_tests.html">Unit tests</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../demos/index.html">Demos</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mfem_mgis_examples.html">mfem-mgis-examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mm_opera_hpc.html">mm-opera-hpc</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../developer_guide/developer_guide.html">Developer guide</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">The MFEM MGIS project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../index.html">Commented Examples</a></li>
+      <li class="breadcrumb-item active">Basic test</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../../_sources/commented_examples/basic_tests/index.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="basic-test">
+<span id="mfem-mgis-basic-tests"></span><h1>Basic test<a class="headerlink" href="#basic-test" title="Link to this heading"></a></h1>
+<p>The basic tests of the library are documented here: their sources live in
+the <code class="docutils literal notranslate"><span class="pre">tests</span></code> directory of MFEM/MGIS and they are installed in
+<code class="docutils literal notranslate"><span class="pre">share/mfem-mgis/examples</span></code>. They are sorted in the same categories as
+in <code class="docutils literal notranslate"><span class="pre">tests/README.md</span></code>.</p>
+<p>The common unit-test options are accepted by the test executables. The
+mesh, the material library and the behaviour are required: the test
+aborts if one of them is missing.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">--mesh</span></code> or <code class="docutils literal notranslate"><span class="pre">-m</span></code>: mesh file to use;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--library</span></code> or <code class="docutils literal notranslate"><span class="pre">-l</span></code>: material library, i.e. the shared library built
+from the MFront behaviours;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--behaviour</span></code> or <code class="docutils literal notranslate"><span class="pre">-b</span></code>: name of the behaviour;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--order</span></code> or <code class="docutils literal notranslate"><span class="pre">-o</span></code>: finite element order, i.e. the polynomial degree;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--parallel</span></code> or <code class="docutils literal notranslate"><span class="pre">-p</span></code>: sequential (<code class="docutils literal notranslate"><span class="pre">0</span></code>) or parallel (<code class="docutils literal notranslate"><span class="pre">1</span></code>) run;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--linearsolver</span></code> or <code class="docutils literal notranslate"><span class="pre">-ls</span></code>: identifier of the linear solver. In
+sequential computations <code class="docutils literal notranslate"><span class="pre">0</span></code> selects CGSolver, <code class="docutils literal notranslate"><span class="pre">1</span></code> GMRESSolver and
+<code class="docutils literal notranslate"><span class="pre">2</span></code> UMFPackSolver; in parallel computations <code class="docutils literal notranslate"><span class="pre">0</span></code> selects CGSolver,
+<code class="docutils literal notranslate"><span class="pre">1</span></code> GMRESSolver, <code class="docutils literal notranslate"><span class="pre">2</span></code> HypreFGMRES, <code class="docutils literal notranslate"><span class="pre">3</span></code> MUMPSSolver, or HyprePCG
+when MFEM is built without MUMPS, <code class="docutils literal notranslate"><span class="pre">4</span></code> HypreGMRES, <code class="docutils literal notranslate"><span class="pre">6</span></code> MUMPSSolver
+unsymmetric and <code class="docutils literal notranslate"><span class="pre">7</span></code> HyprePCG preconditioned by BoomerAMG;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--nonlinear-solver</span></code> or <code class="docutils literal notranslate"><span class="pre">-nls</span></code>: name of the non linear solver;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--constraint-strategy</span></code> or <code class="docutils literal notranslate"><span class="pre">-cs</span></code>: enforcement strategy of the
+multi-point constraints, <code class="docutils literal notranslate"><span class="pre">Elimination</span></code> or <code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--relative-tolerance</span></code>: relative tolerance on the L2 norm of the
+residual, i.e. the convergence criterion of the non linear solver. A
+non positive value, which is the default, lets the test use its own
+default tolerance;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--reference-file</span></code> or <code class="docutils literal notranslate"><span class="pre">-r</span></code>: reference file. No comparison is run if
+the option is empty;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--reference-lambda-file</span></code> or <code class="docutils literal notranslate"><span class="pre">-rl</span></code>: reference file for the Lagrange
+multipliers of the multi-point constraints. It is only meaningful for
+the multi-point constraint tests;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--internal-state-variable</span></code> or <code class="docutils literal notranslate"><span class="pre">-v</span></code>: name of the internal state
+variable to be post-processed.</p></li>
+</ul>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="mechanical_tests.html">Mechanical tests</a></li>
+<li class="toctree-l1"><a class="reference internal" href="multi_point_constraints.html">Multi-point constraints</a></li>
+<li class="toctree-l1"><a class="reference internal" href="heat_transfer.html">Heat transfer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="micromorphic_damage.html">Micromorphic damage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="point_wise_models.html">Point-wise models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="unit_tests.html">Unit tests</a></li>
+</ul>
+</div>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="../index.html" class="btn btn-neutral float-left" title="Commented Examples" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="mechanical_tests.html" class="btn btn-neutral float-right" title="Mechanical tests" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021-2026, Thomas Helfer, Guillaume Latu, Raphaël Prat, Maxence Wangermez.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

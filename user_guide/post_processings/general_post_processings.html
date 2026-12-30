@@ -10,6 +10,7 @@
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
@@ -17,6 +18,7 @@
       <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
     <script src="../../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" />
@@ -131,10 +133,24 @@ evolution problem for visualization in <code class="code docutils literal notran
 <li><p>Key: <code class="docutils literal notranslate"><span class="pre">ParaviewExportResults</span></code></p></li>
 </ul>
 <p><strong>Example:</strong></p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-0" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-0-content" class="sd-tab-label" data-sync-group="code" data-sync-id="cpp" for="sd-tab-item-0">
+CPP</label><div class="sd-tab-content docutils" id="sd-tab-item-0-content">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addPostProcessing</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"ParaviewExportResults"</span><span class="p">,</span>
 <span class="w">                          </span><span class="p">{{</span><span class="s">"OutputFileName"</span><span class="p">,</span><span class="w"> </span><span class="s">"SatohTestOutput"</span><span class="p">}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-1" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-1-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-1">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-1-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span><span class="s2">"ParaviewExportResults"</span><span class="p">,</span>
+                          <span class="n">OutputFileName</span><span class="o">=</span><span class="s2">"SatohTestOutput"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p><strong>Results</strong></p>
 <figure class="align-center">
@@ -142,6 +158,10 @@ evolution problem for visualization in <code class="code docutils literal notran
 </figure>
 <p>It is also possible to extract only portions of the mesh by defining either the boundary zones or the materials (domain attributes). This is particularly useful for reducing the size of output files when only a small part is to be studied.</p>
 <p><strong>Example</strong></p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-2" name="sd-tab-set-1" type="radio">
+<label aria-controls="sd-tab-item-2-content" class="sd-tab-label" data-sync-group="code" data-sync-id="cpp" for="sd-tab-item-2">
+CPP</label><div class="sd-tab-content docutils" id="sd-tab-item-2-content">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameter</span><span class="o">&gt;</span><span class="w"> </span><span class="n">materials</span><span class="p">{</span><span class="s">"Attr1"</span><span class="p">,</span><span class="w"> </span><span class="s">"Attr2"</span><span class="p">};</span>
 <span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameter</span><span class="o">&gt;</span><span class="w"> </span><span class="n">bdrs</span><span class="p">{</span><span class="s">"left"</span><span class="p">,</span><span class="w"> </span><span class="s">"right"</span><span class="p">};</span>
 <span class="cm">/** You can not define Materials and Boundaries in a single post processing</span>
@@ -153,28 +173,43 @@ evolution problem for visualization in <code class="code docutils literal notran
 <span class="w">     </span><span class="p">{</span><span class="s">"OutputFieldName"</span><span class="p">,</span><span class="w"> </span><span class="s">"Displacement"</span><span class="p">},</span>
 <span class="w">     </span><span class="p">{</span><span class="s">"Verbosity"</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
-<span class="n">problem</span><span class="p">.</span><span class="n">addPostProcessing</span><span class="p">(</span>
-<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"ParaviewExportResults"</span><span class="p">,</span>
-<span class="w">    </span><span class="p">{{</span><span class="s">"OutputFileName"</span><span class="p">,</span><span class="w"> </span><span class="s">"TestPPSubMeshOutputDir/Attribute1"</span><span class="p">},</span>
-<span class="w">     </span><span class="p">{</span><span class="s">"OutputFieldName"</span><span class="p">,</span><span class="w"> </span><span class="s">"Displacement"</span><span class="p">},</span>
-<span class="w">     </span><span class="p">{</span><span class="s">"Material"</span><span class="p">,</span><span class="w"> </span><span class="s">"Attr1"</span><span class="p">},</span>
-<span class="w">     </span><span class="p">{</span><span class="s">"Verbosity"</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">}})</span><span class="w"> </span><span class="o">|</span>
-<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
-<span class="n">problem</span><span class="p">.</span><span class="n">addPostProcessing</span><span class="p">(</span>
-<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"ParaviewExportResults"</span><span class="p">,</span>
-<span class="w">    </span><span class="p">{{</span><span class="s">"OutputFileName"</span><span class="p">,</span><span class="w"> </span><span class="s">"TestPPSubMeshOutputDir/Attribute2"</span><span class="p">},</span>
-<span class="w">     </span><span class="p">{</span><span class="s">"OutputFieldName"</span><span class="p">,</span><span class="w"> </span><span class="s">"Displacement"</span><span class="p">},</span>
-<span class="w">     </span><span class="p">{</span><span class="s">"Material"</span><span class="p">,</span><span class="w"> </span><span class="s">"Attr2"</span><span class="p">},</span>
-<span class="w">     </span><span class="p">{</span><span class="s">"Verbosity"</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">}})</span><span class="w"> </span><span class="o">|</span>
-<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
-<span class="n">problem</span><span class="p">.</span><span class="n">addPostProcessing</span><span class="p">(</span>
-<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"ParaviewExportResults"</span><span class="p">,</span>
-<span class="w">    </span><span class="p">{{</span><span class="s">"OutputFileName"</span><span class="p">,</span><span class="w"> </span><span class="s">"TestPPSubMeshOutputDir/Boundaries"</span><span class="p">},</span>
-<span class="w">     </span><span class="p">{</span><span class="s">"OutputFieldName"</span><span class="p">,</span><span class="w"> </span><span class="s">"Displacement"</span><span class="p">},</span>
-<span class="w">     </span><span class="p">{</span><span class="s">"Boundaries"</span><span class="p">,</span><span class="w"> </span><span class="n">bdrs</span><span class="p">},</span>
-<span class="w">     </span><span class="p">{</span><span class="s">"Verbosity"</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">}})</span><span class="w"> </span><span class="o">|</span>
-<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-3" name="sd-tab-set-1" type="radio">
+<label aria-controls="sd-tab-item-3-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-3">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-3-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span>  <span class="n">materials</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"Attr1"</span><span class="p">,</span> <span class="s2">"Attr2"</span><span class="p">]</span>
+  <span class="n">bdrs</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"left"</span><span class="p">,</span> <span class="s2">"right"</span><span class="p">]</span>
+  <span class="c1"># You can not define Materials and Boundaries in a single post processing</span>
+  <span class="n">problem</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span>
+      <span class="s2">"ParaviewExportResults"</span><span class="p">,</span>
+      <span class="n">OutputFileName</span><span class="o">=</span><span class="s2">"TestPPSubMeshOutputDir/AllMesh"</span><span class="p">,</span>
+      <span class="n">Materials</span><span class="o">=</span><span class="n">materials</span><span class="p">,</span> <span class="n">OutputFieldName</span><span class="o">=</span><span class="s2">"Displacement"</span><span class="p">,</span> <span class="n">Verbosity</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span>
+    <span class="n">ctx</span><span class="p">,</span> <span class="s2">"ParaviewExportResults"</span><span class="p">,</span>
+    <span class="p">{{</span><span class="s2">"OutputFileName"</span><span class="p">,</span> <span class="s2">"TestPPSubMeshOutputDir/Attribute1"</span><span class="p">},</span>
+     <span class="p">{</span><span class="s2">"OutputFieldName"</span><span class="p">,</span> <span class="s2">"Displacement"</span><span class="p">},</span>
+     <span class="p">{</span><span class="s2">"Material"</span><span class="p">,</span> <span class="s2">"Attr1"</span><span class="p">},</span>
+     <span class="p">{</span><span class="s2">"Verbosity"</span><span class="p">,</span> <span class="mi">1</span><span class="p">}})</span> <span class="o">|</span>
+    <span class="n">or_die</span><span class="p">;</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span>
+    <span class="n">ctx</span><span class="p">,</span> <span class="s2">"ParaviewExportResults"</span><span class="p">,</span>
+    <span class="p">{{</span><span class="s2">"OutputFileName"</span><span class="p">,</span> <span class="s2">"TestPPSubMeshOutputDir/Attribute2"</span><span class="p">},</span>
+     <span class="p">{</span><span class="s2">"OutputFieldName"</span><span class="p">,</span> <span class="s2">"Displacement"</span><span class="p">},</span>
+     <span class="p">{</span><span class="s2">"Material"</span><span class="p">,</span> <span class="s2">"Attr2"</span><span class="p">},</span>
+     <span class="p">{</span><span class="s2">"Verbosity"</span><span class="p">,</span> <span class="mi">1</span><span class="p">}})</span> <span class="o">|</span>
+    <span class="n">or_die</span><span class="p">;</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span>
+    <span class="n">ctx</span><span class="p">,</span> <span class="s2">"ParaviewExportResults"</span><span class="p">,</span>
+    <span class="p">{{</span><span class="s2">"OutputFileName"</span><span class="p">,</span> <span class="s2">"TestPPSubMeshOutputDir/Boundaries"</span><span class="p">},</span>
+     <span class="p">{</span><span class="s2">"OutputFieldName"</span><span class="p">,</span> <span class="s2">"Displacement"</span><span class="p">},</span>
+     <span class="p">{</span><span class="s2">"Boundaries"</span><span class="p">,</span> <span class="n">bdrs</span><span class="p">},</span>
+     <span class="p">{</span><span class="s2">"Verbosity"</span><span class="p">,</span> <span class="mi">1</span><span class="p">}})</span> <span class="o">|</span>
+    <span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+</div>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -225,6 +260,10 @@ evolution problem for visualization in <code class="code docutils literal notran
 <li><p>Key: <code class="docutils literal notranslate"><span class="pre">ParaviewExportIntegrationPointResultsAtNodes</span></code></p></li>
 </ul>
 <p><strong>Example:</strong></p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-4" name="sd-tab-set-2" type="radio">
+<label aria-controls="sd-tab-item-4-content" class="sd-tab-label" data-sync-group="code" data-sync-id="cpp" for="sd-tab-item-4">
+CPP</label><div class="sd-tab-content docutils" id="sd-tab-item-4-content">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="k">auto</span><span class="w"> </span><span class="n">results</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameter</span><span class="o">&gt;</span><span class="p">{</span>
 <span class="w">    </span><span class="s">"Stress"</span><span class="p">,</span><span class="w"> </span><span class="s">"ImposedTemperature"</span><span class="p">,</span><span class="w"> </span><span class="s">"HydrostaticPressure"</span><span class="p">};</span>
 <span class="n">problem</span><span class="p">.</span><span class="n">addPostProcessing</span><span class="p">(</span>
@@ -234,6 +273,19 @@ evolution problem for visualization in <code class="code docutils literal notran
 <span class="w">     </span><span class="p">{</span><span class="s">"Results"</span><span class="p">,</span><span class="w"> </span><span class="n">results</span><span class="p">}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-5" name="sd-tab-set-2" type="radio">
+<label aria-controls="sd-tab-item-5-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-5">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-5-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">results</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"Stress"</span><span class="p">,</span> <span class="s2">"ImposedTemperature"</span><span class="p">,</span> <span class="s2">"HydrostaticPressure"</span><span class="p">]</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span>
+    <span class="s2">"ParaviewExportIntegrationPointResultsAtNodes"</span><span class="p">,</span>
+    <span class="n">OutputFileName</span><span class="o">=</span><span class="s2">"SatohTestIntegrationPointOutput"</span><span class="p">,</span>
+    <span class="n">Materials</span><span class="o">=</span><span class="p">[</span><span class="s2">"plate"</span><span class="p">],</span> <span class="n">Results</span><span class="o">=</span><span class="n">results</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>The optional <code class="docutils literal notranslate"><span class="pre">ExecuteInitialPostProcessing</span></code> boolean parameter (<code class="docutils literal notranslate"><span class="pre">true</span></code> by
 default) states if the results are exported at the initial time of the
@@ -260,10 +312,24 @@ thermodynamic forces are the stresses.</p>
 <li><p>Key: <code class="docutils literal notranslate"><span class="pre">MeanThermodynamicForces</span></code></p></li>
 </ul>
 <p><strong>Example:</strong></p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-6" name="sd-tab-set-3" type="radio">
+<label aria-controls="sd-tab-item-6-content" class="sd-tab-label" data-sync-group="code" data-sync-id="cpp" for="sd-tab-item-6">
+CPP</label><div class="sd-tab-content docutils" id="sd-tab-item-6-content">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addPostProcessing</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"MeanThermodynamicForces"</span><span class="p">,</span>
 <span class="w">                          </span><span class="p">{{</span><span class="s">"OutputFileName"</span><span class="p">,</span><span class="w"> </span><span class="s">"avgStress"</span><span class="p">}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-7" name="sd-tab-set-3" type="radio">
+<label aria-controls="sd-tab-item-7-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-7">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-7-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span><span class="s2">"MeanThermodynamicForces"</span><span class="p">,</span>
+                          <span class="n">OutputFileName</span><span class="o">=</span><span class="s2">"avgStress"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p><strong>Results</strong></p>
 <p>These results come from the example <a class="reference internal" href="../../commented_examples/rve_mox.html"><span class="doc">Representative Volume Element of Combustible Mixed Oxides for Nuclear Applications</span></a>.
@@ -283,10 +349,23 @@ plot "res-mfem-mgis.txt" u 1:2 w l title "mfem-mgis"
 <li><p>Key: <code class="docutils literal notranslate"><span class="pre">StoredEnergy</span></code></p></li>
 </ul>
 <p><strong>Example:</strong></p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-8" name="sd-tab-set-4" type="radio">
+<label aria-controls="sd-tab-item-8-content" class="sd-tab-label" data-sync-group="code" data-sync-id="cpp" for="sd-tab-item-8">
+CPP</label><div class="sd-tab-content docutils" id="sd-tab-item-8-content">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addPostProcessing</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"StoredEnergy"</span><span class="p">,</span>
 <span class="w">                          </span><span class="p">{{</span><span class="s">"OutputFileName"</span><span class="p">,</span><span class="w"> </span><span class="s">"energy.txt"</span><span class="p">}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-9" name="sd-tab-set-4" type="radio">
+<label aria-controls="sd-tab-item-9-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-9">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-9-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span><span class="s2">"StoredEnergy"</span><span class="p">,</span> <span class="n">OutputFileName</span><span class="o">=</span><span class="s2">"energy.txt"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
 </div>
 </section>
 <section id="compute-dissipated-energy">
@@ -295,10 +374,24 @@ plot "res-mfem-mgis.txt" u 1:2 w l title "mfem-mgis"
 <li><p>Key: <code class="docutils literal notranslate"><span class="pre">DissipatedEnergy</span></code></p></li>
 </ul>
 <p><strong>Example:</strong></p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-10" name="sd-tab-set-5" type="radio">
+<label aria-controls="sd-tab-item-10-content" class="sd-tab-label" data-sync-group="code" data-sync-id="cpp" for="sd-tab-item-10">
+CPP</label><div class="sd-tab-content docutils" id="sd-tab-item-10-content">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addPostProcessing</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"DissipatedEnergy"</span><span class="p">,</span>
 <span class="w">                          </span><span class="p">{{</span><span class="s">"OutputFileName"</span><span class="p">,</span><span class="w"> </span><span class="s">"dissipated_energy.txt"</span><span class="p">}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-11" name="sd-tab-set-5" type="radio">
+<label aria-controls="sd-tab-item-11-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-11">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-11-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span><span class="s2">"DissipatedEnergy"</span><span class="p">,</span>
+                          <span class="n">OutputFileName</span><span class="o">=</span><span class="s2">"dissipated_energy.txt"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
 </div>
 </section>
 <section id="materials-with-several-behaviour-integrators">
@@ -313,11 +406,25 @@ material:</p>
 </ul>
 <p>Without this parameter, each material must have a single behaviour integrator.</p>
 <p><strong>Example:</strong></p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-12" name="sd-tab-set-6" type="radio">
+<label aria-controls="sd-tab-item-12-content" class="sd-tab-label" data-sync-group="code" data-sync-id="cpp" for="sd-tab-item-12">
+CPP</label><div class="sd-tab-content docutils" id="sd-tab-item-12-content">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addPostProcessing</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"StoredEnergy"</span><span class="p">,</span>
 <span class="w">                          </span><span class="p">{{</span><span class="s">"OutputFileName"</span><span class="p">,</span><span class="w"> </span><span class="s">"energy.txt"</span><span class="p">},</span>
 <span class="w">                           </span><span class="p">{</span><span class="s">"BehaviourIntegrator"</span><span class="p">,</span><span class="w"> </span><span class="s">"All"</span><span class="p">}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-13" name="sd-tab-set-6" type="radio">
+<label aria-controls="sd-tab-item-13-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-13">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-13-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span><span class="s2">"StoredEnergy"</span><span class="p">,</span> <span class="n">OutputFileName</span><span class="o">=</span><span class="s2">"energy.txt"</span><span class="p">,</span>
+                          <span class="n">BehaviourIntegrator</span><span class="o">=</span><span class="s2">"All"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
 </div>
 </section>
 </section>

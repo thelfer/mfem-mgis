@@ -1,0 +1,238 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RigidBodyCoulombFrictionTest &mdash; The MFEM MGIS project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
+
+  
+      <script src="../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="RigidBodyFrictionReferenceTest" href="rigid_body_friction_reference_test.html" />
+    <link rel="prev" title="RigidBodyUnilateralContactLargeRotationTest" href="rigid_body_unilateral_contact_large_rotation_test.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../index.html" class="icon icon-home">
+            The MFEM MGIS project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../installation_guide/installation_guide.html">Installation guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../user_guide/user_guide.html">User guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../theory_manual/theory_manual.html">Theory manual</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../index.html">Commented Examples</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="index.html">Basic test</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="mechanical_tests.html">Mechanical tests</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="multi_point_constraints.html">Multi-point constraints</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="normal_constraints_test.html">NormalConstraintsTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="constrained_sliding_test.html">ConstrainedSlidingTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="imposed_normal_displacement_test.html">ImposedNormalDisplacementTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="imposed_normal_displacement_evolution_test.html">ImposedNormalDisplacementEvolutionTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="imposed_normal_displacement_3_d_test.html">ImposedNormalDisplacement3DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="imposed_normal_displacement_uniaxial_tensile_2_d_test.html">ImposedNormalDisplacementUniaxialTensile2DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="imposed_normal_displacement_uniaxial_tensile_3_d_test.html">ImposedNormalDisplacementUniaxialTensile3DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="uniform_normal_displacement_test.html">UniformNormalDisplacementTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="uniform_normal_displacement_3_d_test.html">UniformNormalDisplacement3DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="uniform_normal_displacement_constraint_test.html">UniformNormalDisplacementConstraintTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="fracture_surface_test.html">FractureSurfaceTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="fracture_surface_active_set_test.html">FractureSurfaceActiveSetTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="hybrid_constraint_strategy_test.html">HybridConstraintStrategyTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="boundary_condition_disjointness_test.html">BoundaryConditionDisjointnessTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="lagrange_multipliers_strategy_test.html">LagrangeMultipliersStrategyTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="small_mesh_constraint_test.html">SmallMeshConstraintTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="non_zero_dirichlet_with_constraint_test.html">NonZeroDirichletWithConstraintTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="prediction_with_constraints_test.html">PredictionWithConstraintsTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="global_rows_test.html">GlobalRowsTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="global_rows_guards_test.html">GlobalRowsGuardsTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="constraint_locality_test.html">ConstraintLocalityTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="strategy_parameter_test.html">StrategyParameterTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="constraint_non_regression_test.html">ConstraintNonRegressionTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_test.html">RigidBodyUnilateralContactTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_active_set_test.html">RigidBodyUnilateralContactActiveSetTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_sphere_test.html">RigidBodyUnilateralContactSphereTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_motion_test.html">RigidBodyUnilateralContactMotionTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_factory_test.html">RigidBodyFactoryTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="mesh_rigid_body_test.html">MeshRigidBodyTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="mesh_rigid_body_contact_test.html">MeshRigidBodyContactTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_signed_distance_test.html">RigidBodySignedDistanceTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="mesh_rigid_body_active_set_test.html">MeshRigidBodyActiveSetTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_hertz_test.html">RigidBodyUnilateralContactHertzTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_hertz_test_3_d.html">RigidBodyUnilateralContactHertzTest3D</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_consistent_linearization_test.html">RigidBodyUnilateralContactConsistentLinearizationTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_curvature_test.html">RigidBodyUnilateralContactCurvatureTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_large_rotation_test.html">RigidBodyUnilateralContactLargeRotationTest</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">RigidBodyCoulombFrictionTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_friction_reference_test.html">RigidBodyFrictionReferenceTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_friction_model_test.html">RigidBodyFrictionModelTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="cast_3_m_coulomb_3_d_test.html">Cast3MCoulomb3DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="cast_3_m_coulomb_3_d_mesh_floor_test.html">Cast3MCoulomb3DMeshFloorTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="ssnp157_roller_on_rubber_test.html">SSNP157RollerOnRubberTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="ssnp155_sheet_forming_test.html">SSNP155SheetFormingTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="unilateral_revert_sub_stepping_test.html">UnilateralRevertSubSteppingTest</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="heat_transfer.html">Heat transfer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="micromorphic_damage.html">Micromorphic damage</a></li>
+<li class="toctree-l3"><a class="reference internal" href="point_wise_models.html">Point-wise models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="unit_tests.html">Unit tests</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../demos/index.html">Demos</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mfem_mgis_examples.html">mfem-mgis-examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mm_opera_hpc.html">mm-opera-hpc</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../developer_guide/developer_guide.html">Developer guide</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">The MFEM MGIS project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../index.html">Commented Examples</a></li>
+          <li class="breadcrumb-item"><a href="index.html">Basic test</a></li>
+          <li class="breadcrumb-item"><a href="multi_point_constraints.html">Multi-point constraints</a></li>
+      <li class="breadcrumb-item active">RigidBodyCoulombFrictionTest</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../../_sources/commented_examples/basic_tests/rigid_body_coulomb_friction_test.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="rigidbodycoulombfrictiontest">
+<h1>RigidBodyCoulombFrictionTest<a class="headerlink" href="#rigidbodycoulombfrictiontest" title="Link to this heading"></a></h1>
+<p>The sources of this test live in mfem-mgis, in
+<code class="docutils literal notranslate"><span class="pre">tests/RigidBodyCoulombFrictionTest.cxx</span></code>.</p>
+<p>Description:</p>
+<figure class="align-center">
+<img alt="Scheme of the block sheared on a rigid foundation with friction." src="../../_images/RigidBodyFrictionScheme.png" />
+</figure>
+<figure class="align-center">
+<img alt="Schematic deformed mesh at the end of the shear." src="../../_images/RigidBodyCoulombFrictionResult.png" />
+</figure>
+<p>This test checks the contact and the friction laws at each node of the
+contact boundary, in 2D and 3D, of the augmented Lagrangian Coulomb
+friction of the <code class="docutils literal notranslate"><span class="pre">RigidBodyUnilateralContact</span></code> constraint, reproduced
+from the Code_Aster R5.03.52 algorithm. The cases are: the deep shear load case,
+whose load sits exactly at the Coulomb saturation bound; the slip and
+restick case; the turning rigid plane, with <code class="docutils literal notranslate"><span class="pre">mu</span> <span class="pre">=</span> <span class="pre">0</span></code> and
+<code class="docutils literal notranslate"><span class="pre">mu</span> <span class="pre">=</span> <span class="pre">0.3</span></code>; the 3D slip-direction change; and the Dirichlet boundary
+touching the contact, whose corner node has an essential degree of
+freedom. The reference forces are given by an independent non linear
+Gauss-Seidel algorithm on the condensed problem (<a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/547">issue #547</a>). At each
+time step, the gap, the sign and the complementarity of the normal
+forces, the Coulomb bound and the saturation residual of the tangential
+forces are checked at each contacted node, with a tolerance of 1e-7.</p>
+<p>Each case is run twice: once with the default prediction and once with
+the prediction policy enabled. The prediction is friction-aware
+(<a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/593">issue #593</a>: the
+saturated loads of the slipping nodes and the consistent friction tangent
+enter the prediction system, with the friction state carried over from
+the previous resolution), but the final resolution is unaffected by it:
+the two runs must agree on the unknowns at every time step, and the
+contact and friction laws must be satisfied in both runs.</p>
+<p>The resolution route is selected through <code class="docutils literal notranslate"><span class="pre">--constraint-strategy</span></code>:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code> (the acceptance route): the contact and the
+friction are a single monolithic Karush-Kuhn-Tucker system whose
+multipliers are the exact normal and tangential contact forces; the
+default Newton relative tolerance is 1e-5;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Elimination</span></code> (the symmetric, multiplier-free route, <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/588">issue #588</a>): the
+rows are slaved, the reduced system is symmetric positive definite and
+solvable by CG, the friction bound reads the back-computed multiplier
+estimates, refreshed at each Newton step from the residual of the current
+iterate, whose accuracy is proportional to the Newton tolerance: the
+default relative tolerance of the route is 1e-8.</p></li>
+</ul>
+<p>The algorithm is described in the theory manual, <a class="reference internal" href="../../theory_manual/contact_friction.html#mfem-mgis-theory-contact-friction"><span class="std std-ref">Unilateral contact
+and Coulomb friction</span></a>.</p>
+<section id="run-the-simulation">
+<h2>Run the simulation<a class="headerlink" href="#run-the-simulation" title="Link to this heading"></a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./RigidBodyCoulombFrictionTest<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span>--parallel<span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--linearsolver<span class="w"> </span><span class="m">2</span><span class="w"> </span>--constraint-strategy<span class="w"> </span>LagrangeMultipliers
+</pre></div>
+</div>
+<p>The registered variants are <code class="docutils literal notranslate"><span class="pre">RigidBodyCoulombFrictionTestP</span></code> (three
+ranks, unsymmetric MUMPS, <code class="docutils literal notranslate"><span class="pre">--linearsolver</span> <span class="pre">6</span></code>),
+<code class="docutils literal notranslate"><span class="pre">RigidBodyCoulombFrictionTestElimination</span></code> (sequential UMFPack) and
+<code class="docutils literal notranslate"><span class="pre">RigidBodyCoulombFrictionTestEliminationP</span></code> (two ranks, HyprePCG
+preconditioned by BoomerAMG, <code class="docutils literal notranslate"><span class="pre">--linearsolver</span> <span class="pre">7</span></code>).</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="rigid_body_unilateral_contact_large_rotation_test.html" class="btn btn-neutral float-left" title="RigidBodyUnilateralContactLargeRotationTest" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="rigid_body_friction_reference_test.html" class="btn btn-neutral float-right" title="RigidBodyFrictionReferenceTest" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021-2026, Thomas Helfer, Guillaume Latu, Raphaël Prat, Maxence Wangermez.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

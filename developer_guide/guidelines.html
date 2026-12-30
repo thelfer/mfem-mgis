@@ -10,6 +10,7 @@
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
@@ -17,6 +18,7 @@
       <script src="../_static/documentation_options.js?v=5929fcd5"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
     <script src="../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
@@ -56,6 +58,7 @@
 <li class="toctree-l2 current"><a class="current reference internal" href="#">Guidelines</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#general-rules">General Rules</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#error-handling">Error Handling</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#aborting-the-process">Aborting the Process</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#non-throwing-mode">Non-throwing Mode</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#throwing-mode">Throwing Mode</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#error-propagation">Error Propagation</a></li>
@@ -74,6 +77,7 @@
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="parameter.html">Parameter Handling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="python_bindings.html">Python Bindings</a></li>
 <li class="toctree-l2"><a class="reference internal" href="reviewing.html">Reviewing</a></li>
 <li class="toctree-l2"><a class="reference internal" href="main_classes/main_classes.html">Main classes</a></li>
 </ul>
@@ -178,6 +182,19 @@ warning. Use <code class="docutils literal notranslate"><span class="pre">tfel::
 <li><p><strong>Non-throwing mode</strong>: For functions that accept a <code class="docutils literal notranslate"><span class="pre">Context</span></code>.</p></li>
 <li><p><strong>Throwing mode</strong>: For constructors or functions marked with <code class="docutils literal notranslate"><span class="pre">attributes::Throwing</span></code>.</p></li>
 </ol>
+<section id="aborting-the-process">
+<h3>Aborting the Process<a class="headerlink" href="#aborting-the-process" title="Link to this heading"></a></h3>
+<ul class="simple">
+<li><p><strong>Every abort from python is a bug and shall be fixed.</strong> A function that can
+be called from python shall never abort the process: errors shall be reported
+using the <code class="docutils literal notranslate"><span class="pre">Context</span></code> or by throwing exceptions, so that python can handle
+them.</p></li>
+<li><p>Errors caused by a misconfigured problem, e.g. a material of the mesh without
+behaviour integrator, shall be reported cleanly: they shall be checked as
+early as possible, e.g. in a method taking a <code class="docutils literal notranslate"><span class="pre">Context</span></code> before starting the
+computation, instead of interrupting the process.</p></li>
+</ul>
+</section>
 <section id="non-throwing-mode">
 <h3>Non-throwing Mode<a class="headerlink" href="#non-throwing-mode" title="Link to this heading"></a></h3>
 <ul>
@@ -627,6 +644,10 @@ direct construction <code class="docutils literal notranslate"><span class="pre"
 of <code class="docutils literal notranslate"><span class="pre">tfel::math::makeTVector2D</span></code>/<code class="docutils literal notranslate"><span class="pre">tfel::math::makeTVector3D</span></code>); to build from
 <code class="docutils literal notranslate"><span class="pre">Parameters</span></code> use the <code class="docutils literal notranslate"><span class="pre">makePoint</span></code>/<code class="docutils literal notranslate"><span class="pre">makeVector</span></code> overload taking a <code class="docutils literal notranslate"><span class="pre">Parameter</span></code>,
 which returns a <code class="docutils literal notranslate"><span class="pre">std::optional</span></code> to be validated.</p></li>
+<li><p><strong>Python Naming</strong>: the camelCase convention also applies to the python bindings:
+methods are written in camelCase, as they are in C++ and in the <code class="docutils literal notranslate"><span class="pre">mgis</span></code> module,
+e.g. <code class="docutils literal notranslate"><span class="pre">getValues</span></code>, while attributes are written in snake_case, e.g.
+<code class="docutils literal notranslate"><span class="pre">n_components</span></code>.</p></li>
 </ol>
 </section>
 </section>

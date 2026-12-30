@@ -20,11 +20,19 @@ step, see below for details.
 This can be changed by using the :cxx:`setPredictionPolicy`
 method, as follows:
 
-.. code-block:: c++
+.. tab-set-code::
 
-   // use the elastic operator by default
-   mechanics.setPredictionPolicy(
-      {.strategy = PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
+   .. code-block:: c++
+
+     // use the elastic operator by default
+     mechanics.setPredictionPolicy(
+        {.strategy = PredictionStrategy::BEGINNING_OF_TIME_STEP_PREDICTION});
+
+   .. code-block:: python
+
+     # use the elastic operator by default
+     mechanics.setPredictionPolicy(
+         Strategy="BEGINNING_OF_TIME_STEP_PREDICTION", Operator="ELASTIC")
 
 When multi-point constraints are added to the problem, the prediction
 takes them into account, using the same enforcement strategy as each
@@ -239,16 +247,24 @@ The convergence criterion can be changed by passing the
 :param:`ConvergenceCriterion` parameter to
 :cxx:`setSolverParameters`, as follows:
 
-.. code-block:: c++
+.. tab-set-code::
 
-   problem.setSolverParameters(
-       ctx, {{"VerbosityLevel", 0},
-             {"MaximumNumberOfIterations", 50},
-             {"ConvergenceCriterion",
-              mfem_mgis::Parameters{{"ElementaryResidual",
-                                     mfem_mgis::Parameters{{"RelativeTolerance",
-                                                            1e-8}}}}}}) |
-       or_die;
+   .. code-block:: c++
+
+     problem.setSolverParameters(
+         ctx, {{"VerbosityLevel", 0},
+               {"MaximumNumberOfIterations", 50},
+               {"ConvergenceCriterion",
+                mfem_mgis::Parameters{{"ElementaryResidual",
+                                       mfem_mgis::Parameters{{"RelativeTolerance",
+                                                              1e-8}}}}}}) |
+         or_die;
+
+   .. code-block:: python
+
+     problem.setSolverParameters(
+         VerbosityLevel=0, MaximumNumberOfIterations=50,
+         ConvergenceCriterion={"ElementaryResidual": {"RelativeTolerance": 1e-8}})
 
 The :param:`ConvergenceCriterion` parameter must be a dictionary with
 a unique entry, whose key is the name of the criterion and whose value
@@ -263,20 +279,29 @@ passing the :param:`ConvergenceCriteria` parameter, which accepts a
 list of criteria. The nonlinear solver converges when all of them are
 satisfied:
 
-.. code-block:: c++
+.. tab-set-code::
 
-   problem.setSolverParameters(
-       ctx, {{"VerbosityLevel", 0},
-             {"MaximumNumberOfIterations", 50},
-             {"ConvergenceCriteria",
-              mfem_mgis::list{
-                  mfem_mgis::dict{{"L2",
-                                   mfem_mgis::dict{{"RelativeTolerance",
-                                                   1e-8}}}},
-                  mfem_mgis::dict{{"ElementaryResidual",
-                                   mfem_mgis::dict{{"RelativeTolerance",
-                                                   1e-8}}}}}}}}) |
-       or_die;
+   .. code-block:: c++
+
+     problem.setSolverParameters(
+         ctx, {{"VerbosityLevel", 0},
+               {"MaximumNumberOfIterations", 50},
+               {"ConvergenceCriteria",
+                mfem_mgis::list{
+                    mfem_mgis::dict{{"L2",
+                                     mfem_mgis::dict{{"RelativeTolerance",
+                                                     1e-8}}}},
+                    mfem_mgis::dict{{"ElementaryResidual",
+                                     mfem_mgis::dict{{"RelativeTolerance",
+                                                     1e-8}}}}}}}}) |
+         or_die;
+
+   .. code-block:: python
+
+     problem.setSolverParameters(
+         VerbosityLevel=0, MaximumNumberOfIterations=50,
+         ConvergenceCriteria=[{"L2": {"RelativeTolerance": 1e-8}},
+                              {"ElementaryResidual": {"RelativeTolerance": 1e-8}}])
 
 Each entry of the list must be a dictionary with a unique entry, whose
 key is the name of the criterion and whose value is a dictionary
@@ -346,13 +371,21 @@ requires the :param:`ReferenceThermodynamicForceAmplitude` parameter to
 be set when the behaviour integrator is added to the non linear
 evolution problem, as follows:
 
-.. code-block:: c++
+.. tab-set-code::
 
-   problem.addBehaviourIntegrator(
-       ctx, "Mechanics", 1, "libBehaviour.so", "BehaviourName",
-       {{"ReferenceThermodynamicForceAmplitude",
-         mfem_mgis::Parameters{{"Value", 150e6}}}}) |
-       or_die;
+   .. code-block:: c++
+
+     problem.addBehaviourIntegrator(
+         ctx, "Mechanics", 1, "libBehaviour.so", "BehaviourName",
+         {{"ReferenceThermodynamicForceAmplitude",
+           mfem_mgis::Parameters{{"Value", 150e6}}}}) |
+         or_die;
+
+   .. code-block:: python
+
+     problem.addBehaviourIntegrator(
+         "Mechanics", 1, "libBehaviour.so", "BehaviourName",
+         ReferenceThermodynamicForceAmplitude={"Value": 150e6})
 
 The :param:`Value` key can only be used if the behaviour declares a
 unique thermodynamic force. When the behaviour declares several
@@ -362,15 +395,24 @@ dictionary mapping the name of some thermodynamic forces declared by the
 behaviour to their reference amplitude. This dictionary must contain at
 least one entry:
 
-.. code-block:: c++
+.. tab-set-code::
 
-   problem.addBehaviourIntegrator(
-       ctx, "Mechanics", 1, "libBehaviour.so", "BehaviourName",
-       {{"ReferenceThermodynamicForceAmplitude",
-         mfem_mgis::Parameters{{"Values",
-                                mfem_mgis::Parameters{{"Force1", 150e6},
-                                                      {"Force2", 30e6}}}}}}) |
-       or_die;
+   .. code-block:: c++
+
+     problem.addBehaviourIntegrator(
+         ctx, "Mechanics", 1, "libBehaviour.so", "BehaviourName",
+         {{"ReferenceThermodynamicForceAmplitude",
+           mfem_mgis::Parameters{{"Values",
+                                  mfem_mgis::Parameters{{"Force1", 150e6},
+                                                        {"Force2", 30e6}}}}}}) |
+         or_die;
+
+   .. code-block:: python
+
+     problem.addBehaviourIntegrator(
+         "Mechanics", 1, "libBehaviour.so", "BehaviourName",
+         ReferenceThermodynamicForceAmplitude={
+             "Values": {"Force1": 150e6, "Force2": 30e6}})
 
 The :param:`Value` and :param:`Values` keys are mutually exclusive and
 no unknown thermodynamic force is accepted when the :param:`Values` key
@@ -524,17 +566,26 @@ whose strategy is ``Elimination`` (the default) are enforced by
 elimination and the constraints whose strategy is ``LagrangeMultipliers``
 are enforced by Lagrange multipliers, in a single Newton solve:
 
-.. code-block:: c++
+.. tab-set-code::
 
-   auto problem = mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
-       ctx,
-       mfem_mgis::Parameters{
-           ...,
-           {"NonLinearSolver",
-            mfem_mgis::Parameters{{"ConstrainedNewton",
-                                   mfem_mgis::Parameters{}}}},
-           ...}) |
-       or_die;
+   .. code-block:: c++
+
+     auto problem = mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+         ctx,
+         mfem_mgis::Parameters{
+             ...,
+             {"NonLinearSolver",
+              mfem_mgis::Parameters{{"ConstrainedNewton",
+                                     mfem_mgis::Parameters{}}}},
+             ...}) |
+         or_die;
+
+   .. code-block:: python
+
+     problem = mfem_mgis.NonLinearEvolutionProblem(
+         ...,
+         NonLinearSolver={"ConstrainedNewton": {}},
+         ...)
 
 Like any other nonlinear solver of the library, this solver accepts the
 ``VerbosityLevel``, ``RelativeTolerance``, ``AbsoluteTolerance`` and

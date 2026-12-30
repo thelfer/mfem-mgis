@@ -10,6 +10,7 @@
       <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
 
   
       <script src="../../_static/jquery.js?v=5d32c60e"></script>
@@ -17,6 +18,7 @@
       <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
       <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
       <script>window.MathJax = {"tex": {"macros": {"paren": ["{\\left(#1\\right)}", 1], "transpose": ["{\\left.#1\\right.^{T}}", 1], "bts": ["{\\left.#1\\right|_{\\mathrm{bts}}}", 1], "ets": ["{\\left.#1\\right|_{\\mathrm{ets}}}", 1]}}}</script>
       <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script src="../../_static/js/theme.js"></script>
@@ -60,10 +62,12 @@
 <li class="toctree-l2 current"><a class="reference internal" href="partial_quadrature_spaces_and_functions.html">Partial quadrature spaces and functions</a><ul class="current">
 <li class="toctree-l3"><a class="reference internal" href="partial_quadrature_spaces.html">Partial quadrature spaces</a></li>
 <li class="toctree-l3 current"><a class="current reference internal" href="#">Partial quadrature functions</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#names">Names</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#projection-of-a-grid-function-to-a-partial-quadrature-function">Projection of a grid function to a partial quadrature function</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#extrapolating-quadrature-functions-at-nodes">Extrapolating quadrature functions at nodes</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#projecting-quadrature-functions-at-nodes">Projecting quadrature functions at nodes</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#implicit-gradient-regularization">Implicit gradient regularization</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#exporting-to-vtk">Exporting to VTK</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#miscellaneous-functions">Miscellaneous functions</a></li>
 </ul>
 </li>
@@ -111,6 +115,61 @@
 <p>Partial quadrature functions map quadrature points to values. A partial
 quadrature function is defined on the quadrature points associated with
 a unique material or a unique boundary.</p>
+<section id="names">
+<span id="mfem-mgis-pqf-names"></span><h2>Names<a class="headerlink" href="#names" title="Link to this heading"></a></h2>
+<p>A partial quadrature function can hold a name, which is used for
+instance when the function is exported to VTK, see the
+<a class="reference internal" href="#mfem-mgis-pqf-vtk-export"><span class="std std-ref">Exporting to VTK</span></a> section below.</p>
+<ul class="simple">
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">isValidPartialQuadratureFunctionName</span></code> states whether a string can
+be used as a name. This function is constexpr: the name shall not be
+empty and shall be a valid C++ identifier, i.e. its first character
+shall be a letter or an underscore and the following characters shall
+be letters, decimal digits or underscores, in the C locale. This
+identifier may be followed by an index between square brackets, such as
+<code class="docutils literal notranslate"><span class="pre">ViscoplasticSlip[0]</span></code>, which is the name given by <code class="docutils literal notranslate"><span class="pre">MFront</span></code> to the
+items of an array of variables.</p></li>
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">setName</span></code> sets the name of the function. It fails if the given
+name is not valid. A function which already has a name can be renamed.</p></li>
+<li><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">getName</span></code> returns an optional const reference to the name of the
+function: the reference is invalid if the function has no name. The
+returned reference shall not be modifiable.</p></li>
+</ul>
+<p>The name is preserved by the copies and the moves of a function. The
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">getGradient</span></code>, <code class="code highlight c++ docutils literal highlight-c++"><span class="n">getThermodynamicForce</span></code> and
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">getInternalStateVariable</span></code> functions set the name of the function
+they return to the name of the variable it holds. The functions computing
+a mechanical quantity declared in
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">MechanicalPostProcessings</span><span class="p">.</span><span class="n">hxx</span></code> set the name of the function they
+return after the quantity they compute.</p>
+<section id="example-of-usage">
+<h3>Example of usage<a class="headerlink" href="#example-of-usage" title="Link to this heading"></a></h3>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-0" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-0-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-0">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-0-content">
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">auto</span><span class="w"> </span><span class="n">gradient</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">getGradient</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">material</span><span class="p">,</span><span class="w"> </span><span class="s">"Strain"</span><span class="p">)</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">or_die</span><span class="p">;</span>
+<span class="c1">// the getter names the returned function after the variable it holds</span>
+<span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="n">oname</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">gradient</span><span class="p">.</span><span class="n">getName</span><span class="p">(</span><span class="n">ctx</span><span class="p">);</span>
+<span class="c1">// a named function can be renamed</span>
+<span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="n">renamed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">gradient</span><span class="p">.</span><span class="n">setName</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"OtherName"</span><span class="p">);</span>
+</pre></div>
+</div>
+</div>
+<input id="sd-tab-item-1" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-1-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-1">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-1-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">gradient</span> <span class="o">=</span> <span class="n">getGradient</span><span class="p">(</span><span class="n">material</span><span class="p">,</span> <span class="s2">"Strain"</span><span class="p">)</span>
+<span class="c1"># the getter names the returned function after the variable it holds</span>
+<span class="n">oname</span> <span class="o">=</span> <span class="n">gradient</span><span class="o">.</span><span class="n">getName</span><span class="p">()</span>
+<span class="c1"># a named function can be renamed</span>
+<span class="n">renamed</span> <span class="o">=</span> <span class="n">gradient</span><span class="o">.</span><span class="n">setName</span><span class="p">(</span><span class="s2">"OtherName"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</section>
+</section>
 <section id="projection-of-a-grid-function-to-a-partial-quadrature-function">
 <h2>Projection of a grid function to a partial quadrature function<a class="headerlink" href="#projection-of-a-grid-function-to-a-partial-quadrature-function" title="Link to this heading"></a></h2>
 <p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">update</span></code> function allows projecting a grid function to a
@@ -122,8 +181,8 @@ both meshes is computed internally and, in parallel, the call is
 collective. A boundary can only be seen through a submesh defined on
 materials if the boundary elements of the submesh are oriented as in the
 parent mesh.</p>
-<section id="example-of-usage">
-<h3>Example of usage<a class="headerlink" href="#example-of-usage" title="Link to this heading"></a></h3>
+<section id="id1">
+<h3>Example of usage<a class="headerlink" href="#id1" title="Link to this heading"></a></h3>
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="n">success</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">update</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">dest</span><span class="p">,</span><span class="w"> </span><span class="n">src</span><span class="p">);</span>
 </pre></div>
 </div>
@@ -187,8 +246,8 @@ functions <code class="code highlight c++ docutils literal highlight-c++"><span 
 Those functions can be used directly if the projection has to be
 performed several times.</p>
 </section>
-<section id="id1">
-<h3>Example of usage<a class="headerlink" href="#id1" title="Link to this heading"></a></h3>
+<section id="id2">
+<h3>Example of usage<a class="headerlink" href="#id2" title="Link to this heading"></a></h3>
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">auto</span><span class="w"> </span><span class="n">f</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">LinearFactor</span><span class="o">&lt;</span><span class="n">parallel</span><span class="o">&gt;::</span><span class="n">getFactory</span><span class="p">();</span>
 <span class="k">auto</span><span class="w"> </span><span class="n">fct</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">PartialQuadratureFunction</span><span class="o">::</span><span class="n">evaluate</span><span class="p">(</span>
 <span class="w">    </span><span class="n">fespace</span><span class="p">,</span><span class="w"> </span><span class="p">[](</span><span class="k">const</span><span class="w"> </span><span class="n">real</span><span class="w"> </span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">real</span><span class="w"> </span><span class="n">y</span><span class="p">)</span><span class="w"> </span><span class="k">noexcept</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">cos</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">y</span><span class="p">;</span><span class="w"> </span><span class="p">});</span>
@@ -205,11 +264,11 @@ performed several times.</p>
 <div class="math notranslate nohighlight">
 \[\bar{f}-l_{c}^{2}\cdot\Delta\bar{f}=f\]</div>
 <p>where <span class="math notranslate nohighlight">\(l_{c}\)</span> is a characteristic length.</p>
-<p>See <span class="bibtex-citation" id="id2">[<a class="reference internal" href="../../index.html#id7" title="R. H. J. Peerlings, R. De Borst, W. a. M. Brekelmans, and J. H. P. De Vree. Gradient enhanced damage for quasi-brittle materials. International Journal for Numerical Methods in Engineering, 39(19):3391–3403, 1996. _eprint: https://onlinelibrary.wiley.com/doi/pdf/10.1002/%28SICI%291097-0207%2819961015%2939%3A19%3C3391%3A%3AAID-NME7%3E3.0.CO%3B2-D. URL: https://onlinelibrary.wiley.com/doi/abs/10.1002/%28SICI%291097-0207%2819961015%2939%3A19%3C3391%3A%3AAID-NME7%3E3.0.CO%3B2-D (visited on 2026-01-22), doi:10.1002/(SICI)1097-0207(19961015)39:19&lt;3391::AID-NME7&gt;3.0.CO;2-D.">PDBBDV96</a>]</span> for details.</p>
+<p>See <span class="bibtex-citation" id="id3">[<a class="reference internal" href="../../index.html#id7" title="R. H. J. Peerlings, R. De Borst, W. a. M. Brekelmans, and J. H. P. De Vree. Gradient enhanced damage for quasi-brittle materials. International Journal for Numerical Methods in Engineering, 39(19):3391–3403, 1996. _eprint: https://onlinelibrary.wiley.com/doi/pdf/10.1002/%28SICI%291097-0207%2819961015%2939%3A19%3C3391%3A%3AAID-NME7%3E3.0.CO%3B2-D. URL: https://onlinelibrary.wiley.com/doi/abs/10.1002/%28SICI%291097-0207%2819961015%2939%3A19%3C3391%3A%3AAID-NME7%3E3.0.CO%3B2-D (visited on 2026-01-22), doi:10.1002/(SICI)1097-0207(19961015)39:19&lt;3391::AID-NME7&gt;3.0.CO;2-D.">PDBBDV96</a>]</span> for details.</p>
 <p>For a vectorial function, the implicit gradient regularization is
 computed component-wise.</p>
-<section id="id3">
-<h3>Available functions<a class="headerlink" href="#id3" title="Link to this heading"></a></h3>
+<section id="id4">
+<h3>Available functions<a class="headerlink" href="#id4" title="Link to this heading"></a></h3>
 <p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">computeImplicitGradientRegularization</span></code> function solves
 the previous equation to determine <span class="math notranslate nohighlight">\(\bar{f}\)</span>.</p>
 <p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">computeImplicitGradientRegularization</span></code> function internally calls
@@ -217,8 +276,8 @@ successively the functions <code class="code highlight c++ docutils literal high
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">updateImplicitGradientRegularization</span></code>. Those functions can be used
 directly if the projection has to be performed several times.</p>
 </section>
-<section id="id4">
-<h3>Example of usage<a class="headerlink" href="#id4" title="Link to this heading"></a></h3>
+<section id="id5">
+<h3>Example of usage<a class="headerlink" href="#id5" title="Link to this heading"></a></h3>
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">auto</span><span class="w"> </span><span class="n">fct</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">PartialQuadratureFunction</span><span class="o">::</span><span class="n">evaluate</span><span class="p">(</span>
 <span class="w">    </span><span class="n">space</span><span class="p">,</span><span class="w"> </span><span class="p">[](</span><span class="k">const</span><span class="w"> </span><span class="n">real</span><span class="w"> </span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">real</span><span class="p">)</span><span class="w"> </span><span class="k">noexcept</span><span class="w"> </span><span class="p">{</span>
 <span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">cos</span><span class="p">(</span><span class="mi">4</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">pi</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">x</span><span class="p">);</span>
@@ -228,6 +287,86 @@ directly if the projection has to be performed several times.</p>
 <span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="n">oresult</span><span class="w"> </span><span class="o">=</span>
 <span class="w">    </span><span class="n">computeImplicitGradientRegularization</span><span class="o">&lt;</span><span class="n">parallel</span><span class="o">&gt;</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="o">*</span><span class="n">os</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="o">*</span><span class="n">fct</span><span class="p">},</span><span class="w"> </span><span class="n">l0</span><span class="p">);</span>
 </pre></div>
+</div>
+</section>
+</section>
+<section id="exporting-to-vtk">
+<span id="mfem-mgis-pqf-vtk-export"></span><h2>Exporting to VTK<a class="headerlink" href="#exporting-to-vtk" title="Link to this heading"></a></h2>
+<p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">exportToVTK</span></code> function declared in <code class="code highlight c++ docutils literal highlight-c++"><span class="n">VTKExport</span><span class="p">.</span><span class="n">hxx</span></code> exports a
+set of partial quadrature functions to VTK. Each field is named after the
+functions defining it: the export fails if a function has no name, see the
+<a class="reference internal" href="#mfem-mgis-pqf-names"><span class="std std-ref">Names</span></a> section above. The functions sharing the
+same name, which shall be defined on distinct materials (or boundaries),
+define a unique field. All the fields shall be defined on the same materials:
+they are exported on a submesh if those materials do not cover the whole mesh.</p>
+<p>The functions are mapped onto the nodes of the mesh using the strategy
+given by the <code class="docutils literal notranslate"><span class="pre">Method</span></code> parameter:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">AveragingAtNodes</span></code> (default): the functions are interpolated at the
+nodes of each element without solving any linear system, using the
+same strategy as the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ParaviewExportIntegrationPointResultsAtNodes</span></code>
+post-processing;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">L2Projection</span></code>: the functions are projected on the nodes of the mesh
+by a continuous <span class="math notranslate nohighlight">\(L_{2}\)</span> projection, using the linear solver
+given by the <code class="docutils literal notranslate"><span class="pre">LinearSolver</span></code> parameter and the parameters given by
+the <code class="docutils literal notranslate"><span class="pre">LinearSolverParameters</span></code> parameter.</p></li>
+</ul>
+<p>The supported parameters are:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">OutputDirectory</span></code>: name of the output directory holding the
+collection and its root file. This parameter is required;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Method</span></code>: the export strategy: <code class="docutils literal notranslate"><span class="pre">AveragingAtNodes</span></code> (default) or
+<code class="docutils literal notranslate"><span class="pre">L2Projection</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">LinearSolver</span></code>: name of the linear solver factory used by the
+<span class="math notranslate nohighlight">\(L_{2}\)</span> projection (default: <code class="docutils literal notranslate"><span class="pre">CGSolver</span></code>);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">LinearSolverParameters</span></code>: parameters passed to the linear solver;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Time</span></code>: time associated with the exported cycle (default: 0);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Cycle</span></code>: index of the exported cycle (default: 0);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Append</span></code>: if false (default), a new collection is written, which refers
+to the data of the current call only. The other files of the output
+directory are left unchanged. If true, the exported cycle is appended to
+the existing collection and the <code class="docutils literal notranslate"><span class="pre">Time</span></code> and <code class="docutils literal notranslate"><span class="pre">Cycle</span></code> parameters are
+required. The cycles of the existing data whose time is greater than or
+equal to the time to be saved are removed from the collection.
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">MFEM</span></code> requires that the cycle to be saved is larger than the
+cycles of the existing data whose time is smaller than the time to be
+saved and this condition is verified beforehand, so that a violation
+is reported as a clean error.</p></li>
+</ul>
+<section id="id6">
+<h3>Example of usage<a class="headerlink" href="#id6" title="Link to this heading"></a></h3>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-2" name="sd-tab-set-1" type="radio">
+<label aria-controls="sd-tab-item-2-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-2">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-2-content">
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">auto</span><span class="w"> </span><span class="n">stress</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">computeCauchyStress</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">material</span><span class="p">,</span>
+<span class="w">                                  </span><span class="n">Material</span><span class="o">::</span><span class="n">END_OF_TIME_STEP</span><span class="p">)</span><span class="w"> </span><span class="o">|</span>
+<span class="w">              </span><span class="n">or_die</span><span class="p">;</span>
+<span class="c1">// the export requires named functions</span>
+<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">stress</span><span class="p">.</span><span class="n">setName</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"CauchyStress"</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="c1">// the error is registered in the context</span>
+<span class="w">  </span><span class="k">return</span><span class="p">;</span>
+<span class="p">}</span>
+<span class="k">const</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="n">ImmutablePartialQuadratureFunctionView</span><span class="o">&gt;</span><span class="w"> </span><span class="n">fcts</span><span class="p">{</span>
+<span class="w">    </span><span class="n">stress</span><span class="p">.</span><span class="n">view</span><span class="p">()};</span>
+<span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="n">exported</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">exportToVTK</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">fcts</span><span class="p">,</span><span class="w"> </span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"OutputDirectory"</span><span class="p">,</span><span class="w"> </span><span class="s">"CauchyStressOutput"</span><span class="p">},</span>
+<span class="w">                          </span><span class="p">{</span><span class="s">"Time"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">}});</span>
+</pre></div>
+</div>
+</div>
+<input id="sd-tab-item-3" name="sd-tab-set-1" type="radio">
+<label aria-controls="sd-tab-item-3-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-3">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-3-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">stress</span> <span class="o">=</span> <span class="n">computeCauchyStress</span><span class="p">(</span><span class="n">material</span><span class="p">,</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">ets</span><span class="p">)</span>
+<span class="c1"># the export requires named functions: a failure raises an exception</span>
+<span class="n">stress</span><span class="o">.</span><span class="n">setName</span><span class="p">(</span><span class="s2">"CauchyStress"</span><span class="p">)</span>
+<span class="n">exported</span> <span class="o">=</span> <span class="n">exportToVTK</span><span class="p">([</span><span class="n">stress</span><span class="p">],</span>
+                       <span class="p">{</span><span class="s2">"OutputDirectory"</span><span class="p">:</span> <span class="s2">"CauchyStressOutput"</span><span class="p">,</span>
+                        <span class="s2">"Time"</span><span class="p">:</span> <span class="mf">1.0</span><span class="p">})</span>
+</pre></div>
+</div>
+</div>
 </div>
 </section>
 </section>

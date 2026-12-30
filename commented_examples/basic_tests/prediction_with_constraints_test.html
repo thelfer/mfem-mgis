@@ -1,0 +1,213 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PredictionWithConstraintsTest &mdash; The MFEM MGIS project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
+
+  
+      <script src="../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="GlobalRowsTest" href="global_rows_test.html" />
+    <link rel="prev" title="NonZeroDirichletWithConstraintTest" href="non_zero_dirichlet_with_constraint_test.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../index.html" class="icon icon-home">
+            The MFEM MGIS project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../installation_guide/installation_guide.html">Installation guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../user_guide/user_guide.html">User guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../theory_manual/theory_manual.html">Theory manual</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../index.html">Commented Examples</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="index.html">Basic test</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="mechanical_tests.html">Mechanical tests</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="multi_point_constraints.html">Multi-point constraints</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="normal_constraints_test.html">NormalConstraintsTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="constrained_sliding_test.html">ConstrainedSlidingTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="imposed_normal_displacement_test.html">ImposedNormalDisplacementTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="imposed_normal_displacement_evolution_test.html">ImposedNormalDisplacementEvolutionTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="imposed_normal_displacement_3_d_test.html">ImposedNormalDisplacement3DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="imposed_normal_displacement_uniaxial_tensile_2_d_test.html">ImposedNormalDisplacementUniaxialTensile2DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="imposed_normal_displacement_uniaxial_tensile_3_d_test.html">ImposedNormalDisplacementUniaxialTensile3DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="uniform_normal_displacement_test.html">UniformNormalDisplacementTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="uniform_normal_displacement_3_d_test.html">UniformNormalDisplacement3DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="uniform_normal_displacement_constraint_test.html">UniformNormalDisplacementConstraintTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="fracture_surface_test.html">FractureSurfaceTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="fracture_surface_active_set_test.html">FractureSurfaceActiveSetTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="hybrid_constraint_strategy_test.html">HybridConstraintStrategyTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="boundary_condition_disjointness_test.html">BoundaryConditionDisjointnessTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="lagrange_multipliers_strategy_test.html">LagrangeMultipliersStrategyTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="small_mesh_constraint_test.html">SmallMeshConstraintTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="non_zero_dirichlet_with_constraint_test.html">NonZeroDirichletWithConstraintTest</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">PredictionWithConstraintsTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="global_rows_test.html">GlobalRowsTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="global_rows_guards_test.html">GlobalRowsGuardsTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="constraint_locality_test.html">ConstraintLocalityTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="strategy_parameter_test.html">StrategyParameterTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="constraint_non_regression_test.html">ConstraintNonRegressionTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_test.html">RigidBodyUnilateralContactTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_active_set_test.html">RigidBodyUnilateralContactActiveSetTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_sphere_test.html">RigidBodyUnilateralContactSphereTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_motion_test.html">RigidBodyUnilateralContactMotionTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_factory_test.html">RigidBodyFactoryTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="mesh_rigid_body_test.html">MeshRigidBodyTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="mesh_rigid_body_contact_test.html">MeshRigidBodyContactTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_signed_distance_test.html">RigidBodySignedDistanceTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="mesh_rigid_body_active_set_test.html">MeshRigidBodyActiveSetTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_hertz_test.html">RigidBodyUnilateralContactHertzTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_hertz_test_3_d.html">RigidBodyUnilateralContactHertzTest3D</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_consistent_linearization_test.html">RigidBodyUnilateralContactConsistentLinearizationTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_curvature_test.html">RigidBodyUnilateralContactCurvatureTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_large_rotation_test.html">RigidBodyUnilateralContactLargeRotationTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_coulomb_friction_test.html">RigidBodyCoulombFrictionTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_friction_reference_test.html">RigidBodyFrictionReferenceTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_friction_model_test.html">RigidBodyFrictionModelTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="cast_3_m_coulomb_3_d_test.html">Cast3MCoulomb3DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="cast_3_m_coulomb_3_d_mesh_floor_test.html">Cast3MCoulomb3DMeshFloorTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="ssnp157_roller_on_rubber_test.html">SSNP157RollerOnRubberTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="ssnp155_sheet_forming_test.html">SSNP155SheetFormingTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="unilateral_revert_sub_stepping_test.html">UnilateralRevertSubSteppingTest</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="heat_transfer.html">Heat transfer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="micromorphic_damage.html">Micromorphic damage</a></li>
+<li class="toctree-l3"><a class="reference internal" href="point_wise_models.html">Point-wise models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="unit_tests.html">Unit tests</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../demos/index.html">Demos</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mfem_mgis_examples.html">mfem-mgis-examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mm_opera_hpc.html">mm-opera-hpc</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../developer_guide/developer_guide.html">Developer guide</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">The MFEM MGIS project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../index.html">Commented Examples</a></li>
+          <li class="breadcrumb-item"><a href="index.html">Basic test</a></li>
+          <li class="breadcrumb-item"><a href="multi_point_constraints.html">Multi-point constraints</a></li>
+      <li class="breadcrumb-item active">PredictionWithConstraintsTest</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../../_sources/commented_examples/basic_tests/prediction_with_constraints_test.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="predictionwithconstraintstest">
+<h1>PredictionWithConstraintsTest<a class="headerlink" href="#predictionwithconstraintstest" title="Link to this heading"></a></h1>
+<p>The sources of this example live in mfem-mgis, in
+<code class="docutils literal notranslate"><span class="pre">tests/PredictionWithConstraintsTest.cxx</span></code>.</p>
+<p>Description:</p>
+<p>This test checks the prediction in the presence of multi-point
+constraints. The prediction takes the constraints into account, with
+the strategies of the constraints: the constraints enforced by
+elimination are eliminated in the prediction linear system and the
+constraints enforced by Lagrange multipliers enter the coupled KKT
+system of the prediction, whose solution yields the predicted Lagrange
+multipliers, which warm start the next resolution. The test reproduces
+the setup of <code class="docutils literal notranslate"><span class="pre">ImposedNormalDisplacementEvolutionTest</span></code>: an evolving
+normal displacement is imposed on the top boundary of a unit square,
+while the normal displacement is constrained on the bottom and on the
+left boundaries. Three cases are run: all the constraints are enforced
+by elimination, the constraint imposing the evolving normal displacement
+is enforced by Lagrange multipliers while the other constraints are
+enforced by elimination, and all the constraints are enforced by Lagrange
+multipliers. The solution is compared with the analytical solution of
+the associated linear elasticity problem at every step, and the test
+checks that the Newton iterations converge at the first iteration. The
+test also checks that the reduced system arising from the elimination of
+the constraints is solved with the elimination linear solver of the
+problem, and it runs the cases with elastic moduli given in Pa, so that
+the weights of the multiplier rows are checked.</p>
+<section id="run-the-simulation">
+<h2>Run the simulation<a class="headerlink" href="#run-the-simulation" title="Link to this heading"></a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./PredictionWithConstraintsTest<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--mesh<span class="w"> </span>rectangle.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span>--parallel<span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--linearsolver<span class="w"> </span><span class="m">2</span>
+</pre></div>
+</div>
+<p>The options are the same as for <code class="docutils literal notranslate"><span class="pre">ConstrainedSlidingTest</span></code>.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="non_zero_dirichlet_with_constraint_test.html" class="btn btn-neutral float-left" title="NonZeroDirichletWithConstraintTest" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="global_rows_test.html" class="btn btn-neutral float-right" title="GlobalRowsTest" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021-2026, Thomas Helfer, Guillaume Latu, Raphaël Prat, Maxence Wangermez.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

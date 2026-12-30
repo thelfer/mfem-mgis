@@ -1,0 +1,400 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2D Plate with a Hole in Tension &mdash; The MFEM MGIS project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
+
+  
+      <script src="../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
+      <script>window.MathJax = {"tex": {"macros": {"paren": ["{\\left(#1\\right)}", 1], "transpose": ["{\\left.#1\\right.^{T}}", 1], "bts": ["{\\left.#1\\right|_{\\mathrm{bts}}}", 1], "ets": ["{\\left.#1\\right|_{\\mathrm{ets}}}", 1]}}}</script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Heat transfer in solid material" href="solid_heat_transfer.html" />
+    <link rel="prev" title="Elasticity" href="elasticity.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../index.html" class="icon icon-home">
+            The MFEM MGIS project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../installation_guide/installation_guide.html">Installation guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../user_guide/user_guide.html">User guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../theory_manual/theory_manual.html">Theory manual</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../index.html">Commented Examples</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../basic_tests/index.html">Basic test</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="index.html">Demos</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="elasticity.html">Elasticity</a><ul class="current">
+<li class="toctree-l4 current"><a class="current reference internal" href="#">2D Plate with a Hole in Tension</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="solid_heat_transfer.html">Heat transfer in solid material</a></li>
+<li class="toctree-l3"><a class="reference internal" href="damage_and_fracture.html">Damage and fracture mechanics modelling</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../mfem_mgis_examples.html">mfem-mgis-examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mm_opera_hpc.html">mm-opera-hpc</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../developer_guide/developer_guide.html">Developer guide</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">The MFEM MGIS project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../index.html">Commented Examples</a></li>
+          <li class="breadcrumb-item"><a href="index.html">Demos</a></li>
+          <li class="breadcrumb-item"><a href="elasticity.html">Elasticity</a></li>
+      <li class="breadcrumb-item active">2D Plate with a Hole in Tension</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../../_sources/commented_examples/demos/plate_with_hole.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="d-plate-with-a-hole-in-tension">
+<h1><a class="toc-backref" href="#id6" role="doc-backlink">2D Plate with a Hole in Tension</a><a class="headerlink" href="#d-plate-with-a-hole-in-tension" title="Link to this heading"></a></h1>
+<nav class="contents" id="contents">
+<p class="topic-title">Contents</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="#d-plate-with-a-hole-in-tension" id="id6">2D Plate with a Hole in Tension</a></p>
+<ul>
+<li><p><a class="reference internal" href="#description" id="id7">Description</a></p>
+<ul>
+<li><p><a class="reference internal" href="#geometry" id="id8">Geometry</a></p></li>
+<li><p><a class="reference internal" href="#boundary-conditions" id="id9">Boundary conditions</a></p></li>
+<li><p><a class="reference internal" href="#references" id="id10">References</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#run-the-demo" id="id11">Run the demo</a></p></li>
+<li><p><a class="reference internal" href="#commented-source-code" id="id12">Commented source code</a></p></li>
+<li><p><a class="reference internal" href="#results" id="id13">Results</a></p></li>
+</ul>
+</li>
+</ul>
+</nav>
+<p>This demo reproduces a test case of Manta <span class="bibtex-citation" id="id1">[<a class="reference internal" href="../../index.html#id25" title="Olivier Jamond, Nicolas Lelong, Axel Fourmont, Joffrey Bluthé, Matthieu Breuze, Pascal Bouda, Guillaume Brooking, Florence Drui, Alexandre Epalle, Olivier Fandeur, and others. MANTA: un code HPC généraliste pour la simulation de problèmes complexes en mécanique. In CSMA 2022, 15ème Colloque National en Calcul des Structures. 2022.">JLF+22</a>]</span>, see this
+page for details: <a class="reference external" href="https://manta-project.gitlab.io/manta/demos/frontend_examples/elasticity/2D_elastic_thin_plate_with_hole_python.html">https://manta-project.gitlab.io/manta/demos/frontend_examples/elasticity/2D_elastic_thin_plate_with_hole_python.html</a>. It is installed in
+<code class="docutils literal notranslate"><span class="pre">share/mfem-mgis/test-suite/demos/plate_with_hole</span></code> when the library is built
+with the python bindings (<code class="docutils literal notranslate"><span class="pre">-Denable-python-bindings=ON</span></code>).</p>
+<p>A thin plate with a hole is loaded in tension by a pressure imposed on its
+right boundary. Due to symmetry, only a quarter of the plate is meshed. The
+behaviour of the plate is isotropic and linear elastic and the small
+perturbation hypothesis holds: the behaviour is described by the MFront
+<code class="docutils literal notranslate"><span class="pre">Elasticity.mfront</span></code> file, compiled with the generic interface.</p>
+<p>Because the problem is linear, a single time step is enough and the reaction
+at the right boundary is known analytically: it is equal to the force produced
+by the imposed pressure, i.e. <code class="docutils literal notranslate"><span class="pre">-p</span> <span class="pre">*</span> <span class="pre">H</span></code>, where <code class="docutils literal notranslate"><span class="pre">H</span></code> is the height of the
+plate. The demo checks the computed reaction against this value.</p>
+<section id="description">
+<h2><a class="toc-backref" href="#id7" role="doc-backlink">Description</a><a class="headerlink" href="#description" title="Link to this heading"></a></h2>
+<section id="geometry">
+<h3><a class="toc-backref" href="#id8" role="doc-backlink">Geometry</a><a class="headerlink" href="#geometry" title="Link to this heading"></a></h3>
+<table class="docutils align-center" id="id4">
+<caption><span class="caption-text">Main parameters used in this demo</span><a class="headerlink" href="#id4" title="Link to this table"></a></caption>
+<tbody>
+<tr class="row-odd"><td><p>Radius of the hole <span class="math notranslate nohighlight">\(R\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(10^{-3}\, \mbox{m}\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>Length of the plate <span class="math notranslate nohighlight">\(L\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(0.11\, \mbox{m}\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>Height of the plate <span class="math notranslate nohighlight">\(H\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(0.1\, \mbox{m}\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>Imposed pressure <span class="math notranslate nohighlight">\(p^{\infty}\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(10^{6}\, \mbox{Pa}\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>Young’s modulus</p></td>
+<td><p><span class="math notranslate nohighlight">\(210\,10^{9}\, \mbox{Pa}\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>Poisson’s ratio</p></td>
+<td><p><span class="math notranslate nohighlight">\(0.3\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p>The plate is a rectangle <span class="math notranslate nohighlight">\([0, L] \times [0, H]\)</span> in which a quarter
+circle of radius <span class="math notranslate nohighlight">\(R\)</span> is removed at the origin: the mesh covers the
+quarter of the plate that lies beyond the hole, see <code class="docutils literal notranslate"><span class="pre">plate_with_hole.geo</span></code>.
+The main parameters are reported in the table above. Note that the elastic
+properties are required for the computation of the strain and displacements
+but do not affect the stress distribution.</p>
+</section>
+<section id="boundary-conditions">
+<h3><a class="toc-backref" href="#id9" role="doc-backlink">Boundary conditions</a><a class="headerlink" href="#boundary-conditions" title="Link to this heading"></a></h3>
+<p>The boundary conditions express the symmetry of the problem: the plate is
+blocked in the y direction at the bottom and in the x direction on the left.
+A pressure <span class="math notranslate nohighlight">\(p^{\infty}\)</span> is imposed on the right boundary. The problem
+is solved under the plane stress hypothesis with first-order Lagrange finite
+elements.</p>
+</section>
+<section id="references">
+<h3><a class="toc-backref" href="#id10" role="doc-backlink">References</a><a class="headerlink" href="#references" title="Link to this heading"></a></h3>
+<ul class="simple">
+<li><p>Analytical solution: Test SSLP 01/89 of <span class="bibtex-citation" id="id2">[<a class="reference internal" href="../../index.html#id13" title="Société Française de Mécanique. Guide de validation des progiciels de calcul. AFNOR, 1990.">SocieteFranccaisedMecanique90</a>]</span>.</p></li>
+</ul>
+</section>
+</section>
+<section id="run-the-demo">
+<h2><a class="toc-backref" href="#id11" role="doc-backlink">Run the demo</a><a class="headerlink" href="#run-the-demo" title="Link to this heading"></a></h2>
+<p>The behaviour is compiled with MFront and the simulation is run with python:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mfront<span class="w"> </span>--obuild<span class="w"> </span>--interface<span class="o">=</span>generic<span class="w"> </span>Elasticity.mfront
+python3<span class="w"> </span>plate_with_hole.py
+</pre></div>
+</div>
+<p>The simulation generates two files:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">results.pvd</span></code>, which can be used to visualize the displacement and the
+stress fields in Paraview;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">force-right.res</span></code>, which contains the reaction at the right boundary.</p></li>
+</ul>
+<p>The demo is also run by <cite>tfel-check</cite> (see the <code class="docutils literal notranslate"><span class="pre">plate_with_hole.check</span></code> file):</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>&lt;prefix&gt;/share/mfem-mgis/test-suite/demos
+tfel-check
+</pre></div>
+</div>
+</section>
+<section id="commented-source-code">
+<h2><a class="toc-backref" href="#id12" role="doc-backlink">Commented source code</a><a class="headerlink" href="#commented-source-code" title="Link to this heading"></a></h2>
+<p>The script starts with a fallback that adds the <code class="docutils literal notranslate"><span class="pre">site-packages</span></code> directory of
+the installation prefix to <code class="docutils literal notranslate"><span class="pre">sys.path</span></code> when the test-suite is run from the
+installation directory and the module is not on the default python search
+path:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">try</span><span class="p">:</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">mfem_mgis</span>
+<span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
+    <span class="c1"># when the test-suite is run from the installation directory, the python</span>
+    <span class="c1"># modules live in &lt;prefix&gt;/lib/pythonX.Y/site-packages, where &lt;prefix&gt; is</span>
+    <span class="c1"># the installation prefix of the library, i.e. five directories above this</span>
+    <span class="c1"># script</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">glob</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+
+    <span class="n">prefix</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span>
+        <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)),</span>
+                     <span class="o">*</span><span class="p">([</span><span class="n">os</span><span class="o">.</span><span class="n">pardir</span><span class="p">]</span> <span class="o">*</span> <span class="mi">5</span><span class="p">)))</span>
+    <span class="n">sys</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
+        <span class="n">glob</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">prefix</span><span class="p">,</span> <span class="s2">"lib"</span><span class="p">,</span> <span class="s2">"python*"</span><span class="p">,</span> <span class="s2">"site-packages"</span><span class="p">)))</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">mfem_mgis</span>
+</pre></div>
+</div>
+<p>The main parameters of the simulation are the Young’s modulus, the Poisson’s
+ratio and the imposed pressure:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># main parameters of the simulation</span>
+<span class="n">young</span> <span class="o">=</span> <span class="mf">210.0e9</span>  <span class="c1"># Young's modulus [Pa]</span>
+<span class="n">nu</span> <span class="o">=</span> <span class="mf">0.3</span>         <span class="c1"># Poisson's ratio</span>
+<span class="n">pr</span> <span class="o">=</span> <span class="mf">1.0e6</span>       <span class="c1"># imposed pressure [Pa]</span>
+</pre></div>
+</div>
+<p>The physical system is declared by a <code class="docutils literal notranslate"><span class="pre">NonLinearEvolutionProblem</span></code>. The mesh
+has been generated with Gmsh from <code class="docutils literal notranslate"><span class="pre">plate_with_hole.geo</span></code>. The material and
+the boundaries have been tagged in the Gmsh script: their names are read from
+the <code class="docutils literal notranslate"><span class="pre">$PhysicalNames</span></code> section of the mesh file, so that no additional
+parameter is needed. The finite element space is made of first-order
+Lagrange finite elements and the small perturbation hypothesis with plane
+stress conditions holds:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># declaration of the physical system. The mesh has been generated with gmsh</span>
+<span class="c1"># from plate_with_hole.geo. The material and the boundaries have been tagged</span>
+<span class="c1"># in the gmsh script: their names are read from the $PhysicalNames section</span>
+<span class="c1"># of the mesh file, so that no additional parameter is needed.</span>
+<span class="n">problem</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">NonLinearEvolutionProblem</span><span class="p">({</span>
+    <span class="s2">"MeshFileName"</span><span class="p">:</span> <span class="s2">"plate_with_hole.msh"</span><span class="p">,</span>
+    <span class="s2">"FiniteElementFamily"</span><span class="p">:</span> <span class="s2">"H1"</span><span class="p">,</span>
+    <span class="s2">"FiniteElementOrder"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span>
+    <span class="s2">"UnknownsSize"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span>
+    <span class="s2">"Hypothesis"</span><span class="p">:</span> <span class="s2">"PlaneStress"</span><span class="p">})</span>
+</pre></div>
+</div>
+<p>The mechanical model is declared by a behaviour integrator. The library
+<code class="docutils literal notranslate"><span class="pre">src/libBehaviour.so</span></code> has been generated by MFront (see the module
+documentation):</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># declaration of the mechanical model and of the behaviour of the plate. The</span>
+<span class="c1"># library has been generated by mfront (see the module documentation)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="s2">"Mechanics"</span><span class="p">,</span> <span class="s2">"plate"</span><span class="p">,</span> <span class="s2">"src/libBehaviour.so"</span><span class="p">,</span>
+                               <span class="s2">"Elasticity"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The material properties are set on the states of the material at the
+beginning (<code class="docutils literal notranslate"><span class="pre">s0</span></code>) and at the end (<code class="docutils literal notranslate"><span class="pre">s1</span></code>) of the time step:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># declaration of the material properties. The properties must be set on the</span>
+<span class="c1"># state of the material at the beginning (s0) and at the end (s1) of the time</span>
+<span class="c1"># step, with the functions of the mgis.behaviour module</span>
+<span class="n">material</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">getMaterial</span><span class="p">(</span><span class="s2">"plate"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"YoungModulus"</span><span class="p">,</span> <span class="n">young</span><span class="p">),</span> <span class="p">(</span><span class="s2">"PoissonRatio"</span><span class="p">,</span> <span class="n">nu</span><span class="p">)):</span>
+    <span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">setMaterialProperty</span><span class="p">(</span><span class="n">material</span><span class="o">.</span><span class="n">s0</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
+    <span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">setMaterialProperty</span><span class="p">(</span><span class="n">material</span><span class="o">.</span><span class="n">s1</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The boundary conditions express the symmetry of the problem: the plate is
+blocked in the y direction at the bottom and in the x direction on the left.
+A pressure is imposed on the right boundary: it is registered as a constant
+loading evolution and referenced by the boundary condition. The
+<code class="docutils literal notranslate"><span class="pre">SmallStrainHypothesis</span></code> parameter states that the pressure does not follow
+the deformation, which is consistent with the small perturbation hypothesis.
+It is required, as the finite strain formulation, which is the default one, is
+not available in plane stress:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># boundary conditions. Due to symmetry, the plate is blocked in the y</span>
+<span class="c1"># direction at the bottom and in the x direction on the left. A pressure is</span>
+<span class="c1"># imposed on the right boundary: it is registered as a constant loading</span>
+<span class="c1"># evolution. It is applied along the normals of the initial configuration</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addLoadingEvolution</span><span class="p">(</span><span class="s2">"pressure"</span><span class="p">,</span> <span class="n">pr</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"UniformDirichlet"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"Boundary"</span><span class="p">:</span> <span class="s2">"bottom"</span><span class="p">,</span> <span class="s2">"Component"</span><span class="p">:</span> <span class="mi">1</span><span class="p">})</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"UniformDirichlet"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"Boundary"</span><span class="p">:</span> <span class="s2">"left"</span><span class="p">,</span> <span class="s2">"Component"</span><span class="p">:</span> <span class="mi">0</span><span class="p">})</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span><span class="s2">"UniformImposedPressure"</span><span class="p">,</span> <span class="p">{</span>
+    <span class="s2">"Boundary"</span><span class="p">:</span> <span class="s2">"right"</span><span class="p">,</span> <span class="s2">"LoadingEvolution"</span><span class="p">:</span> <span class="s2">"pressure"</span><span class="p">,</span>
+    <span class="s2">"SmallStrainHypothesis"</span><span class="p">:</span> <span class="kc">True</span><span class="p">})</span>
+</pre></div>
+</div>
+<p>A Newton algorithm is used by default; the convergence tolerance is the one
+used in the original test case:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># solver parameters. A Newton algorithm is used by default; the convergence</span>
+<span class="c1"># tolerance is the one used in the original test case</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">setLinearSolver</span><span class="p">(</span><span class="s2">"UMFPackSolver"</span><span class="p">,</span> <span class="p">{})</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">setSolverParameters</span><span class="p">({</span><span class="s2">"RelativeTolerance"</span><span class="p">:</span> <span class="mf">1e-6</span><span class="p">,</span>
+                             <span class="s2">"AbsoluteTolerance"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span>
+                             <span class="s2">"MaximumNumberOfIterations"</span><span class="p">:</span> <span class="mi">50</span><span class="p">})</span>
+</pre></div>
+</div>
+<p>The displacement and the stress fields are exported in VTK format and the
+reaction at the right boundary is written in a text file:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># post-processings: the displacement and the stress fields are exported in</span>
+<span class="c1"># VTK format and the reaction at the right boundary is written in a text file</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span><span class="s2">"ParaviewExportResults"</span><span class="p">,</span>
+                          <span class="p">{</span><span class="s2">"OutputFileName"</span><span class="p">:</span> <span class="s2">"results"</span><span class="p">})</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span>
+    <span class="s2">"ComputeResultantForceOnBoundary"</span><span class="p">,</span>
+    <span class="p">{</span><span class="s2">"Boundary"</span><span class="p">:</span> <span class="s2">"right"</span><span class="p">,</span> <span class="s2">"OutputFileName"</span><span class="p">:</span> <span class="s2">"force-right.res"</span><span class="p">})</span>
+</pre></div>
+</div>
+<p>A single time step is enough for this linear problem. The post-processings
+are executed at the end of the time step, i.e. with the time at the beginning
+of the time step and the time increment:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># running the simulation. A single time step is enough for this linear</span>
+<span class="c1"># problem. The post-processings are executed at the end of the time step,</span>
+<span class="c1"># i.e. with the time at the beginning of the time step and the time increment</span>
+<span class="n">t0</span> <span class="o">=</span> <span class="mf">0.0</span>
+<span class="n">tf</span> <span class="o">=</span> <span class="mf">1.0</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">executeInitialPostProcessings</span><span class="p">(</span><span class="n">t0</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">t0</span><span class="p">,</span> <span class="n">tf</span> <span class="o">-</span> <span class="n">t0</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">executePostProcessings</span><span class="p">(</span><span class="n">t0</span><span class="p">,</span> <span class="n">tf</span> <span class="o">-</span> <span class="n">t0</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
+</pre></div>
+</div>
+</section>
+<section id="results">
+<h2><a class="toc-backref" href="#id13" role="doc-backlink">Results</a><a class="headerlink" href="#results" title="Link to this heading"></a></h2>
+<p>The analytical solution for the stress distribution in an infinite plate
+(Test SSLP 01/89 of <span class="bibtex-citation" id="id3">[<a class="reference internal" href="../../index.html#id13" title="Société Française de Mécanique. Guide de validation des progiciels de calcul. AFNOR, 1990.">SocieteFranccaisedMecanique90</a>]</span>) can be restricted to the bottom
+line of the plate:</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}\begin{aligned}
+\sigma_{rr} &amp;= -\frac{p^{\infty}}{2}\,\left(2 - 5\,x^{2}+3\,x^{4}\right)\\
+\sigma_{\theta\theta} &amp;= -\frac{p^{\infty}}{2}\,\left(2\,x^{2}-3\,x^{4}\right) \\
+\sigma_{r\theta} &amp;= 0 \\
+\end{aligned}\end{split}\]</div>
+<p>where <span class="math notranslate nohighlight">\(x = R/r\)</span> denotes the distance to the center of the hole
+normalized by the hole radius: <span class="math notranslate nohighlight">\(x = 1\)</span> at the hole boundary and
+<span class="math notranslate nohighlight">\(x = R/L\)</span> at the right boundary. As expected from the boundary
+conditions, the radial stress is null at the hole and equals <span class="math notranslate nohighlight">\(-p^{\infty}\)</span>
+on the right boundary, and the hoop stress exhibits the stress concentration
+near the hole.</p>
+<p>The demo checks the global equilibrium rather than these local profiles: the
+resultant of the internal forces on the right boundary, written in
+<code class="docutils literal notranslate"><span class="pre">force-right.res</span></code>, must balance the force produced by the imposed pressure,
+<span class="math notranslate nohighlight">\(-p^{\infty} H\)</span> per unit thickness.</p>
+<figure class="align-center" id="id5">
+<a class="reference internal image-reference" href="../../_images/plate_with_hole_displacement.png"><img alt="../../_images/plate_with_hole_displacement.png" src="../../_images/plate_with_hole_displacement.png" style="width: 75%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Magnitude of the displacement field: the displacement is maximal on the
+right boundary and vanishes on the clamped boundaries. The stress
+concentration near the hole can be observed through the gradients of the
+displacement field.</span><a class="headerlink" href="#id5" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+<p>The displacement magnitudes range from <span class="math notranslate nohighlight">\(4.4\,10^{-8}\, \mbox{m}\)</span> on the
+clamped boundaries to <span class="math notranslate nohighlight">\(5.4\,10^{-7}\, \mbox{m}\)</span> on the loaded boundary:
+the plate is stiff compared to the imposed load. The displacement and the
+stress fields can be visualized in Paraview from <code class="docutils literal notranslate"><span class="pre">results.pvd</span></code>.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="elasticity.html" class="btn btn-neutral float-left" title="Elasticity" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="solid_heat_transfer.html" class="btn btn-neutral float-right" title="Heat transfer in solid material" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021-2026, Thomas Helfer, Guillaume Latu, Raphaël Prat, Maxence Wangermez.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

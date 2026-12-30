@@ -1,0 +1,666 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Damage Evolution in a Fiber Reinforced Matrix &mdash; The MFEM MGIS project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
+
+  
+      <script src="../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
+      <script>window.MathJax = {"tex": {"macros": {"paren": ["{\\left(#1\\right)}", 1], "transpose": ["{\\left.#1\\right.^{T}}", 1], "bts": ["{\\left.#1\\right|_{\\mathrm{bts}}}", 1], "ets": ["{\\left.#1\\right|_{\\mathrm{ets}}}", 1]}}}</script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="mfem-mgis-examples" href="../mfem_mgis_examples.html" />
+    <link rel="prev" title="Micromorphic Damage Bar" href="micromorphic_damage_bar.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../index.html" class="icon icon-home">
+            The MFEM MGIS project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../installation_guide/installation_guide.html">Installation guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../user_guide/user_guide.html">User guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../theory_manual/theory_manual.html">Theory manual</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../index.html">Commented Examples</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../basic_tests/index.html">Basic test</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="index.html">Demos</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="elasticity.html">Elasticity</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solid_heat_transfer.html">Heat transfer in solid material</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="damage_and_fracture.html">Damage and fracture mechanics modelling</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="micromorphic_damage_bar.html">Micromorphic Damage Bar</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">Damage Evolution in a Fiber Reinforced Matrix</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../mfem_mgis_examples.html">mfem-mgis-examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mm_opera_hpc.html">mm-opera-hpc</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../developer_guide/developer_guide.html">Developer guide</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">The MFEM MGIS project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../index.html">Commented Examples</a></li>
+          <li class="breadcrumb-item"><a href="index.html">Demos</a></li>
+          <li class="breadcrumb-item"><a href="damage_and_fracture.html">Damage and fracture mechanics modelling</a></li>
+      <li class="breadcrumb-item active">Damage Evolution in a Fiber Reinforced Matrix</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../../_sources/commented_examples/demos/fiber_reinforced_matrix.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="damage-evolution-in-a-fiber-reinforced-matrix">
+<h1><a class="toc-backref" href="#id13" role="doc-backlink">Damage Evolution in a Fiber Reinforced Matrix</a><a class="headerlink" href="#damage-evolution-in-a-fiber-reinforced-matrix" title="Link to this heading"></a></h1>
+<nav class="contents" id="contents">
+<p class="topic-title">Contents</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="#damage-evolution-in-a-fiber-reinforced-matrix" id="id13">Damage Evolution in a Fiber Reinforced Matrix</a></p>
+<ul>
+<li><p><a class="reference internal" href="#problem-considered" id="id14">Problem considered</a></p>
+<ul>
+<li><p><a class="reference internal" href="#geometry-and-mesh" id="id15">Geometry and mesh</a></p></li>
+<li><p><a class="reference internal" href="#material-behaviour" id="id16">Material behaviour</a></p></li>
+<li><p><a class="reference internal" href="#material-properties" id="id17">Material properties</a></p></li>
+<li><p><a class="reference internal" href="#modeling-hypothesis" id="id18">Modeling hypothesis</a></p></li>
+<li><p><a class="reference internal" href="#boundary-conditions" id="id19">Boundary conditions</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#run-the-demo" id="id20">Run the demo</a></p></li>
+<li><p><a class="reference internal" href="#commented-source-code" id="id21">Commented source code</a></p></li>
+<li><p><a class="reference internal" href="#results" id="id22">Results</a></p></li>
+</ul>
+</li>
+</ul>
+</nav>
+<p>This demo reproduces a test case of Manta <span class="bibtex-citation" id="id1">[<a class="reference internal" href="../../index.html#id25" title="Olivier Jamond, Nicolas Lelong, Axel Fourmont, Joffrey Bluthé, Matthieu Breuze, Pascal Bouda, Guillaume Brooking, Florence Drui, Alexandre Epalle, Olivier Fandeur, and others. MANTA: un code HPC généraliste pour la simulation de problèmes complexes en mécanique. In CSMA 2022, 15ème Colloque National en Calcul des Structures. 2022.">JLF+22</a>]</span>, see this
+page for details: <a class="reference external" href="https://manta-project.gitlab.io/manta/demos/frontend_examples/damage_and_fracture/micromorphic_damage/fiber_reinforced_matrix/fiber_reinforced_matrix.html">https://manta-project.gitlab.io/manta/demos/frontend_examples/damage_and_fracture/micromorphic_damage/fiber_reinforced_matrix/fiber_reinforced_matrix.html</a>. It is installed in
+<code class="docutils literal notranslate"><span class="pre">share/mfem-mgis/test-suite/demos/fiber_reinforced_matrix</span></code> when the library
+is built with the python bindings (<code class="docutils literal notranslate"><span class="pre">-Denable-python-bindings=ON</span></code>).</p>
+<p>This demo shows how to reproduce a classical test case in the field of the
+phase-field approach to fracture popularized by the seminal work of Bourdin
+<span class="bibtex-citation" id="id2">[<a class="reference internal" href="../../index.html#id21" title="B. Bourdin, G. A. Francfort, and J-J. Marigo. Numerical experiments in revisited brittle fracture. Journal of the Mechanics and Physics of Solids, 48(4):797–826, 2000. URL: http://www.sciencedirect.com/science/article/pii/S0022509699000289, doi:10.1016/S0022-5096(99)00028-9.">BFM00</a>]</span>. A micromorphic approach
+<span class="bibtex-citation" id="id3">[<a class="reference internal" href="../../index.html#id22" title="Samuel Forest. Micromorphic approach for gradient elasticity, viscoplasticity, and damage. Journal of Engineering Mechanics, 135(3):117–131, 2009. URL: https://ascelibrary.org/doi/10.1061/%28ASCE%290733-9399%282009%29135%3A3%28117%29, doi:10.1061/(ASCE)0733-9399(2009)135:3(117).">For09</a>]</span> is used to approximate the classical
+phase-field model AT2, following the work of Siedel <span class="bibtex-citation" id="id4">[<a class="reference internal" href="../../index.html#id23" title="David Siedel. Une approche numérique robuste pour la description de la rupture fragile et du comportement viscoplastique des crayons de combustible. Thèse, Université Paris sciences et lettres, 2023. URL: https://www.theses.fr/s239728.">Sie23</a>]</span>
+and Fandeur et al. <span class="bibtex-citation" id="id5">[<a class="reference internal" href="../../index.html#id24" title="Olivier Fandeur, Thomas Helfer, David Siedel, Kaïs Ammar, and Samuel Forest. Une approche micromorphe de l'endommagement de matériaux quasi-fragiles : implémentation numérique et lien avec la méthode par champ de phase. In 15ème colloque national en calcul des structures. 2022. URL: https://hal.science/hal-03717855.">FHS+22</a>]</span>.</p>
+<p>The coupled problem between mechanics and damage is solved using a staggered
+approach. The micromorphic approach being based on strong variational bases,
+this staggered approach reduces the value of a global energy, called the
+Lagrangian. This property explains why this staggered approach is also called
+alternate minimization in the literature <span class="bibtex-citation" id="id6">[<a class="reference internal" href="../../index.html#id21" title="B. Bourdin, G. A. Francfort, and J-J. Marigo. Numerical experiments in revisited brittle fracture. Journal of the Mechanics and Physics of Solids, 48(4):797–826, 2000. URL: http://www.sciencedirect.com/science/article/pii/S0022509699000289, doi:10.1016/S0022-5096(99)00028-9.">BFM00</a>]</span>.</p>
+<section id="problem-considered">
+<h2><a class="toc-backref" href="#id14" role="doc-backlink">Problem considered</a><a class="headerlink" href="#problem-considered" title="Link to this heading"></a></h2>
+<section id="geometry-and-mesh">
+<h3><a class="toc-backref" href="#id15" role="doc-backlink">Geometry and mesh</a><a class="headerlink" href="#geometry-and-mesh" title="Link to this heading"></a></h3>
+<p>We consider a 2D square domain <span class="math notranslate nohighlight">\(\Omega\)</span> of size <span class="math notranslate nohighlight">\([1, 1]\)</span> composed
+of a circular fiber of radius <span class="math notranslate nohighlight">\(0.2\)</span> located at the center of the square
+and a matrix which occupies the rest of the square. In this demo, the fiber is
+considered extremely stiff, so it will only be accounted through boundary
+conditions.</p>
+<p>The mesh of the matrix is generated with Cast3M and converted to the Gmsh
+format with meshio (see the README of the test-suite): the material
+(<code class="docutils literal notranslate"><span class="pre">matrix</span></code>) and the boundaries (<code class="docutils literal notranslate"><span class="pre">upper_boundary</span></code>, <code class="docutils literal notranslate"><span class="pre">inner_boundary</span></code>) are
+tagged in the mesh, and their names are read from the <code class="docutils literal notranslate"><span class="pre">$PhysicalNames</span></code>
+section of the mesh file.</p>
+<figure class="align-center" id="id9">
+<a class="reference internal image-reference" href="../../_images/fiber_reinforced_matrix_mesh.png"><img alt="../../_images/fiber_reinforced_matrix_mesh.png" src="../../_images/fiber_reinforced_matrix_mesh.png" style="width: 70%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Mesh of the matrix: the square domain with the circular hole where the
+stiff fiber is accounted through boundary conditions.</span><a class="headerlink" href="#id9" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+</section>
+<section id="material-behaviour">
+<h3><a class="toc-backref" href="#id16" role="doc-backlink">Material behaviour</a><a class="headerlink" href="#material-behaviour" title="Link to this heading"></a></h3>
+<p>The micromorphic approach to fracture is a class of damage gradient models
+where three unknowns are considered:</p>
+<ul class="simple">
+<li><p>the displacement <span class="math notranslate nohighlight">\(\vec{u}\)</span>,</p></li>
+<li><p>the damage <span class="math notranslate nohighlight">\(d\)</span>,</p></li>
+<li><p>the micromorphic damage <span class="math notranslate nohighlight">\(d_{\chi}\)</span>.</p></li>
+</ul>
+<p>The evolution of <span class="math notranslate nohighlight">\(\vec{u}\)</span>, <span class="math notranslate nohighlight">\(d\)</span>, <span class="math notranslate nohighlight">\(d_{\chi}\)</span> in the matrix is
+described by the minimization of the following Lagrangian, denoted
+<span class="math notranslate nohighlight">\(\mathcal{L}\)</span>:</p>
+<div class="math notranslate nohighlight">
+\[\begin{aligned}
+\left(\vec{u}, d, d_{\chi}\right) &amp;=
+\underset{\left(\vec{u}^{\star}, d^{\star}, d_{\chi}^{\star}\right)}{\mathrm{argmin}}\quad
+\mathcal{L}^{e}\left(\vec{u}^{\star}, d^{\star}\right) + \mathcal{L}^{c}\left(d^{\star}, d_{\chi}^{\star}, \vec{\nabla}\, d_{\chi}^{\star}\right)
+\end{aligned}\]</div>
+<p>where:</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(\mathcal{L}^{e}\)</span> describes the energy stored elastically,</p></li>
+<li><p><span class="math notranslate nohighlight">\(\mathcal{L}^{c}\)</span> describes the energy associated with the evolution
+of the damage and micromorphic damage.</p></li>
+</ul>
+<p><span class="math notranslate nohighlight">\(\mathcal{L}^{e}\)</span> is the integral of the elastic part of the free energy
+denoted <span class="math notranslate nohighlight">\(\Psi^{e}\)</span>. The matrix is assumed isotropic and the spectral
+split decomposition is used to take into account unilateral effects:</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}\begin{aligned}
+\mathcal{L}^{e}\left(\vec{u}, d\right) &amp;= \int_{\Omega} \Psi^{e}\left(\vec{\varepsilon}, d\right)\,\mathrm{d} V \\
+\Psi^{e}\left(\vec{u}, d\right) &amp;= g\left(d\right)
+\left(
+  \frac{\lambda}{2}\left&lt;\mathrm{tr}\left(\vec{\varepsilon}\right)\right&gt;_{+}^{2}
+  +\mu\,\left&lt;\vec{\varepsilon}\right&gt;_{+}\,\colon\,\left&lt;\vec{\varepsilon}\right&gt;_{+}
+\right)
++\frac{\lambda}{2}\left&lt;\mathrm{tr}\left(\vec{\varepsilon}\right)\right&gt;_{-}^{2}
++\mu\,\left&lt;\vec{\varepsilon}\right&gt;_{-}\,\colon\,\left&lt;\vec{\varepsilon}\right&gt;_{-}
+\end{aligned}\end{split}\]</div>
+<p>where:</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(\vec{\varepsilon}\)</span> is the total linearised strain (small strain
+hypothesis),</p></li>
+<li><p><span class="math notranslate nohighlight">\(\lambda\)</span> and <span class="math notranslate nohighlight">\(\mu\)</span> are the Lamé coefficients,</p></li>
+<li><p><span class="math notranslate nohighlight">\(\left&lt;\cdot\right&gt;_{+}\)</span> and <span class="math notranslate nohighlight">\(\left&lt;\cdot\right&gt;_{-}\)</span> denote the
+positive and the negative parts of a scalar or of a tensor,</p></li>
+<li><p><span class="math notranslate nohighlight">\(g\left(d\right)\)</span> is a degradation function.</p></li>
+</ul>
+<p>To approximate the classical phase-field models, <span class="math notranslate nohighlight">\(\mathcal{L}^{c}\)</span> is
+chosen as follows:</p>
+<div class="math notranslate nohighlight">
+\[\mathcal{L}^{c}\left(d, d_{\chi}, \vec{\nabla}\, d_{\chi}\right) =
+\int_{\Omega} \frac{G_{c}}{c_w}
+\left(
+   \frac{w\left(d\right)}{l_{0}}+
+   l_{0}\,\vec{\nabla}\, d_{\chi}\,\cdot\,\vec{\nabla}\, d_{\chi}+
+   \beta\,\left(d-d_{\chi}\right)^{2}
+\right)
++\phi\left(d-d_{t}\right)
+\,\mathrm{d} V\]</div>
+<p>where:</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(G_{c}\)</span> is the fracture energy,</p></li>
+<li><p><span class="math notranslate nohighlight">\(l_{0}\)</span> is a characteristic length,</p></li>
+<li><p><span class="math notranslate nohighlight">\(c_{w}\)</span> is a constant which depends on the selected model,</p></li>
+<li><p><span class="math notranslate nohighlight">\(\beta\)</span> is a penalization parameter which enforces that <span class="math notranslate nohighlight">\(d\)</span> and
+<span class="math notranslate nohighlight">\(d_{\chi}\)</span> are close,</p></li>
+<li><p><span class="math notranslate nohighlight">\(\phi\)</span> ensures the irreversibility constraint: <span class="math notranslate nohighlight">\(d\ge d_{t}\)</span>,
+where <span class="math notranslate nohighlight">\(d_{t}\)</span> is the value of the damage at the beginning of the time
+step.</p></li>
+</ul>
+<p>In this demo, we approximate the AT2 model, which corresponds to the following
+choices: <span class="math notranslate nohighlight">\(w\left(d\right)=d^{2}\)</span> and <span class="math notranslate nohighlight">\(c_w=2\)</span>. The degradation
+function is modified by a small parameter <span class="math notranslate nohighlight">\(k\)</span>, a residual stiffness, to
+avoid numerical issues if the material is fully damaged:
+<span class="math notranslate nohighlight">\(g\left(d\right) = \left(1-d\right)^{2} + k\)</span>, with
+<span class="math notranslate nohighlight">\(k = 10^{-6}\)</span> in the mechanical behaviour.</p>
+<p>Fandeur et al. <span class="bibtex-citation" id="id7">[<a class="reference internal" href="../../index.html#id24" title="Olivier Fandeur, Thomas Helfer, David Siedel, Kaïs Ammar, and Samuel Forest. Une approche micromorphe de l'endommagement de matériaux quasi-fragiles : implémentation numérique et lien avec la méthode par champ de phase. In 15ème colloque national en calcul des structures. 2022. URL: https://hal.science/hal-03717855.">FHS+22</a>]</span> shows that:</p>
+<ul class="simple">
+<li><p>minimizing the Lagrangian with respect to the displacement field at constant
+damage and micromorphic damage leads to a standard mechanical problem;</p></li>
+<li><p>minimizing the Lagrangian with respect to the micromorphic damage at
+constant displacement field leads to a nonlinear Helmholtz equation where
+the damage can be considered as an internal state variable.</p></li>
+</ul>
+<p>In both cases, the physics is described by a behaviour implemented with
+MFront: the mechanical problem is described by
+<code class="docutils literal notranslate"><span class="pre">MicromorphicDamageI_SpectralSplit.mfront</span></code>, which reads the damage as an
+external state variable and computes the energy release rate driving the
+damage evolution, and the damage problem is described by
+<code class="docutils literal notranslate"><span class="pre">MicromorphicDamageII.mfront</span></code>, which reads the energy release rate as an
+external state variable and solves for the micromorphic damage, from which
+the damage is computed.</p>
+</section>
+<section id="material-properties">
+<h3><a class="toc-backref" href="#id17" role="doc-backlink">Material properties</a><a class="headerlink" href="#material-properties" title="Link to this heading"></a></h3>
+<table class="docutils align-center" id="id10">
+<caption><span class="caption-text">Material properties of the matrix</span><a class="headerlink" href="#id10" title="Link to this table"></a></caption>
+<colgroup>
+<col style="width: 50.0%" />
+<col style="width: 50.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Name</p></th>
+<th class="head"><p>Value</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">YoungModulus</span></code></p></td>
+<td><p><span class="math notranslate nohighlight">\(200\)</span> (arbitrary unit, a. u.)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">PoissonRatio</span></code></p></td>
+<td><p><span class="math notranslate nohighlight">\(0.2\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">FractureEnergy</span></code></p></td>
+<td><p><span class="math notranslate nohighlight">\(1\)</span> (a. u.)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CharacteristicLength</span></code></p></td>
+<td><p><span class="math notranslate nohighlight">\(2\,\cdot\,10^{-2}\)</span> (a. u.)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">PenalisationFactor</span></code></p></td>
+<td><p><span class="math notranslate nohighlight">\(150\)</span></p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="modeling-hypothesis">
+<h3><a class="toc-backref" href="#id18" role="doc-backlink">Modeling hypothesis</a><a class="headerlink" href="#modeling-hypothesis" title="Link to this heading"></a></h3>
+<p>Plane strain is assumed.</p>
+</section>
+<section id="boundary-conditions">
+<h3><a class="toc-backref" href="#id19" role="doc-backlink">Boundary conditions</a><a class="headerlink" href="#boundary-conditions" title="Link to this heading"></a></h3>
+<p>The upper boundary is blocked in the horizontal direction and a uniform
+displacement is applied in the vertical direction: it grows linearly up to
+<span class="math notranslate nohighlight">\(70\,10^{-3}\)</span> at <span class="math notranslate nohighlight">\(t = 1\)</span> and up to <span class="math notranslate nohighlight">\(125\,10^{-3}\)</span> at
+<span class="math notranslate nohighlight">\(t = 2\)</span>. On the boundary with the fiber (<code class="docutils literal notranslate"><span class="pre">inner_boundary</span></code>), all the
+displacements are assumed null.</p>
+<p>The micromorphic damage is assumed null on the boundary of the fiber, mostly
+to prevent the propagation of the damage at this interface: the damage is
+forced to develop in the matrix.</p>
+</section>
+</section>
+<section id="run-the-demo">
+<h2><a class="toc-backref" href="#id20" role="doc-backlink">Run the demo</a><a class="headerlink" href="#run-the-demo" title="Link to this heading"></a></h2>
+<p>The two behaviours are compiled with MFront and the simulation is run with
+python:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mfront<span class="w"> </span>--obuild<span class="w"> </span>--interface<span class="o">=</span>generic<span class="w"> </span>MicromorphicDamageI_SpectralSplit.mfront
+mfront<span class="w"> </span>--obuild<span class="w"> </span>--interface<span class="o">=</span>generic<span class="w"> </span>MicromorphicDamageII.mfront
+python3<span class="w"> </span>fiber_reinforced_matrix.py
+</pre></div>
+</div>
+<p>The script requires numpy in addition to <code class="docutils literal notranslate"><span class="pre">mfem_mgis</span></code>. The simulation
+generates:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">force.res</span></code>, which contains the resultant force on the top boundary, as
+in the original test case;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">summary.res</span></code>, which contains the minimum, the mean and the maximum values
+of the damage and of the micromorphic damage at the end of the simulation;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">mechanics-results.pvd</span></code> and <code class="docutils literal notranslate"><span class="pre">damage-results.pvd</span></code>, which can be used to
+visualize the displacement and the micromorphic damage fields in Paraview.</p></li>
+</ul>
+<p>The energy curves of the original test case integrate internal state variables
+over the domain: this post-processing is not available from python yet.</p>
+<p>The demo is also run by <cite>tfel-check</cite> (see the
+<code class="docutils literal notranslate"><span class="pre">fiber_reinforced_matrix.check</span></code> file):</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>&lt;prefix&gt;/share/mfem-mgis/test-suite/demos
+tfel-check
+</pre></div>
+</div>
+</section>
+<section id="commented-source-code">
+<h2><a class="toc-backref" href="#id21" role="doc-backlink">Commented source code</a><a class="headerlink" href="#commented-source-code" title="Link to this heading"></a></h2>
+<p>The script starts with the same <code class="docutils literal notranslate"><span class="pre">sys.path</span></code> fallback as the other demos (see
+the <a class="reference external" href="plate_with_hole.html">plate with a hole</a> documentation):</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">try</span><span class="p">:</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">mfem_mgis</span>
+<span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
+    <span class="c1"># when the test-suite is run from the installation directory, the python</span>
+    <span class="c1"># modules live in &lt;prefix&gt;/lib/pythonX.Y/site-packages, where &lt;prefix&gt; is</span>
+    <span class="c1"># the installation prefix of the library, i.e. five directories above this</span>
+    <span class="c1"># script</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">glob</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+
+    <span class="n">prefix</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span>
+        <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)),</span>
+                     <span class="o">*</span><span class="p">([</span><span class="n">os</span><span class="o">.</span><span class="n">pardir</span><span class="p">]</span> <span class="o">*</span> <span class="mi">5</span><span class="p">)))</span>
+    <span class="n">sys</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
+        <span class="n">glob</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">prefix</span><span class="p">,</span> <span class="s2">"lib"</span><span class="p">,</span> <span class="s2">"python*"</span><span class="p">,</span> <span class="s2">"site-packages"</span><span class="p">)))</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">mfem_mgis</span>
+</pre></div>
+</div>
+<p>The material properties of the two behaviours and the value of the convergence
+criterion used by the mechanical model and the micromorphic damage model are
+defined. The value <span class="math notranslate nohighlight">\(10^{-6}\)</span> is generally considered as a stringent
+value:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># material properties of the mechanical behaviour, as in the original test case.</span>
+<span class="c1"># The original script also sets a RelativeResidualStiffness property: no</span>
+<span class="c1"># behaviour reads it, so it is not set here</span>
+<span class="n">mechanical_properties</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"YoungModulus"</span><span class="p">:</span> <span class="mf">200.0</span><span class="p">,</span>
+                         <span class="s2">"PoissonRatio"</span><span class="p">:</span> <span class="mf">0.2</span><span class="p">}</span>
+
+<span class="c1"># material properties of the damage behaviour, as in the original test case</span>
+<span class="n">damage_properties</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"FractureEnergy"</span><span class="p">:</span> <span class="mf">1.0</span><span class="p">,</span>
+                     <span class="s2">"CharacteristicLength"</span><span class="p">:</span> <span class="mf">0.02</span><span class="p">,</span>
+                     <span class="s2">"PenalisationFactor"</span><span class="p">:</span> <span class="mf">150.0</span><span class="p">}</span>
+
+<span class="c1"># model relative convergence criterion value, as in the original test case</span>
+<span class="n">reps</span> <span class="o">=</span> <span class="mf">1e-6</span>
+</pre></div>
+</div>
+<p>The physical system is declared first, since the mesh discretization is shared
+by the two problems: it is obtained from the physical system.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># declaration of the physical system. The mesh discretization is shared by</span>
+<span class="c1"># the two problems: it is obtained from the physical system</span>
+<span class="n">ps</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">PhysicalSystem</span><span class="p">(</span><span class="n">MeshFileName</span><span class="o">=</span><span class="s2">"mesh.msh"</span><span class="p">)</span>
+<span class="n">md</span> <span class="o">=</span> <span class="n">ps</span><span class="o">.</span><span class="n">getMeshDiscretization</span><span class="p">()</span>
+</pre></div>
+</div>
+<p>The mechanical problem is declared by a <code class="docutils literal notranslate"><span class="pre">NonLinearEvolutionProblem</span></code> with two
+unknowns per node, and its behaviour is declared by a behaviour integrator.
+The library <code class="docutils literal notranslate"><span class="pre">src/libBehaviour.so</span></code> has been generated by MFront (see the
+module documentation). The material properties are set on the states of the
+material at the beginning (<code class="docutils literal notranslate"><span class="pre">s0</span></code>) and at the end (<code class="docutils literal notranslate"><span class="pre">s1</span></code>) of the time step:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># ---------------------------------------------------------------------------</span>
+<span class="c1"># mechanical problem</span>
+<span class="c1"># ---------------------------------------------------------------------------</span>
+
+<span class="n">mechanics</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">NonLinearEvolutionProblem</span><span class="p">(</span><span class="n">md</span><span class="p">,</span> <span class="p">{</span>
+    <span class="s2">"FiniteElementFamily"</span><span class="p">:</span> <span class="s2">"H1"</span><span class="p">,</span>
+    <span class="s2">"FiniteElementOrder"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span>
+    <span class="s2">"UnknownsSize"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span>
+    <span class="s2">"Hypothesis"</span><span class="p">:</span> <span class="s2">"PlaneStrain"</span><span class="p">})</span>
+
+<span class="n">mechanics</span><span class="o">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span>
+    <span class="s2">"Mechanics"</span><span class="p">,</span> <span class="s2">"matrix"</span><span class="p">,</span> <span class="s2">"src/libBehaviour.so"</span><span class="p">,</span>
+    <span class="s2">"MicromorphicDamageI_SpectralSplit"</span><span class="p">)</span>
+
+<span class="c1"># material properties, set on the states at the beginning (s0) and at the end</span>
+<span class="c1"># (s1) of the time step</span>
+<span class="n">mech_material</span> <span class="o">=</span> <span class="n">mechanics</span><span class="o">.</span><span class="n">getMaterial</span><span class="p">(</span><span class="s2">"matrix"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">mechanical_properties</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">setMaterialProperty</span><span class="p">(</span><span class="n">mech_material</span><span class="o">.</span><span class="n">s0</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
+    <span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">setMaterialProperty</span><span class="p">(</span><span class="n">mech_material</span><span class="o">.</span><span class="n">s1</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The damage read by the mechanical behaviour is registered as an external state
+variable backed by a numpy buffer in the <code class="docutils literal notranslate"><span class="pre">EXTERNAL_STORAGE</span></code> mode: the buffer
+is refreshed by the python loop with the damage computed by the damage
+problem:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># the damage read by the mechanical behaviour is registered as an external</span>
+<span class="c1"># state variable backed by a numpy buffer in the EXTERNAL_STORAGE mode: the</span>
+<span class="c1"># buffer is refreshed by the python loop with the damage computed by the</span>
+<span class="c1"># damage problem. The same buffer is registered on the states at the beginning</span>
+<span class="c1"># (s0) and at the end (s1) of the time step. The buffer is oversized: only</span>
+<span class="c1"># the values of the external state variable are used</span>
+<span class="n">damage_buffer</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">mech_material</span><span class="o">.</span><span class="n">s0</span><span class="o">.</span><span class="n">n</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+<span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">setExternalStateVariable</span><span class="p">(</span>
+    <span class="n">mech_material</span><span class="o">.</span><span class="n">s0</span><span class="p">,</span> <span class="s2">"Damage"</span><span class="p">,</span> <span class="n">damage_buffer</span><span class="p">,</span>
+    <span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">MaterialStateManagerStorageMode</span><span class="o">.</span><span class="n">EXTERNAL_STORAGE</span><span class="p">)</span>
+<span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">setExternalStateVariable</span><span class="p">(</span>
+    <span class="n">mech_material</span><span class="o">.</span><span class="n">s1</span><span class="p">,</span> <span class="s2">"Damage"</span><span class="p">,</span> <span class="n">damage_buffer</span><span class="p">,</span>
+    <span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">MaterialStateManagerStorageMode</span><span class="o">.</span><span class="n">EXTERNAL_STORAGE</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The boundary conditions express the boundary conditions of the problem: the
+hole is clamped and the top boundary is blocked in the x direction. The
+imposed displacement on the top boundary is piecewise linear: it is registered
+as a loading evolution wrapping a python function, which uses
+<code class="docutils literal notranslate"><span class="pre">numpy.interp</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># boundary conditions, as in the original test case: the hole is clamped and the</span>
+<span class="c1"># top boundary is blocked in the x direction</span>
+<span class="n">mechanics</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"UniformDirichlet"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"Boundary"</span><span class="p">:</span> <span class="s2">"inner_boundary"</span><span class="p">,</span> <span class="s2">"Component"</span><span class="p">:</span> <span class="mi">0</span><span class="p">})</span>
+<span class="n">mechanics</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"UniformDirichlet"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"Boundary"</span><span class="p">:</span> <span class="s2">"inner_boundary"</span><span class="p">,</span> <span class="s2">"Component"</span><span class="p">:</span> <span class="mi">1</span><span class="p">})</span>
+<span class="n">mechanics</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"UniformDirichlet"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"Boundary"</span><span class="p">:</span> <span class="s2">"upper_boundary"</span><span class="p">,</span> <span class="s2">"Component"</span><span class="p">:</span> <span class="mi">0</span><span class="p">})</span>
+
+
+<span class="c1"># the imposed displacement on the top boundary is piecewise linear, as in the</span>
+<span class="c1"># original test case</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">imposed_displacement_value</span><span class="p">(</span><span class="n">t</span><span class="p">):</span>
+    <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">interp</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">70e-3</span><span class="p">,</span> <span class="mf">125e-3</span><span class="p">]))</span>
+
+
+<span class="n">mechanics</span><span class="o">.</span><span class="n">addLoadingEvolution</span><span class="p">(</span><span class="s2">"ImposedDisplacementValue"</span><span class="p">,</span>
+                              <span class="n">imposed_displacement_value</span><span class="p">)</span>
+<span class="n">mechanics</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"UniformDirichlet"</span><span class="p">,</span>
+    <span class="p">{</span><span class="s2">"Boundary"</span><span class="p">:</span> <span class="s2">"upper_boundary"</span><span class="p">,</span> <span class="s2">"Component"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span>
+</pre></div>
+</div>
+<p>A Newton algorithm is used by default; the convergence tolerance is the one
+used in the original test case. The resultant force on the top boundary is written
+in <code class="docutils literal notranslate"><span class="pre">force.res</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># solver parameters. A Newton algorithm is used by default; the convergence</span>
+<span class="c1"># tolerance is the one used in the original test case</span>
+<span class="n">mechanics</span><span class="o">.</span><span class="n">setLinearSolver</span><span class="p">(</span><span class="s2">"UMFPackSolver"</span><span class="p">,</span> <span class="p">{})</span>
+<span class="n">mechanics</span><span class="o">.</span><span class="n">setSolverParameters</span><span class="p">({</span><span class="s2">"RelativeTolerance"</span><span class="p">:</span> <span class="n">reps</span><span class="p">,</span>
+                               <span class="s2">"AbsoluteTolerance"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span>
+                               <span class="s2">"MaximumNumberOfIterations"</span><span class="p">:</span> <span class="mi">50</span><span class="p">})</span>
+
+<span class="c1"># post-processings: the resultant force on the top boundary and the VTK export</span>
+<span class="c1"># of the displacement field. The energy curves of the original test case integrate</span>
+<span class="c1"># internal state variables over the domain: this post-processing is not</span>
+<span class="c1"># available from python yet</span>
+<span class="n">mechanics</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span>
+    <span class="s2">"ComputeResultantForceOnBoundary"</span><span class="p">,</span>
+    <span class="p">{</span><span class="s2">"Boundary"</span><span class="p">:</span> <span class="s2">"upper_boundary"</span><span class="p">,</span> <span class="s2">"OutputFileName"</span><span class="p">:</span> <span class="s2">"force.res"</span><span class="p">})</span>
+<span class="n">mechanics</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span>
+    <span class="s2">"ParaviewExportResults"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"OutputFileName"</span><span class="p">:</span> <span class="s2">"mechanics-results"</span><span class="p">})</span>
+</pre></div>
+</div>
+<p>The micromorphic damage problem is declared the same way, with a single
+unknown per node (the micromorphic damage):</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># ---------------------------------------------------------------------------</span>
+<span class="c1"># micromorphic damage problem</span>
+<span class="c1"># ---------------------------------------------------------------------------</span>
+
+<span class="n">damage</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">NonLinearEvolutionProblem</span><span class="p">(</span><span class="n">md</span><span class="p">,</span> <span class="p">{</span>
+    <span class="s2">"FiniteElementFamily"</span><span class="p">:</span> <span class="s2">"H1"</span><span class="p">,</span>
+    <span class="s2">"FiniteElementOrder"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span>
+    <span class="s2">"UnknownsSize"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span>
+    <span class="s2">"Hypothesis"</span><span class="p">:</span> <span class="s2">"PlaneStrain"</span><span class="p">})</span>
+
+<span class="n">damage</span><span class="o">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span>
+    <span class="s2">"MicromorphicDamage"</span><span class="p">,</span> <span class="s2">"matrix"</span><span class="p">,</span> <span class="s2">"src/libBehaviour.so"</span><span class="p">,</span>
+    <span class="s2">"MicromorphicDamageII"</span><span class="p">)</span>
+
+<span class="n">dmg_material</span> <span class="o">=</span> <span class="n">damage</span><span class="o">.</span><span class="n">getMaterial</span><span class="p">(</span><span class="s2">"matrix"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">damage_properties</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">setMaterialProperty</span><span class="p">(</span><span class="n">dmg_material</span><span class="o">.</span><span class="n">s0</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
+    <span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">setMaterialProperty</span><span class="p">(</span><span class="n">dmg_material</span><span class="o">.</span><span class="n">s1</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The energy release rate read by the damage behaviour is registered the same
+way as the damage: its buffer is refreshed by the python loop with the energy
+release rate computed by the mechanical problem. The micromorphic damage is
+imposed to 0 on the hole:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># the energy release rate read by the damage behaviour is registered as an</span>
+<span class="c1"># external state variable backed by a numpy buffer in the EXTERNAL_STORAGE</span>
+<span class="c1"># mode: the buffer is refreshed by the python loop with the energy release</span>
+<span class="c1"># rate computed by the mechanical problem. The same buffer is registered on</span>
+<span class="c1"># the states at the beginning (s0) and at the end (s1) of the time step</span>
+<span class="n">energy_release_rate_buffer</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">dmg_material</span><span class="o">.</span><span class="n">s0</span><span class="o">.</span><span class="n">n</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+<span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">setExternalStateVariable</span><span class="p">(</span>
+    <span class="n">dmg_material</span><span class="o">.</span><span class="n">s0</span><span class="p">,</span> <span class="s2">"EnergyReleaseRate"</span><span class="p">,</span> <span class="n">energy_release_rate_buffer</span><span class="p">,</span>
+    <span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">MaterialStateManagerStorageMode</span><span class="o">.</span><span class="n">EXTERNAL_STORAGE</span><span class="p">)</span>
+<span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">setExternalStateVariable</span><span class="p">(</span>
+    <span class="n">dmg_material</span><span class="o">.</span><span class="n">s1</span><span class="p">,</span> <span class="s2">"EnergyReleaseRate"</span><span class="p">,</span> <span class="n">energy_release_rate_buffer</span><span class="p">,</span>
+    <span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">MaterialStateManagerStorageMode</span><span class="o">.</span><span class="n">EXTERNAL_STORAGE</span><span class="p">)</span>
+
+<span class="c1"># the micromorphic damage is imposed to 0 on the hole</span>
+<span class="n">damage</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"UniformDirichlet"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"Boundary"</span><span class="p">:</span> <span class="s2">"inner_boundary"</span><span class="p">,</span> <span class="s2">"Component"</span><span class="p">:</span> <span class="mi">0</span><span class="p">})</span>
+
+<span class="n">damage</span><span class="o">.</span><span class="n">setLinearSolver</span><span class="p">(</span><span class="s2">"UMFPackSolver"</span><span class="p">,</span> <span class="p">{})</span>
+<span class="n">damage</span><span class="o">.</span><span class="n">setSolverParameters</span><span class="p">({</span><span class="s2">"RelativeTolerance"</span><span class="p">:</span> <span class="n">reps</span><span class="p">,</span>
+                            <span class="s2">"AbsoluteTolerance"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span>
+                            <span class="s2">"MaximumNumberOfIterations"</span><span class="p">:</span> <span class="mi">500</span><span class="p">})</span>
+
+<span class="c1"># post-processings: the VTK export of the micromorphic damage field. The</span>
+<span class="c1"># energy curves of the original test case integrate internal state variables over</span>
+<span class="c1"># the domain: this post-processing is not available from python yet</span>
+<span class="n">damage</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span>
+    <span class="s2">"ParaviewExportResults"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"OutputFileName"</span><span class="p">:</span> <span class="s2">"damage-results"</span><span class="p">})</span>
+</pre></div>
+</div>
+<p>The time discretization is the one used in the original test case: to reduce the
+computational time, a coarse time discretization is used between times
+<span class="math notranslate nohighlight">\(0\)</span> and <span class="math notranslate nohighlight">\(1\)</span>, and a finer one between <span class="math notranslate nohighlight">\(1\)</span> and <span class="math notranslate nohighlight">\(2\)</span>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># ---------------------------------------------------------------------------</span>
+<span class="c1"># time discretization, as in the original test case: 5 steps up to t = 1 and 25</span>
+<span class="c1"># steps from t = 1 to t = 2</span>
+<span class="c1"># ---------------------------------------------------------------------------</span>
+
+<span class="n">nsteps1</span> <span class="o">=</span> <span class="mi">5</span>
+<span class="n">nsteps2</span> <span class="o">=</span> <span class="mi">25</span>
+<span class="n">dt1</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="n">nsteps1</span>
+<span class="n">dt2</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="n">nsteps2</span>
+<span class="n">times</span> <span class="o">=</span> <span class="p">([</span><span class="n">i</span> <span class="o">*</span> <span class="n">dt1</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">nsteps1</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)]</span>
+         <span class="o">+</span> <span class="p">[</span><span class="mi">1</span> <span class="o">+</span> <span class="n">i</span> <span class="o">*</span> <span class="n">dt2</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">nsteps2</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)][</span><span class="mi">1</span><span class="p">:])</span>
+</pre></div>
+</div>
+<p>The staggered resolution drives the coupling: at each time step, the
+mechanical problem is solved, the energy release rate is transferred to the
+damage problem, the damage problem is solved and the damage is transferred
+back to the mechanical problem. This is the <code class="docutils literal notranslate"><span class="pre">FirstIteration</span></code> coupling
+criterion of the original test case:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># ---------------------------------------------------------------------------</span>
+<span class="c1"># staggered resolution: at each time step, the mechanical problem is solved,</span>
+<span class="c1"># the energy release rate is transferred to the damage problem, the damage</span>
+<span class="c1"># problem is solved and the damage is transferred back to the mechanical</span>
+<span class="c1"># problem. This is the FirstIteration coupling criterion of the original test case</span>
+<span class="c1"># ---------------------------------------------------------------------------</span>
+
+<span class="n">mechanics</span><span class="o">.</span><span class="n">executeInitialPostProcessings</span><span class="p">(</span><span class="mf">0.0</span><span class="p">)</span>
+<span class="n">damage</span><span class="o">.</span><span class="n">executeInitialPostProcessings</span><span class="p">(</span><span class="mf">0.0</span><span class="p">)</span>
+
+<span class="k">for</span> <span class="n">t</span><span class="p">,</span> <span class="n">dt</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">times</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">np</span><span class="o">.</span><span class="n">diff</span><span class="p">(</span><span class="n">times</span><span class="p">)):</span>
+    <span class="n">mechanics</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">dt</span><span class="p">)</span>
+    <span class="c1"># transfer the energy release rate to the damage problem</span>
+    <span class="n">y</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">getInternalStateVariable</span><span class="p">(</span>
+        <span class="n">mech_material</span><span class="p">,</span> <span class="s2">"EnergyReleaseRate"</span><span class="p">)</span><span class="o">.</span><span class="n">asNumpy</span><span class="p">()</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
+    <span class="k">assert</span> <span class="n">y</span><span class="o">.</span><span class="n">size</span> <span class="o">&lt;=</span> <span class="n">energy_release_rate_buffer</span><span class="o">.</span><span class="n">size</span>
+    <span class="n">energy_release_rate_buffer</span><span class="p">[:</span><span class="n">y</span><span class="o">.</span><span class="n">size</span><span class="p">]</span> <span class="o">=</span> <span class="n">y</span>
+
+    <span class="n">damage</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">dt</span><span class="p">)</span>
+    <span class="c1"># transfer the damage to the mechanical problem</span>
+    <span class="n">d</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">getInternalStateVariable</span><span class="p">(</span>
+        <span class="n">dmg_material</span><span class="p">,</span> <span class="s2">"Damage"</span><span class="p">)</span><span class="o">.</span><span class="n">asNumpy</span><span class="p">()</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
+    <span class="k">assert</span> <span class="n">d</span><span class="o">.</span><span class="n">size</span> <span class="o">&lt;=</span> <span class="n">damage_buffer</span><span class="o">.</span><span class="n">size</span>
+    <span class="n">damage_buffer</span><span class="p">[:</span><span class="n">d</span><span class="o">.</span><span class="n">size</span><span class="p">]</span> <span class="o">=</span> <span class="n">d</span>
+
+    <span class="n">mechanics</span><span class="o">.</span><span class="n">executePostProcessings</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">dt</span><span class="p">)</span>
+    <span class="n">damage</span><span class="o">.</span><span class="n">executePostProcessings</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">dt</span><span class="p">)</span>
+    <span class="n">mechanics</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
+    <span class="n">damage</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
+</pre></div>
+</div>
+<p>Finally, the minimum, the mean and the maximum values of the damage and of
+the micromorphic damage are written in <code class="docutils literal notranslate"><span class="pre">summary.res</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># ---------------------------------------------------------------------------</span>
+<span class="c1"># summary of the final state: the damage and the micromorphic damage</span>
+<span class="c1"># ---------------------------------------------------------------------------</span>
+
+<span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s2">"summary.res"</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+    <span class="n">f</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">"# minimum, mean and maximum values at the end of the "</span>
+            <span class="s2">"simulation</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">damage_values</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">getInternalStateVariable</span><span class="p">(</span>
+        <span class="n">dmg_material</span><span class="p">,</span> <span class="s2">"Damage"</span><span class="p">)</span><span class="o">.</span><span class="n">asNumpy</span><span class="p">()</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
+    <span class="n">micromorphic_damage_values</span> <span class="o">=</span> <span class="n">damage</span><span class="o">.</span><span class="n">getUnknowns</span><span class="p">(</span>
+        <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">ets</span><span class="p">)</span><span class="o">.</span><span class="n">asNumpy</span><span class="p">()</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">values</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"Damage"</span><span class="p">,</span> <span class="n">damage_values</span><span class="p">),</span>
+                         <span class="p">(</span><span class="s2">"MicromorphicDamage"</span><span class="p">,</span> <span class="n">micromorphic_damage_values</span><span class="p">)):</span>
+        <span class="n">f</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">values</span><span class="o">.</span><span class="n">min</span><span class="p">()</span><span class="si">:</span><span class="s2">.14e</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">values</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="si">:</span><span class="s2">.14e</span><span class="si">}</span><span class="s2"> "</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">values</span><span class="o">.</span><span class="n">max</span><span class="p">()</span><span class="si">:</span><span class="s2">.14e</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: [</span><span class="si">{</span><span class="n">values</span><span class="o">.</span><span class="n">min</span><span class="p">()</span><span class="si">:</span><span class="s2">.6e</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">values</span><span class="o">.</span><span class="n">max</span><span class="p">()</span><span class="si">:</span><span class="s2">.6e</span><span class="si">}</span><span class="s2">]"</span><span class="p">)</span>
+</pre></div>
+</div>
+</section>
+<section id="results">
+<h2><a class="toc-backref" href="#id22" role="doc-backlink">Results</a><a class="headerlink" href="#results" title="Link to this heading"></a></h2>
+<figure class="align-center" id="id11">
+<a class="reference internal image-reference" href="../../_images/fiber_reinforced_matrix_force.png"><img alt="../../_images/fiber_reinforced_matrix_force.png" src="../../_images/fiber_reinforced_matrix_force.png" style="width: 75%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Resultant force on the top boundary, in arbitrary units.</span><a class="headerlink" href="#id11" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+<p>The resultant force on the top boundary, written in <code class="docutils literal notranslate"><span class="pre">force.res</span></code>, exhibits
+the elastic loading of the matrix up to a maximum force of about
+<span class="math notranslate nohighlight">\(28.6\)</span> reached at <span class="math notranslate nohighlight">\(t \simeq 1.36\)</span>, then the softening driven by
+the propagation of the damage: the force drops down to about <span class="math notranslate nohighlight">\(16.1\)</span> at
+the end of the simulation.</p>
+<figure class="align-center" id="id12">
+<a class="reference internal image-reference" href="../../_images/fiber_reinforced_matrix_damage.png"><img alt="../../_images/fiber_reinforced_matrix_damage.png" src="../../_images/fiber_reinforced_matrix_damage.png" style="width: 70%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Micromorphic damage at the end of the simulation: the damage propagates
+from the hole and localizes in a band.</span><a class="headerlink" href="#id12" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+<p>The damage localizes: at the end of the simulation, the damage reaches
+<span class="math notranslate nohighlight">\(0.998\)</span> in the damaged band, whose mean value over the matrix is about
+<span class="math notranslate nohighlight">\(0.104\)</span> (<code class="docutils literal notranslate"><span class="pre">summary.res</span></code>). The micromorphic damage field at the end of
+the simulation is shown above; it can be visualized in Paraview from
+<code class="docutils literal notranslate"><span class="pre">damage-results.pvd</span></code>. The documentation of the original test case describes
+unstable propagations that break the vertical symmetry of the solution, as
+already reported by Bourdin et al. <span class="bibtex-citation" id="id8">[<a class="reference internal" href="../../index.html#id21" title="B. Bourdin, G. A. Francfort, and J-J. Marigo. Numerical experiments in revisited brittle fracture. Journal of the Mechanics and Physics of Solids, 48(4):797–826, 2000. URL: http://www.sciencedirect.com/science/article/pii/S0022509699000289, doi:10.1016/S0022-5096(99)00028-9.">BFM00</a>]</span>.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="micromorphic_damage_bar.html" class="btn btn-neutral float-left" title="Micromorphic Damage Bar" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="../mfem_mgis_examples.html" class="btn btn-neutral float-right" title="mfem-mgis-examples" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021-2026, Thomas Helfer, Guillaume Latu, Raphaël Prat, Maxence Wangermez.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

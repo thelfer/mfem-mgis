@@ -10,6 +10,7 @@
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
@@ -17,6 +18,7 @@
       <script src="../_static/documentation_options.js?v=5929fcd5"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
     <script src="../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
@@ -132,6 +134,10 @@ interest over a single time step for a given phenomenon.</p>
 <p>Currently <code class="code docutils literal notranslate"><span class="pre">MFEM/MGIS</span></code> provides built-in support for mechanics, heat
 transfer, and micromorphic damage.</p>
 <p>The following snippet declares a new nonlinear evolution problem:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-0" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-0-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-0">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-0-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">NonLinearEvolutionProblem</span><span class="w"> </span><span class="n">problem</span><span class="p">(</span>
 <span class="w">    </span><span class="p">{{</span><span class="s">"MeshFileName"</span><span class="p">,</span><span class="w"> </span><span class="s">"fuel.msh"</span><span class="p">},</span>
 <span class="w">     </span><span class="p">{</span><span class="s">"FiniteElementFamily"</span><span class="p">,</span><span class="w"> </span><span class="s">"H1"</span><span class="p">},</span>
@@ -140,6 +146,21 @@ transfer, and micromorphic damage.</p>
 <span class="w">     </span><span class="p">{</span><span class="s">"Hypothesis"</span><span class="p">,</span><span class="w"> </span><span class="s">"Tridimensional"</span><span class="p">},</span>
 <span class="w">     </span><span class="p">{</span><span class="s">"Parallel"</span><span class="p">,</span><span class="w"> </span><span class="nb">true</span><span class="p">}});</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-1" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-1-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-1">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-1-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">NonLinearEvolutionProblem</span><span class="p">(</span>
+    <span class="n">MeshFileName</span><span class="o">=</span><span class="s2">"fuel.msh"</span><span class="p">,</span>
+    <span class="n">FiniteElementFamily</span><span class="o">=</span><span class="s2">"H1"</span><span class="p">,</span>
+    <span class="n">FiniteElementOrder</span><span class="o">=</span><span class="mi">6</span><span class="p">,</span>
+    <span class="n">UnknownsSize</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+    <span class="n">Hypothesis</span><span class="o">=</span><span class="s2">"Tridimensional"</span><span class="p">,</span>
+    <span class="n">Parallel</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>As the unknown is scalar (according to the <code class="docutils literal notranslate"><span class="pre">UnknownsSize</span></code> parameter),
 this problem can be used to describe heat transfer or micromorphic
@@ -184,11 +205,26 @@ modelling hypothesis (plane strain, plane stress).</p>
 <p>The following snippet assigns the behaviour integrator named
 <code class="docutils literal notranslate"><span class="pre">Mechanics</span></code> to the material named <code class="docutils literal notranslate"><span class="pre">beam</span></code> to the mechanical non
 linear evolution problem named <code class="docutils literal notranslate"><span class="pre">Mechanics</span></code>:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-2" name="sd-tab-set-1" type="radio">
+<label aria-controls="sd-tab-item-2-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-2">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-2-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">mechanics</span><span class="p">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"Mechanics"</span><span class="p">,</span><span class="w"> </span><span class="s">"beam"</span><span class="p">,</span>
 <span class="w">                                 </span><span class="s">"src/libBehaviour.so"</span><span class="p">,</span>
 <span class="w">                                 </span><span class="s">"MicromorphicDamageI_SpectralSplit"</span><span class="p">)</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-3" name="sd-tab-set-1" type="radio">
+<label aria-controls="sd-tab-item-3-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-3">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-3-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">mechanics</span><span class="o">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="s2">"Mechanics"</span><span class="p">,</span> <span class="s2">"beam"</span><span class="p">,</span>
+                                 <span class="s2">"src/libBehaviour.so"</span><span class="p">,</span>
+                                 <span class="s2">"MicromorphicDamageI_SpectralSplit"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>The behaviour <code class="docutils literal notranslate"><span class="pre">MicromorphicDamageI_SpectralSplit</span></code> is loaded from a
 library named <code class="docutils literal notranslate"><span class="pre">libBehaviour.so</span></code> which shall have been generated using

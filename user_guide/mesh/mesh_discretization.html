@@ -1,0 +1,270 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MeshDiscretization &mdash; The MFEM MGIS project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
+
+  
+      <script src="../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
+      <script>window.MathJax = {"tex": {"macros": {"paren": ["{\\left(#1\\right)}", 1], "transpose": ["{\\left.#1\\right.^{T}}", 1], "bts": ["{\\left.#1\\right|_{\\mathrm{bts}}}", 1], "ets": ["{\\left.#1\\right|_{\\mathrm{ets}}}", 1]}}}</script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Mesh Reader" href="mesh-reader.html" />
+    <link rel="prev" title="Mesh" href="mesh.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../index.html" class="icon icon-home">
+            The MFEM MGIS project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../installation_guide/installation_guide.html">Installation guide</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../user_guide.html">User guide</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../tutorial.html">A tutorial introduction</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../overview.html">Overview and main concepts</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="mesh.html">Mesh</a><ul class="current">
+<li class="toctree-l3 current"><a class="current reference internal" href="#">MeshDiscretization</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#mesh-generator">Mesh generator</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#cartesian-mesh-boundaries">Cartesian mesh boundaries</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="mesh-reader.html">Mesh Reader</a></li>
+<li class="toctree-l3"><a class="reference internal" href="curves.html">Defining curves</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../simulation/simulation.html">Simulation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../behaviour_integrators.html">Behaviour integrators</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../boundary_conditions.html">Boundary conditions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../multi_point_constraints.html">Multi-point constraints</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../post_processings/post_processings.html">Post-processings</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../nonlinear_algorithms.html">Available nonlinear algorithms</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../partial_quadrature_functions/partial_quadrature_spaces_and_functions.html">Partial quadrature spaces and functions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../glossary.html">Glossary Of Parameters</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../help.html">Getting help</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../release_notes/release_notes.html">Release notes</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tests/unit_tests.html">List of unit tests</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../theory_manual/theory_manual.html">Theory manual</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../commented_examples/index.html">Commented Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../developer_guide/developer_guide.html">Developer guide</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">The MFEM MGIS project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../user_guide.html">User guide</a></li>
+          <li class="breadcrumb-item"><a href="mesh.html">Mesh</a></li>
+      <li class="breadcrumb-item active">MeshDiscretization</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../../_sources/user_guide/mesh/mesh_discretization.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="meshdiscretization">
+<span id="mfem-mgis-mesh-discretization"></span><h1>MeshDiscretization<a class="headerlink" href="#meshdiscretization" title="Link to this heading"></a></h1>
+<p>The <code class="docutils literal notranslate"><span class="pre">MeshDiscretization</span></code> class is used to build the mesh on which the
+simulation is run. The mesh is either read from a file (see the <a class="reference internal" href="mesh-reader.html#mfem-mgis-mesh-reader"><span class="std std-ref">Mesh
+Reader</span></a> page) or built by a mesh generator declared
+with the <code class="docutils literal notranslate"><span class="pre">MeshGenerator</span></code> parameter. These two parameters are mutually
+exclusive: one of them must be defined.</p>
+<p>The following parameters are expected:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">MeshFileName</span></code> (string): path of the file the mesh is read from. See the
+<a class="reference internal" href="mesh-reader.html#mfem-mgis-mesh-reader"><span class="std std-ref">Mesh Reader</span></a> page for details.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">MeshGenerator</span></code> (dictionary): parameters of the generator used to build
+the mesh. The only supported generator is <code class="docutils literal notranslate"><span class="pre">CartesianMesh</span></code>, described
+below.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">MeshReadMode</span></code> (string): how the mesh is read. Supported values are
+<code class="docutils literal notranslate"><span class="pre">FromScratch</span></code> and <code class="docutils literal notranslate"><span class="pre">Restart</span></code>. The default value is <code class="docutils literal notranslate"><span class="pre">FromScratch</span></code>. This
+parameter requires <code class="docutils literal notranslate"><span class="pre">MeshFileName</span></code> to be defined.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">NumberOfUniformRefinements</span></code> (int): number of uniform refinements applied
+to the mesh.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Materials</span></code> (dictionary): mapping between material names and identifiers.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Boundaries</span></code> (dictionary): mapping between boundary names and identifiers.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Parallel</span></code> (boolean): whether to use parallel (MPI-based) computation.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GeneralVerbosityLevel</span></code> (int): verbosity level for debugging output.</p></li>
+</ul>
+<section id="mesh-generator">
+<h2>Mesh generator<a class="headerlink" href="#mesh-generator" title="Link to this heading"></a></h2>
+<p>The <code class="docutils literal notranslate"><span class="pre">MeshGenerator</span></code> parameter is a factory argument. The only generator
+accepted so far is <code class="docutils literal notranslate"><span class="pre">CartesianMesh</span></code>, which builds a structured Cartesian
+mesh exposing the Cartesian mesh construction helpers of mfem, such as
+<code class="docutils literal notranslate"><span class="pre">mfem::MakeCartesian1D</span></code>, <code class="docutils literal notranslate"><span class="pre">mfem::MakeCartesian2D</span></code> and
+<code class="docutils literal notranslate"><span class="pre">mfem::MakeCartesian3D</span></code>. It expects the following parameters:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">SpaceDimension</span></code> (int): spatial dimension of the mesh. Allowed values are
+1, 2 and 3.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Lengths</span></code> (array): lengths of the mesh along each axis. This array shall
+have <code class="docutils literal notranslate"><span class="pre">SpaceDimension</span></code> values, each one being strictly positive.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">CenterPosition</span></code> (array): position of the center of the mesh. This array
+shall have <code class="docutils literal notranslate"><span class="pre">SpaceDimension</span></code> values.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">NumberOfElements</span></code> (array): number of elements along each axis. This array
+shall have <code class="docutils literal notranslate"><span class="pre">SpaceDimension</span></code> values, each one being a strictly positive
+integer.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Material</span></code> (string): name of the material filling the mesh. The default
+name is <code class="docutils literal notranslate"><span class="pre">line</span></code> in 1D, <code class="docutils literal notranslate"><span class="pre">square</span></code> in 2D and <code class="docutils literal notranslate"><span class="pre">cube</span></code> in 3D.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Boundaries</span></code> (dictionary): mapping between the default names of the
+boundaries and their new names (see the <em>Cartesian mesh boundaries</em>
+section below).</p></li>
+</ul>
+<p>The following example builds a 3D mesh of lengths <span class="math notranslate nohighlight">\(1\)</span>, <span class="math notranslate nohighlight">\(2\)</span> and
+<span class="math notranslate nohighlight">\(3\)</span> along the axes, centered on the origin and made of <span class="math notranslate nohighlight">\(4\times8\times12\)</span>
+elements:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">auto</span><span class="w"> </span><span class="n">omesh</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">construct</span><span class="o">&lt;</span><span class="n">MeshDiscretization</span><span class="o">&gt;</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span>
+<span class="w">    </span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"MeshGenerator"</span><span class="p">,</span>
+<span class="w">                </span><span class="n">dict</span><span class="p">{{</span><span class="s">"CartesianMesh"</span><span class="p">,</span>
+<span class="w">                     </span><span class="n">dict</span><span class="p">{{</span><span class="s">"SpaceDimension"</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">},</span>
+<span class="w">                          </span><span class="p">{</span><span class="s">"Lengths"</span><span class="p">,</span><span class="w"> </span><span class="n">list</span><span class="p">{</span><span class="mf">1.0</span><span class="p">,</span><span class="w"> </span><span class="mf">2.0</span><span class="p">,</span><span class="w"> </span><span class="mf">3.0</span><span class="p">}},</span>
+<span class="w">                          </span><span class="p">{</span><span class="s">"CenterPosition"</span><span class="p">,</span><span class="w"> </span><span class="n">list</span><span class="p">{</span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">}},</span>
+<span class="w">                          </span><span class="p">{</span><span class="s">"NumberOfElements"</span><span class="p">,</span><span class="w"> </span><span class="n">list</span><span class="p">{</span><span class="mi">4</span><span class="p">,</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span><span class="w"> </span><span class="mi">12</span><span class="p">}}}}}}});</span>
+</pre></div>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">Boundaries</span></code> parameter of the <code class="docutils literal notranslate"><span class="pre">CartesianMesh</span></code> generator is not the
+same as the top-level <code class="docutils literal notranslate"><span class="pre">Boundaries</span></code> parameter: it maps the <em>default names</em>
+of the boundaries to their <em>new names</em>, whereas the top-level <code class="docutils literal notranslate"><span class="pre">Boundaries</span></code>
+parameter maps boundary names to their identifiers.</p>
+</div>
+</section>
+<section id="cartesian-mesh-boundaries">
+<h2>Cartesian mesh boundaries<a class="headerlink" href="#cartesian-mesh-boundaries" title="Link to this heading"></a></h2>
+<p>When a Cartesian mesh is built, the material filling the mesh and its
+boundaries are named so that they can be referred to by their name, for
+instance to impose a boundary condition. The default names only depend on the
+space dimension.</p>
+<p>In 1D, the material is named <code class="docutils literal notranslate"><span class="pre">line</span></code> and the two extremities of the segment
+are named <code class="docutils literal notranslate"><span class="pre">left</span></code> (<span class="math notranslate nohighlight">\(x = x_\mathrm{min}\)</span>) and <code class="docutils literal notranslate"><span class="pre">right</span></code>
+(<span class="math notranslate nohighlight">\(x = x_\mathrm{max}\)</span>).</p>
+<p>In 2D, the material is named <code class="docutils literal notranslate"><span class="pre">square</span></code> and the four sides of the square are
+named <code class="docutils literal notranslate"><span class="pre">left</span></code>, <code class="docutils literal notranslate"><span class="pre">right</span></code>, <code class="docutils literal notranslate"><span class="pre">bottom</span></code> and <code class="docutils literal notranslate"><span class="pre">top</span></code>:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>              top
+       +--------------+
+       |              |
+       |              |
+left   |    square    |   right
+       |              |
+       |              |
+       +--------------+
+            bottom
+</pre></div>
+</div>
+<p>In 3D, the material is named <code class="docutils literal notranslate"><span class="pre">cube</span></code> and the six faces of the cube are named
+<code class="docutils literal notranslate"><span class="pre">left</span></code>, <code class="docutils literal notranslate"><span class="pre">right</span></code>, <code class="docutils literal notranslate"><span class="pre">bottom</span></code>, <code class="docutils literal notranslate"><span class="pre">top</span></code>, <code class="docutils literal notranslate"><span class="pre">front</span></code> and <code class="docutils literal notranslate"><span class="pre">rear</span></code>. The sketch
+below is an unfolded view of the cube: it shows the six faces, the <code class="docutils literal notranslate"><span class="pre">top</span></code> and
+<code class="docutils literal notranslate"><span class="pre">bottom</span></code> faces being respectively above and below the <code class="docutils literal notranslate"><span class="pre">front</span></code> face, while
+the <code class="docutils literal notranslate"><span class="pre">left</span></code>, <code class="docutils literal notranslate"><span class="pre">front</span></code>, <code class="docutils literal notranslate"><span class="pre">right</span></code> and <code class="docutils literal notranslate"><span class="pre">rear</span></code> faces wrap around it:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>          +--------+
+          |  top   |
+          +--------+
++--------+--------+--------+--------+
+|  left  | front  | right  |  rear  |
++--------+--------+--------+--------+
+          +--------+
+          | bottom |
+          +--------+
+</pre></div>
+</div>
+<p>The position of each boundary along the axes is summarized here:</p>
+<ul class="simple">
+<li><p>1D: <code class="docutils literal notranslate"><span class="pre">left</span></code> (<span class="math notranslate nohighlight">\(x = x_\mathrm{min}\)</span>) and <code class="docutils literal notranslate"><span class="pre">right</span></code>
+(<span class="math notranslate nohighlight">\(x = x_\mathrm{max}\)</span>).</p></li>
+<li><p>2D: <code class="docutils literal notranslate"><span class="pre">left</span></code> (<span class="math notranslate nohighlight">\(x = x_\mathrm{min}\)</span>), <code class="docutils literal notranslate"><span class="pre">right</span></code>
+(<span class="math notranslate nohighlight">\(x = x_\mathrm{max}\)</span>), <code class="docutils literal notranslate"><span class="pre">bottom</span></code>
+(<span class="math notranslate nohighlight">\(y = y_\mathrm{min}\)</span>) and <code class="docutils literal notranslate"><span class="pre">top</span></code>
+(<span class="math notranslate nohighlight">\(y = y_\mathrm{max}\)</span>).</p></li>
+<li><p>3D: <code class="docutils literal notranslate"><span class="pre">left</span></code> (<span class="math notranslate nohighlight">\(x = x_\mathrm{min}\)</span>), <code class="docutils literal notranslate"><span class="pre">right</span></code>
+(<span class="math notranslate nohighlight">\(x = x_\mathrm{max}\)</span>), <code class="docutils literal notranslate"><span class="pre">front</span></code>
+(<span class="math notranslate nohighlight">\(y = y_\mathrm{min}\)</span>), <code class="docutils literal notranslate"><span class="pre">rear</span></code>
+(<span class="math notranslate nohighlight">\(y = y_\mathrm{max}\)</span>), <code class="docutils literal notranslate"><span class="pre">bottom</span></code>
+(<span class="math notranslate nohighlight">\(z = z_\mathrm{min}\)</span>) and <code class="docutils literal notranslate"><span class="pre">top</span></code>
+(<span class="math notranslate nohighlight">\(z = z_\mathrm{max}\)</span>).</p></li>
+</ul>
+<p>These default names can be modified with the <code class="docutils literal notranslate"><span class="pre">Material</span></code> and <code class="docutils literal notranslate"><span class="pre">Boundaries</span></code>
+parameters of the <code class="docutils literal notranslate"><span class="pre">CartesianMesh</span></code> generator. The <code class="docutils literal notranslate"><span class="pre">Material</span></code> parameter sets
+the name of the material filling the mesh, whereas the <code class="docutils literal notranslate"><span class="pre">Boundaries</span></code> parameter
+maps the default names of the boundaries to their new names. For instance,
+<code class="docutils literal notranslate"><span class="pre">{&quot;Boundaries&quot;,</span> <span class="pre">dict{{&quot;left&quot;,</span> <span class="pre">&quot;Oxz0&quot;}}}</span></code> renames the <code class="docutils literal notranslate"><span class="pre">left</span></code> boundary to
+<code class="docutils literal notranslate"><span class="pre">Oxz0</span></code>. The names shall be valid and unique.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="mesh.html" class="btn btn-neutral float-left" title="Mesh" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="mesh-reader.html" class="btn btn-neutral float-right" title="Mesh Reader" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021-2026, Thomas Helfer, Guillaume Latu, Raphaël Prat, Maxence Wangermez.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

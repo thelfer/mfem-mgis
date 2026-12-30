@@ -1,0 +1,241 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SSNP157RollerOnRubberTest &mdash; The MFEM MGIS project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
+
+  
+      <script src="../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
+      <script>window.MathJax = {"tex": {"macros": {"paren": ["{\\left(#1\\right)}", 1], "transpose": ["{\\left.#1\\right.^{T}}", 1], "bts": ["{\\left.#1\\right|_{\\mathrm{bts}}}", 1], "ets": ["{\\left.#1\\right|_{\\mathrm{ets}}}", 1]}}}</script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="SSNP155SheetFormingTest" href="ssnp155_sheet_forming_test.html" />
+    <link rel="prev" title="Cast3MCoulomb3DMeshFloorTest" href="cast_3_m_coulomb_3_d_mesh_floor_test.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../index.html" class="icon icon-home">
+            The MFEM MGIS project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../installation_guide/installation_guide.html">Installation guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../user_guide/user_guide.html">User guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../theory_manual/theory_manual.html">Theory manual</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../index.html">Commented Examples</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="index.html">Basic test</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="mechanical_tests.html">Mechanical tests</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="multi_point_constraints.html">Multi-point constraints</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="normal_constraints_test.html">NormalConstraintsTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="constrained_sliding_test.html">ConstrainedSlidingTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="imposed_normal_displacement_test.html">ImposedNormalDisplacementTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="imposed_normal_displacement_evolution_test.html">ImposedNormalDisplacementEvolutionTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="imposed_normal_displacement_3_d_test.html">ImposedNormalDisplacement3DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="imposed_normal_displacement_uniaxial_tensile_2_d_test.html">ImposedNormalDisplacementUniaxialTensile2DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="imposed_normal_displacement_uniaxial_tensile_3_d_test.html">ImposedNormalDisplacementUniaxialTensile3DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="uniform_normal_displacement_test.html">UniformNormalDisplacementTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="uniform_normal_displacement_3_d_test.html">UniformNormalDisplacement3DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="uniform_normal_displacement_constraint_test.html">UniformNormalDisplacementConstraintTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="fracture_surface_test.html">FractureSurfaceTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="fracture_surface_active_set_test.html">FractureSurfaceActiveSetTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="hybrid_constraint_strategy_test.html">HybridConstraintStrategyTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="boundary_condition_disjointness_test.html">BoundaryConditionDisjointnessTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="lagrange_multipliers_strategy_test.html">LagrangeMultipliersStrategyTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="small_mesh_constraint_test.html">SmallMeshConstraintTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="non_zero_dirichlet_with_constraint_test.html">NonZeroDirichletWithConstraintTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="prediction_with_constraints_test.html">PredictionWithConstraintsTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="global_rows_test.html">GlobalRowsTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="global_rows_guards_test.html">GlobalRowsGuardsTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="constraint_locality_test.html">ConstraintLocalityTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="strategy_parameter_test.html">StrategyParameterTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="constraint_non_regression_test.html">ConstraintNonRegressionTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_test.html">RigidBodyUnilateralContactTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_active_set_test.html">RigidBodyUnilateralContactActiveSetTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_sphere_test.html">RigidBodyUnilateralContactSphereTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_motion_test.html">RigidBodyUnilateralContactMotionTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_factory_test.html">RigidBodyFactoryTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="mesh_rigid_body_test.html">MeshRigidBodyTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="mesh_rigid_body_contact_test.html">MeshRigidBodyContactTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_signed_distance_test.html">RigidBodySignedDistanceTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="mesh_rigid_body_active_set_test.html">MeshRigidBodyActiveSetTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_hertz_test.html">RigidBodyUnilateralContactHertzTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_hertz_test_3_d.html">RigidBodyUnilateralContactHertzTest3D</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_consistent_linearization_test.html">RigidBodyUnilateralContactConsistentLinearizationTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_curvature_test.html">RigidBodyUnilateralContactCurvatureTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_unilateral_contact_large_rotation_test.html">RigidBodyUnilateralContactLargeRotationTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_coulomb_friction_test.html">RigidBodyCoulombFrictionTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_friction_reference_test.html">RigidBodyFrictionReferenceTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="rigid_body_friction_model_test.html">RigidBodyFrictionModelTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="cast_3_m_coulomb_3_d_test.html">Cast3MCoulomb3DTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="cast_3_m_coulomb_3_d_mesh_floor_test.html">Cast3MCoulomb3DMeshFloorTest</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">SSNP157RollerOnRubberTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="ssnp155_sheet_forming_test.html">SSNP155SheetFormingTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="unilateral_revert_sub_stepping_test.html">UnilateralRevertSubSteppingTest</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="heat_transfer.html">Heat transfer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="micromorphic_damage.html">Micromorphic damage</a></li>
+<li class="toctree-l3"><a class="reference internal" href="point_wise_models.html">Point-wise models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="unit_tests.html">Unit tests</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../demos/index.html">Demos</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mfem_mgis_examples.html">mfem-mgis-examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mm_opera_hpc.html">mm-opera-hpc</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../developer_guide/developer_guide.html">Developer guide</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">The MFEM MGIS project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../index.html">Commented Examples</a></li>
+          <li class="breadcrumb-item"><a href="index.html">Basic test</a></li>
+          <li class="breadcrumb-item"><a href="multi_point_constraints.html">Multi-point constraints</a></li>
+      <li class="breadcrumb-item active">SSNP157RollerOnRubberTest</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../../_sources/commented_examples/basic_tests/ssnp157_roller_on_rubber_test.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="ssnp157rolleronrubbertest">
+<h1>SSNP157RollerOnRubberTest<a class="headerlink" href="#ssnp157rolleronrubbertest" title="Link to this heading"></a></h1>
+<p>The sources of this test live in mfem-mgis, in
+<code class="docutils literal notranslate"><span class="pre">tests/SSNP157RollerOnRubberTest.cxx</span></code>.</p>
+<p>Description:</p>
+<p>NAFEMS contact benchmark 5, test case SSNP157 of Code_Aster (V6.03.157): a
+rigid steel roller drags a neo-Hookean rubber belt by Coulomb friction. The
+belt is a 300 x 20 mm rectangle in plane strain and the roller is a rigid
+circle of radius 30 mm which touches its upper face at the point <code class="docutils literal notranslate"><span class="pre">A</span></code>. The
+belt is neo-Hookean, <span class="math notranslate nohighlight">\(W = C_10 (I_1 - 3)\)</span> with <span class="math notranslate nohighlight">\(C_10 = 10\)</span> MPa,
+the Poisson ratio is 0.49 as in the Code_Aster model and the friction
+coefficient is 0.3 during the whole computation. The computation has two
+stages: the roller is fixed and the bottom of the belt is pushed up by
+3 mm, then the roller rotates clockwise by 360 degrees, the bottom being
+held vertically and the right side being released: the belt is only held by
+the friction and is free to move horizontally. The boundary conditions of a
+problem can not be removed, hence each stage has its own problem, and the
+displacements are the only state to be transferred. The mesh is built by
+the test.</p>
+<p>The reference is the horizontal displacement of <code class="docutils literal notranslate"><span class="pre">A</span></code> at the end of the
+rotation, -175 mm within 0.5%: it is the mean of the results of several
+codes. Without any slip nor strain the belt would move by the perimeter of
+the roller, 188.5 mm. The standard tier checks a coarse mesh (60 x 5
+elements, about 1% of error, hence a tolerance of 1.5%) and the stress tier
+the mesh of the benchmark (120 x 10 quadrangles), which gives -175.72 mm,
+0.41% above the reference (issue #598).</p>
+<p>The rolling stage of this case was the source of issue #598: it fell into a
+Newton orbit of period 3 to 5 inside a single internal solve, with the
+contact and friction statuses frozen. The orbit came from the slipping
+nodes which have to stick: in two dimensions the direction of the friction
+force of a slipping node is only the sign of the augmented tangential
+semi-multiplier, so that a node which has no equilibrium with its load goes
+back and forth, the load jumping by twice the Coulomb bound at each
+reversal. The orbit is broken by the two corrections of the review of
+PR 584: the direction of the friction force can no longer reverse during a
+Newton resolution, and a slipping node which moves against its friction
+force goes back to stick between two resolutions. The motion of the roller
+is also evaluated at the current position of the nodes: evaluating it at
+the reference position of the nodes gives a false slip which grows up to
+the 175 mm of the displacement of the belt. No chatter treatment is needed:
+with these corrections the results are the same with and without it.</p>
+<figure class="align-center">
+<img alt="Scheme of the problem: a rigid roller touches the belt at the point A, the bottom is pushed up during the pressing, then the roller rotates and drags the belt by friction." src="../../_images/SSNP157RollerOnRubberScheme.png" />
+</figure>
+<figure class="align-center">
+<img alt="Schematic deformed state after one revolution: the belt is dragged by the roller, its horizontal displacement is compared with the reference." src="../../_images/SSNP157RollerOnRubberResult.png" />
+</figure>
+<section id="run-the-simulation">
+<h2>Run the simulation<a class="headerlink" href="#run-the-simulation" title="Link to this heading"></a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./SSNP157RollerOnRubberTest<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--behaviour<span class="w"> </span>NeoHookeanElasticity<span class="w"> </span>--parallel<span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--linearsolver<span class="w"> </span><span class="m">2</span><span class="w"> </span>--constraint-strategy<span class="w"> </span>LagrangeMultipliers<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--length-elements<span class="w"> </span><span class="m">60</span><span class="w"> </span>--height-elements<span class="w"> </span><span class="m">5</span>
+</pre></div>
+</div>
+<p>The Lagrange multiplier route is used here: with the elimination route, the
+case needs the prediction and stops at step 161 of 240 on the mesh of the
+benchmark, for a cause which is not known (issue #598). The variant
+<code class="docutils literal notranslate"><span class="pre">SSNP157RollerOnRubberTestFine</span></code>, which uses <code class="docutils literal notranslate"><span class="pre">--length-elements</span> <span class="pre">120</span>
+<span class="pre">--height-elements</span> <span class="pre">10</span></code>, is in the stress tier.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="cast_3_m_coulomb_3_d_mesh_floor_test.html" class="btn btn-neutral float-left" title="Cast3MCoulomb3DMeshFloorTest" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="ssnp155_sheet_forming_test.html" class="btn btn-neutral float-right" title="SSNP155SheetFormingTest" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021-2026, Thomas Helfer, Guillaume Latu, Raphaël Prat, Maxence Wangermez.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

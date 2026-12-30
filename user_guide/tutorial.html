@@ -10,6 +10,7 @@
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
@@ -17,6 +18,7 @@
       <script src="../_static/documentation_options.js?v=5929fcd5"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
       <script>window.MathJax = {"tex": {"macros": {"paren": ["{\\left(#1\\right)}", 1], "transpose": ["{\\left.#1\\right.^{T}}", 1], "bts": ["{\\left.#1\\right|_{\\mathrm{bts}}}", 1], "ets": ["{\\left.#1\\right|_{\\mathrm{ets}}}", 1]}}}</script>
       <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script src="../_static/js/theme.js"></script>
@@ -242,8 +244,23 @@ The<span class="w"> </span>following<span class="w"> </span>library<span class="
 <h3>Initialization of the resolution<a class="headerlink" href="#initialization-of-the-resolution" title="Link to this heading"></a></h3>
 <p>The <code class="docutils literal notranslate"><span class="pre">initialize</span></code> function must be called at the very beginning of the
 <code class="docutils literal notranslate"><span class="pre">main</span></code> function to process the command line arguments:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-0" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-0-content" class="sd-tab-label" data-sync-group="code" data-sync-id="cpp" for="sd-tab-item-0">
+CPP</label><div class="sd-tab-content docutils" id="sd-tab-item-0-content">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">initialize</span><span class="p">(</span><span class="n">argc</span><span class="p">,</span><span class="w"> </span><span class="n">argv</span><span class="p">);</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-1" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-1-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-1">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-1-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># the library is initialized when the module is imported: in parallel</span>
+<span class="c1"># builds, the interpreter arguments are consumed by ``MPI_Init``</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">mfem_mgis</span>
+</pre></div>
+</div>
+</div>
 </div>
 <blockquote>
 <div><p><strong>The ``mfem_mgis`` namespace</strong></p>
@@ -262,14 +279,44 @@ requested.</p></li>
 <h4>Execution context<a class="headerlink" href="#execution-context" title="Link to this heading"></a></h4>
 <p>Most functions of the library take an execution context as first argument.
 This context stores the error messages:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-2" name="sd-tab-set-1" type="radio">
+<label aria-controls="sd-tab-item-2-content" class="sd-tab-label" data-sync-group="code" data-sync-id="cpp" for="sd-tab-item-2">
+CPP</label><div class="sd-tab-content docutils" id="sd-tab-item-2-content">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="k">auto</span><span class="w"> </span><span class="n">ctx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Context</span><span class="p">{};</span>
 <span class="k">auto</span><span class="w"> </span><span class="n">or_die</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ctx</span><span class="p">.</span><span class="n">getFatalFailureHandler</span><span class="p">();</span>
 </pre></div>
 </div>
+</div>
+<input id="sd-tab-item-3" name="sd-tab-set-1" type="radio">
+<label aria-controls="sd-tab-item-3-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-3">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-3-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># the context is optional: a temporary one is created for each call</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">mfem_mgis</span>
+
+<span class="n">ctx</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">Context</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+</div>
 <p>These functions report their failures. The <code class="docutils literal notranslate"><span class="pre">or_die</span></code> handler stops the
 program with the error message when a failure occurs:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-4" name="sd-tab-set-2" type="radio">
+<label aria-controls="sd-tab-item-4-content" class="sd-tab-label" data-sync-group="code" data-sync-id="cpp" for="sd-tab-item-4">
+CPP</label><div class="sd-tab-content docutils" id="sd-tab-item-4-content">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">update</span><span class="p">(</span><span class="n">ctx</span><span class="p">)</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-5" name="sd-tab-set-2" type="radio">
+<label aria-controls="sd-tab-item-5-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-5">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-5-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># a failure raises an exception carrying the error messages</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
 </div>
 </section>
 <section id="constant-variables">
@@ -375,6 +422,10 @@ The expected options are declared and the <code class="docutils literal notransl
 <section id="declaring-the-non-linear-problem">
 <h3>Declaring the non linear problem<a class="headerlink" href="#declaring-the-non-linear-problem" title="Link to this heading"></a></h3>
 <p>The non linear evolution problem is defined as follows:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-6" name="sd-tab-set-3" type="radio">
+<label aria-controls="sd-tab-item-6-content" class="sd-tab-label" data-sync-group="code" data-sync-id="cpp" for="sd-tab-item-6">
+CPP</label><div class="sd-tab-content docutils" id="sd-tab-item-6-content">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="k">auto</span><span class="w"> </span><span class="n">problem</span><span class="w"> </span><span class="o">=</span>
 <span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">construct</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">NonLinearEvolutionProblem</span><span class="o">&gt;</span><span class="p">(</span>
 <span class="w">        </span><span class="n">ctx</span><span class="p">,</span>
@@ -392,12 +443,32 @@ The expected options are declared and the <code class="docutils literal notransl
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
 </div>
+</div>
+<input id="sd-tab-item-7" name="sd-tab-set-3" type="radio">
+<label aria-controls="sd-tab-item-7-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-7">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-7-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">NonLinearEvolutionProblem</span><span class="p">(</span>
+    <span class="n">MeshFileName</span><span class="o">=</span><span class="n">mesh_file</span><span class="p">,</span>
+    <span class="n">FiniteElementFamily</span><span class="o">=</span><span class="s2">"H1"</span><span class="p">,</span>
+    <span class="n">FiniteElementOrder</span><span class="o">=</span><span class="n">order</span><span class="p">,</span>
+    <span class="n">UnknownsSize</span><span class="o">=</span><span class="n">dim</span><span class="p">,</span>
+    <span class="n">Materials</span><span class="o">=</span><span class="p">{</span><span class="s2">"NotchedBeam"</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span>
+    <span class="n">Boundaries</span><span class="o">=</span><span class="p">{</span><span class="s2">"LowerBoundary"</span><span class="p">:</span> <span class="mi">3</span><span class="p">,</span> <span class="s2">"SymmetryAxis"</span><span class="p">:</span> <span class="mi">4</span><span class="p">,</span>
+                <span class="s2">"UpperBoundary"</span><span class="p">:</span> <span class="mi">2</span><span class="p">},</span>
+    <span class="n">Hypothesis</span><span class="o">=</span><span class="s2">"PlaneStrain"</span><span class="p">,</span>
+    <span class="n">Parallel</span><span class="o">=</span><span class="n">parallel</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
 <p>The <code class="docutils literal notranslate"><span class="pre">construct</span></code> function calls the constructor of the
 <code class="docutils literal notranslate"><span class="pre">NonLinearEvolutionProblem</span></code> class. This constructor takes an
 object of <code class="docutils literal notranslate"><span class="pre">Parameters</span></code> type which is able to store various kinds of
 data in a hierarchical structure. The valid parameters for the
 construction of a non linear evolution problem are described in the
-<code class="docutils literal notranslate"><span class="pre">doxygen</span></code> documentation of the <code class="docutils literal notranslate"><span class="pre">NonLinearEvolutionProblem</span></code> class.</p>
+<code class="docutils literal notranslate"><span class="pre">doxygen</span></code> documentation of the <code class="docutils literal notranslate"><span class="pre">NonLinearEvolutionProblem</span></code> class.
+In python, the parameters can be passed either as a dictionary or as
+keyword arguments, as shown above.</p>
 <p>The <code class="docutils literal notranslate"><span class="pre">NonLinearEvolutionProblem</span></code> class is the main class manipulated by
 the end-users of the <code class="docutils literal notranslate"><span class="pre">MFEM/MGIS</span></code> library. It is meant to handle all
 the aspects of the non linear resolution.</p>
@@ -410,9 +481,11 @@ parallelization and memory management. For example, the parameter
 one at runtime.</p>
 <blockquote>
 <div><p><strong>Input files and ``python`` wrappers</strong></p>
-<p>This high level API can be used to configure a resolution from an
-input file or to wrap the library in <code class="docutils literal notranslate"><span class="pre">python</span></code>. Those features are
-not yet implemented.</p>
+<p>This high level API is available in <code class="docutils literal notranslate"><span class="pre">python</span></code>, see the <a class="reference internal" href="../developer_guide/python_bindings.html#mfem-mgis-developer-guide-python-bindings"><span class="std std-ref">python
+bindings</span></a> page of the
+developer guide and the demos of the <code class="docutils literal notranslate"><span class="pre">test-suite</span></code> directory. It can
+also be used to configure a resolution from an input file, but this
+feature is not yet implemented.</p>
 </div></blockquote>
 <p>Although based on the <code class="docutils literal notranslate"><span class="pre">MFEM</span></code> library, the standard end-user of the
 <code class="docutils literal notranslate"><span class="pre">MFEM/MGIS</span></code> library would barely ever directly use the <code class="docutils literal notranslate"><span class="pre">MFEM</span></code>
@@ -434,10 +507,24 @@ take precedence.</p>
 <h3>Declaring the mechanical behaviour<a class="headerlink" href="#declaring-the-mechanical-behaviour" title="Link to this heading"></a></h3>
 <p>The following line associates a mechanical behaviour to the first
 material:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-8" name="sd-tab-set-4" type="radio">
+<label aria-controls="sd-tab-item-8-content" class="sd-tab-label" data-sync-group="code" data-sync-id="cpp" for="sd-tab-item-8">
+CPP</label><div class="sd-tab-content docutils" id="sd-tab-item-8-content">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"Mechanics"</span><span class="p">,</span><span class="w"> </span><span class="s">"NotchedBeam"</span><span class="p">,</span><span class="w"> </span><span class="n">library</span><span class="p">,</span>
 <span class="w">                               </span><span class="n">behaviour</span><span class="p">)</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-9" name="sd-tab-set-4" type="radio">
+<label aria-controls="sd-tab-item-9-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-9">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-9-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="s2">"Mechanics"</span><span class="p">,</span> <span class="s2">"NotchedBeam"</span><span class="p">,</span> <span class="n">library</span><span class="p">,</span>
+                               <span class="n">behaviour</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>The four arguments of the <code class="docutils literal notranslate"><span class="pre">addBehaviourIntegrator</span></code> method following the
 execution context are:</p>
@@ -456,12 +543,27 @@ many cases <span class="bibtex-citation" id="id2">[<a class="reference internal"
 </ul>
 <p>With the <code class="docutils literal notranslate"><span class="pre">--use-fbar</span></code> option, the <code class="docutils literal notranslate"><span class="pre">Regularization</span></code> parameter selects the
 FBar formulation:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-10" name="sd-tab-set-5" type="radio">
+<label aria-controls="sd-tab-item-10-content" class="sd-tab-label" data-sync-group="code" data-sync-id="cpp" for="sd-tab-item-10">
+CPP</label><div class="sd-tab-content docutils" id="sd-tab-item-10-content">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"Mechanics"</span><span class="p">,</span><span class="w"> </span><span class="s">"NotchedBeam"</span><span class="p">,</span><span class="w"> </span><span class="n">library</span><span class="p">,</span><span class="w"> </span><span class="n">behaviour</span><span class="p">,</span>
 <span class="w">    </span><span class="p">{{</span><span class="s">"Regularization"</span><span class="p">,</span>
 <span class="w">      </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"FBar"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{}}}}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-11" name="sd-tab-set-5" type="radio">
+<label aria-controls="sd-tab-item-11-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-11">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-11-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span>
+    <span class="s2">"Mechanics"</span><span class="p">,</span> <span class="s2">"NotchedBeam"</span><span class="p">,</span> <span class="n">library</span><span class="p">,</span> <span class="n">behaviour</span><span class="p">,</span>
+    <span class="n">Regularization</span><span class="o">=</span><span class="p">{</span><span class="s2">"FBar"</span><span class="p">:</span> <span class="p">{}})</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>The FBar formulation avoids the volumetric locking of linear elements, due to
 the incompressibility of the plastic flow.</p>
@@ -486,12 +588,29 @@ automatically allocated.</p>
 <h3>Initialisation of the temperature<a class="headerlink" href="#initialisation-of-the-temperature" title="Link to this heading"></a></h3>
 <p>The following lines define a uniform temperature on the material at the
 beginning of the time step and at the end of time step:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-12" name="sd-tab-set-6" type="radio">
+<label aria-controls="sd-tab-item-12-content" class="sd-tab-label" data-sync-group="code" data-sync-id="cpp" for="sd-tab-item-12">
+CPP</label><div class="sd-tab-content docutils" id="sd-tab-item-12-content">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="k">auto</span><span class="o">&amp;</span><span class="w"> </span><span class="n">m1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">problem</span><span class="p">.</span><span class="n">getMaterial</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"NotchedBeam"</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">or_die</span><span class="p">;</span>
 <span class="n">mgis</span><span class="o">::</span><span class="n">behaviour</span><span class="o">::</span><span class="n">setExternalStateVariable</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">m1</span><span class="p">.</span><span class="n">s0</span><span class="p">,</span><span class="w"> </span><span class="s">"Temperature"</span><span class="p">,</span><span class="w"> </span><span class="mf">293.15</span><span class="p">)</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 <span class="n">mgis</span><span class="o">::</span><span class="n">behaviour</span><span class="o">::</span><span class="n">setExternalStateVariable</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="n">m1</span><span class="p">.</span><span class="n">s1</span><span class="p">,</span><span class="w"> </span><span class="s">"Temperature"</span><span class="p">,</span><span class="w"> </span><span class="mf">293.15</span><span class="p">)</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-13" name="sd-tab-set-6" type="radio">
+<label aria-controls="sd-tab-item-13-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-13">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-13-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">mgis.behaviour</span>
+
+<span class="n">m1</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">getMaterial</span><span class="p">(</span><span class="s2">"NotchedBeam"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+<span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">setExternalStateVariable</span><span class="p">(</span><span class="n">m1</span><span class="o">.</span><span class="n">s0</span><span class="p">,</span> <span class="s2">"Temperature"</span><span class="p">,</span> <span class="mf">293.15</span><span class="p">)</span>
+<span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">setExternalStateVariable</span><span class="p">(</span><span class="n">m1</span><span class="o">.</span><span class="n">s1</span><span class="p">,</span> <span class="s2">"Temperature"</span><span class="p">,</span> <span class="mf">293.15</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>Defining the temperature is required by all <code class="docutils literal notranslate"><span class="pre">MFront</span></code> behaviours.</p>
 <p>The last argument of the <code class="docutils literal notranslate"><span class="pre">getMaterial</span></code> method is the identifier of the
@@ -508,6 +627,10 @@ of the time step.</p>
 <p>The <code class="docutils literal notranslate"><span class="pre">NonLinearEvolutionProblem</span></code> class allows defining uniform
 Dirichlet boundary conditions (imposed displacement) using the
 <code class="docutils literal notranslate"><span class="pre">addUniformDirichletBoundaryCondition</span></code> method as follows:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-14" name="sd-tab-set-7" type="radio">
+<label aria-controls="sd-tab-item-14-content" class="sd-tab-label" data-sync-group="code" data-sync-id="cpp" for="sd-tab-item-14">
+CPP</label><div class="sd-tab-content docutils" id="sd-tab-item-14-content">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addUniformDirichletBoundaryCondition</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="p">{{</span><span class="s">"Boundary"</span><span class="p">,</span><span class="w"> </span><span class="s">"LowerBoundary"</span><span class="p">},</span><span class="w"> </span><span class="p">{</span><span class="s">"Component"</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
@@ -524,6 +647,23 @@ Dirichlet boundary conditions (imposed displacement) using the
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
 </div>
+</div>
+<input id="sd-tab-item-15" name="sd-tab-set-7" type="radio">
+<label aria-controls="sd-tab-item-15-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-15">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-15-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">addLoadingEvolution</span><span class="p">(</span><span class="s2">"imposed_displacement"</span><span class="p">,</span>
+                            <span class="k">lambda</span> <span class="n">t</span><span class="p">:</span> <span class="mf">6e-3</span> <span class="o">*</span> <span class="n">t</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"UniformDirichlet"</span><span class="p">,</span> <span class="n">Boundary</span><span class="o">=</span><span class="s2">"LowerBoundary"</span><span class="p">,</span> <span class="n">Component</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"UniformDirichlet"</span><span class="p">,</span> <span class="n">Boundary</span><span class="o">=</span><span class="s2">"SymmetryAxis"</span><span class="p">,</span> <span class="n">Component</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"UniformDirichlet"</span><span class="p">,</span> <span class="n">Boundary</span><span class="o">=</span><span class="s2">"UpperBoundary"</span><span class="p">,</span> <span class="n">Component</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+    <span class="n">LoadingEvolution</span><span class="o">=</span><span class="s2">"imposed_displacement"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
 <p>Again, the code is almost self-explanatory. If the value of the imposed
 displacement is not specified (using the <code class="docutils literal notranslate"><span class="pre">LoadingEvolution</span></code>
 parameter), the selected component is set to zero. The
@@ -532,13 +672,19 @@ imposed displacement using a function of time (defined here using a
 <code class="docutils literal notranslate"><span class="pre">C++</span></code> lambda expression). It also accepts the name of a loading
 evolution registered in the problem with the <code class="docutils literal notranslate"><span class="pre">addLoadingEvolution</span></code>
 method, in which case the loading evolution is looked up the first time
-it is required.</p>
+it is required. In python, a function of time cannot be stored in a
+<code class="docutils literal notranslate"><span class="pre">Parameters</span></code> dictionary: it is registered with the
+<code class="docutils literal notranslate"><span class="pre">addLoadingEvolution</span></code> method and referenced by name, as shown above.</p>
 </section>
 <section id="non-linear-solver-parameters">
 <h3>Non linear solver parameters.<a class="headerlink" href="#non-linear-solver-parameters" title="Link to this heading"></a></h3>
 <p>If <code class="docutils literal notranslate"><span class="pre">PETSc</span></code> is not used, the following lines set the prediction policy and
 the parameters of the Newton-Raphson solver used to find the equilibrium of
 the whole structure:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-16" name="sd-tab-set-8" type="radio">
+<label aria-controls="sd-tab-item-16-content" class="sd-tab-label" data-sync-group="code" data-sync-id="cpp" for="sd-tab-item-16">
+CPP</label><div class="sd-tab-content docutils" id="sd-tab-item-16-content">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">usePETSc</span><span class="p">())</span><span class="w"> </span><span class="p">{</span>
 <span class="w">  </span><span class="n">problem</span><span class="p">.</span><span class="n">setPredictionPolicy</span><span class="p">(</span>
 <span class="w">      </span><span class="p">{.</span><span class="n">strategy</span><span class="w"> </span><span class="o">=</span>
@@ -550,6 +696,19 @@ the whole structure:</p>
 <span class="w">      </span><span class="n">or_die</span><span class="p">;</span>
 <span class="p">}</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-17" name="sd-tab-set-8" type="radio">
+<label aria-controls="sd-tab-item-17-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-17">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-17-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">setPredictionPolicy</span><span class="p">(</span>
+    <span class="n">Strategy</span><span class="o">=</span><span class="s2">"BEGINNING_OF_TIME_STEP_PREDICTION"</span><span class="p">,</span> <span class="n">Operator</span><span class="o">=</span><span class="s2">"ELASTIC"</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">setSolverParameters</span><span class="p">(</span><span class="n">VerbosityLevel</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">RelativeTolerance</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">,</span>
+                            <span class="n">AbsoluteTolerance</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>
+                            <span class="n">MaximumNumberOfIterations</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>The default prediction only imposes the increment of the displacement on the
 upper boundary. It concentrates this increment in the elements next to this
@@ -568,6 +727,10 @@ provided by an external configuration file (see the
 <p>If <code class="docutils literal notranslate"><span class="pre">PETSc</span></code> is not used, the linear solver can be selected using the
 <code class="docutils literal notranslate"><span class="pre">setLinearSolver</span></code> method. Here we select <code class="docutils literal notranslate"><span class="pre">MUMPS</span></code>, in parallel and
 <code class="docutils literal notranslate"><span class="pre">UMFPack</span></code> in sequential:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-18" name="sd-tab-set-9" type="radio">
+<label aria-controls="sd-tab-item-18-content" class="sd-tab-label" data-sync-group="code" data-sync-id="cpp" for="sd-tab-item-18">
+CPP</label><div class="sd-tab-content docutils" id="sd-tab-item-18-content">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">usePETSc</span><span class="p">())</span><span class="w"> </span><span class="p">{</span>
 <span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">parallel</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">problem</span><span class="p">.</span><span class="n">setLinearSolver</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"MUMPSSolver"</span><span class="p">,</span><span class="w"> </span><span class="p">{})</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">or_die</span><span class="p">;</span>
@@ -576,6 +739,18 @@ provided by an external configuration file (see the
 <span class="w">  </span><span class="p">}</span>
 <span class="p">}</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-19" name="sd-tab-set-9" type="radio">
+<label aria-controls="sd-tab-item-19-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-19">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-19-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">if</span> <span class="n">parallel</span><span class="p">:</span>
+  <span class="n">problem</span><span class="o">.</span><span class="n">setLinearSolver</span><span class="p">(</span><span class="s2">"MUMPSSolver"</span><span class="p">,</span> <span class="p">{})</span>
+<span class="k">else</span><span class="p">:</span>
+  <span class="n">problem</span><span class="o">.</span><span class="n">setLinearSolver</span><span class="p">(</span><span class="s2">"UMFPackSolver"</span><span class="p">,</span> <span class="p">{})</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>The second argument is an object of the <code class="docutils literal notranslate"><span class="pre">Parameters</span></code> type which can be
 used to fine tune the linear solver and, in the case of iterative
@@ -590,6 +765,10 @@ postprocessings.</p>
 <a class="reference external" href="https://www.paraview.org/">paraview</a> and compute the resultant
 force on the boundary where the displacement is imposed. The resultant force
 is written in <code class="docutils literal notranslate"><span class="pre">force.txt</span></code>, or in <code class="docutils literal notranslate"><span class="pre">force-fbar.txt</span></code> with FBar:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-20" name="sd-tab-set-10" type="radio">
+<label aria-controls="sd-tab-item-20-content" class="sd-tab-label" data-sync-group="code" data-sync-id="cpp" for="sd-tab-item-20">
+CPP</label><div class="sd-tab-content docutils" id="sd-tab-item-20-content">
 <div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="o">*</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">output_file</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">use_fbar</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="s">"force-fbar.txt"</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="s">"force.txt"</span><span class="p">;</span>
 <span class="n">problem</span><span class="p">.</span><span class="n">addPostProcessing</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"ComputeResultantForceOnBoundary"</span><span class="p">,</span>
@@ -609,9 +788,44 @@ is written in <code class="docutils literal notranslate"><span class="pre">force
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
 </div>
+</div>
+<input id="sd-tab-item-21" name="sd-tab-set-10" type="radio">
+<label aria-controls="sd-tab-item-21-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-21">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-21-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">output_file</span> <span class="o">=</span> <span class="s2">"force-fbar.txt"</span> <span class="k">if</span> <span class="n">use_fbar</span> <span class="k">else</span> <span class="s2">"force.txt"</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span>
+    <span class="s2">"ComputeResultantForceOnBoundary"</span><span class="p">,</span>
+    <span class="n">Boundary</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">OutputFileName</span><span class="o">=</span><span class="n">output_file</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span>
+    <span class="s2">"ParaviewExportResults"</span><span class="p">,</span>
+    <span class="n">OutputFileName</span><span class="o">=</span><span class="s2">"ssna303-displacements"</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span>
+    <span class="s2">"ParaviewExportIntegrationPointResultsAtNodes"</span><span class="p">,</span>
+    <span class="n">Results</span><span class="o">=</span><span class="s2">"FirstPiolaKirchhoffStress"</span><span class="p">,</span>
+    <span class="n">OutputFileName</span><span class="o">=</span><span class="s2">"ssna303-stress"</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span>
+    <span class="s2">"ParaviewExportIntegrationPointResultsAtNodes"</span><span class="p">,</span>
+    <span class="n">Results</span><span class="o">=</span><span class="s2">"EquivalentPlasticStrain"</span><span class="p">,</span>
+    <span class="n">OutputFileName</span><span class="o">=</span><span class="s2">"ssna303-equivalent-plastic-strain"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
 <p>These post-processings are called using the <code class="docutils literal notranslate"><span class="pre">executePostProcessings</span></code>
 method at runtime using the state at the end of the time step. The
 user may also plug in their own post-processing.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">ParaviewExportIntegrationPointResultsAtNodes</span></code> post-processing
+maps the integration point results onto the nodes of the mesh with
+the strategy given by the <code class="docutils literal notranslate"><span class="pre">Method</span></code> parameter: <code class="docutils literal notranslate"><span class="pre">AveragingAtNodes</span></code>
+(the default), which interpolates the results at the nodes of each
+element, or <code class="docutils literal notranslate"><span class="pre">L2Projection</span></code>, which projects them onto the nodes of
+the mesh through a continuous L2 projection solved with the linear
+solver given by the <code class="docutils literal notranslate"><span class="pre">LinearSolver</span></code> and <code class="docutils literal notranslate"><span class="pre">LinearSolverParameters</span></code>
+parameters. This post-processing is limited by design to the
+quantities provided by the behaviour integrators, that is gradients,
+thermodynamic forces and internal state variables: arbitrary partial
+quadrature functions, including functions computed outside the
+problem, are exported with the <a class="reference internal" href="partial_quadrature_functions/partial_quadrature_functions.html#mfem-mgis-pqf-vtk-export"><span class="std std-ref">exportToVTK</span></a> function.</p>
 </section>
 <section id="resolution">
 <h3>Resolution<a class="headerlink" href="#resolution" title="Link to this heading"></a></h3>
@@ -671,6 +885,15 @@ and the time is incremented.</p>
 <span class="w">  </span><span class="n">t</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="n">dt</span><span class="p">;</span>
 <span class="w">  </span><span class="o">++</span><span class="n">iteration</span><span class="p">;</span>
 <span class="p">}</span>
+</pre></div>
+</div>
+<p>The same resolution is written in three lines in python: the <code class="docutils literal notranslate"><span class="pre">Simulation</span></code>
+class handles the time sequence, the substepping on failure (the
+<code class="docutils literal notranslate"><span class="pre">AllowSubStepping</span></code> parameter, true by default) and the post-processings:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">simulation</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">Simulation</span><span class="p">(</span>
+    <span class="n">problem</span><span class="p">,</span> <span class="p">[</span><span class="n">i</span> <span class="o">*</span> <span class="n">end_time</span> <span class="o">/</span> <span class="n">nbsteps</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">nbsteps</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)])</span>
+<span class="n">status</span><span class="p">,</span> <span class="n">output</span> <span class="o">=</span> <span class="n">simulation</span><span class="o">.</span><span class="n">run</span><span class="p">()</span>
+<span class="k">assert</span> <span class="n">status</span> <span class="o">==</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">ExitStatus</span><span class="o">.</span><span class="n">success</span>
 </pre></div>
 </div>
 </section>

@@ -1,0 +1,406 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Python Bindings &mdash; The MFEM MGIS project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Reviewing" href="reviewing.html" />
+    <link rel="prev" title="Parameter Handling" href="parameter.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            The MFEM MGIS project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../installation_guide/installation_guide.html">Installation guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/user_guide.html">User guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../theory_manual/theory_manual.html">Theory manual</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../commented_examples/index.html">Commented Examples</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="developer_guide.html">Developer guide</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="benchmark.html">Benchmarks</a></li>
+<li class="toctree-l2"><a class="reference internal" href="continuous_integration.html">Continuous integration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="contributing_guide.html">Contributing guide</a></li>
+<li class="toctree-l2"><a class="reference internal" href="contributors.html">Contributors</a></li>
+<li class="toctree-l2"><a class="reference internal" href="guidelines.html">Guidelines</a></li>
+<li class="toctree-l2"><a class="reference internal" href="parameter.html">Parameter Handling</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">Python Bindings</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#rationale">Rationale</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#build-options">Build Options</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#parallel-computations">Parallel Computations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#limitations">Limitations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#the-context-class">The <code class="docutils literal notranslate"><span class="pre">Context</span></code> class</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#exposing-a-function">Exposing a Function</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#monadic-result-types">Monadic Result Types</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#two-overloads">Two Overloads</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#parameters-and-keyword-arguments">Parameters and Keyword Arguments</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#exceptions">Exceptions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#noexcept-functions"><code class="docutils literal notranslate"><span class="pre">noexcept</span></code> Functions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#adding-a-new-binding">Adding a New Binding</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#non-monadic-functions">Non-monadic Functions</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="reviewing.html">Reviewing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="main_classes/main_classes.html">Main classes</a></li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">The MFEM MGIS project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="developer_guide.html">Developer guide</a></li>
+      <li class="breadcrumb-item active">Python Bindings</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/developer_guide/python_bindings.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="python-bindings">
+<span id="mfem-mgis-developer-guide-python-bindings"></span><h1>Python Bindings<a class="headerlink" href="#python-bindings" title="Link to this heading"></a></h1>
+<p>This document describes the design of the python bindings of the MFEM/MGIS
+library and the choices that were made. It is intended for developers who want
+to expose additional functions or classes to python.</p>
+<section id="rationale">
+<h2>Rationale<a class="headerlink" href="#rationale" title="Link to this heading"></a></h2>
+<p>The bindings are built with <code class="docutils literal notranslate"><span class="pre">pybind11</span></code>. A function taking a <code class="docutils literal notranslate"><span class="pre">Context</span></code> as
+first argument is bound without the context: a temporary context is created for
+each call and an exception is raised if the call failed.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">Context</span></code> of MGIS is rich: it controls the verbosity level, the profiling
+and the log stream, and it gathers the error messages. Hence the <code class="docutils literal notranslate"><span class="pre">Context</span></code>
+class itself is exposed to python and functions using the MGIS error handling
+are exposed <strong>twice</strong>: once without context and once with context.</p>
+</section>
+<section id="build-options">
+<h2>Build Options<a class="headerlink" href="#build-options" title="Link to this heading"></a></h2>
+<p>The bindings are compiled when the <code class="docutils literal notranslate"><span class="pre">enable-python-bindings</span></code> option is set:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cmake<span class="w"> </span>../mfem-mgis/<span class="w"> </span>-Denable-python-bindings<span class="o">=</span>ON<span class="w"> </span>...
+make<span class="w"> </span>_mfem_mgis
+</pre></div>
+</div>
+<p>The resulting python package is <code class="docutils literal notranslate"><span class="pre">mfem_mgis</span></code>. In the build tree it lives in
+<code class="docutils literal notranslate"><span class="pre">build/bindings/python/mfem_mgis</span></code> and it can be imported by adding
+<code class="docutils literal notranslate"><span class="pre">build/bindings/python</span></code> to <code class="docutils literal notranslate"><span class="pre">PYTHONPATH</span></code>. The extension module is named
+<code class="docutils literal notranslate"><span class="pre">_mfem_mgis</span></code>; the package <code class="docutils literal notranslate"><span class="pre">__init__.py</span></code> re-exports its content.</p>
+<p>The python bindings of MGIS are required: the <code class="docutils literal notranslate"><span class="pre">mfem_mgis</span></code> package imports the
+<code class="docutils literal notranslate"><span class="pre">mgis</span></code> one, which shall expose the <code class="docutils literal notranslate"><span class="pre">Context</span></code> class, and both modules shall
+be built with the same version of <code class="docutils literal notranslate"><span class="pre">pybind11</span></code>.</p>
+<p>The library is initialized when the module is imported:
+<code class="docutils literal notranslate"><span class="pre">mfem_mgis::initialize</span></code> is called with the arguments of the python
+interpreter, so that <code class="docutils literal notranslate"><span class="pre">MPI_Init</span></code> is called in parallel builds. The
+arguments are consumed by <code class="docutils literal notranslate"><span class="pre">MPI_Init</span></code> as they are in a C++ program, but
+the python list <code class="docutils literal notranslate"><span class="pre">sys.argv</span></code> is left unchanged. <code class="docutils literal notranslate"><span class="pre">mfem_mgis::finalize</span></code> is
+called when the process exits.</p>
+</section>
+<section id="parallel-computations">
+<h2>Parallel Computations<a class="headerlink" href="#parallel-computations" title="Link to this heading"></a></h2>
+<p>A script describing a parallel computation (see the <code class="docutils literal notranslate"><span class="pre">Parallel</span></code> parameter of
+the <code class="docutils literal notranslate"><span class="pre">NonLinearEvolutionProblem</span></code> class) is run as follows:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mpirun<span class="w"> </span>-n<span class="w"> </span><span class="m">4</span><span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>mpi4py<span class="w"> </span>script.py
+</pre></div>
+</div>
+<p>where the script imports <code class="docutils literal notranslate"><span class="pre">mpi4py</span></code> first:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">mpi4py</span><span class="w"> </span><span class="kn">import</span> <span class="n">MPI</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">mfem_mgis</span>
+</pre></div>
+</div>
+<p>The library itself does not need <code class="docutils literal notranslate"><span class="pre">mpi4py</span></code>, but the use of the <code class="docutils literal notranslate"><span class="pre">mpi4py</span></code>
+runner is recommended: an uncaught exception raised on one process only then
+stops the whole computation. Otherwise, this process waits in
+<code class="docutils literal notranslate"><span class="pre">MPI_Finalize</span></code> while the other ones wait in the next collective operation,
+and the computation never ends. <code class="docutils literal notranslate"><span class="pre">mpi4py</span></code> must be imported before
+<code class="docutils literal notranslate"><span class="pre">mfem_mgis</span></code>: the MPI environment is otherwise finalized before the runner
+reports the exception.</p>
+<p>An exception raised by a python function called by the library during the
+resolution (loading evolution, task, resolution of a model) is reported on
+every process.</p>
+</section>
+<section id="limitations">
+<h2>Limitations<a class="headerlink" href="#limitations" title="Link to this heading"></a></h2>
+<p>Two limitations remain:</p>
+<ul class="simple">
+<li><p>the content of an invalid mesh file stops the interpreter: MFEM is
+compiled without exceptions and its mesh readers abort the process on
+malformed input. The absence of the mesh file is reported as an exception,
+but a corrupt one is not;</p></li>
+<li><p>a task or a loading evolution which refers to its own simulation or to its
+own problem is never freed by python: the callback and the object it refers
+to keep each other alive. Such a callback shall refer to another object or
+to a weak reference.</p></li>
+</ul>
+</section>
+<section id="the-context-class">
+<h2>The <code class="docutils literal notranslate"><span class="pre">Context</span></code> class<a class="headerlink" href="#the-context-class" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">mgis::Context</span></code> (aliased as <code class="docutils literal notranslate"><span class="pre">mfem_mgis::Context</span></code>) is exposed by the <code class="docutils literal notranslate"><span class="pre">mgis</span></code>
+module and imported in the <code class="docutils literal notranslate"><span class="pre">mfem_mgis</span></code> one. It provides access to the
+verbosity level, the profiling and the error messages:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">mfem_mgis</span>
+
+<span class="n">ctx</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">Context</span><span class="p">()</span>
+<span class="n">ctx</span><span class="o">.</span><span class="n">setVerbosityLevel</span><span class="p">(</span><span class="n">mfem_mgis</span><span class="o">.</span><span class="n">VerbosityLevel</span><span class="o">.</span><span class="n">verboseDebug</span><span class="p">)</span>
+<span class="n">ctx</span><span class="o">.</span><span class="n">enableProfiling</span><span class="p">(</span><span class="kc">True</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The <code class="docutils literal notranslate"><span class="pre">VerbosityLevel</span></code> enumeration and the <code class="docutils literal notranslate"><span class="pre">getDefaultVerbosityLevel</span></code> /
+<code class="docutils literal notranslate"><span class="pre">setDefaultVerbosityLevel</span></code> functions are imported the same way.</p>
+</section>
+<section id="exposing-a-function">
+<h2>Exposing a Function<a class="headerlink" href="#exposing-a-function" title="Link to this heading"></a></h2>
+<p>A function is exposed with the <code class="docutils literal notranslate"><span class="pre">mfem_mgis::python::def</span></code> free functions declared
+in <code class="docutils literal notranslate"><span class="pre">bindings/python/include/MFEMMGIS/PythonBindings.hxx</span></code>. They must be used
+for functions whose <strong>first argument</strong> is a <code class="docutils literal notranslate"><span class="pre">Context&amp;</span></code>:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">using</span><span class="w"> </span><span class="k">namespace</span><span class="w"> </span><span class="nn">mfem_mgis</span><span class="o">::</span><span class="nn">python</span><span class="p">;</span>
+
+<span class="c1">// std::optional&lt;PartialQuadratureFunction&gt; computeStress(</span>
+<span class="c1">//     Context&amp;, const Material&amp;, Material::StateSelection)</span>
+<span class="c1">// exposed in the module `m`</span>
+<span class="n">def</span><span class="p">(</span><span class="n">m</span><span class="p">,</span><span class="w"> </span><span class="s">"computeStress"</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">computeStress</span><span class="p">,</span><span class="w"> </span><span class="n">py</span><span class="o">::</span><span class="n">arg</span><span class="p">(</span><span class="s">"material"</span><span class="p">),</span>
+<span class="w">    </span><span class="n">py</span><span class="o">::</span><span class="n">arg</span><span class="p">(</span><span class="s">"state"</span><span class="p">));</span>
+</pre></div>
+</div>
+<p>The <code class="docutils literal notranslate"><span class="pre">def</span></code> functions detect whether the result type of the exposed function is
+<em>monadic</em>, i.e. whether it carries the information stating whether the call
+succeeded or failed.</p>
+</section>
+<section id="monadic-result-types">
+<h2>Monadic Result Types<a class="headerlink" href="#monadic-result-types" title="Link to this heading"></a></h2>
+<p>When the result type is monadic, the result is handled as follows: an
+<strong>invalid</strong> result triggers an exception and a <strong>valid</strong> result is <em>unwrapped</em>,
+i.e. the value it holds is returned to python:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">bool</span></code> and <code class="docutils literal notranslate"><span class="pre">InvalidResult</span></code>: nothing is returned (<code class="docutils literal notranslate"><span class="pre">None</span></code>), an exception is
+raised if the result is invalid;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">NonLinearResolutionOutput</span></code> and <code class="docutils literal notranslate"><span class="pre">LinearSolverHandler</span></code>: these types are
+specialized through <code class="docutils literal notranslate"><span class="pre">mgis::internal::InvalidValueTraits</span></code> and provide an
+<code class="docutils literal notranslate"><span class="pre">isInvalid</span></code> function. There is no unwrapping: nothing is returned (<code class="docutils literal notranslate"><span class="pre">None</span></code>)
+and an exception is raised if the result is invalid;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ExitStatus</span></code>: the status is returned to python. A <code class="docutils literal notranslate"><span class="pre">recoverableError</span></code> raises
+a <code class="docutils literal notranslate"><span class="pre">RecoverableError</span></code> and an <code class="docutils literal notranslate"><span class="pre">unrecoverableError</span></code> raises an
+<code class="docutils literal notranslate"><span class="pre">UnrecoverableError</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std::pair&lt;ExitStatus,</span> <span class="pre">T&gt;</span></code>: the exit status is checked as for <code class="docutils literal notranslate"><span class="pre">ExitStatus</span></code>:
+a <code class="docutils literal notranslate"><span class="pre">recoverableError</span></code> raises a <code class="docutils literal notranslate"><span class="pre">RecoverableError</span></code> and an <code class="docutils literal notranslate"><span class="pre">unrecoverableError</span></code>
+raises an <code class="docutils literal notranslate"><span class="pre">UnrecoverableError</span></code>. Otherwise, the pair is returned to python as a
+tuple, the exit status being <code class="docutils literal notranslate"><span class="pre">success</span></code> or <code class="docutils literal notranslate"><span class="pre">unreliableResults</span></code>. This result
+type is used by <code class="docutils literal notranslate"><span class="pre">Simulation::run</span></code>, whose <code class="docutils literal notranslate"><span class="pre">SimulationOutput</span></code> structure, which
+derives from <code class="docutils literal notranslate"><span class="pre">Parameters</span></code>, is converted to a python dictionary;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std::optional&lt;T&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">std::unique_ptr&lt;T&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">std::shared_ptr&lt;T&gt;</span></code>: the
+held value is returned, an exception is raised if the result is invalid. The
+smart pointers are returned <strong>unchanged</strong>, so that they can be passed back to
+C++ later on;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">OptionalReference&lt;T&gt;</span></code>: a <strong>reference</strong> to the held value is returned, an
+exception is raised if the result is invalid. The lifetime of the returned
+reference is tied to the first argument of the call (<code class="docutils literal notranslate"><span class="pre">reference_internal</span></code>
+policy), which is the object owning the value for the member functions
+returning an <code class="docutils literal notranslate"><span class="pre">OptionalReference</span></code>.</p></li>
+</ul>
+<p>The mapping between the monadic result types and the types returned to python is
+pinned by static assertions and explicit instantiations in
+<code class="docutils literal notranslate"><span class="pre">bindings/python/src/PythonBindings.cxx</span></code>, so that an invalid handling of a
+result type is caught at compilation time.</p>
+</section>
+<section id="two-overloads">
+<h2>Two Overloads<a class="headerlink" href="#two-overloads" title="Link to this heading"></a></h2>
+<p>For a function or a method using the MGIS error handling, i.e. taking a
+<code class="docutils literal notranslate"><span class="pre">Context&amp;</span></code> as first argument and returning a monadic result, <strong>two overloads</strong>
+are exposed under the same name:</p>
+<ul class="simple">
+<li><p>one <strong>without context</strong>, the context being created internally;</p></li>
+<li><p>one <strong>with context</strong>, the context being passed explicitly from python.</p></li>
+</ul>
+<p>The result is handled in the exact same way in both cases: an invalid result
+triggers an exception and a valid result is unwrapped. The only difference is the
+origin of the context:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># without context: a temporary context is created</span>
+<span class="n">stress</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">computeCauchyStress</span><span class="p">(</span><span class="n">material</span><span class="p">,</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">ets</span><span class="p">)</span>
+
+<span class="c1"># with context: the context is provided by the caller</span>
+<span class="n">ctx</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">Context</span><span class="p">()</span>
+<span class="n">stress</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">computeCauchyStress</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span> <span class="n">material</span><span class="p">,</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">ets</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Exposing the version with context is useful when the caller wants to control the
+verbosity level, the profiling or the log stream, or to inspect the context after
+a call. The version without context is the most commonly used one.</p>
+<p>Functions whose result type is not monadic (see <a class="reference internal" href="#non-monadic-functions">Non-monadic Functions</a>) are
+bound as they are: the context is the first argument and must be passed
+explicitly from python.</p>
+</section>
+<section id="parameters-and-keyword-arguments">
+<h2>Parameters and Keyword Arguments<a class="headerlink" href="#parameters-and-keyword-arguments" title="Link to this heading"></a></h2>
+<p>The <code class="docutils literal notranslate"><span class="pre">Parameter</span></code> and <code class="docutils literal notranslate"><span class="pre">Parameters</span></code> classes are not exposed as python classes.
+They are transparently converted at the boundary of the bound functions through
+the type casters declared in
+<code class="docutils literal notranslate"><span class="pre">bindings/python/include/MFEMMGIS/ParameterCasters.hxx</span></code>:</p>
+<ul class="simple">
+<li><p>a <code class="docutils literal notranslate"><span class="pre">Parameter</span></code> is converted from a python <code class="docutils literal notranslate"><span class="pre">bool</span></code>, <code class="docutils literal notranslate"><span class="pre">int</span></code>, <code class="docutils literal notranslate"><span class="pre">float</span></code>,
+<code class="docutils literal notranslate"><span class="pre">str</span></code>, <code class="docutils literal notranslate"><span class="pre">list</span></code> or <code class="docutils literal notranslate"><span class="pre">dict</span></code>. The <code class="docutils literal notranslate"><span class="pre">std::function</span></code> alternative of the
+variant is not exposed;</p></li>
+<li><p>a <code class="docutils literal notranslate"><span class="pre">Parameters</span></code> is converted from a python <code class="docutils literal notranslate"><span class="pre">dict</span></code>.</p></li>
+</ul>
+<p>This makes it possible to describe a material or a boundary by its index or by
+its name: a <code class="docutils literal notranslate"><span class="pre">Parameter</span></code> argument accepts an integer or a string:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># the material is described by its name or by its index</span>
+<span class="n">identifier</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">getMaterialIdentifier</span><span class="p">(</span><span class="s2">"steel"</span><span class="p">)</span>
+<span class="n">identifier</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">getMaterialIdentifier</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>In addition, a function or a constructor whose <strong>last</strong> argument is a
+<code class="docutils literal notranslate"><span class="pre">Parameters</span></code> gets a <strong>keyword-argument overload</strong>: instead of passing a
+dictionary, the parameters can be passed as keyword arguments:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># dictionary form</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">setSolverParameters</span><span class="p">({</span><span class="s2">"MaximumNumberOfIterations"</span><span class="p">:</span> <span class="mi">100</span><span class="p">})</span>
+
+<span class="c1"># keyword-argument form</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">setSolverParameters</span><span class="p">(</span><span class="n">MaximumNumberOfIterations</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+
+<span class="c1"># constructors are exposed the same way</span>
+<span class="n">problem</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">NonLinearEvolutionProblem</span><span class="p">(</span>
+    <span class="n">MeshFileName</span><span class="o">=</span><span class="s2">"mesh.msh"</span><span class="p">,</span> <span class="n">Hypothesis</span><span class="o">=</span><span class="s2">"PlaneStrain"</span><span class="p">,</span> <span class="n">UnknownsSize</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The keyword-argument overload is generated automatically by the <code class="docutils literal notranslate"><span class="pre">def</span></code>
+machinery, for the version without context as well as for the version with
+context.</p>
+</section>
+<section id="exceptions">
+<h2>Exceptions<a class="headerlink" href="#exceptions" title="Link to this heading"></a></h2>
+<p>Two exception classes are exposed:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">RecoverableError</span></code>: raised when a function ends with a recoverable error,
+i.e. an error the caller may recover from, e.g. by reducing the time step;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">UnrecoverableError</span></code>: raised when a function ends with an unrecoverable error.</p></li>
+</ul>
+<p>Both derive from the python <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code>. Any other failure raises a
+<code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code> carrying the error messages registered in the context. These
+error messages are consumed when the exception is raised, following the MGIS
+convention where <code class="docutils literal notranslate"><span class="pre">Context::getErrorMessage</span></code> clears the messages it returns.</p>
+</section>
+<section id="noexcept-functions">
+<h2><code class="docutils literal notranslate"><span class="pre">noexcept</span></code> Functions<a class="headerlink" href="#noexcept-functions" title="Link to this heading"></a></h2>
+<p>Most functions of the MGIS and MFEM/MGIS libraries are marked <code class="docutils literal notranslate"><span class="pre">noexcept</span></code>. The
+signatures used by the <code class="docutils literal notranslate"><span class="pre">def</span></code> machinery do not mention <code class="docutils literal notranslate"><span class="pre">noexcept</span></code>; a
+non-<code class="docutils literal notranslate"><span class="pre">noexcept</span></code> function pointer template parameter still matches a <code class="docutils literal notranslate"><span class="pre">noexcept</span></code>
+function, so no extra overloads are needed.</p>
+<p>This does not hold for the <code class="docutils literal notranslate"><span class="pre">def</span></code> method of <code class="docutils literal notranslate"><span class="pre">pybind11::class_</span></code>: many versions
+of <code class="docutils literal notranslate"><span class="pre">pybind11</span></code> do not handle <code class="docutils literal notranslate"><span class="pre">noexcept</span></code> methods inherited from a class which
+is not exposed. Those methods must be bound through a lambda function.</p>
+</section>
+<section id="adding-a-new-binding">
+<h2>Adding a New Binding<a class="headerlink" href="#adding-a-new-binding" title="Link to this heading"></a></h2>
+<p>To expose a new function or method whose first argument is a <code class="docutils literal notranslate"><span class="pre">Context&amp;</span></code>:</p>
+<ol class="arabic simple">
+<li><p>include the header declaring it;</p></li>
+<li><p>call the appropriate <code class="docutils literal notranslate"><span class="pre">def</span></code> overload with the python module or class and the
+address of the function;</p></li>
+<li><p>pass pybind11 annotations (<code class="docutils literal notranslate"><span class="pre">py::arg</span></code>, docstring, …) as trailing arguments;
+they apply to both overloads, the version with context getting an additional
+leading <code class="docutils literal notranslate"><span class="pre">ctx</span></code> argument.</p></li>
+</ol>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="c1">// free function: std::unique_ptr&lt;Behaviour&gt; load(Context&amp;, const std::string&amp;, ...)</span>
+<span class="n">def</span><span class="p">(</span><span class="n">m</span><span class="p">,</span><span class="w"> </span><span class="s">"load"</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">load</span><span class="p">,</span><span class="w"> </span><span class="n">py</span><span class="o">::</span><span class="n">arg</span><span class="p">(</span><span class="s">"library"</span><span class="p">),</span><span class="w"> </span><span class="n">py</span><span class="o">::</span><span class="n">arg</span><span class="p">(</span><span class="s">"behaviour"</span><span class="p">));</span>
+
+<span class="c1">// member function: bool validate(Context&amp;, const Parameters&amp;) const</span>
+<span class="n">def</span><span class="p">(</span><span class="n">validator_class</span><span class="p">,</span><span class="w"> </span><span class="s">"validate"</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">ParametersValidator</span><span class="o">::</span><span class="n">validate</span><span class="p">,</span><span class="w"> </span><span class="n">py</span><span class="o">::</span><span class="n">arg</span><span class="p">(</span><span class="s">"params"</span><span class="p">));</span>
+</pre></div>
+</div>
+<p>The types involved in the signature (returned types, argument types, …) must
+already be exposed to python.</p>
+</section>
+<section id="non-monadic-functions">
+<h2>Non-monadic Functions<a class="headerlink" href="#non-monadic-functions" title="Link to this heading"></a></h2>
+<p>Some functions take a <code class="docutils literal notranslate"><span class="pre">Context&amp;</span></code> as first argument but return a plain type
+(<code class="docutils literal notranslate"><span class="pre">void</span></code>, a container, a concrete object, …). These functions carry no
+invalid/valid state, so the rule above does not apply to them. Their binding
+strategy is still to be decided; until then they are bound as they are, with
+the context passed explicitly.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p><code class="docutils literal notranslate"><span class="pre">LocationIdentifier</span></code> is specialized through
+<code class="docutils literal notranslate"><span class="pre">mgis::internal::InvalidValueTraits</span></code> and provides an <code class="docutils literal notranslate"><span class="pre">isInvalid</span></code> function,
+like <code class="docutils literal notranslate"><span class="pre">NonLinearResolutionOutput</span></code> and <code class="docutils literal notranslate"><span class="pre">LinearSolverHandler</span></code>. It shall thus
+be treated as a monadic result type with no unwrapping. It is not handled yet
+because it is nested in the heavy <code class="docutils literal notranslate"><span class="pre">MeshDiscretization</span></code> header.</p>
+</div>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="parameter.html" class="btn btn-neutral float-left" title="Parameter Handling" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="reviewing.html" class="btn btn-neutral float-right" title="Reviewing" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021-2026, Thomas Helfer, Guillaume Latu, Raphaël Prat, Maxence Wangermez.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

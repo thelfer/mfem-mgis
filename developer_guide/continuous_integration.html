@@ -10,6 +10,7 @@
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
@@ -17,6 +18,7 @@
       <script src="../_static/documentation_options.js?v=5929fcd5"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
     <script src="../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
@@ -73,6 +75,7 @@
 <li class="toctree-l2"><a class="reference internal" href="contributors.html">Contributors</a></li>
 <li class="toctree-l2"><a class="reference internal" href="guidelines.html">Guidelines</a></li>
 <li class="toctree-l2"><a class="reference internal" href="parameter.html">Parameter Handling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="python_bindings.html">Python Bindings</a></li>
 <li class="toctree-l2"><a class="reference internal" href="reviewing.html">Reviewing</a></li>
 <li class="toctree-l2"><a class="reference internal" href="main_classes/main_classes.html">Main classes</a></li>
 </ul>
@@ -212,6 +215,14 @@ slow contact benchmarks, i.e. the four reproductions of the Cast3M test case
 the <code class="docutils literal notranslate"><span class="pre">Release</span></code> build type only.</p>
 <p>The <code class="docutils literal notranslate"><span class="pre">Coverage</span></code> job uploads its report as the <code class="docutils literal notranslate"><span class="pre">code-coverage-report</span></code>
 artifact.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">python_bindings</span></code> job builds the python bindings with
+<code class="docutils literal notranslate"><span class="pre">-Denable-python-bindings=ON</span></code> and runs the python tests, which the other
+jobs do not cover because their dependencies are installed without Python.
+TFEL and MGIS are built with their python bindings: the python bindings of
+MGIS require the python bindings of TFEL (the <code class="docutils literal notranslate"><span class="pre">mfront.database</span></code> module).
+The bindings are built against the python of Spack, which is the one the
+python bindings of MGIS are built with, and the pybind11 recorded by MGIS is
+reused, so that both modules are built with the same pybind11 version.</p>
 </section>
 <section id="spack-yml">
 <h3><a class="toc-backref" href="#id4" role="doc-backlink"><code class="docutils literal notranslate"><span class="pre">spack.yml</span></code></a><a class="headerlink" href="#spack-yml" title="Link to this heading"></a></h3>

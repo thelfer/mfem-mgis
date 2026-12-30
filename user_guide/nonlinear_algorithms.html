@@ -10,6 +10,7 @@
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
@@ -17,6 +18,7 @@
       <script src="../_static/documentation_options.js?v=5929fcd5"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
       <script>window.MathJax = {"tex": {"macros": {"paren": ["{\\left(#1\\right)}", 1], "transpose": ["{\\left.#1\\right.^{T}}", 1], "bts": ["{\\left.#1\\right|_{\\mathrm{bts}}}", 1], "ets": ["{\\left.#1\\right|_{\\mathrm{ets}}}", 1]}}}</script>
       <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script src="../_static/js/theme.js"></script>
@@ -149,10 +151,25 @@ conditions, as the initial guess of the solution at the end of the time
 step, see below for details.</p>
 <p>This can be changed by using the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setPredictionPolicy</span></code>
 method, as follows:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-0" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-0-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-0">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-0-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="c1">// use the elastic operator by default</span>
 <span class="n">mechanics</span><span class="p">.</span><span class="n">setPredictionPolicy</span><span class="p">(</span>
 <span class="w">   </span><span class="p">{.</span><span class="n">strategy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">PredictionStrategy</span><span class="o">::</span><span class="n">BEGINNING_OF_TIME_STEP_PREDICTION</span><span class="p">});</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-1" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-1-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-1">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-1-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># use the elastic operator by default</span>
+<span class="n">mechanics</span><span class="o">.</span><span class="n">setPredictionPolicy</span><span class="p">(</span>
+    <span class="n">Strategy</span><span class="o">=</span><span class="s2">"BEGINNING_OF_TIME_STEP_PREDICTION"</span><span class="p">,</span> <span class="n">Operator</span><span class="o">=</span><span class="s2">"ELASTIC"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>When multi-point constraints are added to the problem, the prediction
 takes them into account, using the same enforcement strategy as each
@@ -341,6 +358,10 @@ value.</p>
 <p>The convergence criterion can be changed by passing the
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriterion</span></code> parameter to
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setSolverParameters</span></code>, as follows:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-2" name="sd-tab-set-1" type="radio">
+<label aria-controls="sd-tab-item-2-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-2">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-2-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">setSolverParameters</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="p">{{</span><span class="s">"VerbosityLevel"</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">},</span>
 <span class="w">          </span><span class="p">{</span><span class="s">"MaximumNumberOfIterations"</span><span class="p">,</span><span class="w"> </span><span class="mi">50</span><span class="p">},</span>
@@ -350,6 +371,17 @@ value.</p>
 <span class="w">                                                         </span><span class="mf">1e-8</span><span class="p">}}}}}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-3" name="sd-tab-set-1" type="radio">
+<label aria-controls="sd-tab-item-3-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-3">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-3-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">setSolverParameters</span><span class="p">(</span>
+    <span class="n">VerbosityLevel</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">MaximumNumberOfIterations</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span>
+    <span class="n">ConvergenceCriterion</span><span class="o">=</span><span class="p">{</span><span class="s2">"ElementaryResidual"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"RelativeTolerance"</span><span class="p">:</span> <span class="mf">1e-8</span><span class="p">}})</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriterion</span></code> parameter must be a dictionary with
 a unique entry, whose key is the name of the criterion and whose value
@@ -362,6 +394,10 @@ tolerances.</p>
 passing the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConvergenceCriteria</span></code> parameter, which accepts a
 list of criteria. The nonlinear solver converges when all of them are
 satisfied:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-4" name="sd-tab-set-2" type="radio">
+<label aria-controls="sd-tab-item-4-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-4">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-4-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">setSolverParameters</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="p">{{</span><span class="s">"VerbosityLevel"</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">},</span>
 <span class="w">          </span><span class="p">{</span><span class="s">"MaximumNumberOfIterations"</span><span class="p">,</span><span class="w"> </span><span class="mi">50</span><span class="p">},</span>
@@ -375,6 +411,18 @@ satisfied:</p>
 <span class="w">                                                </span><span class="mf">1e-8</span><span class="p">}}}}}}}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-5" name="sd-tab-set-2" type="radio">
+<label aria-controls="sd-tab-item-5-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-5">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-5-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">setSolverParameters</span><span class="p">(</span>
+    <span class="n">VerbosityLevel</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">MaximumNumberOfIterations</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span>
+    <span class="n">ConvergenceCriteria</span><span class="o">=</span><span class="p">[{</span><span class="s2">"L2"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"RelativeTolerance"</span><span class="p">:</span> <span class="mf">1e-8</span><span class="p">}},</span>
+                         <span class="p">{</span><span class="s2">"ElementaryResidual"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"RelativeTolerance"</span><span class="p">:</span> <span class="mf">1e-8</span><span class="p">}}])</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>Each entry of the list must be a dictionary with a unique entry, whose
 key is the name of the criterion and whose value is a dictionary
@@ -436,12 +484,27 @@ to compute the reference elementary residual norm, see
 requires the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ReferenceThermodynamicForceAmplitude</span></code> parameter to
 be set when the behaviour integrator is added to the non linear
 evolution problem, as follows:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-6" name="sd-tab-set-3" type="radio">
+<label aria-controls="sd-tab-item-6-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-6">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-6-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"Mechanics"</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="s">"libBehaviour.so"</span><span class="p">,</span><span class="w"> </span><span class="s">"BehaviourName"</span><span class="p">,</span>
 <span class="w">    </span><span class="p">{{</span><span class="s">"ReferenceThermodynamicForceAmplitude"</span><span class="p">,</span>
 <span class="w">      </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"Value"</span><span class="p">,</span><span class="w"> </span><span class="mf">150e6</span><span class="p">}}}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-7" name="sd-tab-set-3" type="radio">
+<label aria-controls="sd-tab-item-7-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-7">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-7-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span>
+    <span class="s2">"Mechanics"</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"libBehaviour.so"</span><span class="p">,</span> <span class="s2">"BehaviourName"</span><span class="p">,</span>
+    <span class="n">ReferenceThermodynamicForceAmplitude</span><span class="o">=</span><span class="p">{</span><span class="s2">"Value"</span><span class="p">:</span> <span class="mf">150e6</span><span class="p">})</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Value</span></code> key can only be used if the behaviour declares a
 unique thermodynamic force. When the behaviour declares several
@@ -450,6 +513,10 @@ thermodynamic forces that may have different magnitudes, the
 dictionary mapping the name of some thermodynamic forces declared by the
 behaviour to their reference amplitude. This dictionary must contain at
 least one entry:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-8" name="sd-tab-set-4" type="radio">
+<label aria-controls="sd-tab-item-8-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-8">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-8-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"Mechanics"</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="s">"libBehaviour.so"</span><span class="p">,</span><span class="w"> </span><span class="s">"BehaviourName"</span><span class="p">,</span>
 <span class="w">    </span><span class="p">{{</span><span class="s">"ReferenceThermodynamicForceAmplitude"</span><span class="p">,</span>
@@ -458,6 +525,18 @@ least one entry:</p>
 <span class="w">                                                   </span><span class="p">{</span><span class="s">"Force2"</span><span class="p">,</span><span class="w"> </span><span class="mf">30e6</span><span class="p">}}}}}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-9" name="sd-tab-set-4" type="radio">
+<label aria-controls="sd-tab-item-9-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-9">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-9-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span>
+    <span class="s2">"Mechanics"</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"libBehaviour.so"</span><span class="p">,</span> <span class="s2">"BehaviourName"</span><span class="p">,</span>
+    <span class="n">ReferenceThermodynamicForceAmplitude</span><span class="o">=</span><span class="p">{</span>
+        <span class="s2">"Values"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"Force1"</span><span class="p">:</span> <span class="mf">150e6</span><span class="p">,</span> <span class="s2">"Force2"</span><span class="p">:</span> <span class="mf">30e6</span><span class="p">}})</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Value</span></code> and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Values</span></code> keys are mutually exclusive and
 no unknown thermodynamic force is accepted when the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Values</span></code> key
@@ -604,6 +683,10 @@ strategy, see <code class="code highlight c++ docutils literal highlight-c++"><s
 whose strategy is <code class="docutils literal notranslate"><span class="pre">Elimination</span></code> (the default) are enforced by
 elimination and the constraints whose strategy is <code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code>
 are enforced by Lagrange multipliers, in a single Newton solve:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-10" name="sd-tab-set-5" type="radio">
+<label aria-controls="sd-tab-item-10-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-10">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-10-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">auto</span><span class="w"> </span><span class="n">problem</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">construct</span><span class="o">&lt;</span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">NonLinearEvolutionProblem</span><span class="o">&gt;</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span>
 <span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
@@ -614,6 +697,18 @@ are enforced by Lagrange multipliers, in a single Newton solve:</p>
 <span class="w">        </span><span class="p">...})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-11" name="sd-tab-set-5" type="radio">
+<label aria-controls="sd-tab-item-11-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-11">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-11-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">NonLinearEvolutionProblem</span><span class="p">(</span>
+    <span class="o">...</span><span class="p">,</span>
+    <span class="n">NonLinearSolver</span><span class="o">=</span><span class="p">{</span><span class="s2">"ConstrainedNewton"</span><span class="p">:</span> <span class="p">{}},</span>
+    <span class="o">...</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>Like any other nonlinear solver of the library, this solver accepts the
 <code class="docutils literal notranslate"><span class="pre">VerbosityLevel</span></code>, <code class="docutils literal notranslate"><span class="pre">RelativeTolerance</span></code>, <code class="docutils literal notranslate"><span class="pre">AbsoluteTolerance</span></code> and

@@ -1,0 +1,275 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Infrastructure tests &mdash; The MFEM MGIS project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
+
+  
+      <script src="../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Demos" href="../demos/index.html" />
+    <link rel="prev" title="FiniteElementSpaceOrderingTest" href="finite_element_space_ordering_test.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../index.html" class="icon icon-home">
+            The MFEM MGIS project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../installation_guide/installation_guide.html">Installation guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../user_guide/user_guide.html">User guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../theory_manual/theory_manual.html">Theory manual</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../index.html">Commented Examples</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="index.html">Basic test</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="mechanical_tests.html">Mechanical tests</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multi_point_constraints.html">Multi-point constraints</a></li>
+<li class="toctree-l3"><a class="reference internal" href="heat_transfer.html">Heat transfer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="micromorphic_damage.html">Micromorphic damage</a></li>
+<li class="toctree-l3"><a class="reference internal" href="point_wise_models.html">Point-wise models</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="unit_tests.html">Unit tests</a><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="two_layer_cube.html">TwoLayerCube</a></li>
+<li class="toctree-l4"><a class="reference internal" href="newton_solver_facade_test.html">NewtonSolverFacadeTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="repeated_resolution_test.html">RepeatedResolutionTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="parallel_reference_norm_test.html">ParallelReferenceNormTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="initial_post_processing_failure_test.html">InitialPostProcessingFailureTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="prediction_tests.html">PredictionTest and PredictionTest2</a></li>
+<li class="toctree-l4"><a class="reference internal" href="loading_evolutions_tests.html">LoadingEvolutionTest and LoadingEvolutionBoundaryConditionsTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="boundary_condition_factory_test.html">BoundaryConditionFactoryTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="convergence_criteria_tests.html">ConvergenceCriteriaTest and AdditionalConvergenceCriterionTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="elementary_residual_convergence_criterion_test.html">ElementaryResidualConvergenceCriterionTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="maximum_number_of_time_steps_test.html">MaximumNumberOfTimeStepsTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="sub_stepping_message_tests.html">SubSteppingMessageTest and UnreliableResultsTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="time_step_validator_sub_stepping_test.html">TimeStepValidatorSubSteppingTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="post_processing_tests.html">PerTimeStepPostProcessingTest and NonLinearEvolutionProblemPostProcessingsTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="hypre_boomer_amg_test.html">HypreBoomerAMGTest</a></li>
+<li class="toctree-l4"><a class="reference internal" href="finite_element_space_ordering_test.html">FiniteElementSpaceOrderingTest</a></li>
+<li class="toctree-l4 current"><a class="current reference internal" href="#">Infrastructure tests</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../demos/index.html">Demos</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mfem_mgis_examples.html">mfem-mgis-examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mm_opera_hpc.html">mm-opera-hpc</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../developer_guide/developer_guide.html">Developer guide</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">The MFEM MGIS project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../index.html">Commented Examples</a></li>
+          <li class="breadcrumb-item"><a href="index.html">Basic test</a></li>
+          <li class="breadcrumb-item"><a href="unit_tests.html">Unit tests</a></li>
+      <li class="breadcrumb-item active">Infrastructure tests</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../../_sources/commented_examples/basic_tests/infrastructure_tests.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="infrastructure-tests">
+<h1>Infrastructure tests<a class="headerlink" href="#infrastructure-tests" title="Link to this heading"></a></h1>
+<p>The following tests check the infrastructure of the library. They are
+described in more details in <code class="docutils literal notranslate"><span class="pre">tests/README.md</span></code>.</p>
+<section id="postprosubmesh">
+<h2>PostProSubMesh<a class="headerlink" href="#postprosubmesh" title="Link to this heading"></a></h2>
+<p>This test checks the post-processings defined on submeshes. It runs in
+parallel computations only. The parallel registration is
+<code class="docutils literal notranslate"><span class="pre">PostProSubMeshPar</span></code>.</p>
+</section>
+<section id="parallelreadmode">
+<h2>ParallelReadMode<a class="headerlink" href="#parallelreadmode" title="Link to this heading"></a></h2>
+<p>This test solves a periodic linear elasticity problem on a cube made of
+two materials and compares the solution to the analytical one. The mesh
+is read in the mode selected by the <code class="docutils literal notranslate"><span class="pre">--read-mesh-mode</span></code> option. It runs
+in parallel computations only.</p>
+</section>
+<section id="partialquadraturespacetest-and-partialquadraturespacetest2">
+<h2>PartialQuadratureSpaceTest and PartialQuadratureSpaceTest2<a class="headerlink" href="#partialquadraturespacetest-and-partialquadraturespacetest2" title="Link to this heading"></a></h2>
+<p>These tests check the <code class="docutils literal notranslate"><span class="pre">PartialQuadratureSpace</span></code> class, the equivalence
+of partial quadrature spaces and the
+<code class="docutils literal notranslate"><span class="pre">PartialQuadratureSpaceIdentifiersManager</span></code> class.</p>
+</section>
+<section id="partialquadraturefunctiontest">
+<h2>PartialQuadratureFunctionTest<a class="headerlink" href="#partialquadraturefunctiontest" title="Link to this heading"></a></h2>
+<p>This test checks the <code class="docutils literal notranslate"><span class="pre">PartialQuadratureFunction</span></code> class.</p>
+</section>
+<section id="assignvaluestest">
+<h2>AssignValuesTest<a class="headerlink" href="#assignvaluestest" title="Link to this heading"></a></h2>
+<p>This test checks the <code class="docutils literal notranslate"><span class="pre">assign_values</span></code> function: the errors it reports,
+the copies between views defined on the same mesh and the copies
+between views defined on the same location of two different meshes. All
+data layouts are tested: contiguous views and views with a stride.</p>
+<p>The two-dimensional variant is registered as <code class="docutils literal notranslate"><span class="pre">AssignValuesTest2D</span></code>.</p>
+</section>
+<section id="gridfunctiontest-and-gridfunctioninterpolatortest">
+<h2>GridFunctionTest and GridFunctionInterpolatorTest<a class="headerlink" href="#gridfunctiontest-and-gridfunctioninterpolatortest" title="Link to this heading"></a></h2>
+<p>The first test checks the transfer of values between grid functions and
+partial quadrature functions. The second test checks the
+<code class="docutils literal notranslate"><span class="pre">GridFunctionInterpolator</span></code> class.</p>
+</section>
+<section id="gridfunctiononsubmeshtest">
+<h2>GridFunctionOnSubMeshTest<a class="headerlink" href="#gridfunctiononsubmeshtest" title="Link to this heading"></a></h2>
+<p>This test checks that a grid function can only be built from partial
+quadrature functions defined on all the materials or on all the
+boundaries of its mesh, and that partial quadrature functions are
+correctly updated from a linear field defined on another mesh. The
+two-dimensional variants are registered as
+<code class="docutils literal notranslate"><span class="pre">GridFunctionOnSubMeshTest2D</span></code> and <code class="docutils literal notranslate"><span class="pre">GridFunctionOnSubMeshTest2DP</span></code>.</p>
+</section>
+<section id="l2projectiontest">
+<h2>L2ProjectionTest<a class="headerlink" href="#l2projectiontest" title="Link to this heading"></a></h2>
+<p>This test checks the <code class="docutils literal notranslate"><span class="pre">computeL2Projection</span></code> function, which projects a
+partial quadrature function on a grid function.</p>
+<p>The parallel counterpart is registered as <code class="docutils literal notranslate"><span class="pre">ParallelL2ProjectionTest</span></code>.</p>
+</section>
+<section id="implicitgradientregularizationtest">
+<h2>ImplicitGradientRegularizationTest<a class="headerlink" href="#implicitgradientregularizationtest" title="Link to this heading"></a></h2>
+<p>This test checks the <code class="docutils literal notranslate"><span class="pre">computeImplicitGradientRegularization</span></code> function,
+which computes the implicit gradient regularization of a partial
+quadrature function.</p>
+</section>
+<section id="meshdiscretizationtest-and-finiteelementdiscretizationtest">
+<h2>MeshDiscretizationTest and FiniteElementDiscretizationTest<a class="headerlink" href="#meshdiscretizationtest-and-finiteelementdiscretizationtest" title="Link to this heading"></a></h2>
+<p>These tests check the <code class="docutils literal notranslate"><span class="pre">MeshDiscretization</span></code>,
+<code class="docutils literal notranslate"><span class="pre">FiniteElementDiscretization</span></code> and <code class="docutils literal notranslate"><span class="pre">FiniteElementSpacesManager</span></code>
+classes.</p>
+<p>The parallel counterparts are registered as <code class="docutils literal notranslate"><span class="pre">ParallelMeshDiscretizationTest</span></code> and <code class="docutils literal notranslate"><span class="pre">ParallelFiniteElementDiscretizationTest</span></code>.</p>
+</section>
+<section id="addbehaviourintegratortest-and-behaviourintegratorbasetest">
+<h2>AddBehaviourIntegratorTest and BehaviourIntegratorBaseTest<a class="headerlink" href="#addbehaviourintegratortest-and-behaviourintegratorbasetest" title="Link to this heading"></a></h2>
+<p>The first test checks that the non throwing version of the
+<code class="docutils literal notranslate"><span class="pre">addBehaviourIntegrator</span></code> method reports errors in the execution
+context. The second test checks that the behaviour integrators reject
+behaviours whose type, stress measure, symmetry or hypothesis are not
+the expected ones.</p>
+</section>
+<section id="behaviourintegratorsselectiontest">
+<h2>BehaviourIntegratorsSelectionTest<a class="headerlink" href="#behaviourintegratorsselectiontest" title="Link to this heading"></a></h2>
+<p>This test checks the selection of the behaviour integrators used by the
+post-processings.</p>
+</section>
+<section id="usemultimaterialnonlinearintegratortest">
+<h2>UseMultiMaterialNonLinearIntegratorTest<a class="headerlink" href="#usemultimaterialnonlinearintegratortest" title="Link to this heading"></a></h2>
+<p>This test checks that the <code class="docutils literal notranslate"><span class="pre">UseMultiMaterialNonLinearIntegrator</span></code>
+parameter of a non linear evolution problem is taken into account.</p>
+</section>
+<section id="referencethermodynamicforceamplitudetest">
+<h2>ReferenceThermodynamicForceAmplitudeTest<a class="headerlink" href="#referencethermodynamicforceamplitudetest" title="Link to this heading"></a></h2>
+<p>This test checks the <code class="docutils literal notranslate"><span class="pre">ReferenceThermodynamicForceAmplitude</span></code> parameter
+for behaviours declaring several thermodynamic forces.</p>
+</section>
+<section id="materialquantityprovidersearchtest">
+<h2>MaterialQuantityProviderSearchTest<a class="headerlink" href="#materialquantityprovidersearchtest" title="Link to this heading"></a></h2>
+<p>This test checks the search of the behaviour integrator providing a
+gradient, a thermodynamic force or an internal state variable when
+several behaviour integrators are defined on the same material, and the
+export of the integration points results at nodes in this case.</p>
+</section>
+<section id="statemanagertest">
+<h2>StateManagerTest<a class="headerlink" href="#statemanagertest" title="Link to this heading"></a></h2>
+<p>This test checks the <code class="docutils literal notranslate"><span class="pre">StateManager</span></code> class.</p>
+<p>The parallel counterpart is registered as <code class="docutils literal notranslate"><span class="pre">ParallelStateManagerTest</span></code>.</p>
+</section>
+<section id="geometrytest-and-pointssetcurvetest">
+<h2>GeometryTest and PointsSetCurveTest<a class="headerlink" href="#geometrytest-and-pointssetcurvetest" title="Link to this heading"></a></h2>
+<p>The first test checks the <code class="docutils literal notranslate"><span class="pre">makePointsOnCurve</span></code> function. The second
+test checks the <code class="docutils literal notranslate"><span class="pre">PointsSetCurvesWriter</span></code> class.</p>
+<p>The parallel counterpart of <code class="docutils literal notranslate"><span class="pre">PointsSetCurveTest</span></code> is registered as <code class="docutils literal notranslate"><span class="pre">ParallelPointsSetCurveTest</span></code>.</p>
+</section>
+<section id="unittestparameters">
+<h2>UnitTestParameters<a class="headerlink" href="#unittestparameters" title="Link to this heading"></a></h2>
+<p>This test checks the <code class="docutils literal notranslate"><span class="pre">Parameters</span></code> class.</p>
+</section>
+<section id="parametersvalidatortest">
+<h2>ParametersValidatorTest<a class="headerlink" href="#parametersvalidatortest" title="Link to this heading"></a></h2>
+<p>This test checks the <code class="docutils literal notranslate"><span class="pre">ParametersValidator</span></code> class.</p>
+</section>
+<section id="timediscretizationtest">
+<h2>TimeDiscretizationTest<a class="headerlink" href="#timediscretizationtest" title="Link to this heading"></a></h2>
+<p>This test checks the construction of the times of a simulation.</p>
+</section>
+<section id="qpevaluatortest">
+<h2>QPEvaluatorTest<a class="headerlink" href="#qpevaluatortest" title="Link to this heading"></a></h2>
+<p>This test checks the <code class="docutils literal notranslate"><span class="pre">algorithm::copy</span></code> function.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="finite_element_space_ordering_test.html" class="btn btn-neutral float-left" title="FiniteElementSpaceOrderingTest" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="../demos/index.html" class="btn btn-neutral float-right" title="Demos" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021-2026, Thomas Helfer, Guillaume Latu, Raphaël Prat, Maxence Wangermez.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

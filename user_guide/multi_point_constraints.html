@@ -10,6 +10,7 @@
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
@@ -17,6 +18,7 @@
       <script src="../_static/documentation_options.js?v=5929fcd5"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
       <script>window.MathJax = {"tex": {"macros": {"paren": ["{\\left(#1\\right)}", 1], "transpose": ["{\\left.#1\\right.^{T}}", 1], "bts": ["{\\left.#1\\right|_{\\mathrm{bts}}}", 1], "ets": ["{\\left.#1\\right|_{\\mathrm{ets}}}", 1]}}}</script>
       <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script src="../_static/js/theme.js"></script>
@@ -173,6 +175,10 @@ determines how the constraint is enforced by the
 constructor of every constraint, hence by the
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstraintFactory</span></code> and by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">addBoundaryCondition</span></code> overload
 taking the name of the constraint and its parameters:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-0" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-0-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-0">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-0-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"ImposedNormalDisplacement"</span><span class="p">,</span>
 <span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"Boundaries"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">}},</span>
@@ -180,10 +186,25 @@ taking the name of the constraint and its parameters:</p>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
 </div>
+</div>
+<input id="sd-tab-item-1" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-1-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-1">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-1-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"ImposedNormalDisplacement"</span><span class="p">,</span>
+    <span class="n">Boundaries</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">4</span><span class="p">],</span> <span class="n">Strategy</span><span class="o">=</span><span class="s2">"LagrangeMultipliers"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
 <p>The <code class="docutils literal notranslate"><span class="pre">Strategy</span></code> parameter also accepts a dictionary whose single key is
 the name of the strategy and whose value is a dictionary of the method
 parameters of the strategy, for instance to select the linear solver used
 for the constrained resolution:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-2" name="sd-tab-set-1" type="radio">
+<label aria-controls="sd-tab-item-2-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-2">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-2-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"ImposedNormalDisplacement"</span><span class="p">,</span>
 <span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
@@ -194,6 +215,18 @@ for the constrained resolution:</p>
 <span class="w">                              </span><span class="p">{</span><span class="s">"LinearSolver"</span><span class="p">,</span><span class="w"> </span><span class="s">"UMFPackSolver"</span><span class="p">}}}}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-3" name="sd-tab-set-1" type="radio">
+<label aria-controls="sd-tab-item-3-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-3">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-3-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"ImposedNormalDisplacement"</span><span class="p">,</span>
+    <span class="n">Boundaries</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">4</span><span class="p">],</span>
+    <span class="n">Strategy</span><span class="o">=</span><span class="p">{</span><span class="s2">"Elimination"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"LinearSolver"</span><span class="p">:</span> <span class="s2">"UMFPackSolver"</span><span class="p">}})</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">UMFPackSolver</span></code> is only available in sequential computations:
 <code class="docutils literal notranslate"><span class="pre">MUMPSSolver</span></code> can be used in parallel ones.</p>
@@ -521,12 +554,26 @@ with the <code class="code highlight c++ docutils literal highlight-c++"><span c
 constraint and its parameters, the method checking whether the name refers
 to a multi-point constraint or to a boundary condition. The following
 snippet is equivalent to the snippet above:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-4" name="sd-tab-set-2" type="radio">
+<label aria-controls="sd-tab-item-4-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-4">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-4-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"ImposedNormalDisplacement"</span><span class="p">,</span>
 <span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
 <span class="w">        </span><span class="p">{</span><span class="s">"Boundaries"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">}}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-5" name="sd-tab-set-2" type="radio">
+<label aria-controls="sd-tab-item-5-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-5">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-5-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"ImposedNormalDisplacement"</span><span class="p">,</span> <span class="n">Boundaries</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">4</span><span class="p">])</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>The parameters accepted by the <code class="docutils literal notranslate"><span class="pre">ImposedNormalDisplacement</span></code> constraint are
 the following:</p>
@@ -609,11 +656,25 @@ multipliers are not returned by <code class="code highlight c++ docutils literal
 </div>
 <p>The following snippet imposes a uniform normal displacement on the boundary
 whose attribute is <code class="docutils literal notranslate"><span class="pre">4</span></code>:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-6" name="sd-tab-set-3" type="radio">
+<label aria-controls="sd-tab-item-6-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-6">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-6-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"UniformNormalDisplacement"</span><span class="p">,</span>
 <span class="w">                      </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
 <span class="w">                          </span><span class="p">{</span><span class="s">"Boundaries"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mi">4</span><span class="p">}}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-7" name="sd-tab-set-3" type="radio">
+<label aria-controls="sd-tab-item-7-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-7">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-7-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"UniformNormalDisplacement"</span><span class="p">,</span> <span class="n">Boundaries</span><span class="o">=</span><span class="p">[</span><span class="mi">4</span><span class="p">])</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>The parameters accepted by the <code class="docutils literal notranslate"><span class="pre">UniformNormalDisplacement</span></code> constraint are
 <code class="docutils literal notranslate"><span class="pre">Boundary</span></code> / <code class="docutils literal notranslate"><span class="pre">Boundaries</span></code> (required, exclusive, as for
@@ -680,11 +741,24 @@ is synchronized across the processes of the communicator.</p>
 <p>The constraint can be created from parameters, like the other normal
 displacement constraints, in which case the admissible maximal normal
 displacement is zero:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-8" name="sd-tab-set-4" type="radio">
+<label aria-controls="sd-tab-item-8-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-8">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-8-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"FractureSurface"</span><span class="p">,</span>
 <span class="w">                      </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
 <span class="w">                          </span><span class="p">{</span><span class="s">"Boundaries"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mi">4</span><span class="p">}}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-9" name="sd-tab-set-4" type="radio">
+<label aria-controls="sd-tab-item-9-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-9">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-9-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span><span class="s2">"FractureSurface"</span><span class="p">,</span> <span class="n">Boundaries</span><span class="o">=</span><span class="p">[</span><span class="mi">4</span><span class="p">])</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>The parameters accepted by the <code class="docutils literal notranslate"><span class="pre">FractureSurface</span></code> constraint are
 <code class="docutils literal notranslate"><span class="pre">Boundary</span></code> / <code class="docutils literal notranslate"><span class="pre">Boundaries</span></code> (required, exclusive, as for
@@ -994,6 +1068,10 @@ modelled by a line whose outward normal, pointing away from the body, is
 <p>The same punch is obtained by letting the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ConstraintFactory</span></code> build
 the constraint, the rigid body being described by the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Body</span></code> parameter
 as a dictionary with a unique entry:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-10" name="sd-tab-set-5" type="radio">
+<label aria-controls="sd-tab-item-10-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-10">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-10-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"RigidBodyUnilateralContact"</span><span class="p">,</span>
 <span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
@@ -1013,6 +1091,20 @@ as a dictionary with a unique entry:</p>
 <span class="w">        </span><span class="p">{</span><span class="s">"Boundaries"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mi">4</span><span class="p">}}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-11" name="sd-tab-set-5" type="radio">
+<label aria-controls="sd-tab-item-11-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-11">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-11-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"RigidBodyUnilateralContact"</span><span class="p">,</span>
+    <span class="n">Body</span><span class="o">=</span><span class="p">{</span><span class="s2">"Line"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"Origin"</span><span class="p">:</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="s2">"Normal"</span><span class="p">:</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">],</span>
+                   <span class="s2">"Motion"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"Origin"</span><span class="p">:</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span> <span class="o">+</span> <span class="n">g0</span><span class="p">],</span>
+                              <span class="s2">"Velocity"</span><span class="p">:</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="n">v</span><span class="p">]}}},</span>
+    <span class="n">Boundaries</span><span class="o">=</span><span class="p">[</span><span class="mi">4</span><span class="p">])</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>If the rigid body has been registered in the mesh discretization with
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">MeshDiscretization</span><span class="o">::</span><span class="n">addRigidBody</span></code> under the name <code class="docutils literal notranslate"><span class="pre">punch</span></code>, the
@@ -1112,6 +1204,10 @@ to the tolerance on the residual</p></td>
 <p>The following snippet prescribes the contact of the boundary whose attribute
 is <code class="docutils literal notranslate"><span class="pre">1</span></code> on the line <span class="math notranslate nohighlight">\(y = 0\)</span>, in 2D, with a friction coefficient of
 0.3:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-12" name="sd-tab-set-6" type="radio">
+<label aria-controls="sd-tab-item-12-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-12">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-12-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
 <span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"RigidBodyUnilateralContact"</span><span class="p">,</span>
 <span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
@@ -1128,6 +1224,19 @@ is <code class="docutils literal notranslate"><span class="pre">1</span></code> 
 <span class="w">              </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{{</span><span class="s">"FrictionCoefficient"</span><span class="p">,</span><span class="w"> </span><span class="mf">0.3</span><span class="p">}}}}}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-13" name="sd-tab-set-6" type="radio">
+<label aria-controls="sd-tab-item-13-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-13">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-13-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"RigidBodyUnilateralContact"</span><span class="p">,</span>
+    <span class="n">Body</span><span class="o">=</span><span class="p">{</span><span class="s2">"Line"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"Origin"</span><span class="p">:</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="s2">"Normal"</span><span class="p">:</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">]}},</span>
+    <span class="n">Boundaries</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span>
+    <span class="n">FrictionModel</span><span class="o">=</span><span class="p">{</span><span class="s2">"Coulomb"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"FrictionCoefficient"</span><span class="p">:</span> <span class="mf">0.3</span><span class="p">}})</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>The same friction model is set on a constraint instantiated by hand with
 the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">setFrictionModel</span></code> method:</p>

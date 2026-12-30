@@ -10,6 +10,7 @@
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
@@ -17,10 +18,11 @@
       <script src="../_static/documentation_options.js?v=5929fcd5"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
     <script src="../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="Basic Tests" href="basic_tests.html" />
+    <link rel="next" title="Basic test" href="basic_tests/index.html" />
     <link rel="prev" title="Unilateral contact and Coulomb friction" href="../theory_manual/contact_friction.html" /> 
 </head>
 
@@ -48,19 +50,10 @@
 <li class="toctree-l1"><a class="reference internal" href="../user_guide/user_guide.html">User guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../theory_manual/theory_manual.html">Theory manual</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Commented Examples</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="basic_tests.html">Basic Tests</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#mfem-mgis-examples">mfem-mgis-examples</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="rve_elastic_inclusions.html">Representative Volume Element with Elastic inclusions</a></li>
-<li class="toctree-l3"><a class="reference internal" href="rve_mox.html">Representative Volume Element of Combustible Mixed Oxides for Nuclear Applications</a></li>
-<li class="toctree-l3"><a class="reference internal" href="rjh_plate.html">Thermomechanical Simulation of a RJH Plate</a></li>
-</ul>
-</li>
-<li class="toctree-l2"><a class="reference internal" href="#mm-opera-hpc">mm-opera-hpc</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="bubbles.html">Simulation of pressurized bubbles</a></li>
-<li class="toctree-l3"><a class="reference internal" href="polycrystal.html">Polycrystal</a></li>
-<li class="toctree-l3"><a class="reference internal" href="cermet.html">Cermet simulation</a></li>
-</ul>
-</li>
+<li class="toctree-l2"><a class="reference internal" href="basic_tests/index.html">Basic test</a></li>
+<li class="toctree-l2"><a class="reference internal" href="demos/index.html">Demos</a></li>
+<li class="toctree-l2"><a class="reference internal" href="mfem_mgis_examples.html">mfem-mgis-examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="mm_opera_hpc.html">mm-opera-hpc</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../developer_guide/developer_guide.html">Developer guide</a></li>
@@ -92,47 +85,17 @@
              
   <section id="commented-examples">
 <h1>Commented Examples<a class="headerlink" href="#commented-examples" title="Link to this heading"></a></h1>
-<p>The commented examples come from the library itself and from two
-repositories: the unit tests of mfem-mgis are documented on the Basic
-Tests pages, by category; the examples of the two repositories follow.</p>
+<p>The commented examples come from the library itself, i.e. its basic tests
+and its demos, and from two repositories: mfem-mgis-examples and
+mm-opera-hpc.</p>
 <div class="toctree-wrapper compound">
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="basic_tests.html">Basic Tests</a></li>
+<li class="toctree-l1"><a class="reference internal" href="basic_tests/index.html">Basic test</a></li>
+<li class="toctree-l1"><a class="reference internal" href="demos/index.html">Demos</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mfem_mgis_examples.html">mfem-mgis-examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mm_opera_hpc.html">mm-opera-hpc</a></li>
 </ul>
 </div>
-<section id="mfem-mgis-examples">
-<h2>mfem-mgis-examples<a class="headerlink" href="#mfem-mgis-examples" title="Link to this heading"></a></h2>
-<p>These examples are in <a class="reference external" href="https://github.com/latug0/mfem-mgis-examples">https://github.com/latug0/mfem-mgis-examples</a>.</p>
-<p><code class="docutils literal notranslate"><span class="pre">ctest</span></code> runs their tests. The CMake option <code class="docutils literal notranslate"><span class="pre">MFEM_MGIS_EXAMPLES_TEST_MODE</span></code>
-selects their size:</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">full</span></code> runs the complete simulations.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">restricted</span></code> only runs their beginning or a smaller case. It is much
-faster.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">auto</span></code>, the default, selects <code class="docutils literal notranslate"><span class="pre">restricted</span></code> in the <code class="docutils literal notranslate"><span class="pre">Debug</span></code> and
-<code class="docutils literal notranslate"><span class="pre">Coverage</span></code> builds and <code class="docutils literal notranslate"><span class="pre">full</span></code> otherwise.</p></li>
-</ul>
-<p>Some tests are the same in both modes.</p>
-<div class="toctree-wrapper compound">
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="rve_elastic_inclusions.html">Representative Volume Element with Elastic inclusions</a></li>
-<li class="toctree-l1"><a class="reference internal" href="rve_mox.html">Representative Volume Element of Combustible Mixed Oxides for Nuclear Applications</a></li>
-<li class="toctree-l1"><a class="reference internal" href="rjh_plate.html">Thermomechanical Simulation of a RJH Plate</a></li>
-</ul>
-</div>
-</section>
-<section id="mm-opera-hpc">
-<h2>mm-opera-hpc<a class="headerlink" href="#mm-opera-hpc" title="Link to this heading"></a></h2>
-<p>These examples are in <a class="reference external" href="https://github.com/rprat-pro/mm-opera-hpc">https://github.com/rprat-pro/mm-opera-hpc</a>. They were
-developed in the OperaHPC project.</p>
-<div class="toctree-wrapper compound">
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="bubbles.html">Simulation of pressurized bubbles</a></li>
-<li class="toctree-l1"><a class="reference internal" href="polycrystal.html">Polycrystal</a></li>
-<li class="toctree-l1"><a class="reference internal" href="cermet.html">Cermet simulation</a></li>
-</ul>
-</div>
-</section>
 </section>
 
 
@@ -140,7 +103,7 @@ developed in the OperaHPC project.</p>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
         <a href="../theory_manual/contact_friction.html" class="btn btn-neutral float-left" title="Unilateral contact and Coulomb friction" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="basic_tests.html" class="btn btn-neutral float-right" title="Basic Tests" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="basic_tests/index.html" class="btn btn-neutral float-right" title="Basic test" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>

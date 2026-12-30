@@ -1,0 +1,424 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Micromorphic Damage Bar &mdash; The MFEM MGIS project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
+
+  
+      <script src="../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
+      <script>window.MathJax = {"tex": {"macros": {"paren": ["{\\left(#1\\right)}", 1], "transpose": ["{\\left.#1\\right.^{T}}", 1], "bts": ["{\\left.#1\\right|_{\\mathrm{bts}}}", 1], "ets": ["{\\left.#1\\right|_{\\mathrm{ets}}}", 1]}}}</script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Damage Evolution in a Fiber Reinforced Matrix" href="fiber_reinforced_matrix.html" />
+    <link rel="prev" title="Damage and fracture mechanics modelling" href="damage_and_fracture.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../index.html" class="icon icon-home">
+            The MFEM MGIS project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../installation_guide/installation_guide.html">Installation guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../user_guide/user_guide.html">User guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../theory_manual/theory_manual.html">Theory manual</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../index.html">Commented Examples</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../basic_tests/index.html">Basic test</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="index.html">Demos</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="elasticity.html">Elasticity</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solid_heat_transfer.html">Heat transfer in solid material</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="damage_and_fracture.html">Damage and fracture mechanics modelling</a><ul class="current">
+<li class="toctree-l4 current"><a class="current reference internal" href="#">Micromorphic Damage Bar</a></li>
+<li class="toctree-l4"><a class="reference internal" href="fiber_reinforced_matrix.html">Damage Evolution in a Fiber Reinforced Matrix</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../mfem_mgis_examples.html">mfem-mgis-examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mm_opera_hpc.html">mm-opera-hpc</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../developer_guide/developer_guide.html">Developer guide</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">The MFEM MGIS project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../index.html">Commented Examples</a></li>
+          <li class="breadcrumb-item"><a href="index.html">Demos</a></li>
+          <li class="breadcrumb-item"><a href="damage_and_fracture.html">Damage and fracture mechanics modelling</a></li>
+      <li class="breadcrumb-item active">Micromorphic Damage Bar</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../../_sources/commented_examples/demos/micromorphic_damage_bar.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="micromorphic-damage-bar">
+<h1><a class="toc-backref" href="#id9" role="doc-backlink">Micromorphic Damage Bar</a><a class="headerlink" href="#micromorphic-damage-bar" title="Link to this heading"></a></h1>
+<nav class="contents" id="contents">
+<p class="topic-title">Contents</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="#micromorphic-damage-bar" id="id9">Micromorphic Damage Bar</a></p>
+<ul>
+<li><p><a class="reference internal" href="#micromorphic-regularization" id="id10">Micromorphic regularization</a></p></li>
+<li><p><a class="reference internal" href="#problem-considered" id="id11">Problem considered</a></p>
+<ul>
+<li><p><a class="reference internal" href="#geometry" id="id12">Geometry</a></p></li>
+<li><p><a class="reference internal" href="#boundary-conditions" id="id13">Boundary conditions</a></p></li>
+<li><p><a class="reference internal" href="#material-parameters" id="id14">Material parameters</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#run-the-demo" id="id15">Run the demo</a></p></li>
+<li><p><a class="reference internal" href="#commented-source-code" id="id16">Commented source code</a></p></li>
+<li><p><a class="reference internal" href="#results" id="id17">Results</a></p></li>
+</ul>
+</li>
+</ul>
+</nav>
+<p>This demo reproduces a test case of Manta <span class="bibtex-citation" id="id1">[<a class="reference internal" href="../../index.html#id25" title="Olivier Jamond, Nicolas Lelong, Axel Fourmont, Joffrey Bluthé, Matthieu Breuze, Pascal Bouda, Guillaume Brooking, Florence Drui, Alexandre Epalle, Olivier Fandeur, and others. MANTA: un code HPC généraliste pour la simulation de problèmes complexes en mécanique. In CSMA 2022, 15ème Colloque National en Calcul des Structures. 2022.">JLF+22</a>]</span>, see this
+page for details: <a class="reference external" href="https://manta-project.gitlab.io/manta/demos/frontend_examples/damage_and_fracture/bounded_constraint_optimization/micromorphic_approach.html">https://manta-project.gitlab.io/manta/demos/frontend_examples/damage_and_fracture/bounded_constraint_optimization/micromorphic_approach.html</a>. It is installed in
+<code class="docutils literal notranslate"><span class="pre">share/mfem-mgis/test-suite/demos/micromorphic_damage_bar</span></code> when the library
+is built with the python bindings (<code class="docutils literal notranslate"><span class="pre">-Denable-python-bindings=ON</span></code>).</p>
+<p>The demo closely follows the demo of J. Bleyer <span class="bibtex-citation" id="id2">[<a class="reference internal" href="../../index.html#id14" title="Jérémy Bleyer. Localized 1d solutions in phase-field approach to brittle fracture. 2025. URL: https://bleyerj.github.io/comet-fenicsx/tours/nonlinear_problems/bound_constrained/bound_constrained.html.">Ble25</a>]</span>;
+the reference solutions are taken from the papers of Pham et al.
+<span class="bibtex-citation" id="id3">[<a class="reference internal" href="../../index.html#id15" title="Kim Pham, Hanen Amor, Jean-Jacques Marigo, and Corrado Maurini. Gradient damage models and their use to approximate brittle fracture. International Journal of Damage Mechanics, 20(4):618–652, 2011. URL: https://doi.org/10.1177/1056789510386852, doi:10.1177/1056789510386852.">PAMM11</a>]</span> <span class="bibtex-citation" id="id4">[<a class="reference internal" href="../../index.html#id16" title="Kim Pham and Jean-Jacques Marigo. From the onset of damage to rupture: construction of responses with damage localization for a general class of gradient damage models. Continuum Mechanics and Thermodynamics, 25(2):147–171, 2013. URL: https://doi.org/10.1007/s00161-011-0228-3, doi:10.1007/s00161-011-0228-3.">PM13</a>]</span>. It searches the minimizer
+<code class="docutils literal notranslate"><span class="pre">d(x)</span></code> of the functional</p>
+<div class="math notranslate nohighlight">
+\[\int_\Omega (d^* + l_0^2\,\nabla d^* \cdot \nabla d^*)\, dV\]</div>
+<p>on a domain <span class="math notranslate nohighlight">\(\Omega\)</span> under the constraint <span class="math notranslate nohighlight">\(0 \le d(x) \le 1\)</span> and
+some boundary conditions. The constraint is handled by a micromorphic
+regularization: a relaxed unconstrained field <span class="math notranslate nohighlight">\(d_\chi\)</span> is introduced and
+the problem is replaced by an unconstrained one. The behaviour is described by
+the MFront <code class="docutils literal notranslate"><span class="pre">MicromorphicDamage.mfront</span></code> file.</p>
+<section id="micromorphic-regularization">
+<h2><a class="toc-backref" href="#id10" role="doc-backlink">Micromorphic regularization</a><a class="headerlink" href="#micromorphic-regularization" title="Link to this heading"></a></h2>
+<p>The constraint <span class="math notranslate nohighlight">\(0 \le d \le 1\)</span> is expressed with the characteristic
+function</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}\psi(d) =
+\left\{
+\begin{aligned}
++\infty &amp;\quad\text{if}\quad d &lt; 0\\
+0 &amp;\quad\text{if}\quad 0 \le d \le 1\\
++\infty &amp;\quad\text{if}\quad d &gt; 1
+\end{aligned}
+\right.\end{split}\]</div>
+<p>Such constrained problem is not easily translated in terms of weak forms.
+The micromorphic approach introduces a relaxed unconstrained field
+<span class="math notranslate nohighlight">\(d_\chi\)</span> and a penalisation parameter <span class="math notranslate nohighlight">\(\beta\)</span>: the constrained
+problem is replaced by the unconstrained minimization of</p>
+<div class="math notranslate nohighlight">
+\[\int_\Omega \left(d^* + l_0^2\,\nabla d_\chi^* \cdot \nabla d_\chi^*
++ \beta\left(d^* - d_\chi^*\right)^2\right) dV\]</div>
+<p>with appropriate boundary conditions. The behaviour computes the damage from
+the micromorphic damage and the associated thermodynamic forces:</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}\begin{aligned}
+a &amp;= -\beta\left(d - d_\chi\right)\\
+\vec{b} &amp;= 2\,l_0^2\,\nabla d_\chi
+\end{aligned}\end{split}\]</div>
+<p>where <span class="math notranslate nohighlight">\(a\)</span> is the thermodynamic force associated with <span class="math notranslate nohighlight">\(d_\chi\)</span> and
+<span class="math notranslate nohighlight">\(\vec{b}\)</span> the thermodynamic force associated with its gradient. The
+balance equations read</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}\left\{
+\begin{aligned}
+\nabla \cdot \vec{b} &amp;= a &amp; \text{in } \Omega\\
+\vec{b} \cdot \vec{n} &amp;= \vec{0} &amp; \text{on } \partial\Omega
+\end{aligned}
+\right.\end{split}\]</div>
+<p>and the damage evolution is driven by the damage surface</p>
+<div class="math notranslate nohighlight">
+\[Y = 1 + \beta\left(d - d_\chi\right) = 0\]</div>
+<p>The damage is thus <span class="math notranslate nohighlight">\(d = d_\chi - 1/\beta\)</span> when this surface is reached,
+capped to the interval <span class="math notranslate nohighlight">\([0, 1]\)</span> and irreversible: the behaviour stores
+the damage and updates it only when the trial estimate exceeds the value
+committed at the beginning of the time step.</p>
+</section>
+<section id="problem-considered">
+<h2><a class="toc-backref" href="#id11" role="doc-backlink">Problem considered</a><a class="headerlink" href="#problem-considered" title="Link to this heading"></a></h2>
+<section id="geometry">
+<h3><a class="toc-backref" href="#id12" role="doc-backlink">Geometry</a><a class="headerlink" href="#geometry" title="Link to this heading"></a></h3>
+<p>We consider a 2D rectangular bar <span class="math notranslate nohighlight">\([0, l] \times [0, 0.1\,l]\)</span>, with
+<span class="math notranslate nohighlight">\(l = 2.5\, \mbox{m}\)</span>. The mesh is generated by the <code class="docutils literal notranslate"><span class="pre">CartesianMesh</span></code>
+mesh generator of MFEM/MGIS, which exposes the Cartesian mesh construction
+helpers of MFEM, such as <code class="docutils literal notranslate"><span class="pre">mfem::MakeCartesian2D</span></code>: the bar is
+<span class="math notranslate nohighlight">\([0, l] \times [0, 0.1\,l]\)</span> up to a translation, since the mesh is
+centred on the origin. It is made of <span class="math notranslate nohighlight">\(30 \times 1\)</span> first-order
+quadrangles.</p>
+</section>
+<section id="boundary-conditions">
+<h3><a class="toc-backref" href="#id13" role="doc-backlink">Boundary conditions</a><a class="headerlink" href="#boundary-conditions" title="Link to this heading"></a></h3>
+<p>The micromorphic damage is imposed to <span class="math notranslate nohighlight">\(1\)</span> on the left boundary:
+<span class="math notranslate nohighlight">\(d_\chi(0, y) = 1\)</span>. The natural boundary condition <span class="math notranslate nohighlight">\(\vec{b}
+\cdot \vec{n} = 0\)</span> holds on the remaining boundaries.</p>
+</section>
+<section id="material-parameters">
+<h3><a class="toc-backref" href="#id14" role="doc-backlink">Material parameters</a><a class="headerlink" href="#material-parameters" title="Link to this heading"></a></h3>
+<table class="docutils align-center" id="id7">
+<caption><span class="caption-text">Main parameters used in this demo</span><a class="headerlink" href="#id7" title="Link to this table"></a></caption>
+<tbody>
+<tr class="row-odd"><td><p>Characteristic length <span class="math notranslate nohighlight">\(l_0\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(1.0\, \mbox{m}\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>Penalisation factor <span class="math notranslate nohighlight">\(\beta\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(300\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p>Since the problem is stationary, a single time step is enough.</p>
+</section>
+</section>
+<section id="run-the-demo">
+<h2><a class="toc-backref" href="#id15" role="doc-backlink">Run the demo</a><a class="headerlink" href="#run-the-demo" title="Link to this heading"></a></h2>
+<p>The behaviour is compiled with MFront and the simulation is run with python:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mfront<span class="w"> </span>--obuild<span class="w"> </span>--interface<span class="o">=</span>generic<span class="w"> </span>MicromorphicDamage.mfront
+python3<span class="w"> </span>bar2D.py
+</pre></div>
+</div>
+<p>The simulation generates two files:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">bar2D-results.pvd</span></code>, which can be used to visualize the micromorphic
+damage and the damage fields in Paraview;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">micromorphic-damage.res</span></code>, which contains the profile of the micromorphic
+damage along the bottom of the bar, as the <code class="docutils literal notranslate"><span class="pre">LineCurves</span></code> post-processing
+does.</p></li>
+</ul>
+<p>The demo is also run by <cite>tfel-check</cite> (see the <code class="docutils literal notranslate"><span class="pre">bar2D.check</span></code> file):</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>&lt;prefix&gt;/share/mfem-mgis/test-suite/demos
+tfel-check
+</pre></div>
+</div>
+</section>
+<section id="commented-source-code">
+<h2><a class="toc-backref" href="#id16" role="doc-backlink">Commented source code</a><a class="headerlink" href="#commented-source-code" title="Link to this heading"></a></h2>
+<p>The script starts with the same <code class="docutils literal notranslate"><span class="pre">sys.path</span></code> fallback as the other demos (see
+the <a class="reference external" href="plate_with_hole.html">plate with a hole</a> documentation):</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">try</span><span class="p">:</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">mfem_mgis</span>
+<span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
+    <span class="c1"># when the test-suite is run from the installation directory, the python</span>
+    <span class="c1"># modules live in &lt;prefix&gt;/lib/pythonX.Y/site-packages, where &lt;prefix&gt; is</span>
+    <span class="c1"># the installation prefix of the library, i.e. five directories above this</span>
+    <span class="c1"># script</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">glob</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+
+    <span class="n">prefix</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span>
+        <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)),</span>
+                     <span class="o">*</span><span class="p">([</span><span class="n">os</span><span class="o">.</span><span class="n">pardir</span><span class="p">]</span> <span class="o">*</span> <span class="mi">5</span><span class="p">)))</span>
+    <span class="n">sys</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
+        <span class="n">glob</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">prefix</span><span class="p">,</span> <span class="s2">"lib"</span><span class="p">,</span> <span class="s2">"python*"</span><span class="p">,</span> <span class="s2">"site-packages"</span><span class="p">)))</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">mfem_mgis</span>
+</pre></div>
+</div>
+<p>The main parameters of the simulation are the length of the bar, the
+characteristic length of the gradient regularization and the penalisation
+factor:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># definition of the main parameters of the simulation</span>
+<span class="n">l</span> <span class="o">=</span> <span class="mf">2.5</span>  <span class="c1"># length of the bar</span>
+<span class="n">properties</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"CharacteristicLength"</span><span class="p">:</span> <span class="mf">1.0</span><span class="p">,</span>  <span class="c1"># l0</span>
+              <span class="s2">"PenalisationFactor"</span><span class="p">:</span> <span class="mf">300.0</span><span class="p">}</span>  <span class="c1"># beta</span>
+</pre></div>
+</div>
+<p>The physical system is declared by a <code class="docutils literal notranslate"><span class="pre">NonLinearEvolutionProblem</span></code> whose mesh
+is generated by the <code class="docutils literal notranslate"><span class="pre">CartesianMesh</span></code> mesh generator: the bar is
+<span class="math notranslate nohighlight">\([0, l] \times [0, 0.1\,l]\)</span> up to a translation, since the mesh is
+centred on the origin. The material filling the mesh is named <code class="docutils literal notranslate"><span class="pre">bar</span></code> with
+the <code class="docutils literal notranslate"><span class="pre">Material</span></code> parameter and the boundaries are named <code class="docutils literal notranslate"><span class="pre">left</span></code>, <code class="docutils literal notranslate"><span class="pre">right</span></code>,
+<code class="docutils literal notranslate"><span class="pre">bottom</span></code> and <code class="docutils literal notranslate"><span class="pre">top</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># definition of the physical system. The mesh is generated by the</span>
+<span class="c1"># CartesianMesh mesh generator: the bar is [0, l] x [0, 0.1 l] up to a</span>
+<span class="c1"># translation, since the mesh is centred on the origin. The material filling</span>
+<span class="c1"># the mesh is named using the Material parameter and the boundaries are</span>
+<span class="c1"># named left, right, bottom and top.</span>
+<span class="n">nx</span> <span class="o">=</span> <span class="mi">30</span>
+<span class="n">problem</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">NonLinearEvolutionProblem</span><span class="p">({</span>
+    <span class="s2">"MeshGenerator"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"CartesianMesh"</span><span class="p">:</span> <span class="p">{</span>
+        <span class="s2">"SpaceDimension"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span>
+        <span class="s2">"Lengths"</span><span class="p">:</span> <span class="p">[</span><span class="n">l</span><span class="p">,</span> <span class="mf">0.1</span> <span class="o">*</span> <span class="n">l</span><span class="p">],</span>
+        <span class="s2">"CenterPosition"</span><span class="p">:</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span>
+        <span class="s2">"NumberOfElements"</span><span class="p">:</span> <span class="p">[</span><span class="n">nx</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span>
+        <span class="s2">"Material"</span><span class="p">:</span> <span class="s2">"bar"</span><span class="p">}},</span>
+    <span class="s2">"FiniteElementFamily"</span><span class="p">:</span> <span class="s2">"H1"</span><span class="p">,</span>
+    <span class="s2">"FiniteElementOrder"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span>
+    <span class="s2">"UnknownsSize"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span>
+    <span class="s2">"Hypothesis"</span><span class="p">:</span> <span class="s2">"PlaneStrain"</span><span class="p">})</span>
+</pre></div>
+</div>
+<p>The mechanical model is declared by a behaviour integrator. The library
+<code class="docutils literal notranslate"><span class="pre">src/libBehaviour.so</span></code> has been generated by MFront (see the module
+documentation):</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># definition of the micromorphic model. The library has been generated by</span>
+<span class="c1"># mfront (see the module documentation)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="s2">"MicromorphicDamage"</span><span class="p">,</span> <span class="s2">"bar"</span><span class="p">,</span>
+                               <span class="s2">"src/libBehaviour.so"</span><span class="p">,</span> <span class="s2">"MicromorphicDamage"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The material properties are set on the states of the material at the beginning
+(<code class="docutils literal notranslate"><span class="pre">s0</span></code>) and at the end (<code class="docutils literal notranslate"><span class="pre">s1</span></code>) of the time step:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># definition of the material properties. The properties must be set on the</span>
+<span class="c1"># state of the material at the beginning (s0) and at the end (s1) of the time</span>
+<span class="c1"># step, with the functions of the mgis.behaviour module</span>
+<span class="n">material</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">getMaterial</span><span class="p">(</span><span class="s2">"bar"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">properties</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">setMaterialProperty</span><span class="p">(</span><span class="n">material</span><span class="o">.</span><span class="n">s0</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
+    <span class="n">mgis</span><span class="o">.</span><span class="n">behaviour</span><span class="o">.</span><span class="n">setMaterialProperty</span><span class="p">(</span><span class="n">material</span><span class="o">.</span><span class="n">s1</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The only boundary condition imposes the micromorphic damage to 1 on the left
+boundary. The unknown is the micromorphic damage field, so its component is 0
+and the imposed value is registered as a constant loading evolution:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># boundary condition: the micromorphic damage is imposed to 1 on the left</span>
+<span class="c1"># boundary. The unknown is the micromorphic damage field, so its component</span>
+<span class="c1"># is 0. The imposed value is registered as a constant loading evolution</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addLoadingEvolution</span><span class="p">(</span><span class="s2">"damage"</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+    <span class="s2">"UniformDirichlet"</span><span class="p">,</span>
+    <span class="p">{</span><span class="s2">"Boundary"</span><span class="p">:</span> <span class="s2">"left"</span><span class="p">,</span> <span class="s2">"Component"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"LoadingEvolution"</span><span class="p">:</span> <span class="s2">"damage"</span><span class="p">})</span>
+</pre></div>
+</div>
+<p>The convergence tolerance is the one used in the original test case:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># solver parameters. The convergence tolerance is the one used in the</span>
+<span class="c1"># original test case</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">setLinearSolver</span><span class="p">(</span><span class="s2">"UMFPackSolver"</span><span class="p">,</span> <span class="p">{})</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">setSolverParameters</span><span class="p">({</span><span class="s2">"RelativeTolerance"</span><span class="p">:</span> <span class="mf">1e-10</span><span class="p">,</span>
+                             <span class="s2">"AbsoluteTolerance"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span>
+                             <span class="s2">"MaximumNumberOfIterations"</span><span class="p">:</span> <span class="mi">20</span><span class="p">})</span>
+</pre></div>
+</div>
+<p>The displacement and the damage fields are exported in VTK format:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># post-processings: the micromorphic damage and the damage fields are</span>
+<span class="c1"># exported in VTK format</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">addPostProcessing</span><span class="p">(</span><span class="s2">"ParaviewExportResults"</span><span class="p">,</span>
+                          <span class="p">{</span><span class="s2">"OutputFileName"</span><span class="p">:</span> <span class="s2">"bar2D-results"</span><span class="p">})</span>
+</pre></div>
+</div>
+<p>A single time step is enough for this problem. The post-processings are
+executed at the end of the time step, i.e. with the time at the beginning of
+the time step and the time increment:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># running the simulation. A single time step is enough for this problem. The</span>
+<span class="c1"># post-processings are executed at the end of the time step, i.e. with the</span>
+<span class="c1"># time at the beginning of the time step and the time increment</span>
+<span class="n">t0</span> <span class="o">=</span> <span class="mf">0.0</span>
+<span class="n">tf</span> <span class="o">=</span> <span class="mf">1.0</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">executeInitialPostProcessings</span><span class="p">(</span><span class="n">t0</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">t0</span><span class="p">,</span> <span class="n">tf</span> <span class="o">-</span> <span class="n">t0</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">executePostProcessings</span><span class="p">(</span><span class="n">t0</span><span class="p">,</span> <span class="n">tf</span> <span class="o">-</span> <span class="n">t0</span><span class="p">)</span>
+<span class="n">problem</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
+</pre></div>
+</div>
+<p>Finally, the profile of the micromorphic damage along the bottom of the bar is
+written. The bottom nodes are the first <code class="docutils literal notranslate"><span class="pre">nx</span> <span class="pre">+</span> <span class="pre">1</span></code> nodes of the Cartesian mesh
+and the values of the unknowns are sorted by nodes:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># writing the profile of the micromorphic damage along the bottom of the</span>
+<span class="c1"># bar. The bottom nodes are the first nx + 1 nodes of the Cartesian mesh and</span>
+<span class="c1"># the values of the unknowns are sorted by nodes</span>
+<span class="n">u</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">getUnknowns</span><span class="p">(</span>
+    <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">TimeStepStage</span><span class="o">.</span><span class="n">END_OF_TIME_STEP</span><span class="p">)</span><span class="o">.</span><span class="n">asNumpy</span><span class="p">()</span>
+<span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s2">"micromorphic-damage.res"</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+    <span class="n">f</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">"# x coordinate and micromorphic damage along the bottom of the "</span>
+            <span class="s2">"bar at the end of the simulation</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">nx</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+        <span class="n">x</span> <span class="o">=</span> <span class="o">-</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">l</span> <span class="o">+</span> <span class="n">i</span> <span class="o">*</span> <span class="n">l</span> <span class="o">/</span> <span class="n">nx</span>
+</pre></div>
+</div>
+</section>
+<section id="results">
+<h2><a class="toc-backref" href="#id17" role="doc-backlink">Results</a><a class="headerlink" href="#results" title="Link to this heading"></a></h2>
+<figure class="align-center" id="id8">
+<a class="reference internal image-reference" href="../../_images/micromorphic_damage_bar_profile.png"><img alt="../../_images/micromorphic_damage_bar_profile.png" src="../../_images/micromorphic_damage_bar_profile.png" style="width: 75%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Micromorphic damage along the bottom of the bar.</span><a class="headerlink" href="#id8" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+<p>The profile written in <code class="docutils literal notranslate"><span class="pre">micromorphic-damage.res</span></code> is shown above: the
+micromorphic damage is imposed to 1 on the left boundary of the bar, which
+spans <span class="math notranslate nohighlight">\([-1.25, 1.25]\)</span>, and decays along the bar: it reaches about
+<span class="math notranslate nohighlight">\(0.14\)</span> in the center of the bar and vanishes at the right boundary,
+where no damage is imposed. This profile can be compared to the one-dimensional
+analytical solutions of Pham et al. <span class="bibtex-citation" id="id5">[<a class="reference internal" href="../../index.html#id15" title="Kim Pham, Hanen Amor, Jean-Jacques Marigo, and Corrado Maurini. Gradient damage models and their use to approximate brittle fracture. International Journal of Damage Mechanics, 20(4):618–652, 2011. URL: https://doi.org/10.1177/1056789510386852, doi:10.1177/1056789510386852.">PAMM11</a>]</span>
+<span class="bibtex-citation" id="id6">[<a class="reference internal" href="../../index.html#id16" title="Kim Pham and Jean-Jacques Marigo. From the onset of damage to rupture: construction of responses with damage localization for a general class of gradient damage models. Continuum Mechanics and Thermodynamics, 25(2):147–171, 2013. URL: https://doi.org/10.1007/s00161-011-0228-3, doi:10.1007/s00161-011-0228-3.">PM13</a>]</span>. In the original test case, the comparison with the
+analytical solution shows that a penalisation factor of <span class="math notranslate nohighlight">\(300\)</span> is
+sufficient to get accurate results.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="damage_and_fracture.html" class="btn btn-neutral float-left" title="Damage and fracture mechanics modelling" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="fiber_reinforced_matrix.html" class="btn btn-neutral float-right" title="Damage Evolution in a Fiber Reinforced Matrix" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2021-2026, Thomas Helfer, Guillaume Latu, Raphaël Prat, Maxence Wangermez.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

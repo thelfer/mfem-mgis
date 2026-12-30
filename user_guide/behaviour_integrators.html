@@ -10,6 +10,7 @@
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
@@ -17,6 +18,7 @@
       <script src="../_static/documentation_options.js?v=5929fcd5"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
       <script>window.MathJax = {"tex": {"macros": {"paren": ["{\\left(#1\\right)}", 1], "transpose": ["{\\left.#1\\right.^{T}}", 1], "bts": ["{\\left.#1\\right|_{\\mathrm{bts}}}", 1], "ets": ["{\\left.#1\\right|_{\\mathrm{ets}}}", 1]}}}</script>
       <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script src="../_static/js/theme.js"></script>
@@ -134,10 +136,25 @@ material. Behaviour integrators are associated with:</p>
 the <code class="code docutils literal notranslate"><span class="pre">addBehaviourIntegrator</span></code> method of the
 <code class="code docutils literal notranslate"><span class="pre">NonLinearEvolutionProblem</span></code> class, as in the
 following example:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-0" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-0-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-0">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-0-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">mechanics</span><span class="p">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"Mechanics"</span><span class="p">,</span><span class="w"> </span><span class="s">"beam"</span><span class="p">,</span>
 <span class="w">                                 </span><span class="s">"src/libBehaviour.so"</span><span class="p">,</span>
 <span class="w">                                 </span><span class="s">"MicromorphicDamageI_SpectralSplit"</span><span class="p">);</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-1" name="sd-tab-set-0" type="radio">
+<label aria-controls="sd-tab-item-1-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-1">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-1-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">mechanics</span><span class="o">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="s2">"Mechanics"</span><span class="p">,</span> <span class="s2">"beam"</span><span class="p">,</span>
+                                 <span class="s2">"src/libBehaviour.so"</span><span class="p">,</span>
+                                 <span class="s2">"MicromorphicDamageI_SpectralSplit"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>Based on the generic category <code class="code docutils literal notranslate"><span class="pre">Mechanics</span></code>, this declaration
 automatically handles the selection of
@@ -196,6 +213,10 @@ amplitude of the reference thermodynamic forces used by the
 element-wise convergence criterion to compute the reference residuals
 associated with the elements, see
 <a class="reference internal" href="nonlinear_algorithms.html#mfem-mgis-nonlinear-algorithms"><span class="std std-ref">Available nonlinear algorithms</span></a>, as follows:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-2" name="sd-tab-set-1" type="radio">
+<label aria-controls="sd-tab-item-2-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-2">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-2-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">mechanics</span><span class="p">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"Mechanics"</span><span class="p">,</span><span class="w"> </span><span class="s">"beam"</span><span class="p">,</span><span class="w"> </span><span class="n">library</span><span class="p">,</span>
 <span class="w">                                 </span><span class="n">behaviour</span><span class="p">,</span>
 <span class="w">                                 </span><span class="p">{{</span><span class="s">"ReferenceThermodynamicForceAmplitude"</span><span class="p">,</span>
@@ -204,12 +225,26 @@ associated with the elements, see
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
 </div>
+</div>
+<input id="sd-tab-item-3" name="sd-tab-set-1" type="radio">
+<label aria-controls="sd-tab-item-3-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-3">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-3-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">mechanics</span><span class="o">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="s2">"Mechanics"</span><span class="p">,</span> <span class="s2">"beam"</span><span class="p">,</span> <span class="n">library</span><span class="p">,</span> <span class="n">behaviour</span><span class="p">,</span>
+                                 <span class="n">ReferenceThermodynamicForceAmplitude</span><span class="o">=</span><span class="p">{</span><span class="s2">"Value"</span><span class="p">:</span> <span class="mf">150e6</span><span class="p">})</span>
+</pre></div>
+</div>
+</div>
+</div>
 <p>The <code class="code docutils literal notranslate"><span class="pre">Value</span></code> key can only be used if the behaviour declares a
 unique thermodynamic force. When the behaviour declares several
 thermodynamic forces that may have different magnitudes, the
 <code class="code docutils literal notranslate"><span class="pre">Values</span></code> key must be used instead. It is associated with a
 dictionary mapping the name of each thermodynamic force declared by the
 behaviour to its reference amplitude:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-4" name="sd-tab-set-2" type="radio">
+<label aria-controls="sd-tab-item-4-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-4">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-4-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">mechanics</span><span class="p">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"Mechanics"</span><span class="p">,</span><span class="w"> </span><span class="s">"beam"</span><span class="p">,</span><span class="w"> </span><span class="n">library</span><span class="p">,</span>
 <span class="w">                                 </span><span class="n">behaviour</span><span class="p">,</span>
 <span class="w">                                 </span><span class="p">{{</span><span class="s">"ReferenceThermodynamicForceAmplitude"</span><span class="p">,</span>
@@ -221,6 +256,18 @@ behaviour to its reference amplitude:</p>
 <span class="w">                                                               </span><span class="mf">30e6</span><span class="p">}}}}}})</span><span class="w"> </span><span class="o">|</span>
 <span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-5" name="sd-tab-set-2" type="radio">
+<label aria-controls="sd-tab-item-5-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-5">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-5-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">mechanics</span><span class="o">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="s2">"Mechanics"</span><span class="p">,</span> <span class="s2">"beam"</span><span class="p">,</span> <span class="n">library</span><span class="p">,</span> <span class="n">behaviour</span><span class="p">,</span>
+                                 <span class="n">ReferenceThermodynamicForceAmplitude</span><span class="o">=</span><span class="p">{</span>
+                                     <span class="s2">"Values"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"Force1"</span><span class="p">:</span> <span class="mf">150e6</span><span class="p">,</span>
+                                                <span class="s2">"Force2"</span><span class="p">:</span> <span class="mf">30e6</span><span class="p">}})</span>
+</pre></div>
+</div>
+</div>
 </div>
 <p>The <code class="code docutils literal notranslate"><span class="pre">Value</span></code> and <code class="code docutils literal notranslate"><span class="pre">Values</span></code> keys are mutually exclusive and
 all the thermodynamic forces declared by the behaviour must be provided
@@ -250,11 +297,25 @@ elements and is applicable to arbitrary material models. It ensures quadratic
 rates of convergence in Newton-Raphson schemes.</p>
 <p>This formulation is enabled by passing an additional parameter to the
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Mechanics</span></code> behaviour integrator, as follows:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-6" name="sd-tab-set-3" type="radio">
+<label aria-controls="sd-tab-item-6-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-6">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-6-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="n">fbar_parameters</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{</span>
-<span class="w">    </span><span class="p">{</span><span class="s">"Regularization"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{{</span><span class="s">"FBar"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{}}}}};</span>
-<span class="n">mechanics</span><span class="p">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"Mechanics"</span><span class="p">,</span><span class="w"> </span><span class="n">library</span><span class="p">,</span>
+<span class="w">    </span><span class="p">{</span><span class="s">"Regularization"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{{</span><span class="s">"FBar"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{}}}}};</span>
+<span class="n">mechanics</span><span class="p">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"Mechanics"</span><span class="p">,</span><span class="w"> </span><span class="s">"beam"</span><span class="p">,</span><span class="w"> </span><span class="n">library</span><span class="p">,</span>
 <span class="w">                                 </span><span class="n">behaviour</span><span class="p">,</span><span class="w"> </span><span class="n">fbar_parameters</span><span class="p">)</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-7" name="sd-tab-set-3" type="radio">
+<label aria-controls="sd-tab-item-7-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-7">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-7-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">mechanics</span><span class="o">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="s2">"Mechanics"</span><span class="p">,</span> <span class="s2">"beam"</span><span class="p">,</span> <span class="n">library</span><span class="p">,</span> <span class="n">behaviour</span><span class="p">,</span>
+                                 <span class="n">Regularization</span><span class="o">=</span><span class="p">{</span><span class="s2">"FBar"</span><span class="p">:</span> <span class="p">{}})</span>
+</pre></div>
+</div>
+</div>
 </div>
 </section>
 <section id="faltus-2026-regularization">
@@ -275,6 +336,10 @@ which penalizes the difference between the deformation gradient
 <p>where <span class="math notranslate nohighlight">\(\alpha\)</span> is a penalization coefficient.</p>
 <p>This regularization is enabled by passing an additional parameter to the
 <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Mechanics</span></code> behaviour integrator, as follows:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-8" name="sd-tab-set-4" type="radio">
+<label aria-controls="sd-tab-item-8-content" class="sd-tab-label" data-sync-group="code" data-sync-id="c++" for="sd-tab-item-8">
+C++</label><div class="sd-tab-content docutils" id="sd-tab-item-8-content">
 <div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="n">faltus_parameters</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
 <span class="w">    </span><span class="p">{</span><span class="s">"Regularization"</span><span class="p">,</span>
 <span class="w">     </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
@@ -283,6 +348,18 @@ which penalizes the difference between the deformation gradient
 <span class="n">mechanics</span><span class="p">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"Mechanics"</span><span class="p">,</span><span class="w"> </span><span class="s">"ThirdMedium"</span><span class="p">,</span><span class="w"> </span><span class="n">library</span><span class="p">,</span>
 <span class="w">                                 </span><span class="n">behaviour2</span><span class="p">,</span><span class="w"> </span><span class="n">faltus_parameters</span><span class="p">)</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">or_die</span><span class="p">;</span>
 </pre></div>
+</div>
+</div>
+<input id="sd-tab-item-9" name="sd-tab-set-4" type="radio">
+<label aria-controls="sd-tab-item-9-content" class="sd-tab-label" data-sync-group="code" data-sync-id="python" for="sd-tab-item-9">
+PYTHON</label><div class="sd-tab-content docutils" id="sd-tab-item-9-content">
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">mechanics</span><span class="o">.</span><span class="n">addBehaviourIntegrator</span><span class="p">(</span><span class="s2">"Mechanics"</span><span class="p">,</span> <span class="s2">"ThirdMedium"</span><span class="p">,</span> <span class="n">library</span><span class="p">,</span>
+                                 <span class="n">behaviour2</span><span class="p">,</span>
+                                 <span class="n">Regularization</span><span class="o">=</span><span class="p">{</span><span class="s2">"Faltus2026"</span><span class="p">:</span>
+                                                 <span class="p">{</span><span class="s2">"PenalizationCoefficient"</span><span class="p">:</span> <span class="mf">1e11</span><span class="p">}})</span>
+</pre></div>
+</div>
+</div>
 </div>
 </section>
 </section>
