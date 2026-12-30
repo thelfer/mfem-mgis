@@ -132,6 +132,7 @@ struct CouplingSchemesSynchronizationTest final : public tfel::tests::TestCase {
     this->checkFailureOnOneProcess<LoopCouplingScheme>();
     this->checkFailureOnOneProcess<IterativeCouplingScheme>();
     this->checkLocalConvergenceCriterion();
+    this->checkSequentialMeshDiscretization();
     return this->result;
   }
 
@@ -181,6 +182,18 @@ struct CouplingSchemesSynchronizationTest final : public tfel::tests::TestCase {
     TFEL_TESTS_CHECK(r.first == ExitStatus::success);
     TFEL_TESTS_CHECK(isSameOnAllProcesses(m->number_of_calls));
   }  // end of checkLocalConvergenceCriterion
+  //! \brief check that a sequential discretization does not involve the other
+  //! processes
+  void checkSequentialMeshDiscretization() {
+#ifdef MFEM_USE_MPI
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto ps = this->buildPhysicalSystem(ctx, false);
+    int size = 0;
+    MPI_Comm_size(getMPICommunicator(ps->getMeshDiscretization()), &size);
+    TFEL_TESTS_CHECK_EQUAL(size, 1);
+#endif /* MFEM_USE_MPI */
+  }  // end of checkSequentialMeshDiscretization
   /*!
    * \return a physical system
    * \param[in, out] ctx: execution context

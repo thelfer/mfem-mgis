@@ -3148,7 +3148,7 @@ namespace mfem_mgis {
     if (parallel) {
       return m.getMesh<true>().GetComm();
     }
-    return MPI_COMM_WORLD;
+    return MPI_COMM_SELF;
   }  // end of getMPICommunicator
 
 #endif /* MFEM_USE_MPI */

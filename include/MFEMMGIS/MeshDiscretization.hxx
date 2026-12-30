@@ -1231,8 +1231,9 @@ namespace mfem_mgis {
    * \return the MPI communicator associated with the mesh discretization
    * \param[in] m: mesh discretization
    *
-   * \note If a sequential computation is described, `MPI_COMM_WORLD` is
-   * returned.
+   * \note If a sequential computation is described, `MPI_COMM_SELF` is
+   * returned: the processes of a parallel run may treat independent
+   * sequential computations.
    */
   MFEM_MGIS_EXPORT [[nodiscard]] MPI_Comm getMPICommunicator(
       const MeshDiscretization& m) noexcept;
