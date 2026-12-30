@@ -124,7 +124,16 @@ namespace pybind11::detail {
       if (!Base::load(src, convert)) {
         return false;
       }
-      if (this->holder.get() == nullptr) {
+      // the member storing the shared pointer to the C++ object is named
+      // `holder` in pybind11 2 and `shared_ptr_storage` in pybind11 3, where
+      // the specialization of copyable_holder_caster supporting smart holders
+      // replaced it
+#if PYBIND11_VERSION_MAJOR >= 3
+      auto &storage = this->shared_ptr_storage;
+#else
+      auto &storage = this->holder;
+#endif
+      if (storage.get() == nullptr) {
         return true;
       }
       auto* const type = Py_TYPE(src.ptr());
@@ -140,7 +149,7 @@ namespace pybind11::detail {
               Py_DECREF(o);
             }
           });
-      this->holder = std::shared_ptr<T>(std::move(object), this->holder.get());
+      storage = std::shared_ptr<T>(std::move(object), storage.get());
       return true;
     }
   };  // end of struct PythonImplementationCaster
