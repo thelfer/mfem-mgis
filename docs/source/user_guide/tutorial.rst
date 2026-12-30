@@ -349,16 +349,16 @@ The non linear evolution problem is defined as follows:
 
    .. code:: python
 
-      problem = mfem_mgis.NonLinearEvolutionProblem({
-          "MeshFileName": mesh_file,
-          "FiniteElementFamily": "H1",
-          "FiniteElementOrder": order,
-          "UnknownsSize": dim,
-          "Materials": {"NotchedBeam": 1},
-          "Boundaries": {"LowerBoundary": 3, "SymmetryAxis": 4,
-                         "UpperBoundary": 2},
-          "Hypothesis": "PlaneStrain",
-          "Parallel": parallel})
+      problem = mfem_mgis.NonLinearEvolutionProblem(
+          MeshFileName=mesh_file,
+          FiniteElementFamily="H1",
+          FiniteElementOrder=order,
+          UnknownsSize=dim,
+          Materials={"NotchedBeam": 1},
+          Boundaries={"LowerBoundary": 3, "SymmetryAxis": 4,
+                      "UpperBoundary": 2},
+          Hypothesis="PlaneStrain",
+          Parallel=parallel)
 
 The ``construct`` function calls the constructor of the
 ``NonLinearEvolutionProblem`` class. This constructor takes an
@@ -366,8 +366,8 @@ object of ``Parameters`` type which is able to store various kinds of
 data in a hierarchical structure. The valid parameters for the
 construction of a non linear evolution problem are described in the
 ``doxygen`` documentation of the ``NonLinearEvolutionProblem`` class.
-In python, the same parameters can be passed as keyword arguments:
-``mfem_mgis.NonLinearEvolutionProblem(MeshFileName=mesh_file, ...)``.
+In python, the parameters can be passed either as a dictionary or as
+keyword arguments, as shown above.
 
 The ``NonLinearEvolutionProblem`` class is the main class manipulated by
 the end-users of the ``MFEM/MGIS`` library. It is meant to handle all
@@ -458,7 +458,7 @@ FBar formulation:
 
       problem.addBehaviourIntegrator(
           "Mechanics", "NotchedBeam", library, behaviour,
-          {"Regularization": {"FBar": {}}})
+          Regularization={"FBar": {}})
 
 The FBar formulation avoids the volumetric locking of linear elements, due to
 the incompressibility of the plastic flow.
@@ -548,15 +548,12 @@ Dirichlet boundary conditions (imposed displacement) using the
       problem.addLoadingEvolution("imposed_displacement",
                                   lambda t: 6e-3 * t)
       problem.addBoundaryCondition(
-          "UniformDirichlet",
-          {"Boundary": "LowerBoundary", "Component": 1})
+          "UniformDirichlet", Boundary="LowerBoundary", Component=1)
       problem.addBoundaryCondition(
-          "UniformDirichlet",
-          {"Boundary": "SymmetryAxis", "Component": 0})
+          "UniformDirichlet", Boundary="SymmetryAxis", Component=0)
       problem.addBoundaryCondition(
-          "UniformDirichlet",
-          {"Boundary": "UpperBoundary", "Component": 1,
-           "LoadingEvolution": "imposed_displacement"})
+          "UniformDirichlet", Boundary="UpperBoundary", Component=1,
+          LoadingEvolution="imposed_displacement")
 
 Again, the code is almost self-explanatory. If the value of the imposed
 displacement is not specified (using the ``LoadingEvolution``
@@ -596,10 +593,9 @@ the whole structure:
 
       problem.setPredictionPolicy(
           Strategy="BEGINNING_OF_TIME_STEP_PREDICTION", Operator="ELASTIC")
-      problem.setSolverParameters({"VerbosityLevel": 0,
-                                   "RelativeTolerance": 1e-6,
-                                   "AbsoluteTolerance": 0.0,
-                                   "MaximumNumberOfIterations": 10})
+      problem.setSolverParameters(VerbosityLevel=0, RelativeTolerance=1e-6,
+                                  AbsoluteTolerance=0.0,
+                                  MaximumNumberOfIterations=10)
 
 The default prediction only imposes the increment of the displacement on the
 upper boundary. It concentrates this increment in the elements next to this
@@ -684,18 +680,18 @@ is written in ``force.txt``, or in ``force-fbar.txt`` with FBar:
       output_file = "force-fbar.txt" if use_fbar else "force.txt"
       problem.addPostProcessing(
           "ComputeResultantForceOnBoundary",
-          {"Boundary": 2, "OutputFileName": output_file})
+          Boundary=2, OutputFileName=output_file)
       problem.addPostProcessing(
           "ParaviewExportResults",
-          {"OutputFileName": "ssna303-displacements"})
+          OutputFileName="ssna303-displacements")
       problem.addPostProcessing(
           "ParaviewExportIntegrationPointResultsAtNodes",
-          {"Results": "FirstPiolaKirchhoffStress",
-           "OutputFileName": "ssna303-stress"})
+          Results="FirstPiolaKirchhoffStress",
+          OutputFileName="ssna303-stress")
       problem.addPostProcessing(
           "ParaviewExportIntegrationPointResultsAtNodes",
-          {"Results": "EquivalentPlasticStrain",
-           "OutputFileName": "ssna303-equivalent-plastic-strain"})
+          Results="EquivalentPlasticStrain",
+          OutputFileName="ssna303-equivalent-plastic-strain")
 
 These post-processings are called using the ``executePostProcessings``
 method at runtime using the state at the end of the time step. The
