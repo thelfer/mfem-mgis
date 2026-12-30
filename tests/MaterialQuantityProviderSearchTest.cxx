@@ -5,6 +5,9 @@
  * behaviour integrators are defined on the same material, and the export of
  * the integration points results at nodes in this case.
  * \date   23/09/2026
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #ifdef NDEBUG

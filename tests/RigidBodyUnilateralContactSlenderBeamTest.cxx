@@ -9,6 +9,9 @@
  * respect to the contact force: a residual which is only small with respect to
  * the first residual is not sufficient.
  * \date   28/12/2026
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #include <cmath>

@@ -3,6 +3,9 @@
  * \brief  This test checks that the post-processings of a non linear evolution
  * problem are executed at the initial time and at the end of the time steps.
  * \date   21/09/2026
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #ifdef NDEBUG

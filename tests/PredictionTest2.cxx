@@ -2,6 +2,9 @@
  * \file   tests/PredictionTest2.cxx
  * \brief  This test checks that the prediction at the beginning of a time step
  * gives the exact solution of a linear elastic problem
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #include <cstdlib>

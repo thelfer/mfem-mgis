@@ -3,6 +3,9 @@
  * \brief  This file declares the functions shared by the integrals performed
  * under the axisymmetrical modelling hypotheses
  * \date   28/12/2026
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #ifndef LIB_MFEMMGIS_AXISYMMETRICALUTILITIES_HXX

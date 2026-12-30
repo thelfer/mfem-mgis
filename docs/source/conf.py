@@ -18,7 +18,7 @@
 # -- Project information -----------------------------------------------------
 
 project = 'The MFEM MGIS project'
-copyright = '2021-2026, Thomas Helfer, Guillaume Latu, Raphaël Prat, Maxence Wangermez'
+copyright = '2020-present, CEA'
 author = 'Thomas Helfer, Guillaume Latu, Raphaël Prat, Maxence Wangermez'
 
 # -- General configuration ---------------------------------------------------

@@ -6,6 +6,9 @@
  * whole mesh and a submesh, or two submeshes). All data layouts are tested:
  * contiguous views and views with a stride.
  * \date   12/10/2026
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #ifdef NDEBUG

@@ -3,6 +3,9 @@
  * \brief  This file implements the `Parameter` class
  * \author Thomas Helfer
  * \date   27/03/2021
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #include "MGIS/Raise.hxx"

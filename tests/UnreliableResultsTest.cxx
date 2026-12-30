@@ -3,6 +3,9 @@
  * \brief  This test checks that a simulation whose time steps return
  * unreliable results returns the `unreliableResults` status
  * \date   01/10/2026
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #ifdef NDEBUG
