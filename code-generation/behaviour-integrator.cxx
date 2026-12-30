@@ -635,10 +635,6 @@ void generateHeaderFile(std::ostream &os,
      << "    const mfem::FiniteElement &e,\n"
      << "    const mfem::ElementTransformation &tr) const override;\n"
      << '\n'
-     << "real getIntegrationPointWeight(mfem::ElementTransformation &tr,\n"
-     << "                               const mfem::IntegrationPoint &ip)\n"
-     << "                              const noexcept override;\n"
-     << '\n'
      << "bool integrate(const mfem::FiniteElement &e,\n"
      << "               mfem::ElementTransformation &tr,\n"
      << "               const mfem::Vector &u,\n"
@@ -683,7 +679,7 @@ void generateHeaderFile(std::ostream &os,
      << " * \\param[in] m: material attribute.\n"
      << " * \\return the partial quadrature space\n"
      << " */\n"
-     << "static PartialQuadratureSpace"
+     << "static PartialQuadratureSpace "
      << "buildQuadratureSpace(attributes::Throwing throwing,\n"
      << "                     const FiniteElementDiscretization &fed,\n"
      << "                     const size_type m);\n";
@@ -790,8 +786,7 @@ void generateSourceFile(std::ostream &os,
      << "      -> const mfem::IntegrationRule & {\n"
      << "    return selectIntegrationRule(e, tr);\n"
      << "  };  // end of selector\n"
-     << "  return PartialQuadratureSpace(\n"
-     << "      fed, LocationIdentifier{MaterialIdentifier{m}}, selector);\n"
+     << "  return {fed, LocationIdentifier{MaterialIdentifier{m}}, selector};\n"
      << "}  // end of buildQuadratureSpace\n"
      << '\n'
      << d.name << "::" << d.name << "(\n"
@@ -826,16 +821,6 @@ void generateSourceFile(std::ostream &os,
   }
   os << "}  // end of " << d.name << '\n'
      << '\n'
-     << "real " << d.name << "::getIntegrationPointWeight"
-     << "(mfem::ElementTransformation &tr,\n"
-     << " const mfem::IntegrationPoint &ip) const noexcept{\n";
-  if (isAxisymmetricalHypothesis(d.hypothesis)) {
-    os << "constexpr const real two_pi = 2 * 3.14159265358979323846;\n"
-       << "return two_pi * ip.x * ip.weight * tr.Weight();\n";
-  } else {
-    os << "return ip.weight * tr.Weight();\n";
-  }
-  os << "}\n"
      << "const mfem::IntegrationRule &\n"
      << d.name << "::getIntegrationRule(\n"
      << "const mfem::FiniteElement &e, "
