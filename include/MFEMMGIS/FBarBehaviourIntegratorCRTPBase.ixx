@@ -25,11 +25,11 @@ namespace mfem_mgis {
 
   template <typename Child, Hypothesis H>
   FBarBehaviourIntegratorCRTPBase<Child, H>::FBarBehaviourIntegratorCRTPBase(
-      const PartialQuadratureSpace &s, std::unique_ptr<const Behaviour> b_ptr)
+      const PartialQuadratureSpace& s, std::unique_ptr<const Behaviour> b_ptr)
       : BehaviourIntegratorBase(s, std::move(b_ptr)) {
     using Traits = BehaviourIntegratorTraits<Child>;
     constexpr auto usize = static_cast<size_type>(Traits::unknownsSize);
-    const auto &fed = s.getFiniteElementDiscretization();
+    const auto& fed = s.getFiniteElementDiscretization();
     const auto nc = getNumberOfComponents(fed);
     if (nc != usize) {
       raise("the number of components of the finite element space (" +
@@ -42,9 +42,9 @@ namespace mfem_mgis {
 
   template <typename Child, Hypothesis H>
   bool FBarBehaviourIntegratorCRTPBase<Child, H>::implementIntegrate(
-      const mfem::FiniteElement &e,
-      mfem::ElementTransformation &tr,
-      const mfem::Vector &u,
+      const mfem::FiniteElement& e,
+      mfem::ElementTransformation& tr,
+      const mfem::Vector& u,
       const IntegrationType it) {
     //
     using Traits = BehaviourIntegratorTraits<Child>;
@@ -61,21 +61,21 @@ namespace mfem_mgis {
     static_assert(evaluateShapeFunctionsDerivatives,
                   "the derivatives of the shape functions are required to "
                   "compute the gradients");
-    constexpr auto dimension = []() constexpr->unsigned short {
-      return (H == Hypothesis::PLANESTRAIN) ? 2 : 3;
-    }
-    ();
+    constexpr auto dimension = []() constexpr -> unsigned short {
+      return (H == Hypothesis::PLANESTRAIN) || (H == Hypothesis::AXISYMMETRICAL)
+                 ? 2
+                 : 3;
+    }();
     // inverse of the exponent of the FBar regularisation
-    constexpr auto ie = []() constexpr->unsigned short {
+    constexpr auto ie = []() constexpr -> unsigned short {
       return (H == Hypothesis::PLANESTRAIN) ? 2 : 3;
-    }
-    ();
+    }();
     constexpr auto gsize = tfel::math::TensorDimeToSize<dimension>::value;
     //
-    auto &child = static_cast<Child &>(*this);
+    auto& child = static_cast<Child&>(*this);
     // element offset
     const auto eoffset = this->quadrature_space.getOffset(tr.ElementNo);
-    const auto &ir = child.getIntegrationRule(e, tr);
+    const auto& ir = child.getIntegrationRule(e, tr);
     if ((it == IntegrationType::PREDICTION_TANGENT_OPERATOR) ||
         (it == IntegrationType::PREDICTION_SECANT_OPERATOR) ||
         (it == IntegrationType::PREDICTION_ELASTIC_OPERATOR)) {
@@ -117,8 +117,8 @@ namespace mfem_mgis {
               this->macroscopic_gradients.end(), F0.begin());
     {  // computation of the mean value of the deformation gradient
       auto F0v = std::span<real>(F0.data(), F0.size());
-      const auto &ir0 = mfem::IntRules.Get(e.GetGeomType(), 0);
-      const auto &ip = ir0.IntPoint(0);
+      const auto& ir0 = mfem::IntRules.Get(e.GetGeomType(), 0);
+      const auto& ip = ir0.IntPoint(0);
       tr.SetIntPoint(&ip);
       if constexpr (evaluateShapeFunctions) {
         e.CalcPhysShape(tr, shape0);
@@ -148,7 +148,7 @@ namespace mfem_mgis {
     }
     const auto J0 = tfel::math::det(F0);
     for (size_type i = 0; i != ir.GetNPoints(); ++i) {
-      const auto &ip = ir.IntPoint(i);
+      const auto& ip = ir.IntPoint(i);
       tr.SetIntPoint(&ip);
       // offset of the integration point
       const auto o = eoffset + i;
@@ -216,18 +216,18 @@ namespace mfem_mgis {
 
   template <typename Child, Hypothesis H>
   void FBarBehaviourIntegratorCRTPBase<Child, H>::implementUpdateResidual(
-      mfem::Vector &Fe,
-      const mfem::FiniteElement &e,
-      mfem::ElementTransformation &tr,
-      const mfem::Vector &) {
+      mfem::Vector& Fe,
+      const mfem::FiniteElement& e,
+      mfem::ElementTransformation& tr,
+      const mfem::Vector&) {
     this->implementComputeInnerForces(Fe, e, tr);
   }  // end of implementUpdateResidual
 
   template <typename Child, Hypothesis H>
   void FBarBehaviourIntegratorCRTPBase<Child, H>::implementComputeInnerForces(
-      mfem::Vector &Fe,
-      const mfem::FiniteElement &e,
-      mfem::ElementTransformation &tr) {
+      mfem::Vector& Fe,
+      const mfem::FiniteElement& e,
+      mfem::ElementTransformation& tr) {
     using Traits = BehaviourIntegratorTraits<Child>;
     constexpr const auto evaluateShapeFunctions =
         Traits::updateExternalStateVariablesFromUnknownsValues ||
@@ -238,7 +238,7 @@ namespace mfem_mgis {
     static_assert(evaluateShapeFunctionsDerivatives,
                   "the derivatives of the shape functions are required to "
                   "compute the inner forces");
-    auto &child = static_cast<Child &>(*this);
+    auto& child = static_cast<Child&>(*this);
 #ifdef MFEM_THREAD_SAFE
     mfem::Vector shape;
     mfem::DenseMatrix dshape;
@@ -258,9 +258,9 @@ namespace mfem_mgis {
     const auto eoffset = this->quadrature_space.getOffset(tr.ElementNo);
     Fe.SetSize(e.GetDof() * Traits::unknownsSize);
     Fe = 0.;
-    const auto &ir = child.getIntegrationRule(e, tr);
+    const auto& ir = child.getIntegrationRule(e, tr);
     for (size_type i = 0; i != ir.GetNPoints(); ++i) {
-      const auto &ip = ir.IntPoint(i);
+      const auto& ip = ir.IntPoint(i);
       tr.SetIntPoint(&ip);
       if constexpr (evaluateShapeFunctions) {
         // get the shape functions
@@ -282,7 +282,7 @@ namespace mfem_mgis {
       const auto o = eoffset + i;
       const auto r = child.getRotationMatrix(o);
       const auto s = this->s1.thermodynamic_forces.subspan(o * thsize, thsize);
-      const auto &rs = child.rotateThermodynamicForces(s, r);
+      const auto& rs = child.rotateThermodynamicForces(s, r);
       for (size_type ni = 0; ni != nnodes; ++ni) {
         if constexpr ((evaluateShapeFunctionsDerivatives) &&
                       (Traits::innerForcesComputationRequiresShapeFunctions)) {
@@ -310,26 +310,26 @@ namespace mfem_mgis {
 
   template <typename Child, Hypothesis H>
   void FBarBehaviourIntegratorCRTPBase<Child, H>::implementUpdateJacobian(
-      mfem::DenseMatrix &Ke,
-      const mfem::FiniteElement &e,
-      mfem::ElementTransformation &tr,
-      const mfem::Vector &u) {
+      mfem::DenseMatrix& Ke,
+      const mfem::FiniteElement& e,
+      mfem::ElementTransformation& tr,
+      const mfem::Vector& u) {
     using Traits = BehaviourIntegratorTraits<Child>;
-    auto &child = static_cast<Child &>(*this);
+    auto& child = static_cast<Child&>(*this);
     constexpr const auto evaluateShapeFunctions =
         Traits::updateExternalStateVariablesFromUnknownsValues ||
         Traits::gradientsComputationRequiresShapeFunctions;
     constexpr const auto evaluateShapeFunctionsDerivatives =
         Traits::gradientsComputationRequiresShapeFunctionsDerivatives;
-    constexpr auto dimension = []() constexpr->unsigned short {
-      return (H == Hypothesis::PLANESTRAIN) ? 2 : 3;
-    }
-    ();
+    constexpr auto dimension = []() constexpr -> unsigned short {
+      return (H == Hypothesis::PLANESTRAIN) || (H == Hypothesis::AXISYMMETRICAL)
+                 ? 2
+                 : 3;
+    }();
     // inverse of the exponent of the FBar regularisation
-    constexpr auto ie = []() constexpr->unsigned short {
+    constexpr auto ie = []() constexpr -> unsigned short {
       return (H == Hypothesis::PLANESTRAIN) ? 2 : 3;
-    }
-    ();
+    }();
     constexpr auto gsize = tfel::math::TensorDimeToSize<dimension>::value;
     static_assert(
         ((evaluateShapeFunctions) || (evaluateShapeFunctionsDerivatives)),
@@ -361,8 +361,8 @@ namespace mfem_mgis {
               this->macroscopic_gradients.end(), F0.begin());
     {  // computation of the mean value of the deformation gradient
       auto F0v = std::span<real>(F0.data(), F0.size());
-      const auto &ir = mfem::IntRules.Get(e.GetGeomType(), 0);
-      const auto &ip = ir.IntPoint(0);
+      const auto& ir = mfem::IntRules.Get(e.GetGeomType(), 0);
+      const auto& ip = ir.IntPoint(0);
       tr.SetIntPoint(&ip);
       if constexpr (evaluateShapeFunctions) {
         e.CalcPhysShape(tr, shape0);
@@ -391,15 +391,21 @@ namespace mfem_mgis {
       }
     }
     const auto J0 = tfel::math::det(F0);
+    // radius of the center of the element: it is required by the behaviour
+    // laws defined under the axisymmetrical modelling hypotheses
+    [[maybe_unused]] real r0 = 0.;
+    if constexpr (Traits::requiresRadius) {
+      r0 = getRadius(tr, mfem::IntRules.Get(e.GetGeomType(), 0).IntPoint(0));
+    }
     // element offset
     const auto eoffset = this->quadrature_space.getOffset(tr.ElementNo);
     Ke.SetSize(e.GetDof() * Traits::unknownsSize,
                e.GetDof() * Traits::unknownsSize);
     Ke = 0.;
-    const auto &ir = child.getIntegrationRule(e, tr);
+    const auto& ir = child.getIntegrationRule(e, tr);
     for (size_type i = 0; i != ir.GetNPoints(); ++i) {
       // get the gradients of the shape functions
-      const auto &ip = ir.IntPoint(i);
+      const auto& ip = ir.IntPoint(i);
       tr.SetIntPoint(&ip);
       if constexpr (evaluateShapeFunctions) {
         // get the shape functions
@@ -469,10 +475,14 @@ namespace mfem_mgis {
       for (size_type ni = 0; ni != nnodes; ++ni) {
         if constexpr (evaluateShapeFunctions) {
           if constexpr (Traits::requiresRadius) {
-            child.updateStiffnessMatrix(Ke, K_F0v, shape0, dshape, dshape0, w,
-                                        ni, radius);
-            child.updateStiffnessMatrix(Ke, K_Fv, shape, dshape, dshape, w, ni,
-                                        radius);
+            // the terms associated with the mean value of the deformation
+            // gradient mix the integration points and the center of the
+            // element: the rows are driven by the geometry of the integration
+            // point and the columns by the geometry of its center
+            child.updateStiffnessMatrix(Ke, K_F0v, shape, dshape, shape0,
+                                        dshape0, w, ni, radius, r0);
+            child.updateStiffnessMatrix(Ke, K_Fv, shape, dshape, shape, dshape,
+                                        w, ni, radius, radius);
           } else {
             child.updateStiffnessMatrix(Ke, K_F0v, shape0, dshape, dshape0, w,
                                         ni);

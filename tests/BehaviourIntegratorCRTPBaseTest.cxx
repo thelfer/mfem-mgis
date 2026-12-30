@@ -400,31 +400,40 @@ namespace mfem_mgis {
      * contribution of the consistent tangent operator of an integration point
      * \param[in, out] Ke: stiffness matrix
      * \param[in] Kip: consistent tangent operator of the integration point
-     * \param[in] N: values of the shape functions
+     * \param[in] N1: values of the shape functions associated with the rows
+     * of the stiffness matrix
      * \param[in] dN1: derivatives of the shape functions associated with the
      * rows of the stiffness matrix
+     * \param[in] N2: values of the shape functions associated with the
+     * columns of the stiffness matrix
      * \param[in] dN2: derivatives of the shape functions associated with the
      * columns of the stiffness matrix
      * \param[in] w: weight of the integration point
      * \param[in] ni: node index
-     * \param[in] r: radius of the integration point
+     * \param[in] r1: radius associated with the rows of the stiffness matrix
+     * \param[in] r2: radius associated with the columns of the stiffness
+     * matrix
      */
     void updateStiffnessMatrix(mfem::DenseMatrix& Ke,
                                const std::span<const real>& Kip,
-                               const mfem::Vector& N,
+                               const mfem::Vector& N1,
                                const mfem::DenseMatrix& dN1,
+                               const mfem::Vector& N2,
                                const mfem::DenseMatrix& dN2,
                                const real w,
                                const size_type ni,
-                               const real r) {
+                               const real r1,
+                               const real r2) {
       if (ni == 0) {
-        this->stiffness_matrix_radii.push_back(r);
+        this->stiffness_matrix_radii.push_back(r1);
       }
       static_cast<void>(Kip);
-      static_cast<void>(N);
+      static_cast<void>(N1);
       static_cast<void>(dN1);
+      static_cast<void>(N2);
       static_cast<void>(dN2);
       static_cast<void>(w);
+      static_cast<void>(r2);
       if (Ke.NumRows() > static_cast<int>(dN1.NumRows())) {
         Ke(ni, ni) += dN1(ni, 0) * dN2(ni, 0);
       }

@@ -15,6 +15,7 @@
 #include "IsotropicPlaneStrainStandardFiniteStrainMechanicsBehaviourIntegrator.hxx"
 #include "IsotropicPlaneStressStandardFiniteStrainMechanicsBehaviourIntegrator.hxx"
 #include "IsotropicTridimensionalStandardFiniteStrainMechanicsBehaviourIntegrator.hxx"
+#include "IsotropicAxisymmetricalStandardFiniteStrainMechanicsBehaviourIntegrator.hxx"
 
 namespace mfem_mgis {
 
@@ -53,6 +54,15 @@ namespace mfem_mgis {
     //! \brief base class of the regularized behaviour integrator
     using type =
         IsotropicTridimensionalStandardFiniteStrainMechanicsBehaviourIntegrator;
+  };
+
+  //! \brief axisymmetrical specialisation
+  template <>
+  struct Faltus2026RegularizedIsotropicBehaviourIntegratorBaseDispatch<
+      Hypothesis::AXISYMMETRICAL> {
+    //! \brief base class of the regularized behaviour integrator
+    using type =
+        IsotropicAxisymmetricalStandardFiniteStrainMechanicsBehaviourIntegrator;
   };
 
   //! \brief base class of the regularized behaviour integrator
@@ -126,6 +136,11 @@ namespace mfem_mgis {
     const real alpha;
 #ifndef MFEM_THREAD_SAFE
     /*!
+     * \brief vector used to store the values of the shape functions at
+     * the center of the element
+     */
+    mfem::Vector shape0;
+    /*!
      * \brief matrix used to store the derivatives of the shape functions at
      * the center of the element
      */
@@ -181,6 +196,24 @@ namespace mfem_mgis {
    */
   [[nodiscard]] std::unique_ptr<AbstractBehaviourIntegrator>
   generateTridimensionalFaltus2026RegularizedMechanicalBehaviourIntegrators(
+      Context& ctx,
+      const FiniteElementDiscretization& fed,
+      const size_type m,
+      std::unique_ptr<const Behaviour> b,
+      const Parameters& params) noexcept;
+
+  /*!
+   * \brief generate a behaviour integrator with the regularization proposed
+   * by Faltus et al. under the axisymmetrical hypothesis
+   * \param[in, out] ctx: execution context
+   * \param[in] fed: finite element discretization
+   * \param[in] m: material attribute
+   * \param[in] b: behaviour
+   * \param[in] params: parameters defining the penalization coefficient
+   * \return the new behaviour integrator, a null pointer on failure
+   */
+  [[nodiscard]] std::unique_ptr<AbstractBehaviourIntegrator>
+  generateAxisymmetricalFaltus2026RegularizedMechanicalBehaviourIntegrators(
       Context& ctx,
       const FiniteElementDiscretization& fed,
       const size_type m,

@@ -223,6 +223,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   behaviours defined with a deformation gradient require the shape functions:
   the CRTP bases then give the values of the shape functions to the
   `updateInnerForces` methods (see Issue 614)
+- behaviour integrators have been generated under the `Axisymmetrical`
+  modelling hypothesis: `Isotropic` and `Orthotropic` variants of the
+  standard small strain, standard finite strain and stationary non linear
+  heat transfer integrators, together with the
+  `AxisymmetricalStandardFiniteStrainMechanicsBehaviourIntegratorBase` base
+  class. The FBar and Faltus2026 regularised integrators are also available
+  under this hypothesis. The mesh lies in the meridian plane and the
+  unknowns are the radial and axial displacements: the strain and the
+  deformation gradient contain the circumferential component \f$ u_r / r \f$,
+  where \f$ u_r \f$ is the radial displacement of the integration point, so
+  these integrators require the radius of the integration points and the
+  values of the shape functions (see Issue 220)
 
 ### Changed
 

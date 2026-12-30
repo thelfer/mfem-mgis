@@ -52,7 +52,8 @@ namespace mfem_mgis {
   struct FBarBehaviourIntegratorCRTPBase : BehaviourIntegratorBase {
    protected:
     static_assert(((H == Hypothesis::PLANESTRAIN) ||
-                   (H == Hypothesis::TRIDIMENSIONAL)),
+                   (H == Hypothesis::TRIDIMENSIONAL) ||
+                   (H == Hypothesis::AXISYMMETRICAL)),
                   "invalid modelling hypothesis");
     /*!
      * \brief constructor
