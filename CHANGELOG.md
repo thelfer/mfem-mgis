@@ -209,6 +209,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   hypothesis of the partial quadrature spaces can be set through a new
   optional argument of their constructors and can be read with the
   `getHypothesis` method of the `PartialQuadratureSpace` class
+- the `StandardBehaviourIntegratorCRTPBase` and
+  `FBarBehaviourIntegratorCRTPBase` classes give the radius of each
+  integration point to the methods of the generated behaviour integrators
+  which require it, through the new `requiresRadius` member of the
+  `BehaviourIntegratorTraits` class. The radius is computed by the
+  `getRadius` function of `MFEMMGIS/AxisymmetricalUtilities.hxx`. It is
+  required by the behaviour laws defined under the axisymmetrical modelling
+  hypotheses, which depend on the circumferential strain \f$ u_r / r \f$,
+  where \f$ u_r \f$ is the radial displacement of the integration point. The
+  new `innerForcesComputationRequiresShapeFunctions` member of the
+  `BehaviourIntegratorTraits` class states that the inner forces of the
+  behaviours defined with a deformation gradient require the shape functions:
+  the CRTP bases then give the values of the shape functions to the
+  `updateInnerForces` methods (see Issue 614)
 
 ### Changed
 

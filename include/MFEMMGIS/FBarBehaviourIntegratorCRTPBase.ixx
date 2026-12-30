@@ -19,6 +19,7 @@
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/PartialQuadratureSpace.hxx"
 #include "MFEMMGIS/BehaviourIntegratorTraits.hxx"
+#include "MFEMMGIS/AxisymmetricalUtilities.hxx"
 
 namespace mfem_mgis {
 
@@ -123,11 +124,25 @@ namespace mfem_mgis {
         e.CalcPhysShape(tr, shape0);
       }
       e.CalcPhysDShape(tr, dshape0);
+      // radius of the center of the element: it is required by the behaviour
+      // laws defined under the axisymmetrical modelling hypotheses
+      [[maybe_unused]] real radius = 0.;
+      if constexpr (Traits::requiresRadius) {
+        radius = getRadius(tr, ip);
+      }
       for (size_type ni = 0; ni != nnodes; ++ni) {
         if constexpr (Traits::gradientsComputationRequiresShapeFunctions) {
-          child.updateGradients(F0v, u, shape0, dshape0, ni);
+          if constexpr (Traits::requiresRadius) {
+            child.updateGradients(F0v, u, shape0, dshape0, ni, radius);
+          } else {
+            child.updateGradients(F0v, u, shape0, dshape0, ni);
+          }
         } else {
-          child.updateGradients(F0v, u, dshape0, ni);
+          if constexpr (Traits::requiresRadius) {
+            child.updateGradients(F0v, u, dshape0, ni, radius);
+          } else {
+            child.updateGradients(F0v, u, dshape0, ni);
+          }
         }
       }
     }
@@ -146,15 +161,29 @@ namespace mfem_mgis {
       }
       // get the gradients of the shape functions
       e.CalcPhysDShape(tr, dshape);
+      // radius of the integration point: it is required by the behaviour laws
+      // defined under the axisymmetrical modelling hypotheses
+      [[maybe_unused]] real radius = 0.;
+      if constexpr (Traits::requiresRadius) {
+        radius = getRadius(tr, ip);
+      }
       auto F = tfel::math::tensor<dimension, real>{};
       std::copy(this->macroscopic_gradients.begin(),
                 this->macroscopic_gradients.end(), F.begin());
       auto Fv = std::span<real>(F.data(), F.size());
       for (size_type ni = 0; ni != nnodes; ++ni) {
         if constexpr (Traits::gradientsComputationRequiresShapeFunctions) {
-          child.updateGradients(Fv, u, shape, dshape, ni);
+          if constexpr (Traits::requiresRadius) {
+            child.updateGradients(Fv, u, shape, dshape, ni, radius);
+          } else {
+            child.updateGradients(Fv, u, shape, dshape, ni);
+          }
         } else {
-          child.updateGradients(Fv, u, dshape, ni);
+          if constexpr (Traits::requiresRadius) {
+            child.updateGradients(Fv, u, dshape, ni, radius);
+          } else {
+            child.updateGradients(Fv, u, dshape, ni);
+          }
         }
       }
       const auto J = tfel::math::det(F);
@@ -202,7 +231,8 @@ namespace mfem_mgis {
     using Traits = BehaviourIntegratorTraits<Child>;
     constexpr const auto evaluateShapeFunctions =
         Traits::updateExternalStateVariablesFromUnknownsValues ||
-        Traits::gradientsComputationRequiresShapeFunctions;
+        Traits::gradientsComputationRequiresShapeFunctions ||
+        Traits::innerForcesComputationRequiresShapeFunctions;
     constexpr const auto evaluateShapeFunctionsDerivatives =
         Traits::gradientsComputationRequiresShapeFunctionsDerivatives;
     static_assert(evaluateShapeFunctionsDerivatives,
@@ -242,16 +272,37 @@ namespace mfem_mgis {
       }
       // get the weights associated to point ip
       const auto w = child.getIntegrationPointWeight(tr, ip);
+      // radius of the integration point: it is required by the behaviour laws
+      // defined under the axisymmetrical modelling hypotheses
+      [[maybe_unused]] real radius = 0.;
+      if constexpr (Traits::requiresRadius) {
+        radius = getRadius(tr, ip);
+      }
       // offset of the integration point
       const auto o = eoffset + i;
       const auto r = child.getRotationMatrix(o);
       const auto s = this->s1.thermodynamic_forces.subspan(o * thsize, thsize);
       const auto &rs = child.rotateThermodynamicForces(s, r);
       for (size_type ni = 0; ni != nnodes; ++ni) {
-        if constexpr (evaluateShapeFunctionsDerivatives) {
-          child.updateInnerForces(Fe, rs, dshape, w, ni);
+        if constexpr ((evaluateShapeFunctionsDerivatives) &&
+                      (Traits::innerForcesComputationRequiresShapeFunctions)) {
+          if constexpr (Traits::requiresRadius) {
+            child.updateInnerForces(Fe, rs, shape, dshape, w, ni, radius);
+          } else {
+            child.updateInnerForces(Fe, rs, shape, dshape, w, ni);
+          }
+        } else if constexpr (evaluateShapeFunctionsDerivatives) {
+          if constexpr (Traits::requiresRadius) {
+            child.updateInnerForces(Fe, rs, dshape, w, ni, radius);
+          } else {
+            child.updateInnerForces(Fe, rs, dshape, w, ni);
+          }
         } else {
-          child.updateInnerForces(Fe, rs, shape, w, ni);
+          if constexpr (Traits::requiresRadius) {
+            child.updateInnerForces(Fe, rs, shape, w, ni, radius);
+          } else {
+            child.updateInnerForces(Fe, rs, shape, w, ni);
+          }
         }
       }
     }
@@ -317,11 +368,25 @@ namespace mfem_mgis {
         e.CalcPhysShape(tr, shape0);
       }
       e.CalcPhysDShape(tr, dshape0);
+      // radius of the center of the element: it is required by the behaviour
+      // laws defined under the axisymmetrical modelling hypotheses
+      [[maybe_unused]] real radius = 0.;
+      if constexpr (Traits::requiresRadius) {
+        radius = getRadius(tr, ip);
+      }
       for (size_type ni = 0; ni != nnodes; ++ni) {
         if constexpr (Traits::gradientsComputationRequiresShapeFunctions) {
-          child.updateGradients(F0v, u, shape0, dshape0, ni);
+          if constexpr (Traits::requiresRadius) {
+            child.updateGradients(F0v, u, shape0, dshape0, ni, radius);
+          } else {
+            child.updateGradients(F0v, u, shape0, dshape0, ni);
+          }
         } else {
-          child.updateGradients(F0v, u, dshape0, ni);
+          if constexpr (Traits::requiresRadius) {
+            child.updateGradients(F0v, u, dshape0, ni, radius);
+          } else {
+            child.updateGradients(F0v, u, dshape0, ni);
+          }
         }
       }
     }
@@ -344,6 +409,12 @@ namespace mfem_mgis {
       e.CalcPhysDShape(tr, dshape);
       // get the weights associated to point ip
       const auto w = child.getIntegrationPointWeight(tr, ip);
+      // radius of the integration point: it is required by the behaviour laws
+      // defined under the axisymmetrical modelling hypotheses
+      [[maybe_unused]] real radius = 0.;
+      if constexpr (Traits::requiresRadius) {
+        radius = getRadius(tr, ip);
+      }
       // offset of the integration point
       const auto o = eoffset + i;
       auto F = tfel::math::tensor<dimension, real>{};
@@ -352,9 +423,17 @@ namespace mfem_mgis {
       auto Fv = std::span<real>(F.data(), F.size());
       for (size_type ni = 0; ni != nnodes; ++ni) {
         if constexpr (Traits::gradientsComputationRequiresShapeFunctions) {
-          child.updateGradients(Fv, u, shape, dshape, ni);
+          if constexpr (Traits::requiresRadius) {
+            child.updateGradients(Fv, u, shape, dshape, ni, radius);
+          } else {
+            child.updateGradients(Fv, u, shape, dshape, ni);
+          }
         } else {
-          child.updateGradients(Fv, u, dshape, ni);
+          if constexpr (Traits::requiresRadius) {
+            child.updateGradients(Fv, u, dshape, ni, radius);
+          } else {
+            child.updateGradients(Fv, u, dshape, ni);
+          }
         }
       }
       const auto J = tfel::math::det(F);
@@ -389,12 +468,26 @@ namespace mfem_mgis {
       // assembly of the stiffness matrix
       for (size_type ni = 0; ni != nnodes; ++ni) {
         if constexpr (evaluateShapeFunctions) {
-          child.updateStiffnessMatrix(Ke, K_F0v, shape0, dshape, dshape0, w,
-                                      ni);
-          child.updateStiffnessMatrix(Ke, K_Fv, shape, dshape, dshape, w, ni);
+          if constexpr (Traits::requiresRadius) {
+            child.updateStiffnessMatrix(Ke, K_F0v, shape0, dshape, dshape0, w,
+                                        ni, radius);
+            child.updateStiffnessMatrix(Ke, K_Fv, shape, dshape, dshape, w, ni,
+                                        radius);
+          } else {
+            child.updateStiffnessMatrix(Ke, K_F0v, shape0, dshape, dshape0, w,
+                                        ni);
+            child.updateStiffnessMatrix(Ke, K_Fv, shape, dshape, dshape, w, ni);
+          }
         } else {
-          child.updateStiffnessMatrix(Ke, K_F0v, dshape, dshape0, w, ni);
-          child.updateStiffnessMatrix(Ke, K_Fv, dshape, dshape, w, ni);
+          if constexpr (Traits::requiresRadius) {
+            child.updateStiffnessMatrix(Ke, K_F0v, dshape, dshape0, w, ni,
+                                        radius);
+            child.updateStiffnessMatrix(Ke, K_Fv, dshape, dshape, w, ni,
+                                        radius);
+          } else {
+            child.updateStiffnessMatrix(Ke, K_F0v, dshape, dshape0, w, ni);
+            child.updateStiffnessMatrix(Ke, K_Fv, dshape, dshape, w, ni);
+          }
         }
       }
     }
