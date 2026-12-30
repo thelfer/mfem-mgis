@@ -14,7 +14,7 @@ installs all its dependencies. These commands set up Spack:
 
 .. code:: sh
 
-   git clone --depth=2 --branch=v1.2.2 https://github.com/spack/spack.git
+   git clone --depth=2 --branch=v1.2.3 https://github.com/spack/spack.git
    source spack/share/spack/setup-env.sh
    spack repo update builtin --branch develop
 
@@ -168,7 +168,7 @@ Download Spack and the git directories of ``mfem-mgis`` and ``mfem-mgis-examples
 .. code-block:: bash
 
    cd $MY_DIR
-   git clone --depth=2 --branch=v1.2.2 https://github.com/spack/spack.git
+   git clone --depth=2 --branch=v1.2.3 https://github.com/spack/spack.git
    rm -r ~/.spack
    export SPACK_ROOT=$PWD/spack
    source ${SPACK_ROOT}/share/spack/setup-env.sh
