@@ -38,6 +38,7 @@ namespace mfem_mgis {
                        const MeshDiscretization& discretization);
     //! \brief move constructor
     ParaviewCollection(ParaviewCollection&&) noexcept = default;
+    //! \brief move assignment
     ParaviewCollection& operator=(ParaviewCollection&&) noexcept = default;
     ParaviewCollection(const ParaviewCollection&) = delete;
     ParaviewCollection& operator=(const ParaviewCollection&) = delete;

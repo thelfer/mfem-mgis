@@ -227,9 +227,16 @@ namespace mfem_mgis {
     if (c.get() == nullptr) {
       return ctx.registerErrorMessage("invalid coupling scheme specified");
     }
-    if (c->getMeshDiscretization() !=
-        this->fespaces_manager.getMeshDiscretization()) {
-      return ctx.registerErrorMessage("inconsistent meshes");
+    /* getMeshDiscretization is not noexcept, see
+     * CouplingSchemeBase::addCouplingItem */
+    try {
+      if (c->getMeshDiscretization() !=
+          this->fespaces_manager.getMeshDiscretization()) {
+        return ctx.registerErrorMessage("inconsistent meshes");
+      }
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
     }
     if (!c->checkCompatibility(ctx, this->fespaces_manager)) {
       return false;
@@ -247,9 +254,16 @@ namespace mfem_mgis {
     if (m.get() == nullptr) {
       return ctx.registerErrorMessage("invalid model specified");
     }
-    if (m->getMeshDiscretization() !=
-        this->fespaces_manager.getMeshDiscretization()) {
-      return ctx.registerErrorMessage("inconsistent meshes");
+    /* getMeshDiscretization is not noexcept, see
+     * CouplingSchemeBase::addCouplingItem */
+    try {
+      if (m->getMeshDiscretization() !=
+          this->fespaces_manager.getMeshDiscretization()) {
+        return ctx.registerErrorMessage("inconsistent meshes");
+      }
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
     }
     if (!m->checkCompatibility(ctx, this->fespaces_manager)) {
       return false;

@@ -13,6 +13,8 @@ import sys
 import unittest
 from pathlib import Path
 
+import numpy as np
+
 import mfem_mgis
 
 MESH_FILE = str(Path(__file__).resolve().parents[3] / "tests" / "cube2d.msh")
@@ -153,6 +155,28 @@ class SimulationTest(unittest.TestCase):
         with self.assertRaises(mfem_mgis.UnrecoverableError) as cm:
             simulation.run()
         self.assertIn("task failure", str(cm.exception))
+
+    def test_task_adding_tasks(self):
+        # the tasks added by a task are not executed by the loop which
+        # executes this task
+        problem = build_problem()
+        simulation = mfem_mgis.Simulation(problem, [0.0, 1.0])
+        calls, arrays = [], []
+
+        def task():
+            calls.append("task")
+            for _ in range(100):
+                simulation.addInitializationTask(
+                    lambda: calls.append("added task"))
+            # use again the memory released by the library, if any
+            arrays.extend(np.full(32, 0.5) for _ in range(100))
+
+        for _ in range(3):
+            simulation.addInitializationTask(task)
+        with self.assertRaises(mfem_mgis.UnrecoverableError) as cm:
+            simulation.run()
+        self.assertIn("no behaviour integrator", str(cm.exception))
+        self.assertEqual(calls, 3 * ["task"])
 
     def test_run_reports_missing_behaviour_integrators(self):
         # the problem has no behaviour integrator: the simulation must report

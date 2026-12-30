@@ -425,7 +425,14 @@ namespace mfem_mgis {
     if (isInvalid(ovalues)) {
       return false;
     }
-    impl.setMacroscopicGradients(*ovalues);
+    try {
+      // this method throws if the number of components is not the one expected
+      // by the behaviours
+      impl.setMacroscopicGradients(*ovalues);
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
     return true;
   }  // end of setup
 

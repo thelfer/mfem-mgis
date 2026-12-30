@@ -100,6 +100,68 @@ namespace pybind11::detail {
     }
   };  // end of type_caster<ComputeNextStateOutput>
 
+  /*!
+   * \brief type caster of the shared pointers to the interfaces which can be
+   * implemented on the python side
+   *
+   * The overrides of a python class are lost when the python object is
+   * destroyed, even if the C++ object is still alive. The pointer given to the
+   * library thus holds a reference to the python object.
+   *
+   * \tparam T: type of the interface
+   */
+  template <typename T>
+  struct PythonImplementationCaster
+      : copyable_holder_caster<T, std::shared_ptr<T>> {
+    /*!
+     * \brief convert a python object
+     * \return true on success
+     * \param[in] src: python object
+     * \param[in] convert: allow implicit conversions
+     */
+    bool load(handle src, bool convert) {
+      using Base = copyable_holder_caster<T, std::shared_ptr<T>>;
+      if (!Base::load(src, convert)) {
+        return false;
+      }
+      if (this->holder.get() == nullptr) {
+        return true;
+      }
+      auto* const type = Py_TYPE(src.ptr());
+      const auto& types = all_type_info(type);
+      if ((types.size() == 1) && (types[0]->type == type)) {
+        // this object is not an instance of a class defined on the python side
+        return true;
+      }
+      auto object =
+          std::shared_ptr<PyObject>(src.inc_ref().ptr(), [](PyObject* const o) {
+            if (Py_IsInitialized() != 0) {
+              gil_scoped_acquire gil;
+              Py_DECREF(o);
+            }
+          });
+      this->holder = std::shared_ptr<T>(std::move(object), this->holder.get());
+      return true;
+    }
+  };  // end of struct PythonImplementationCaster
+
+  //! \brief specialisation for coupling items
+  template <>
+  struct type_caster<std::shared_ptr<mfem_mgis::AbstractCouplingItem>>
+      : PythonImplementationCaster<mfem_mgis::AbstractCouplingItem> {};
+  //! \brief specialisation for models
+  template <>
+  struct type_caster<std::shared_ptr<mfem_mgis::AbstractModel>>
+      : PythonImplementationCaster<mfem_mgis::AbstractModel> {};
+  //! \brief specialisation for coupling schemes
+  template <>
+  struct type_caster<std::shared_ptr<mfem_mgis::AbstractCouplingScheme>>
+      : PythonImplementationCaster<mfem_mgis::AbstractCouplingScheme> {};
+  //! \brief specialisation for post-processings
+  template <>
+  struct type_caster<std::shared_ptr<mfem_mgis::AbstractPostProcessing>>
+      : PythonImplementationCaster<mfem_mgis::AbstractPostProcessing> {};
+
 }  // end of namespace pybind11::detail
 
 namespace mfem_mgis::python {
@@ -563,10 +625,7 @@ namespace mfem_mgis::python {
         "implementations of `AbstractCouplingScheme` and `AbstractModel`. "
         "Post-processings are added with `addPostProcessing`.\n"
         "\n"
-        "The python implementations must be kept alive as long as the "
-        "physical system uses them: the C++ side holds shared pointers, but "
-        "the python overrides are lost when the python objects are "
-        "garbage-collected.";
+        "The python implementations are kept alive by the physical system.";
 
     // the abstract coupling item: base of the models and of the coupling
     // schemes. The methods dealing with the log stream are stubbed
@@ -670,19 +729,12 @@ namespace mfem_mgis::python {
             py::arg("ctx"), py::arg("problem"),
             "initializes the model from a non linear evolution problem and an "
             "explicit context");
-    nlm.def(
-        "getProblem",
-        [](NonLinearModel &self) -> NonLinearEvolutionProblem & {
-          return self.getProblem();
-        },
-        py::keep_alive<0, 1>(),
-        "returns the wrapped non linear evolution problem");
+    nlm.def("getProblem", &NonLinearModel::getProblemPointer,
+            "returns the wrapped non linear evolution problem");
 
     // the L2 projection model: it projects an internal state variable of a
     // material and stores the result in an external state variable of the
-    // same material. The constructors use the `keep_alive` policy so that the
-    // problem outlives the model, since the model only stores a pointer to
-    // it
+    // same material. The problem is kept alive by the model
     py::class_<L2ProjectionModel, ModelBase, std::shared_ptr<L2ProjectionModel>>
         lpm{m, "L2ProjectionModel"};
     lpm.doc() =
@@ -716,35 +768,38 @@ namespace mfem_mgis::python {
         "\n"
         "The problem is kept alive by the model: the python side may drop its "
         "own reference. Only sequential computations are supported.";
-    lpm.def(py::init([](NonLinearEvolutionProblem &p, const Parameters &params) {
+    lpm.def(py::init([](std::shared_ptr<NonLinearEvolutionProblem> p,
+                        const Parameters& params) {
               mgis::Context ctx;
               return std::make_shared<L2ProjectionModel>(ctx, p, params);
             }),
-            py::arg("problem"), py::arg("params"), py::keep_alive<1, 2>(),
+            py::arg("problem"), py::arg("params"),
             "initializes the model from a non linear evolution problem and a "
             "dictionary of parameters");
-    lpm.def(py::init([](mgis::Context &ctx, NonLinearEvolutionProblem &p,
-                        const Parameters &params) {
+    lpm.def(py::init([](mgis::Context& ctx,
+                        std::shared_ptr<NonLinearEvolutionProblem> p,
+                        const Parameters& params) {
               return std::make_shared<L2ProjectionModel>(ctx, p, params);
             }),
             py::arg("ctx"), py::arg("problem"), py::arg("params"),
-            py::keep_alive<1, 3>(),
             "initializes the model from a non linear evolution problem, a "
             "dictionary of parameters and an explicit context");
-    lpm.def(py::init([](NonLinearEvolutionProblem &p, py::kwargs kwargs) {
+    lpm.def(py::init([](std::shared_ptr<NonLinearEvolutionProblem> p,
+                        py::kwargs kwargs) {
               auto params = detail::convertKwargsToParameters(kwargs);
               mgis::Context ctx;
               return std::make_shared<L2ProjectionModel>(ctx, p, params);
             }),
-            py::arg("problem"), py::keep_alive<1, 2>(),
+            py::arg("problem"),
             "initializes the model from a non linear evolution problem and "
             "keyword arguments");
-    lpm.def(py::init([](mgis::Context &ctx, NonLinearEvolutionProblem &p,
+    lpm.def(py::init([](mgis::Context& ctx,
+                        std::shared_ptr<NonLinearEvolutionProblem> p,
                         py::kwargs kwargs) {
               auto params = detail::convertKwargsToParameters(kwargs);
               return std::make_shared<L2ProjectionModel>(ctx, p, params);
             }),
-            py::arg("ctx"), py::arg("problem"), py::keep_alive<1, 3>(),
+            py::arg("ctx"), py::arg("problem"),
             "initializes the model from a non linear evolution problem, "
             "keyword arguments and an explicit context");
 
@@ -760,7 +815,8 @@ namespace mfem_mgis::python {
         "This class can be implemented on the python side. Adding a "
         "convergence criterion is stubbed: the criterion is not exposed.";
     acs.def(py::init<>())
-        .def("getProviders", &AbstractCouplingScheme::getProviders);
+        .def("getProviders", &AbstractCouplingScheme::getProviders,
+             py::return_value_policy::reference_internal);
     def(acs, "addCouplingItem", &AbstractCouplingScheme::addCouplingItem,
         py::arg("item"));
     def(acs, "addModel",

@@ -183,7 +183,8 @@ namespace mfem_mgis::python::detail {
   }  // end of parameters_to_python
 
   Parameters convertKwargsToParameters(const pybind11::kwargs& kwargs) {
-    auto params = parameters_from_python(kwargs, false);
+    // the conversion reports the key associated with the invalid value
+    auto params = parameters_from_python(kwargs, true);
     if (!params) {
       throw pybind11::type_error("cannot convert keyword arguments to parameters");
     }

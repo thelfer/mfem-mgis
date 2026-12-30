@@ -10,5 +10,11 @@
 // next columns are the minimum, the mean and the maximum values
 @TestType Relative;
 @Precision 1.e-6;
-@Test "reference/force.res" "force.res" 1 2 3;
+@Test "reference/force.res" "force.res" 1 3;
 @Test "reference/summary.res" "summary.res" 2 3 4;
+// the horizontal component of the force is negligible with respect to the
+// vertical one, and vanishes during the first time steps: only an absolute
+// comparison is meaningful
+@TestType Absolute;
+@Precision 1.e-4;
+@Test "reference/force.res" "force.res" 2;

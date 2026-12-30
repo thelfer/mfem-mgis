@@ -6,25 +6,20 @@ constant displacement rate and the reaction on the loaded boundary is
 recorded. The material is described by the Swift/Voce/Cowper-Symonds
 viscoplastic behaviour implemented in `SwiftVoce-CowperSymonds.mfront`.
 
-## Status: blocked by a stack-level issue
+## Status: no reference file yet
 
-The porting infrastructure is complete (mesh, behaviour, script), but the demo
-does not run yet: it is blocked by an issue in the interaction between the
-finite strain state management of MFEM/MGIS and the Hencky strain generic
-interface path (`LogarithmicStrainIntegrate`), which is not covered by any
-test of the MFEM/MGIS test suite. The full investigation is documented in the
-audit notes written during the porting work. In short:
+The displacement increment is imposed at the first iteration of the Newton
+algorithm: without prediction, it is concentrated in the elements close to the
+loaded boundary, which become plastic, and the algorithm diverges. The script
+therefore uses the elastic prediction operator (`setPredictionPolicy`).
 
-- the first time step "converges" to a nearly stress-free state instead of the
-  loaded equilibrium state (the reaction is about 1.5 N instead of about kN);
-- the second time step then always fails (the local Newton integrations reach
-  the maximum number of iterations and the residual becomes NaN), whatever the
-  time step size.
+Generating the reference file and writing the `.check` file are all that
+remain.
 
-The behaviour's `@Epsilon 1.e-16` also lies below the floor of the residual
-norm reachable in double precision: `SwiftVoceCowperSymonds-parameters.txt`
-raises it to `1e-9` so that the internal Newton algorithm can declare
-convergence. This file must be kept in the directory where the demo is run.
+The behaviour's `@Epsilon 1.e-16` lies below the floor of the residual norm
+reachable in double precision: `SwiftVoceCowperSymonds-parameters.txt` raises
+it to `1e-9` so that the internal Newton algorithm can declare convergence.
+This file must be kept in the directory where the demo is run.
 
 ## Assets
 
@@ -41,6 +36,3 @@ convergence. This file must be kept in the directory where the demo is run.
   `left`, `rear`, `front`) are read from the `$PhysicalNames` section.
 - `notched_plate_3d.py`: the script. It is written against the current python
   bindings.
-
-Once the stack-level issue is fixed, generating the reference file and writing
-the `.check` file are all that remain.

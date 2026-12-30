@@ -127,6 +127,27 @@ namespace mfem_mgis {
             remove(p, {NonLinearEvolutionProblem::HypothesisParameter})) {
   }  // end of NonLinearEvolutionProblem
 
+  /*!
+   * \brief remove the parameters used to build a finite element discretization
+   * from a finite element spaces manager
+   * \param[in] throwing: boolean stating that this function may throw
+   * \param[in] p: parameters
+   * \return the parameters of the problem
+   * \throws std::runtime_error if a parameter already defined by the manager,
+   * such as the mesh file or the order of the finite elements, is given
+   */
+  [[nodiscard]] static Parameters removeDiscretizationParameters(
+      attributes::Throwing, const Parameters& p) {
+    for (const auto& n : FiniteElementSpacesManager::getParametersList()) {
+      if (contains(p, n)) {
+        raise("parameter '" + n +
+              "' is not allowed, as it is defined by the given finite element "
+              "spaces manager");
+      }
+    }
+    return remove(p, FiniteElementDiscretization::getParametersList());
+  }  // end of removeDiscretizationParameters
+
   NonLinearEvolutionProblem::NonLinearEvolutionProblem(
       Context& ctx,
       const FiniteElementSpacesManager& manager,
@@ -134,11 +155,13 @@ namespace mfem_mgis {
       : NonLinearEvolutionProblem(
             ctx,
             FiniteElementDiscretization(
-                ctx, manager,
-                extract(throwing, p,
+                ctx,
+                manager,
+                extract(throwing,
+                        p,
                         std::vector<std::string>{
                             FiniteElementDiscretization::UnknownsSize})),
-            remove(p, FiniteElementDiscretization::getParametersList())) {
+            removeDiscretizationParameters(throwing, p)) {
   }  // end of NonLinearEvolutionProblem
 
   NonLinearEvolutionProblem::NonLinearEvolutionProblem(

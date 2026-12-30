@@ -434,8 +434,8 @@ namespace mfem_mgis {
    * \param[in] n_volume_dofs: number of degrees of freedom of the volume
    * finite element space
    * \return true on success
-   * \note the points of a space defined on a boundary are the true degrees of
-   * freedom associated with the first component: for a first-order
+   * \note the points of a space defined on a boundary are the scalar true
+   * degrees of freedom of this boundary: for a first-order
    * discretization they are the indices of the boundary vertices in the volume
    * mesh. The surface degrees of freedom of a first-order discretization are
    * the vertices of the submesh: the surface degree of freedom \p s is the
@@ -602,6 +602,7 @@ namespace mfem_mgis {
           static_cast<size_type>(volume_fespace.GetNDofs());
       for (const auto& field : *ofields) {
         auto gf = std::make_unique<GridFunction<false>>(sfespace.get());
+        *gf = real{};
         if (!fillGridFunctionFromBoundaryDOFFunctions(
                 ctx, *gf, *submesh, field, nc, n_volume_dofs)) {
           return false;
@@ -620,6 +621,7 @@ namespace mfem_mgis {
           return false;
         }
         auto gf = std::make_unique<GridFunction<false>>(fespace.get());
+        *gf = real{};
         if (!fillGridFunctionFromDOFFunctions(ctx, *gf, field, nc)) {
           return false;
         }

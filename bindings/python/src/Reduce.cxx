@@ -29,13 +29,12 @@ namespace py = pybind11;
 
 namespace mfem_mgis::python {
 
-
   /*!
    * \brief project the unknowns on a dof function defined on the same mesh
    *
    * The points of the dof space index the degrees of freedom of the
-   * unknowns: for a space defined on a boundary, they are the true degrees
-   * of freedom associated with the first component; for a space defined on
+   * unknowns: for a space defined on a boundary, they are the scalar true
+   * degrees of freedom of the boundary; for a space defined on
    * a material, they are the scalar degrees of freedom of the elements of
    * the material, which are the true degrees of freedom if the finite
    * element space of the unknowns has no throwaway degree of freedom.
@@ -47,10 +46,6 @@ namespace mfem_mgis::python {
 
     const auto& src_fespace =
         u.finite_element_discretization.getFiniteElementSpace<false>();
-    const auto& dst_fespace =
-        f.getSpace()
-            .getFiniteElementDiscretization()
-            .getFiniteElementSpace<false>();
 
     const auto nc_f = f.getNumberOfComponents();
     const auto nc_u = u.n_components;
@@ -68,25 +63,11 @@ namespace mfem_mgis::python {
     const auto n_cells = space.getNumberOfCells();
 
     if (space.isDefinedOnABoundary()) {
-      // the points are the true degrees of freedom associated with the
-      // first component: they are indices into the true degree of freedom
-      // space of the destination finite element space
-      const auto dst_by_vdim =
-          (dst_fespace.GetOrdering() == mfem::Ordering::byVDIM);
+      // the points are the scalar true degrees of freedom of the boundary
       for (size_type c = 0; c != n_cells; ++c) {
         const auto points = space.getCellPoints(c);
         for (size_type p = 0; p != points.size(); ++p) {
-          auto tdof = points[p];
-          if (dst_by_vdim) {
-            // the true degrees of freedom are ordered by nodes: the points
-            // are the global true degrees of freedom of the first component
-            if (tdof % nc_f != 0) {
-              ctx.registerErrorMessage(
-                  "reduce: invalid true degree of freedom (" +
-                  std::to_string(tdof) + ")") | or_raise;
-            }
-            tdof /= nc_f;
-          }
+          const auto tdof = points[p];
           if (tdof >= n_conf) {
             ctx.registerErrorMessage(
                 "reduce: the true degree of freedom (" +

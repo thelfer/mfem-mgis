@@ -60,6 +60,14 @@ add_tfel_test_executable(PerTimeStepPostProcessingTest)
 add_test(NAME PerTimeStepPostProcessingTest
          COMMAND ./PerTimeStepPostProcessingTest
                  "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")
+# processes of a parallel computation must take the same decisions in the
+# coupling schemes
+add_tfel_test_executable(CouplingSchemesSynchronizationTest)
+if(MFEM_USE_MPI)
+  add_test(NAME CouplingSchemesSynchronizationTestP
+           COMMAND mpirun -n 2 ./CouplingSchemesSynchronizationTest
+                   "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")
+endif(MFEM_USE_MPI)
 add_tfel_test_executable(UnreliableResultsTest)
 add_test(NAME UnreliableResultsTest COMMAND ./UnreliableResultsTest
          "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")

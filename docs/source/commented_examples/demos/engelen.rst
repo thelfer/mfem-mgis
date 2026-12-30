@@ -54,9 +54,10 @@ named ``bottom``, ``top``, ``left`` and ``right``.
 
 The demo deviates from the original test case, whose plate has two large circular
 arcs cutting two opposite corners: with that geometry, meshed with Cast3M, the
-Newton iterations of the behaviour destabilize as soon as the load increment
-exceeds about :math:`10^{-7}\, \mbox{m}` (the residual oscillates with growing
-amplitude). The central hole plays the same role as the arcs of the original test case: it
+resolution fails as soon as the load increment exceeds about
+:math:`10^{-7}\, \mbox{m}` (the residual oscillates with growing amplitude). The
+behaviour defines no prediction operator, so that no prediction of the solution
+is made. The central hole plays the same role as the arcs of the original test case: it
 localizes the plastic strain so that the nonlocal regularization has a visible
 effect.
 

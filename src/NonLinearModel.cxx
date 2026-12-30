@@ -34,6 +34,11 @@ namespace mfem_mgis {
     return *(this->problem);
   }  // end of getProblem
 
+  std::shared_ptr<NonLinearEvolutionProblem>
+  NonLinearModel::getProblemPointer() noexcept {
+    return this->problem;
+  }  // end of getProblemPointer
+
   const NonLinearEvolutionProblem &NonLinearModel::getProblem() const noexcept {
     return *(this->problem);
   }  // end of getProblem

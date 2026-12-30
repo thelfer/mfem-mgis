@@ -46,6 +46,35 @@ arguments are consumed by ``MPI_Init`` as they are in a C++ program, but
 the python list ``sys.argv`` is left unchanged. ``mfem_mgis::finalize`` is
 called when the process exits.
 
+Parallel Computations
+---------------------
+
+A script describing a parallel computation (see the ``Parallel`` parameter of
+the ``NonLinearEvolutionProblem`` class) is run as follows:
+
+.. code-block:: bash
+
+   mpirun -n 4 python3 -m mpi4py script.py
+
+where the script imports ``mpi4py`` first:
+
+.. code-block:: python
+
+   from mpi4py import MPI
+   import mfem_mgis
+
+The library itself does not need ``mpi4py``, but the use of the ``mpi4py``
+runner is recommended: an uncaught exception raised on one process only then
+stops the whole computation. Otherwise, this process waits in
+``MPI_Finalize`` while the other ones wait in the next collective operation,
+and the computation never ends. ``mpi4py`` must be imported before
+``mfem_mgis``: the MPI environment is otherwise finalized before the runner
+reports the exception.
+
+An exception raised by a python function called by the library during the
+resolution (loading evolution, task, resolution of a model) is reported on
+every process.
+
 The ``Context`` class
 ---------------------
 

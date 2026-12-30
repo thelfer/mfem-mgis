@@ -79,6 +79,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - the `MaximumActiveSetIterations` parameter of `ConstrainedNewtonSolver`,
   which sets the maximum number of active-set iterations performed for the
   unilateral constraints
+- python bindings, built with the `enable-python-bindings` option (see the
+  `python_bindings.rst` page of the developer guide), and the demos of the
+  `test-suite` directory which use them
+- the `FiniteElementSpacesManager` class, shared by the problems and the models
+  of a physical system
+- the `DOFSpace` and `DOFFunction` classes, which describe values at the degrees
+  of freedom of a material or of a boundary, and their export by `exportToVTK`
+- the `L2ProjectionModel` class and the `StationaryResultConvergenceCriterion`
+  convergence criterion
 - the `BehaviourIntegratorIdentifier` class, which identifies a behaviour
   integrator. It is accepted by the `getBehaviourIntegrator` and `getMaterial`
   methods (see Issue 410)
@@ -205,6 +214,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - the `addBehaviourIntegrator` methods return a vector of
   `BehaviourIntegratorIdentifier` instead of a map (see Issue 410)
+- the constructors of the `LoopCouplingScheme`, `IterativeCouplingScheme`,
+  `CouplingSchemeBase` and `ModelBase` classes take a
+  `FiniteElementSpacesManager`, as returned by the
+  `PhysicalSystem::getFiniteElementSpacesManager` method, instead of a
+  `MeshDiscretization`
+- the `AbstractCouplingItem` class has two new pure virtual methods,
+  `getFiniteElementSpacesManager` and `checkCompatibility`, and its
+  `getMeshDiscretization` method is no longer `noexcept`
+- the constructor of `NonLinearModel` from a mesh and parameters is removed
 - a missing linear solver is reported at the beginning of the solve step, and
   is not treated as a convergence failure
 - the hierarchy of the nonlinear solvers (see Issues 534 and 535). The

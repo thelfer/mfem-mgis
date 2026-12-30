@@ -8,6 +8,7 @@ expected.
 """
 
 import gc
+import os
 import unittest
 from pathlib import Path
 
@@ -50,6 +51,23 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
             ctx, MeshFileName=MESH_FILE, Hypothesis="PlaneStrain",
             UnknownsSize=2)
         self.assertEqual(problem.getMaterialsIdentifiers(1), [1])
+
+    def test_missing_checkpoint_file(self):
+        with self.assertRaises(RuntimeError) as cm:
+            mfem_mgis.NonLinearEvolutionProblem({
+                "MeshFileName": "missing-checkpoint", "Parallel": True,
+                "MeshReadMode": "Restart", "UnknownsSize": 3,
+                "Hypothesis": "Tridimensional"})
+        self.assertIn("missing-checkpoint", str(cm.exception))
+
+    def test_constructor_with_manager_and_kwargs(self):
+        manager = mfem_mgis.PhysicalSystem(
+            MeshFileName=MESH_FILE).getFiniteElementSpacesManager()
+        for args in ((), (mfem_mgis.Context(),)):
+            problem = mfem_mgis.NonLinearEvolutionProblem(
+                *args, manager, Hypothesis="PlaneStrain", UnknownsSize=2)
+            self.assertEqual(
+                problem.getUnknowns(mfem_mgis.ets).asNumpy().shape[1], 2)
 
     def test_missing_mesh_file(self):
         # a missing mesh file must be reported instead of aborting the process
@@ -209,6 +227,10 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         self.assertIn("shall be strings", str(cm.exception))
         with self.assertRaises(TypeError) as cm:
             problem.setSolverParameters({"MaximumNumberOfIterations": 2**40})
+        self.assertIn("key 'MaximumNumberOfIterations'", str(cm.exception))
+        # the same message is reported for keyword arguments
+        with self.assertRaises(TypeError) as cm:
+            problem.setSolverParameters(MaximumNumberOfIterations=2**40)
         self.assertIn("key 'MaximumNumberOfIterations'", str(cm.exception))
 
     def test_add_loading_evolution_formula(self):
@@ -424,6 +446,28 @@ class UnknownsFunctionTest(unittest.TestCase):
         self.assertTrue(
             (problem.getUnknowns(mfem_mgis.ets).asNumpy() == 2.5).all())
 
+    def test_values_with_the_shape_of_the_unknowns(self):
+        for ordering in ("byNODES", "byVDIM"):
+            with self.subTest(ordering=ordering):
+                problem = self.build(FiniteElementSpaceOrdering=ordering)
+                unknowns = problem.getUnknowns(mfem_mgis.ets).asNumpy()
+                values = np.arange(unknowns.size).reshape(unknowns.shape)
+                problem.setUnknowns(mfem_mgis.ets, values)
+                self.assertTrue((unknowns == values).all())
+                # a view with strides
+                problem.setUnknowns(mfem_mgis.ets, values[::-1])
+                self.assertTrue((unknowns == values[::-1]).all())
+                with self.assertRaises(ValueError) as cm:
+                    problem.setUnknowns(mfem_mgis.ets, values.T)
+                self.assertIn("shape", str(cm.exception))
+
+    def test_numpy_scalars(self):
+        problem = self.build()
+        for value in (np.float32(3), np.float64(4), np.int64(5)):
+            problem.setUnknowns(mfem_mgis.ets, value)
+            unknowns = problem.getUnknowns(mfem_mgis.ets).asNumpy()
+            self.assertTrue((unknowns == value).all())
+
     def test_lifetime(self):
         # the problem is not referenced by the caller: the returned field
         # keeps it alive
@@ -516,6 +560,21 @@ class DofCoordinatesTest(unittest.TestCase):
         self.assertGreater(c2.shape[0], c1.shape[0])
         self.assertEqual(c2.shape[0], u2.shape[0])
         self.assertTrue(np.isfinite(c2).all())
+
+    def test_coordinates_of_a_mesh_with_nodes(self):
+        # the order of the nodes of this mesh is equal to the order of the
+        # finite elements, or lower
+        mesh = os.path.join(os.path.dirname(MESH_FILE), "cube.mesh")
+        for order in (1, 2):
+            problem = mfem_mgis.NonLinearEvolutionProblem({
+                "MeshFileName": mesh, "FiniteElementFamily": "H1",
+                "FiniteElementOrder": order, "UnknownsSize": 3,
+                "Hypothesis": "Tridimensional"})
+            x = problem.getUnknownsCoordinates().asNumpy()
+            self.assertEqual(x.shape,
+                             problem.getUnknowns(mfem_mgis.ets).asNumpy().shape)
+            # every degree of freedom has its own position
+            self.assertEqual(len(np.unique(x.round(10), axis=0)), len(x))
 
     def test_coordinates_are_a_snapshot(self):
         # the returned object owns its coordinates: they remain valid after

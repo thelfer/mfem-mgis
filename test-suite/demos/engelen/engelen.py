@@ -25,14 +25,14 @@ Deviations from the original test case:
 
 - **geometry**: the reference plate has two large circular arcs cutting two
   opposite corners; this demo uses a square plate with a central hole of the
-  same radius. That geometry, meshed with Cast3M, makes the Newton
-  iterations of the behaviour destabilize as soon as the load increment
-  exceeds about 1e-7 m (the residual oscillates with growing amplitude): the
-  behaviour is not registered in any test of the original project and is
-  untested upstream, and this instability deserves a separate investigation
-  of the finite strain behaviour path of MFEM/MGIS. The central hole plays
-  the same role as the reference arcs: it localizes the plastic strain so that
-  the nonlocal regularization has a visible effect.
+  same radius. The resolution of that geometry, meshed with Cast3M, fails as
+  soon as the load increment exceeds about 1e-7 m (the residual oscillates
+  with growing amplitude). The behaviour defines no prediction operator, so
+  that no prediction of the solution is made: the first estimate of the
+  displacement concentrates the whole increment in the elements next to the
+  loaded boundary. The central hole plays the same role as the reference
+  arcs: it localizes the plastic strain so that the nonlocal regularization
+  has a visible effect.
 - **mesh**: generated with Gmsh (``mesh.geo``), uniform element size
   1.5e-4 m: about 24 elements per regularization length.
 - **time sequence**: uniform (100 steps), instead of the 6 coarse steps and

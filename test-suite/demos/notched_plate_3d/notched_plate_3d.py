@@ -5,7 +5,7 @@ This script reproduces a test case of Manta:
 https://manta-project.gitlab.io/manta/demos/frontend_examples/non_linear_behaviour/plasticity/rate_dependent_plasticity/swift_voce_cowper_symonds_notched_plate.html
 It reproduces a tensile test on a single-edge notched plate in finite
 strain, computed with Abaqus by Thibault Barret during his PhD at IRDL.
-The demo is deferred: see the README in this directory.
+This demo has no reference result yet: see the README in this directory.
 
 The plate is 5 mm wide, 15 mm long and 0.4 mm thick and bears a quarter
 circular notch of radius 2.5 mm (see ``cross_section.geo`` and
@@ -125,6 +125,12 @@ problem.setLinearSolver("UMFPackSolver", {})
 problem.setSolverParameters({"RelativeTolerance": 1e-4,
                              "AbsoluteTolerance": 0.0,
                              "MaximumNumberOfIterations": 50})
+
+# the elastic operator is used for the prediction: without prediction, the
+# displacement increment is concentrated in the elements close to the boundary
+# at the first iteration, which makes them plastic and the algorithm diverge
+problem.setPredictionPolicy(Strategy="BEGINNING_OF_TIME_STEP_PREDICTION",
+                            Operator="ELASTIC")
 
 # post-processings: the displacement field and the equivalent plastic strain
 # mapped at the nodes are exported in VTK format and the reaction on the front

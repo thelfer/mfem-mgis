@@ -155,9 +155,28 @@ Known incompatibilities
   behaviour integrator can be retrieved from its identifier with the new
   :cxx:`getBehaviourIntegrator` overload taking a
   :cxx:`BehaviourIntegratorIdentifier` (see `Issue 410 <https://github.com/thelfer/mfem-mgis/issues/410>`__).
+- The constructors of the :cxx:`ModelBase`, :cxx:`CouplingSchemeBase`,
+  :cxx:`LoopCouplingScheme` and :cxx:`IterativeCouplingScheme` classes take a
+  :cxx:`FiniteElementSpacesManager` instead of a :cxx:`MeshDiscretization`.
+  The manager of a physical system is returned by its
+  :cxx:`getFiniteElementSpacesManager` method. The protected data member
+  ``mesh`` of :cxx:`ModelBase` and :cxx:`CouplingSchemeBase` is removed.
+- The :cxx:`AbstractCouplingItem` class has two new pure virtual methods,
+  :cxx:`getFiniteElementSpacesManager` and :cxx:`checkCompatibility`.
 
 New features
 ============
+
+Python bindings
+---------------
+
+The library can be used from ``python``, through the ``mfem_mgis`` module
+which is compiled if the ``enable-python-bindings`` option is set. The
+problems, their boundary conditions, constraints and post-processings are
+described by dictionaries of parameters or by keyword arguments, and the
+unknowns and the states of the materials are available as ``numpy`` arrays
+without any copy. The demos of the ``test-suite`` directory are written in
+``python``. See the page on the python bindings of the developer guide.
 
 Multi-point constraints
 -----------------------
@@ -476,3 +495,4 @@ Issues fixed
 - `Issue 518 <https://github.com/thelfer/mfem-mgis/issues/518>`__: Add support for multi-point constraints
 - `Issue 410 <https://github.com/thelfer/mfem-mgis/issues/410>`__: Add a BehaviourIntegratorIdentifier class for an expressive API
 - `Issue 208 <https://github.com/thelfer/mfem-mgis/issues/208>`__: Expose mesh construction helpers, such as mfem::MakeCartesianMesh3D
+- `Issue 110 <https://github.com/thelfer/mfem-mgis/issues/110>`__: Create a python interface

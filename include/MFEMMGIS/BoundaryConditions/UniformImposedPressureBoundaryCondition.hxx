@@ -66,8 +66,9 @@ namespace mfem_mgis {
      * \param[in] p: non linear evolution problem
      * \param[in] params: parameters defining the boundary condition:
      * `Boundary` or `Boundaries` and `LoadingEvolution`, which is either a
-     * string naming a loading evolution registered in `p`, a number or a
-     * function returning the imposed pressure (required), and optionally
+     * string naming a loading evolution registered in `p`, a number, the
+     * specification of a loading evolution or a function returning the
+     * imposed pressure (required), and optionally
      * `SmallStrainHypothesis`, which is false by default, see the class
      * documentation
      * \warning an exception is thrown if `LoadingEvolution` is missing or

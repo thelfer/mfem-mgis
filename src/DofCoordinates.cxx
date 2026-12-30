@@ -28,43 +28,12 @@ namespace mfem_mgis {
         const mfem::FiniteElementCollection& fec) {
       auto mesh = md.getMutableMeshPointer<parallel>();
       const auto dim = mesh->SpaceDimension();
-      // the mesh owns a node GridFunction when its geometry is described by
-      // a vector finite element: its values are the exact positions of the
-      // geometric nodes. When the order of its space matches the order of
-      // the given collection, these nodes are the degrees of freedom of the
-      // problem and the GridFunction is used as the source of the
-      // coordinates
-      const auto* nodes = mesh->GetNodes();
-      if (nodes != nullptr &&
-          nodes->FESpace()->GetMaxElementOrder() == fec.GetOrder()) {
-        const auto& values = nodes->GetTrueVector();
-        const auto ordering = nodes->FESpace()->GetOrdering();
-        const auto n = static_cast<mfem_mgis::size_type>(values.Size() / dim);
-        // the coordinates are gathered component-major, whatever the ordering
-        // of the node space
-        mfem::Vector coordinates;
-        coordinates.SetSize(n * dim);
-        for (mfem_mgis::size_type i = 0; i != n; ++i) {
-          for (mfem_mgis::size_type j = 0; j != dim; ++j) {
-            const auto k =
-                (ordering == mfem::Ordering::byNODES)
-                    ? static_cast<int>(j) * static_cast<int>(n) +
-                          static_cast<int>(i)
-                    : static_cast<int>(i) * static_cast<int>(dim) +
-                          static_cast<int>(j);
-            coordinates(static_cast<int>(j) * static_cast<int>(n) +
-                        static_cast<int>(i)) = values(k);
-          }
-        }
-        return DofCoordinates{std::move(coordinates),
-                              static_cast<mfem_mgis::size_type>(dim)};
-      }
-      // the mesh has no node GridFunction matching the collection, e.g. for
-      // a straight-sided mesh: the coordinates of the degrees of freedom are
-      // obtained by projecting the identity map onto a temporary vector
-      // finite element space sharing the mesh and the collection. The
-      // projection is exact as long as the mesh is straight-sided, since the
-      // identity map belongs to the polynomial space
+      // the coordinates of the degrees of freedom are obtained by
+      // interpolating the geometry of the mesh in a temporary vector finite
+      // element space sharing the mesh and the collection. The nodes of the
+      // mesh are not used directly, even if their order matches the one of the
+      // collection: they may be discontinuous, as in the meshes read by MFEM
+      // from the Gmsh format, and be numbered differently
       FiniteElementSpace<parallel> tmp_fes(
           mesh.get(), &fec, dim, mfem::Ordering::byNODES);
       GridFunction<parallel> gf(&tmp_fes);

@@ -29,6 +29,9 @@ namespace mfem_mgis {
     [[nodiscard]] NonLinearEvolutionProblem &getProblem() noexcept;
     //! \return the underlying problem
     [[nodiscard]] const NonLinearEvolutionProblem &getProblem() const noexcept;
+    //! \return a pointer sharing the ownership of the underlying problem
+    [[nodiscard]] std::shared_ptr<NonLinearEvolutionProblem>
+    getProblemPointer() noexcept;
     //! \return the name of the model, `NonLinearModel` by default
     [[nodiscard]] std::string getName() const noexcept override;
     /*!

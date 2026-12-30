@@ -9,6 +9,7 @@
 #define LIB_MFEMMGIS_L2PROJECTIONMODEL_HXX
 
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -68,17 +69,17 @@ namespace mfem_mgis {
     /*!
      * \brief constructor
      * \param[in, out] ctx: execution context
-     * \param[in] p: non linear evolution problem owning the material
+     * \param[in] p: non linear evolution problem owning the material. The
+     * problem is kept alive by the model
      * \param[in] parameters: parameters
      * \throws std::runtime_error if the parameters are invalid
      */
     L2ProjectionModel(Context &ctx,
-                      NonLinearEvolutionProblem &p,
+                      std::shared_ptr<NonLinearEvolutionProblem> p,
                       const Parameters &parameters);
     /*!
      * \brief copy constructor
-     * \note the model is not copyable: it holds move-only members and a raw
-     * pointer to the problem it is built on
+     * \note the model is not copyable: it holds move-only members
      */
     L2ProjectionModel(const L2ProjectionModel &) = delete;
     /*!
@@ -87,8 +88,7 @@ namespace mfem_mgis {
     L2ProjectionModel &operator=(const L2ProjectionModel &) = delete;
     /*!
      * \brief move constructor
-     * \note the model is not movable: it holds move-only members and a raw
-     * pointer to the problem it is built on
+     * \note the model is not movable: it holds move-only members
      */
     L2ProjectionModel(L2ProjectionModel &&) = delete;
     /*!
@@ -124,8 +124,8 @@ namespace mfem_mgis {
 
    private:
     /*!
-     * \brief register the target external state variable on the states of the
-     * material, so that the projected field can be written in place
+     * \brief copy the values of the target external state variable to the
+     * states of the material
      * \param[in, out] ctx: execution context
      * \param[in] m: material
      * \return true on success
@@ -133,7 +133,7 @@ namespace mfem_mgis {
     [[nodiscard]] bool registerTargetExternalStateVariable(
         Context &ctx, Material &m) noexcept;
     //! \brief problem owning the material
-    NonLinearEvolutionProblem *problem;
+    std::shared_ptr<NonLinearEvolutionProblem> problem;
     //! \brief name of the material
     std::string material_name;
     //! \brief name of the source internal state variable

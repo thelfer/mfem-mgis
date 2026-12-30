@@ -116,10 +116,7 @@ namespace mfem_mgis {
 #ifdef MFEM_USE_MED
     const auto extension = getFileExt(mesh_name);
     if (extension == "med") {
-      std::cout << "Aborting. The option '--restart' is not handled with a "
-                   "'.med' file format"
-                << std::endl;
-      std::abort();
+      raise("the 'Restart' mode is not handled with the '.med' file format");
     }
 #endif /* MFEM_USE_MED */
 #ifdef MFEM_USE_MPI
@@ -128,17 +125,20 @@ namespace mfem_mgis {
 
     std::string fname(mfem::MakeParFilename(mesh_name, myid));
     std::ifstream ifs(fname);
-    MFEM_VERIFY(ifs.good(), "Checkpoint file " << fname << " not found.");
+    // the mesh is built by all the processes together
+    if (!isTrueOnAllProcesses(MPI_COMM_WORLD, ifs.good())) {
+      raise("can't open the checkpoint file '" + fname +
+            "' or the one of another process");
+    }
     auto smesh = std::make_shared<Mesh<true>>(Mesh<true>(MPI_COMM_WORLD, ifs));
     //    auto smesh = std::make_shared<Mesh<true>>(mesh_name.c_str(),
     //                                               generate_edges, refine);
     return smesh;
 #else
-    std::cout
-        << "Aborting. The option Restart is not compatible with sequential run."
-        << "Enable to load mesh file '" << mesh_name << "'\n"
-        << std::endl;
-    std::abort();
+    raise(
+        "the 'Restart' mode is not compatible with sequential computations: "
+        "unable to load the mesh file '" +
+        mesh_name + "'");
 #endif
   }  // end of loadMeshParallel
 

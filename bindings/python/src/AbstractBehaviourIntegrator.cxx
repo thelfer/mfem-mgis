@@ -10,7 +10,12 @@
  * \date   22/12/2026
  */
 
+#include <array>
+#include <algorithm>
+#include <stdexcept>
+
 #include <pybind11/pybind11.h>
+#include <pybind11/numpy.h>
 
 #include "MFEMMGIS/AbstractBehaviourIntegrator.hxx"
 #include "MFEMMGIS/Material.hxx"
@@ -52,7 +57,32 @@ namespace mfem_mgis::python {
               return self.s1;
             },
             py::return_value_policy::reference_internal,
-            "state of the material at the end of the time step");
+            "state of the material at the end of the time step")
+        .def(
+            "setRotationMatrix",
+            [](Material& self,
+               const py::array_t<real, py::array::c_style |
+                                           py::array::forcecast>& values) {
+              if ((values.ndim() != 2) || (values.shape(0) != 3) ||
+                  (values.shape(1) != 3)) {
+                throw std::invalid_argument(
+                    "setRotationMatrix: a matrix of shape (3, 3) is expected");
+              }
+              auto r = std::array<real, 9u>{};
+              std::copy(values.data(), values.data() + 9, r.begin());
+              if (mgis::behaviour::getSpaceDimension(self.b.hypothesis) == 2u) {
+                self.setRotationMatrix(RotationMatrix2D{r});
+              } else {
+                self.setRotationMatrix(RotationMatrix3D{r});
+              }
+            },
+            py::arg("matrix"),
+            "sets the rotation matrix of an orthotropic material.\n"
+            "\n"
+            "The columns of the matrix, of shape (3, 3), are the directions of "
+            "orthotropy of the material in the global frame. The matrix is the "
+            "same at each integration point. It must be set before the first "
+            "resolution.");
 
     py::class_<AbstractBehaviourIntegrator> cls{m,
                                                 "AbstractBehaviourIntegrator"};

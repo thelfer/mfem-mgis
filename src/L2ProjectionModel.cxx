@@ -5,6 +5,7 @@
  * \date   26/12/2026
  */
 
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -53,11 +54,28 @@ namespace mfem_mgis {
          "parameters passed to the linear solver"}};
   }  // end of getParametersDescription
 
+  /*!
+   * \return the problem
+   * \param[in] p: pointer to the problem
+   * \throws std::runtime_error if the pointer is null
+   */
+  [[nodiscard]] static NonLinearEvolutionProblem &checkProblem(
+      const std::shared_ptr<NonLinearEvolutionProblem> &p) {
+    if (p.get() == nullptr) {
+      raise("L2ProjectionModel: invalid problem");
+    }
+    return *p;
+  }  // end of checkProblem
+
   L2ProjectionModel::L2ProjectionModel(
-      Context &ctx, NonLinearEvolutionProblem &p, const Parameters &parameters)
-      : ModelBase(ctx, p.getFiniteElementDiscretization()
-                           .getFiniteElementSpacesManager()),
-        problem(&p) {
+      Context &ctx,
+      std::shared_ptr<NonLinearEvolutionProblem> p,
+      const Parameters &parameters)
+      : ModelBase(ctx,
+                  checkProblem(p)
+                      .getFiniteElementDiscretization()
+                      .getFiniteElementSpacesManager()),
+        problem(p) {
     this->material_name =
         get<std::string>(throwing, parameters, MaterialParameter);
     this->source_variable =
@@ -76,6 +94,12 @@ namespace mfem_mgis {
     if (contains(parameters, LinearSolverParametersParameter)) {
       this->linear_solver_parameters =
           get<Parameters>(throwing, parameters, LinearSolverParametersParameter);
+    } else if (this->linear_solver_name == "CGSolver") {
+      // the default tolerances of the iterative solvers of MFEM are null
+      this->linear_solver_parameters =
+          Parameters{{"RelativeTolerance", 1e-12},
+                     {"AbsoluteTolerance", 0.},
+                     {"MaximumNumberOfIterations", 1000}};
     }
     checkParameters(throwing,
                     parameters,
@@ -120,14 +144,12 @@ namespace mfem_mgis {
       this->esvg_values.resize(npts);
     }
     const auto &values = std::span<real>(this->esvg_values);
+    // the values are copied: the material may outlive this model
     for (const auto s : {Material::BEGINNING_OF_TIME_STEP,
                          Material::END_OF_TIME_STEP}) {
       auto &sm = getStateManager(m, s);
-      if (!setExternalStateVariable(ctx,
-                                    sm,
-                                    this->target_variable,
-                                    values,
-                                    MaterialStateManager::EXTERNAL_STORAGE,
+      if (!setExternalStateVariable(ctx, sm, this->target_variable, values,
+                                    MaterialStateManager::LOCAL_STORAGE,
                                     MaterialStateManager::NOUPDATE)) {
         return false;
       }
@@ -210,13 +232,12 @@ namespace mfem_mgis {
           "unable to compute the L2 projection");
       return {ExitStatus::recoverableError, {}};
     }
-    // the projected field is written in place into the values of the target
-    // external state variable
     PartialQuadratureFunctionView dest(
         qspace,
         std::span<real>(this->esvg_values),
         ViewSpecifications{.data_begin = 0, .data_size = 1, .data_stride = 1});
-    if (!mfem_mgis::update(ctx, dest, *(this->projection_result->result))) {
+    if ((!mfem_mgis::update(ctx, dest, *(this->projection_result->result))) ||
+        (!this->registerTargetExternalStateVariable(ctx, m))) {
       std::ignore = ctx.registerErrorMessage(
           "unable to write the projected field into the external state "
           "variable '" +

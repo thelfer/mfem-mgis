@@ -342,9 +342,9 @@ one at runtime.
 
    **Input files and ``python`` wrappers**
 
-   This high level API can be used to configure a resolution from an
-   input file or to wrap the library in ``python``. Those features are
-   not yet implemented.
+   This high level API is available in ``python``, see the demos of the
+   ``test-suite`` directory. It can also be used to configure a resolution
+   from an input file, but this feature is not yet implemented.
 
 Although based on the ``MFEM`` library, the standard end-user of the
 ``MFEM/MGIS`` library would barely ever directly use the ``MFEM``

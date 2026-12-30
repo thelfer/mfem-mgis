@@ -50,6 +50,11 @@ namespace mfem_mgis {
   StationaryResultConvergenceCriterion::StationaryResultConvergenceCriterion(
       Context &, const Parameters &parameters) {
     this->tolerance = get<real>(throwing, parameters, ToleranceParameter);
+    // this comparison also rejects NaN
+    if (!((this->tolerance >= 0) && std::isfinite(this->tolerance))) {
+      raise(
+          "the parameter 'Tolerance' must be a finite positive or null number");
+    }
     this->key = "Field";
     if (contains(parameters, ItemParameter)) {
       this->item_name = get<std::string>(throwing, parameters, ItemParameter);
@@ -80,7 +85,12 @@ namespace mfem_mgis {
     }
     auto converged = true;
     auto matched = 0;
+    // the values are associated with the index of the item: several items may
+    // have the same name
+    auto item_index = size_type{};
     for (const auto &item : *oitems) {
+      const auto index = item_index;
+      ++item_index;
       const auto oitem = get<Parameters>(ctx, item);
       if (!oitem) {
         std::ignore =
@@ -121,10 +131,10 @@ namespace mfem_mgis {
         values.push_back(std::get<real>(variant));
       }
       ++matched;
-      const auto oprev = this->previous_values.find(*oname);
+      const auto oprev = this->previous_values.find(index);
       if (oprev == this->previous_values.end()) {
         // the first iteration initializes the comparison
-        this->previous_values.emplace(*oname, std::move(values));
+        this->previous_values.emplace(index, std::move(values));
         converged = false;
         continue;
       }
@@ -134,14 +144,15 @@ namespace mfem_mgis {
             "' changed from an iteration to the next one");
         return {};
       }
-      auto max_diff = real{0};
       for (size_type i = 0; i != values.size(); ++i) {
-        max_diff = std::max(max_diff, std::abs(values[i] - oprev->second[i]));
+        // this comparison is false if one of the values is not finite: such
+        // values are never stationary, so that the time step fails and can be
+        // computed again with a lower time increment
+        if (!(std::abs(values[i] - oprev->second[i]) <= this->tolerance)) {
+          converged = false;
+        }
       }
-      this->previous_values[*oname] = std::move(values);
-      if (max_diff > this->tolerance) {
-        converged = false;
-      }
+      this->previous_values[index] = std::move(values);
     }
     if (matched == 0) {
       std::ignore = ctx.registerErrorMessage(

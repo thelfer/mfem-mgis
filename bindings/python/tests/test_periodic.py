@@ -151,6 +151,24 @@ class TwoLayerCubeTest(unittest.TestCase):
 
 
 class PeriodicNonLinearEvolutionProblemTest(unittest.TestCase):
+    @unittest.skipUnless(LIBRARY, "BEHAVIOUR_LIBRARY is not set")
+    def test_invalid_number_of_macroscopic_gradients(self):
+        # the behaviours expect 6 components: the error is reported by the
+        # resolution
+        problem = build_problem(TESTS_DIRECTORY / "cube.mesh")
+        problem.addBehaviourIntegrator("Mechanics", {
+            "Material": 1,
+            "Library": LIBRARY,
+            "Behaviour": "IsotropicLinearElasticity"})
+        set_material(problem.getMaterial(1, 0), 1)
+        problem.setLinearSolver("UMFPackSolver", {})
+        for size in (3, 60):
+            with self.subTest(size=size):
+                problem.setMacroscopicGradientsEvolution([0.0] * size)
+                with self.assertRaises(RuntimeError) as cm:
+                    problem.solve(0.0, 1.0)
+                self.assertIn("number of components", str(cm.exception))
+
     def test_class_is_exposed(self):
         self.assertTrue(
             hasattr(mfem_mgis, "PeriodicNonLinearEvolutionProblem"))

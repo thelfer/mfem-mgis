@@ -94,8 +94,11 @@ namespace mfem_mgis {
     std::optional<std::string> item_name;
     //! \brief key holding the compared values in the output of the items
     std::string key;
-    //! \brief values provided at the previous iteration, one vector per item
-    mutable std::unordered_map<std::string, std::vector<real>> previous_values;
+    /*!
+     * \brief values provided at the previous iteration, one vector per item.
+     * The key is the index of the item in the coupling scheme
+     */
+    mutable std::unordered_map<size_type, std::vector<real>> previous_values;
   };  // end of struct StationaryResultConvergenceCriterion
 
 }  // end of namespace mfem_mgis

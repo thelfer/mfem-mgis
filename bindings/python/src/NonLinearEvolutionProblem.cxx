@@ -169,6 +169,26 @@ namespace mfem_mgis::python {
             py::arg("ctx"), py::arg("manager"), py::arg("params"),
             "initializes the problem from a finite element spaces manager, a "
             "dictionary of parameters and an explicit context");
+    cls.def(py::init([](const FiniteElementSpacesManager& manager,
+                        py::kwargs kwargs) {
+              auto p = detail::convertKwargsToParameters(kwargs);
+              mgis::Context ctx;
+              return std::make_shared<NonLinearEvolutionProblem>(ctx, manager,
+                                                                 p);
+            }),
+            py::arg("manager"),
+            "initializes the problem from a finite element spaces manager and "
+            "keyword arguments");
+    cls.def(py::init([](mgis::Context& ctx,
+                        const FiniteElementSpacesManager& manager,
+                        py::kwargs kwargs) {
+              auto p = detail::convertKwargsToParameters(kwargs);
+              return std::make_shared<NonLinearEvolutionProblem>(ctx, manager,
+                                                                 p);
+            }),
+            py::arg("ctx"), py::arg("manager"),
+            "initializes the problem from a finite element spaces manager, "
+            "keyword arguments and an explicit context");
 
     // sets the parameters of the non linear solver
     def(cls, "setSolverParameters",
@@ -474,13 +494,42 @@ namespace mfem_mgis::python {
     // single real number, which is assigned to all the unknowns, or a
     // sequence whose length matches the number of unknowns, which is copied
     // into the unknowns.
-    cls.def("setUnknowns",
+    cls
+        .def(
+            "setUnknowns",
             [](NonLinearEvolutionProblem& self, TimeStepStage stage,
                const py::object& values) {
               auto& u = self.getUnknowns(stage);
-              if (py::isinstance<py::float_>(values) ||
-                  py::isinstance<py::int_>(values)) {
-                u = values.cast<real>();
+              if ((!py::isinstance<py::sequence>(values)) &&
+                  (!py::isinstance<py::array>(values)) &&
+                  py::hasattr(values, "__float__")) {
+                // a python number or a numpy scalar
+                u = py::float_(values).cast<real>();
+                return;
+              }
+              if (py::isinstance<py::array>(values) &&
+                  (py::cast<py::array>(values).ndim() == 2)) {
+                // same layout as the array returned by `getUnknowns`
+                const auto fed = self.getFiniteElementDiscretization();
+                const auto nc = mfem_mgis::getNumberOfComponents(fed);
+                const auto n = static_cast<size_type>(u.Size()) / nc;
+                const auto by_nodes = getFiniteElementSpaceOrdering(fed) ==
+                                      mfem::Ordering::byNODES;
+                const auto array =
+                    values.cast<py::array_t<real, py::array::forcecast>>();
+                if ((array.shape(0) != n) || (array.shape(1) != nc)) {
+                  throw std::invalid_argument(
+                      "setUnknowns: the shape of the array (" +
+                      std::to_string(array.shape(0)) + ", " +
+                      std::to_string(array.shape(1)) +
+                      ") does not match the one of the unknowns (" +
+                      std::to_string(n) + ", " + std::to_string(nc) + ")");
+                }
+                for (size_type i = 0; i != n; ++i) {
+                  for (size_type c = 0; c != nc; ++c) {
+                    u[by_nodes ? c * n + i : i * nc + c] = array.at(i, c);
+                  }
+                }
                 return;
               }
               const auto seq = values.cast<std::vector<real>>();
@@ -498,11 +547,19 @@ namespace mfem_mgis::python {
             py::arg("time_step_stage"), py::arg("values"),
             "sets the values of the unknowns at the given time step stage.\n"
             "\n"
-            "`values` is either a single real number, which is assigned to "
-            "all the unknowns, or a sequence whose length matches the number "
-            "of unknowns, which is copied into the unknowns. This is used to "
-            "set the initial state of the problem, e.g. the initial "
-            "temperature field of a heat transfer problem.");
+            "`values` is either:\n"
+            "- a single real number, which is assigned to all the unknowns,\n"
+            "- a two-dimensional array with the same shape as the one "
+            "returned by the `asNumpy` method of `getUnknowns`: the first "
+            "index is the node and the second one is the component,\n"
+            "- a sequence whose length matches the number of unknowns, in the "
+            "order used by the finite element space: with the default "
+            "ordering (`byNODES`), the values of the first component at all "
+            "the nodes come first. Flattening the array returned by "
+            "`asNumpy` does not give this order.\n"
+            "\n"
+            "This is used to set the initial state of the problem, e.g. the "
+            "initial temperature field of a heat transfer problem.");
 
     // returns the coordinates of the degrees of freedom of the problem. The
     // returned object owns a copy of the coordinates of the nodes of the

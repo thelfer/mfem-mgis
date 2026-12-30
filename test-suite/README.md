@@ -18,6 +18,13 @@ cd <prefix>/share/mfem-mgis/test-suite/demos
 tfel-check
 ```
 
+`@python@` is only known by `tfel-check` if TFEL is built with its own python
+bindings. Otherwise, the interpreter is given on the command line:
+
+```bash
+tfel-check "--@python@=python3"
+```
+
 `tfel-check` replaces the `@mfront@` and `@python@` substitutions with the paths
 of the `mfront` and `python` executables of the TFEL installation. The python
 interpreter shall be able to import the `mfem_mgis` module, which is installed
@@ -49,8 +56,8 @@ demo directory after the run.
   the Cartesian mesh construction helpers of MFEM; the behaviour is described
   by `MicromorphicDamage.mfront`.
 - `notched_plate_3d`: finite strain simulation of a strain sensitive plastic
-  notched bar in tension. This demo is **currently deferred**: see the README
-  in the demo directory for details.
+  notched bar in tension. This demo has no reference result yet: see the
+  README in the demo directory for details.
 - `fuel_rod_in_plane`: temperature profile in the pellet of a pressurized
   water reactor fuel rod (UO2 fuel, helium gap and zircaloy cladding). The
   mesh is the cross section of the pellet: it is generated with Cast3M and

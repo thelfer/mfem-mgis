@@ -5,7 +5,7 @@
  * \date   29/12/2026
  */
 
-#include <unordered_map>
+#include <algorithm>
 #include <vector>
 #include "MFEMMGIS/DOFSpace.hxx"
 
@@ -29,17 +29,23 @@ namespace mfem_mgis {
       }
       elements = std::move(material_elements);
       std::vector<std::vector<size_type>> cells(elements.size());
-      std::unordered_map<size_type, size_type> element_to_cell;
-      element_to_cell.reserve(elements.size());
+      // the points are the scalar degrees of freedom of these elements. A
+      // degree of freedom shared by several elements of the material is
+      // associated with the first one. The elements of the other materials are
+      // not considered: a degree of freedom of an interface belongs to the
+      // spaces defined on each material
+      std::vector<bool> treated(fespace.GetNDofs(), false);
+      mfem::Array<int> dofs;
       for (size_type i = 0; i != elements.size(); ++i) {
-        element_to_cell[elements[i]] = i;
-      }
-      // the points are the scalar degrees of freedom of these elements
-      for (size_type d = 0; d != fespace.GetNDofs(); ++d) {
-        const auto it = element_to_cell.find(fespace.GetElementForDof(d));
-        if (it != element_to_cell.end()) {
-          cells[it->second].push_back(d);
+        fespace.GetElementDofs(elements[i], dofs);
+        for (const auto dof : dofs) {
+          const auto d = dof >= 0 ? dof : -1 - dof;
+          if (!treated[d]) {
+            treated[d] = true;
+            cells[i].push_back(d);
+          }
         }
+        std::sort(cells[i].begin(), cells[i].end());
       }
       return cells;
     }  // end of buildCellsOnMaterial
@@ -52,14 +58,18 @@ namespace mfem_mgis {
       markers = 0;
       markers[bid - 1] = 1;
       mfem::Array<int> dofs;
-      // the points are the true degrees of freedom associated with the first
-      // component: the ordering of the points is the same for all the
-      // components, see the class documentation
+      // the points are the scalar true degrees of freedom: the ordering of the
+      // points is the same for all the components, see the class documentation
       fespace.GetEssentialTrueDofs(markers, dofs, 0);
       std::vector<std::vector<size_type>> cells(1);
       cells[0].reserve(dofs.Size());
+      // the points are independent of the ordering of the components: with the
+      // `byVDIM` ordering, the first component of the node `n` is `n * vdim`
+      const auto stride = fespace.GetOrdering() == mfem::Ordering::byVDIM
+                              ? fespace.GetVDim()
+                              : 1;
       for (int i = 0; i != dofs.Size(); ++i) {
-        cells[0].push_back(dofs[i]);
+        cells[0].push_back(dofs[i] / stride);
       }
       return cells;
     }  // end of buildCellsOnBoundary

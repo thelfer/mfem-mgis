@@ -23,6 +23,8 @@ import shutil
 import tempfile
 import unittest
 
+import numpy as np
+
 import mgis.behaviour
 
 import mfem_mgis
@@ -292,6 +294,75 @@ class UniaxialTensileTest(unittest.TestCase):
                 if name.endswith(".pvd")
             ]
             self.assertEqual(len(pvd_files), 3)
+
+
+@unittest.skipUnless(LIBRARY, "BEHAVIOUR_LIBRARY is not set")
+class OrthotropicMaterialTest(unittest.TestCase):
+    """Uniaxial tensile tests along the y axis of an orthotropic cube, for
+    several orientations of the material."""
+
+    # moduli along the three directions of orthotropy, see
+    # tests/OrthotropicElasticity.mfront
+    MODULI = (7.8e10, 2.64233e11, 3.32e11)
+
+    def build_problem(self):
+        problem = mfem_mgis.NonLinearEvolutionProblem({
+            "MeshGenerator": {"CartesianMesh": {
+                "SpaceDimension": 3,
+                "Lengths": [1.0, 1.0, 1.0],
+                "CenterPosition": [0.5, 0.5, 0.5],
+                "NumberOfElements": [1, 1, 1],
+                "Material": "Cube"}},
+            "UnknownsSize": 3,
+            "Hypothesis": "Tridimensional"})
+        problem.addBehaviourIntegrator("Mechanics", {
+            "Material": "Cube",
+            "Library": LIBRARY,
+            "Behaviour": "OrthotropicElasticity"})
+        material = problem.getMaterial("Cube", 0)
+        for state in (material.s0, material.s1):
+            mgis.behaviour.setExternalStateVariable(
+                state, "Temperature", 293.15)
+        problem.setLinearSolver("UMFPackSolver", {})
+        problem.setSolverParameters(
+            RelativeTolerance=1e-10, AbsoluteTolerance=1e-3)
+        for boundary, component in (("left", 0), ("front", 1), ("bottom", 2)):
+            problem.addBoundaryCondition(
+                "UniformDirichlet", Boundary=boundary, Component=component)
+        # the loading evolution is described by a dictionary
+        problem.addBoundaryCondition(
+            "UniformDirichlet", Boundary="rear", Component=1,
+            LoadingEvolution={"Formula": "1e-3 * t"})
+        return problem, material
+
+    def test_directions_of_orthotropy(self):
+        # the columns of the matrix are the directions of orthotropy: the
+        # modulus is the one of the direction parallel to the y axis
+        for matrix, modulus in (
+                (np.eye(3), self.MODULI[1]),
+                ([[0, -1, 0], [1, 0, 0], [0, 0, 1]], self.MODULI[0]),
+                ([[1, 0, 0], [0, 0, 1], [0, -1, 0]], self.MODULI[2])):
+            with self.subTest(modulus=modulus):
+                problem, material = self.build_problem()
+                material.setRotationMatrix(matrix)
+                problem.solve(0.0, 1.0)
+                stress = mfem_mgis.computeStressInGlobalFrame(
+                    material).asNumpy()
+                expected = np.zeros(6)
+                expected[1] = 1e-3 * modulus
+                self.assertTrue(np.allclose(stress, expected, atol=1.0))
+
+    def test_unset_rotation_matrix(self):
+        problem, _ = self.build_problem()
+        with self.assertRaises(RuntimeError) as cm:
+            problem.solve(0.0, 1.0)
+        self.assertIn("rotation matrix", str(cm.exception))
+
+    def test_invalid_rotation_matrix(self):
+        problem, material = self.build_problem()
+        for matrix in (np.eye(2), np.zeros(9), 1.0):
+            with self.assertRaises(ValueError):
+                material.setRotationMatrix(matrix)
 
 
 if __name__ == "__main__":

@@ -35,6 +35,12 @@ int main(int argc, char** argv) {
   auto& m1 = problem.getMaterial(ctx, 1, 0) | or_die;
   mgis::behaviour::setExternalStateVariable(m1.s0, "Temperature", 293.15);
   mgis::behaviour::setExternalStateVariable(m1.s1, "Temperature", 293.15);
+  if (m1.b.symmetry == mgis::behaviour::Behaviour::ORTHOTROPIC) {
+    // the rotation matrix is required, see BehaviourIntegratorBase::setup
+    m1.setRotationMatrix(RotationMatrix3D{std::array<real, 9u>{0, 1, 0,  //
+                                                               1, 0, 0,  //
+                                                               0, 0, 1}});
+  }
   // the linear solver is not set: the solve step must report a clean
   // failure that is not a convergence failure
   const auto output = problem.solve(ctx, 0, 1);

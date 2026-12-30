@@ -30,11 +30,10 @@ namespace mfem_mgis {
    * belonging to the material and the points are the scalar degrees of
    * freedom of these elements.
    * \note for a space defined on a boundary, the space is made of a single
-   * cell and the points are the true degrees of freedom associated with the
-   * first component on the boundary: the ordering of the points is the same
-   * for all the components, so that the values of a `DOFFunction` defined on
-   * this space can be aligned with the true degrees of freedom of any
-   * component.
+   * cell and the points are the scalar true degrees of freedom of the
+   * boundary, whatever the ordering of the components: the values of a
+   * `DOFFunction` defined on this space can be aligned with the true degrees
+   * of freedom of any component.
    */
   struct MFEM_MGIS_EXPORT DOFSpace {
     /*!
@@ -87,7 +86,7 @@ namespace mfem_mgis {
      * \return the identifiers of the points of the given cell
      * \note for a space defined on a material, these are the scalar degrees
      * of freedom of the elements; for a space defined on a boundary, these
-     * are the true degrees of freedom associated with the first component
+     * are the scalar true degrees of freedom of the boundary
      * \throws std::runtime_error if the cell index is invalid
      */
     [[nodiscard]] std::span<const size_type> getCellPoints(const size_type c)

@@ -442,6 +442,14 @@ namespace mfem_mgis {
                                       const real dt) noexcept {
     // note: synchronization among MPI processes is done later
     // in the calling nonlinear evolution problem
+    if ((this->b.symmetry == mgis::behaviour::Behaviour::ORTHOTROPIC) &&
+        (std::holds_alternative<std::monostate>(this->r2D)) &&
+        (std::holds_alternative<std::monostate>(this->r3D))) {
+      // the integration of the behaviour would throw
+      return ctx.registerErrorMessage(
+          "the rotation matrix required by the orthotropic behaviour '" +
+          this->b.behaviour + "' is not set");
+    }
     this->wks.pqfcts_mps_bts.clear();
     this->wks.pqfcts_mps_ets.clear();
     this->wks.pqfcts_esvs_bts.clear();
