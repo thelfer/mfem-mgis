@@ -198,7 +198,7 @@ README. Cancelled runs are ignored.</p></td>
 <section id="cmake-yml">
 <h3><a class="toc-backref" href="#id3" role="doc-backlink"><code class="docutils literal notranslate"><span class="pre">cmake.yml</span></code></a><a class="headerlink" href="#cmake-yml" title="Link to this heading"></a></h3>
 <p>The <code class="docutils literal notranslate"><span class="pre">run_tests</span></code> job runs once per build type, on Ubuntu 24.04, which
-provides GCC 12. It uses Spack 1.2.2 and the <code class="docutils literal notranslate"><span class="pre">develop</span></code> branch of the Spack
+provides GCC 12. It uses Spack 1.2.3 and the <code class="docutils literal notranslate"><span class="pre">develop</span></code> branch of the Spack
 packages. The compilers are restricted to GCC 12.4. TFEL and MGIS are built
 from their <code class="docutils literal notranslate"><span class="pre">master</span></code> branches, without Python. The <code class="docutils literal notranslate"><span class="pre">Debug</span></code> job also uses a
 debug build of MFEM.</p>
@@ -226,7 +226,7 @@ reused, so that both modules are built with the same pybind11 version.</p>
 </section>
 <section id="spack-yml">
 <h3><a class="toc-backref" href="#id4" role="doc-backlink"><code class="docutils literal notranslate"><span class="pre">spack.yml</span></code></a><a class="headerlink" href="#spack-yml" title="Link to this heading"></a></h3>
-<p>The <code class="docutils literal notranslate"><span class="pre">build</span></code> job covers Spack 1.2.2 with the <code class="docutils literal notranslate"><span class="pre">develop</span></code> packages, which
+<p>The <code class="docutils literal notranslate"><span class="pre">build</span></code> job covers Spack 1.2.3 with the <code class="docutils literal notranslate"><span class="pre">develop</span></code> packages, which
 provide mfem-mgis, with and without MPI, on the latest Ubuntu. The older
 package releases are not tested anymore: the mfem of <code class="docutils literal notranslate"><span class="pre">releases/v2025.11</span></code>,
 which was the last package release usable with an older Spack version, stops at
