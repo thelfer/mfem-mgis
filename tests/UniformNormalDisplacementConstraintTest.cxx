@@ -5,6 +5,9 @@
  * where some processes have no node on these faces, and a spherical cavity.
  * The results must not depend on the partition of the mesh.
  * \date   17/12/2026
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #include <array>

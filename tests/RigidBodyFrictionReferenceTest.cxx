@@ -21,6 +21,9 @@
  * and, in each case, the reaction given by the contact is the sum of the nodal
  * forces. In parallel, a single acceleration is used and the top does not move
  * horizontally in 2D.
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #include <algorithm>

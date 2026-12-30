@@ -20,6 +20,9 @@
  * The computation is then done with a sphere described by a mesh of second
  * order, whose facets are curved: the same criteria are satisfied up to the
  * distance between the mesh and the sphere, and the reaction is the same.
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #include <algorithm>

@@ -17,6 +17,9 @@
  * can thus be used side by side.
  * \author Thomas Helfer
  * \date   20/12/2026
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #ifndef LIB_MFEMMGIS_PYTHON_BINDINGS_HXX

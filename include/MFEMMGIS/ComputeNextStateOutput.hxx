@@ -2,6 +2,9 @@
  * \file   MFEMMGIS/ComputeNextStateOutput.hxx
  * \brief  This file declares the ComputeNextStateOutput class
  * \date   28/08/2024
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #ifndef LIB_MFEM_MGIS_COMPUTE_NEXT_STATE_OUTPUT_HXX

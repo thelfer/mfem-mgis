@@ -2,6 +2,9 @@
  * \file   MFEMMGIS/IterativeCouplingScheme.hxx
  * \brief  This file declares the `IterativeCouplingScheme` class
  * \date   05/12/2022
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #ifndef LIB_MFEM_MGIS_ITERATIVE_COUPLING_SCHEME_HXX

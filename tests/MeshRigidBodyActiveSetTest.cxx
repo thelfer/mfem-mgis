@@ -12,6 +12,9 @@
  *    nodes are attracted by the inner corners of the die, the normals must be
  *    smoothed. The reaction is compared to the one of the exact cylinder.
  * \date   28/12/2026
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #include <algorithm>
